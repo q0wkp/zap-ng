@@ -59,6 +59,7 @@ use serde_json;
 #[cfg(target_family = "wasm")]
 use url::Url;
 use zap_ng_core::context_flag::ContextFlag;
+use zap_ng_core::execution_mode::AppExecutionMode;
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_core::semantic_selection::SemanticSelection;
 use zap_ng_core::ui::color::coloru_with_opacity;
@@ -6471,6 +6472,12 @@ impl Workspace {
     }
 
     fn should_trigger_get_started_onboarding(&self, ctx: &mut ViewContext<Self>) -> bool {
+        // Onboarding requires a real user to interact with it; suppress when
+        // running in a headless mode like the SDK/CLI.
+        if !AppExecutionMode::as_ref(ctx).can_show_onboarding() {
+            return false;
+        }
+
         if !FeatureFlag::GetStartedTab.is_enabled() {
             return false;
         }
