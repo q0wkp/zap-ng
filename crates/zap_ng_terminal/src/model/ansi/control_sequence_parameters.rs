@@ -3,6 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+// The code in this file is adapted from the vte crate (an Alacritty project)
+// under the Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
+
 //! This module exports abstractions for parameters of control sequence actions;
 //! e.g. actions to be executed after receiving a control sequence from the pty.
 //!
