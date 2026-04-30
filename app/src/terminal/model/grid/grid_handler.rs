@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: detected a URL that a program wrapped at the last column, and dropped the Windows path checks; renamed the Warp and Zap names to ZapNG.
 
+// The code in this file is adapted from the alacritty_terminal crate under the
+// Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
+
 #[path = "ansi_handler.rs"]
 mod ansi_handler;
 #[path = "filtering.rs"]

@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added tests for detecting a URL that a program hard-wrapped at the last column; renamed the Warp and Zap names to ZapNG.
 
+// The code in this file is adapted from the alacritty_terminal crate under the
+// Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
+
 use std::ops::BitOrAssign;
 
 use zap_ng_terminal::model::char_or_str::CharOrStr;
