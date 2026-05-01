@@ -10,6 +10,7 @@ use itertools::Itertools;
 use regex::Regex;
 use settings::{Setting, ToggleableSetting};
 use strum::IntoEnumIterator;
+use thousands::Separable;
 use zap_ng_core::context_flag::ContextFlag;
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_core::ui::theme::color::internal_colors;
@@ -488,7 +489,7 @@ impl AISettingsPageView {
                 ..Default::default()
             };
             let mut editor = EditorView::single_line(options, ctx);
-            editor.set_buffer_text(&clamped_initial.to_string(), ctx);
+            editor.set_buffer_text(&clamped_initial.separate_with_commas(), ctx);
             editor
         });
         ctx.subscribe_to_view(&context_window_editor, |me, _, event, ctx| {
@@ -1597,14 +1598,14 @@ impl AISettingsPageView {
             return;
         };
 
-        let formatted = value.to_string();
+        let formatted = value.separate_with_commas();
         let should_update = if force {
             true
         } else {
             match self.last_synced_context_window_editor_value {
                 Some(last_value) => {
                     self.context_window_editor.as_ref(ctx).buffer_text(ctx)
-                        == last_value.to_string()
+                        == last_value.separate_with_commas()
                 }
                 None => true,
             }
@@ -2825,7 +2826,7 @@ impl TypedActionView for AISettingsPageView {
                     return;
                 }
                 if Self::configurable_context_window(ctx).is_some() {
-                    let formatted = value.to_string();
+                    let formatted = value.separate_with_commas();
                     self.context_window_editor.update(ctx, |editor, ctx| {
                         editor.system_reset_buffer_text(&formatted, ctx);
                     });
@@ -4686,7 +4687,7 @@ impl AgentsWidget {
 
         let min_label = appearance
             .ui_builder()
-            .span(format!("{min}"))
+            .span(min.separate_with_commas())
             .with_style(UiComponentStyles {
                 font_size: Some(appearance.ui_font_body()),
                 ..Default::default()
@@ -4696,7 +4697,7 @@ impl AgentsWidget {
 
         let max_label = appearance
             .ui_builder()
-            .span(format!("{max}"))
+            .span(max.separate_with_commas())
             .with_style(UiComponentStyles {
                 font_size: Some(appearance.ui_font_body()),
                 ..Default::default()
