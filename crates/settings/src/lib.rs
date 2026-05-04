@@ -12,7 +12,6 @@ pub mod schema;
 // Re-export commonly used types and traits
 use std::fmt::Debug;
 use std::ops::Deref;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 // Re-export crates used by macro expansions in downstream crates.
 #[doc(hidden)]
@@ -66,30 +65,9 @@ pub const fn toml_path_hierarchy(path: &str) -> Option<&str> {
 use anyhow::{Context, Result};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use zap_ng_features::FeatureFlag;
 use zap_ng_ui::{AppContext, Entity, ModelContext};
 use zap_ng_ui_extras::user_preferences::UserPreferences;
-
-/// Whether the TOML-backed settings file is active.
-///
-/// Set once during startup via [`set_settings_file_enabled`]. When `false`,
-/// public settings fall back to the private (platform-native) backend so
-/// that all settings share a single instance.
-static SETTINGS_FILE_ENABLED: AtomicBool = AtomicBool::new(false);
-
-/// Records whether the TOML-backed settings file feature is active.
-///
-/// Call this once during startup after checking `FeatureFlag::SettingsFile`.
-/// The value is read by [`Setting::preferences_for_setting`] and
-/// [`SettingsManager::read_local_setting_value`] to decide which backend
-/// to use for public settings.
-pub fn set_settings_file_enabled(enabled: bool) {
-    SETTINGS_FILE_ENABLED.store(enabled, Ordering::Relaxed);
-}
-
-/// Returns whether the TOML-backed settings file is currently active.
-pub fn is_settings_file_enabled() -> bool {
-    SETTINGS_FILE_ENABLED.load(Ordering::Relaxed)
-}
 
 /// A newtype wrapper for the public preferences backend.
 ///
@@ -407,7 +385,7 @@ pub trait Setting {
 
         if Self::is_private() {
             <PrivatePreferences as SingletonEntity>::as_ref(ctx).deref()
-        } else if is_settings_file_enabled() {
+        } else if FeatureFlag::SettingsFile.is_enabled() {
             <PublicPreferences as SingletonEntity>::as_ref(ctx).as_preferences()
         } else {
             // When the settings file is disabled, fall back to the private

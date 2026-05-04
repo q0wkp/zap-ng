@@ -24,8 +24,8 @@ zap_ng_ui = { workspace = true, features = ["settings_value"] }
 zap_ng_ui_extras = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
-serial_test = "0.8.0"
 tempfile.workspace = true
+zap_ng_features = { workspace = true, features = ["test-util"] }
 zap_ng_ui_extras = { workspace = true, features = ["user_preferences-toml"] }
 
 [features]
