@@ -13,7 +13,7 @@ use std::time::Duration;
 use dashmap::DashMap;
 use futures::channel::oneshot;
 use futures::io::{AsyncRead, AsyncWrite};
-use zap_ng_core::SessionId;
+use zap_ng_core::{safe_error, safe_warn, SessionId};
 use zap_ng_ui::r#async::{executor, FutureExt as _, TransportStream};
 
 use crate::proto::{
@@ -214,7 +214,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::InitializeResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for Initialize: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for Initialize"),
+                    full: ("Remote server unexpected response for Initialize: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -271,7 +274,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::NavigatedToDirectoryResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for NavigatedToDirectory: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for NavigatedToDirectory"),
+                    full: ("Remote server unexpected response for NavigatedToDirectory: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -299,7 +305,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::LoadRepoMetadataDirectoryResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for LoadRepoMetadataDirectory: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for LoadRepoMetadataDirectory"),
+                    full: ("Remote server unexpected response for LoadRepoMetadataDirectory: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -325,7 +334,10 @@ impl RemoteServerClient {
                 }
             },
             other => {
-                log::error!("Unexpected response variant for WriteFile: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for WriteFile"),
+                    full: ("Remote server unexpected response for WriteFile: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -356,7 +368,10 @@ impl RemoteServerClient {
                 }
             },
             other => {
-                log::error!("Unexpected response variant for RenameFile: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for RenameFile"),
+                    full: ("Remote server unexpected response for RenameFile: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -381,7 +396,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::ReadFileContextResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for ReadFileContext: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for ReadFileContext"),
+                    full: ("Remote server unexpected response for ReadFileContext: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -403,7 +421,10 @@ impl RemoteServerClient {
                 }
             },
             other => {
-                log::error!("Unexpected response variant for DeleteFile: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for DeleteFile"),
+                    full: ("Remote server unexpected response for DeleteFile: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -425,7 +446,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::ListDirectoryResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for ListDirectory: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for ListDirectory"),
+                    full: ("Remote server unexpected response for ListDirectory: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -442,7 +466,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::ResolvePathResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for ResolvePath: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for ResolvePath"),
+                    full: ("Remote server unexpected response for ResolvePath: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -464,7 +491,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::CreateDirectoryResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for CreateDirectory: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for CreateDirectory"),
+                    full: ("Remote server unexpected response for CreateDirectory: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -490,7 +520,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::ReadFileChunkResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for ReadFileChunk: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for ReadFileChunk"),
+                    full: ("Remote server unexpected response for ReadFileChunk: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -522,7 +555,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::ReadImageThumbnailResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for ReadImageThumbnail: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for ReadImageThumbnail"),
+                    full: ("Remote server unexpected response for ReadImageThumbnail: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -584,7 +620,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::WriteFileChunkResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for WriteFileChunk: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for WriteFileChunk"),
+                    full: ("Remote server unexpected response for WriteFileChunk: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -601,7 +640,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::OpenBufferResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for OpenBuffer: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for OpenBuffer"),
+                    full: ("Remote server unexpected response for OpenBuffer: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -654,7 +696,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::SaveBufferResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for SaveBuffer: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for SaveBuffer"),
+                    full: ("Remote server unexpected response for SaveBuffer: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -682,7 +727,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::ResolveConflictResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for ResolveConflict: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for ResolveConflict"),
+                    full: ("Remote server unexpected response for ResolveConflict: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -706,7 +754,10 @@ impl RemoteServerClient {
                 edits: push.edits,
             }),
             other => {
-                log::warn!("Unhandled push message variant: {other:?}");
+                safe_warn!(
+                    safe: ("Unhandled push message variant"),
+                    full: ("Unhandled push message variant: {other:?}")
+                );
                 None
             }
         }
@@ -736,7 +787,10 @@ impl RemoteServerClient {
         match response.message {
             Some(server_message::Message::RunCommandResponse(resp)) => Ok(resp),
             other => {
-                log::error!("Unexpected response variant for RunCommand: {other:?}");
+                safe_error!(
+                    safe: ("Remote server unexpected response for RunCommand"),
+                    full: ("Remote server unexpected response for RunCommand: response={other:?}")
+                );
                 Err(ClientError::UnexpectedResponse)
             }
         }
@@ -828,11 +882,11 @@ impl RemoteServerClient {
             if let Err(e) = protocol::write_client_message(&mut writer, &msg).await {
                 let request_id = RequestId::from(msg.request_id);
                 if !e.is_write_recoverable() {
-                    log::error!("Writer task fatal error: request_id={request_id}: {e}");
+                    log::error!("Writer task fatal error: request_id={request_id} error={e}");
                     pending_requests.clear();
                     break;
                 }
-                log::error!("Writer task: request_id={request_id}: {e}");
+                log::warn!("Remote server writer task error: request_id={request_id} error={e}");
                 // Drop the sender so the caller receives ResponseChannelClosed.
                 pending_requests.remove(&request_id);
             }
