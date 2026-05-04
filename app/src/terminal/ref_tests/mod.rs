@@ -1,3 +1,6 @@
+// The test harness in this file is adapted from the alacritty_terminal crate
+// under the Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
+
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::Path;
