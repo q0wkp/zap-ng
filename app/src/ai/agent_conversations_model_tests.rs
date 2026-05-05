@@ -12,8 +12,9 @@ use parking_lot::Mutex;
 use persistence::model::AgentConversationData;
 use zap_ng_cli::agent::Harness;
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{App, EntityId, ModelHandle};
+use zap_ng_ui::{App, EntityId, ModelHandle, SingletonEntity};
 
+use super::entry::{AgentConversationEntryId, AgentConversationProvenance};
 use super::{
     AgentConversationsModel, AgentConversationsModelEvent, AgentManagementFilters,
     AgentRunDisplayStatus, ArtifactFilter, ConversationMetadata, ConversationOrTask,
@@ -548,6 +549,213 @@ fn all_owner_filters() -> AgentManagementFilters {
         owners: OwnerFilter::All,
         ..Default::default()
     }
+}
+
+fn add_entry_projection_test_models(app: &mut App) {
+    app.add_singleton_model(|_| AuthStateProvider::new_for_test());
+    app.add_singleton_model(|_| BlocklistAIHistoryModel::new(vec![], &[]));
+}
+
+#[test]
+fn test_get_entries_includes_task_only_entry() {
+    App::test((), |mut app| async move {
+        add_entry_projection_test_models(&mut app);
+
+        let now = Utc::now();
+        let mut model = create_test_model();
+        let task = create_test_task(&make_uuid(8100), "user-a", now);
+        model.tasks.insert(task.task_id, task.clone());
+
+        app.update(|ctx| {
+            let entries = model.get_entries(&all_owner_filters(), ctx);
+
+            assert_eq!(entries.len(), 1);
+            let entry = &entries[0];
+            assert_eq!(entry.id, AgentConversationEntryId::AmbientRun(task.task_id));
+            assert_eq!(entry.identity.ambient_agent_task_id, Some(task.task_id));
+            assert_eq!(entry.identity.local_conversation_id, None);
+            assert_eq!(entry.provenance, AgentConversationProvenance::AmbientRun);
+            assert!(entry.backing.has_ambient_run);
+            assert!(!entry.backing.has_loaded_conversation);
+        });
+    });
+}
+
+#[test]
+fn test_get_entries_includes_local_only_entry() {
+    App::test((), |mut app| async move {
+        add_entry_projection_test_models(&mut app);
+
+        let conversation_id = AIConversationId::new();
+        let mut model = create_test_model();
+        model.conversations.insert(
+            conversation_id,
+            create_test_conversation_metadata(conversation_id, "Local conversation"),
+        );
+
+        app.update(|ctx| {
+            let entries = model.get_entries(&all_owner_filters(), ctx);
+
+            assert_eq!(entries.len(), 1);
+            let entry = &entries[0];
+            assert_eq!(
+                entry.id,
+                AgentConversationEntryId::Conversation(conversation_id)
+            );
+            assert_eq!(entry.identity.local_conversation_id, Some(conversation_id));
+            assert_eq!(entry.identity.ambient_agent_task_id, None);
+            assert_eq!(
+                entry.provenance,
+                AgentConversationProvenance::LocalInteractive
+            );
+            assert_eq!(entry.display.title, "Local conversation");
+        });
+    });
+}
+
+#[test]
+fn test_get_entries_merges_task_and_local_conversation_by_run_id() {
+    App::test((), |mut app| async move {
+        add_entry_projection_test_models(&mut app);
+
+        let now = Utc::now();
+        let conversation_id = AIConversationId::new();
+        let task_id = make_uuid(8101);
+        let conversation = create_restored_conversation(
+            conversation_id,
+            "root-task",
+            AgentConversationData {
+                server_conversation_token: None,
+                conversation_usage_metadata: None,
+                reverted_action_ids: None,
+                forked_from_server_conversation_token: None,
+                artifacts_json: None,
+                parent_agent_id: None,
+                agent_name: None,
+                parent_conversation_id: None,
+                run_id: Some(task_id.clone()),
+                autoexecute_override: None,
+                last_event_sequence: None,
+                compaction_state_json: None,
+                byop_repair_state_json: None,
+                cli_subagent_block_snapshots_json: None,
+            },
+        );
+
+        BlocklistAIHistoryModel::handle(&app).update(&mut app, |model, ctx| {
+            model.restore_conversations(EntityId::new(), vec![conversation], ctx);
+        });
+
+        let mut model = create_test_model();
+        let task = create_test_task(&task_id, "user-a", now);
+        model.tasks.insert(task.task_id, task.clone());
+        model.conversations.insert(
+            conversation_id,
+            create_test_conversation_metadata(conversation_id, "Conversation"),
+        );
+
+        app.update(|ctx| {
+            let entries = model.get_entries(&all_owner_filters(), ctx);
+
+            assert_eq!(entries.len(), 1);
+            let entry = &entries[0];
+            assert_eq!(entry.id, AgentConversationEntryId::AmbientRun(task.task_id));
+            assert_eq!(entry.identity.local_conversation_id, Some(conversation_id));
+            assert_eq!(entry.identity.ambient_agent_task_id, Some(task.task_id));
+            assert!(entry.backing.has_loaded_conversation);
+        });
+    });
+}
+
+#[test]
+fn test_get_entries_merges_task_and_local_conversation_by_server_token() {
+    App::test((), |mut app| async move {
+        add_entry_projection_test_models(&mut app);
+
+        let now = Utc::now();
+        let conversation_id = AIConversationId::new();
+        let server_token = "entry-server-token";
+        let conversation = create_restored_conversation(
+            conversation_id,
+            "root-task",
+            AgentConversationData {
+                server_conversation_token: Some(server_token.to_string()),
+                conversation_usage_metadata: None,
+                reverted_action_ids: None,
+                forked_from_server_conversation_token: None,
+                artifacts_json: None,
+                parent_agent_id: None,
+                agent_name: None,
+                parent_conversation_id: None,
+                run_id: None,
+                autoexecute_override: None,
+                last_event_sequence: None,
+                compaction_state_json: None,
+                byop_repair_state_json: None,
+                cli_subagent_block_snapshots_json: None,
+            },
+        );
+
+        BlocklistAIHistoryModel::handle(&app).update(&mut app, |model, ctx| {
+            model.restore_conversations(EntityId::new(), vec![conversation], ctx);
+        });
+
+        let mut model = create_test_model();
+        let mut task = create_test_task(&make_uuid(8102), "user-a", now);
+        task.conversation_id = Some(server_token.to_string());
+        model.tasks.insert(task.task_id, task.clone());
+        model.conversations.insert(
+            conversation_id,
+            create_test_conversation_metadata(conversation_id, "Conversation"),
+        );
+
+        app.update(|ctx| {
+            let entries = model.get_entries(&all_owner_filters(), ctx);
+
+            assert_eq!(entries.len(), 1);
+            let entry = &entries[0];
+            assert_eq!(entry.id, AgentConversationEntryId::AmbientRun(task.task_id));
+            assert_eq!(entry.identity.local_conversation_id, Some(conversation_id));
+            assert_eq!(
+                entry
+                    .identity
+                    .server_conversation_token
+                    .as_ref()
+                    .map(|t| t.as_str()),
+                Some(server_token)
+            );
+        });
+    });
+}
+
+#[test]
+fn test_get_entries_keeps_unrelated_task_and_conversation_entries() {
+    App::test((), |mut app| async move {
+        add_entry_projection_test_models(&mut app);
+
+        let now = Utc::now();
+        let conversation_id = AIConversationId::new();
+        let mut model = create_test_model();
+        let mut task = create_test_task(&make_uuid(8103), "user-a", now);
+        task.conversation_id = Some("different-token".to_string());
+        model.tasks.insert(task.task_id, task.clone());
+        model.conversations.insert(
+            conversation_id,
+            create_test_conversation_metadata(conversation_id, "Conversation"),
+        );
+
+        app.update(|ctx| {
+            let entries = model.get_entries(&all_owner_filters(), ctx);
+
+            assert_eq!(entries.len(), 2);
+            assert!(entries
+                .iter()
+                .any(|entry| entry.id == AgentConversationEntryId::AmbientRun(task.task_id)));
+            assert!(entries.iter().any(|entry| {
+                entry.id == AgentConversationEntryId::Conversation(conversation_id)
+            }));
+        });
+    });
 }
 
 #[test]
