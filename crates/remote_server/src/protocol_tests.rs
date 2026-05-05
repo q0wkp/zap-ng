@@ -11,6 +11,7 @@ async fn round_trip_client_message() {
         request_id: "test-123".to_string(),
         message: Some(client_message::Message::Initialize(Initialize {
             auth_token: String::new(),
+            crash_reporting_enabled: true,
         })),
     };
 
@@ -122,6 +123,7 @@ fn try_extract_request_id_from_valid_message() {
         request_id: "abc-123".to_string(),
         message: Some(client_message::Message::Initialize(Initialize {
             auth_token: String::new(),
+            crash_reporting_enabled: true,
         })),
     };
     let buf = msg.encode_to_vec();

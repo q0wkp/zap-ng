@@ -23,6 +23,8 @@ use zap_ng_ui::{Entity, ModelContext, ModelSpawner, SingletonEntity};
 use crate::auth::RemoteServerAuthContext;
 #[cfg(not(target_family = "wasm"))]
 use crate::client::ClientEvent;
+#[cfg(not(target_family = "wasm"))]
+use crate::client::InitializeParams;
 use crate::client::RemoteServerClient;
 #[cfg(not(target_family = "wasm"))]
 use crate::setup::RemoteOs;
@@ -850,7 +852,12 @@ impl RemoteServerManager {
         // Phase 2: Initialize handshake.
         let auth_token = auth_context.get_auth_token().await;
         let resp = client
-            .initialize(auth_token.as_deref())
+            .initialize(
+                auth_token.as_deref(),
+                InitializeParams {
+                    crash_reporting_enabled: auth_context.crash_reporting_enabled(),
+                },
+            )
             .await
             .map_err(|e| ConnectAndHandshakeError::Initialize(anyhow::anyhow!("{e:#}")))?;
 
@@ -991,6 +998,14 @@ impl RemoteServerManager {
             Some(RemoteSessionState::Connected { client, .. }) => Some(client),
             _ => None,
         }
+    }
+
+    /// Returns an iterator over all currently connected clients.
+    pub fn all_connected_clients(&self) -> impl Iterator<Item = &Arc<RemoteServerClient>> {
+        self.sessions.values().filter_map(|state| match state {
+            RemoteSessionState::Connected { client, .. } => Some(client),
+            _ => None,
+        })
     }
 
     /// Rotates the daemon-wide auth credential on each connected remote host.

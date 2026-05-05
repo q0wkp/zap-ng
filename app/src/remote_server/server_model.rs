@@ -165,6 +165,23 @@ impl PendingFileOps {
     }
 }
 
+/// Client-supplied auth credentials for the daemon.
+///
+/// Populated by `Initialize` and `Authenticate` messages.
+///
+/// All fields are intentionally retained across proxy connection teardown
+/// and cleared only by daemon process exit.
+struct DaemonAuthContext {
+    /// Bearer credential set by Initialize / Authenticate.
+    auth_token: Option<String>,
+}
+
+impl DaemonAuthContext {
+    fn new() -> Self {
+        Self { auth_token: None }
+    }
+}
+
 /// The top-level server-side orchestrator model.
 ///
 /// Receives `ClientMessage`s from connected proxy sessions and routes
@@ -203,13 +220,8 @@ pub struct ServerModel {
     /// buffer requests (OpenBuffer, SaveBuffer, ResolveConflict).
     #[cfg(feature = "local_fs")]
     buffers: ServerBufferTracker,
-    /// Daemon-wide bearer credential for the identity-scoped daemon.
-    ///
-    /// The token is written by Initialize when the client supplies a
-    /// non-empty credential, or by Authenticate during token rotation. It is
-    /// intentionally retained across proxy connection teardown and cleared
-    /// only by daemon process exit.
-    auth_token: Option<String>,
+    /// Daemon-wide auth credentials.
+    auth: DaemonAuthContext,
 }
 
 impl Entity for ServerModel {
@@ -236,7 +248,7 @@ impl ServerModel {
             pending_file_ops: PendingFileOps::new(),
             #[cfg(feature = "local_fs")]
             buffers: ServerBufferTracker::new(),
-            auth_token: None,
+            auth: DaemonAuthContext::new(),
         };
         // Subscribe to FileModel and RepoMetadataModel events
         // file operation results and repo metadata pushes are forwarded to all
@@ -615,10 +627,14 @@ impl ServerModel {
 
         let outcome = match msg.message {
             Some(client_message::Message::Initialize(msg)) => {
-                self.handle_initialize(msg, &request_id)
+                self.handle_initialize(msg, &request_id, ctx)
             }
             Some(client_message::Message::Authenticate(msg)) => {
                 self.handle_authenticate(msg);
+                return;
+            }
+            Some(client_message::Message::UpdatePreferences(msg)) => {
+                self.handle_update_preferences(msg, ctx);
                 return;
             }
             Some(client_message::Message::SessionBootstrapped(msg)) => {
@@ -800,16 +816,22 @@ impl ServerModel {
 
     /// Handles `Initialize` by returning the server version and host id.
     ///
-    /// `server_version` is the release tag the daemon was built from
-    /// (`GIT_RELEASE_TAG`) or the empty string for `cargo run` / locally
-    /// deployed builds. The client treats an empty version as "unknown" and
-    /// skips strict version enforcement, which keeps the
-    /// `script/deploy_remote_server` developer workflow functional.
-    fn handle_initialize(&mut self, msg: Initialize, request_id: &RequestId) -> HandlerOutcome {
+    /// Also turns the daemon's local crash reporting on or off, following the
+    /// preference supplied by the connecting client.
+    #[cfg_attr(not(feature = "crash_reporting"), allow(unused_variables))]
+    fn handle_initialize(
+        &mut self,
+        msg: Initialize,
+        request_id: &RequestId,
+        ctx: &mut ModelContext<Self>,
+    ) -> HandlerOutcome {
         log::info!("Handling Initialize (request_id={request_id})");
-        if !msg.auth_token.is_empty() {
-            self.auth_token = Some(msg.auth_token);
-        }
+        self.apply_initialize_auth(&msg);
+
+        // Update crash reporting based on client-supplied preferences.
+        #[cfg(feature = "crash_reporting")]
+        crate::crash_reporting::set_enabled(msg.crash_reporting_enabled, ctx);
+
         let server_version = ChannelState::app_version().unwrap_or("").to_string();
         HandlerOutcome::Sync(server_message::Message::InitializeResponse(
             InitializeResponse {
@@ -819,6 +841,29 @@ impl ServerModel {
         ))
     }
 
+    /// Applies the auth token from an `Initialize` message.
+    /// Extracted so unit tests can call it without a `ModelContext`.
+    fn apply_initialize_auth(&mut self, msg: &Initialize) {
+        if !msg.auth_token.is_empty() {
+            self.auth.auth_token = Some(msg.auth_token.clone());
+        }
+    }
+
+    /// Handles `UpdatePreferences` by dynamically enabling or disabling the
+    /// daemon's local crash reporting. This is a notification — no response is sent.
+    fn handle_update_preferences(
+        &mut self,
+        msg: super::proto::UpdatePreferences,
+        #[allow(unused_variables)] ctx: &mut ModelContext<Self>,
+    ) {
+        log::info!(
+            "Handling UpdatePreferences: crash_reporting_enabled={}",
+            msg.crash_reporting_enabled
+        );
+        #[cfg(feature = "crash_reporting")]
+        crate::crash_reporting::set_enabled(msg.crash_reporting_enabled, ctx);
+    }
+
     /// Handles `Authenticate` by replacing the daemon-wide credential.
     /// This is a notification — no response is sent.
     fn handle_authenticate(&mut self, msg: Authenticate) {
@@ -826,11 +871,11 @@ impl ServerModel {
             log::warn!("Received Authenticate notification with empty auth token; ignoring");
             return;
         }
-        self.auth_token = Some(msg.auth_token);
+        self.auth.auth_token = Some(msg.auth_token);
     }
 
     pub fn auth_token(&self) -> Option<&str> {
-        self.auth_token.as_deref()
+        self.auth.auth_token.as_deref()
     }
 
     /// Handles `Abort` by cancelling the in-progress request it targets.

@@ -21,6 +21,7 @@ use crate::auth::AuthStateProvider;
 use crate::remote_server::auth_context::server_api_auth_context;
 use crate::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
 use crate::remote_server::ssh_transport::SshTransport;
+use crate::settings::PrivacySettings;
 // ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用 — `auth_client`
 // 调用点随 AuthClient 一同物理删。
 use crate::terminal::model::session::{IsLegacySSHSession, SessionInfo};
@@ -76,7 +77,6 @@ enum SshInitState {
 pub struct RemoteServerController<T: EventLoopSender> {
     pty_controller: WeakModelHandle<PtyController<T>>,
     model_event_dispatcher: ModelHandle<ModelEventDispatcher>,
-    auth_context: Arc<RemoteServerAuthContext>,
     state: SshInitState,
     /// Whether the binary was installed during this setup flow.
     did_install: bool,
@@ -97,9 +97,6 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         model_event_dispatcher: ModelHandle<ModelEventDispatcher>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        let auth_context = Arc::new(server_api_auth_context(
-            AuthStateProvider::as_ref(ctx).get().clone(),
-        ));
         ctx.subscribe_to_model(&model_event_dispatcher, |me, event, ctx| {
             if let ModelEvent::SshInitShell {
                 pending_session_info,
@@ -156,7 +153,6 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         Self {
             pty_controller,
             model_event_dispatcher,
-            auth_context,
             state: SshInitState::Idle,
             did_install: false,
             remote_platform: None,
@@ -205,7 +201,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                 self.flush_stashed_bootstrap(old_info, ctx);
             }
         }
-        let transport = SshTransport::new(socket_path, self.auth_context.clone());
+        let transport = SshTransport::new(socket_path, self.build_auth_context(ctx));
         self.did_install = false;
         self.remote_platform = None;
         self.preinstall_check = None;
@@ -515,14 +511,26 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         }
     }
 
+    /// Builds a fresh [`RemoteServerAuthContext`] that captures the current
+    /// crash-reporting preference from [`PrivacySettings`], so each
+    /// connection attempt uses the latest value without requiring a
+    /// long-lived cache or subscription.
+    fn build_auth_context(&self, ctx: &ModelContext<Self>) -> Arc<RemoteServerAuthContext> {
+        let auth_state = AuthStateProvider::as_ref(ctx).get().clone();
+        let crash_reporting_enabled = PrivacySettings::handle(ctx)
+            .as_ref(ctx)
+            .is_crash_reporting_enabled;
+        Arc::new(server_api_auth_context(auth_state, crash_reporting_enabled))
+    }
+
     fn connect_session_for_current_identity(
         &mut self,
         session_id: SessionId,
         socket_path: PathBuf,
         ctx: &mut ModelContext<Self>,
     ) {
-        let transport = SshTransport::new(socket_path, self.auth_context.clone());
-        let auth_context = self.auth_context.clone();
+        let auth_context = self.build_auth_context(ctx);
+        let transport = SshTransport::new(socket_path, auth_context.clone());
         RemoteServerManager::handle(ctx).update(ctx, |mgr, ctx| {
             mgr.connect_session(session_id, transport, auth_context, ctx);
         });

@@ -15,7 +15,13 @@ use crate::auth::AuthState;
 /// ZapNG Wave 3-1:`AuthClient` trait 已物理删。Bearer token 来源改为直接读取
 /// `AuthState::get_access_token_ignoring_validity()`(在 ZapNG 路径下仅在用户挂了
 /// BYOP API key 时返回 `Some`,其余永远 `None`)。
-pub fn server_api_auth_context(auth_state: Arc<AuthState>) -> RemoteServerAuthContext {
+///
+/// `crash_reporting_enabled` is the user's current privacy preference, which the
+/// `Initialize` handshake passes on to the daemon.
+pub fn server_api_auth_context(
+    auth_state: Arc<AuthState>,
+    crash_reporting_enabled: bool,
+) -> RemoteServerAuthContext {
     let token_auth_state = auth_state.clone();
     let identity_auth_state = auth_state;
 
@@ -25,6 +31,7 @@ pub fn server_api_auth_context(auth_state: Arc<AuthState>) -> RemoteServerAuthCo
             Box::pin(async move { token })
         },
         move || remote_server_identity_key(&identity_auth_state),
+        crash_reporting_enabled,
     )
 }
 
