@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use command::r#async::Command;
 use itertools::Itertools as _;
 
+use super::shared::shell_escape_single_quotes;
 use super::{CommandExecutor, CommandOutput};
 use crate::env_vars::{serialize_variables_for_shell, EnvVarValue};
 use crate::terminal::shell::Shell;
@@ -59,7 +60,10 @@ impl CommandExecutor for RemoteCommandExecutor {
             command_str.push(';');
         }
         if let Some(current_directory_path) = current_directory_path {
-            command_str.push_str(&format!("cd '{current_directory_path}' && "));
+            // Ensure the path escapes embedded single quotes from the remote host's serialized block.
+            let escaped_path =
+                shell_escape_single_quotes(current_directory_path, shell.shell_type());
+            command_str.push_str(&format!("cd '{escaped_path}' && "));
         }
         command_str.push_str(command);
 
