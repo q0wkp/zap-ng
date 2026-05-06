@@ -1795,6 +1795,8 @@ fn build_chat_request(
             }
             AIAgentInput::SummarizeConversation {
                 prompt,
+                // The context reaches the request through `latest_input_context`.
+                context: _,
                 overflow: _,
             } => {
                 // ZapNG BYOP 本地会话压缩入口 — 1:1 对齐 opencode `compaction.ts processCompaction`。
@@ -8403,6 +8405,7 @@ mod outbound_secret_redaction_tests {
         let _pattern = SecretPattern::set();
         let mut params = params_with_secret_everywhere(AIAgentInput::SummarizeConversation {
             prompt: Some(format!("keep {SECRET} in the summary")),
+            context: Arc::from([AIAgentContext::SelectedText(format!("selected {SECRET}"))]),
             overflow: false,
         });
         let unredacted = outbound_wire(&params, AgentProviderApiType::OpenAi);
@@ -8573,6 +8576,7 @@ mod byop_compaction_request_tests {
         let mut params = RequestParams::new_for_test(
             vec![AIAgentInput::SummarizeConversation {
                 prompt: None,
+                context: Arc::from(Vec::new()),
                 overflow: true,
             }],
             vec![task],

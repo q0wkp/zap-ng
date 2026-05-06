@@ -2450,6 +2450,7 @@ pub enum AIAgentInput {
 
     SummarizeConversation {
         prompt: Option<String>,
+        context: Arc<[AIAgentContext]>,
         /// ZapNG BYOP:本字段标记本次摘要是否由 token-overflow 自动触发,
         /// `chat_stream::SummarizeConversation` 分支据此决定 follow-up 文案
         /// (overflow 路径会拼一段 "previous request exceeded ..." 解释)。
@@ -2744,9 +2745,8 @@ impl AIAgentInput {
             | Self::InvokeSkill { context, .. }
             | Self::StartFromAmbientRunPrompt { context, .. }
             | Self::PassiveSuggestionResult { context, .. } => Some(context),
-            Self::SummarizeConversation { .. }
-            | Self::MessagesReceivedFromAgents { .. }
-            | Self::EventsFromAgents { .. } => None,
+            Self::SummarizeConversation { context, .. } => Some(context),
+            Self::MessagesReceivedFromAgents { .. } | Self::EventsFromAgents { .. } => None,
         }
     }
 

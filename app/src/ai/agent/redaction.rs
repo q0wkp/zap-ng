@@ -54,11 +54,13 @@ pub(crate) fn redact_inputs(inputs: &mut [AIAgentInput]) {
             }
             AIAgentInput::SummarizeConversation {
                 prompt,
+                context,
                 overflow: _,
             } => {
                 if let Some(p) = prompt {
                     redact_secrets(p);
                 }
+                redact_context(Arc::make_mut(context));
             }
             AIAgentInput::TriggerPassiveSuggestion {
                 context,
