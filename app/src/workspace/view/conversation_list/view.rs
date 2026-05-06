@@ -930,12 +930,8 @@ impl TypedActionView for ConversationListView {
                 self.selected_index = None;
 
                 let terminal_view_id = AgentConversationsModel::as_ref(ctx)
-                    .get_conversation(&ai_conversation_id)
-                    .and_then(|conversation| {
-                        conversation
-                            .navigation_data()
-                            .and_then(|nav| nav.terminal_view_id)
-                    });
+                    .conversation_navigation_data(&ai_conversation_id)
+                    .and_then(|nav| nav.terminal_view_id);
                 let conversation_title = entry.display.title;
                 ctx.emit(Event::ShowDeleteConfirmationDialog {
                     conversation_id: ai_conversation_id,
