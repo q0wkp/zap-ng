@@ -562,6 +562,7 @@ default = [
     "agent_harness",
     "acp_harness",
     "terminal_lifecycle_recovery",
+    "directory_tab_colors",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.
