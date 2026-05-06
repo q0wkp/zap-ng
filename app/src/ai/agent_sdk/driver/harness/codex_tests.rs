@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::fs;
 
 use serde_json::Value;
@@ -81,17 +82,17 @@ fn prepare_codex_auth_writes_with_0600_perms() {
 
 #[test]
 #[serial_test::serial]
-fn resolve_openai_api_key_returns_value_from_raw_value_secret() {
-    // The env var wins over a secret, so it must be unset here, and the tests
+fn resolve_openai_api_key_returns_value_from_resolved_map() {
+    // The env var wins over the resolved map, so it must be unset here, and the tests
     // that set it must not run at the same time.
     let prev = std::env::var(OPENAI_API_KEY_ENV).ok();
     std::env::remove_var(OPENAI_API_KEY_ENV);
-    let secrets = HashMap::from([(
-        "OPENAI_API_KEY".to_string(),
-        ManagedSecretValue::raw_value("sk-from-secret"),
+    let resolved = HashMap::from([(
+        OsString::from("OPENAI_API_KEY"),
+        OsString::from("sk-from-secret"),
     )]);
 
-    let result = resolve_openai_api_key(&secrets);
+    let result = resolve_openai_api_key(&resolved);
 
     if let Some(v) = prev {
         std::env::set_var(OPENAI_API_KEY_ENV, v);
@@ -116,7 +117,7 @@ fn resolve_openai_api_key_falls_back_to_env_var() {
 
 #[test]
 #[serial_test::serial]
-fn resolve_openai_api_key_returns_none_when_secrets_and_env_empty() {
+fn resolve_openai_api_key_returns_none_when_map_and_env_empty() {
     let prev = std::env::var(OPENAI_API_KEY_ENV).ok();
     std::env::remove_var(OPENAI_API_KEY_ENV);
 
@@ -130,17 +131,17 @@ fn resolve_openai_api_key_returns_none_when_secrets_and_env_empty() {
 
 #[test]
 #[serial_test::serial]
-fn resolve_openai_api_key_prefers_env_over_secret() {
-    // Mirrors `AgentDriver::new`'s precedence: an existing `OPENAI_API_KEY` env var
-    // wins over a managed secret so `auth.json` matches the launched process's env.
+fn resolve_openai_api_key_prefers_env_over_resolved_map() {
+    // Worker-injected env var wins over the resolved secret map because
+    // build_secret_env_vars skips secrets that collide with process env.
     let prev = std::env::var(OPENAI_API_KEY_ENV).ok();
     std::env::set_var(OPENAI_API_KEY_ENV, "sk-from-env");
-    let secrets = HashMap::from([(
-        "OPENAI_API_KEY".to_string(),
-        ManagedSecretValue::raw_value("sk-from-secret"),
+    let resolved = HashMap::from([(
+        OsString::from("OPENAI_API_KEY"),
+        OsString::from("sk-from-secret"),
     )]);
 
-    let result = resolve_openai_api_key(&secrets);
+    let result = resolve_openai_api_key(&resolved);
 
     match prev {
         Some(v) => std::env::set_var(OPENAI_API_KEY_ENV, v),
@@ -151,15 +152,15 @@ fn resolve_openai_api_key_prefers_env_over_secret() {
 
 #[test]
 #[serial_test::serial]
-fn resolve_openai_api_key_uses_secret_when_env_empty() {
+fn resolve_openai_api_key_uses_resolved_map_when_env_empty() {
     let prev = std::env::var(OPENAI_API_KEY_ENV).ok();
     std::env::set_var(OPENAI_API_KEY_ENV, "   ");
-    let secrets = HashMap::from([(
-        "OPENAI_API_KEY".to_string(),
-        ManagedSecretValue::raw_value("sk-from-secret"),
+    let resolved = HashMap::from([(
+        OsString::from("OPENAI_API_KEY"),
+        OsString::from("sk-from-secret"),
     )]);
 
-    let result = resolve_openai_api_key(&secrets);
+    let result = resolve_openai_api_key(&resolved);
 
     match prev {
         Some(v) => std::env::set_var(OPENAI_API_KEY_ENV, v),

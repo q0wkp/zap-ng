@@ -11,7 +11,6 @@ use std::path::PathBuf;
 use shell_words::quote as shell_quote;
 use uuid::Uuid;
 use zap_ng_cli::agent::Harness;
-use zap_ng_managed_secrets::ManagedSecretValue;
 
 use crate::ai::agent_sdk::driver::AgentDriverError;
 use crate::ai::agent_sdk::{
@@ -109,9 +108,9 @@ pub(super) async fn prepare_local_harness_child_launch(
             // auth/session state. We still prepare Claude's config files here,
             // but there are no ZapNG-managed secrets to materialize into the
             // hidden child pane.
-            let managed_secrets: HashMap<String, ManagedSecretValue> = HashMap::new();
+            let resolved_env_vars: HashMap<OsString, OsString> = HashMap::new();
             claude_harness
-                .prepare_environment_config(&working_dir, None, &managed_secrets)
+                .prepare_environment_config(&working_dir, None, &resolved_env_vars)
                 .map_err(|error: AgentDriverError| error.to_string())?;
             if let Some(manager) = plugin_manager_for(claude_harness.cli_agent()) {
                 if let Err(error) = manager.install().await {
