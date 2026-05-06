@@ -1759,6 +1759,7 @@ keybinding-desc-workspace-toggle-block-snackbar = 切换粘性命令头
 
 # 窗口 / 标签页关闭
 keybinding-desc-workspace-rename-active-tab = 重命名当前标签页
+keybinding-desc-workspace-rename-active-pane = 重命名当前窗格
 keybinding-desc-workspace-terminate-app = 退出 ZapNG
 keybinding-desc-workspace-close-window = 关闭窗口
 keybinding-desc-workspace-close-active-tab = 关闭当前标签页

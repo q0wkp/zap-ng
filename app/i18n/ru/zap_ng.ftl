@@ -1822,6 +1822,7 @@ keybinding-desc-workspace-toggle-block-snackbar = Переключить зак�
 
 # Window / tab close
 keybinding-desc-workspace-rename-active-tab = Переименовать текущую вкладку
+keybinding-desc-workspace-rename-active-pane = Переименовать текущую панель
 keybinding-desc-workspace-terminate-app = Выйти из ZapNG
 keybinding-desc-workspace-close-window = Закрыть окно
 keybinding-desc-workspace-close-active-tab = Закрыть текущую вкладку

@@ -1755,6 +1755,7 @@ keybinding-desc-workspace-toggle-block-snackbar = スティッキーコマンド
 
 # Window / tab close
 keybinding-desc-workspace-rename-active-tab = 現在のタブをリネーム
+keybinding-desc-workspace-rename-active-pane = 現在のペインをリネーム
 keybinding-desc-workspace-terminate-app = ZapNG を終了
 keybinding-desc-workspace-close-window = ウィンドウを閉じる
 keybinding-desc-workspace-close-active-tab = 現在のタブを閉じる

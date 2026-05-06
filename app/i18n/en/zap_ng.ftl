@@ -1835,6 +1835,7 @@ keybinding-desc-workspace-toggle-block-snackbar = Toggle sticky command header
 
 # Window / tab close
 keybinding-desc-workspace-rename-active-tab = Rename the current tab
+keybinding-desc-workspace-rename-active-pane = Rename the current pane
 keybinding-desc-workspace-terminate-app = Quit ZapNG
 keybinding-desc-workspace-close-window = Close Window
 keybinding-desc-workspace-close-active-tab = Close the current tab
