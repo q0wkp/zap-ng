@@ -14,12 +14,15 @@ use zap_ng_cli::agent::Harness;
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_ui::{App, EntityId, ModelHandle, SingletonEntity};
 
-use super::entry::{AgentConversationEntryId, AgentConversationProvenance};
+use super::entry::{
+    AgentConversationEntryId, AgentConversationNavigationSubject, AgentConversationProvenance,
+};
 use super::{
     AgentConversationsModel, AgentConversationsModelEvent, AgentManagementFilters,
     AgentRunDisplayStatus, ArtifactFilter, ConversationMetadata, ConversationOrTask,
     ConversationUpdateKind, EnvironmentFilter, HarnessFilter, OwnerFilter, StatusFilter,
 };
+use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::{AIConversation, AIConversationId, ConversationStatus};
 use crate::ai::ambient_agents::task::{HarnessConfig, TaskCreatorInfo, TaskStatusMessage};
 use crate::ai::ambient_agents::{
@@ -32,6 +35,7 @@ use crate::ai::blocklist::history_model::{
 use crate::ai::conversation_navigation::ConversationNavigationData;
 use crate::auth::AuthStateProvider;
 use crate::test_util::ai_agent_tasks::{create_api_task, create_message};
+use crate::workspace::WorkspaceAction;
 
 /// Creates a test task with specified creator UID and updated_at time
 fn create_test_task(
@@ -1282,4 +1286,68 @@ fn test_agent_management_filters_serde_backwards_compat() {
     }"#;
     let decoded: AgentManagementFilters = serde_json::from_str(forward).unwrap();
     assert_eq!(decoded.harness, HarnessFilter::All);
+}
+
+#[test]
+fn test_resolve_open_action_opens_active_ambient_session() {
+    App::test((), |mut app| async move {
+        add_entry_projection_test_models(&mut app);
+
+        let now = Utc::now();
+        let session_id = make_uuid(8201);
+        let mut task = create_test_task(&make_uuid(8202), "user-a", now);
+        task.state = AmbientAgentTaskState::InProgress;
+        task.session_id = Some(session_id.clone());
+        task.session_link = Some("https://example.com/session".to_string());
+        task.is_sandbox_running = true;
+        let task_id = task.task_id;
+
+        app.add_singleton_model(|_| {
+            let mut model = create_test_model();
+            model.tasks.insert(task_id, task);
+            model
+        });
+
+        app.update(|ctx| {
+            let action = AgentConversationsModel::resolve_open_action(
+                AgentConversationNavigationSubject::Entry(AgentConversationEntryId::AmbientRun(
+                    task_id,
+                )),
+                None,
+                ctx,
+            );
+
+            assert!(matches!(
+                action,
+                Some(WorkspaceAction::OpenAmbientAgentSession {
+                    task_id: resolved_task_id,
+                }) if resolved_task_id == task_id
+            ));
+        });
+    });
+}
+
+#[test]
+fn test_resolve_open_action_handles_server_token_subject_without_entry() {
+    App::test((), |mut app| async move {
+        add_entry_projection_test_models(&mut app);
+        app.add_singleton_model(|_| create_test_model());
+
+        let server_token = ServerConversationToken::new("server-token-subject".to_string());
+        app.update(|ctx| {
+            let action = AgentConversationsModel::resolve_open_action(
+                AgentConversationNavigationSubject::ServerToken(server_token.clone()),
+                None,
+                ctx,
+            );
+
+            assert!(matches!(
+                action,
+                Some(WorkspaceAction::OpenConversationTranscriptViewer {
+                    conversation_id,
+                    ambient_agent_task_id: None,
+                }) if conversation_id == server_token
+            ));
+        });
+    });
 }

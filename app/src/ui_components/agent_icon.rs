@@ -12,7 +12,7 @@ use zap_ng_cli::agent::Harness;
 use zap_ng_ui::{AppContext, SingletonEntity};
 
 use crate::ai::agent::conversation::ConversationStatus;
-use crate::ai::agent_conversations_model::ConversationOrTask;
+use crate::ai::agent_conversations_model::{AgentConversationEntry, AgentConversationProvenance};
 use crate::terminal::cli_agent_sessions::listener::session_supports_rich_status;
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::view::TerminalView;
@@ -54,24 +54,22 @@ pub(crate) fn terminal_view_agent_icon_variant(
     agent_icon_variant_from_terminal_inputs(&inputs)
 }
 
-/// Returns the agent-icon variant for a [`ConversationOrTask`] card row.
+/// Returns the agent-icon variant for a conversation list row.
 ///
-/// Task rows resolve their harness from [`ConversationOrTask::harness`]; conversation
-/// rows have no harness signal and always render as local Oz per the product spec.
-pub(crate) fn conversation_or_task_agent_icon_variant(
-    src: &ConversationOrTask<'_>,
-    app: &AppContext,
+/// The row's harness picks the brand circle, and a row backed by an ambient run gets the
+/// cloud lobe.
+pub(crate) fn agent_conversation_entry_icon_variant(
+    entry: &AgentConversationEntry,
 ) -> Option<IconWithStatusVariant> {
-    let status = src.status(app);
-    Some(match src {
-        ConversationOrTask::Task(_) => {
-            agent_icon_variant_for_task(src.harness().unwrap_or(Harness::Oz), status)
-        }
-        ConversationOrTask::Conversation(_) => IconWithStatusVariant::OzAgent {
-            status: Some(status),
-            is_ambient: false,
-        },
-    })
+    let status = entry.display.status.to_conversation_status();
+    let is_ambient = matches!(entry.provenance, AgentConversationProvenance::AmbientRun)
+        || entry.backing.has_ambient_run
+        || entry.identity.ambient_agent_task_id.is_some();
+    Some(agent_icon_variant_for_run(
+        entry.display.harness.unwrap_or(Harness::Oz),
+        status,
+        is_ambient,
+    ))
 }
 
 /// Primitive inputs to the terminal-view waterfall, gathered once from the live
@@ -150,13 +148,14 @@ fn agent_icon_variant_from_terminal_inputs(
     None
 }
 
-/// Pure task-card logic: maps a [`Harness`] and the task's current status into an
-/// [`IconWithStatusVariant`]. Task cards are always ambient. Falls back to the Oz
-/// variant for [`Harness::Oz`] and [`Harness::Unknown`], the latter so a future-server
-/// harness this client doesn't recognize doesn't render an unbranded gray circle.
-fn agent_icon_variant_for_task(
+/// Pure run-card logic: maps a [`Harness`], status, and ambient flag into an
+/// [`IconWithStatusVariant`]. Falls back to the Oz variant for [`Harness::Oz`] and
+/// [`Harness::Unknown`], the latter so a future-server harness this client doesn't
+/// recognize doesn't render an unbranded gray circle.
+fn agent_icon_variant_for_run(
     harness: Harness,
     status: ConversationStatus,
+    is_ambient: bool,
 ) -> IconWithStatusVariant {
     let cli_agent =
         CLIAgent::from_harness(harness).filter(|agent| !matches!(agent, CLIAgent::Unknown));
@@ -164,11 +163,11 @@ fn agent_icon_variant_for_task(
         Some(agent) => IconWithStatusVariant::CLIAgent {
             agent,
             status: Some(status),
-            is_ambient: true,
+            is_ambient,
         },
         None => IconWithStatusVariant::OzAgent {
             status: Some(status),
-            is_ambient: true,
+            is_ambient,
         },
     }
 }

@@ -4,18 +4,27 @@
 //! the same [`IconWithStatusVariant`]. Surfaces today are:
 //! - Terminal view (vertical tabs + pane header) via
 //!   [`super::agent_icon_variant_from_terminal_inputs`]
-//! - Task cards (conversation list) via [`super::agent_icon_variant_for_task`]
+//! - Task cards (conversation list) via [`super::agent_icon_variant_for_run`]
 //! - Notification mailbox — exercised in `notifications/item_tests.rs`
 //!
 //! Adding a new canonical state is a one-enum-variant + one `expected` arm + one `*_inputs`
 //! arm change; the table test below enforces every surface agrees.
+use chrono::Utc;
 use zap_ng_cli::agent::Harness;
 
 use super::{
-    agent_icon_variant_for_task, agent_icon_variant_from_terminal_inputs, CLISessionInputs,
-    TerminalIconInputs,
+    agent_conversation_entry_icon_variant, agent_icon_variant_for_run,
+    agent_icon_variant_from_terminal_inputs, CLISessionInputs, TerminalIconInputs,
 };
-use crate::ai::agent::conversation::ConversationStatus;
+use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
+use crate::ai::agent_conversations_model::entry::{
+    AgentConversationBackingData, AgentConversationCapabilities, AgentConversationCreator,
+    AgentConversationDisplayData, AgentConversationIdentity,
+};
+use crate::ai::agent_conversations_model::{
+    AgentConversationEntry, AgentConversationEntryId, AgentConversationProvenance,
+    AgentRunDisplayStatus,
+};
 use crate::terminal::CLIAgent;
 use crate::ui_components::icon_with_status::IconWithStatusVariant;
 
@@ -261,7 +270,7 @@ fn every_canonical_state_produces_consistent_icon_across_surfaces() {
         );
 
         if let Some((harness, status)) = state.task_inputs() {
-            let task_variant = agent_icon_variant_for_task(harness, status.clone());
+            let task_variant = agent_icon_variant_for_run(harness, status.clone(), true);
             let task_actual = AgentIconFields::from_variant(&task_variant);
             // Task cards always populate status (they derive it from `ConversationOrTask::status`).
             let expected_for_task = expected.clone().map(|mut fields| {
@@ -314,14 +323,14 @@ fn cli_agent_from_harness_maps_known_harnesses() {
 #[test]
 fn task_with_oz_or_unknown_harness_renders_as_oz() {
     // Oz harness explicitly: local Oz is the spec-defined fallback.
-    let variant = agent_icon_variant_for_task(Harness::Oz, ConversationStatus::Success);
+    let variant = agent_icon_variant_for_run(Harness::Oz, ConversationStatus::Success, true);
     let fields = AgentIconFields::from_variant(&variant).unwrap();
     assert!(!fields.is_cli);
     assert!(fields.is_ambient);
 
     // Unknown harness (e.g. server surfaced a future variant): also falls back to Oz so we
     // don't render an unbranded gray circle.
-    let variant = agent_icon_variant_for_task(Harness::Unknown, ConversationStatus::Success);
+    let variant = agent_icon_variant_for_run(Harness::Unknown, ConversationStatus::Success, true);
     let fields = AgentIconFields::from_variant(&variant).unwrap();
     assert!(!fields.is_cli);
     assert!(fields.is_ambient);
@@ -347,4 +356,56 @@ fn local_claude_vs_cloud_claude_differ_only_by_is_ambient() {
     assert_eq!(local.cli_agent, Some(CLIAgent::Claude));
     assert!(!local.is_ambient);
     assert!(cloud.is_ambient);
+}
+
+#[test]
+fn non_ambient_entry_uses_display_harness() {
+    let conversation_id = AIConversationId::new();
+    let entry = AgentConversationEntry {
+        id: AgentConversationEntryId::Conversation(conversation_id),
+        identity: AgentConversationIdentity {
+            local_conversation_id: Some(conversation_id),
+            ambient_agent_task_id: None,
+            server_conversation_token: None,
+        },
+        provenance: AgentConversationProvenance::CloudSyncedConversation,
+        display: AgentConversationDisplayData {
+            title: "Claude conversation".to_string(),
+            initial_query: None,
+            created_at: Utc::now(),
+            last_updated: Utc::now(),
+            status: AgentRunDisplayStatus::ConversationSucceeded,
+            creator: AgentConversationCreator::default(),
+            request_usage: None,
+            run_time: None,
+            source: None,
+            working_directory: None,
+            environment_id: None,
+            harness: Some(Harness::Claude),
+            artifacts: Vec::new(),
+        },
+        backing: AgentConversationBackingData {
+            has_loaded_conversation: true,
+            has_local_persisted_data: true,
+            has_cloud_data: true,
+            has_ambient_run: false,
+        },
+        capabilities: AgentConversationCapabilities {
+            can_open: true,
+            can_delete: false,
+            can_fork_locally: false,
+            can_cancel: false,
+        },
+    };
+
+    let variant = agent_conversation_entry_icon_variant(&entry).unwrap();
+    assert_eq!(
+        AgentIconFields::from_variant(&variant).unwrap(),
+        AgentIconFields {
+            is_cli: true,
+            cli_agent: Some(CLIAgent::Claude),
+            status: Some(ConversationStatus::Success),
+            is_ambient: false,
+        }
+    );
 }
