@@ -5,7 +5,7 @@ use zap_ng_ui::{AppContext, SingletonEntity};
 use super::{
     artifacts_match_filter, AgentManagementFilters, AgentRunDisplayStatus, ArtifactFilter,
     ConversationMetadata, ConversationOrTask, CreatedOnFilter, CreatorFilter, EnvironmentFilter,
-    HarnessFilter, OwnerFilter, SourceFilter, StatusFilter,
+    HarnessFilter, OwnerFilter, SessionStatus, SourceFilter, StatusFilter,
 };
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::AIConversationId;
@@ -29,6 +29,7 @@ pub enum AgentConversationEntryId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AgentConversationNavigationSubject {
     Entry(AgentConversationEntryId),
+    #[allow(dead_code)]
     ServerToken(ServerConversationToken),
 }
 
@@ -66,6 +67,7 @@ pub struct AgentConversationDisplayData {
     pub creator: AgentConversationCreator,
     pub request_usage: Option<f32>,
     pub run_time: Option<String>,
+    pub session_status: Option<SessionStatus>,
     pub source: Option<AgentSource>,
     pub working_directory: Option<String>,
     pub environment_id: Option<String>,
@@ -268,8 +270,10 @@ pub(super) fn entry_for_task(
             },
             request_usage: item.request_usage(app),
             run_time: item.run_time(),
+            session_status: item.get_session_status(),
             source: item.source().cloned(),
-            working_directory: None,
+            working_directory: conversation_metadata
+                .and_then(|metadata| metadata.initial_working_directory.clone()),
             environment_id: item.environment_id().map(ToString::to_string),
             harness: item.harness(),
             artifacts: item.artifacts(app),
@@ -365,6 +369,7 @@ fn entry_for_conversation_parts(
             },
             request_usage: item.request_usage(app),
             run_time: item.run_time(),
+            session_status: item.get_session_status(),
             source: item.source().cloned(),
             working_directory: metadata
                 .nav_data

@@ -42,7 +42,7 @@ pub use entry::{
 
 const SESSION_EXPIRATION_TIME: chrono::Duration = chrono::Duration::weeks(1);
 
-#[derive(PartialEq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum SessionStatus {
     Available,
     Expired,
@@ -407,6 +407,7 @@ pub enum ConversationOrTask<'a> {
     Conversation(&'a ConversationMetadata),
 }
 
+#[allow(dead_code)]
 impl ConversationOrTask<'_> {
     pub fn title(&self, app: &AppContext) -> String {
         match self {
@@ -1169,6 +1170,7 @@ impl AgentConversationsModel {
 
     /// Returns an iterator with all tasks and conversations with filters applied, sorted with the
     /// most recently updated items first.
+    #[allow(dead_code)]
     pub fn get_tasks_and_conversations(
         &self,
         filters: &AgentManagementFilters,
@@ -1238,6 +1240,7 @@ impl AgentConversationsModel {
     }
 
     /// Get a task by its task ID
+    #[allow(dead_code)]
     pub fn get_task(&self, task_id: &AmbientAgentTaskId) -> Option<ConversationOrTask<'_>> {
         self.tasks.get(task_id).map(ConversationOrTask::Task)
     }
