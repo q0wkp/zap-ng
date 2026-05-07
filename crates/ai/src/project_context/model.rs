@@ -6,6 +6,8 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+#[cfg(feature = "local_fs")]
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -254,6 +256,10 @@ pub struct ProjectContextModel {
     /// the Vec holds updates that arrived while that task was running.
     #[cfg(feature = "local_fs")]
     pending_updates: HashMap<PathBuf, Vec<RepositoryUpdate>>,
+    /// Repo roots that already have a watcher registered, so we never
+    /// subscribe more than once per root.
+    #[cfg(feature = "local_fs")]
+    watched_roots: HashSet<PathBuf>,
 }
 
 #[derive(Default, Debug)]
@@ -340,9 +346,6 @@ impl ProjectContextModel {
         root_path: PathBuf,
         ctx: &mut ModelContext<Self>,
     ) -> Result<()> {
-        if self.path_to_rules.contains_key(&root_path) {
-            return Ok(());
-        }
         #[cfg(feature = "local_fs")]
         {
             let root_clone = root_path.clone();
@@ -381,12 +384,18 @@ impl ProjectContextModel {
     // `RepoDetectionSource::TerminalNavigation` 路径被动走 register_watcher_for_path。
 
     #[cfg(feature = "local_fs")]
-    fn register_watcher_for_path(&self, path: &Path, ctx: &mut ModelContext<Self>) {
+    fn register_watcher_for_path(&mut self, path: &Path, ctx: &mut ModelContext<Self>) {
+        if self.watched_roots.contains(path) {
+            return;
+        }
+
         let Some(repository_model) =
             DirectoryWatcher::as_ref(ctx).get_watched_directory_for_path(path)
         else {
             return;
         };
+
+        self.watched_roots.insert(path.to_path_buf());
 
         let (repository_update_tx, repository_update_rx) = async_channel::unbounded();
         let start = repository_model.update(ctx, |repo, ctx| {
@@ -782,6 +791,10 @@ impl ProjectContextModel {
                     match async_fs::read_to_string(&target_file.path).await {
                         Ok(content) => {
                             existing_rules.upsert_rule(&target_file.path, content);
+                            rules_delta.discovered_rules.push(ProjectRulePath {
+                                path: target_file.path.clone(),
+                                project_root: project_root.clone(),
+                            });
                         }
                         Err(e) => {
                             log::warn!(
