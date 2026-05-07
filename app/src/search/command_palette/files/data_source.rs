@@ -134,51 +134,58 @@ impl FileDataSource {
 
         let (contents, git_changed_files) = self.contents_with_git_changes(app);
 
-        let mut results = Vec::new();
-
         let opened_files = OpenedFilesModel::as_ref(app);
 
         let repo_root = file_search_model.repo_root(app);
-        let opened_files =
-            repo_root.and_then(|repo_root| opened_files.opened_files_for_repo(&repo_root));
+        let opened_files = repo_root
+            .and_then(|repo_root| opened_files.opened_files_for_repo(&repo_root))
+            .cloned();
 
-        for item in contents.iter() {
-            if item.is_directory {
-                continue;
+        Box::pin(async move {
+            let mut results = Vec::new();
+
+            for chunk in contents.chunks(50) {
+                for item in chunk {
+                    if item.is_directory {
+                        continue;
+                    }
+
+                    let mut file_ranking = if git_changed_files.contains(&item.path) {
+                        FileRanking::ChangedInGit
+                    } else {
+                        FileRanking::None
+                    };
+
+                    if let Some(last_opened_timestamp) = opened_files
+                        .as_ref()
+                        .and_then(|opened_files| opened_files.get(&PathBuf::from(&item.path)))
+                    {
+                        file_ranking = FileRanking::OpenedInZapNG {
+                            timestamp: *last_opened_timestamp,
+                        };
+                    }
+
+                    let match_result = FuzzyMatchResult {
+                        score: 0,
+                        matched_indices: vec![], // No highlighting needed for zero state
+                    };
+
+                    let search_item = FileSearchItem {
+                        path: PathBuf::from(&item.path),
+                        project_directory: item.project_directory.clone(),
+                        match_result,
+                        line_and_column_arg: None,
+                        is_directory: item.is_directory,
+                    };
+                    results.push((file_ranking, QueryResult::from(search_item)));
+                }
+                futures_lite::future::yield_now().await;
             }
 
-            let mut file_ranking = if git_changed_files.contains(&item.path) {
-                FileRanking::ChangedInGit
-            } else {
-                FileRanking::None
-            };
+            results.sort_by_key(|(ranking, _)| *ranking);
 
-            if let Some(last_opened_timestamp) =
-                opened_files.and_then(|opened_files| opened_files.get(&PathBuf::from(&item.path)))
-            {
-                file_ranking = FileRanking::OpenedInZapNG {
-                    timestamp: *last_opened_timestamp,
-                };
-            }
-
-            let match_result = FuzzyMatchResult {
-                score: 0,
-                matched_indices: vec![], // No highlighting needed for zero state
-            };
-
-            let search_item = FileSearchItem {
-                path: PathBuf::from(&item.path),
-                project_directory: item.project_directory.clone(),
-                match_result,
-                line_and_column_arg: None,
-                is_directory: item.is_directory,
-            };
-            results.push((file_ranking, QueryResult::from(search_item)));
-        }
-
-        results.sort_by_key(|(ranking, _)| *ranking);
-
-        Box::pin(async move { Ok(results.into_iter().map(|(_, ranking)| ranking).collect()) })
+            Ok(results.into_iter().map(|(_, ranking)| ranking).collect())
+        })
     }
 
     /// Handle non-empty query with fuzzy matching (no git status needed)
