@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use warp_core::channel::{Channel, ChannelState};
+use warp_core::session_id::SessionId;
 use warp_util::path::warp_shell_path;
 
 use crate::terminal::available_shells::AvailableShell;
-use crate::terminal::bootstrap::init_shell_script_for_shell;
+use crate::terminal::bootstrap::{generate_session_id, init_shell_script_for_shell};
 use crate::terminal::local_tty::docker_sandbox::DockerSandboxShellStarter;
 use crate::terminal::shell::{ShellName, ShellType};
 use crate::terminal::ShellLaunchData;
@@ -72,14 +73,18 @@ impl ShellStarter {
                     executable_path,
                     shell_type,
                 } => {
+                    let session_id = generate_session_id();
+                    let args = arguments_for_session_spawning_command(
+                        executable_path.to_string_lossy().as_ref(),
+                        shell_type,
+                        session_id,
+                    );
                     return Some(ShellStarterSource::Override(ShellStarter::Direct(
                         DirectShellStarter {
-                            args: arguments_for_session_spawning_command(
-                                executable_path.to_string_lossy().as_ref(),
-                                shell_type,
-                            ),
+                            args,
                             shell_path: executable_path,
                             shell_type,
+                            session_id,
                         },
                     )));
                 }
@@ -98,6 +103,7 @@ impl ShellStarter {
                                 args: Vec::new(),
                                 shell_path: sbx_path,
                                 shell_type: ShellType::Bash,
+                                session_id: generate_session_id(),
                             },
                             base_image,
                         ),
@@ -111,13 +117,17 @@ impl ShellStarter {
                 .unwrap_or_else(|| {
                     panic!("Cannot spawn shell; $WARP_SHELL_PATH is invalid: {warp_shell_env_var}")
                 });
+            let session_id = generate_session_id();
+            let args = arguments_for_session_spawning_command(
+                warp_shell_path.as_path().to_string_lossy().as_ref(),
+                shell_type,
+                session_id,
+            );
             return Some(ShellStarterSource::Environment(DirectShellStarter {
-                args: arguments_for_session_spawning_command(
-                    warp_shell_path.as_path().to_string_lossy().as_ref(),
-                    shell_type,
-                ),
+                args,
                 shell_path: warp_shell_path,
                 shell_type,
+                session_id,
             }));
         }
 
@@ -137,13 +147,17 @@ impl ShellStarter {
                 if let Some((resolved_pw_shell_path, shell_type)) =
                     pw_shell_path.as_deref().and_then(supported_shell_path_and_type)
                 {
+                    let session_id = generate_session_id();
+                    let args = arguments_for_session_spawning_command(
+                        resolved_pw_shell_path.as_path().to_string_lossy().as_ref(),
+                        shell_type,
+                        session_id,
+                    );
                     return Some(ShellStarterSource::UserDefault(DirectShellStarter {
-                        args: arguments_for_session_spawning_command(
-                            resolved_pw_shell_path.as_path().to_string_lossy().as_ref(),
-                            shell_type,
-                        ),
+                        args,
                         shell_path: resolved_pw_shell_path,
                         shell_type,
+                        session_id,
                     }));
                 }
                 let unsupported_shell = pw_shell_path;
@@ -161,15 +175,19 @@ impl ShellStarter {
                     return None;
                 };
 
+                let session_id = generate_session_id();
+                let args = arguments_for_session_spawning_command(
+                    resolved_default_shell_path.as_path().to_string_lossy().as_ref(),
+                    shell_type,
+                    session_id,
+                );
                 Some(ShellStarterSource::Fallback {
                     unsupported_shell,
                     starter: DirectShellStarter {
-                        args: arguments_for_session_spawning_command(
-                            resolved_default_shell_path.as_path().to_string_lossy().as_ref(),
-                            shell_type,
-                        ),
+                        args,
                         shell_path: resolved_default_shell_path,
                         shell_type,
+                        session_id,
                     },
                 })
             }
@@ -204,6 +222,12 @@ pub struct DirectShellStarter {
     /// Arguments to be passed to the shell binary at [`shell_path`] when spawning a new Warp
     /// session.
     args: Vec<OsString>,
+
+    /// The client-generated session ID for the shell bootstrap. For shells
+    /// whose init script is passed in command args, this ID is already embedded
+    /// in `args`. For zsh shells, `TerminalManager::enqueue_init_script`
+    /// injects this same ID immediately before PTY creation.
+    session_id: SessionId,
 }
 
 #[derive(Debug)]
@@ -264,6 +288,7 @@ impl DirectShellStarter {
             shell_type,
             shell_path,
             args,
+            session_id: generate_session_id(),
         }
     }
 
@@ -283,6 +308,11 @@ impl DirectShellStarter {
 
     pub fn args(&self) -> &Vec<OsString> {
         &self.args
+    }
+
+    /// Returns the client-generated session ID for this shell bootstrap.
+    pub fn session_id(&self) -> SessionId {
+        self.session_id
     }
 
     pub(super) fn display_name(&self) -> &str {
@@ -318,6 +348,7 @@ fn parse_shell_type_from_path(path: &Path) -> Option<(PathBuf, ShellType)> {
 fn arguments_for_session_spawning_command(
     resolved_shell_path: &str,
     shell_type: ShellType,
+    session_id: SessionId,
 ) -> Vec<OsString> {
     // Note we typically go through bash so that we can launch the user's shell
     // with a leading '-', making it a login shell.
@@ -360,7 +391,7 @@ fn arguments_for_session_spawning_command(
                 format!(
                     r#"exec -a bash '{}' --rcfile <(echo '{}')"#,
                     resolved_shell_path,
-                    init_shell_script_for_shell(ShellType::Bash, &crate::ASSETS)
+                    init_shell_script_for_shell(ShellType::Bash, &crate::ASSETS, session_id)
                 )
                 .into(),
             ]
@@ -394,26 +425,29 @@ fn arguments_for_session_spawning_command(
                     // See this issue: https://github.com/zerx-lab/warp/issues/7588
                     r#"exec '{}' -f no-mark-prompt --login --init-command '{}'"#,
                     resolved_shell_path,
-                    init_shell_script_for_shell(ShellType::Fish, &crate::ASSETS)
+                    init_shell_script_for_shell(ShellType::Fish, &crate::ASSETS, session_id)
                 )
                 .into(),
             ]
         }
-        ShellType::PowerShell => vec![
-            // When PowerShell starts a session, it writes "PowerShell <version>" to the PTY. This
-            // option suppresses that message.
-            "-NoLogo".to_owned().into(),
-            // Skip RC files. We load these manually later.
-            "-NoProfile".to_owned().into(),
-            // Normally, passing the "-Command" option causes the shell to exit after executing
-            // those commands. Passing "-NoExit" suppresses that so PowerShell remains interactive
-            // afterwards.
-            "-NoExit".to_owned().into(),
-            // This arg must be last, as everything positioned after the "-Command" flag is treated
-            // as the value for this arg.
-            "-Command".to_owned().into(),
-            init_shell_script_for_shell(ShellType::PowerShell, &crate::ASSETS).into(),
-        ],
+        ShellType::PowerShell => {
+            vec![
+                // When PowerShell starts a session, it writes "PowerShell <version>" to the PTY. This
+                // option suppresses that message.
+                "-NoLogo".to_owned().into(),
+                // Skip RC files. We load these manually later.
+                "-NoProfile".to_owned().into(),
+                // Normally, passing the "-Command" option causes the shell to exit after executing
+                // those commands. Passing "-NoExit" suppresses that so PowerShell remains interactive
+                // afterwards.
+                "-NoExit".to_owned().into(),
+                // This arg must be last, as everything positioned after the "-Command" flag is treated
+                // as the value for this arg.
+                "-Command".to_owned().into(),
+                init_shell_script_for_shell(ShellType::PowerShell, &crate::ASSETS, session_id)
+                    .into(),
+            ]
+        }
     }
 }
 
