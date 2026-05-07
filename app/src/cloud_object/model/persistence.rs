@@ -13,6 +13,7 @@ use itertools::Itertools;
 use rand::Rng;
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use zap_ng_util::sync::Condition;
 
 use super::generic_string_model::GenericStringObjectId;
 use crate::ai::execution_profiles::AIExecutionProfileObject;
@@ -32,7 +33,6 @@ use crate::persistence::ModelEvent;
 use crate::server::ids::{HashableId, ObjectUid, SyncId, ToServerId};
 use crate::server_time::ServerTimestamp;
 use crate::settings::cloud_preferences::{PreferenceObject, PreferenceObjectModel};
-use crate::util::sync::Condition;
 use crate::workflows::workflow::Workflow;
 use crate::workflows::workflow_enum::{WorkflowEnum, WorkflowEnumObject, WorkflowEnumObjectModel};
 use crate::workflows::{WorkflowObject, WorkflowObjectModel};

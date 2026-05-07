@@ -47,6 +47,7 @@ use zap_ng_ui::{
 use zap_ng_util::content_version::ContentVersion;
 use zap_ng_util::file::{FileId, FileLoadError, FileSaveError};
 use zap_ng_util::path::to_relative_path;
+use zap_ng_util::sync::Condition;
 
 use crate::code::editor::EditorReviewComment;
 use crate::code::footer::{CodeFooterView, CodeFooterViewEvent};
@@ -55,7 +56,6 @@ use crate::code::SaveOutcome;
 use crate::code_review::comments::CommentId;
 use crate::settings::AISettings;
 use crate::terminal::TerminalView;
-use crate::util::sync::Condition;
 
 const DROP_SHADOW_COLOR: ColorU = ColorU {
     r: 0,

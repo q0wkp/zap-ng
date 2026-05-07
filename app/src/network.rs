@@ -6,8 +6,7 @@
 use std::future::Future;
 
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
-
-use crate::util::sync::Condition;
+use zap_ng_util::sync::Condition;
 
 /// Represents whether the client is connected to the network.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]

@@ -18,6 +18,7 @@ use zap_ng_core::command::ExitCode;
 use zap_ng_ui::r#async::FutureExt;
 use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, ViewHandle};
 use zap_ng_util::path::ShellFamily;
+use zap_ng_util::sync::Condition;
 
 use super::AgentDriverError;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
@@ -28,7 +29,6 @@ use crate::terminal::model::block::{BlockId, SerializedBlock};
 use crate::terminal::shared_session::IsSharedSessionCreator;
 use crate::terminal::shell::ShellType;
 use crate::terminal::TerminalView;
-use crate::util::sync::Condition;
 
 const TERMINAL_SESSION_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(60);
 

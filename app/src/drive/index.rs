@@ -35,6 +35,7 @@ use zap_ng_ui::{
     AppContext, BlurContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView,
     UpdateView, View, ViewContext, ViewHandle, WindowId,
 };
+use zap_ng_util::sync::Condition;
 
 use super::cloud_object_naming_dialog::ObjectNamingDialog;
 use super::drive_helpers::{
@@ -85,7 +86,6 @@ use crate::ui_components::menu_button::{icon_button_with_context_menu, MenuDirec
 #[cfg(target_family = "wasm")]
 use crate::uri::web_intent_parser::open_url_on_desktop;
 use crate::util::color::coloru_with_opacity;
-use crate::util::sync::Condition;
 use crate::view_components::{Dropdown, DropdownItem};
 use crate::workflows::{WorkflowObject, WorkflowViewMode};
 use crate::workspace::active_terminal_in_window;
