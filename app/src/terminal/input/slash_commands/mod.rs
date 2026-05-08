@@ -18,7 +18,7 @@ use zap_ng_core::features::FeatureFlag;
 use zap_ng_core::send_telemetry_from_ctx;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::{SingletonEntity, ViewContext};
+use zap_ng_ui::{AppContext, SingletonEntity, ViewContext};
 #[cfg(feature = "local_fs")]
 use zap_ng_util::path::{expand_session_home, CleanPathResult, LineAndColumnArg};
 
@@ -139,12 +139,21 @@ fn open_file_command_path(
 }
 
 impl Input {
+    fn is_slash_command_available(&self, command: &StaticCommand, ctx: &AppContext) -> bool {
+        self.slash_command_data_source
+            .as_ref(ctx)
+            .command_is_active(command, ctx)
+    }
+
     pub(super) fn select_slash_command(
         &mut self,
         command: &StaticCommand,
         trigger: SlashCommandTrigger,
         ctx: &mut ViewContext<Self>,
     ) {
+        if !self.is_slash_command_available(command, ctx) {
+            return;
+        }
         if command.argument.as_ref().is_none() {
             self.execute_slash_command(
                 command, None, trigger, /*is_queued_prompt*/ false, ctx,
@@ -907,6 +916,9 @@ impl Input {
             SlashCommandEntryState::SlashCommand(detected_command) => {
                 let command = detected_command.command.clone();
                 let argument = detected_command.argument.clone();
+                if !self.is_slash_command_available(&command, ctx) {
+                    return false;
+                }
                 self.execute_slash_command(
                     &command,
                     argument.as_ref(),
@@ -957,6 +969,9 @@ impl Input {
             SlashCommandEntryState::SlashCommand(detected_command) => {
                 let command = detected_command.command.clone();
                 let argument = detected_command.argument.clone();
+                if !self.is_slash_command_available(&command, ctx) {
+                    return false;
+                }
                 self.execute_slash_command(
                     &command,
                     argument.as_ref(),

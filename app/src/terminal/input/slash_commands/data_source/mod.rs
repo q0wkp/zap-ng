@@ -49,6 +49,12 @@ pub struct DataSourceArgs {
     pub terminal_view_id: EntityId,
 }
 
+/// Context needed to decide which slash commands are enabled.
+struct ActiveCommandsContext {
+    session_context: Availability,
+    is_cli_agent_input: bool,
+}
+
 pub struct SlashCommandDataSource {
     active_session: ModelHandle<ActiveSession>,
     agent_view_controller: ModelHandle<AgentViewController>,
@@ -133,6 +139,28 @@ impl SlashCommandDataSource {
     const CLI_AGENT_INPUT_ALLOWED_COMMANDS: &[&str] = &["/prompts", "/skills"];
 
     fn recompute_active_commands(&mut self, ctx: &mut ModelContext<Self>) {
+        let active_commands_context = self.active_commands_context(ctx);
+
+        let old_active_command_count = self.active_commands_by_id.len();
+        self.active_commands_by_id = HashMap::from_iter(
+            COMMAND_REGISTRY
+                .all_commands_by_id()
+                .filter(|(_, command)| {
+                    self.command_is_active_in_context(command, &active_commands_context)
+                })
+                .map(|(id, command)| (id, command.clone())),
+        );
+
+        // This is an imperfect heuristic, but better than re-firing unnecessarily.
+        //
+        // If it actually matters, we can update it.
+        if self.active_commands_by_id.len() != old_active_command_count {
+            ctx.emit(UpdatedActiveCommands);
+        }
+    }
+
+    /// Gather the context needed to check slash command availability.
+    fn active_commands_context(&self, ctx: &AppContext) -> ActiveCommandsContext {
         let is_cli_agent_input = self.is_cli_agent_input_open(ctx);
 
         let mut session_context = Availability::empty();
@@ -186,25 +214,33 @@ impl SlashCommandDataSource {
             session_context |= Availability::AI_ENABLED;
         }
 
-        let old_active_command_count = self.active_commands_by_id.len();
-        self.active_commands_by_id = HashMap::from_iter(
-            COMMAND_REGISTRY
-                .all_commands_by_id()
-                .filter(|(_, command)| command.is_active(session_context))
-                // When CLI agent input is open, restrict to the explicit allowlist.
-                .filter(|(_, command)| {
-                    !is_cli_agent_input
-                        || Self::CLI_AGENT_INPUT_ALLOWED_COMMANDS.contains(&command.name)
-                })
-                .map(|(id, command)| (id, command.clone())),
-        );
-
-        // This is an imperfect heuristic, but better than re-firing unnecessarily.
-        //
-        // If it actually matters, we can update it.
-        if self.active_commands_by_id.len() != old_active_command_count {
-            ctx.emit(UpdatedActiveCommands);
+        ActiveCommandsContext {
+            session_context,
+            is_cli_agent_input,
         }
+    }
+
+    fn command_is_active_in_context(
+        &self,
+        command: &StaticCommand,
+        context: &ActiveCommandsContext,
+    ) -> bool {
+        if !command.is_active(context.session_context) {
+            return false;
+        }
+        // When CLI agent input is open, restrict to the explicit allowlist.
+        if context.is_cli_agent_input
+            && !Self::CLI_AGENT_INPUT_ALLOWED_COMMANDS.contains(&command.name)
+        {
+            return false;
+        }
+
+        true
+    }
+
+    pub(crate) fn command_is_active(&self, command: &StaticCommand, ctx: &AppContext) -> bool {
+        let active_commands_context = self.active_commands_context(ctx);
+        self.command_is_active_in_context(command, &active_commands_context)
     }
 
     /// Update the active repository root for this terminal. Called by the parent when
