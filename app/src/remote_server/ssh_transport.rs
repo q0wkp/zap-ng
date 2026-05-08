@@ -23,7 +23,7 @@ use remote_server::setup::{
     parse_uname_output, remote_server_daemon_dir, PreinstallCheckResult, RemotePlatform,
 };
 use remote_server::ssh::ssh_args;
-use remote_server::transport::{Connection, RemoteTransport};
+use remote_server::transport::{Connection, Error, RemoteTransport};
 use warpui::r#async::{executor, FutureExt as _};
 
 /// SSH transport: connects via a ControlMaster socket.
@@ -80,30 +80,9 @@ impl SshTransport {
     }
 }
 
-#[derive(Debug)]
-enum InstallError {
-    ScriptFailed { exit_code: i32, stderr: String },
-    Other(anyhow::Error),
-}
-
-impl fmt::Display for InstallError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::ScriptFailed { exit_code, stderr } => {
-                write!(f, "install script failed (exit {exit_code}): {stderr}")
-            }
-            Self::Other(error) => write!(f, "{error:#}"),
-        }
-    }
-}
-
-impl From<anyhow::Error> for InstallError {
-    fn from(error: anyhow::Error) -> Self {
-        Self::Other(error)
-    }
-}
-
-async fn detect_remote_platform(socket_path: &Path) -> Result<RemotePlatform> {
+/// Runs `uname -sm` on the remote host via the ControlMaster socket and
+/// parses the output into a [`RemotePlatform`].
+async fn detect_remote_platform(socket_path: &Path) -> Result<RemotePlatform, Error> {
     let output = remote_server::ssh::run_ssh_command(
         socket_path,
         "uname -sm",
@@ -118,10 +97,12 @@ async fn detect_remote_platform(socket_path: &Path) -> Result<RemotePlatform> {
 
     let code = output.status.code().unwrap_or(-1);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(anyhow!("uname -sm exited with code {code}: {stderr}"))
+    Err(Error::Other(anyhow!(
+        "uname -sm exited with code {code}: {stderr}"
+    )))
 }
 
-async fn verify_installed_binary(socket_path: &Path) -> Result<()> {
+async fn verify_installed_binary(socket_path: &Path) -> Result<(), Error> {
     let output = remote_server::ssh::run_ssh_command(
         socket_path,
         &remote_server::setup::binary_check_command(),
@@ -135,9 +116,10 @@ async fn verify_installed_binary(socket_path: &Path) -> Result<()> {
 
     let code = output.status.code().unwrap_or(-1);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(anyhow!(
-        "installed binary check failed with code {code}: {stderr}"
-    ))
+    Err(Error::ScriptFailed {
+        exit_code: code,
+        stderr: stderr.into_owned(),
+    })
 }
 
 async fn run_install_script(
@@ -145,21 +127,21 @@ async fn run_install_script(
     staging_tarball_path: Option<&str>,
     expected_sha256: Option<&str>,
     timeout: std::time::Duration,
-) -> core::result::Result<(), InstallError> {
+) -> Result<(), Error> {
     let script = remote_server::setup::install_script(staging_tarball_path, expected_sha256);
     match remote_server::ssh::run_ssh_script(socket_path, &script, timeout).await {
         Ok(output) if output.status.success() => Ok(()),
         Ok(output) => {
             let exit_code = output.status.code().unwrap_or(-1);
             let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-            Err(InstallError::ScriptFailed { exit_code, stderr })
+            Err(Error::ScriptFailed { exit_code, stderr })
         }
-        Err(error) => Err(InstallError::Other(error)),
+        Err(error) => Err(error.into()),
     }
 }
 
-fn should_skip_scp_fallback(error: &InstallError) -> bool {
-    matches!(error, InstallError::ScriptFailed { exit_code: 2, .. })
+fn should_skip_scp_fallback(error: &Error) -> bool {
+    matches!(error, Error::ScriptFailed { exit_code: 2, .. })
 }
 
 // ===========================================================================
@@ -468,7 +450,7 @@ async fn dev_install_local_binary(socket_path: &Path) -> Result<()> {
     }
 
     // 复用既有校验逻辑确认上传的二进制可运行。
-    verify_installed_binary(socket_path).await
+    Ok(verify_installed_binary(socket_path).await?)
 }
 
 /// Downloads a file of a release, the remote server's tarball or its SHA-256 file.
@@ -582,14 +564,14 @@ async fn release_sha256(download_url: &str, dir: &Path) -> Result<String> {
 
 /// The SHA-256 the tarball of this build's release must have on the host behind `socket_path`,
 /// for the install script there to check its download against.
-async fn signed_release_sha256(socket_path: &Path, tag: &str) -> Result<String> {
+async fn signed_release_sha256(socket_path: &Path, tag: &str) -> Result<String, Error> {
     let platform = detect_remote_platform(socket_path).await?;
     let download_url = remote_server::setup::download_tarball_url(tag, &platform);
-    let tempdir = tempfile::tempdir()?;
-    release_sha256(&download_url, tempdir.path()).await
+    let tempdir = tempfile::tempdir().map_err(anyhow::Error::from)?;
+    Ok(release_sha256(&download_url, tempdir.path()).await?)
 }
 
-async fn scp_install_fallback(socket_path: &Path) -> Result<()> {
+async fn scp_install_fallback(socket_path: &Path) -> Result<(), Error> {
     let platform = detect_remote_platform(socket_path).await?;
     let tag = match remote_server::setup::release_tag() {
         Some(tag) => tag.to_owned(),
@@ -608,12 +590,12 @@ async fn scp_install_fallback(socket_path: &Path) -> Result<()> {
     if !mkdir_output.status.success() {
         let code = mkdir_output.status.code().unwrap_or(-1);
         let stderr = String::from_utf8_lossy(&mkdir_output.stderr);
-        return Err(anyhow!(
+        return Err(Error::Other(anyhow!(
             "remote-server dir creation failed with code {code}: {stderr}"
-        ));
+        )));
     }
 
-    let tempdir = tempfile::tempdir()?;
+    let tempdir = tempfile::tempdir().map_err(anyhow::Error::from)?;
     // The SHA-256 first, so that a release without one isn't downloaded for nothing.
     let sha256 = release_sha256(&download_url, tempdir.path()).await?;
     let tarball_path = tempdir.path().join("zap-ng.tar.gz");
@@ -640,8 +622,7 @@ async fn scp_install_fallback(socket_path: &Path) -> Result<()> {
         None,
         remote_server::setup::SCP_INSTALL_TIMEOUT,
     )
-    .await
-    .map_err(|error| anyhow!("staged install failed: {error}"))?;
+    .await?;
 
     verify_installed_binary(socket_path).await
 }
@@ -649,18 +630,14 @@ async fn scp_install_fallback(socket_path: &Path) -> Result<()> {
 impl RemoteTransport for SshTransport {
     fn detect_platform(
         &self,
-    ) -> Pin<Box<dyn Future<Output = Result<RemotePlatform, String>> + Send>> {
+    ) -> Pin<Box<dyn Future<Output = Result<RemotePlatform, Error>> + Send>> {
         let socket_path = self.socket_path.clone();
-        Box::pin(async move {
-            detect_remote_platform(&socket_path)
-                .await
-                .map_err(|e| format!("{e:#}"))
-        })
+        Box::pin(async move { detect_remote_platform(&socket_path).await })
     }
 
     fn run_preinstall_check(
         &self,
-    ) -> Pin<Box<dyn Future<Output = Result<PreinstallCheckResult, String>> + Send>> {
+    ) -> Pin<Box<dyn Future<Output = Result<PreinstallCheckResult, Error>> + Send>> {
         let socket_path = self.socket_path.clone();
         Box::pin(async move {
             match remote_server::ssh::run_ssh_script(
@@ -675,41 +652,39 @@ impl RemoteTransport for SshTransport {
                     Ok(PreinstallCheckResult::parse(&stdout))
                 }
                 Ok(output) => {
-                    let code = output.status.code().unwrap_or(-1);
-                    let stderr = String::from_utf8_lossy(&output.stderr);
-                    Err(format!(
-                        "Preinstall check exited with code {code}: {stderr}"
-                    ))
+                    let exit_code = output.status.code().unwrap_or(-1);
+                    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                    Err(Error::ScriptFailed { exit_code, stderr })
                 }
-                Err(e) => Err(format!("{e:#}")),
+                Err(e) => Err(e.into()),
             }
         })
     }
 
-    fn check_binary(&self) -> Pin<Box<dyn Future<Output = Result<bool, String>> + Send>> {
+    fn check_binary(&self) -> Pin<Box<dyn Future<Output = Result<bool, Error>> + Send>> {
         let socket_path = self.socket_path.clone();
         Box::pin(async move {
-            let bin_path = remote_server::setup::remote_server_binary();
-            log::info!("Checking for remote server binary at {bin_path}");
-            match remote_server::ssh::run_ssh_command(
+            let cmd = remote_server::setup::binary_check_command();
+            let output = remote_server::ssh::run_ssh_command(
                 &socket_path,
-                &remote_server::setup::binary_check_command(),
+                &cmd,
                 remote_server::setup::CHECK_TIMEOUT,
             )
-            .await
-            {
-                // `{binary} --version` 退出 0 表示存在且可运行。
-                // 126/127 表示缺失或不可执行;其他非 0 退出视为真实检查失败。
-                Ok(output) => match output.status.code() {
-                    Some(0) => Ok(true),
-                    Some(126) | Some(127) => Ok(false),
-                    Some(code) => {
-                        let stderr = String::from_utf8_lossy(&output.stderr);
-                        Err(format!("binary check exited with code {code}: {stderr}"))
-                    }
-                    None => Err("binary check terminated by signal".into()),
-                },
-                Err(e) => Err(format!("{e:#}")),
+            .await?;
+            // `--version` exits 0 when the binary runs. The shell returns
+            // 126 or 127 when the binary cannot run or is missing.
+            match output.status.code() {
+                Some(0) => Ok(true),
+                Some(126) | Some(127) => Ok(false),
+                Some(code) => {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    Err(Error::Other(anyhow::anyhow!(
+                        "binary check exited with code {code}: {stderr}"
+                    )))
+                }
+                None => Err(Error::Other(anyhow::anyhow!(
+                    "binary check terminated by signal"
+                ))),
             }
         })
     }
@@ -747,7 +722,7 @@ impl RemoteTransport for SshTransport {
         })
     }
 
-    fn install_binary(&self) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send>> {
+    fn install_binary(&self) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send>> {
         let socket_path = self.socket_path.clone();
         Box::pin(async move {
             log::info!(
@@ -776,11 +751,7 @@ impl RemoteTransport for SshTransport {
             // build made from a release checks its release's signature here and hands over the
             // SHA-256. Without a valid signature nothing is installed.
             let expected_sha256 = match remote_server::setup::release_tag() {
-                Some(tag) => Some(
-                    signed_release_sha256(&socket_path, tag)
-                        .await
-                        .map_err(|error| format!("{error:#}"))?,
-                ),
+                Some(tag) => Some(signed_release_sha256(&socket_path, tag).await?),
                 None => None,
             };
 
@@ -792,18 +763,11 @@ impl RemoteTransport for SshTransport {
             )
             .await
             {
-                Ok(()) => verify_installed_binary(&socket_path)
-                    .await
-                    .map_err(|error| format!("{error:#}")),
-                Err(error) if should_skip_scp_fallback(&error) => Err(error.to_string()),
+                Ok(()) => verify_installed_binary(&socket_path).await,
+                Err(error) if should_skip_scp_fallback(&error) => Err(error),
                 Err(error) => {
-                    log::warn!("remote-server install failed, trying SCP fallback: {error}");
-                    match scp_install_fallback(&socket_path).await {
-                        Ok(()) => Ok(()),
-                        Err(fallback_error) => {
-                            Err(format!("{error}; SCP fallback failed: {fallback_error:#}"))
-                        }
-                    }
+                    log::warn!("remote-server install failed, trying SCP fallback: {error:#}");
+                    scp_install_fallback(&socket_path).await
                 }
             }
         })
