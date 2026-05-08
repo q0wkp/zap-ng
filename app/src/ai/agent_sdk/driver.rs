@@ -34,7 +34,7 @@ use crate::ai::agent::{
 };
 use crate::ai::agent_events::DisabledAgentEventStreamClient;
 use crate::ai::agent_sdk::driver::harness::{
-    task_env_vars, HarnessKind, HarnessRunner, SavePoint, ThirdPartyHarness,
+    harness_model_env_vars, task_env_vars, HarnessKind, HarnessRunner, SavePoint, ThirdPartyHarness,
 };
 use crate::ai::ambient_agents::{
     conversation_output_status_from_conversation, AmbientAgentTaskId, AmbientConversationStatus,
@@ -178,6 +178,8 @@ pub struct AgentDriverOptions {
     pub idle_on_complete: Option<Duration>,
     /// Selected execution harness for this run.
     pub selected_harness: Harness,
+    /// Model ID for the selected harness. Only used for non-Oz harnesses.
+    pub harness_model_id: Option<String>,
 }
 
 /// `AgentDriver` is a model for driving an ambient ZapNG agent to completion.
@@ -340,6 +342,7 @@ impl AgentDriver {
             idle_on_complete,
             secrets,
             selected_harness,
+            harness_model_id,
         } = options;
 
         safe_info!(
@@ -361,6 +364,10 @@ impl AgentDriver {
             task_id.as_ref(),
             parent_run_id.as_deref(),
             selected_harness,
+        ));
+        env_vars.extend(harness_model_env_vars(
+            selected_harness,
+            harness_model_id.as_deref(),
         ));
 
         // Signal to third-party harnesses (e.g. Claude Code) that we're in a sandbox
