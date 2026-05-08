@@ -179,7 +179,7 @@ pub struct AgentDriverOptions {
     /// Selected execution harness for this run.
     pub selected_harness: Harness,
     /// Model ID for the selected harness. Only used for non-Oz harnesses.
-    pub harness_model_id: Option<String>,
+    pub third_party_harness_model_id: Option<String>,
 }
 
 /// `AgentDriver` is a model for driving an ambient ZapNG agent to completion.
@@ -214,6 +214,7 @@ pub struct AgentDriver {
     // Optional idle timeout after completion. If set, the process will stay alive for follow-ups
     // and exit after this period of inactivity.
     idle_on_complete: Option<Duration>,
+    third_party_harness_model_id: Option<String>,
 }
 
 pub(crate) enum SDKConversationOutputStatus {
@@ -342,7 +343,7 @@ impl AgentDriver {
             idle_on_complete,
             secrets,
             selected_harness,
-            harness_model_id,
+            third_party_harness_model_id,
         } = options;
 
         safe_info!(
@@ -367,7 +368,7 @@ impl AgentDriver {
         ));
         env_vars.extend(harness_model_env_vars(
             selected_harness,
-            harness_model_id.as_deref(),
+            third_party_harness_model_id.as_deref(),
         ));
 
         // Signal to third-party harnesses (e.g. Claude Code) that we're in a sandbox
@@ -402,6 +403,7 @@ impl AgentDriver {
             task_id,
             harness: None,
             idle_on_complete,
+            third_party_harness_model_id,
         })
     }
 
@@ -1050,8 +1052,13 @@ impl AgentDriver {
         let system_prompt: Option<String> = None;
         let resumption_prompt: Option<String> = None;
 
-        let secrets = foreground
-            .spawn(|me, _| Arc::clone(&me.secrets))
+        let (secrets, third_party_harness_model_id) = foreground
+            .spawn(|me, _| {
+                (
+                    Arc::clone(&me.secrets),
+                    me.third_party_harness_model_id.clone(),
+                )
+            })
             .await
             .map_err(|_| AgentDriverError::InvalidRuntimeState)?;
 
@@ -1085,6 +1092,7 @@ impl AgentDriver {
                 terminal_driver,
                 &resolved_env_vars,
                 &resolved_mcp_servers,
+                third_party_harness_model_id.as_deref(),
             )?
             .into();
 

@@ -491,7 +491,7 @@ impl AgentDriverRunner {
 
                 let should_share = false;
 
-                let harness_model_id = merged_config
+                let third_party_harness_model_id = merged_config
                     .harness
                     .as_ref()
                     .and_then(|h| h.model_id.clone());
@@ -503,7 +503,7 @@ impl AgentDriverRunner {
                     idle_on_complete: args.idle_on_complete.map(|d| d.into()),
                     secrets: Default::default(),
                     selected_harness: args.harness,
-                    harness_model_id,
+                    third_party_harness_model_id,
                 };
 
                 Ok((task, driver_options))
