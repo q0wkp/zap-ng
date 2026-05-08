@@ -19,13 +19,16 @@ license = "MIT AND Bitstream-Vera AND OFL-1.1 AND AGPL-3.0-only"
 name = "warp"
 path = "src/lib.rs"
 
-# ZapNG 只保留两个 bin:打包用的 zap-ng,以及构建期工具 generate_settings_schema。
-# 原 warp 多渠道发布的 dev/stable/preview/local bin 已删除。
-
 [[bin]]
 name = "zap-ng"
 path = "src/bin/zap_ng.rs"
 test = false
+
+[[bin]]
+name = "zap-ng-integration"
+path = "src/bin/integration.rs"
+test = false
+required-features = ["integration_tests"]
 
 [[bin]]
 name = "generate_settings_schema"
