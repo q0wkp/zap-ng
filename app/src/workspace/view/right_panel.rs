@@ -29,6 +29,7 @@ use zap_ng_util::path::LineAndColumnArg;
 
 use crate::ai::agent::AgentReviewCommentBatch;
 use crate::appearance::Appearance;
+use crate::code::buffer_location::BufferLocation;
 use crate::code_review::code_review_header::HEADER_BUTTON_PADDING;
 #[cfg(feature = "local_fs")]
 use crate::code_review::code_review_view::CodeReviewAction;
@@ -857,7 +858,7 @@ impl RightPanelView {
         let repo_path = crv.repo_path();
         let branch_name = crv
             .diff_state_model()
-            .read(app, |model, _| model.get_current_branch_name());
+            .read(app, |model, ctx| model.get_current_branch_name(ctx));
         let diff_stats = crv.loaded_diff_stats();
 
         let repo_path_element = repo_path.map(|repo_path| {
@@ -1593,7 +1594,10 @@ impl RightPanelView {
             }
         } else {
             let diff_state_model = self.working_directories_model.update(ctx, |model, ctx| {
-                model.get_or_create_diff_state_model(repo_path.to_path_buf(), ctx)
+                model.get_or_create_diff_state_model(
+                    BufferLocation::Local(repo_path.to_path_buf()),
+                    ctx,
+                )
             });
 
             let Some(diff_state_model) = diff_state_model else {
