@@ -435,6 +435,7 @@ pub enum CLIAgentType {
     DeepSeek,
     Antigravity,
     Omp,
+    Hermes,
     Vibe,
     Unknown,
 }
