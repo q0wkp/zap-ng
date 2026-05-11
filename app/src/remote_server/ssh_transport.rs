@@ -23,7 +23,7 @@ use remote_server::setup::{
     parse_uname_output, remote_server_daemon_dir, PreinstallCheckResult, RemotePlatform,
 };
 use remote_server::ssh::ssh_args;
-use remote_server::transport::{Connection, Error, RemoteTransport};
+use remote_server::transport::{Connection, Error, InstallOutcome, InstallSource, RemoteTransport};
 use warpui::r#async::{executor, FutureExt as _};
 
 /// SSH transport: connects via a ControlMaster socket.
@@ -722,7 +722,7 @@ impl RemoteTransport for SshTransport {
         })
     }
 
-    fn install_binary(&self) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send>> {
+    fn install_binary(&self) -> Pin<Box<dyn Future<Output = InstallOutcome> + Send>> {
         let socket_path = self.socket_path.clone();
         Box::pin(async move {
             log::info!(
@@ -737,7 +737,13 @@ impl RemoteTransport for SshTransport {
             if remote_server::setup::is_dev_source_build() {
                 log::info!("dev remote-server: 检测到 DEBUG 源码构建,改用本地交叉编译安装");
                 match dev_install_local_binary(&socket_path).await {
-                    Ok(()) => return Ok(()),
+                    // Built here and uploaded, as the SCP fallback does.
+                    Ok(()) => {
+                        return InstallOutcome {
+                            source: Some(InstallSource::Client),
+                            result: Ok(()),
+                        };
+                    }
                     Err(error) => {
                         log::warn!(
                             "dev remote-server: 本地交叉编译安装不可用,回退到下载安装: {error:#}"
@@ -751,7 +757,16 @@ impl RemoteTransport for SshTransport {
             // build made from a release checks its release's signature here and hands over the
             // SHA-256. Without a valid signature nothing is installed.
             let expected_sha256 = match remote_server::setup::release_tag() {
-                Some(tag) => Some(signed_release_sha256(&socket_path, tag).await?),
+                Some(tag) => match signed_release_sha256(&socket_path, tag).await {
+                    Ok(sha256) => Some(sha256),
+                    // Before either way of installing was tried.
+                    Err(error) => {
+                        return InstallOutcome {
+                            source: None,
+                            result: Err(error),
+                        };
+                    }
+                },
                 None => None,
             };
 
@@ -763,11 +778,20 @@ impl RemoteTransport for SshTransport {
             )
             .await
             {
-                Ok(()) => verify_installed_binary(&socket_path).await,
-                Err(error) if should_skip_scp_fallback(&error) => Err(error),
+                Ok(()) => InstallOutcome {
+                    source: Some(InstallSource::Server),
+                    result: verify_installed_binary(&socket_path).await,
+                },
+                Err(error) if should_skip_scp_fallback(&error) => InstallOutcome {
+                    source: Some(InstallSource::Server),
+                    result: Err(error),
+                },
                 Err(error) => {
                     log::warn!("remote-server install failed, trying SCP fallback: {error:#}");
-                    scp_install_fallback(&socket_path).await
+                    InstallOutcome {
+                        source: Some(InstallSource::Client),
+                        result: scp_install_fallback(&socket_path).await,
+                    }
                 }
             }
         })
