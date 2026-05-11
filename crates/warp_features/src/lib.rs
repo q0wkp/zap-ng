@@ -138,12 +138,6 @@ pub enum FeatureFlag {
     /// changes.
     LazySceneBuilding,
 
-    /// Removes the extraneous padding from the alt-screen that we previously had
-    /// to keep consistent size between blocklist and alt-screen.
-    ///
-    /// See plan here: https://docs.google.com/document/d/1TBPSWNfh4KylkEgL5o5xyYgK_KQzUQk1oxjuIx2ipXw
-    RemoveAltScreenPadding,
-
     /// Enables the full-screen "zen mode" setting, where we hide the tab bar if there's only one
     /// tab.
     FullScreenZenMode,

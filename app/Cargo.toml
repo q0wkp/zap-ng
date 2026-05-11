@@ -414,7 +414,6 @@ default = [
     "settings_import",
     "shared_with_me",
     "block_toolbelt_save_as_workflow",
-    "remove_alt_screen_padding",
     "less_horizontal_terminal_padding",
     "external_agent_mode_context",
     "shell_selector",
@@ -685,7 +684,6 @@ block_toolbelt_save_as_workflow = []
 blocklist_markdown_table_rendering = []
 blocklist_markdown_images = []
 minimalist_ui = []
-remove_alt_screen_padding = []
 external_agent_mode_context = []
 avatar_in_tab_bar = []
 ssh_drag_and_drop = []
