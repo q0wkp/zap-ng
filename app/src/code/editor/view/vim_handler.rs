@@ -14,6 +14,7 @@ use warp_editor::content::buffer::{
     VimInsertPoint,
 };
 use warp_editor::model::{CoreEditorModel, PlainTextEditorModel};
+use warp_editor::render::model::AutoScrollMode;
 use warp_editor::selection::{TextDirection, TextUnit};
 use warpui::text::point::Point;
 use warpui::units::IntoPixels;
@@ -949,6 +950,24 @@ impl CodeEditorView {
                 render_state.scroll(scroll_pixels, ctx);
             });
         });
+    }
+
+    fn center_cursor_vertically(&mut self, ctx: &mut ViewContext<Self>) {
+        let cursor_offset = self
+            .model
+            .as_ref(ctx)
+            .buffer_selection_model()
+            .as_ref(ctx)
+            .first_selection_head();
+        self.model
+            .as_ref(ctx)
+            .render_state()
+            .clone()
+            .update(ctx, |render_state, _ctx| {
+                render_state.request_autoscroll_to(AutoScrollMode::PositionOffsetInViewportCenter(
+                    cursor_offset,
+                ));
+            });
     }
 }
 
