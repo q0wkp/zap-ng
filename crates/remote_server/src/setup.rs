@@ -746,10 +746,10 @@ pub fn is_dev_source_build() -> bool {
 pub const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 常规远端安装脚本超时。
-pub const INSTALL_TIMEOUT: Duration = Duration::from_secs(60);
+pub const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// SCP fallback 包含本地下载、上传和远端解压,给它更宽松的超时。
-pub const SCP_INSTALL_TIMEOUT: Duration = Duration::from_secs(120);
+pub const SCP_INSTALL_TIMEOUT: Duration = Duration::from_secs(240);
 
 /// 开发模式交叉编译可能要从头编译整个 crate 图,给它一个很宽松的超时。
 pub const DEV_CROSS_COMPILE_TIMEOUT: Duration = Duration::from_secs(900);
