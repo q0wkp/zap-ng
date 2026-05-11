@@ -67,6 +67,7 @@ use crate::terminal::model::session::command_executor::LocalCommandExecutor;
 /// Notifications (fire-and-forget messages like `SessionBootstrapped` and
 /// `Abort`) do not produce a `HandlerOutcome`; they are dispatched inline in
 /// `handle_message` and return early.
+#[allow(clippy::large_enum_variant)]
 enum HandlerOutcome {
     /// The response is ready synchronously — the caller sends it immediately.
     Sync(server_message::Message),
@@ -721,6 +722,14 @@ impl ServerModel {
             ) => HandlerOutcome::Sync(server_message::Message::Error(ErrorResponse {
                 code: ErrorCode::InvalidRequest.into(),
                 message: "Buffer syncing requires the local_fs feature".to_string(),
+            })),
+            // The protocol is defined ahead of the remote diff state handlers.
+            Some(client_message::Message::UnsubscribeDiffState(_)) => return,
+            Some(
+                client_message::Message::GetDiffState(_) | client_message::Message::DiscardFiles(_),
+            ) => HandlerOutcome::Sync(server_message::Message::Error(ErrorResponse {
+                code: ErrorCode::InvalidRequest.into(),
+                message: "Remote diff state requests are not supported yet".to_string(),
             })),
             None => {
                 log::warn!(
