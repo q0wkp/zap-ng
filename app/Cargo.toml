@@ -414,7 +414,6 @@ default = [
     "settings_import",
     "shared_with_me",
     "block_toolbelt_save_as_workflow",
-    "less_horizontal_terminal_padding",
     "external_agent_mode_context",
     "shell_selector",
     "minimalist_ui",
@@ -678,7 +677,6 @@ alacritty_settings_import = []
 shared_with_me = []
 ai_rules = []
 am_workflows = []
-less_horizontal_terminal_padding = []
 shell_selector = []
 block_toolbelt_save_as_workflow = []
 blocklist_markdown_table_rendering = []
