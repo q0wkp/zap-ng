@@ -5327,14 +5327,29 @@ impl TerminalView {
             if let Some(initial_requested_command_id) = initial_requested_command_action_id {
                 // live spawn 时，触发 CLI subagent 的那轮 AI block 只是桥接工具调用，
                 // 真正 UI 挂在 command block 上；移除它以保持 requested command 视觉连续。
-                if let Some(result_ai_block_id) = self.rich_content_views.iter().find_map(|view| {
-                    let ai_metadata = view.ai_block_metadata()?;
-                    ai_metadata
-                        .ai_block_handle
-                        .as_ref(ctx)
-                        .contains_action_result(initial_requested_command_id, ctx)
-                        .then_some(view.view_id())
-                }) {
+                if let Some((result_ai_block_id, result_conversation_id, result_exchange_id)) =
+                    self.rich_content_views.iter().find_map(|view| {
+                        let ai_metadata = view.ai_block_metadata()?;
+                        ai_metadata
+                            .ai_block_handle
+                            .as_ref(ctx)
+                            .contains_action_result(initial_requested_command_id, ctx)
+                            .then_some((
+                                view.view_id(),
+                                ai_metadata.conversation_id,
+                                ai_metadata.exchange_id,
+                            ))
+                    })
+                {
+                    BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, ctx| {
+                        history_model.set_exchange_hidden_status(
+                            self.view_id,
+                            result_conversation_id,
+                            result_exchange_id,
+                            true,
+                            ctx,
+                        );
+                    });
                     self.rich_content_views
                         .retain(|rich_content| rich_content.view_id() != result_ai_block_id);
                     self.model
