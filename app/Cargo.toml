@@ -412,7 +412,6 @@ default = [
     "agent_mode",
     "render_continuous_block_selections_with_single_border",
     "shared_with_me",
-    "block_toolbelt_save_as_workflow",
     "external_agent_mode_context",
     "shell_selector",
     "minimalist_ui",
@@ -676,7 +675,6 @@ shared_with_me = []
 ai_rules = []
 am_workflows = []
 shell_selector = []
-block_toolbelt_save_as_workflow = []
 blocklist_markdown_table_rendering = []
 blocklist_markdown_images = []
 minimalist_ui = []
