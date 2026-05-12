@@ -200,7 +200,7 @@ use crate::cloud_object::update_manager::{
 use crate::cloud_object::{
     GenericStringObjectFormat, JsonObjectType, ObjectType, Owner, Space, StoredObject,
 };
-use crate::code::buffer_location::BufferLocation;
+use crate::code::buffer_location::FileLocation;
 use crate::code::editor::{add_color, remove_color};
 #[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeManager;
@@ -5344,17 +5344,35 @@ impl Workspace {
                 }
             },
             LeftPanelEvent::OpenFileWithTarget {
-                path,
+                location,
                 target,
                 line_col,
             } => {
-                self.open_file_with_target(
-                    path.clone(),
-                    target.clone(),
-                    *line_col,
-                    CodeSource::FileTree { path: path.clone() },
-                    ctx,
-                );
+                let code_source = CodeSource::FileTree {
+                    location: location.clone(),
+                };
+                match location {
+                    FileLocation::Local(path) => {
+                        self.open_file_with_target(
+                            path.clone(),
+                            target.clone(),
+                            *line_col,
+                            code_source,
+                            ctx,
+                        );
+                    }
+                    FileLocation::Remote(_) => {
+                        #[cfg(feature = "local_fs")]
+                        self.open_code(
+                            code_source,
+                            crate::util::openable_file_type::EditorLayout::SplitPane,
+                            None,
+                            false,
+                            &[],
+                            ctx,
+                        );
+                    }
+                }
             }
             #[cfg(feature = "local_tty")]
             LeftPanelEvent::OpenRemoteFile { remote_path } => {
@@ -5483,7 +5501,7 @@ impl Workspace {
     /// 这样它就和本地文件一样遵守 `open_file_layout`(新 tab / 分屏)以及多文件
     /// 分组开关(多个远端文件并入同一个代码编辑器 pane 的内部 tab)。
     ///
-    /// buffer 内容仍由 `GlobalBufferModel` 的 `BufferLocation::Remote` 路径打开
+    /// buffer 内容仍由 `GlobalBufferModel` 的 `FileLocation::Remote` 路径打开
     /// (向 daemon 发 `OpenBuffer`,后续 `BufferEdit` / `BufferUpdatedPush` 同步),
     /// 这一段由 `LocalCodeEditorView::new_with_remote_buffer` 在 `CodeView` 内部
     /// 完成。
@@ -7210,7 +7228,7 @@ impl Workspace {
                     }
                     for extra in additional_paths {
                         code_view.open_or_focus_existing(
-                            Some(crate::code::buffer_location::BufferLocation::Local(
+                            Some(crate::code::buffer_location::FileLocation::Local(
                                 extra.clone(),
                             )),
                             None,
@@ -7259,7 +7277,7 @@ impl Workspace {
 
                                 for extra in additional_paths {
                                     code_view.open_or_focus_existing(
-                                        Some(crate::code::buffer_location::BufferLocation::Local(
+                                        Some(crate::code::buffer_location::FileLocation::Local(
                                             extra.clone(),
                                         )),
                                         None,
@@ -7320,7 +7338,7 @@ impl Workspace {
                 code_view.update(ctx, |code_view, ctx| {
                     for path in additional_paths {
                         code_view.open_or_focus_existing(
-                            Some(crate::code::buffer_location::BufferLocation::Local(
+                            Some(crate::code::buffer_location::FileLocation::Local(
                                 path.clone(),
                             )),
                             None,
@@ -7858,7 +7876,7 @@ impl Workspace {
                     let diff_state_model = repo_path.as_ref().and_then(|rp: &PathBuf| {
                         self.working_directories_model.update(ctx, |model, ctx| {
                             model.get_or_create_diff_state_model(
-                                BufferLocation::Local(rp.clone()),
+                                FileLocation::Local(rp.clone()),
                                 ctx,
                             )
                         })
@@ -7905,7 +7923,7 @@ impl Workspace {
         let repo_path = panel_context.repo_path.clone();
         let diff_state_model = repo_path.as_ref().and_then(|rp| {
             self.working_directories_model.update(ctx, |model, ctx| {
-                model.get_or_create_diff_state_model(BufferLocation::Local(rp.clone()), ctx)
+                model.get_or_create_diff_state_model(FileLocation::Local(rp.clone()), ctx)
             })
         });
         let Some(diff_state_model) = diff_state_model else {
@@ -8022,7 +8040,7 @@ impl Workspace {
             |(repo_path, terminal_view): (Option<PathBuf>, WeakViewHandle<TerminalView>)| {
                 let diff_state_model = repo_path.as_ref().and_then(|rp: &PathBuf| {
                     self.working_directories_model.update(ctx, |model, ctx| {
-                        model.get_or_create_diff_state_model(BufferLocation::Local(rp.clone()), ctx)
+                        model.get_or_create_diff_state_model(FileLocation::Local(rp.clone()), ctx)
                     })
                 })?;
                 Some(CodeReviewPaneContext {
@@ -19608,7 +19626,7 @@ impl TypedActionView for Workspace {
                         let diff_state_model = repo_path.as_ref().and_then(|rp| {
                             self.working_directories_model.update(ctx, |model, ctx| {
                                 model.get_or_create_diff_state_model(
-                                    BufferLocation::Local(rp.clone()),
+                                    FileLocation::Local(rp.clone()),
                                     ctx,
                                 )
                             })

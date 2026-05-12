@@ -182,6 +182,7 @@ fn client_event_kind(event: &ClientEvent) -> &'static str {
             "codebase_index_statuses_snapshot"
         }
         ClientEvent::CodebaseIndexStatusUpdated { .. } => "codebase_index_status_updated",
+        ClientEvent::BufferConflictDetected { .. } => "buffer_conflict_detected",
         ClientEvent::MessageDecodingError => "message_decoding_error",
     }
 }
@@ -373,6 +374,10 @@ pub enum RemoteServerManagerEvent {
         host_id: HostId,
         status: RemoteCodebaseIndexStatus,
     },
+    /// The file changed on disk while the client had unsaved edits.
+    /// The server did NOT apply the change; the client should show a
+    /// conflict resolution banner.
+    BufferConflictDetected { host_id: HostId, path: String },
 
     // --- Setup events ---
     /// Intermediate state change during the binary check/install flow.
@@ -454,7 +459,8 @@ impl RemoteServerManagerEvent {
             | RemoteServerManagerEvent::RepoMetadataDirectoryLoaded { .. }
             | RemoteServerManagerEvent::BufferUpdated { .. }
             | RemoteServerManagerEvent::CodebaseIndexStatusesSnapshot { .. }
-            | RemoteServerManagerEvent::CodebaseIndexStatusUpdated { .. } => None,
+            | RemoteServerManagerEvent::CodebaseIndexStatusUpdated { .. }
+            | RemoteServerManagerEvent::BufferConflictDetected { .. } => None,
         }
     }
 }
@@ -1389,6 +1395,9 @@ impl RemoteServerManager {
             }
             ClientEvent::MessageDecodingError => {
                 ctx.emit(RemoteServerManagerEvent::ServerMessageDecodingError { session_id });
+            }
+            ClientEvent::BufferConflictDetected { path } => {
+                ctx.emit(RemoteServerManagerEvent::BufferConflictDetected { host_id, path });
             }
             ClientEvent::Disconnected => {
                 // Handled by the drain loop's completion callback.

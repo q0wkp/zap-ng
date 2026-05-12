@@ -20,7 +20,7 @@ use warp_util::content_version::ContentVersion;
 use warp_util::file::{FileId, FileLoadError, FileSaveError};
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 
-use super::buffer_location::{BufferLocation, SyncClock};
+use super::buffer_location::{FileLocation, SyncClock};
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
@@ -202,7 +202,7 @@ pub struct CharOffsetEdit {
 /// This allows multiple editors to share the same buffer when editing the same file,
 /// enabling consistent content synchronization and more efficient memory usage.
 pub struct GlobalBufferModel {
-    location_to_id: BiMap<BufferLocation, FileId>,
+    location_to_id: BiMap<FileLocation, FileId>,
     buffers: HashMap<FileId, InternalBufferState>,
 }
 
@@ -258,6 +258,9 @@ impl GlobalBufferModel {
                     &char_edits,
                     ctx,
                 );
+            } else if let RemoteServerManagerEvent::BufferConflictDetected { host_id, path } = event
+            {
+                me.handle_buffer_conflict_detected(host_id, path, ctx);
             }
         });
     }
@@ -673,7 +676,10 @@ impl GlobalBufferModel {
         }
     }
 
-    /// Save the content of a tracked buffer to disk via FileModel.
+    /// Save the content of a tracked buffer.
+    ///
+    /// For local buffers, saves to disk via `FileModel`.
+    /// For remote buffers, sends a `SaveBuffer` RPC to the remote server.
     #[cfg(feature = "local_fs")]
     pub fn save(
         &self,
@@ -733,7 +739,7 @@ impl GlobalBufferModel {
     /// Look up the file path for a tracked local buffer.
     pub fn file_path(&self, file_id: FileId) -> Option<&Path> {
         match self.location_to_id.get_by_right(&file_id) {
-            Some(BufferLocation::Local(path)) => Some(path.as_path()),
+            Some(FileLocation::Local(path)) => Some(path.as_path()),
             _ => None,
         }
     }
@@ -750,7 +756,7 @@ impl GlobalBufferModel {
     pub fn discard_unsaved_changes(&mut self, path: &Path, ctx: &mut ModelContext<Self>) {
         if let Some(id) = self
             .location_to_id
-            .get_by_left(&BufferLocation::Local(path.to_path_buf()))
+            .get_by_left(&FileLocation::Local(path.to_path_buf()))
             .cloned()
         {
             let path_clone = path.to_path_buf();
@@ -843,7 +849,7 @@ impl GlobalBufferModel {
         // to avoid orphaning the previous FileId in `self.buffers`.
         if let Some(old_file_id) = self
             .location_to_id
-            .get_by_left(&BufferLocation::Local(path.clone()))
+            .get_by_left(&FileLocation::Local(path.clone()))
             .copied()
         {
             self.cleanup_file_id(old_file_id, ctx);
@@ -857,7 +863,7 @@ impl GlobalBufferModel {
         });
 
         self.location_to_id
-            .insert(BufferLocation::Local(path.clone()), file_id);
+            .insert(FileLocation::Local(path.clone()), file_id);
         self.buffers.insert(
             file_id,
             InternalBufferState {
@@ -877,15 +883,15 @@ impl GlobalBufferModel {
     /// Dispatches to the appropriate private opener based on the location variant.
     /// If a buffer already exists for this location and is loaded, returns the
     /// existing `BufferState`.
-    pub fn open(&mut self, location: BufferLocation, ctx: &mut ModelContext<Self>) -> BufferState {
+    pub fn open(&mut self, location: FileLocation, ctx: &mut ModelContext<Self>) -> BufferState {
         match location {
             #[cfg(feature = "local_fs")]
-            BufferLocation::Local(path) => self.open_local(path, false, ctx),
+            FileLocation::Local(path) => self.open_local(path, false, ctx),
             #[cfg(not(feature = "local_fs"))]
-            BufferLocation::Local(_) => {
+            FileLocation::Local(_) => {
                 unimplemented!("Local buffers require the local_fs feature")
             }
-            BufferLocation::Remote(remote_path) => self.open_remote_buffer(remote_path, ctx),
+            FileLocation::Remote(remote_path) => self.open_remote_buffer(remote_path, ctx),
         }
     }
 
@@ -906,7 +912,7 @@ impl GlobalBufferModel {
     ) -> BufferState {
         if let Some(id) = self
             .location_to_id
-            .get_by_left(&BufferLocation::Local(path.clone()))
+            .get_by_left(&FileLocation::Local(path.clone()))
             .cloned()
         {
             debug_assert!(self.buffers.contains_key(&id));
@@ -949,7 +955,7 @@ impl GlobalBufferModel {
         });
 
         self.location_to_id
-            .insert(BufferLocation::Local(path.to_path_buf()), file_id);
+            .insert(FileLocation::Local(path.to_path_buf()), file_id);
         let source = if is_server_local {
             BufferSource::ServerLocal {
                 sync_clock: SyncClock::new(),
@@ -998,7 +1004,7 @@ impl GlobalBufferModel {
 
         let file_id = self
             .location_to_id
-            .get_by_left(&BufferLocation::Local(path.to_path_buf()))?;
+            .get_by_left(&FileLocation::Local(path.to_path_buf()))?;
         let buffer = self.buffer_handle_for_id(*file_id, ctx)?;
 
         let buffer_ref = buffer.as_ref(ctx);
@@ -1034,7 +1040,7 @@ impl GlobalBufferModel {
         remote_path: super::buffer_location::RemotePath,
         ctx: &mut ModelContext<Self>,
     ) -> BufferState {
-        let location = BufferLocation::Remote(remote_path.clone());
+        let location = FileLocation::Remote(remote_path.clone());
 
         // Return existing buffer if already open.
         if let Some(id) = self.location_to_id.get_by_left(&location).cloned() {
@@ -1163,40 +1169,16 @@ impl GlobalBufferModel {
             ctx.spawn(
                 async move {
                     client
-                        .open_buffer(path_str)
+                        .open_buffer(path_str, false)
                         .await
                         .map_err(|e| format!("{e}"))
                 },
-                move |me, result, ctx| match result {
-                    Ok(response) => {
-                        let Some(state) = me.buffers.get_mut(&file_id) else {
-                            return;
-                        };
-                        if let BufferSource::Remote { sync_clock, .. } = &mut state.source {
-                            *sync_clock = Some(SyncClock::from_wire(response.server_version, 0));
-                        }
-                        let Some(buffer) = state.buffer.upgrade(ctx) else {
-                            return;
-                        };
-                        let version = ContentVersion::new();
-                        buffer.update(ctx, |buffer, ctx| {
-                            buffer.replace_all(&response.content, ctx);
-                            buffer.set_version(version);
-                        });
-                        ctx.emit(GlobalBufferModelEvent::BufferLoaded {
-                            file_id,
-                            content_version: version,
-                        });
-                    }
-                    Err(error) => {
-                        log::warn!("Failed to open remote buffer: {error}");
+                move |me, result, ctx| {
+                    if result.is_err() {
                         // 清理失败的 file_id,使后续重试能重新发送 OpenBuffer。
                         me.cleanup_file_id(file_id, ctx);
-                        ctx.emit(GlobalBufferModelEvent::FailedToLoad {
-                            file_id,
-                            error: Rc::new(FileLoadError::DoesNotExist),
-                        });
                     }
+                    me.apply_open_buffer_response(file_id, result, ctx);
                 },
             );
         }
@@ -1219,18 +1201,14 @@ impl GlobalBufferModel {
         edits: &[CharOffsetEdit],
         ctx: &mut ModelContext<Self>,
     ) {
-        // Find the buffer by scanning for a Remote source with matching host+path.
-        let file_id = self.buffers.iter().find_map(|(id, state)| {
-            if let BufferSource::Remote { remote_path, .. } = &state.source {
-                if remote_path.host_id == *host_id && remote_path.path.as_str() == path {
-                    return Some(*id);
-                }
-            }
-            None
-        });
+        log::debug!(
+            "[remote-buffer] BufferUpdatedPush: path={path} new_sv={new_server_version} \
+             expected_cv={expected_client_version} edit_count={}",
+            edits.len()
+        );
 
-        let Some(file_id) = file_id else {
-            log::warn!("BufferUpdatedPush for unknown remote buffer: {path}");
+        let Some(file_id) = self.find_remote_file_id(host_id, path) else {
+            log::warn!("[remote-buffer] BufferUpdatedPush for unknown remote buffer: {path}");
             return;
         };
 
@@ -1265,14 +1243,33 @@ impl GlobalBufferModel {
                         (start..end, edit.text.clone())
                     })
                     .collect();
-
                 buffer.insert_at_char_offset_ranges(char_edits, new_version, ctx);
             });
+
+            // Notify LocalCodeEditor so it updates base_content_version.
+            // Without this, has_unsaved_changes() would compare the stale
+            // initial-load version against the now-different buffer version
+            // and incorrectly report unsaved changes.
+            ctx.emit(GlobalBufferModelEvent::BufferUpdatedFromFileEvent {
+                file_id,
+                success: true,
+                content_version: new_version,
+            });
         } else {
+            // Check if the push is stale — its server version is already
+            // consumed (e.g. via an OpenBufferResponse from a force-reload).
+            if new_server_version <= sync_clock.server_version.as_u64() {
+                log::info!(
+                    "[remote-buffer] Dropping stale BufferUpdatedPush for {path}: \
+                     push_sv={new_server_version} <= local_sv={:?}",
+                    sync_clock.server_version
+                );
+                return;
+            }
             // Conflict — local edits diverged from server.
             log::info!(
-                "Remote buffer conflict for {path}: expected C={expected_client_version}, \
-                 local C={:?}",
+                "[remote-buffer] CONFLICT for {path}: push expected C={expected_client_version}, \
+                 but local C={:?}. Emitting RemoteBufferConflict.",
                 sync_clock.client_version
             );
             ctx.emit(GlobalBufferModelEvent::RemoteBufferConflict { file_id });
@@ -1286,6 +1283,17 @@ impl GlobalBufferModel {
     /// Delegates to `open_local` with `is_server_local = true` so the buffer
     /// is created directly with a `ServerLocal` source and `SyncClock`.
     #[cfg(feature = "local_fs")]
+
+    /// Look up a remote buffer's `FileId` by host and path string.
+    fn find_remote_file_id(&self, host_id: &warp_core::HostId, path: &str) -> Option<FileId> {
+        let std_path = warp_util::standardized_path::StandardizedPath::try_new(path).ok()?;
+        let location = FileLocation::Remote(super::buffer_location::RemotePath::new(
+            host_id.clone(),
+            std_path,
+        ));
+        self.location_to_id.get_by_left(&location).copied()
+    }
+
     pub fn open_server_local(
         &mut self,
         path: PathBuf,
@@ -1508,7 +1516,7 @@ impl GlobalBufferModel {
     /// 触发 daemon 落盘。请求成功后 emit `FileSaved`,让编辑器/标签更新已保存状态。
     #[cfg(feature = "local_tty")]
     pub fn save_remote_buffer(&self, file_id: FileId, ctx: &mut ModelContext<Self>) {
-        let Some(BufferLocation::Remote(remote_path)) =
+        let Some(FileLocation::Remote(remote_path)) =
             self.location_to_id.get_by_right(&file_id).cloned()
         else {
             log::warn!("save_remote_buffer: file_id {file_id:?} 不是 Remote buffer");
@@ -1565,6 +1573,251 @@ impl GlobalBufferModel {
             },
         );
     }
+
+    /// Shared handler for `OpenBuffer` RPC responses.
+    ///
+    /// On success, replaces the buffer content with the server's latest
+    /// on-disk content, resets the `SyncClock`, and emits `BufferLoaded`.
+    /// On failure, emits `FailedToLoad`.
+    fn apply_open_buffer_response(
+        &mut self,
+        file_id: FileId,
+        result: Result<remote_server::proto::OpenBufferResponse, String>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let res = result.and_then(|res| {
+            res.result
+                .ok_or("No result in OpenBuffer response".to_string())
+        });
+        match res {
+            Ok(remote_server::proto::open_buffer_response::Result::Success(
+                remote_server::proto::OpenBufferSuccess {
+                    content,
+                    server_version,
+                },
+            )) => {
+                log::debug!(
+                    "[remote-buffer] OpenBuffer response: content_len={} server_version={}",
+                    content.len(),
+                    server_version,
+                );
+                let Some(state) = self.buffers.get_mut(&file_id) else {
+                    log::warn!("[remote-buffer] Buffer state missing for file_id={file_id:?}");
+                    return;
+                };
+                if let BufferSource::Remote { sync_clock, .. } = &mut state.source {
+                    *sync_clock = Some(SyncClock::from_wire(server_version, 0));
+                }
+                let Some(buffer) = state.buffer.upgrade(ctx) else {
+                    log::warn!("[remote-buffer] Buffer handle deallocated for file_id={file_id:?}");
+                    return;
+                };
+                let version = ContentVersion::new();
+                buffer.update(ctx, |buffer, ctx| {
+                    buffer.replace_all(&content, ctx);
+                    buffer.set_version(version);
+                });
+                ctx.emit(GlobalBufferModelEvent::BufferLoaded {
+                    file_id,
+                    content_version: version,
+                });
+            }
+            Ok(remote_server::proto::open_buffer_response::Result::Error(
+                remote_server::proto::FileOperationError { message: error },
+            ))
+            | Err(error) => {
+                log::warn!("[remote-buffer] Failed to open remote buffer: {error}");
+                ctx.emit(GlobalBufferModelEvent::FailedToLoad {
+                    file_id,
+                    error: Rc::new(FileLoadError::DoesNotExist),
+                });
+            }
+        }
+    }
+
+    /// Force-reload a server-local buffer from disk, discarding any in-memory
+    /// edits.
+    ///
+    /// Reads the file, replaces the buffer content, bumps the server version
+    /// in the `SyncClock`, and emits both `BufferLoaded` (so the requesting
+    /// connection gets the new content) and `ServerLocalBufferUpdated` (so
+    /// other connections receive a `BufferUpdatedPush` with the fresh content).
+    #[cfg(feature = "local_fs")]
+    pub fn force_reload_server_local(
+        &mut self,
+        file_id: FileId,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<(), String> {
+        let Some(state) = self.buffers.get(&file_id) else {
+            return Err("force_reload: no local path for file_id={file_id:?}".to_string());
+        };
+        let Some(file_path) =
+            self.location_to_id
+                .get_by_right(&file_id)
+                .and_then(|loc| match loc {
+                    FileLocation::Local(p) => Some(p.clone()),
+                    FileLocation::Remote(_) => None,
+                })
+        else {
+            return Err("force_reload: no local path for file_id={file_id:?}".to_string());
+        };
+        // Capture the current client version before the reload so we can
+        // include it in the ServerLocalBufferUpdated event.
+        let expected_client_version = match &state.source {
+            BufferSource::ServerLocal { sync_clock, .. } => sync_clock.client_version,
+            _ => {
+                return Err("force_reload called on non-ServerLocal buffer {file_id:?}".to_string());
+            }
+        };
+
+        ctx.spawn(
+            async move { FileModel::read_content_for_file(&file_path).await },
+            move |me, content, ctx| match content {
+                Ok(content) => {
+                    let Some(state) = me.buffers.get_mut(&file_id) else {
+                        ctx.emit(GlobalBufferModelEvent::FailedToLoad {
+                            file_id,
+                            error: Rc::new(FileLoadError::DoesNotExist),
+                        });
+                        return;
+                    };
+                    let Some(buffer) = state.buffer.upgrade(ctx) else {
+                        ctx.emit(GlobalBufferModelEvent::FailedToLoad {
+                            file_id,
+                            error: Rc::new(FileLoadError::DoesNotExist),
+                        });
+                        return;
+                    };
+
+                    // Capture the end of the old buffer for the replacement range
+                    // BEFORE replacing content.
+                    let old_end = buffer.as_ref(ctx).max_charoffset();
+
+                    let new_version = ContentVersion::new();
+                    buffer.update(ctx, |buffer, ctx| {
+                        buffer.replace_all(&content, ctx);
+                        buffer.set_version(new_version);
+                    });
+
+                    state.set_base_content_version(new_version);
+                    FileModel::handle(ctx).update(ctx, |file_model, _ctx| {
+                        file_model.set_version(file_id, new_version);
+                    });
+
+                    // Bump the server version in the sync clock.
+                    let new_server_version =
+                        if let BufferSource::ServerLocal { sync_clock, .. } = &mut state.source {
+                            let sv = sync_clock.bump_server();
+                            // Reset client version to 0 ("no client edits").
+                            sync_clock.client_version = ContentVersion::from_raw(0);
+                            sv
+                        } else {
+                            return;
+                        };
+
+                    // Build a single full-replacement edit so other connections
+                    // can apply it via BufferUpdatedPush.
+                    let char_offset_edits = vec![CharOffsetEdit {
+                        start: CharOffset::from(1usize),
+                        end: old_end,
+                        text: content,
+                    }];
+
+                    // Emit ServerLocalBufferUpdated BEFORE BufferLoaded so that
+                    // the ServerModel's handler can peek at pending OpenBuffer
+                    // requests to exclude the requesting connection from the
+                    // broadcast. BufferLoaded consumes those pending requests.
+                    ctx.emit(GlobalBufferModelEvent::ServerLocalBufferUpdated {
+                        file_id,
+                        edits: char_offset_edits,
+                        new_server_version,
+                        expected_client_version,
+                    });
+                    ctx.emit(GlobalBufferModelEvent::BufferLoaded {
+                        file_id,
+                        content_version: new_version,
+                    });
+                }
+                Err(e) => {
+                    log::warn!("[server-local] force_reload failed: {e}");
+                    ctx.emit(GlobalBufferModelEvent::FailedToLoad {
+                        file_id,
+                        error: e.into(),
+                    });
+                }
+            },
+        );
+
+        Ok(())
+    }
+
+    /// Re-open an existing remote buffer by sending `OpenBuffer` with
+    /// `force_reload = true` to the server.
+    ///
+    /// The server re-reads the file from disk into the existing buffer and
+    /// broadcasts a `BufferUpdatedPush` to all other connections. The
+    /// requesting connection receives the fresh content via
+    /// `OpenBufferResponse`, which is applied by `apply_open_buffer_response`.
+    ///
+    /// On failure, emits `FailedToLoad` (the caller should keep the current
+    /// buffer state so the user can retry).
+    #[cfg_attr(not(feature = "local_tty"), allow(dead_code))]
+    pub fn reopen_remote_buffer(&mut self, file_id: FileId, ctx: &mut ModelContext<Self>) {
+        let Some(state) = self.buffers.get(&file_id) else {
+            return;
+        };
+        let BufferSource::Remote { remote_path, .. } = &state.source else {
+            return;
+        };
+
+        let path_str = remote_path.path.as_str().to_string();
+        let host_id = remote_path.host_id.clone();
+
+        let manager = remote_server::manager::RemoteServerManager::handle(ctx);
+        let Some(client) = manager.as_ref(ctx).client_for_host(&host_id).cloned() else {
+            log::warn!("[remote-buffer] reopen: no client for host {host_id:?}");
+            ctx.emit(GlobalBufferModelEvent::FailedToLoad {
+                file_id,
+                error: Rc::new(FileLoadError::DoesNotExist),
+            });
+            return;
+        };
+
+        log::debug!("[remote-buffer] Re-opening buffer with force_reload: path={path_str}");
+        ctx.spawn(
+            async move {
+                client
+                    .open_buffer(path_str, true)
+                    .await
+                    .map_err(|e| format!("{e}"))
+            },
+            move |me, result, ctx| {
+                me.apply_open_buffer_response(file_id, result, ctx);
+            },
+        );
+    }
+
+    /// Handle an incoming `BufferConflictDetected` push from the remote server.
+    ///
+    /// The server detected that the file changed on disk while the client
+    /// had unsaved edits. Emits `RemoteBufferConflict` so the UI shows
+    /// the conflict resolution banner.
+    #[cfg_attr(not(feature = "local_tty"), allow(dead_code))]
+    fn handle_buffer_conflict_detected(
+        &mut self,
+        host_id: &warp_core::HostId,
+        path: &str,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        log::debug!("[remote-buffer] BufferConflictDetected: host={host_id} path={path}");
+
+        let Some(file_id) = self.find_remote_file_id(host_id, path) else {
+            log::warn!("[remote-buffer] BufferConflictDetected for unknown buffer: {path}");
+            return;
+        };
+
+        ctx.emit(GlobalBufferModelEvent::RemoteBufferConflict { file_id });
+    }
 }
 
 impl Entity for GlobalBufferModel {
@@ -1594,7 +1847,7 @@ impl GlobalBufferModel {
         use super::buffer_location::RemotePath;
 
         let remote_path = RemotePath::new(host_id, path);
-        let location = BufferLocation::Remote(remote_path.clone());
+        let location = FileLocation::Remote(remote_path.clone());
         let file_id = FileId::new();
         let buffer = ctx.add_model(|_| Buffer::default());
         let version = ContentVersion::new();

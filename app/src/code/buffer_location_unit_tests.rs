@@ -6,8 +6,8 @@ use warp_util::file_type::is_markdown_file;
 
 use super::*;
 
-fn remote(path: &str) -> BufferLocation {
-    BufferLocation::Remote(RemotePath::new(
+fn remote(path: &str) -> FileLocation {
+    FileLocation::Remote(RemotePath::new(
         HostId::new("test-host".to_string()),
         StandardizedPath::try_new(path).unwrap(),
     ))
