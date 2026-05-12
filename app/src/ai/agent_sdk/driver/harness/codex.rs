@@ -203,6 +203,7 @@ const CODEX_AUTH_MODE_API_KEY: &str = "apikey";
 /// Lowercase string Codex's `TrustLevel` enum serializes to (codex
 /// `protocol/src/config_types.rs::TrustLevel`).
 const CODEX_TRUST_LEVEL_TRUSTED: &str = "trusted";
+const CODEX_CHECK_FOR_UPDATE_ON_STARTUP_KEY: &str = "check_for_update_on_startup";
 const CODEX_MODEL_KEY: &str = "model";
 /// Target model for the `[notice.model_migrations]` table that suppresses Codex's
 /// "choose a newer model" upgrade prompt at session launch. We stamp this for any
@@ -340,6 +341,7 @@ fn resolve_openai_api_key(resolved_env_vars: &HashMap<OsString, OsString>) -> Op
 /// while preserving anything that might already exist there: the working dir
 /// and all of its git repo subdirectories are set to `trusted`. The user's
 /// `openai_base_url`, like every other key, is left as it is.
+/// - update checks: disable Codex's startup update prompt for unattended runs.
 /// - model override: when a non-default `third_party_harness_model_id` is
 ///   supplied, write the top-level `model` key so Codex pins the chosen model
 ///   for new sessions.
@@ -366,6 +368,7 @@ fn prepare_codex_config_toml(
         )
     })?;
 
+    set_codex_check_for_update_on_startup(&mut doc, false);
     set_codex_model(&mut doc, third_party_harness_model_id);
 
     let canonical = working_dir.canonicalize().with_context(|| {
@@ -397,6 +400,10 @@ fn prepare_codex_config_toml(
             config_toml_path.display()
         )
     })
+}
+
+fn set_codex_check_for_update_on_startup(doc: &mut toml_edit::DocumentMut, enabled: bool) {
+    doc[CODEX_CHECK_FOR_UPDATE_ON_STARTUP_KEY] = toml_edit::value(enabled);
 }
 
 fn set_codex_model(doc: &mut toml_edit::DocumentMut, third_party_harness_model_id: Option<&str>) {
