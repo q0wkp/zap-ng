@@ -35,6 +35,7 @@ use warp_editor::render::model::LineCount;
 use warp_util::content_version::ContentVersion;
 use warp_util::file::{FileLoadError, FileSaveError};
 use warp_util::path::LineAndColumnArg;
+use warp_util::standardized_path::StandardizedPath;
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::new_scrollable::{
     NewScrollable, NewScrollableElement, ScrollableAppearance, SingleAxisConfig,
@@ -657,6 +658,18 @@ pub struct CodeReviewView {
 impl CodeReviewView {
     pub fn repo_path(&self) -> Option<&PathBuf> {
         self.active_repo.as_ref().map(|repo| &repo.repo_path)
+    }
+
+    fn to_standardized_path(&self, path: &PathBuf) -> Option<StandardizedPath> {
+        if path.is_absolute() {
+            Some(StandardizedPath::from_local_absolute_unchecked(path))
+        } else {
+            let repo_path = self.repo_path()?;
+            let absolute_path = repo_path.join(path);
+            Some(StandardizedPath::from_local_absolute_unchecked(
+                &absolute_path,
+            ))
+        }
     }
 
     pub fn diff_state_model(&self) -> &ModelHandle<DiffStateModel> {
@@ -5248,11 +5261,17 @@ impl CodeReviewView {
             .finish()
     }
 
-    fn create_file_status_info(&self, path: PathBuf) -> FileStatusInfo {
+    fn create_file_status_info(&self, path: StandardizedPath) -> FileStatusInfo {
+        let Some(local_path) = path.to_local_path() else {
+            return FileStatusInfo {
+                path,
+                status: GitFileStatus::Modified,
+            };
+        };
         let status = match self.state() {
             CodeReviewViewState::Loaded(loaded_state) => loaded_state
                 .file_states
-                .get(&path)
+                .get(&local_path)
                 .map(|fs| fs.file_diff.status.clone())
                 .unwrap_or(GitFileStatus::Modified),
             _ => GitFileStatus::Modified,
@@ -5260,8 +5279,13 @@ impl CodeReviewView {
         FileStatusInfo { path, status }
     }
 
-    fn discard_file(&mut self, path: &Path, should_stash: bool, ctx: &mut ViewContext<Self>) {
-        let file_info = self.create_file_status_info(path.to_path_buf());
+    fn discard_file(
+        &mut self,
+        path: StandardizedPath,
+        should_stash: bool,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let file_info = self.create_file_status_info(path);
 
         let branch_name = match &self.discard_dialog_state.operation_type {
             DiscardOperationType::FileChangesAgainstBranch(None) => {
@@ -5280,7 +5304,7 @@ impl CodeReviewView {
 
     fn discard_multiple_files(
         &mut self,
-        file_paths: Vec<PathBuf>,
+        file_paths: Vec<StandardizedPath>,
         should_stash: bool,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -6956,18 +6980,22 @@ impl TypedActionView for CodeReviewView {
 
                 if is_discard_all {
                     // Get list of selected files
-                    let selected_files: Vec<PathBuf> = self
+                    let selected_files: Vec<StandardizedPath> = self
                         .discard_dialog_state
                         .discard_file_paths
                         .iter()
-                        .filter(|path| {
-                            *self
+                        .filter_map(|path| {
+                            if !*self
                                 .discard_dialog_state
                                 .selected_files
-                                .get(*path)
+                                .get(path)
                                 .unwrap_or(&false)
+                            {
+                                None
+                            } else {
+                                self.to_standardized_path(path)
+                            }
                         })
-                        .cloned()
                         .collect();
 
                     if !selected_files.is_empty() {
@@ -6983,11 +7011,13 @@ impl TypedActionView for CodeReviewView {
                     .first()
                     .cloned()
                 {
-                    self.discard_file(
-                        &file_path,
-                        self.discard_dialog_state.stash_changes_enabled,
-                        ctx,
-                    );
+                    if let Some(standardized_path) = self.to_standardized_path(&file_path) {
+                        self.discard_file(
+                            standardized_path,
+                            self.discard_dialog_state.stash_changes_enabled,
+                            ctx,
+                        );
+                    }
                 }
                 self.discard_dialog_state.show_discard_confirm_dialog = false;
                 self.discard_dialog_state.discard_file_paths.clear();

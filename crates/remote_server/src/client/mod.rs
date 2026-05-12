@@ -22,8 +22,9 @@ use crate::codebase_index_proto::{
 };
 use crate::proto::{
     client_message, read_file_chunk_response, server_message, Abort, Authenticate, BufferEdit,
-    ClientMessage, CloseBuffer, CreateDirectory, CreateDirectoryResponse, DeleteFile, ErrorCode,
-    ImageFileVersion, Initialize, InitializeResponse, ListDirectory, ListDirectoryResponse,
+    ClientMessage, CloseBuffer, CreateDirectory, CreateDirectoryResponse, DeleteFile,
+    DiffStateFileDelta, DiffStateMetadataUpdate, DiffStateSnapshot, ErrorCode, ImageFileVersion,
+    Initialize, InitializeResponse, ListDirectory, ListDirectoryResponse,
     LoadRepoMetadataDirectoryResponse, NavigatedToDirectoryResponse, OpenBuffer,
     OpenBufferResponse, ReadFileChunk, ReadFileChunkResponse, ReadFileContextRequest,
     ReadFileContextResponse, ReadImageThumbnail, ReadImageThumbnailResponse, RenameFile,
@@ -98,7 +99,15 @@ pub enum ClientEvent {
     /// The server did NOT apply the change; the client should show a
     /// conflict resolution banner.
     BufferConflictDetected { path: String },
+    /// A full diff state snapshot was pushed by the server (NewDiffsComputed).
+    DiffStateSnapshotReceived { snapshot: DiffStateSnapshot },
+    /// A metadata-only diff state update was pushed by the server
+    /// (MetadataRefreshed or CurrentBranchChanged).
+    DiffStateMetadataUpdateReceived { update: DiffStateMetadataUpdate },
+    /// A single-file diff delta was pushed by the server (SingleFileUpdated).
+    DiffStateFileDeltaReceived { delta: DiffStateFileDelta },
 }
+
 /// Parameters for the `Initialize` handshake, sent to the daemon at
 /// connection time.
 pub struct InitializeParams {
@@ -809,6 +818,15 @@ impl RemoteServerClient {
             }
             server_message::Message::BufferConflictDetected(push) => {
                 Some(ClientEvent::BufferConflictDetected { path: push.path })
+            }
+            server_message::Message::DiffStateSnapshot(snapshot) => {
+                Some(ClientEvent::DiffStateSnapshotReceived { snapshot })
+            }
+            server_message::Message::DiffStateMetadataUpdate(update) => {
+                Some(ClientEvent::DiffStateMetadataUpdateReceived { update })
+            }
+            server_message::Message::DiffStateFileDelta(delta) => {
+                Some(ClientEvent::DiffStateFileDeltaReceived { delta })
             }
             other => {
                 safe_warn!(
