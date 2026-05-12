@@ -17,6 +17,7 @@ use tempfile::NamedTempFile;
 use warp_cli::agent::Harness;
 use warp_cli::{OZ_CLI_ENV, OZ_HARNESS_ENV, OZ_PARENT_RUN_ID_ENV, OZ_RUN_ID_ENV};
 use warp_core::channel::ChannelState;
+use warp_managed_secrets::ManagedSecretValue;
 use warpui::{ModelHandle, ModelSpawner, SingletonEntity};
 
 use super::terminal::{CommandHandle, TerminalDriver};
@@ -73,6 +74,9 @@ pub(crate) trait ThirdPartyHarness: Send + Sync {
     ///
     /// `resolved_env_vars` contains already-resolved secret env vars (worker
     /// env > typed secrets > raw values precedence already applied).
+    ///
+    /// `resolved_secrets` provides the raw typed managed secrets so harnesses
+    /// can read structured fields (e.g. `base_url`) without relying on env vars.
     #[allow(clippy::too_many_arguments)]
     fn build_runner(
         &self,
@@ -84,6 +88,7 @@ pub(crate) trait ThirdPartyHarness: Send + Sync {
         agent_event_stream_client: Arc<dyn AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,
         resolved_env_vars: &HashMap<OsString, OsString>,
+        resolved_secrets: &HashMap<String, ManagedSecretValue>,
         resolved_mcp_servers: &HashMap<String, JSONMCPServer>,
         third_party_harness_model_id: Option<&str>,
     ) -> Result<Box<dyn HarnessRunner>, AgentDriverError>;
