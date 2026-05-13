@@ -472,6 +472,7 @@ dependencies = [
  "arborium-html",
  "arborium-java",
  "arborium-javascript",
+ "arborium-jq",
  "arborium-json",
  "arborium-julia",
  "arborium-kotlin",
@@ -723,6 +724,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8771bf5fee9ebc8a64bd534248ee1d7fc746fa3b37ee7780d7303bc08c6bf2c"
 dependencies = [
  "arborium-jsdoc",
+ "arborium-sysroot",
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "arborium-jq"
+version = "2.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d81a721ad25e8c885c816ad1555ca7e2bac9d8703e1772423f0d816af9f8e388"
+dependencies = [
  "arborium-sysroot",
  "cc",
  "tree-sitter-language",
