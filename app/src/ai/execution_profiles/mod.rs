@@ -138,9 +138,9 @@ pub enum AskUserQuestionPermission {
     Never,
     /// 在 ZapNG 中等同于 `AlwaysAsk`:auto-approve 模式不再静默跳过用户问题,
     /// 只对 shell/编辑等执行类工具自动通过。变体名保留以兼容已序列化的 profile。
-    #[default]
     AskExceptInAutoApprove,
     /// Always pause and wait for the user to answer before continuing, even in auto-approve mode.
+    #[default]
     AlwaysAsk,
 
     // This is intended to catch deserialization errors whenever we add new variants to this enum.
@@ -149,6 +149,16 @@ pub enum AskUserQuestionPermission {
 }
 
 impl AskUserQuestionPermission {
+    pub fn label(&self) -> &'static str {
+        match self {
+            AskUserQuestionPermission::Never => "Never ask",
+            AskUserQuestionPermission::AskExceptInAutoApprove => "Ask unless auto-approve",
+            AskUserQuestionPermission::AlwaysAsk | AskUserQuestionPermission::Unknown => {
+                "Always ask"
+            }
+        }
+    }
+
     pub fn description(&self) -> &'static str {
         match self {
             AskUserQuestionPermission::AskExceptInAutoApprove
@@ -234,7 +244,7 @@ impl Default for AIExecutionProfile {
             execute_commands: ActionPermission::AlwaysAsk,
             write_to_pty: WriteToPtyPermission::AlwaysAsk,
             mcp_permissions: ActionPermission::AgentDecides,
-            ask_user_question: AskUserQuestionPermission::AskExceptInAutoApprove,
+            ask_user_question: AskUserQuestionPermission::AlwaysAsk,
             command_denylist: DEFAULT_COMMAND_EXECUTION_DENYLIST.clone(),
             command_allowlist: Vec::new(),
             directory_allowlist: Vec::new(),
