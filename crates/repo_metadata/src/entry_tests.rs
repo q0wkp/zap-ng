@@ -129,7 +129,10 @@ fn test_path_passes_filters_unix() {
 fn test_git_path_filtering_allowlist() {
     use std::path::Path;
 
-    use super::{is_commit_related_git_file, is_index_lock_file, should_ignore_git_path};
+    use super::{
+        is_commit_related_git_file, is_common_git_config, is_index_lock_file,
+        is_remote_tracking_ref, is_tracking_state_git_file, should_ignore_git_path,
+    };
 
     // Non-git paths should not be ignored
     assert!(!should_ignore_git_path(Path::new(
@@ -157,13 +160,19 @@ fn test_git_path_filtering_allowlist() {
     assert!(!should_ignore_git_path(Path::new(
         "/home/user/project/.git/index.lock"
     )));
+    assert!(!should_ignore_git_path(Path::new(
+        "/home/user/project/.git/config"
+    )));
+    assert!(!should_ignore_git_path(Path::new(
+        "/home/user/project/.git/refs/remotes/origin/main"
+    )));
+    assert!(!should_ignore_git_path(Path::new(
+        "/home/user/project/.git/refs/remotes/origin/feature/nested"
+    )));
 
     // Everything else in .git/ IS ignored
     assert!(should_ignore_git_path(Path::new(
         "/home/user/project/.git/index"
-    )));
-    assert!(should_ignore_git_path(Path::new(
-        "/home/user/project/.git/config"
     )));
     assert!(should_ignore_git_path(Path::new(
         "/home/user/project/.git/COMMIT_EDITMSG"
@@ -178,7 +187,7 @@ fn test_git_path_filtering_allowlist() {
         "/home/user/project/.git/refs/tags/v1.0"
     )));
     assert!(should_ignore_git_path(Path::new(
-        "/home/user/project/.git/refs/remotes/origin/main"
+        "/home/user/project/.git/refs/remotes/origin"
     )));
     assert!(should_ignore_git_path(Path::new(
         "/home/user/project/.git/objects/abc123"
@@ -196,6 +205,9 @@ fn test_git_path_filtering_allowlist() {
     )));
     assert!(!should_ignore_git_path(Path::new(
         "/home/user/project/.git/worktrees/my-wt/index.lock"
+    )));
+    assert!(!should_ignore_git_path(Path::new(
+        "/home/user/project/.git/worktrees/my-wt/config.worktree"
     )));
     // Non-allowlisted worktree paths are still ignored
     assert!(should_ignore_git_path(Path::new(
@@ -234,6 +246,39 @@ fn test_git_path_filtering_allowlist() {
     )));
     assert!(!is_index_lock_file(Path::new("/repo/.git/HEAD")));
     assert!(!is_index_lock_file(Path::new("/repo/.git/index")));
+
+    // Remote-tracking refs
+    assert!(is_remote_tracking_ref(Path::new(
+        "/repo/.git/refs/remotes/origin/main"
+    )));
+    assert!(is_remote_tracking_ref(Path::new(
+        "/repo/.git/refs/remotes/origin/feature/nested"
+    )));
+    assert!(!is_remote_tracking_ref(Path::new(
+        "/repo/.git/refs/remotes/origin"
+    )));
+    assert!(!is_remote_tracking_ref(Path::new(
+        "/repo/.git/worktrees/wt/refs/remotes/origin/main"
+    )));
+    assert!(!is_remote_tracking_ref(Path::new(
+        "/repo/.git/refs/heads/main"
+    )));
+
+    // Tracking-state files
+    assert!(is_tracking_state_git_file(Path::new("/repo/.git/HEAD")));
+    assert!(is_tracking_state_git_file(Path::new("/repo/.git/config")));
+    assert!(is_tracking_state_git_file(Path::new(
+        "/repo/.git/worktrees/wt/config.worktree"
+    )));
+    assert!(!is_tracking_state_git_file(Path::new(
+        "/repo/.git/refs/remotes/origin/main"
+    )));
+
+    // Common config
+    assert!(is_common_git_config(Path::new("/repo/.git/config")));
+    assert!(!is_common_git_config(Path::new(
+        "/repo/.git/worktrees/wt/config.worktree"
+    )));
 }
 
 #[test]

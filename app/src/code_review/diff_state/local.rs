@@ -27,6 +27,7 @@ cfg_if::cfg_if! {
 #[cfg(not(target_family = "wasm"))]
 use warp_core::channel::ChannelState;
 use warp_core::send_telemetry_from_ctx;
+use warp_util::git::run_git_command;
 use warpui::r#async::SpawnedFutureHandle;
 #[cfg(not(target_arch = "wasm32"))]
 use warpui::AppContext;
@@ -39,7 +40,7 @@ use crate::features::FeatureFlag;
 use crate::util::git::get_pr_for_branch;
 use crate::util::git::{
     detect_current_branch, detect_main_branch, get_unpushed_commits, parse_unified_diff_header,
-    run_git_command, Commit, PrInfo,
+    Commit, PrInfo,
 };
 
 cfg_if::cfg_if! {
@@ -988,9 +989,10 @@ impl LocalDiffStateModel {
             moved,
             commit_updated,
             index_lock_detected,
+            remote_ref_updated,
         } = update;
 
-        if commit_updated {
+        if commit_updated || remote_ref_updated {
             self.load_diffs_for_current_repo(false, ctx);
             // Don't emit MetadataRefreshed here — metadata hasn't been
             // recomputed yet. NewDiffsComputed handles the immediate UI
