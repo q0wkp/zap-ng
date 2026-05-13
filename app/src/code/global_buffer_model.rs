@@ -15,6 +15,7 @@ use bimap::BiMap;
 use futures_util::stream::AbortHandle;
 use string_offset::{ByteOffset, CharOffset};
 use warp_core::features::FeatureFlag;
+use warp_core::safe_error;
 use warp_editor::content::buffer::{Buffer, ToBufferCharOffset};
 use warp_editor::content::diff::{text_diff, TextDiff};
 use warp_util::content_version::ContentVersion;
@@ -1257,7 +1258,10 @@ impl GlobalBufferModel {
             // Look up the client on the main thread, then send OpenBuffer asynchronously.
             let manager = remote_server::manager::RemoteServerManager::handle(ctx);
             let Some(client) = manager.as_ref(ctx).client_for_host(&host_id).cloned() else {
-                log::warn!("No remote server client for host {host_id:?}");
+                safe_error!(
+                    safe: ("[remote-buffer] No remote server client at buffer open time"),
+                    full: ("[remote-buffer] No remote server client for host {host_id:?}")
+                );
                 // 清理失败的 file_id,使后续重试能重新发送 OpenBuffer。
                 self.cleanup_file_id(file_id, ctx);
                 ctx.emit(GlobalBufferModelEvent::FailedToLoad {
@@ -1309,7 +1313,10 @@ impl GlobalBufferModel {
         );
 
         let Some(file_id) = self.find_remote_file_id(host_id, path) else {
-            log::warn!("[remote-buffer] BufferUpdatedPush for unknown remote buffer: {path}");
+            safe_error!(
+                safe: ("[remote-buffer] BufferUpdatedPush for unknown remote buffer"),
+                full: ("[remote-buffer] BufferUpdatedPush for unknown remote buffer: {path}")
+            );
             return;
         };
 
