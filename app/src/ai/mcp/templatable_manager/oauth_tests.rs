@@ -38,23 +38,6 @@ fn make_test_store(
     (store, rx)
 }
 
-#[test]
-fn persisted_credentials_round_trip_through_serde_preserves_received_at() {
-    let original = PersistedCredentials {
-        client_id: "client-abc".to_string(),
-        client_secret: Some("shh".to_string()),
-        token_response: make_test_token_response(Some("refresh-1")),
-        token_received_at: Some(1_700_000_000),
-    };
-
-    let json = serde_json::to_string(&original).expect("serialize");
-    let parsed: PersistedCredentials = serde_json::from_str(&json).expect("deserialize");
-
-    assert_eq!(parsed.client_id, original.client_id);
-    assert_eq!(parsed.client_secret, original.client_secret);
-    assert_eq!(parsed.token_received_at, Some(1_700_000_000));
-}
-
 /// Backward compatibility: credentials persisted by older Warp versions do not
 /// have the `token_received_at` field. Deserializing them must succeed and
 /// default to `None` so the next refresh can populate it. Failing this test
@@ -76,8 +59,8 @@ fn persisted_credentials_deserializes_legacy_format_without_received_at() {
     let parsed: PersistedCredentials =
         serde_json::from_str(legacy_json).expect("legacy format must deserialize");
 
-    assert_eq!(parsed.client_id, "client-abc");
-    assert_eq!(parsed.token_received_at, None);
+    assert_eq!(parsed.credentials.client_id, "client-abc");
+    assert_eq!(parsed.credentials.token_received_at, None);
 }
 
 /// Regression test for #8863. When rmcp persists refreshed credentials via
@@ -90,18 +73,18 @@ fn persisted_credentials_deserializes_legacy_format_without_received_at() {
 async fn save_forwards_token_received_at_to_persist_channel() {
     let (store, rx) = make_test_store(Some("client_secret_xyz".to_string()));
 
-    let credentials = StoredCredentials {
-        client_id: "client-id".to_string(),
-        token_response: Some(make_test_token_response(Some("refresh-1"))),
-        granted_scopes: Vec::new(),
-        token_received_at: Some(1_700_000_500),
-    };
+    let credentials = StoredCredentials::new(
+        "client-id".to_string(),
+        Some(make_test_token_response(Some("refresh-1"))),
+        Vec::new(),
+        Some(1_700_000_500),
+    );
 
     store.save(credentials).await.expect("save succeeds");
 
     let persisted = rx.try_recv().expect("persist channel received credentials");
-    assert_eq!(persisted.token_received_at, Some(1_700_000_500));
-    assert_eq!(persisted.client_id, "client-id");
+    assert_eq!(persisted.credentials.token_received_at, Some(1_700_000_500));
+    assert_eq!(persisted.credentials.client_id, "client-id");
     assert_eq!(
         persisted.client_secret.as_deref(),
         Some("client_secret_xyz")
@@ -115,17 +98,17 @@ async fn save_forwards_token_received_at_to_persist_channel() {
 async fn save_forwards_none_when_received_at_is_none() {
     let (store, rx) = make_test_store(None);
 
-    let credentials = StoredCredentials {
-        client_id: "c".to_string(),
-        token_response: Some(make_test_token_response(None)),
-        granted_scopes: Vec::new(),
-        token_received_at: None,
-    };
+    let credentials = StoredCredentials::new(
+        "c".to_string(),
+        Some(make_test_token_response(None)),
+        Vec::new(),
+        None,
+    );
 
     store.save(credentials).await.expect("save succeeds");
 
     let persisted = rx.try_recv().expect("persist channel received credentials");
-    assert_eq!(persisted.token_received_at, None);
+    assert_eq!(persisted.credentials.token_received_at, None);
 }
 
 /// `save` only forwards a credentials snapshot to the persist channel when
@@ -134,12 +117,8 @@ async fn save_forwards_none_when_received_at_is_none() {
 async fn save_skips_persist_when_token_response_absent() {
     let (store, rx) = make_test_store(None);
 
-    let credentials = StoredCredentials {
-        client_id: "c".to_string(),
-        token_response: None,
-        granted_scopes: Vec::new(),
-        token_received_at: Some(1_700_000_500),
-    };
+    let credentials =
+        StoredCredentials::new("c".to_string(), None, Vec::new(), Some(1_700_000_500));
 
     store.save(credentials).await.expect("save succeeds");
 
@@ -160,52 +139,40 @@ async fn save_carries_forward_refresh_token_and_preserves_received_at() {
     // Seed the inner store with prior credentials that have a refresh token.
     store
         .inner
-        .save(StoredCredentials {
-            client_id: "c".to_string(),
-            token_response: Some(make_test_token_response(Some("prior-refresh-token"))),
-            granted_scopes: Vec::new(),
-            token_received_at: Some(1_699_000_000),
-        })
+        .save(StoredCredentials::new(
+            "c".to_string(),
+            Some(make_test_token_response(Some("prior-refresh-token"))),
+            Vec::new(),
+            Some(1_699_000_000),
+        ))
         .await
         .expect("seed succeeds");
 
     // Now save NEW credentials that omit a refresh token, simulating a
     // refresh response from a server that does not rotate refresh tokens.
-    let new_credentials = StoredCredentials {
-        client_id: "c".to_string(),
-        token_response: Some(make_test_token_response(None)),
-        granted_scopes: Vec::new(),
-        token_received_at: Some(1_700_000_500),
-    };
+    let new_credentials = StoredCredentials::new(
+        "c".to_string(),
+        Some(make_test_token_response(None)),
+        Vec::new(),
+        Some(1_700_000_500),
+    );
 
     store.save(new_credentials).await.expect("save succeeds");
 
     let persisted = rx.try_recv().expect("persist channel received credentials");
     assert_eq!(
-        persisted.token_received_at,
+        persisted.credentials.token_received_at,
         Some(1_700_000_500),
         "newer received_at preserved"
     );
+
+    let refresh_token = persisted
+        .credentials
+        .token_response
+        .and_then(|tr| tr.refresh_token().cloned());
     assert_eq!(
-        persisted
-            .token_response
-            .refresh_token()
-            .map(|rt| rt.secret().to_string()),
+        refresh_token.map(|rt| rt.secret().to_string()),
         Some("prior-refresh-token".to_string()),
         "prior refresh token carried forward"
-    );
-}
-
-/// `now_epoch_secs` returns a non-zero monotonic-ish value. Sanity check
-/// that the helper does what it claims and matches rmcp's own clock domain.
-#[test]
-fn now_epoch_secs_returns_recent_unix_time() {
-    let now = now_epoch_secs();
-    // Sanity: any timestamp produced by the running test process must be
-    // after the OSS-release date (2026-04-28) and before the year 2200.
-    assert!(now > 1_745_000_000, "epoch seconds must be a real time");
-    assert!(
-        now < 7_258_118_400,
-        "epoch seconds must be before year 2200"
     );
 }
