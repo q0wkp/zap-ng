@@ -320,6 +320,30 @@ pub fn remote_server_daemon_dir(identity_key: &str) -> String {
     )
 }
 
+/// Returns the daemon socket filename, versioned when a release tag is
+/// baked in.
+///
+/// - With `GIT_RELEASE_TAG`:    `server-{version}.sock`
+/// - Without (plain cargo run): `server.sock`
+pub fn daemon_socket_name() -> String {
+    match ChannelState::app_version() {
+        Some(version) => format!("server-{version}.sock"),
+        None => "server.sock".to_string(),
+    }
+}
+
+/// Returns the daemon PID filename, versioned when a release tag is
+/// baked in.
+///
+/// - With `GIT_RELEASE_TAG`:    `server-{version}.pid`
+/// - Without (plain cargo run): `server.pid`
+pub fn daemon_pid_name() -> String {
+    match ChannelState::app_version() {
+        Some(version) => format!("server-{version}.pid"),
+        None => "server.pid".to_string(),
+    }
+}
+
 /// 返回远端 remote-server 二进制文件名。
 pub fn binary_name() -> &'static str {
     ChannelState::channel().cli_command_name()
