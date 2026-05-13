@@ -59,7 +59,7 @@ impl GitBranchOnClickValue {
                     .map(str::to_string);
                 Self::linked_worktree(branch_name, worktree_path)
             }
-            _ => Self::new(value.to_string()),
+            _ => Self::new(branch_name),
         }
     }
 }
