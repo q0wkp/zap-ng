@@ -186,9 +186,6 @@ pub enum QueryFilter {
     /// Filter results for all conversations.
     Conversations,
 
-    /// Filter results for only historical conversations. Used in the "View All" palette on new tabs
-    HistoricalConversations,
-
     /// Filter results for launch configurations.
     LaunchConfigurations,
 
@@ -262,9 +259,6 @@ impl QueryFilter {
             QueryFilter::Sessions => crate::t!("search-filter-placeholder-sessions"),
             QueryFilter::Tabs => crate::t!("search-filter-placeholder-tabs"),
             QueryFilter::Conversations => crate::t!("search-filter-placeholder-conversations"),
-            QueryFilter::HistoricalConversations => {
-                crate::t!("search-filter-placeholder-historical-conversations")
-            }
             QueryFilter::LaunchConfigurations => {
                 crate::t!("search-filter-placeholder-launch-configurations")
             }
@@ -321,7 +315,6 @@ impl QueryFilter {
             QueryFilter::SshServers => &SSH_SERVERS_FILTER_ATOM,
             QueryFilter::DiffSets => &DIFFSETS_FILTER_ATOM,
             QueryFilter::StaticSlashCommands => &STATIC_SLASH_COMMANDS_FILTER_ATOM,
-            QueryFilter::HistoricalConversations => &NO_FILTER_ATOM,
             QueryFilter::Skills => &NO_FILTER_ATOM,
             QueryFilter::BaseModels => &NO_FILTER_ATOM,
             QueryFilter::FullTerminalUseModels => &NO_FILTER_ATOM,
@@ -363,9 +356,6 @@ impl QueryFilter {
             QueryFilter::StaticSlashCommands => {
                 crate::t!("search-filter-display-static-slash-commands")
             }
-            QueryFilter::HistoricalConversations => {
-                crate::t!("search-filter-display-historical-conversations")
-            }
             QueryFilter::Skills => crate::t!("search-filter-display-skills"),
             QueryFilter::BaseModels => crate::t!("search-filter-display-base-models"),
             QueryFilter::FullTerminalUseModels => {
@@ -394,9 +384,7 @@ impl QueryFilter {
             QueryFilter::Actions => None,
             QueryFilter::Sessions => Some("bundled/svg/terminal-input.svg"),
             QueryFilter::Tabs => Some("bundled/svg/terminal-input.svg"),
-            QueryFilter::Conversations | QueryFilter::HistoricalConversations => {
-                Some("bundled/svg/conversation.svg")
-            }
+            QueryFilter::Conversations => Some("bundled/svg/conversation.svg"),
             QueryFilter::LaunchConfigurations => Some("bundled/svg/navigation.svg"),
             QueryFilter::Drive => Some("bundled/svg/warp.svg"),
             QueryFilter::EnvironmentVariables => Some("bundled/svg/env-var-collection.svg"),
