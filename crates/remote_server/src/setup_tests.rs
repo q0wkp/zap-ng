@@ -35,10 +35,14 @@ fn parse_uname_darwin_x86_64() {
 }
 
 #[test]
-fn parse_uname_linux_armv8l() {
-    let platform = parse_uname_output("Linux armv8l").unwrap();
-    assert_eq!(platform.os, RemoteOs::Linux);
-    assert_eq!(platform.arch, RemoteArch::Aarch64);
+fn parse_uname_unsupported_armv8l() {
+    let result = parse_uname_output("Linux armv8l");
+    match result {
+        Err(crate::transport::Error::UnsupportedArch { arch }) => {
+            assert_eq!(arch, "armv8l");
+        }
+        other => panic!("expected UnsupportedArch, got {other:?}"),
+    }
 }
 
 #[test]
