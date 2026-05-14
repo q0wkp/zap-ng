@@ -22,7 +22,7 @@ use warp_util::file::{FileId, FileLoadError, FileSaveError};
 use warpui::r#async::Timer;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 
-use super::buffer_location::{FileLocation, SyncClock};
+use super::buffer_location::{LocalOrRemotePath, SyncClock};
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
@@ -273,7 +273,7 @@ pub struct CharOffsetEdit {
 /// This allows multiple editors to share the same buffer when editing the same file,
 /// enabling consistent content synchronization and more efficient memory usage.
 pub struct GlobalBufferModel {
-    location_to_id: BiMap<FileLocation, FileId>,
+    location_to_id: BiMap<LocalOrRemotePath, FileId>,
     buffers: HashMap<FileId, InternalBufferState>,
 }
 
@@ -817,7 +817,7 @@ impl GlobalBufferModel {
     /// Look up the file path for a tracked local buffer.
     pub fn file_path(&self, file_id: FileId) -> Option<&Path> {
         match self.location_to_id.get_by_right(&file_id) {
-            Some(FileLocation::Local(path)) => Some(path.as_path()),
+            Some(LocalOrRemotePath::Local(path)) => Some(path.as_path()),
             _ => None,
         }
     }
@@ -834,7 +834,7 @@ impl GlobalBufferModel {
     pub fn discard_unsaved_changes(&mut self, path: &Path, ctx: &mut ModelContext<Self>) {
         if let Some(id) = self
             .location_to_id
-            .get_by_left(&FileLocation::Local(path.to_path_buf()))
+            .get_by_left(&LocalOrRemotePath::Local(path.to_path_buf()))
             .cloned()
         {
             let path_clone = path.to_path_buf();
@@ -927,7 +927,7 @@ impl GlobalBufferModel {
         // to avoid orphaning the previous FileId in `self.buffers`.
         if let Some(old_file_id) = self
             .location_to_id
-            .get_by_left(&FileLocation::Local(path.clone()))
+            .get_by_left(&LocalOrRemotePath::Local(path.clone()))
             .copied()
         {
             self.cleanup_file_id(old_file_id, ctx);
@@ -941,7 +941,7 @@ impl GlobalBufferModel {
         });
 
         self.location_to_id
-            .insert(FileLocation::Local(path.clone()), file_id);
+            .insert(LocalOrRemotePath::Local(path.clone()), file_id);
         self.buffers.insert(
             file_id,
             InternalBufferState {
@@ -961,15 +961,19 @@ impl GlobalBufferModel {
     /// Dispatches to the appropriate private opener based on the location variant.
     /// If a buffer already exists for this location and is loaded, returns the
     /// existing `BufferState`.
-    pub fn open(&mut self, location: FileLocation, ctx: &mut ModelContext<Self>) -> BufferState {
+    pub fn open(
+        &mut self,
+        location: LocalOrRemotePath,
+        ctx: &mut ModelContext<Self>,
+    ) -> BufferState {
         match location {
             #[cfg(feature = "local_fs")]
-            FileLocation::Local(path) => self.open_local(path, false, ctx),
+            LocalOrRemotePath::Local(path) => self.open_local(path, false, ctx),
             #[cfg(not(feature = "local_fs"))]
-            FileLocation::Local(_) => {
+            LocalOrRemotePath::Local(_) => {
                 unimplemented!("Local buffers require the local_fs feature")
             }
-            FileLocation::Remote(remote_path) => self.open_remote_buffer(remote_path, ctx),
+            LocalOrRemotePath::Remote(remote_path) => self.open_remote_buffer(remote_path, ctx),
         }
     }
 
@@ -990,7 +994,7 @@ impl GlobalBufferModel {
     ) -> BufferState {
         if let Some(id) = self
             .location_to_id
-            .get_by_left(&FileLocation::Local(path.clone()))
+            .get_by_left(&LocalOrRemotePath::Local(path.clone()))
             .cloned()
         {
             debug_assert!(self.buffers.contains_key(&id));
@@ -1033,7 +1037,7 @@ impl GlobalBufferModel {
         });
 
         self.location_to_id
-            .insert(FileLocation::Local(path.to_path_buf()), file_id);
+            .insert(LocalOrRemotePath::Local(path.to_path_buf()), file_id);
         let source = if is_server_local {
             BufferSource::ServerLocal {
                 sync_clock: SyncClock::new(),
@@ -1082,7 +1086,7 @@ impl GlobalBufferModel {
 
         let file_id = self
             .location_to_id
-            .get_by_left(&FileLocation::Local(path.to_path_buf()))?;
+            .get_by_left(&LocalOrRemotePath::Local(path.to_path_buf()))?;
         let buffer = self.buffer_handle_for_id(*file_id, ctx)?;
 
         let buffer_ref = buffer.as_ref(ctx);
@@ -1118,7 +1122,7 @@ impl GlobalBufferModel {
         remote_path: super::buffer_location::RemotePath,
         ctx: &mut ModelContext<Self>,
     ) -> BufferState {
-        let location = FileLocation::Remote(remote_path.clone());
+        let location = LocalOrRemotePath::Remote(remote_path.clone());
 
         // Return existing buffer if already open.
         if let Some(id) = self.location_to_id.get_by_left(&location).cloned() {
@@ -1393,7 +1397,7 @@ impl GlobalBufferModel {
     /// Look up a remote buffer's `FileId` by host and path string.
     fn find_remote_file_id(&self, host_id: &warp_core::HostId, path: &str) -> Option<FileId> {
         let std_path = warp_util::standardized_path::StandardizedPath::try_new(path).ok()?;
-        let location = FileLocation::Remote(super::buffer_location::RemotePath::new(
+        let location = LocalOrRemotePath::Remote(super::buffer_location::RemotePath::new(
             host_id.clone(),
             std_path,
         ));
@@ -1622,7 +1626,7 @@ impl GlobalBufferModel {
     /// 触发 daemon 落盘。请求成功后 emit `FileSaved`,让编辑器/标签更新已保存状态。
     #[cfg(feature = "local_tty")]
     pub fn save_remote_buffer(&mut self, file_id: FileId, ctx: &mut ModelContext<Self>) {
-        let Some(FileLocation::Remote(remote_path)) =
+        let Some(LocalOrRemotePath::Remote(remote_path)) =
             self.location_to_id.get_by_right(&file_id).cloned()
         else {
             log::warn!("save_remote_buffer: file_id {file_id:?} 不是 Remote buffer");
@@ -1783,8 +1787,8 @@ impl GlobalBufferModel {
             self.location_to_id
                 .get_by_right(&file_id)
                 .and_then(|loc| match loc {
-                    FileLocation::Local(p) => Some(p.clone()),
-                    FileLocation::Remote(_) => None,
+                    LocalOrRemotePath::Local(p) => Some(p.clone()),
+                    LocalOrRemotePath::Remote(_) => None,
                 })
         else {
             return Err("force_reload: no local path for file_id={file_id:?}".to_string());
@@ -2033,7 +2037,7 @@ impl GlobalBufferModel {
         use super::buffer_location::RemotePath;
 
         let remote_path = RemotePath::new(host_id, path);
-        let location = FileLocation::Remote(remote_path.clone());
+        let location = LocalOrRemotePath::Remote(remote_path.clone());
         let file_id = FileId::new();
         let buffer = ctx.add_model(|_| Buffer::default());
         let version = ContentVersion::new();

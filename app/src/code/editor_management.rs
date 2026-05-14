@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use warp_util::path::LineAndColumnArg;
 use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity, ViewHandle, WindowId};
 
-use super::buffer_location::FileLocation;
+use super::buffer_location::LocalOrRemotePath;
 use super::view::CodeView;
 use crate::ai::agent::AIAgentActionId;
 use crate::ai::skills::SkillOpenOrigin;
@@ -122,7 +122,7 @@ pub enum CodeSource {
     /// Opened from project rules (WARP.md) file.
     ProjectRules { path: PathBuf },
     /// Opened from file tree (local or remote).
-    FileTree { location: FileLocation },
+    FileTree { location: LocalOrRemotePath },
     /// 从远端文件树点击打开的远端文件(ZapNG 独有)。通过 buffer-sync 协议
     /// 与 SSH daemon 同步内容,本地没有对应路径,因此 tab 身份用 [`RemotePath`]
     /// 标识。pane 不持久化 —— 远端 buffer 依赖活跃 SSH 连接。
@@ -161,8 +161,8 @@ impl CodeSource {
         match self {
             Self::New { .. } | Self::AIAction { .. } | Self::RemoteFileTree { .. } => None,
             Self::FileTree { location } => match location {
-                FileLocation::Local(path) => Some(path.clone()),
-                FileLocation::Remote(_) => None,
+                LocalOrRemotePath::Local(path) => Some(path.clone()),
+                LocalOrRemotePath::Remote(_) => None,
             },
             Self::Link { path, .. }
             | Self::ProjectRules { path }
@@ -171,8 +171,8 @@ impl CodeSource {
         }
     }
 
-    /// Returns the `FileLocation` for file tree sources.
-    pub fn file_location(&self) -> Option<&FileLocation> {
+    /// Returns the `LocalOrRemotePath` for file tree sources.
+    pub fn file_location(&self) -> Option<&LocalOrRemotePath> {
         match self {
             Self::FileTree { location } => Some(location),
             _ => None,
@@ -182,16 +182,18 @@ impl CodeSource {
     /// 该 source 对应文件的统一身份(本地路径或远端 `RemotePath`)。
     ///
     /// 本地文件与远端文件统一走 `CodeView` 的多文件分组逻辑,tab 去重 / 聚焦
-    /// 都用 [`FileLocation`] 作为 key。
-    pub fn location(&self) -> Option<FileLocation> {
+    /// 都用 [`LocalOrRemotePath`] 作为 key。
+    pub fn location(&self) -> Option<LocalOrRemotePath> {
         match self {
             Self::New { .. } | Self::AIAction { .. } => None,
-            Self::RemoteFileTree { remote_path } => Some(FileLocation::Remote(remote_path.clone())),
+            Self::RemoteFileTree { remote_path } => {
+                Some(LocalOrRemotePath::Remote(remote_path.clone()))
+            }
             Self::FileTree { location } => Some(location.clone()),
             Self::Link { path, .. }
             | Self::ProjectRules { path }
             | Self::Finder { path }
-            | Self::Skill { path, .. } => Some(FileLocation::Local(path.clone())),
+            | Self::Skill { path, .. } => Some(LocalOrRemotePath::Local(path.clone())),
         }
     }
 
@@ -226,7 +228,7 @@ impl CodeSource {
             Self::AIAction { .. } => "ai_action",
             Self::ProjectRules { .. } => "project_rules",
             Self::FileTree {
-                location: FileLocation::Remote(_),
+                location: LocalOrRemotePath::Remote(_),
             } => "remote_file_tree",
             Self::FileTree { .. } => "file_tree",
             Self::RemoteFileTree { .. } => "remote_file_tree",
@@ -245,7 +247,7 @@ impl CodeSource {
             Self::AIAction { .. }
                 | Self::RemoteFileTree { .. }
                 | Self::FileTree {
-                    location: FileLocation::Remote(_),
+                    location: LocalOrRemotePath::Remote(_),
                 }
         )
     }
@@ -304,7 +306,7 @@ impl CodeManager {
     pub fn get_locator_for_location_in_tab(
         &self,
         pane_group_id: EntityId,
-        location: &FileLocation,
+        location: &LocalOrRemotePath,
     ) -> Option<PaneViewLocator> {
         self.source_to_pane_data
             .iter()

@@ -49,7 +49,7 @@ use warpui::{
     WindowId,
 };
 
-use crate::code::buffer_location::FileLocation as BufferFileLocation;
+use crate::code::buffer_location::LocalOrRemotePath as BufferFileLocation;
 use crate::code::editor::EditorReviewComment;
 use crate::code::footer::{CodeFooterView, CodeFooterViewEvent};
 use crate::code::global_buffer_model::{BufferState, GlobalBufferModel, GlobalBufferModelEvent};
@@ -419,7 +419,7 @@ impl LocalCodeEditorView {
 
     /// 构造一个绑定到远端 buffer 的编辑器视图。
     ///
-    /// 通过 [`GlobalBufferModel::open`] 以 [`FileLocation::Remote`] 打开远端文件,
+    /// 通过 [`GlobalBufferModel::open`] 以 [`LocalOrRemotePath::Remote`] 打开远端文件,
     /// 内容由 buffer-sync 协议异步填充。语言识别复用远端路径的后缀。
     #[cfg(feature = "local_tty")]
     pub fn new_with_remote_buffer<T>(
@@ -436,7 +436,7 @@ impl LocalCodeEditorView {
         let language_path = std::path::PathBuf::from(remote_path.path.as_str());
         let buffer_state = GlobalBufferModel::handle(ctx).update(ctx, |model, ctx| {
             model.open(
-                crate::code::buffer_location::FileLocation::Remote(remote_path.clone()),
+                crate::code::buffer_location::LocalOrRemotePath::Remote(remote_path.clone()),
                 ctx,
             )
         });

@@ -35,7 +35,7 @@ use warpui::{
     ViewContext, ViewHandle, WindowId,
 };
 
-use super::buffer_location::FileLocation;
+use super::buffer_location::LocalOrRemotePath;
 use super::diff_viewer::DiffViewer;
 use super::editor::view::{CodeEditorEvent, CodeEditorView};
 use super::editor_management::{CodeManager, CodeSource};
@@ -220,7 +220,7 @@ pub struct TabData {
     path: Option<PathBuf>,
     /// tab 的统一身份(本地路径或远端 `RemotePath`),用于 tab 去重 / 聚焦。
     /// 新建文件(无 backing)为 `None`。
-    location: Option<FileLocation>,
+    location: Option<LocalOrRemotePath>,
     editor_view: ViewHandle<LocalCodeEditorView>,
     mouse_state_handles: TabDataMouseStateHandles,
     preview: bool,
@@ -243,7 +243,7 @@ impl TabData {
     }
 
     /// tab 的统一身份(本地路径或远端 `RemotePath`)。
-    pub fn location(&self) -> Option<&FileLocation> {
+    pub fn location(&self) -> Option<&LocalOrRemotePath> {
         self.location.as_ref()
     }
 
@@ -343,7 +343,7 @@ impl CodeView {
                 let is_remote = view
                     .tab_at(view.active_tab_index)
                     .and_then(|t| t.location.as_ref())
-                    .is_some_and(|loc| matches!(loc, FileLocation::Remote(_)));
+                    .is_some_and(|loc| matches!(loc, LocalOrRemotePath::Remote(_)));
                 match (mode, is_remote) {
                     (MarkdownDisplayMode::Rendered, false) => {
                         view.handle_action(&CodeViewAction::RenderMarkdown, ctx);
@@ -451,7 +451,7 @@ impl CodeView {
         let mut view = Self::new_internal(source, ctx);
         for tab_snapshot in tabs {
             // 持久化恢复只可能是本地文件 —— 远端 pane 不持久化。
-            let location = tab_snapshot.path.clone().map(FileLocation::Local);
+            let location = tab_snapshot.path.clone().map(LocalOrRemotePath::Local);
             let tab_data = view.build_tab_data(location, false, ctx);
             view.tab_group.push(tab_data);
         }
@@ -503,10 +503,10 @@ impl CodeView {
     /// protocol has delivered the initial content.
     fn construct_editor_for_location(
         &mut self,
-        location: FileLocation,
+        location: LocalOrRemotePath,
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<LocalCodeEditorView> {
-        let is_local = matches!(location, FileLocation::Local(_));
+        let is_local = matches!(location, LocalOrRemotePath::Local(_));
         ctx.add_typed_action_view(|ctx| {
             let mut editor = LocalCodeEditorView::new_with_global_buffer(
                 location,
@@ -583,14 +583,14 @@ impl CodeView {
 
     fn build_tab_data(
         &mut self,
-        location: Option<FileLocation>,
+        location: Option<LocalOrRemotePath>,
         preview: bool,
         ctx: &mut ViewContext<Self>,
     ) -> TabData {
         // 本地路径(仅 `Local` 变体有),用于显示 / repo 检测 / rename。
         let path = location.as_ref().and_then(|loc| match loc {
-            FileLocation::Local(p) => Some(p.clone()),
-            FileLocation::Remote(_) => None,
+            LocalOrRemotePath::Local(p) => Some(p.clone()),
+            LocalOrRemotePath::Remote(_) => None,
         });
 
         // Opt out of shared buffer if we are creating a new file.
@@ -633,7 +633,7 @@ impl CodeView {
                 // 远端 buffer 初始内容到达后,解除加载期施加的编辑锁。
                 // 本地文件创建时即可编辑,从不被锁,这里也就是 no-op。
                 if let Some(tab) = me.tab_group.iter().find(|tab| tab.editor_view == emitter) {
-                    if matches!(tab.location, Some(FileLocation::Remote(_))) {
+                    if matches!(tab.location, Some(LocalOrRemotePath::Remote(_))) {
                         emitter.update(ctx, |local_editor, ctx| {
                             local_editor.editor().update(ctx, |code_editor, ctx| {
                                 code_editor.set_interaction_state(InteractionState::Editable, ctx);
@@ -801,7 +801,7 @@ impl CodeView {
     /// active and editable. `location` 统一覆盖本地与远端文件。
     pub fn open_in_preview_or_promote(
         &mut self,
-        location: FileLocation,
+        location: LocalOrRemotePath,
         ctx: &mut ViewContext<Self>,
     ) {
         // If the file already is open, set the active tab to the existing tab and return.
@@ -836,7 +836,7 @@ impl CodeView {
         self.set_active_tab_index(active_tab_index, ctx);
 
         // `FileOpened` 仅对本地文件有意义(repo 检测 / OpenedFilesModel)。
-        if let FileLocation::Local(file_path) = location {
+        if let LocalOrRemotePath::Local(file_path) = location {
             ctx.emit(CodeViewEvent::FileOpened {
                 file_path,
                 tab_index: self.active_tab_index,
@@ -846,7 +846,7 @@ impl CodeView {
 
     pub fn open_in_preview_or_promote_and_jump(
         &mut self,
-        location: FileLocation,
+        location: LocalOrRemotePath,
         line_col: Option<LineAndColumnArg>,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -858,7 +858,7 @@ impl CodeView {
 
     pub fn open_or_focus_existing(
         &mut self,
-        location: Option<FileLocation>,
+        location: Option<LocalOrRemotePath>,
         line_col: Option<LineAndColumnArg>,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -876,7 +876,7 @@ impl CodeView {
 
     fn focus_existing_tab_if_present(
         &mut self,
-        location: &Option<FileLocation>,
+        location: &Option<LocalOrRemotePath>,
         ctx: &mut ViewContext<Self>,
     ) -> Option<usize> {
         // `None` location(新建文件)永不与已有 tab 去重。
@@ -915,7 +915,7 @@ impl CodeView {
 
     fn open_new_tab_for_location(
         &mut self,
-        location: Option<FileLocation>,
+        location: Option<LocalOrRemotePath>,
         line_col: Option<LineAndColumnArg>,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -925,7 +925,7 @@ impl CodeView {
 
         if let (Some(location), Some(tab)) = (location, self.tab_group.get(active_tab_index)) {
             // `FileOpened` 仅对本地文件有意义(repo 检测 / OpenedFilesModel)。
-            if let FileLocation::Local(file_path) = &location {
+            if let LocalOrRemotePath::Local(file_path) = &location {
                 ctx.emit(CodeViewEvent::FileOpened {
                     file_path: file_path.clone(),
                     tab_index: active_tab_index,
@@ -1138,7 +1138,7 @@ impl CodeView {
                 .as_ref(ctx)
                 .file_path()
                 .map(|p| p.to_path_buf());
-            tab.location = new_path.clone().map(FileLocation::Local);
+            tab.location = new_path.clone().map(LocalOrRemotePath::Local);
             tab.path = new_path;
         }
     }
@@ -1389,12 +1389,14 @@ impl CodeView {
             .and_then(|t| t.location().cloned())
             .map(|location| {
                 let source = match location {
-                    FileLocation::Local(path) => CodeSource::Link {
+                    LocalOrRemotePath::Local(path) => CodeSource::Link {
                         path,
                         range_start: None,
                         range_end: None,
                     },
-                    FileLocation::Remote(remote_path) => CodeSource::RemoteFileTree { remote_path },
+                    LocalOrRemotePath::Remote(remote_path) => {
+                        CodeSource::RemoteFileTree { remote_path }
+                    }
                 };
                 self.remove_tab_data_index_for_move(index, ctx);
                 CodePane::new(source, None, ctx)
@@ -1541,7 +1543,7 @@ impl CodeView {
         for tab in self.tab_group.iter_mut() {
             if tab.path.as_ref().is_some_and(|path| path == old_path) {
                 tab.path = Some(new_path.to_path_buf());
-                tab.location = Some(FileLocation::Local(new_path.to_path_buf()));
+                tab.location = Some(LocalOrRemotePath::Local(new_path.to_path_buf()));
                 tab.editor_view.update(ctx, |editor, ctx| {
                     let was_unsaved = editor.has_unsaved_changes(ctx);
 
@@ -2233,7 +2235,7 @@ impl CodeView {
 
     /// Merges tabs from another `CodeView`, avoiding duplicates and updating the active tab index.
     pub fn merge_tabs(&mut self, source_code_view: &CodeView, ctx: &mut ViewContext<Self>) {
-        let existing_locations_to_idx: HashMap<FileLocation, usize> = self
+        let existing_locations_to_idx: HashMap<LocalOrRemotePath, usize> = self
             .tab_group
             .iter()
             .enumerate()

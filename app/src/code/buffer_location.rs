@@ -44,22 +44,22 @@ impl RemotePath {
 /// or on a remote host. Used across both the buffer model and the
 /// editor/view layers as the canonical file-identity type.
 #[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
-pub enum FileLocation {
+pub enum LocalOrRemotePath {
     /// File on the local filesystem.
     Local(PathBuf),
     /// File on a remote host, identified by host + path.
     Remote(RemotePath),
 }
 
-impl FileLocation {
+impl LocalOrRemotePath {
     /// Returns the file name component for display (e.g. tab titles).
     pub fn display_name(&self) -> &str {
         match self {
-            FileLocation::Local(path) => path
+            LocalOrRemotePath::Local(path) => path
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or_default(),
-            FileLocation::Remote(remote) => remote.file_name(),
+            LocalOrRemotePath::Remote(remote) => remote.file_name(),
         }
     }
 
@@ -68,8 +68,8 @@ impl FileLocation {
     /// should use this to gate their behavior.
     pub fn to_local_path(&self) -> Option<&Path> {
         match self {
-            FileLocation::Local(path) => Some(path.as_path()),
-            FileLocation::Remote(_) => None,
+            LocalOrRemotePath::Local(path) => Some(path.as_path()),
+            LocalOrRemotePath::Remote(_) => None,
         }
     }
 
@@ -77,21 +77,21 @@ impl FileLocation {
     /// `PathBuf`(只取后缀,不做文件系统访问)。
     pub fn language_path(&self) -> PathBuf {
         match self {
-            FileLocation::Local(path) => path.clone(),
-            FileLocation::Remote(remote) => PathBuf::from(remote.path.as_str()),
+            LocalOrRemotePath::Local(path) => path.clone(),
+            LocalOrRemotePath::Remote(remote) => PathBuf::from(remote.path.as_str()),
         }
     }
 }
 
-impl From<PathBuf> for FileLocation {
+impl From<PathBuf> for LocalOrRemotePath {
     fn from(path: PathBuf) -> Self {
-        FileLocation::Local(path)
+        LocalOrRemotePath::Local(path)
     }
 }
 
-impl From<RemotePath> for FileLocation {
+impl From<RemotePath> for LocalOrRemotePath {
     fn from(remote: RemotePath) -> Self {
-        FileLocation::Remote(remote)
+        LocalOrRemotePath::Remote(remote)
     }
 }
 
