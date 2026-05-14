@@ -79,7 +79,7 @@ use warp_completer::util::parse_current_commands_and_tokens;
 // Pick the ONNX model whose bytes are actually embedded in the binary
 #[cfg(feature = "nld_classifier_v1")]
 const DEFAULT_ONNX_MODEL: OnnxModel = OnnxModel::BertTinyV1;
-#[cfg(feature = "nld_classifier_v2")]
+#[cfg(all(not(feature = "nld_classifier_v1"), feature = "nld_classifier_v2"))]
 const DEFAULT_ONNX_MODEL: OnnxModel = OnnxModel::BertTinyV2;
 
 #[derive(Parser)]
