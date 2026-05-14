@@ -564,6 +564,7 @@ default = [
     "acp_harness",
     "terminal_lifecycle_recovery",
     "directory_tab_colors",
+    "pending_user_query_indicator",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.

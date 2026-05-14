@@ -777,7 +777,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::LocalComputerUse,
     FeatureFlag::OzPlatformSkills,
     FeatureFlag::AgentViewBlockContext,
-    FeatureFlag::PendingUserQueryIndicator,
     FeatureFlag::QueueSlashCommand,
     // End manually enabled Code features.
     FeatureFlag::EditableMarkdownMermaid,
