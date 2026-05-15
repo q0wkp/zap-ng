@@ -246,9 +246,11 @@ pub async fn make_authenticated_client(
     )
     .await;
 
-    // If we have a valid access token (or successfully refreshed a valid refresh token),
-    // we're already authorized and good to go.
-    if auth_manager.get_access_token().await.is_ok() {
+    // If we loaded persisted credentials from the store, and we have a valid access token
+    // (or successfully refreshed a valid refresh token), we're already authorized and good
+    // to go.
+    if auth_manager.initialize_from_store().await? && auth_manager.get_access_token().await.is_ok()
+    {
         if let (Some(client_id), Some(client_secret)) = (client_id, client_secret) {
             auth_manager.configure_client(
                 OAuthClientConfig::new(client_id, redirect_uri.clone())
