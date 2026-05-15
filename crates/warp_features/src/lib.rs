@@ -781,7 +781,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::EditableMarkdownMermaid,
     FeatureFlag::LightboxZoom,
     FeatureFlag::CodeReviewScrollPreservation,
-    FeatureFlag::AgentHarness,
     FeatureFlag::AcpHarness,
     FeatureFlag::RememberFastForwardState,
     FeatureFlag::HOANotifications,
