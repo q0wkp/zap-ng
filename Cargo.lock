@@ -6976,6 +6976,7 @@ dependencies = [
  "smol_str",
  "tokenizers",
  "zap_ng_completer",
+ "zap_ng_features",
 ]
 
 [[package]]
