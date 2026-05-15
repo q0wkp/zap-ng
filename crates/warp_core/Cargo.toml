@@ -37,6 +37,7 @@ getset.workspace = true
 http.workspace = true
 lazy_static.workspace = true
 log.workspace = true
+zap_ng_util.workspace = true
 parking_lot.workspace = true
 reqwest.workspace = true
 serde.workspace = true

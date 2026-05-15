@@ -17157,6 +17157,7 @@ dependencies = [
  "zap_ng_features",
  "zap_ng_ui",
  "zap_ng_ui_extras",
+ "zap_ng_util",
 ]
 
 [[package]]

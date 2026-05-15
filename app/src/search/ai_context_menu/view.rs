@@ -6,8 +6,6 @@
 
 use std::collections::HashSet;
 use std::ops::Range;
-#[cfg(not(target_family = "wasm"))]
-use std::path::Path;
 use std::time::Duration;
 
 use async_channel::Sender;
@@ -390,7 +388,7 @@ impl AIContextMenu {
                     .and_then(|window_id| ActiveSession::as_ref(app).path_if_local(window_id));
                 active_dir.is_some_and(|dir| {
                     DetectedRepositories::as_ref(app)
-                        .get_root_for_path(Path::new(dir))
+                        .get_root_for_path(&LocalOrRemotePath::Local(Path::new(dir).to_path_buf()))
                         .is_some()
                 })
             }

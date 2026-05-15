@@ -18,6 +18,7 @@ use warp_core::channel::ChannelState;
 use warp_core::features::FeatureFlag;
 use warp_core::ui::icons::Icon;
 use warp_core::{report_error, safe_warn};
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::SkillDescriptor;
@@ -165,7 +166,8 @@ impl SkillManager {
 
         if let Some(working_directory) = working_directory {
             let repo_root = repo_metadata::repositories::DetectedRepositories::as_ref(ctx)
-                .get_root_for_path(working_directory);
+                .get_root_for_path(&LocalOrRemotePath::Local(working_directory.to_path_buf()))
+                .and_then(|r| PathBuf::try_from(r).ok());
 
             for (dir, dir_skill_paths) in &self.directory_skills {
                 if is_home_directory(dir) {

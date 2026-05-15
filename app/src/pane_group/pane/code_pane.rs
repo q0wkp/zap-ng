@@ -11,6 +11,8 @@ use super::{
     DetachType, PaneConfiguration, PaneContent, PaneId, PaneView, ShareableLink, ShareableLinkError,
 };
 use crate::app_state::{CodePaneSnapShot, CodePaneTabSnapshot, LeafContents};
+#[cfg(feature = "local_fs")]
+use crate::code::buffer_location::LocalOrRemotePath;
 use crate::code::editor_management::{CodeEditorStatus, CodeManager, CodeSource};
 use crate::code::view::{CodeView, CodeViewEvent};
 use crate::pane_group::PaneGroup;
@@ -144,8 +146,9 @@ impl PaneContent for CodePane {
 
                         use crate::code::opened_files::OpenedFilesModel;
 
-                        if let Some(repo_path) =
-                            DetectedRepositories::as_ref(ctx).get_root_for_path(file_path)
+                        if let Some(repo_path) = DetectedRepositories::as_ref(ctx)
+                            .get_root_for_path(&LocalOrRemotePath::Local(file_path.to_path_buf()))
+                            .and_then(|r| PathBuf::try_from(r).ok())
                         {
                             OpenedFilesModel::handle(ctx).update(ctx, |opened_files, ctx| {
                                 opened_files.file_opened(repo_path, file_path.clone(), ctx);
