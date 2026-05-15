@@ -41,6 +41,7 @@ message ClientMessage {
     GetDiffState get_diff_state = 25;
     UnsubscribeDiffState unsubscribe_diff_state = 26;
     DiscardFilesRequest discard_files = 27;
+    GetBranches get_branches = 28;
   }
 }
 // Top-level envelope for all server → client messages.
@@ -78,6 +79,7 @@ message ServerMessage {
     DiffStateFileDelta diff_state_file_delta = 28;
     DiscardFilesResponse discard_files_response = 29;
     BufferConflictDetected buffer_conflict_detected = 30;
+    GetBranchesResponse get_branches_response = 31;
   }
 }
 

@@ -22,17 +22,17 @@ use crate::codebase_index_proto::{
     RemoteCodebaseIndexStatus,
 };
 use crate::proto::{
-    client_message, read_file_chunk_response, server_message, Abort, Authenticate, BufferEdit,
-    ClientMessage, CloseBuffer, CreateDirectory, CreateDirectoryResponse, DeleteFile, DiffMode,
-    DiffStateFileDelta, DiffStateMetadataUpdate, DiffStateSnapshot, DiscardFilesRequest, ErrorCode,
-    FileStatusInfo, GetDiffState, GetDiffStateResponse, ImageFileVersion, Initialize,
-    InitializeResponse, ListDirectory, ListDirectoryResponse, LoadRepoMetadataDirectoryResponse,
-    NavigatedToDirectoryResponse, OpenBuffer, OpenBufferResponse, ReadFileChunk,
-    ReadFileChunkResponse, ReadFileContextRequest, ReadFileContextResponse, ReadImageThumbnail,
-    ReadImageThumbnailResponse, RenameFile, ResolveConflict, ResolveConflictResponse, ResolvePath,
-    ResolvePathResponse, RunCommandRequest, RunCommandResponse, SaveBuffer, SaveBufferResponse,
-    ServerMessage, SessionBootstrapped, TextEdit, UnsubscribeDiffState, WriteFile, WriteFileChunk,
-    WriteFileChunkResponse,
+    client_message, get_branches_response, read_file_chunk_response, server_message, Abort,
+    Authenticate, BranchInfo, BufferEdit, ClientMessage, CloseBuffer, CreateDirectory,
+    CreateDirectoryResponse, DeleteFile, DiffMode, DiffStateFileDelta, DiffStateMetadataUpdate,
+    DiffStateSnapshot, DiscardFilesRequest, ErrorCode, FileStatusInfo, GetBranches, GetDiffState,
+    GetDiffStateResponse, ImageFileVersion, Initialize, InitializeResponse, ListDirectory,
+    ListDirectoryResponse, LoadRepoMetadataDirectoryResponse, NavigatedToDirectoryResponse,
+    OpenBuffer, OpenBufferResponse, ReadFileChunk, ReadFileChunkResponse, ReadFileContextRequest,
+    ReadFileContextResponse, ReadImageThumbnail, ReadImageThumbnailResponse, RenameFile,
+    ResolveConflict, ResolveConflictResponse, ResolvePath, ResolvePathResponse, RunCommandRequest,
+    RunCommandResponse, SaveBuffer, SaveBufferResponse, ServerMessage, SessionBootstrapped,
+    TextEdit, UnsubscribeDiffState, WriteFile, WriteFileChunk, WriteFileChunkResponse,
 };
 use crate::protocol::{self, ProtocolError, RequestId};
 use crate::repo_metadata_proto::{proto_snapshot_to_update, proto_to_repo_metadata_update};
@@ -1071,6 +1071,56 @@ impl RemoteServerClient {
             )),
         };
         self.send_notification(msg);
+    }
+
+    /// Sends a `GetBranches` request and awaits the response.
+    pub async fn get_branches(
+        &self,
+        repo_path: &StandardizedPath,
+        max_branch_count: Option<u32>,
+        include_remotes: bool,
+    ) -> Result<Vec<BranchInfo>, ClientError> {
+        let request_id = RequestId::new();
+        let msg = ClientMessage {
+            request_id: request_id.to_string(),
+            message: Some(client_message::Message::GetBranches(GetBranches {
+                repo_path: repo_path.to_string(),
+                max_branch_count,
+                include_remotes,
+            })),
+        };
+
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::GetBranches,
+            )
+            .await?;
+
+        match response.message {
+            Some(server_message::Message::GetBranchesResponse(resp)) => match resp.result {
+                Some(get_branches_response::Result::Success(success)) => Ok(success.branches),
+                Some(get_branches_response::Result::Error(e)) => Err(ClientError::ServerError {
+                    code: ErrorCode::Internal,
+                    message: e.message,
+                }),
+                None => {
+                    safe_error!(
+                        safe: ("Remote server empty result for GetBranches"),
+                        full: ("Remote server empty result for GetBranches")
+                    );
+                    Err(ClientError::UnexpectedResponse)
+                }
+            },
+            other => {
+                safe_error!(
+                    safe: ("Remote server unexpected response for GetBranches"),
+                    full: ("Remote server unexpected response for GetBranches: response={other:?}")
+                );
+                Err(ClientError::UnexpectedResponse)
+            }
+        }
     }
 
     /// Sends a `DiscardFiles` request and awaits the response.
