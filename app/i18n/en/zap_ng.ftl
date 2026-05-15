@@ -2387,6 +2387,7 @@ settings-external-editor-default-app = Default App
 
 # --- block 右键菜单(terminal/view.rs) ---
 menu-block-copy = Copy
+menu-terminal-clear-blocks = Clear Blocks
 menu-block-copy-url = Copy URL
 menu-block-copy-path = Copy path
 menu-block-show-in-finder = Show in Finder

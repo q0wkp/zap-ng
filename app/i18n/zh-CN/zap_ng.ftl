@@ -2313,6 +2313,7 @@ settings-external-editor-default-app = 系统默认
 
 # --- block 右键菜单（terminal/view.rs） ---
 menu-block-copy = 复制
+menu-terminal-clear-blocks = 清空命令块
 menu-block-copy-url = 复制 URL
 menu-block-copy-path = 复制路径
 menu-block-show-in-finder = 在 Finder 中显示

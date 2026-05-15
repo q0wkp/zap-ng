@@ -2292,6 +2292,7 @@ settings-external-editor-default-app = 既定アプリ
 
 # --- block 右键菜单(terminal/view.rs) ---
 menu-block-copy = コピー
+menu-terminal-clear-blocks = ブロックをクリア
 menu-block-copy-url = URL をコピー
 menu-block-copy-path = パスをコピー
 menu-block-show-in-finder = Finder で表示
