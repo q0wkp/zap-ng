@@ -290,28 +290,26 @@ pub fn remote_server_dir() -> String {
     format!("~/{warp_dir}/remote-server")
 }
 
-/// 返回可安全放入路径的 remote-server identity key 目录名。
+/// Returns a short, deterministic directory name for a remote-server
+/// identity key, used for the daemon socket and PID file paths.
 ///
-/// identity key 不是密钥,但可能包含路径中不安全或有歧义的字节。
-/// 保留 ASCII 字母数字以及 `-` / `_`,其他 UTF-8 字节做百分号编码。
+/// Hashes the key to 8 hex chars so the socket path stays within the
+/// `sun_path` limit across all channels.
 pub fn remote_server_identity_dir_name(identity_key: &str) -> String {
+    use std::hash::{Hash, Hasher};
+
     if identity_key.is_empty() {
         return "empty".to_string();
     }
 
-    let mut encoded = String::with_capacity(identity_key.len());
-    for byte in identity_key.bytes() {
-        match byte {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' => {
-                encoded.push(byte as char);
-            }
-            _ => encoded.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    encoded
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    identity_key.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())[..8].to_string()
 }
 
-/// 返回按 identity 隔离的远端目录,用于 daemon socket 和 PID 文件。
+/// Returns the identity-scoped remote directory used for the daemon socket
+/// and PID file.  Uses the hashed identity dir name so the full socket
+/// path fits within `sun_path`.
 pub fn remote_server_daemon_dir(identity_key: &str) -> String {
     format!(
         "{}/{}",
@@ -320,26 +318,42 @@ pub fn remote_server_daemon_dir(identity_key: &str) -> String {
     )
 }
 
-/// Returns the daemon socket filename, versioned when a release tag is
-/// baked in.
+/// Returns a short, deterministic 8-hex-char hash of the app version string.
 ///
-/// - With `GIT_RELEASE_TAG`:    `server-{version}.sock`
+/// Used to version-discriminate daemon socket and PID files without
+/// embedding the full version string in the filename, which would push
+/// the Unix domain socket path over the `sun_path` limit (107 bytes on
+/// Linux, 103 on macOS) for users with moderately long identity keys or
+/// home directory paths.
+pub fn version_hash() -> Option<String> {
+    use std::hash::{Hash, Hasher};
+
+    let version = ChannelState::app_version()?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    version.hash(&mut hasher);
+    Some(format!("{:016x}", hasher.finish())[..8].to_string())
+}
+
+/// Returns the daemon socket filename, versioned with a short hash when
+/// a release tag is baked in.
+///
+/// - With `GIT_RELEASE_TAG`:    `server-{hash8}.sock`  (e.g. `server-a1b2c3d4.sock`)
 /// - Without (plain cargo run): `server.sock`
 pub fn daemon_socket_name() -> String {
-    match ChannelState::app_version() {
-        Some(version) => format!("server-{version}.sock"),
+    match version_hash() {
+        Some(hash) => format!("server-{hash}.sock"),
         None => "server.sock".to_string(),
     }
 }
 
-/// Returns the daemon PID filename, versioned when a release tag is
-/// baked in.
+/// Returns the daemon PID filename, versioned with a short hash when a
+/// release tag is baked in.
 ///
-/// - With `GIT_RELEASE_TAG`:    `server-{version}.pid`
+/// - With `GIT_RELEASE_TAG`:    `server-{hash8}.pid`
 /// - Without (plain cargo run): `server.pid`
 pub fn daemon_pid_name() -> String {
-    match ChannelState::app_version() {
-        Some(version) => format!("server-{version}.pid"),
+    match version_hash() {
+        Some(hash) => format!("server-{hash}.pid"),
         None => "server.pid".to_string(),
     }
 }
