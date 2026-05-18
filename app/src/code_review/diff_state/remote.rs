@@ -22,7 +22,7 @@ use super::{
 use crate::code::buffer_location::RemotePath;
 use crate::remote_server::diff_state_proto::{try_decode_file_delta, try_decode_snapshot};
 use crate::remote_server::proto;
-use crate::util::git::{Commit, PrInfo};
+use crate::util::git::{BranchEntry, Commit, PrInfo};
 
 // ── Internal state ────────────────────────────────────────────────
 
@@ -142,6 +142,24 @@ impl RemoteDiffStateModel {
                 }
                 self.handle_file_delta_received(delta, ctx);
             }
+            RemoteServerManagerEvent::GetBranchesResponse {
+                repo_path, result, ..
+            } if repo_path == &self.remote_path.path => {
+                let branches = match result {
+                    Ok(branch_infos) => branch_infos
+                        .iter()
+                        .map(|info| BranchEntry {
+                            name: info.name.clone(),
+                            is_main: info.is_main,
+                        })
+                        .collect(),
+                    Err(err) => {
+                        log::warn!("RemoteDiffStateModel: GetBranches failed: {err}");
+                        vec![]
+                    }
+                };
+                ctx.emit(DiffStateModelEvent::BranchesReceived(branches));
+            }
             RemoteServerManagerEvent::HostDisconnected { host_id }
                 if host_id == &self.remote_path.host_id =>
             {
@@ -244,6 +262,28 @@ impl RemoteDiffStateModel {
     }
 
     // ── Apply methods ──────────────────────────────────────────────────────
+
+    /// Re-emits `NewDiffsComputed` with the currently loaded diff data.
+    /// Called when a view subscribes after the initial snapshot was already processed.
+    pub(crate) fn replay_latest_diffs(&self, ctx: &mut ModelContext<Self>) {
+        match &self.state {
+            InternalRemoteDiffState::Loaded(diffs) => {
+                let base_content = GitDiffWithBaseContent::from(diffs);
+                ctx.emit(DiffStateModelEvent::NewDiffsComputed(Some(Arc::new(
+                    base_content,
+                ))));
+            }
+            InternalRemoteDiffState::NotInRepository => {
+                ctx.emit(DiffStateModelEvent::NewDiffsComputed(None));
+            }
+            InternalRemoteDiffState::Error(_) => {
+                ctx.emit(DiffStateModelEvent::NewDiffsComputed(None));
+            }
+            InternalRemoteDiffState::Loading | InternalRemoteDiffState::Disconnected => {
+                // Nothing to replay yet.
+            }
+        }
+    }
 
     fn apply_snapshot(
         &mut self,
@@ -465,6 +505,17 @@ impl RemoteDiffStateModel {
         self.unsubscribe(ctx);
         self.mode = mode;
         self.resubscribe(ctx);
+    }
+
+    /// Fetches branches for the remote repository via the `GetBranches` RPC.
+    /// The response is handled in `handle_manager_event` which emits
+    /// `DiffStateModelEvent::BranchesReceived`.
+    pub fn fetch_branches(&self, ctx: &mut ModelContext<Self>) {
+        let session_id = self.session_id;
+        let remote_path = self.remote_path.clone();
+        RemoteServerManager::handle(ctx).update(ctx, |mgr, ctx| {
+            mgr.get_branches(session_id, remote_path, None, false, ctx);
+        });
     }
 
     /// Sends a `DiscardFiles` request to the remote server.
