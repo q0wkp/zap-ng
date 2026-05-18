@@ -9,6 +9,3 @@ edition = "2024"
 authors.workspace = true
 publish.workspace = true
 license.workspace = true
-
-[dependencies]
-zap_ng_ui.workspace = true
