@@ -201,7 +201,7 @@ use crate::cloud_object::update_manager::{
 use crate::cloud_object::{
     GenericStringObjectFormat, JsonObjectType, ObjectType, Owner, Space, StoredObject,
 };
-use crate::code::buffer_location::LocalOrRemotePath;
+use crate::code::buffer_location::{LocalOrRemotePath, RemotePath};
 use crate::code::editor::{add_color, remove_color};
 #[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeManager;
@@ -7849,17 +7849,8 @@ impl Workspace {
         };
 
         if let Some((repo, diff_state_model, terminal_view)) = context_data {
-            let local_repo_path = repo
-                .as_ref()
-                .and_then(LocalOrRemotePath::to_local_path)
-                .map(Path::to_path_buf);
             self.right_panel_view.update(ctx, |right_pane_view, ctx| {
-                right_pane_view.open_code_review(
-                    local_repo_path,
-                    diff_state_model,
-                    terminal_view,
-                    ctx,
-                );
+                right_pane_view.open_code_review(repo, diff_state_model, terminal_view, ctx);
             });
         } else {
             self.right_panel_view.update(ctx, |right_panel_view, ctx| {
@@ -7880,11 +7871,7 @@ impl Workspace {
                 .repo_path
                 .as_ref()
                 .is_some_and(|target_repo_path| {
-                    self.right_panel_view.as_ref(ctx).selected_repo_path()
-                        == target_repo_path
-                            .to_local_path()
-                            .map(Path::to_path_buf)
-                            .as_ref()
+                    self.right_panel_view.as_ref(ctx).selected_repo_path() == Some(target_repo_path)
                 });
         if panel_already_showing_repo {
             return;
@@ -8047,11 +8034,9 @@ impl Workspace {
     ) {
         if pane_group_handle.as_ref(ctx).right_panel_open {
             if let Some(repo_path) = &context.repo_path {
-                if let Some(local_repo_path) = repo_path.to_local_path() {
-                    self.right_panel_view.update(ctx, |right_panel, ctx| {
-                        right_panel.update_selected_repo(local_repo_path.to_path_buf(), ctx);
-                    });
-                }
+                self.right_panel_view.update(ctx, |right_panel, ctx| {
+                    right_panel.update_selected_repo(repo_path.clone(), ctx);
+                });
             }
             return;
         }
@@ -8067,11 +8052,9 @@ impl Workspace {
             ctx,
         );
         if let Some(repo_path) = &context.repo_path {
-            if let Some(local_repo_path) = repo_path.to_local_path() {
-                self.right_panel_view.update(ctx, |right_panel, ctx| {
-                    right_panel.update_selected_repo(local_repo_path.to_path_buf(), ctx);
-                });
-            }
+            self.right_panel_view.update(ctx, |right_panel, ctx| {
+                right_panel.update_selected_repo(repo_path.clone(), ctx);
+            });
         }
     }
 
@@ -12509,7 +12492,7 @@ impl Workspace {
         ctx: &mut ViewContext<Self>,
     ) {
         let pane_group_id = pane_group.id();
-        let terminal_cwds: Vec<(EntityId, String)> = pane_group
+        let terminal_cwds: Vec<(EntityId, LocalOrRemotePath)> = pane_group
             .as_ref(ctx)
             .terminal_view_working_directories(ctx)
             .filter_map(|(id, cwd)| cwd.map(|c| (id, c)))
@@ -13075,7 +13058,8 @@ impl Workspace {
                 use warp_util::standardized_path::StandardizedPath;
 
                 if let Ok(std_path) = StandardizedPath::try_new(indexed_path) {
-                    let remote_id = RemoteRepositoryIdentifier::new(host_id.clone(), std_path);
+                    let remote_id =
+                        RemoteRepositoryIdentifier::new(host_id.clone(), std_path.clone());
                     let pane_group_id = pane_group.id();
                     self.left_panel_view.update(ctx, |left_panel, ctx| {
                         left_panel.navigate_server_file_browser(
@@ -13093,6 +13077,21 @@ impl Workspace {
                             view.set_remote_root_directories(std::slice::from_ref(&remote_id), ctx);
                         });
                     }
+
+                    // Register the remote repo in WorkingDirectoriesModel so it
+                    // appears in the code review dropdown via RepositoriesChanged.
+                    // Also map the repo to the terminal that navigated there so
+                    // `find_review_terminal` can resolve the preferred terminal.
+                    let repo_key =
+                        LocalOrRemotePath::Remote(RemotePath::new(host_id.clone(), std_path));
+                    let terminal_view_id = pane_group
+                        .read(ctx, |pg, ctx| pg.active_session_view(ctx).map(|tv| tv.id()));
+                    self.working_directories_model.update(ctx, |model, ctx| {
+                        model.register_remote_repo(pane_group_id, repo_key.clone(), ctx);
+                        if let Some(terminal_id) = terminal_view_id {
+                            model.register_terminal_for_repo(pane_group_id, repo_key, terminal_id);
+                        }
+                    });
                 }
             }
             #[cfg(not(feature = "local_fs"))]
@@ -13645,13 +13644,10 @@ impl Workspace {
                         );
                     });
 
-                let Some(local_repo_path) = repo_path.to_local_path() else {
-                    return;
-                };
                 let Some(code_review_view) = self
                     .working_directories_model
                     .as_ref(ctx)
-                    .get_code_review_view(pane_group.id(), local_repo_path)
+                    .get_code_review_view(pane_group.id(), repo_path)
                 else {
                     return;
                 };
@@ -13678,13 +13674,10 @@ impl Workspace {
                         );
                     });
 
-                let Some(local_repo_path) = repo_path.to_local_path() else {
-                    return;
-                };
                 if let Some(code_review_view) = self
                     .working_directories_model
                     .as_ref(ctx)
-                    .get_code_review_view(pane_group.id(), local_repo_path)
+                    .get_code_review_view(pane_group.id(), repo_path)
                 {
                     code_review_view.update(ctx, |code_review_view, ctx| {
                         code_review_view.set_diff_base(diff_mode.clone(), ctx);
