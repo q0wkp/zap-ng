@@ -3,9 +3,8 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
-
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::{Path, PathBuf, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -22,6 +21,7 @@ use warpui::{
 pub use super::diff_viewer::DisplayMode;
 use super::editor::view::CodeEditorView;
 use super::ImmediateSaveError;
+use crate::code::buffer_location::LocalOrRemotePath as BufferFileLocation;
 use crate::code::editor::EditorReviewComment;
 use crate::code_review::comments::CommentId;
 use crate::terminal::TerminalView;
@@ -103,7 +103,9 @@ impl LocalCodeEditorView {
         false
     }
 
-    pub fn file_path(&self) -> Option<&Path> {
+    /// Returns the unified file location (local or remote).
+    /// The WASM stub has no backing file, so this always returns `None`.
+    pub fn file_location(&self) -> Option<&BufferFileLocation> {
         None
     }
 }

@@ -7635,6 +7635,7 @@ dependencies = [
  "serde",
  "serde_yaml 0.8.26",
  "zap_ng_editor",
+ "zap_ng_util",
 ]
 
 [[package]]

@@ -17,3 +17,4 @@ rust-embed.workspace = true
 arborium.workspace = true
 lazy_static.workspace = true
 zap_ng_editor = { path = "../editor" }
+zap_ng_util.workspace = true
