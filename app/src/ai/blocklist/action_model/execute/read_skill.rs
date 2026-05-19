@@ -53,7 +53,7 @@ impl ReadSkillExecutor {
 
         // Cache hit:proto 的 `SkillReference::Path(p)` 在这一步只在 p 恰好就是
         // 索引中真实 SKILL.md 绝对路径时命中。
-        if let Some(skill) = manager.skill_by_reference(skill_ref) {
+        if let Some(skill) = manager.active_skill_by_reference(skill_ref, ctx) {
             send_telemetry_from_ctx!(
                 SkillTelemetryEvent::Read {
                     reference: skill_ref.clone(),
@@ -74,6 +74,14 @@ impl ReadSkillExecutor {
         if let SkillReference::Path(p) = skill_ref {
             if let Some(candidate_name) = name_candidate(p) {
                 if let Some(skill) = manager.find_skill_by_name(candidate_name) {
+                    // Named lookups must not bypass a disabled bundled skill.
+                    let reference = manager.reference_for_skill_path(&skill.path);
+                    if manager.active_skill_by_reference(&reference, ctx).is_none() {
+                        return ActionExecution::Sync(
+                            ReadSkillResult::Error(format!("Skill not found: {:?}", skill_ref))
+                                .into(),
+                        );
+                    }
                     send_telemetry_from_ctx!(
                         SkillTelemetryEvent::Read {
                             reference: skill_ref.clone(),
