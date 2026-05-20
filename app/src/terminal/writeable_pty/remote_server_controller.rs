@@ -190,6 +190,14 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             return;
         };
         let session_id = info.session_id;
+        let label = if info.user.is_empty() {
+            info.hostname.clone()
+        } else {
+            format!("{}@{}", info.user, info.hostname)
+        };
+        RemoteServerManager::handle(ctx).update(ctx, |mgr, _| {
+            mgr.set_session_label(session_id, label);
+        });
         let socket_path = socket_path.clone();
         debug_assert!(matches!(self.state, SshInitState::Idle));
         match std::mem::replace(&mut self.state, SshInitState::Idle) {

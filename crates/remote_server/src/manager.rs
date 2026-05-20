@@ -586,6 +586,8 @@ pub struct RemoteServerManager {
     sessions: HashMap<SessionId, RemoteSessionState>,
     /// Reverse index: host → sessions for O(1) lookup by `HostId`.
     host_to_sessions: HashMap<HostId, HashSet<SessionId>>,
+    /// User-facing connection labels by session, used for host-aware display names.
+    session_labels: HashMap<SessionId, String>,
     /// Spawner for running closures back on the main thread.
     spawner: ModelSpawner<Self>,
     /// Per-session navigation cache for dedup. Avoids redundant
@@ -617,6 +619,7 @@ impl RemoteServerManager {
         Self {
             sessions: HashMap::new(),
             host_to_sessions: HashMap::new(),
+            session_labels: HashMap::new(),
             spawner: ctx.spawner(),
             last_navigation: HashMap::new(),
             session_bootstrap_info: HashMap::new(),
@@ -1225,6 +1228,7 @@ impl RemoteServerManager {
         self.last_navigation.remove(&session_id);
         self.session_bootstrap_info.remove(&session_id);
         self.session_platforms.remove(&session_id);
+        self.session_labels.remove(&session_id);
 
         // Remove the session entry. Dropping the `RemoteSessionState`
         // here drops the transport's owned `Child` (if any), which
@@ -1376,6 +1380,20 @@ impl RemoteServerManager {
     /// reverse index.
     pub fn sessions_for_host(&self, host_id: &HostId) -> Option<&HashSet<SessionId>> {
         self.host_to_sessions.get(host_id)
+    }
+
+    /// Records the user-facing connection label for a session.
+    pub fn set_session_label(&mut self, session_id: SessionId, label: String) {
+        self.session_labels.insert(session_id, label);
+    }
+
+    /// Returns the user-facing connection label for a connected host, if one
+    /// has been recorded on any active session for that host.
+    pub fn host_label(&self, host_id: &HostId) -> Option<&str> {
+        self.host_to_sessions
+            .get(host_id)?
+            .iter()
+            .find_map(|session_id| self.session_labels.get(session_id).map(String::as_str))
     }
 
     /// Sends a `NavigatedToDirectory` request to the remote server for

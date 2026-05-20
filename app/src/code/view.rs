@@ -76,6 +76,7 @@ use crate::terminal::cli_agent::{
 use crate::terminal::view::CliAgentRouting;
 use crate::ui_components::blended_colors;
 use crate::ui_components::buttons::icon_button;
+use crate::util::path::{display_name_with_host, display_path_with_host};
 use crate::view_components::{DismissibleToast, MarkdownToggleEvent, MarkdownToggleView};
 use crate::workspace::util::get_context_target_terminal_view;
 use crate::workspace::{ActiveSession, TabBarDropTargetData, ToastStack, WorkspaceAction};
@@ -950,14 +951,9 @@ impl CodeView {
         let active_tab = self.tab_at(self.active_tab_index);
         let is_new = active_tab.is_some_and(|t| t.editor_view.as_ref(ctx).is_new_file());
 
-        // 标题优先用本地路径(完整路径),远端文件无本地路径时回退到
-        // `location` 派生的显示名,避免远端 tab 显示成 "Untitled"。
-        let title = if let Some(file) = self.local_path(ctx) {
-            file.display().to_string()
-        } else if let Some(name) = active_tab.map(|t| t.display_name()) {
-            name
-        } else {
-            "Untitled".to_string()
+        let title = match active_tab.and_then(|t| t.location()) {
+            Some(location) => display_path_with_host(location, false, ctx),
+            None => "Untitled".to_string(),
         };
 
         self.pane_configuration.update(ctx, |pane_config, ctx| {
@@ -1290,8 +1286,11 @@ impl CodeView {
         ctx: &mut ViewContext<Self>,
     ) {
         if let Some(tab) = self.tab_at(index) {
-            // 用 `location` 派生文件名:远端文件没有本地 `path`,否则会丢失文件名。
-            let file_name = tab.location().map(|loc| loc.display_name().to_string());
+            let file_name = tab
+                .location
+                .as_ref()
+                .map(|loc| display_name_with_host(loc, ctx))
+                .filter(|n| !n.is_empty());
             let summary = UnsavedStateSummary::for_editor_tab(
                 file_name,
                 vec![CodeEditorStatus::new(Self::has_unsaved_changes(tab, ctx))],
@@ -1696,6 +1695,7 @@ impl CodeView {
         is_hovered: bool,
         has_unsaved_changes: bool,
         appearance: &Appearance,
+        app: &AppContext,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let text_color = if is_active {
@@ -1708,7 +1708,12 @@ impl CodeView {
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_main_axis_alignment(MainAxisAlignment::SpaceBetween);
 
-        let file_name = tab_data.display_name();
+        let file_name = tab_data
+            .location
+            .as_ref()
+            .map(|loc| display_name_with_host(loc, app))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| "Untitled".to_string());
         let language_icon =
             icon_from_file_path(&file_name, appearance, ItemHighlightState::Default);
         row.add_child(
@@ -1742,6 +1747,7 @@ impl CodeView {
         )
         .with_color(text_color)
         .with_style(style)
+        .with_clip(ClipConfig::start())
         .finish();
         row.add_child(
             Shrinkable::new(
@@ -1922,6 +1928,7 @@ impl CodeView {
                             tab_handle.is_hovered(),
                             Self::has_unsaved_changes(tab_data, app),
                             appearance,
+                            app,
                         ))
                         .with_horizontal_margin(TAB_HORIZONTAL_MARGIN)
                         .with_padding(Padding::uniform(TAB_PADDING))
@@ -2091,7 +2098,12 @@ impl CodeView {
         let title = self
             .tab_group
             .first()
-            .map(|tab| tab.display_name())
+            .and_then(|tab| {
+                tab.location
+                    .as_ref()
+                    .map(|loc| display_name_with_host(loc, app))
+                    .filter(|n| !n.is_empty())
+            })
             .unwrap_or_else(|| "Untitled".to_string());
 
         let appearance = Appearance::as_ref(app);
