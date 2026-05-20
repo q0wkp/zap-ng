@@ -42,7 +42,6 @@ use parking_lot::Mutex;
 
 pub use self::client::TerminalServerClient;
 use super::spawner::PtyHandle;
-use crate::init_feature_flags;
 
 /// The file descriptor of the Unix domain socket where the terminal server will
 /// receive requests from the host application.
@@ -67,7 +66,7 @@ pub fn run_terminal_server(args: &warp_cli::TerminalServerArgs) {
     // We initialize context-independent feature flags early, as the terminal
     // server process may need to reference them. User-controlled flags are overridden
     // soon after.
-    init_feature_flags();
+    crate::features::init_feature_flags();
     let event_loop = event_loop::EventLoop::new(args);
     event_loop.run()
 }
