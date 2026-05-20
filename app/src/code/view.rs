@@ -196,7 +196,7 @@ pub enum CodeViewEvent {
         tab_index: usize,
     },
     FileOpened {
-        file_path: PathBuf,
+        location: LocalOrRemotePath,
         tab_index: usize,
     },
     RunTabConfigSkill {
@@ -835,13 +835,10 @@ impl CodeView {
         let active_tab_index = self.tab_group.len() - 1;
         self.set_active_tab_index(active_tab_index, ctx);
 
-        // `FileOpened` 仅对本地文件有意义(repo 检测 / OpenedFilesModel)。
-        if let LocalOrRemotePath::Local(file_path) = location {
-            ctx.emit(CodeViewEvent::FileOpened {
-                file_path,
-                tab_index: self.active_tab_index,
-            });
-        }
+        ctx.emit(CodeViewEvent::FileOpened {
+            location,
+            tab_index: self.active_tab_index,
+        });
     }
 
     pub fn open_in_preview_or_promote_and_jump(
@@ -924,13 +921,10 @@ impl CodeView {
         let active_tab_index = self.tab_group.len() - 1;
 
         if let (Some(location), Some(tab)) = (location, self.tab_group.get(active_tab_index)) {
-            // `FileOpened` 仅对本地文件有意义(repo 检测 / OpenedFilesModel)。
-            if let LocalOrRemotePath::Local(file_path) = &location {
-                ctx.emit(CodeViewEvent::FileOpened {
-                    file_path: file_path.clone(),
-                    tab_index: active_tab_index,
-                });
-            }
+            ctx.emit(CodeViewEvent::FileOpened {
+                location: location.clone(),
+                tab_index: active_tab_index,
+            });
 
             let scroll_position = match line_col {
                 Some(line_col) => ScrollPosition::LineAndColumn(line_col),

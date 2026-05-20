@@ -134,10 +134,12 @@ impl PaneContent for CodePane {
                         });
                     }
                 }
-                CodeViewEvent::FileOpened { file_path, .. } => {
-                    pane_group.active_file_model().update(ctx, |model, ctx| {
-                        model.active_file_changed(file_path.clone(), ctx);
-                    });
+                CodeViewEvent::FileOpened { location, .. } => {
+                    if let LocalOrRemotePath::Local(file_path) = &location {
+                        pane_group.active_file_model().update(ctx, |model, ctx| {
+                            model.active_file_changed(file_path.clone(), ctx);
+                        });
+                    }
 
                     // Track the opened file in the OpenedFilesModel
                     #[cfg(feature = "local_fs")]
@@ -146,12 +148,11 @@ impl PaneContent for CodePane {
 
                         use crate::code::opened_files::OpenedFilesModel;
 
-                        if let Some(repo_path) = DetectedRepositories::as_ref(ctx)
-                            .get_root_for_path(&LocalOrRemotePath::Local(file_path.to_path_buf()))
-                            .and_then(|r| PathBuf::try_from(r).ok())
+                        if let Some(repo_root) =
+                            DetectedRepositories::as_ref(ctx).get_root_for_path(&location)
                         {
                             OpenedFilesModel::handle(ctx).update(ctx, |opened_files, ctx| {
-                                opened_files.file_opened(repo_path, file_path.clone(), ctx);
+                                opened_files.file_opened(repo_root, &location, ctx);
                             });
                         }
                     }
