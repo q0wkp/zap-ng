@@ -38,8 +38,8 @@ use warpui::presenter::ChildView;
 use warpui::r#async::SpawnedFutureHandle;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
-    AppContext, Element, Entity, ModelAsRef, ModelContext, ModelHandle, SingletonEntity,
-    ViewHandle, WeakModelHandle, WindowId,
+    AppContext, AssetProvider as _, Element, Entity, ModelAsRef, ModelContext, ModelHandle,
+    SingletonEntity, ViewHandle, WeakModelHandle, WindowId,
 };
 
 use super::interaction_state_model::InteractionStateModel;
@@ -71,7 +71,7 @@ use crate::view_components::dropdown::DropdownAction;
 use crate::view_components::Dropdown;
 use crate::workflows::workflow::Workflow;
 use crate::workflows::WorkflowType;
-use crate::Assets;
+use crate::ASSETS;
 
 lazy_static! {
     static ref SUPPORTED_LANGUAGES: &'static [&'static str] = &[
@@ -223,9 +223,8 @@ impl NotebookCommand {
 
         let syntax_config = {
             let ps = SyntaxSet::load_defaults_newlines();
-            if let Some(asset) = Assets::get("bundled/syntax_theme/base16.tmTheme") {
-                let binary = asset.data;
-                let mut cursor = std::io::Cursor::new(binary);
+            if let Ok(asset) = ASSETS.get("bundled/syntax_theme/base16.tmTheme") {
+                let mut cursor = std::io::Cursor::new(asset);
                 match ThemeSet::load_from_reader(&mut cursor) {
                     Ok(theme) => Some((ps, theme)),
                     Err(e) => {

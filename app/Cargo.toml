@@ -210,6 +210,7 @@ version-compare.workspace = true
 vte.workspace = true
 walkdir.workspace = true
 warp-workflows.workspace = true
+zap_ng_assets.workspace = true
 zap_ng_completer.workspace = true
 zap_ng_core.workspace = true
 zap_ng_editor.workspace = true
@@ -656,7 +657,7 @@ settings_file = []
 sequential_storage = []
 skip_login = []
 # This feature should only be enabled when building a self-contained binary with the bundle script.
-standalone = []
+standalone = ["zap_ng_assets/standalone"]
 prompt_suggestions_via_maa = []
 voice_input = ["dep:voice_input"]
 system_theme = []

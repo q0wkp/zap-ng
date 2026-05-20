@@ -17022,6 +17022,7 @@ dependencies = [
  "wgpu",
  "winit",
  "x11rb",
+ "zap_ng_assets",
  "zap_ng_cli",
  "zap_ng_completer",
  "zap_ng_core",
@@ -17042,6 +17043,15 @@ dependencies = [
  "zap_ng_web_event_bus",
  "zbus 5.16.0",
  "zeroize",
+]
+
+[[package]]
+name = "zap_ng_assets"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "rust-embed 8.11.0",
+ "zap_ng_ui_core",
 ]
 
 [[package]]
