@@ -747,7 +747,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::ConfigurableContextWindow,
     FeatureFlag::DragTabsToWindows,
     FeatureFlag::ServerFileBrowser,
-    FeatureFlag::RemoteCodeReview,
     FeatureFlag::AsyncFind,
     FeatureFlag::GroupedTabs,
     FeatureFlag::RestorePromptOnInlineModelSelectorSearch,
