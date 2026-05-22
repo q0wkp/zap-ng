@@ -1101,6 +1101,7 @@ fn handle_ai_history_event(
         | BlocklistAIHistoryEvent::UpdatedConversationTitle { .. }
         | BlocklistAIHistoryEvent::UpdatedConversationMetadata { .. }
         | BlocklistAIHistoryEvent::UpdatedConversationArtifacts { .. }
-        | BlocklistAIHistoryEvent::ConversationAgentIdAssigned { .. } => (),
+        | BlocklistAIHistoryEvent::ConversationAgentIdAssigned { .. }
+        | BlocklistAIHistoryEvent::ConversationOwnershipTransferred { .. } => (),
     }
 }

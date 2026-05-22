@@ -632,10 +632,13 @@ impl BlocklistAIHistoryModel {
         for conversation in conversations.into_iter() {
             let conversation_id = conversation.id();
             conversation_ids.push(conversation_id);
-            self.live_conversation_ids_for_terminal_view
+            let live_conversation_ids = self
+                .live_conversation_ids_for_terminal_view
                 .entry(terminal_view_id)
-                .or_default()
-                .push(conversation_id);
+                .or_default();
+            if !live_conversation_ids.contains(&conversation_id) {
+                live_conversation_ids.push(conversation_id);
+            }
 
             if let Some(key) = agent_id_key(&conversation) {
                 self.agent_id_to_conversation_id
@@ -676,13 +679,8 @@ impl BlocklistAIHistoryModel {
         });
     }
 
-    /// Sets the active conversation ID, transferring ownership from any other
-    /// terminal view that currently holds it.
-    ///
-    /// Use this when the user **explicitly navigates** to a conversation in a
-    /// different view (e.g. from the conversation history or command palette).
-    /// For automatic follow-ups during tool-call cycles, use [`Self::mark_active_conversation_id`]
-    /// instead — it updates the active pointer without touching other views.
+    /// Sets the active conversation ID for a terminal view and transfers ownership
+    /// from any other terminal view that currently holds it.
     pub fn set_active_conversation_id(
         &mut self,
         conversation_id: AIConversationId,
@@ -700,16 +698,22 @@ impl BlocklistAIHistoryModel {
             return;
         }
 
+        // Track previous owners we removed the conversation from so we can
+        // emit ownership-transfer events outside of the borrow of
+        // `live_conversation_ids_for_terminal_view`. The conversation rendering
+        // model assumes a single canonical owner per conversation, so each
+        // previous owner needs a chance to drop its now-stale rendered AI
+        // blocks.
+        let mut previous_owners: Vec<EntityId> = Vec::new();
         for (other_terminal_view, other_terminal_view_live_conversation_ids) in self
             .live_conversation_ids_for_terminal_view
             .iter_mut()
             .filter(|(other_terminal_view_id, _)| **other_terminal_view_id != terminal_view_id)
         {
-            if let Some(pos) = other_terminal_view_live_conversation_ids
-                .iter()
-                .position(|id| *id == conversation_id)
-            {
-                other_terminal_view_live_conversation_ids.remove(pos);
+            let previous_len = other_terminal_view_live_conversation_ids.len();
+            other_terminal_view_live_conversation_ids.retain(|id| *id != conversation_id);
+            if other_terminal_view_live_conversation_ids.len() != previous_len {
+                previous_owners.push(*other_terminal_view);
             }
 
             if self
@@ -725,39 +729,12 @@ impl BlocklistAIHistoryModel {
                 });
             }
         }
-
-        self.active_conversation_for_terminal_view
-            .insert(terminal_view_id, conversation_id);
-
-        ctx.emit(BlocklistAIHistoryEvent::SetActiveConversation {
-            conversation_id,
-            terminal_view_id,
-        });
-    }
-
-    /// Marks a conversation as the active conversation for a terminal view
-    /// **without** removing it from other views.
-    ///
-    /// This is the non-transferring counterpart to [`Self::set_active_conversation_id`].
-    /// Use this during automatic follow-ups and request sending where the
-    /// conversation already belongs to this view and we only need to update
-    /// the "most recently streamed" pointer.
-    pub fn mark_active_conversation_id(
-        &mut self,
-        conversation_id: AIConversationId,
-        terminal_view_id: EntityId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if !self
-            .live_conversation_ids_for_terminal_view
-            .get(&terminal_view_id)
-            .is_some_and(|conversation_ids| conversation_ids.contains(&conversation_id))
-        {
-            log::warn!(
-                "mark_active_conversation_id: conversation {conversation_id:?} is not in \
-                 terminal view {terminal_view_id:?} live list, skipping"
-            );
-            return;
+        for previous_terminal_view_id in previous_owners {
+            ctx.emit(BlocklistAIHistoryEvent::ConversationOwnershipTransferred {
+                conversation_id,
+                previous_terminal_view_id,
+                new_terminal_view_id: terminal_view_id,
+            });
         }
 
         self.active_conversation_for_terminal_view
@@ -2154,6 +2131,18 @@ pub enum BlocklistAIHistoryEvent {
         conversation_ids: Vec<AIConversationId>,
     },
 
+    /// Emitted when a conversation is transferred from one terminal view to
+    /// another. The previous owner must drop any rendered AI blocks for this
+    /// conversation so the new owner is the sole renderer; otherwise the
+    /// transcript ends up split across panes. The `terminal_view_id()` accessor
+    /// returns the previous owner so existing per-view event filters do the
+    /// right thing.
+    ConversationOwnershipTransferred {
+        conversation_id: AIConversationId,
+        previous_terminal_view_id: EntityId,
+        new_terminal_view_id: EntityId,
+    },
+
     /// Emitted when conversation metadata is updated.
     /// `terminal_view_id` is None when updating historical-only conversations.
     UpdatedConversationMetadata {
@@ -2233,6 +2222,10 @@ impl BlocklistAIHistoryEvent {
             }
             | BlocklistAIHistoryEvent::UpgradedTask {
                 terminal_view_id, ..
+            }
+            | BlocklistAIHistoryEvent::ConversationOwnershipTransferred {
+                previous_terminal_view_id: terminal_view_id,
+                ..
             }
             | BlocklistAIHistoryEvent::UpdatedConversationArtifacts {
                 terminal_view_id, ..
