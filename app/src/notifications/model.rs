@@ -394,9 +394,7 @@ impl NotificationsModel {
         branch: Option<String>,
         ctx: &mut ModelContext<Self>,
     ) {
-        if !*AISettings::as_ref(ctx).show_agent_notifications {
-            return;
-        }
+        let show_agent_notifications = *AISettings::as_ref(ctx).show_agent_notifications;
 
         let is_visible = is_terminal_view_visible(terminal_view_id, ctx);
         let item = NotificationItem::new(
@@ -410,12 +408,14 @@ impl NotificationsModel {
             artifacts,
             branch,
         );
-        send_telemetry_from_ctx!(
-            TelemetryEvent::AgentNotificationShown {
-                agent_variant: agent.into(),
-            },
-            ctx
-        );
+        if show_agent_notifications {
+            send_telemetry_from_ctx!(
+                TelemetryEvent::AgentNotificationShown {
+                    agent_variant: agent.into(),
+                },
+                ctx
+            );
+        }
 
         let id = item.id;
         self.notifications.push(item);
@@ -493,3 +493,7 @@ fn active_focused_terminal_id(app: &AppContext) -> Option<EntityId> {
     let workspace = workspace.as_ref(app);
     workspace.active_terminal_id(app)
 }
+
+#[cfg(test)]
+#[path = "model_tests.rs"]
+mod tests;

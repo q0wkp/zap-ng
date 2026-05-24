@@ -116,6 +116,7 @@ fn initialize_app(app: &mut App) {
     // ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除,test singleton 不再需要。
     app.add_singleton_model(|_| BlocklistAIHistoryModel::new_for_test());
     app.add_singleton_model(|_| CLIAgentSessionsModel::new());
+    app.add_singleton_model(crate::notifications::model::NotificationsModel::new);
     app.add_singleton_model(AgentConversationsModel::new);
     app.add_singleton_model(LLMPreferences::new);
     app.add_singleton_model(|ctx| AITipModel::new_for_agent_tips(ctx));

@@ -50,6 +50,7 @@ use crate::context_chips::github_pr_display_text_from_url;
 use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::DriveObjectType;
 use crate::editor::EditorView;
+use crate::notifications::model::NotificationsModel;
 use crate::pane_group::pane::IPaneType;
 use crate::pane_group::{
     CodePane, NotebookPane, PaneGroup, PaneId, TabBarHoverIndex, TerminalPane, WorkflowPane,
@@ -785,6 +786,7 @@ struct VerticalTabsSummaryData {
     primary_labels: Vec<VerticalTabsSummaryPrimaryLabel>,
     working_directories: Vec<String>,
     branch_entries: Vec<VerticalTabsSummaryBranchEntry>,
+    has_unread_activity: bool,
 }
 
 impl TabGroupColorMode {
@@ -2438,8 +2440,18 @@ fn resolve_icon_with_status_variant(
     }
 }
 
-fn has_unread_activity(_typed: &TypedPane<'_>, _app: &AppContext) -> bool {
-    false
+fn has_unread_activity(typed: &TypedPane<'_>, app: &AppContext) -> bool {
+    let TypedPane::Terminal(terminal_pane) = typed else {
+        return false;
+    };
+    let terminal_view = terminal_pane.terminal_view(app);
+    has_unread_activity_for_terminal_view(terminal_view.as_ref(app).id(), app)
+}
+
+fn has_unread_activity_for_terminal_view(terminal_view_id: EntityId, app: &AppContext) -> bool {
+    NotificationsModel::as_ref(app)
+        .notifications()
+        .has_unread_for_terminal_view(terminal_view_id)
 }
 
 const INDICATOR_DOT_SIZE: f32 = 8.;
@@ -2721,6 +2733,7 @@ fn build_vertical_tabs_summary_data(
     let mut working_directories = Vec::new();
     let mut working_directory_seen = HashMap::new();
     let mut branch_entries = Vec::new();
+    let mut has_unread_activity = false;
 
     for pane_id in visible_pane_ids {
         let Some(pane) = pane_group.pane_by_id(*pane_id) else {
@@ -2739,6 +2752,8 @@ fn build_vertical_tabs_summary_data(
             TypedPane::Terminal(terminal_pane) => {
                 let terminal_view = terminal_pane.terminal_view(app);
                 let terminal_view = terminal_view.as_ref(app);
+                has_unread_activity |=
+                    has_unread_activity_for_terminal_view(terminal_view.id(), app);
                 let title_text = terminal_view.terminal_title_from_shell();
                 let working_directory = terminal_view.display_working_directory(app);
                 let working_directory_text = working_directory
@@ -2834,6 +2849,7 @@ fn build_vertical_tabs_summary_data(
         primary_labels,
         working_directories,
         branch_entries: coalesce_summary_branch_entries(branch_entries),
+        has_unread_activity,
     }
 }
 
@@ -3611,6 +3627,9 @@ fn render_summary_tab_item(
 
     // Title region. A custom-title or rename override short-circuits the per-label list and
     // renders as a single line (no prefix slot, no overflow line).
+    let mut title_region = Flex::column()
+        .with_main_axis_size(MainAxisSize::Min)
+        .with_cross_axis_alignment(CrossAxisAlignment::Start);
     if let Some(title_override) = render_title_override(
         &props,
         12.,
@@ -3619,9 +3638,9 @@ fn render_summary_tab_item(
         appearance,
         app,
     ) {
-        text_col.add_child(title_override);
+        title_region.add_child(title_override);
     } else if summary.primary_labels.is_empty() {
-        text_col.add_child(render_text_line(
+        title_region.add_child(render_text_line(
             &props.title,
             main_text_color,
             ClipConfig::end(),
@@ -3642,7 +3661,7 @@ fn render_summary_tab_item(
                 main_text_color,
                 appearance,
             );
-            text_col.add_child(if idx == 0 {
+            title_region.add_child(if idx == 0 {
                 line
             } else {
                 Container::new(line)
@@ -3654,7 +3673,7 @@ fn render_summary_tab_item(
         let hidden_label_count =
             summary_overflow_count(summary.primary_labels.len(), MAX_VISIBLE_PRIMARY_LABELS);
         if hidden_label_count > 0 {
-            text_col.add_child(
+            title_region.add_child(
                 Container::new(render_summary_overflow_line(
                     hidden_label_count,
                     sub_text_color,
@@ -3664,6 +3683,24 @@ fn render_summary_tab_item(
                 .finish(),
             );
         }
+    }
+    let title_region = title_region.finish();
+    if summary.has_unread_activity {
+        text_col.add_child(
+            Flex::row()
+                .with_main_axis_size(MainAxisSize::Max)
+                .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
+                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                .with_child(Shrinkable::new(1., title_region).finish())
+                .with_child(
+                    Container::new(render_title_indicator(theme))
+                        .with_margin_left(4.)
+                        .finish(),
+                )
+                .finish(),
+        );
+    } else {
+        text_col.add_child(title_region);
     }
 
     // Working-directory region.
