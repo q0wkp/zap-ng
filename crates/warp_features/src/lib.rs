@@ -662,6 +662,8 @@ pub enum FeatureFlag {
 
     /// Enables the code review view for remote sessions.
     RemoteCodeReview,
+    /// Gates the Grouped Tabs feature.
+    GroupedTabs,
 }
 
 static FLAG_STATES: [AtomicBool; cardinality::<FeatureFlag>()] =
@@ -722,6 +724,7 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::ServerFileBrowser,
     FeatureFlag::RemoteCodeReview,
     FeatureFlag::AsyncFind,
+    FeatureFlag::GroupedTabs,
 ];
 
 /// Features enabled for feature preview build users (e.g.: Friends of Warp).

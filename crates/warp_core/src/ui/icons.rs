@@ -322,6 +322,7 @@ pub enum Icon {
     Server01,
     Dataflow04,
     Aws,
+    LayersThree01,
     // Language-specific icons for the code block dropdown
     MermaidLang,
     GoLang,
@@ -645,6 +646,7 @@ impl From<Icon> for &'static str {
             Icon::Server01 => "bundled/svg/server-01.svg",
             Icon::Dataflow04 => "bundled/svg/dataflow-04.svg",
             Icon::Aws => "bundled/svg/aws.svg",
+            Icon::LayersThree01 => "bundled/svg/layers-three-01.svg",
             Icon::MermaidLang => "bundled/svg/file_type/mermaid.svg",
             Icon::GoLang => "bundled/svg/file_type/go.svg",
             Icon::CppLang => "bundled/svg/file_type/cpp.svg",
