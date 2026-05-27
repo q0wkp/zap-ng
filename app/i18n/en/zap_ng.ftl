@@ -2364,6 +2364,42 @@ toggle-suffix-inband-generators = in-band generators for new sessions
 toggle-suffix-debug-network = debug network status
 toggle-suffix-memory-stats = memory statistics
 
+toggle-suffix-open-windows-custom-size = open new windows with custom size
+toggle-suffix-left-panel-visibility-across-tabs = tools panel visibility across tabs
+toggle-suffix-match-ai-font-to-terminal = agent font matching terminal font
+toggle-suffix-match-notebook-font-size = notebook font size matching terminal font size
+toggle-suffix-latest-user-prompt-tab-title = latest user prompt as conversation title in tab names
+toggle-suffix-preserve-active-tab-color = preserve active tab color for new tabs
+toggle-suffix-alt-screen-padding = custom padding in alt-screen
+toggle-suffix-auto-open-code-review-panel = auto open code review panel
+toggle-suffix-code-review-button = code review button
+toggle-suffix-code-review-diff-stats = diff stats on code review button
+toggle-suffix-project-explorer = project explorer
+toggle-suffix-global-file-search = global file search
+toggle-suffix-ssh-warpification = SSH Warpification
+toggle-suffix-git-operations-autogen = commit and pull request generation
+toggle-suffix-include-agent-commands-in-history = include agent-executed commands in history
+toggle-suffix-conversation-history-tools-panel = conversation history in tools panel
+toggle-suffix-model-picker-in-prompt = model picker in prompt
+toggle-suffix-coding-agent-toolbar = coding agent toolbar
+toggle-suffix-ai-rules = Rules
+toggle-suffix-suggested-rules = Suggested Rules
+toggle-suffix-warp-drive-context = ZapNG Drive as agent context
+toggle-suffix-file-based-mcp = Auto-spawn servers from third-party agents
+toggle-suffix-auto-toggle-rich-input = auto show or hide Rich Input based on agent status
+toggle-suffix-auto-open-rich-input-on-cli-agent-start = auto open Rich Input when a coding agent session starts
+toggle-suffix-auto-dismiss-rich-input-after-submit = auto dismiss Rich Input after prompt submission
+
+toggle-suffix-autosuggestion-ignore-button = autosuggestion ignore button
+toggle-suffix-long-running-notifications = long-running command notifications
+toggle-suffix-agent-task-completion-notifications = agent task completion notifications
+toggle-suffix-needs-attention-notifications = needs-attention notifications
+toggle-suffix-notification-sounds = notification sounds
+toggle-suffix-in-app-agent-notifications = in-app agent notifications
+toggle-suffix-help-block-new-sessions = help block in new sessions
+toggle-suffix-at-context-menu-terminal = '@' context menu in terminal mode
+toggle-suffix-global-workflows-command-search = global workflows in Command Search
+
 # Set agent thinking display
 agent-thinking-display-show-collapse = Set agent thinking display: show & collapse
 agent-thinking-display-always-show = Set agent thinking display: always show

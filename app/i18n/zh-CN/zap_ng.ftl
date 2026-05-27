@@ -2290,6 +2290,42 @@ toggle-suffix-inband-generators = 新会话使用 in-band 生成器
 toggle-suffix-debug-network = 网络状态调试
 toggle-suffix-memory-stats = 内存统计
 
+toggle-suffix-open-windows-custom-size = 使用自定义大小打开新窗口
+toggle-suffix-left-panel-visibility-across-tabs = 工具面板跨标签页可见
+toggle-suffix-match-ai-font-to-terminal = Agent 字体与终端字体一致
+toggle-suffix-match-notebook-font-size = Notebook 字号与终端字号一致
+toggle-suffix-latest-user-prompt-tab-title = 标签名使用最新用户提示词作为会话标题
+toggle-suffix-preserve-active-tab-color = 新标签页保留活动标签页颜色
+toggle-suffix-alt-screen-padding = 自定义全屏应用内边距
+toggle-suffix-auto-open-code-review-panel = 自动打开代码评审面板
+toggle-suffix-code-review-button = 代码评审按钮
+toggle-suffix-code-review-diff-stats = 代码评审按钮上的差异统计
+toggle-suffix-project-explorer = 项目资源管理器
+toggle-suffix-global-file-search = 全局文件搜索
+toggle-suffix-ssh-warpification = SSH Warpification
+toggle-suffix-git-operations-autogen = 提交和拉取请求生成
+toggle-suffix-include-agent-commands-in-history = 在历史记录中包含 Agent 执行的命令
+toggle-suffix-conversation-history-tools-panel = 工具面板中的对话历史
+toggle-suffix-model-picker-in-prompt = 提示词中的模型选择器
+toggle-suffix-coding-agent-toolbar = 编码 Agent 工具栏
+toggle-suffix-ai-rules = 规则
+toggle-suffix-suggested-rules = 建议的规则
+toggle-suffix-warp-drive-context = ZapNG Drive 作为 Agent 上下文
+toggle-suffix-file-based-mcp = 从第三方 Agent 自动启动服务器
+toggle-suffix-auto-toggle-rich-input = 根据 Agent 状态自动显示或隐藏 Rich Input
+toggle-suffix-auto-open-rich-input-on-cli-agent-start = 编码 Agent 会话开始时自动打开 Rich Input
+toggle-suffix-auto-dismiss-rich-input-after-submit = 提交提示词后自动关闭 Rich Input
+
+toggle-suffix-autosuggestion-ignore-button = 忽略自动建议按钮
+toggle-suffix-long-running-notifications = 长时间运行命令通知
+toggle-suffix-agent-task-completion-notifications = Agent 任务完成通知
+toggle-suffix-needs-attention-notifications = 需要关注的通知
+toggle-suffix-notification-sounds = 通知声音
+toggle-suffix-in-app-agent-notifications = 应用内 Agent 通知
+toggle-suffix-help-block-new-sessions = 新会话中的帮助块
+toggle-suffix-at-context-menu-terminal = 终端模式下的“@”上下文菜单
+toggle-suffix-global-workflows-command-search = 命令搜索中的全局工作流
+
 # Set agent thinking display
 agent-thinking-display-show-collapse = 设置 Agent 思考展示：展示并折叠
 agent-thinking-display-always-show = 设置 Agent 思考展示：始终展示

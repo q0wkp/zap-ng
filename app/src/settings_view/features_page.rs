@@ -372,6 +372,15 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
             context,
             flags::AUTOSUGGESTION_KEYBINDING_HINT_FLAG,
         ),
+        ToggleSettingActionPair::new(
+            &crate::t!("toggle-suffix-autosuggestion-ignore-button"),
+            builder(SettingsAction::FeaturesPageToggle(
+                FeaturesPageAction::ToggleShowAutosuggestionIgnoreButton,
+            )),
+            context,
+            flags::SHOW_AUTOSUGGESTION_IGNORE_BUTTON_FLAG,
+        )
+        .with_enabled(|| FeatureFlag::AllowIgnoringInputSuggestions.is_enabled()),
     ];
 
     if !FeatureFlag::SSHTmuxWrapper.is_enabled() {
@@ -422,6 +431,50 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         context,
         flags::LINK_TOOLTIP_CONTEXT_FLAG,
     ));
+    toggle_binding_pairs.push(ToggleSettingActionPair::new(
+        &crate::t!("toggle-suffix-long-running-notifications"),
+        builder(SettingsAction::FeaturesPageToggle(
+            FeaturesPageAction::ToggleLongRunningNotifications,
+        )),
+        &(context.to_owned() & id!(flags::NOTIFICATIONS_CONTEXT_FLAG)),
+        flags::LONG_RUNNING_NOTIFICATIONS_FLAG,
+    ));
+    toggle_binding_pairs.push(ToggleSettingActionPair::new(
+        &crate::t!("toggle-suffix-agent-task-completion-notifications"),
+        builder(SettingsAction::FeaturesPageToggle(
+            FeaturesPageAction::ToggleAgentTaskCompletedNotifications,
+        )),
+        &(context.to_owned() & id!(flags::NOTIFICATIONS_CONTEXT_FLAG)),
+        flags::AGENT_TASK_COMPLETED_NOTIFICATIONS_FLAG,
+    ));
+    toggle_binding_pairs.push(ToggleSettingActionPair::new(
+        &crate::t!("toggle-suffix-needs-attention-notifications"),
+        builder(SettingsAction::FeaturesPageToggle(
+            FeaturesPageAction::ToggleNeedsAttentionNotifications,
+        )),
+        &(context.to_owned() & id!(flags::NOTIFICATIONS_CONTEXT_FLAG)),
+        flags::NEEDS_ATTENTION_NOTIFICATIONS_FLAG,
+    ));
+    #[cfg(target_os = "macos")]
+    toggle_binding_pairs.push(ToggleSettingActionPair::new(
+        &crate::t!("toggle-suffix-notification-sounds"),
+        builder(SettingsAction::FeaturesPageToggle(
+            FeaturesPageAction::ToggleNotificationSound,
+        )),
+        &(context.to_owned() & id!(flags::NOTIFICATIONS_CONTEXT_FLAG)),
+        flags::NOTIFICATION_SOUND_FLAG,
+    ));
+    toggle_binding_pairs.push(
+        ToggleSettingActionPair::new(
+            &crate::t!("toggle-suffix-in-app-agent-notifications"),
+            builder(SettingsAction::FeaturesPageToggle(
+                FeaturesPageAction::ToggleAgentInAppNotifications,
+            )),
+            context,
+            flags::AGENT_IN_APP_NOTIFICATIONS_FLAG,
+        )
+        .with_enabled(|| FeatureFlag::HOANotifications.is_enabled()),
+    );
 
     toggle_binding_pairs.push(
         ToggleSettingActionPair::new(
@@ -435,6 +488,21 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         .is_supported_on_current_platform(
             GeneralSettings::as_ref(app)
                 .show_warning_before_quitting
+                .is_supported_on_current_platform(),
+        ),
+    );
+    toggle_binding_pairs.push(
+        ToggleSettingActionPair::new(
+            &crate::t!("toggle-suffix-mouse-reporting"),
+            builder(SettingsAction::FeaturesPageToggle(
+                FeaturesPageAction::ToggleMouseReporting,
+            )),
+            context,
+            flags::MOUSE_REPORTING_CONTEXT_FLAG,
+        )
+        .is_supported_on_current_platform(
+            AltScreenReporting::as_ref(app)
+                .mouse_reporting_enabled
                 .is_supported_on_current_platform(),
         ),
     );
@@ -575,6 +643,23 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         context,
         flags::SMART_SELECT_FLAG,
     ));
+    if FeatureFlag::AgentView.is_enabled() && AISettings::as_ref(app).is_any_ai_enabled(app) {
+        toggle_binding_pairs.push(
+            ToggleSettingActionPair::new(
+                &crate::t!("toggle-suffix-help-block-new-sessions"),
+                builder(SettingsAction::FeaturesPageToggle(
+                    FeaturesPageAction::ToggleShowTerminalZeroStateBlock,
+                )),
+                context,
+                flags::SHOW_TERMINAL_ZERO_STATE_BLOCK_FLAG,
+            )
+            .is_supported_on_current_platform(
+                TerminalSettings::as_ref(app)
+                    .show_terminal_zero_state_block
+                    .is_supported_on_current_platform(),
+            ),
+        );
+    }
 
     toggle_binding_pairs.push(
         ToggleSettingActionPair::new(
@@ -586,6 +671,21 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
             flags::SHOW_TERMINAL_INPUT_MESSAGE_LINE_FLAG,
         )
         .with_enabled(|| FeatureFlag::AgentView.is_enabled()),
+    );
+    toggle_binding_pairs.push(
+        ToggleSettingActionPair::new(
+            &crate::t!("toggle-suffix-at-context-menu-terminal"),
+            builder(SettingsAction::FeaturesPageToggle(
+                FeaturesPageAction::ToggleAtContextMenuInTerminalMode,
+            )),
+            context,
+            flags::AT_CONTEXT_MENU_IN_TERMINAL_FLAG,
+        )
+        .is_supported_on_current_platform(
+            InputSettings::as_ref(app)
+                .at_context_menu_in_terminal_mode
+                .is_supported_on_current_platform(),
+        ),
     );
 
     if FeatureFlag::AgentView.is_enabled() && AISettings::as_ref(app).is_any_ai_enabled(app) {
@@ -605,6 +705,21 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
             ),
         );
     }
+    toggle_binding_pairs.push(
+        ToggleSettingActionPair::new(
+            &crate::t!("toggle-suffix-global-workflows-command-search"),
+            builder(SettingsAction::FeaturesPageToggle(
+                FeaturesPageAction::ToggleGlobalWorkflowsInUniversalSearch,
+            )),
+            context,
+            flags::GLOBAL_WORKFLOWS_IN_COMMAND_SEARCH_FLAG,
+        )
+        .is_supported_on_current_platform(
+            CommandSearchSettings::as_ref(app)
+                .show_global_workflows_in_universal_search
+                .is_supported_on_current_platform(),
+        ),
+    );
 
     if GPUState::as_ref(app).is_low_power_gpu_available() {
         toggle_binding_pairs.push(
