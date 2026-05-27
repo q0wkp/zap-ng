@@ -13,6 +13,7 @@ use futures::{pin_mut, FutureExt as _};
 use itertools::Itertools;
 use settings::Setting as _;
 use warp_completer::completer::{CommandExitStatus, CommandOutput};
+use warp_core::r#async::debounce;
 use warp_core::user_preferences::GetUserPreferences;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 #[cfg(feature = "local_fs")]
@@ -33,7 +34,6 @@ use super::{chips_to_string, ChipResult, ChipValue, ContextChipKind};
 use crate::code_review::git_status_update::{GitRepoStatusEvent, GitRepoStatusModel};
 #[cfg(feature = "local_fs")]
 use crate::context_chips::display_chip::GitLineChanges;
-use crate::debounce::debounce;
 use crate::editor::EditorView;
 use crate::features::FeatureFlag;
 use crate::menu::{MenuItem, MenuItemFields};

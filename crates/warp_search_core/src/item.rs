@@ -4,11 +4,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warpui::{Action, AppContext, Element};
+use warpui_core::{Action, AppContext, Element};
 
 use super::result_renderer::ItemHighlightState;
-use crate::appearance::Appearance;
 
 /// Location where icon should be rendered relative to the [`SearchItem`].
 pub enum IconLocation {

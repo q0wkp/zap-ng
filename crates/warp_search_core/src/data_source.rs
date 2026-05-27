@@ -8,22 +8,22 @@ use std::any::Any;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use enum_iterator::{all, Sequence};
+use enum_iterator::{Sequence, all};
 use lazy_static::lazy_static;
 use ordered_float::OrderedFloat;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
-use warpui::{Action, AppContext, Element, Entity, ModelHandle};
+use warpui_core::{Action, AppContext, Element, Entity, ModelHandle};
 
 use super::item::SearchItem;
 use super::mixer::{AsyncDataSource, BoxFuture, DataSourceRunErrorWrapper};
-use crate::appearance::Appearance;
-use crate::search::item::IconLocation;
-use crate::search::mixer::{DataSourceRunError, SyncDataSource};
-use crate::search::result_renderer::ItemHighlightState;
-use crate::ui_components::icons::Icon;
+use crate::item::IconLocation;
+use crate::mixer::{DataSourceRunError, SyncDataSource};
+use crate::result_renderer::ItemHighlightState;
 
 lazy_static! {
     static ref HISTORY_FILTER_ATOM: FilterAtom = FilterAtom {
@@ -245,46 +245,36 @@ impl QueryFilter {
     }
 
     /// Returns placeholder text to be shown in an empty input when the filter is active.
-    pub fn placeholder_text(&self) -> String {
+    pub fn placeholder_text(&self) -> &'static str {
         match self {
-            QueryFilter::History => crate::t!("search-filter-placeholder-history"),
-            QueryFilter::Workflows => crate::t!("search-filter-placeholder-workflows"),
-            QueryFilter::AgentModeWorkflows => {
-                crate::t!("search-filter-placeholder-agent-mode-workflows")
-            }
-            QueryFilter::Notebooks => crate::t!("search-filter-placeholder-notebooks"),
-            QueryFilter::Plans => crate::t!("search-filter-placeholder-plans"),
-            QueryFilter::NaturalLanguage => crate::t!("search-filter-placeholder-natural-language"),
-            QueryFilter::Actions => crate::t!("search-filter-placeholder-actions"),
-            QueryFilter::Sessions => crate::t!("search-filter-placeholder-sessions"),
-            QueryFilter::Tabs => crate::t!("search-filter-placeholder-tabs"),
-            QueryFilter::Conversations => crate::t!("search-filter-placeholder-conversations"),
-            QueryFilter::LaunchConfigurations => {
-                crate::t!("search-filter-placeholder-launch-configurations")
-            }
-            QueryFilter::Drive => crate::t!("search-filter-placeholder-drive"),
-            QueryFilter::EnvironmentVariables => {
-                crate::t!("search-filter-placeholder-environment-variables")
-            }
-            QueryFilter::PromptHistory => crate::t!("search-filter-placeholder-prompt-history"),
-            QueryFilter::Files => crate::t!("search-filter-placeholder-files"),
-            QueryFilter::Commands => crate::t!("search-filter-placeholder-commands"),
-            QueryFilter::Blocks => crate::t!("search-filter-placeholder-blocks"),
-            QueryFilter::Code => crate::t!("search-filter-placeholder-code"),
-            QueryFilter::Rules => crate::t!("search-filter-placeholder-rules"),
-            QueryFilter::Repos => crate::t!("search-filter-placeholder-repos"),
-            QueryFilter::SshServers => crate::t!("search-filter-placeholder-ssh-servers"),
-            QueryFilter::DiffSets => crate::t!("search-filter-placeholder-diff-sets"),
-            QueryFilter::StaticSlashCommands => {
-                crate::t!("search-filter-placeholder-static-slash-commands")
-            }
-            QueryFilter::Skills => crate::t!("search-filter-placeholder-skills"),
-            QueryFilter::BaseModels => crate::t!("search-filter-placeholder-base-models"),
-            QueryFilter::FullTerminalUseModels => {
-                crate::t!("search-filter-placeholder-full-terminal-use-models")
-            }
+            QueryFilter::History => "Search history",
+            QueryFilter::Workflows => "Search workflows",
+            QueryFilter::AgentModeWorkflows => "Search prompts",
+            QueryFilter::Notebooks => "Search notebooks",
+            QueryFilter::Plans => "Search plans",
+            QueryFilter::NaturalLanguage => "e.g. replace string in file",
+            QueryFilter::Actions => "Search actions",
+            QueryFilter::Sessions => "Search sessions",
+            QueryFilter::Tabs => "Search tabs",
+            QueryFilter::Conversations => "Search conversations",
+            QueryFilter::LaunchConfigurations => "Search launch configurations",
+            QueryFilter::Drive => "Search objects in drive",
+            QueryFilter::EnvironmentVariables => "Search environment variables",
+            QueryFilter::PromptHistory => "Search prompt history",
+            QueryFilter::Files => "Search files",
+            QueryFilter::Commands => "Search commands",
+            QueryFilter::Blocks => "Search blocks",
+            QueryFilter::Code => "Search code symbols",
+            QueryFilter::Rules => "Search AI rules",
+            QueryFilter::Repos => "Search code repos",
+            QueryFilter::SshServers => "Search SSH servers...",
+            QueryFilter::DiffSets => "Search diff sets",
+            QueryFilter::StaticSlashCommands => "Search static slash commands",
+            QueryFilter::Skills => "Search skills",
+            QueryFilter::BaseModels => "Search base models",
+            QueryFilter::FullTerminalUseModels => "Search full terminal use models",
             QueryFilter::CurrentDirectoryConversations => {
-                crate::t!("search-filter-placeholder-current-directory-conversations")
+                "Search conversations in current directory"
             }
         }
     }
@@ -323,47 +313,35 @@ impl QueryFilter {
     }
 
     /// Returns the display name (e.g. the string to be used in UI) representing the filter.
-    pub fn display_name(&self) -> String {
+    pub fn display_name(&self) -> &'static str {
         match self {
-            QueryFilter::History => crate::t!("search-filter-display-history"),
-            QueryFilter::Workflows => crate::t!("search-filter-display-workflows"),
-            QueryFilter::AgentModeWorkflows => {
-                crate::t!("search-filter-display-agent-mode-workflows")
-            }
-            QueryFilter::Notebooks => crate::t!("search-filter-display-notebooks"),
-            QueryFilter::Plans => crate::t!("search-filter-display-plans"),
-            QueryFilter::NaturalLanguage => crate::t!("search-filter-display-natural-language"),
-            QueryFilter::Actions => crate::t!("search-filter-display-actions"),
-            QueryFilter::Sessions => crate::t!("search-filter-display-sessions"),
-            QueryFilter::Tabs => crate::t!("search-filter-display-tabs"),
-            QueryFilter::Conversations => crate::t!("search-filter-display-conversations"),
-            QueryFilter::LaunchConfigurations => {
-                crate::t!("search-filter-display-launch-configurations")
-            }
-            QueryFilter::Drive => crate::t!("search-filter-display-drive"),
-            QueryFilter::EnvironmentVariables => {
-                crate::t!("search-filter-display-environment-variables")
-            }
-            QueryFilter::PromptHistory => crate::t!("search-filter-display-prompt-history"),
-            QueryFilter::Files => crate::t!("search-filter-display-files"),
-            QueryFilter::Commands => crate::t!("search-filter-display-commands"),
-            QueryFilter::Blocks => crate::t!("search-filter-display-blocks"),
-            QueryFilter::Code => crate::t!("search-filter-display-code"),
-            QueryFilter::Rules => crate::t!("search-filter-display-rules"),
-            QueryFilter::Repos => crate::t!("search-filter-display-repos"),
-            QueryFilter::SshServers => crate::t!("search-filter-display-ssh-servers"),
-            QueryFilter::DiffSets => crate::t!("search-filter-display-diff-sets"),
-            QueryFilter::StaticSlashCommands => {
-                crate::t!("search-filter-display-static-slash-commands")
-            }
-            QueryFilter::Skills => crate::t!("search-filter-display-skills"),
-            QueryFilter::BaseModels => crate::t!("search-filter-display-base-models"),
-            QueryFilter::FullTerminalUseModels => {
-                crate::t!("search-filter-display-full-terminal-use-models")
-            }
-            QueryFilter::CurrentDirectoryConversations => {
-                crate::t!("search-filter-display-current-directory-conversations")
-            }
+            QueryFilter::History => "history",
+            QueryFilter::Workflows => "workflows",
+            QueryFilter::AgentModeWorkflows => "prompts",
+            QueryFilter::Notebooks => "notebooks",
+            QueryFilter::Plans => "plans",
+            QueryFilter::NaturalLanguage => "AI command suggestions",
+            QueryFilter::Actions => "actions",
+            QueryFilter::Sessions => "sessions",
+            QueryFilter::Tabs => "tabs",
+            QueryFilter::Conversations => "conversations",
+            QueryFilter::LaunchConfigurations => "launch configurations",
+            QueryFilter::Drive => "ZapNG Drive",
+            QueryFilter::EnvironmentVariables => "environment variables",
+            QueryFilter::PromptHistory => "prompt history",
+            QueryFilter::Files => "files",
+            QueryFilter::Commands => "commands",
+            QueryFilter::Blocks => "blocks",
+            QueryFilter::Code => "code",
+            QueryFilter::Rules => "rules",
+            QueryFilter::Repos => "repos",
+            QueryFilter::SshServers => "SSH Servers",
+            QueryFilter::DiffSets => "diff sets",
+            QueryFilter::StaticSlashCommands => "slash commands",
+            QueryFilter::Skills => "skills",
+            QueryFilter::BaseModels => "base models",
+            QueryFilter::FullTerminalUseModels => "full terminal use models",
+            QueryFilter::CurrentDirectoryConversations => "current directory conversations",
         }
     }
 
@@ -567,6 +545,12 @@ where
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DataSourceSearchError {
     pub(crate) message: String,
+}
+
+impl DataSourceSearchError {
+    pub fn new(message: String) -> Self {
+        Self { message }
+    }
 }
 
 impl DataSourceRunError for DataSourceSearchError {

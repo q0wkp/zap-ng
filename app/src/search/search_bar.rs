@@ -29,6 +29,7 @@ use crate::search::data_source::{Query, QueryResult};
 use crate::search::mixer::SearchMixer;
 use crate::search::result_renderer::{QueryResultIndex, QueryResultRenderer};
 use crate::search::QueryFilter;
+use crate::search::QueryFilterText;
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
 
@@ -695,7 +696,10 @@ impl<T: Action + Clone> SearchBar<T> {
         if let Some(loading_filters) = self.mixer.as_ref(ctx).loading_query_filters() {
             for loading_filter in loading_filters.into_iter() {
                 ctx.emit_a11y_content(AccessibilityContent::new_without_help(
-                    format!("Loading {} suggestions", loading_filter.display_name()),
+                    format!(
+                        "Loading {} suggestions",
+                        loading_filter.localized_display_name()
+                    ),
                     WarpA11yRole::MenuItemRole,
                 ));
             }
@@ -779,7 +783,7 @@ impl<T: Action + Clone> SearchBar<T> {
                 // Set the appropriate placeholder text if the editor buffer is empty.
                 match self.state.as_ref(ctx).query_filter {
                     Some(filter) => {
-                        editor.set_placeholder_text(filter.placeholder_text(), ctx);
+                        editor.set_placeholder_text(filter.localized_placeholder_text(), ctx);
                     }
                     None => {
                         editor.set_placeholder_text(self.placeholder_text, ctx);

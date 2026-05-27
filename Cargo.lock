@@ -16872,7 +16872,6 @@ dependencies = [
  "os_info",
  "palette",
  "parking_lot",
- "paste",
  "pathfinder_color",
  "pathfinder_geometry",
  "permissions",
@@ -16930,7 +16929,6 @@ dependencies = [
  "sys-locale",
  "sysinfo",
  "tabwriter",
- "tantivy",
  "tempfile",
  "thiserror 2.0.18",
  "thousands",
@@ -16981,6 +16979,7 @@ dependencies = [
  "zap_ng_managed_secrets",
  "zap_ng_plugin",
  "zap_ng_ripgrep",
+ "zap_ng_search_core",
  "zap_ng_sftp",
  "zap_ng_ssh_manager",
  "zap_ng_sync",
@@ -17073,6 +17072,7 @@ dependencies = [
  "dirs 6.0.0",
  "enum-iterator",
  "futures",
+ "futures-lite 1.13.0",
  "getset",
  "http 1.4.2",
  "instant",
@@ -17085,6 +17085,7 @@ dependencies = [
  "objc",
  "objc2-foundation 0.3.2",
  "parking_lot",
+ "pin-project",
  "rand 0.8.6",
  "regex",
  "reqwest",
@@ -17278,6 +17279,35 @@ dependencies = [
  "serde_json",
  "string-offset",
  "zap_ng_cli",
+]
+
+[[package]]
+name = "zap_ng_search_core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-trait",
+ "enum-iterator",
+ "futures",
+ "futures-util",
+ "instant",
+ "itertools 0.14.0",
+ "lazy_static",
+ "log",
+ "ordered-float 3.9.2",
+ "parking_lot",
+ "paste",
+ "pathfinder_color",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "string-offset",
+ "strum 0.27.2",
+ "strum_macros 0.27.2",
+ "tantivy",
+ "zap_ng_core",
+ "zap_ng_ui_core",
 ]
 
 [[package]]

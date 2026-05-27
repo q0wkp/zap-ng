@@ -83,6 +83,7 @@ zap_ng_isolation_platform = { path = "crates/isolation_platform" }
 zap_ng_logging = { path = "crates/warp_logging" }
 zap_ng_managed_secrets = { path = "crates/managed_secrets" }
 zap_ng_ripgrep = { path = "crates/warp_ripgrep" }
+zap_ng_search_core = { path = "crates/warp_search_core" }
 zap_ng_ssh_manager = { path = "crates/zap_ng_ssh_manager" }
 zap_ng_terminal = { path = "crates/warp_terminal" }
 zap_ng_util = { path = "crates/warp_util" }

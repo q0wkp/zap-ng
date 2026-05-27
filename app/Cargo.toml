@@ -137,7 +137,6 @@ ordered-float.workspace = true
 os_info = { version = "3.7.0", default-features = false }
 palette = { version = "0.6.0", default-features = false, features = ["std"] }
 parking_lot = { version = "0.12.1", features = ["serde"] }
-paste = "1.0"
 pathfinder_color = "0.5.0"
 pathfinder_geometry.workspace = true
 persistence.workspace = true
@@ -214,6 +213,7 @@ zap_ng_assets.workspace = true
 zap_ng_completer.workspace = true
 zap_ng_core.workspace = true
 zap_ng_editor.workspace = true
+zap_ng_search_core.workspace = true
 zap_ng_ssh_manager.workspace = true
 zap_ng_sftp = { path = "../crates/zap_ng_sftp" }
 zap_ng_util.workspace = true
@@ -302,7 +302,6 @@ is_executable = "1.0.1"
 gethostname = "1.1.0"
 watcher.workspace = true
 zap_ng_files.workspace = true
-tantivy = "0.26.0"
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 console_error_panic_hook = { version = "0.1.6" }

@@ -123,6 +123,7 @@ use vec1::vec1;
 use warp_core::channel::ChannelState;
 use warp_core::command::ExitCode;
 use warp_core::context_flag::ContextFlag;
+use warp_core::r#async::debounce;
 use warp_core::semantic_selection::SemanticSelection;
 use warp_core::user_preferences::GetUserPreferences as _;
 use warp_editor::editor::NavigationKey;
@@ -306,7 +307,6 @@ use crate::code_review::DiffSetScope;
 use crate::context_chips::prompt::Prompt;
 use crate::context_chips::prompt_type::PromptType;
 use crate::context_chips::ContextChipKind;
-use crate::debounce::debounce;
 use crate::drive::settings::WarpDriveSettings;
 use crate::drive::ObjectTypeAndId;
 use crate::editor::{
