@@ -130,7 +130,7 @@ enum SyncState {
 }
 
 /// 云同步设置页面的操作
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum CloudSyncPageAction {
     /// 切换同步平台
     SetPlatform(SyncPlatformSetting),

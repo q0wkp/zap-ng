@@ -42,7 +42,7 @@ const FILTER_BUTTON_CORNER_RADIUS: f32 = 4.0;
 // 无法按实测像素宽度自适应折叠,故以来源数量作为折叠阈值。
 const FILTER_TABS_INLINE_MAX: usize = 4;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum SkillManagerPanelAction {
     SelectProviderFilter(Option<SkillProvider>),
     EditSkill(PathBuf),

@@ -413,10 +413,18 @@ impl<'a, T: View> ViewContext<'a, T> {
     /// This is useful to avoid re-entrant view updates (e.g. triggering UI updates
     /// while a view in the responder chain is still mid-update).
     pub fn dispatch_typed_action_deferred<A: Action + 'static>(&mut self, action: A) {
+        self.dispatch_action_deferred(Box::new(action));
+    }
+
+    /// Defers dispatching an already-erased typed action until effects are flushed.
+    ///
+    /// Use this when the action's concrete type is not known at the call site, as with
+    /// `DropdownItemAction` values. The box must hold the concrete action, not another box.
+    pub fn dispatch_action_deferred(&mut self, action: Box<dyn Action>) {
         self.app.pending_effects.push_back(Effect::TypedAction {
             window_id: self.window_id,
             view_id: self.view_id,
-            action: Box::new(action),
+            action,
         });
     }
 

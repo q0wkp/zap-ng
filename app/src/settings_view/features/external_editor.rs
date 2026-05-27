@@ -30,7 +30,7 @@ use crate::{report_if_error, send_telemetry_from_ctx};
 // 字面量已迁移到 Fluent:`settings-external-editor-tabbed-header` /
 // `settings-external-editor-tabbed-desc`。
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ExternalEditorAction {
     SetEditor(EditorChoice),
     SetCodePanelsEditor(EditorChoice),
