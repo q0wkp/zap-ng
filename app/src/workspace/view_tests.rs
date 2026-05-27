@@ -115,6 +115,9 @@ fn initialize_app(app: &mut App) {
     app.add_singleton_model(NotebookManager::mock);
     // ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除,test singleton 不再需要。
     app.add_singleton_model(|_| BlocklistAIHistoryModel::new_for_test());
+    // QueuedQueryModel subscribes to history events; register after the
+    // history model is in place.
+    app.add_singleton_model(crate::ai::blocklist::QueuedQueryModel::new);
     app.add_singleton_model(|_| CLIAgentSessionsModel::new());
     app.add_singleton_model(crate::notifications::model::NotificationsModel::new);
     app.add_singleton_model(AgentConversationsModel::new);

@@ -1513,6 +1513,9 @@ pub(crate) fn initialize_app(
         }
         ctx.add_singleton_model(move |_| restored);
     }
+    // Per-conversation queued prompts. Registered after the history model
+    // since it subscribes to history events for cleanup.
+    ctx.add_singleton_model(ai::blocklist::QueuedQueryModel::new);
     ctx.add_singleton_model(|_| CLIAgentSessionsModel::new());
     ctx.add_singleton_model(BlocklistAIPermissions::new);
     // 通知中心单例 model:必须排在 BlocklistAIHistoryModel
