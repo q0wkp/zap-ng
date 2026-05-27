@@ -803,7 +803,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
 /// All PREVIEW_FLAGS are also automatically added to dogfood builds (WarpDev).
 pub const PREVIEW_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::MarkdownTables,
-    FeatureFlag::GitOperationsInCodeReview,
     FeatureFlag::ShellWidgetHandoff,
     FeatureFlag::HistorySearchRankingV2,
 ];

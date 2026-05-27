@@ -566,6 +566,7 @@ default = [
     "terminal_lifecycle_recovery",
     "directory_tab_colors",
     "pending_user_query_indicator",
+    "git_operations_in_code_review",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.
