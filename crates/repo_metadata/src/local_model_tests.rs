@@ -36,6 +36,7 @@ impl LocalRepoMetadataModel {
             #[cfg(feature = "local_fs")]
             watcher: Default::default(),
             emit_incremental_updates: false,
+            ignored_path_interests: Vec::new(),
         }
     }
 }
@@ -784,6 +785,7 @@ fn test_update_file_tree_entry_respects_gitignore() {
         let mutations = block_on(LocalRepoMetadataModel::compute_file_tree_mutations(
             &update,
             &gitignores,
+            &[],
         ));
         LocalRepoMetadataModel::apply_file_tree_mutations(&mut root, mutations, false, false);
 
@@ -1505,6 +1507,7 @@ fn changes_named_through_a_symlinked_directory_land_under_its_target() {
                     update: RepoUpdate| {
             let mutations = block_on(LocalRepoMetadataModel::compute_file_tree_mutations(
                 &update,
+                &[],
                 &[],
             ));
             let update = LocalRepoMetadataModel::apply_file_tree_mutations(
