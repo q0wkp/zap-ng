@@ -1092,6 +1092,7 @@ settings-features-confirm-close-shared-session = 关闭只读会话前确认
 settings-features-global-hotkey-label = 全局快捷键：
 settings-features-global-hotkey-not-supported-on-wayland = Wayland 下不支持。
 settings-features-autocomplete-symbols = 自动补全引号、圆括号和方括号
+settings-features-code-editor-line-numbers = 代码编辑器行号：
 settings-features-error-underlining = 命令错误下划线提示
 settings-features-syntax-highlighting = 命令语法高亮
 settings-features-completions-while-typing = 输入时自动打开补全菜单

@@ -1111,6 +1111,7 @@ settings-features-confirm-close-shared-session = Confirm before closing read-onl
 settings-features-global-hotkey-label = Global hotkey:
 settings-features-global-hotkey-not-supported-on-wayland = Not supported on Wayland.
 settings-features-autocomplete-symbols = Autocomplete quotes, parentheses, and brackets
+settings-features-code-editor-line-numbers = Code editor line numbers:
 settings-features-error-underlining = Error underlining for commands
 settings-features-syntax-highlighting = Syntax highlighting for commands
 settings-features-completions-while-typing = Open completions menu as you type

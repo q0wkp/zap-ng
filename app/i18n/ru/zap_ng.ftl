@@ -1109,6 +1109,7 @@ settings-features-confirm-close-shared-session = Подтверждать пер
 settings-features-global-hotkey-label = Глобальная горячая клавиша:
 settings-features-global-hotkey-not-supported-on-wayland = Не поддерживается на Wayland.
 settings-features-autocomplete-symbols = Автозакрытие кавычек, круглых и квадратных скобок
+settings-features-code-editor-line-numbers = Code editor line numbers:
 settings-features-error-underlining = Подчеркивание ошибок в командах
 settings-features-syntax-highlighting = Подсветка синтаксиса команд
 settings-features-completions-while-typing = Открывать меню автодополнения во время ввода

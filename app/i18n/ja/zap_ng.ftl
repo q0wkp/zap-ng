@@ -1048,6 +1048,7 @@ settings-features-confirm-close-shared-session = 読み取り専用セッショ�
 settings-features-global-hotkey-label = グローバルホットキー:
 settings-features-global-hotkey-not-supported-on-wayland = Wayland では未対応です。
 settings-features-autocomplete-symbols = クォート・括弧・カッコを自動補完
+settings-features-code-editor-line-numbers = Code editor line numbers:
 settings-features-error-underlining = コマンドのエラー下線
 settings-features-syntax-highlighting = コマンドの構文ハイライト
 settings-features-completions-while-typing = 入力中に補完メニューを開く
