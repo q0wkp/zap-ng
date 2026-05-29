@@ -4,12 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use ai::skills::{ParsedSkill, SkillProvider, SkillReference, SkillScope};
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
-use crate::ai::skills::SkillDescriptor;
+use crate::ai::skills::{SkillDescriptor, SkillPathQuery};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SkillManagerEvent {
@@ -48,13 +49,16 @@ impl SkillManager {
 
     pub fn get_skills_for_working_directory(
         &self,
-        _working_directory: Option<&Path>,
+        _working_directory: Option<&LocalOrRemotePath>,
         _ctx: &AppContext,
     ) -> Vec<SkillDescriptor> {
         vec![]
     }
 
-    pub fn skill_by_path(&self, _skill_path: &Path) -> Option<&ParsedSkill> {
+    pub fn skill_by_path<P: SkillPathQuery + ?Sized>(
+        &self,
+        _skill_path: &P,
+    ) -> Option<&ParsedSkill> {
         None
     }
 
@@ -63,8 +67,11 @@ impl SkillManager {
         vec![]
     }
 
-    pub fn reference_for_skill_path(&self, skill_path: &Path) -> SkillReference {
-        SkillReference::Path(skill_path.to_path_buf())
+    pub fn reference_for_skill_path<P: SkillPathQuery + ?Sized>(
+        &self,
+        skill_path: &P,
+    ) -> SkillReference {
+        SkillReference::Path(skill_path.to_skill_location())
     }
 
     pub fn skill_by_reference(&self, _reference: &SkillReference) -> Option<&ParsedSkill> {

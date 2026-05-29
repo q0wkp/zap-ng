@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use warp_util::local_or_remote_path::LocalOrRemotePath;
+
 use super::*;
 use crate::ai::agent::AIAgentContext;
 use crate::ai_assistant::execution_context::{WarpAiExecutionContext, WarpAiOsContext};
@@ -189,7 +191,7 @@ fn render_includes_skill_path_for_read_skill_tool() {
 
     let skill_path = "/home/user/.agents/skills/open-browser-use/SKILL.md";
     let skill = SkillDescriptor {
-        reference: SkillReference::Path(skill_path.into()),
+        reference: SkillReference::Path(LocalOrRemotePath::Local(skill_path.into())),
         name: "open-browser-use".into(),
         description: "Automates Chrome browser operations.".into(),
         scope: SkillScope::Project,

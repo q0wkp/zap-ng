@@ -9,11 +9,15 @@ use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use ai::skills::{ParsedSkill, SkillProvider, SkillScope};
+use ai::skills::{get_provider_for_path, ParsedSkill, SkillProvider, SkillScope};
 use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::{DirectoryWatcher, RepoMetadataModel};
 use tempfile::TempDir;
 use warp_core::channel::ChannelState;
+use warp_util::host_id::HostId;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
+use warp_util::remote_path::RemotePath;
+use warp_util::standardized_path::StandardizedPath;
 use warpui::App;
 use watcher::HomeDirectoryWatcher;
 
@@ -42,7 +46,7 @@ fn list_skill_inventory_groups_same_name_skills_and_marks_default() {
         let agents_skill = ParsedSkill {
             name: "deploy".to_string(),
             description: "Agents copy".to_string(),
-            path: agents_path.clone(),
+            path: LocalOrRemotePath::Local(agents_path.clone()),
             content: "# Deploy".to_string(),
             line_range: None,
             provider: SkillProvider::Agents,
@@ -51,7 +55,7 @@ fn list_skill_inventory_groups_same_name_skills_and_marks_default() {
         let codex_skill = ParsedSkill {
             name: "deploy".to_string(),
             description: "Codex copy".to_string(),
-            path: codex_path,
+            path: LocalOrRemotePath::Local(codex_path),
             content: "# Deploy".to_string(),
             line_range: None,
             provider: SkillProvider::Codex,
@@ -97,7 +101,7 @@ fn skill_manager_emits_inventory_changed_when_skills_change() {
         let skill = ParsedSkill {
             name: "deploy".to_string(),
             description: "Deploy skill".to_string(),
-            path: skill_path,
+            path: LocalOrRemotePath::Local(skill_path),
             content: "# Deploy".to_string(),
             line_range: None,
             provider: SkillProvider::Agents,
@@ -130,8 +134,9 @@ fn get_skills_for_working_directory_scopes_subdirectory_skills() {
     fs::create_dir_all(&backend_dir).unwrap();
 
     // Create mock skills
-    let root_skill_path = repo.join(".agents/skills/root-skill/SKILL.md");
-    let frontend_skill_path = frontend_dir.join(".agents/skills/frontend-skill/SKILL.md");
+    let root_skill_path = LocalOrRemotePath::Local(repo.join(".agents/skills/root-skill/SKILL.md"));
+    let frontend_skill_path =
+        LocalOrRemotePath::Local(frontend_dir.join(".agents/skills/frontend-skill/SKILL.md"));
 
     let root_skill = ParsedSkill {
         name: "root-skill".to_string(),
@@ -154,17 +159,18 @@ fn get_skills_for_working_directory_scopes_subdirectory_skills() {
     };
 
     // Build the internal state manually
-    let mut directory_skills: HashMap<PathBuf, HashSet<PathBuf>> = HashMap::new();
+    let mut directory_skills: HashMap<LocalOrRemotePath, HashSet<LocalOrRemotePath>> =
+        HashMap::new();
     directory_skills
-        .entry(repo.clone())
+        .entry(LocalOrRemotePath::Local(repo.clone()))
         .or_default()
         .insert(root_skill_path.clone());
     directory_skills
-        .entry(frontend_dir.clone())
+        .entry(LocalOrRemotePath::Local(frontend_dir.clone()))
         .or_default()
         .insert(frontend_skill_path.clone());
 
-    let mut skills_by_path: HashMap<PathBuf, ParsedSkill> = HashMap::new();
+    let mut skills_by_path: HashMap<LocalOrRemotePath, ParsedSkill> = HashMap::new();
     skills_by_path.insert(root_skill_path.clone(), root_skill);
     skills_by_path.insert(frontend_skill_path.clone(), frontend_skill);
 
@@ -193,7 +199,10 @@ fn get_skills_for_working_directory_scopes_subdirectory_skills() {
 
         // Test 1: From frontend directory, should see both root and frontend skills
         let skills_from_frontend = skill_manager_handle.read(&app, |manager, ctx| {
-            manager.get_skills_for_working_directory(Some(&frontend_dir), ctx)
+            manager.get_skills_for_working_directory(
+                Some(&LocalOrRemotePath::Local(frontend_dir.clone())),
+                ctx,
+            )
         });
         let names_from_frontend: Vec<&str> = skills_from_frontend
             .iter()
@@ -210,7 +219,10 @@ fn get_skills_for_working_directory_scopes_subdirectory_skills() {
 
         // Test 2: From backend directory, should only see root skill (not frontend skill)
         let skills_from_backend = skill_manager_handle.read(&app, |manager, ctx| {
-            manager.get_skills_for_working_directory(Some(&backend_dir), ctx)
+            manager.get_skills_for_working_directory(
+                Some(&LocalOrRemotePath::Local(backend_dir.clone())),
+                ctx,
+            )
         });
         let names_from_backend: Vec<&str> = skills_from_backend
             .iter()
@@ -227,7 +239,10 @@ fn get_skills_for_working_directory_scopes_subdirectory_skills() {
 
         // Test 3: From repo root, should only see root skill (not frontend skill)
         let skills_from_root = skill_manager_handle.read(&app, |manager, ctx| {
-            manager.get_skills_for_working_directory(Some(&repo), ctx)
+            manager.get_skills_for_working_directory(
+                Some(&LocalOrRemotePath::Local(repo.clone())),
+                ctx,
+            )
         });
         let names_from_root: Vec<&str> = skills_from_root.iter().map(|s| s.name.as_str()).collect();
         assert!(
@@ -254,8 +269,8 @@ fn get_skills_for_working_directory_name_collision_returns_both() {
     let subdir = repo.join("packages/frontend");
     fs::create_dir_all(&subdir).unwrap();
 
-    let root_skill_path = repo.join(".agents/skills/deploy/SKILL.md");
-    let subdir_skill_path = subdir.join(".agents/skills/deploy/SKILL.md");
+    let root_skill_path = LocalOrRemotePath::Local(repo.join(".agents/skills/deploy/SKILL.md"));
+    let subdir_skill_path = LocalOrRemotePath::Local(subdir.join(".agents/skills/deploy/SKILL.md"));
 
     let root_skill = ParsedSkill {
         name: "deploy".to_string(),
@@ -277,17 +292,18 @@ fn get_skills_for_working_directory_name_collision_returns_both() {
         scope: SkillScope::Project,
     };
 
-    let mut directory_skills: HashMap<PathBuf, HashSet<PathBuf>> = HashMap::new();
+    let mut directory_skills: HashMap<LocalOrRemotePath, HashSet<LocalOrRemotePath>> =
+        HashMap::new();
     directory_skills
-        .entry(repo.clone())
+        .entry(LocalOrRemotePath::Local(repo.clone()))
         .or_default()
         .insert(root_skill_path.clone());
     directory_skills
-        .entry(subdir.clone())
+        .entry(LocalOrRemotePath::Local(subdir.clone()))
         .or_default()
         .insert(subdir_skill_path.clone());
 
-    let mut skills_by_path: HashMap<PathBuf, ParsedSkill> = HashMap::new();
+    let mut skills_by_path: HashMap<LocalOrRemotePath, ParsedSkill> = HashMap::new();
     skills_by_path.insert(root_skill_path.clone(), root_skill);
     skills_by_path.insert(subdir_skill_path.clone(), subdir_skill);
 
@@ -315,7 +331,10 @@ fn get_skills_for_working_directory_name_collision_returns_both() {
 
         // From subdir: should see both "deploy" skills (root + subdir)
         let skills = skill_manager_handle.read(&app, |manager, ctx| {
-            manager.get_skills_for_working_directory(Some(&subdir), ctx)
+            manager.get_skills_for_working_directory(
+                Some(&LocalOrRemotePath::Local(subdir.clone())),
+                ctx,
+            )
         });
         let deploy_skills: Vec<_> = skills.iter().filter(|s| s.name == "deploy").collect();
         assert_eq!(
@@ -326,7 +345,10 @@ fn get_skills_for_working_directory_name_collision_returns_both() {
 
         // From repo root: should only see root "deploy"
         let skills = skill_manager_handle.read(&app, |manager, ctx| {
-            manager.get_skills_for_working_directory(Some(&repo), ctx)
+            manager.get_skills_for_working_directory(
+                Some(&LocalOrRemotePath::Local(repo.clone())),
+                ctx,
+            )
         });
         let deploy_skills: Vec<_> = skills.iter().filter(|s| s.name == "deploy").collect();
         assert_eq!(
@@ -466,23 +488,101 @@ fn test_build_bundled_skill_context() {
     );
 }
 
+fn make_remote_skill(host_id: &HostId, name: &str) -> ParsedSkill {
+    ParsedSkill {
+        name: name.to_string(),
+        description: format!("{name} remote skill"),
+        path: LocalOrRemotePath::Remote(RemotePath::new(
+            host_id.clone(),
+            StandardizedPath::try_new(format!("/repo/.agents/skills/{name}/SKILL.md").as_str())
+                .unwrap(),
+        )),
+        content: format!("# {name}"),
+        line_range: None,
+        provider: SkillProvider::Agents,
+        scope: SkillScope::Project,
+    }
+}
+
+#[test]
+fn active_skill_by_reference_resolves_exact_remote_identity() {
+    let remote_skill = make_remote_skill(&HostId::new("remote-host".to_string()), "deploy");
+    let reference = SkillReference::Path(remote_skill.path.clone());
+
+    App::test((), |mut app| async move {
+        app.add_singleton_model(DirectoryWatcher::new);
+        app.add_singleton_model(AISettings::new_with_defaults);
+        app.add_singleton_model(|_| DetectedRepositories::default());
+        app.add_singleton_model(RepoMetadataModel::new);
+        app.add_singleton_model(HomeDirectoryWatcher::new_for_test);
+        app.add_singleton_model(WarpManagedPathsWatcher::new_for_testing);
+        let handle = app.add_singleton_model(SkillManager::new);
+
+        handle.update(&mut app, |manager, _| {
+            manager.add_skill_for_testing(remote_skill.clone());
+        });
+
+        let resolved = handle.read(&app, |manager, ctx| {
+            manager
+                .active_skill_by_reference(&reference, ctx)
+                .map(|skill| skill.path.clone())
+        });
+
+        assert_eq!(resolved, Some(remote_skill.path));
+    });
+}
+
+#[test]
+fn active_skill_by_reference_distinguishes_remote_hosts_with_the_same_display_path() {
+    let first_skill = make_remote_skill(&HostId::new("first-host".to_string()), "deploy");
+    let second_skill = make_remote_skill(&HostId::new("second-host".to_string()), "deploy");
+    let first_path = first_skill.path.clone();
+    let second_path = second_skill.path.clone();
+    let first_reference = SkillReference::Path(first_skill.path.clone());
+    let second_reference = SkillReference::Path(second_skill.path.clone());
+
+    App::test((), |mut app| async move {
+        app.add_singleton_model(DirectoryWatcher::new);
+        app.add_singleton_model(AISettings::new_with_defaults);
+        app.add_singleton_model(|_| DetectedRepositories::default());
+        app.add_singleton_model(RepoMetadataModel::new);
+        app.add_singleton_model(HomeDirectoryWatcher::new_for_test);
+        app.add_singleton_model(WarpManagedPathsWatcher::new_for_testing);
+        let handle = app.add_singleton_model(SkillManager::new);
+
+        handle.update(&mut app, |manager, _| {
+            manager.add_skill_for_testing(first_skill);
+            manager.add_skill_for_testing(second_skill);
+        });
+
+        let resolved = handle.read(&app, |manager, ctx| {
+            (
+                manager
+                    .active_skill_by_reference(&first_reference, ctx)
+                    .map(|skill| skill.path.clone()),
+                manager
+                    .active_skill_by_reference(&second_reference, ctx)
+                    .map(|skill| skill.path.clone()),
+            )
+        });
+        assert_eq!(resolved, (Some(first_path), Some(second_path)));
+    });
+}
+
 // ============================================================================
 // Tests for best_supported_provider
 // ============================================================================
 
 /// Helper: creates a ParsedSkill under a given provider directory.
 fn make_skill(name: &str, provider_dir: &str) -> ParsedSkill {
-    let path = PathBuf::from(format!("/repo/{provider_dir}/skills/{name}/SKILL.md"));
+    let local_path = PathBuf::from(format!("/repo/{provider_dir}/skills/{name}/SKILL.md"));
     ParsedSkill {
         name: name.to_string(),
         description: format!("{name} skill"),
-        path,
+        path: LocalOrRemotePath::Local(local_path.clone()),
         content: format!("# {name}"),
         line_range: None,
-        provider: get_provider_for_path(&PathBuf::from(format!(
-            "/repo/{provider_dir}/skills/{name}/SKILL.md"
-        )))
-        .unwrap_or(SkillProvider::Warp),
+        provider: get_provider_for_path(&local_path).unwrap_or(SkillProvider::Warp),
         scope: SkillScope::Project,
     }
 }

@@ -16,6 +16,7 @@ use ai::skills::{
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::Icon;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::prelude::MouseStateHandle;
 use warpui::{AppContext, Element, EventContext, SingletonEntity};
 
@@ -49,10 +50,10 @@ use crate::warp_managed_paths_watcher::warp_managed_skill_dirs;
 /// reference 仍作为稳定排序的次级键,保证输出顺序可复现。
 #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 pub(crate) fn unique_skills(
-    skill_paths: &[(PathBuf, PathBuf)],
-    skills_by_path: &HashMap<PathBuf, ParsedSkill>,
+    skill_paths: &[(LocalOrRemotePath, LocalOrRemotePath)],
+    skills_by_path: &HashMap<LocalOrRemotePath, ParsedSkill>,
 ) -> Vec<SkillDescriptor> {
-    let mut name_map: HashMap<(String, PathBuf), SkillDescriptor> = HashMap::new();
+    let mut name_map: HashMap<(String, LocalOrRemotePath), SkillDescriptor> = HashMap::new();
 
     for (dir_path, path) in skill_paths {
         let Some(skill) = skills_by_path.get(path) else {
@@ -92,7 +93,7 @@ pub(crate) fn unique_skills(
 /// 直接用 id 字串;两者同 key 不会冲突(bundled id 不含路径分隔符)。
 fn skill_reference_key(reference: &ai::skills::SkillReference) -> String {
     match reference {
-        ai::skills::SkillReference::Path(p) => p.to_string_lossy().into_owned(),
+        ai::skills::SkillReference::Path(p) => p.display_path(),
         ai::skills::SkillReference::BundledSkillId(id) => id.clone(),
     }
 }
@@ -105,7 +106,10 @@ fn skill_reference_key(reference: &ai::skills::SkillReference) -> String {
 /// `/chat/completions`,system prompt 每轮在客户端完整重渲染,数据必须每轮都送达,
 /// 否则第二轮起 system prompt 里 skills section 会消失。
 /// 因此简化为每轮全量返回。
-pub fn list_skills(working_directory: Option<&Path>, app: &AppContext) -> Vec<SkillDescriptor> {
+pub fn list_skills(
+    working_directory: Option<&LocalOrRemotePath>,
+    app: &AppContext,
+) -> Vec<SkillDescriptor> {
     SkillManager::as_ref(app).get_skills_for_working_directory(working_directory, app)
 }
 

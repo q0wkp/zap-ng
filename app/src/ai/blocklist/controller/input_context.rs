@@ -71,7 +71,9 @@ pub(super) fn input_context_for_request(
         // skills 必须每轮全量送达,不再做差量。空列表时也不 push,保持
         // context 紧凑(模板侧 `{% if skills %}` 守卫即可正常省略 section)。
         let skills = list_skills(
-            active_session.current_working_directory().map(Path::new),
+            active_session
+                .current_working_directory_location(app)
+                .as_ref(),
             app,
         );
         if !skills.is_empty() {
