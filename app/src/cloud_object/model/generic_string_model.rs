@@ -6,7 +6,6 @@
 
 use std::fmt::Debug;
 
-use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::appearance::Appearance;
@@ -106,26 +105,8 @@ pub trait StringModel: Clone + Debug + PartialEq + Send + Sync + 'static {
     fn uniqueness_key(&self) -> Option<GenericStringObjectUniqueKey>;
 }
 
-/// A serializer goes from a model to a string and back.
-pub trait Serializer<M>: Debug + Clone + 'static {
-    fn serialize(model: &M) -> SerializedModel;
-    fn deserialize_owned(serialized: &str) -> Result<M>
-    where
-        Self: Sized;
-}
-
-/// A `GenericStringModel` is a generic implementation of model types that can serialize to/from string.
-/// given a particular serializer.
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct GenericStringModel<M, S>
-where
-    M: StringModel<
-        CloudObjectType = GenericCloudObject<GenericStringObjectId, GenericStringModel<M, S>>,
-    >,
-    S: Serializer<M>,
-{
-    pub string_model: M,
-}
+pub use cloud_objects::cloud_object::{GenericStringModel, Serializer};
+pub use cloud_objects::ids::GenericStringObjectId;
 
 impl<M, S> CloudStringObject for GenericCloudObject<GenericStringObjectId, GenericStringModel<M, S>>
 where
@@ -143,7 +124,7 @@ where
     }
 
     fn serialized(&self) -> SerializedModel {
-        self.model.serialized()
+        self.model().serialized()
     }
 
     fn clone_box(&self) -> Box<dyn CloudStringObject> {
@@ -243,44 +224,5 @@ where
         object: &GenericCloudObject<GenericStringObjectId, Self>,
     ) -> Option<Box<dyn WarpDriveItem>> {
         self.string_model.to_warp_drive_item(id, appearance, object)
-    }
-}
-
-impl<M, S> GenericStringModel<M, S>
-where
-    M: StringModel<
-        CloudObjectType = GenericCloudObject<GenericStringObjectId, GenericStringModel<M, S>>,
-    >,
-    S: Serializer<M>,
-{
-    pub fn deserialize_owned(serialized: &str) -> Result<Self> {
-        S::deserialize_owned(serialized).map(Self::new)
-    }
-
-    pub fn new(model: M) -> Self {
-        Self {
-            string_model: model,
-        }
-    }
-
-    pub fn json_model(&self) -> &M {
-        &self.string_model
-    }
-}
-
-/// Object id type that is common for all generic string objects.
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
-pub struct GenericStringObjectId(ServerId);
-crate::server_id_traits! { GenericStringObjectId, "GenericStringObject" }
-
-impl From<GenericStringObjectId> for SyncId {
-    fn from(id: GenericStringObjectId) -> Self {
-        Self::ServerId(id.into())
-    }
-}
-
-impl GenericStringObjectId {
-    pub fn uid(&self) -> ObjectUid {
-        self.0.uid()
     }
 }

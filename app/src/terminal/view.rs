@@ -326,7 +326,7 @@ use crate::editor::{
 use crate::env_vars::env_var_collection_block::{
     EnvVarCollectionBlock, EnvVarCollectionBlockEvent,
 };
-use crate::env_vars::{EnvVar, EnvVarCollectionObject};
+use crate::env_vars::{EnvVar, EnvVarCollectionObject, EnvVarExt};
 use crate::features::FeatureFlag;
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant};
 use crate::pane_group::focus_state::PaneFocusHandle;

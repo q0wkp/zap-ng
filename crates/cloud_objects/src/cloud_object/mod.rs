@@ -7,25 +7,38 @@ use std::borrow::Cow;
 use std::fmt;
 use std::str::FromStr;
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use chrono::{DateTime, Utc};
 use derivative::Derivative;
 use pathfinder_geometry::vector::vec2f;
 use serde::{Deserialize, Serialize};
+use warp_core::features::FeatureFlag;
+use warp_core::ui::Icon;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warp_core::ui::Icon;
+use warpui::Element;
 use warpui::elements::{
     Align, ChildAnchor, ConstrainedBox, Hoverable, MouseStateHandle, OffsetPositioning,
     ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
 };
 use warpui::ui_components::components::UiComponent;
-use warpui::Element;
 
 use crate::auth::UserUid;
 use crate::drive::sharing::{SharingAccessLevel, Subject};
-use crate::ids::{ServerId, SyncId};
+use crate::ids::{FolderId, ServerId, SyncId};
 use crate::server_time::ServerTimestamp;
+
+mod creation;
+mod generic_cloud_object;
+mod generic_string_model;
+mod server_object;
+mod update;
+
+pub use creation::*;
+pub use generic_cloud_object::*;
+pub use generic_string_model::*;
+pub use server_object::*;
+pub use update::*;
 
 /// A newtype wrapping a model's serialized representation.
 ///
@@ -325,6 +338,33 @@ impl CloudObjectPermissions {
     pub fn has_direct_user_access(&self, user_uid: UserUid) -> bool {
         self.anyone_with_link.is_some() || self.guests.iter().any(|g| g.subject.is_user(user_uid))
     }
+
+    pub fn new_from_server(server_permissions: ServerPermissions) -> Self {
+        let guests = if FeatureFlag::SharedWithMe.is_enabled() {
+            server_permissions
+                .guests
+                .into_iter()
+                .map(CloudObjectGuest::from_server)
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        let anyone_with_link = if FeatureFlag::SharedWithMe.is_enabled() {
+            server_permissions
+                .anyone_link_sharing
+                .map(LinkSharing::from_server)
+        } else {
+            None
+        };
+
+        Self {
+            owner: server_permissions.space,
+            permissions_last_updated_ts: Some(server_permissions.permissions_last_updated_ts),
+            guests,
+            anyone_with_link,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -333,11 +373,40 @@ pub struct LinkSharing {
     pub source: Option<ServerObjectContainer>,
 }
 
+impl LinkSharing {
+    pub fn from_server(server_link_sharing: ServerLinkSharing) -> Self {
+        Self {
+            access_level: server_link_sharing.access_level,
+            source: server_link_sharing.source,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct CloudObjectGuest {
     pub subject: Subject,
     pub access_level: SharingAccessLevel,
     pub source: Option<ServerObjectContainer>,
+}
+
+impl CloudObjectGuest {
+    pub fn from_server(server_guest: ServerObjectGuest) -> Self {
+        let subject = match server_guest.subject {
+            ServerGuestSubject::User { firebase_uid } => Subject::User(
+                crate::drive::sharing::UserKind::Account(UserUid::new(&firebase_uid)),
+            ),
+            ServerGuestSubject::PendingUser { email } => Subject::PendingUser { email },
+            ServerGuestSubject::Team { team_uid } => {
+                Subject::Team(crate::drive::sharing::TeamKind::Team { team_uid })
+            }
+        };
+
+        Self {
+            subject,
+            access_level: server_guest.access_level,
+            source: server_guest.source,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -394,6 +463,37 @@ impl CloudObjectMetadata {
 
     pub fn set_current_editor(&mut self, editor_uid: Option<String>) {
         self.current_editor_uid = editor_uid;
+    }
+
+    pub fn new_from_server(server_metadata: ServerMetadata) -> Self {
+        Self {
+            revision: Some(server_metadata.revision),
+            current_editor_uid: server_metadata.current_editor_uid,
+            metadata_last_updated_ts: Some(server_metadata.metadata_last_updated_ts),
+            pending_changes_statuses: CloudObjectStatuses {
+                content_sync_status: CloudObjectSyncStatus::NoLocalChanges,
+                has_pending_metadata_change: false,
+                has_pending_permissions_change: false,
+                pending_untrash: false,
+                pending_delete: false,
+            },
+            trashed_ts: server_metadata.trashed_ts,
+            folder_id: server_metadata.folder_id.map(|id| id.into()),
+            is_welcome_object: server_metadata.is_welcome_object,
+            creator_uid: server_metadata.creator_uid,
+            last_editor_uid: server_metadata.last_editor_uid,
+            last_task_run_ts: None,
+        }
+    }
+
+    /// Updates revision and last_editor_uid from server metadata.
+    ///
+    /// This unconditionally updates the revision and last_editor_uid, even if
+    /// there are conflicts, so callers should check for conflicts before calling
+    /// this.
+    pub fn update_revision_from_server(&mut self, server_metadata: &ServerMetadata) {
+        self.revision = Some(server_metadata.revision.clone());
+        self.last_editor_uid = server_metadata.last_editor_uid.clone();
     }
 }
 
@@ -491,4 +591,89 @@ pub enum CloudObjectEventEntrypoint {
     Onboarding,
     #[default]
     Unknown,
+}
+
+/// Server representation of a user object guest, as part of [`ServerObjectGuest`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum ServerGuestSubject {
+    User { firebase_uid: String },
+    PendingUser { email: Option<String> },
+    Team { team_uid: ServerId },
+}
+
+/// Server representation of a link-sharing setting.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerLinkSharing {
+    pub access_level: SharingAccessLevel,
+    pub source: Option<ServerObjectContainer>,
+}
+
+/// Server representation of an object guest. This corresponds to the `ObjectGuest` GraphQL type.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerObjectGuest {
+    pub subject: ServerGuestSubject,
+    pub access_level: SharingAccessLevel,
+    /// If this guest is inherited, this is the ancestor that it's inherited from.
+    pub source: Option<ServerObjectContainer>,
+}
+
+/// Metadata for a cloud object that was fetched from the server.
+#[derive(Clone, Debug)]
+pub struct ServerMetadata {
+    pub uid: ServerId,
+    pub revision: Revision,
+    pub metadata_last_updated_ts: ServerTimestamp,
+    pub trashed_ts: Option<ServerTimestamp>,
+    pub folder_id: Option<FolderId>,
+    pub is_welcome_object: bool,
+    pub creator_uid: Option<String>,
+    pub last_editor_uid: Option<String>,
+    pub current_editor_uid: Option<String>,
+}
+
+/// Permissions for a cloud object that was fetched from the server.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerPermissions {
+    /// The GraphQL definition of a `Space` is closer to the client's definition of an `Owner` (due
+    /// to sharing). This is also going to migrate back to [ServerMetadata] as part of the
+    /// `Container` migration.
+    pub space: Owner,
+    pub guests: Vec<ServerObjectGuest>,
+    pub anyone_link_sharing: Option<ServerLinkSharing>,
+    pub permissions_last_updated_ts: ServerTimestamp,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RevisionAndLastEditor {
+    pub revision: Revision,
+    pub last_editor_uid: Option<String>,
+}
+
+/// Represents a unique key for a generic string object. The server enforces that
+/// no two generic string objects have the same key. ZapNG's local object store keeps
+/// the same uniqueness contract.
+#[derive(PartialEq, Eq, Debug, Clone)]
+pub struct GenericStringObjectUniqueKey {
+    /// The unique key. E.g. for cloud prefs this is the storage key of the pref.
+    pub key: String,
+
+    /// Whether this key is unique for all generic string objects, or unique per user.
+    pub unique_per: UniquePer,
+}
+
+#[derive(PartialEq, Eq, Debug, Clone)]
+pub enum UniquePer {
+    User,
+}
+
+/// Input used to compare the local version of an object with the server's during an
+/// initial load. ZapNG keeps the shape of Warp's GraphQL input locally so the object
+/// client interface stays the same.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UpdatedObjectInput {
+    pub uid: ServerId,
+    pub actions_ts: Option<ServerTimestamp>,
+    pub metadata_ts: Option<ServerTimestamp>,
+    pub permissions_ts: Option<ServerTimestamp>,
+    pub revision_ts: Option<ServerTimestamp>,
 }

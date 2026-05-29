@@ -43,16 +43,16 @@ use crate::ai::mcp::templatable_manager::oauth::{
 };
 use crate::ai::mcp::templatable_manager::FigmaMcpStatus;
 use crate::ai::mcp::{
-    logs, Author, FileBasedMCPManager, JsonTemplate, MCPGalleryManager, MCPServer, MCPServerObject,
-    MCPServerUpdate, ParsedTemplatableMCPServerResult, StaticEnvVar, TemplatableMCPServer,
-    TemplatableMCPServerInstallation, TransportType,
+    logs, Author, FileBasedMCPManager, JsonTemplate, MCPGalleryManager, MCPServer, MCPServerExt,
+    MCPServerObject, MCPServerUpdate, ParsedTemplatableMCPServerResult, StaticEnvVar,
+    TemplatableMCPServer, TemplatableMCPServerInstallation, TransportType,
 };
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::update_manager::{InitiatedBy, UpdateManager};
 use crate::cloud_object::{
-    CloudObject, CloudObjectLocation, CloudObjectMetadataExt, GenericStringObjectFormat,
-    JsonObjectType, Space,
+    CloudObject, CloudObjectLocation, CloudObjectLookup, CloudObjectMetadataExt,
+    CloudObjectUuidLookup, GenericStringObjectFormat, JsonObjectType, Space,
 };
 use crate::drive::ObjectTypeAndId;
 use crate::persistence::ModelEvent;

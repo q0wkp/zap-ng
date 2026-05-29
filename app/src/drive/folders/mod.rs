@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+pub use cloud_object_models::{CloudFolder, CloudFolderModel};
+
+// Re-exported from warp_server_client.
 use super::items::folder::WarpDriveFolder;
 use super::items::WarpDriveItem;
 use super::ObjectTypeAndId;
@@ -13,29 +16,9 @@ use crate::persistence::ModelEvent;
 pub use crate::server::ids::FolderId;
 use crate::server::ids::SyncId;
 
-/// The model for a `FolderObject`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FolderObjectModel {
-    pub name: String,
-    // TODO: since this is local only state, we should consider only surfacing it as part of the
-    // CloudViewModel. Right now, every object-backed folder uses FolderObjectModel, which means
-    // it hardcodes a value of `false` for this property since it can't know what the local state is.
-    pub is_open: bool,
-    pub is_warp_pack: bool,
-}
-
-impl FolderObjectModel {
-    pub fn new(name: &str, is_warp_pack: bool) -> Self {
-        Self {
-            name: name.to_owned(),
-            is_open: false,
-            is_warp_pack,
-        }
-    }
-}
-
 /// `FolderObject` is an object-store backed folder.
-pub type FolderObject = GenericCloudObject<FolderId, FolderObjectModel>;
+pub type FolderObject = CloudFolder;
+pub type FolderObjectModel = CloudFolderModel;
 
 impl CloudModelType for FolderObjectModel {
     type CloudObjectType = FolderObject;

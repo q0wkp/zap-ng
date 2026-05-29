@@ -2933,6 +2933,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "cloud_object_client"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-trait",
+ "chrono",
+ "cloud_object_models",
+ "cloud_objects",
+ "mockall",
+ "serde",
+ "serde_json",
+ "uuid",
+ "zap_ng_core",
+]
+
+[[package]]
+name = "cloud_object_models"
+version = "0.1.0"
+dependencies = [
+ "ai",
+ "anyhow",
+ "cfg-if",
+ "chrono",
+ "cloud_objects",
+ "handlebars",
+ "lazy_static",
+ "log",
+ "regex",
+ "schemars 1.2.1",
+ "serde",
+ "serde_json",
+ "serde_regex",
+ "settings",
+ "settings_value",
+ "uuid",
+ "warp-workflows",
+ "zap_ng_cli",
+ "zap_ng_core",
+ "zap_ng_util",
+]
+
+[[package]]
 name = "cloud_objects"
 version = "0.1.0"
 dependencies = [
@@ -16804,6 +16847,8 @@ dependencies = [
  "channel_versions",
  "chrono",
  "clap",
+ "cloud_object_client",
+ "cloud_object_models",
  "cloud_objects",
  "cocoa 0.26.0",
  "comfy-table",

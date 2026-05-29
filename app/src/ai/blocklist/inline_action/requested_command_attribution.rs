@@ -12,8 +12,8 @@ use warpui::{AppContext, SingletonEntity};
 
 use crate::ai::agent::AIAgentCitation;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::env_vars::{EnvVarCollection, EnvVarValue};
-use crate::notebooks::NotebookObjectModel;
+use crate::env_vars::{EnvVarCollection, EnvVarCollectionExt, EnvVarExt, EnvVarValue};
+use crate::notebooks::{CloudNotebookModel, NotebookObjectModel};
 use crate::terminal::shell::ShellType;
 use crate::workflows::command_parser::command_matches_workflow;
 

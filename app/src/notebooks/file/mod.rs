@@ -1197,8 +1197,10 @@ impl BackingView for FileNotebookView {
             let title_element: Box<dyn Element> =
                 if let Some(display_path) = self.file_state.path().map(|p| p.display_path()) {
                     use pathfinder_geometry::vector::vec2f;
-                    use warpui::elements::{ChildAnchor, ParentAnchor, ParentOffsetBounds};
-                    use warpui::elements::{Hoverable, OffsetPositioning, Stack};
+                    use warpui::elements::{
+                        ChildAnchor, Hoverable, OffsetPositioning, ParentAnchor,
+                        ParentOffsetBounds, Stack,
+                    };
                     Hoverable::new(self.header_title_mouse_state.clone(), move |hover_state| {
                         let mut stack = Stack::new();
                         stack.add_child(title_text);

@@ -33,6 +33,7 @@ use crate::ai::api_error::AIApiError;
 use crate::ai::blocklist::{BlocklistAIPermissions, RequestInput, SessionContext};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::prompt_overrides::PromptOverrides;
+use crate::ai::execution_profiles::AIExecutionProfileAppExt;
 use crate::ai::facts::{AIFact, AIFactObjectModel};
 use crate::ai::llms::LLMId;
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerInfo;

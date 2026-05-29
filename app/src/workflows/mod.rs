@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+pub use cloud_object_models::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 use serde::{Deserialize, Serialize};
 use warp_core::context_flag::ContextFlag;
 use warp_core::features::FeatureFlag;
@@ -133,10 +134,6 @@ impl WorkflowViewMode {
     }
 }
 
-#[derive(Clone, Debug, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-pub struct WorkflowId(ServerId);
-crate::server_id_traits! { WorkflowId, "Workflow" }
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AIWorkflowOrigin {
     CommandSearch,
@@ -209,20 +206,9 @@ impl WorkflowType {
     }
 }
 
-/// The model for a `WorkflowObject`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct WorkflowObjectModel {
-    pub data: Workflow,
-}
-
-impl WorkflowObjectModel {
-    pub fn new(workflow: Workflow) -> Self {
-        Self { data: workflow }
-    }
-}
-
 /// `WorkflowObject` is an object-store backed workflow.
-pub type WorkflowObject = GenericCloudObject<WorkflowId, WorkflowObjectModel>;
+pub type WorkflowObject = CloudWorkflow;
+pub type WorkflowObjectModel = CloudWorkflowModel;
 
 impl CloudModelType for WorkflowObjectModel {
     type CloudObjectType = WorkflowObject;
@@ -292,31 +278,3 @@ impl CloudModelType for WorkflowObjectModel {
         true
     }
 }
-
-impl PartialEq<Workflow> for WorkflowObject {
-    fn eq(&self, other: &Workflow) -> bool {
-        self.model().data == *other
-    }
-}
-
-impl PartialEq<WorkflowObject> for WorkflowObject {
-    fn eq(&self, other: &WorkflowObject) -> bool {
-        self.model().data == other.model().data && self.id == other.id
-    }
-}
-
-impl From<WorkflowObject> for Workflow {
-    fn from(workflow: WorkflowObject) -> Self {
-        workflow.model().data.clone()
-    }
-}
-
-impl From<&WorkflowObject> for Workflow {
-    fn from(workflow: &WorkflowObject) -> Self {
-        workflow.model().data.to_owned()
-    }
-}
-
-#[cfg(test)]
-#[path = "mod_tests.rs"]
-mod tests;

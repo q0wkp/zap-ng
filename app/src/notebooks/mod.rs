@@ -15,10 +15,14 @@ pub mod notebook;
 mod styles;
 pub mod telemetry;
 
+use std::sync::Arc;
+
+use anyhow::Result;
+use async_trait::async_trait;
+pub use cloud_object_models::{CloudNotebook, CloudNotebookModel, NotebookId, SerializedNotebook};
 use serde::{Deserialize, Serialize};
 use warpui::AppContext;
 
-use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::appearance::Appearance;
 use crate::cloud_object::{CloudModelType, GenericCloudObject, ObjectType, Owner, SerializedModel};
 use crate::drive::items::notebook::WarpDriveNotebook;
@@ -27,26 +31,9 @@ use crate::drive::ObjectTypeAndId;
 use crate::persistence::ModelEvent;
 use crate::server::ids::{ServerId, SyncId};
 
-/// Serialized representation of a notebook stored in local object persistence.
-/// The AIDocumentID and ConversationID stay grouped with notebook content.
-#[derive(Serialize, Deserialize)]
-pub(crate) struct SerializedNotebook {
-    pub(crate) data: String,
-    pub(crate) ai_document_id: Option<String>,
-    pub(crate) conversation_id: Option<String>,
-}
-
 /// `NotebookObject` is an object-store backed notebook.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct NotebookObjectModel {
-    pub title: String,
-    pub data: String,
-    pub ai_document_id: Option<AIDocumentId>,
-    /// This is the server-generated conversation token, not the client-side AIConversationId.
-    pub conversation_id: Option<String>,
-}
-
-pub type NotebookObject = GenericCloudObject<NotebookId, NotebookObjectModel>;
+pub type NotebookObject = CloudNotebook;
+pub type NotebookObjectModel = CloudNotebookModel;
 
 impl CloudModelType for NotebookObjectModel {
     type CloudObjectType = NotebookObject;
@@ -119,17 +106,6 @@ impl CloudModelType for NotebookObjectModel {
             notebook.clone(),
             notebook.model().ai_document_id.is_some(),
         )))
-    }
-}
-
-/// This is the notebook_id in the database associated with this notebook.
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
-pub struct NotebookId(ServerId);
-crate::server_id_traits! { NotebookId, "Notebook" }
-
-impl From<NotebookId> for SyncId {
-    fn from(id: NotebookId) -> Self {
-        Self::ServerId(id.into())
     }
 }
 
