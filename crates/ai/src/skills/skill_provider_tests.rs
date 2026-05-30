@@ -3,6 +3,11 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use warp_util::host_id::HostId;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
+use warp_util::remote_path::RemotePath;
+use warp_util::standardized_path::StandardizedPath;
+
 use super::{get_provider_for_path, home_skills_path, SkillProvider};
 
 #[test]
@@ -21,5 +26,42 @@ fn zap_ng_home_skill_path_uses_zap_ng_provider() {
     };
     let path = warp_home_skills_dir.join("my-skill").join("SKILL.md");
 
-    assert_eq!(get_provider_for_path(&path), Some(SkillProvider::Warp));
+    assert_eq!(
+        get_provider_for_path(&LocalOrRemotePath::Local(path.clone())),
+        Some(SkillProvider::Warp)
+    );
+}
+
+#[test]
+fn remote_provider_path_is_classified_by_structure() {
+    let path = LocalOrRemotePath::Remote(RemotePath::new(
+        HostId::new("remote-host".to_string()),
+        StandardizedPath::try_new("/repo/.claude/skills/my-skill/SKILL.md").unwrap(),
+    ));
+
+    assert_eq!(get_provider_for_path(&path), Some(SkillProvider::Claude));
+}
+
+#[test]
+fn local_project_provider_path_is_classified_by_structure() {
+    let path = LocalOrRemotePath::Local(
+        std::env::temp_dir()
+            .join("repo")
+            .join(".claude")
+            .join("skills")
+            .join("my-skill")
+            .join("SKILL.md"),
+    );
+
+    assert_eq!(get_provider_for_path(&path), Some(SkillProvider::Claude));
+}
+
+#[test]
+fn foreign_encoded_remote_provider_path_is_classified_by_structure() {
+    let path = LocalOrRemotePath::Remote(RemotePath::new(
+        HostId::new("remote-host".to_string()),
+        StandardizedPath::try_new(r"C:\repo\.codex\skills\my-skill\SKILL.md").unwrap(),
+    ));
+
+    assert_eq!(get_provider_for_path(&path), Some(SkillProvider::Codex));
 }
