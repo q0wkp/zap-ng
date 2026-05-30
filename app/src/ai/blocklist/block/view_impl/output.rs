@@ -24,6 +24,7 @@ use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::channel::ChannelState;
 use warp_core::ui::theme::color::internal_colors;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 #[allow(unused_imports)]
 use warp_util::path::{common_path, CleanPathResult};
 use warpui::elements::new_scrollable::SingleAxisConfig;
@@ -528,12 +529,13 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                         .collect_vec(),
                                 };
 
-                                let file_paths: Vec<_> = files.iter().map(|f| &f.name).collect();
-                                let skill = common_path(&file_paths)
-                                    .and_then(|common| skill_path_from_file_path(&common))
-                                    .and_then(|skill_path| {
-                                        SkillManager::as_ref(app).skill_by_path(&skill_path)
-                                    });
+                                let file_paths = files.iter().map(|file| {
+                                    PathBuf::from(shell_native_absolute_path(
+                                        &file.name,
+                                        props.current_working_directory,
+                                    ))
+                                });
+                                let skill = parsed_skill_for_common_local_paths(file_paths, app);
                                 output_items.add_child(render_read_files(
                                     props,
                                     id,
@@ -1561,6 +1563,18 @@ fn render_read_files(
     }
 
     renderable_action.render(app).finish()
+}
+
+fn parsed_skill_for_common_local_paths(
+    file_paths: impl IntoIterator<Item = PathBuf>,
+    app: &AppContext,
+) -> Option<&ai::skills::ParsedSkill> {
+    let file_paths = file_paths.into_iter().collect_vec();
+    common_path(&file_paths)
+        .and_then(|common| skill_path_from_file_path(&common))
+        .and_then(|skill_path| {
+            SkillManager::as_ref(app).skill_by_path(&LocalOrRemotePath::Local(skill_path))
+        })
 }
 
 fn maybe_render_edit_document(
