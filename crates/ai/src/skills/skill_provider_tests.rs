@@ -8,7 +8,10 @@ use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warp_util::remote_path::RemotePath;
 use warp_util::standardized_path::StandardizedPath;
 
-use super::{get_provider_for_path, home_skills_path, SkillProvider};
+use super::{
+    get_provider_for_path, home_skills_path, provider_parent_directory_for_skills_root,
+    SkillProvider,
+};
 
 #[test]
 fn warp_home_skills_path_uses_warp_home_path() {
@@ -64,4 +67,21 @@ fn foreign_encoded_remote_provider_path_is_classified_by_structure() {
     ));
 
     assert_eq!(get_provider_for_path(&path), Some(SkillProvider::Codex));
+}
+
+#[test]
+fn foreign_encoded_remote_skills_root_resolves_provider_parent_directory() {
+    let host_id = HostId::new("remote-host".to_string());
+    let skills_root = LocalOrRemotePath::Remote(RemotePath::new(
+        host_id.clone(),
+        StandardizedPath::try_new(r"C:\repo\.agents\skills").unwrap(),
+    ));
+
+    assert_eq!(
+        provider_parent_directory_for_skills_root(&skills_root),
+        Some(LocalOrRemotePath::Remote(RemotePath::new(
+            host_id,
+            StandardizedPath::try_new(r"C:\repo").unwrap(),
+        )))
+    );
 }
