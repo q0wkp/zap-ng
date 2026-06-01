@@ -32,5 +32,10 @@ zap_ng_cli.workspace = true
 zap_ng_core.workspace = true
 zap_ng_util.workspace = true
 
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+cloud_object_persistence.workspace = true
+diesel = { workspace = true, features = ["sqlite", "chrono"] }
+persistence.workspace = true
+
 [dev-dependencies]
 cloud_objects = { workspace = true, features = ["test-util"] }

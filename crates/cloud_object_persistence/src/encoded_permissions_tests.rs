@@ -1,15 +1,18 @@
-use crate::auth::UserUid;
-use crate::cloud_object::{CloudObjectGuest, ServerObjectContainer};
-use crate::drive::sharing::{
+use cloud_objects::cloud_object::{CloudObjectGuest, ServerObjectContainer};
+use cloud_objects::drive::sharing::{
     LinkSharingSubjectType, SharingAccessLevel, Subject, TeamKind, UserKind,
 };
-use crate::server::ids::ServerId;
+use cloud_objects::ids::ServerId;
+
+use super::{decode_guests, encode_guests};
 
 #[test]
 fn test_roundtrip_guests() {
     let guests = vec![
         CloudObjectGuest {
-            subject: Subject::User(UserKind::Account(UserUid::new("local_user_uid"))),
+            subject: Subject::User(UserKind::Account(cloud_objects::UserUid::new(
+                "firebase_uid",
+            ))),
             access_level: SharingAccessLevel::Edit,
             source: None,
         },
@@ -19,27 +22,27 @@ fn test_roundtrip_guests() {
             },
             access_level: SharingAccessLevel::View,
             source: Some(ServerObjectContainer::Folder {
-                folder_uid: 123.into(),
+                folder_uid: ServerId::from_string_lossy("1234567890123456789012"),
             }),
         },
         CloudObjectGuest {
             subject: Subject::Team(TeamKind::Team {
-                team_uid: ServerId::from(99),
+                team_uid: ServerId::from_string_lossy("abcdefghijklmnopqrstuv"),
             }),
             access_level: SharingAccessLevel::Edit,
             source: None,
         },
     ];
 
-    let encoded = super::encode_guests(&guests).expect("encode should succeed");
-    let decoded = super::decode_guests(&encoded).expect("decode should succeed");
+    let encoded = encode_guests(&guests).expect("encode should succeed");
+    let decoded = decode_guests(&encoded).expect("decode should succeed");
 
     assert_eq!(guests, decoded);
 }
 
 #[test]
 fn test_fail_unsupported_subjects() {
-    let result = super::encode_guests(&[CloudObjectGuest {
+    let result = encode_guests(&[CloudObjectGuest {
         subject: Subject::AnyoneWithLink(LinkSharingSubjectType::Anyone),
         access_level: SharingAccessLevel::View,
         source: None,
