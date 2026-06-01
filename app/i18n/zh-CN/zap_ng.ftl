@@ -2433,6 +2433,7 @@ menu-tab-new-group-with-tab = 用此标签页新建分组
 menu-tab-move-to-group = 移至分组
 menu-tab-new-tab-group = 新建标签页分组
 menu-tab-remove-from-group = 从分组中移除
+menu-tab-untitled-group = 未命名分组
 menu-tab-copy-pane-title = 复制窗格标题
 menu-tab-copy-branch = 复制分支
 menu-tab-copy-working-directory = 复制工作目录
