@@ -2411,6 +2411,7 @@ queued-prompt-tooltip-delete = キュー内のプロンプトを削除
 menu-tab-new-group-with-tab = このタブで新しいグループを作成
 menu-tab-move-to-group = グループに移動
 menu-tab-new-tab-group = 新しいタブグループ
+menu-tab-remove-from-group = グループから削除
 menu-tab-copy-pane-title = ペインタイトルをコピー
 menu-tab-copy-branch = ブランチをコピー
 menu-tab-copy-working-directory = 作業ディレクトリをコピー

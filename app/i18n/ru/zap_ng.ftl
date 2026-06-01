@@ -2492,6 +2492,7 @@ queued-prompt-tooltip-delete = Удалить запрос из очереди
 menu-tab-new-group-with-tab = Новая группа с вкладкой
 menu-tab-move-to-group = Переместить в группу
 menu-tab-new-tab-group = Новая группа вкладок
+menu-tab-remove-from-group = Удалить из группы
 menu-tab-copy-pane-title = Копировать заголовок панели
 menu-tab-copy-branch = Копировать ветку
 menu-tab-copy-working-directory = Копировать рабочую директорию

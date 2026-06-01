@@ -2506,6 +2506,7 @@ queued-prompt-tooltip-delete = Delete queued prompt
 menu-tab-new-group-with-tab = New group with tab
 menu-tab-move-to-group = Move to group
 menu-tab-new-tab-group = New tab group
+menu-tab-remove-from-group = Remove from group
 menu-tab-copy-pane-title = Copy pane title
 menu-tab-copy-branch = Copy branch
 menu-tab-copy-working-directory = Copy working directory
