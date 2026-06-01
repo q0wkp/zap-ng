@@ -4,12 +4,13 @@
 //! `FinishedReceivingOutput`. Constructing a full `TerminalView` in a unit test would require
 //! dozens of dependencies, so the tests below exercise the per-conversation singleton semantics
 //! that the drain path relies on.
-use warpui::App;
+use warpui::{App, SingletonEntity};
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::{
     AutofireAction, BlocklistAIHistoryModel, QueuedQuery, QueuedQueryModel, QueuedQueryOrigin,
 };
+use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 
 fn user_query(text: &str) -> QueuedQuery {
     QueuedQuery::new(text.to_owned(), QueuedQueryOrigin::QueueSlashCommand)
@@ -147,6 +148,38 @@ fn error_or_cancel_drain_leaves_queue_intact_when_input_is_non_empty() {
         model.read(&app, |m, _| {
             assert_eq!(m.queue(conv).len(), 2);
             assert_eq!(m.queue(conv)[0].text(), "first");
+        });
+    });
+}
+
+#[test]
+fn enqueue_followup_prompt_appends_to_the_supplied_conversation() {
+    // `/compact-and` and `/fork-and-compact` pass the conversation their follow-up belongs to,
+    // which for a fork can differ from the selected one.
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let selected_conversation_id = AIConversationId::new();
+        let forked_conversation_id = AIConversationId::new();
+
+        terminal.update(&mut app, |view, ctx| {
+            view.enqueue_followup_prompt(
+                "goes to the forked id".to_owned(),
+                QueuedQueryOrigin::ForkAndCompactSlashCommand,
+                forked_conversation_id,
+                ctx,
+            );
+
+            assert!(QueuedQueryModel::as_ref(ctx)
+                .queue(selected_conversation_id)
+                .is_empty());
+            let queue = QueuedQueryModel::as_ref(ctx).queue(forked_conversation_id);
+            assert_eq!(queue.len(), 1);
+            assert_eq!(queue[0].text(), "goes to the forked id");
+            assert_eq!(
+                queue[0].origin(),
+                QueuedQueryOrigin::ForkAndCompactSlashCommand
+            );
         });
     });
 }
