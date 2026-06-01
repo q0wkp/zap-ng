@@ -21,3 +21,7 @@ log = { workspace = true }
 thiserror.workspace = true
 zap_ng_core = { workspace = true }
 zap_ng_ui.workspace = true
+
+[dev-dependencies]
+instant = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }

@@ -12634,8 +12634,10 @@ dependencies = [
  "async-fs",
  "chrono",
  "futures",
+ "instant",
  "log",
  "thiserror 2.0.18",
+ "tokio",
  "zap_ng_core",
  "zap_ng_ui",
 ]
