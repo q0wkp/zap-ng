@@ -253,6 +253,9 @@ impl QueuedPromptsPanelView {
             }
             | QueuedQueryEvent::Cleared { conversation_id }
             | QueuedQueryEvent::QueueNextPromptToggled { conversation_id } => *conversation_id,
+            // The queue panel doesn't display the auto-queue toggle state, so a
+            // change to the cached default doesn't affect what it renders.
+            QueuedQueryEvent::DefaultModeChanged => return,
         };
         if event_conv_id != active_conv_id {
             return;
@@ -297,7 +300,8 @@ impl QueuedPromptsPanelView {
                     .or_insert_with(|| build_row_state(*query_id, ctx));
             }
             QueuedQueryEvent::Reordered { .. }
-            | QueuedQueryEvent::QueueNextPromptToggled { .. } => {}
+            | QueuedQueryEvent::QueueNextPromptToggled { .. }
+            | QueuedQueryEvent::DefaultModeChanged => {}
         }
         ctx.notify();
     }
