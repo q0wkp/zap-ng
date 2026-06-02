@@ -28,6 +28,7 @@ use warpui::{
 };
 
 use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::blocklist::block::cli_controller::{CLISubagentController, CLISubagentEvent};
 use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, QueuedQueryEvent, QueuedQueryId,
     QueuedQueryModel,
@@ -133,6 +134,9 @@ pub struct QueuedPromptsPanelView {
     row_states: HashMap<QueuedQueryId, QueuedPromptRowState>,
     dragging_query_id: Option<QueuedQueryId>,
     drag_start_index: Option<usize>,
+    /// Controller for the active long-running-command subagent (the "full terminal use agent").
+    /// Used to retarget the send-now tooltip while that subagent is in control.
+    cli_subagent_controller: ModelHandle<CLISubagentController>,
 }
 
 #[derive(Clone, Debug)]
@@ -151,9 +155,8 @@ pub enum QueuedPromptsPanelAction {
 pub enum QueuedPromptsPanelEvent {
     /// A row was removed via its send-now button. The host should immediately submit `text`.
     SendNow { text: String },
-    /// A row was deleted via the trash button. The host should place `text` into the input editor
-    /// when the editor is empty, and focus the input.
-    RowDeleted { text: String },
+    /// A row was deleted via the trash button. The host should refocus the input.
+    RowDeleted,
     /// An inline edit was committed or cancelled. The host should refocus the input.
     EditEnded,
 }
@@ -166,6 +169,7 @@ impl QueuedPromptsPanelView {
     pub fn new(
         terminal_view_id: EntityId,
         suggestions_mode_model: ModelHandle<InputSuggestionsModeModel>,
+        cli_subagent_controller: ModelHandle<CLISubagentController>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         let edit_editor = build_edit_editor(ctx);
@@ -187,6 +191,10 @@ impl QueuedPromptsPanelView {
             me.handle_queued_query_event(event, ctx);
         });
 
+        ctx.subscribe_to_model(&cli_subagent_controller, |me, _, event, ctx| {
+            me.handle_cli_subagent_event(event, ctx);
+        });
+
         let mut me = Self {
             view_id: ctx.view_id(),
             terminal_view_id,
@@ -200,6 +208,7 @@ impl QueuedPromptsPanelView {
             row_states: HashMap::new(),
             dragging_query_id: None,
             drag_start_index: None,
+            cli_subagent_controller,
         };
         if let Some(conv_id) = active_conversation_id {
             me.seed_row_states_for(conv_id, ctx);
@@ -225,6 +234,47 @@ impl QueuedPromptsPanelView {
             self.row_states
                 .entry(id)
                 .or_insert_with(|| build_row_state(id, &text, ctx));
+        }
+        self.update_send_now_availability(ctx);
+    }
+
+    /// Updates each row's "send now" tooltip: while a long-running-command subagent controls the
+    /// terminal, the button says it sends to that subagent; otherwise it is the default "Send now".
+    fn update_send_now_availability(&mut self, ctx: &mut ViewContext<Self>) {
+        let tooltip = if self
+            .cli_subagent_controller
+            .as_ref(ctx)
+            .is_agent_in_control()
+        {
+            crate::t!("queued-prompt-tooltip-send-now-lrc")
+        } else {
+            crate::t!("queued-prompt-tooltip-send-now")
+        };
+        let buttons: Vec<ViewHandle<ActionButton>> = self
+            .row_states
+            .values()
+            .map(|state| state.send_now_button.clone())
+            .collect();
+        for button in buttons {
+            button.update(ctx, |button, ctx| {
+                button.set_tooltip(Some(tooltip.clone()), ctx);
+            });
+        }
+    }
+
+    /// Recomputes send-now availability when the long-running-command subagent's control state
+    /// changes, so the send-now tooltip stays in sync with whether the full terminal use agent
+    /// is currently in control.
+    fn handle_cli_subagent_event(&mut self, event: &CLISubagentEvent, ctx: &mut ViewContext<Self>) {
+        match event {
+            CLISubagentEvent::SpawnedSubagent { .. }
+            | CLISubagentEvent::FinishedSubagent { .. }
+            | CLISubagentEvent::UpdatedControl { .. }
+            | CLISubagentEvent::ControlHandedBackAfterTransfer => {
+                self.update_send_now_availability(ctx);
+            }
+            CLISubagentEvent::UpdatedLastSnapshot { .. }
+            | CLISubagentEvent::ToggledHideResponses => {}
         }
     }
 
@@ -305,7 +355,6 @@ impl QueuedPromptsPanelView {
                 self.edit_editor_is_single_logical_line = !initial_text.contains('\n');
                 self.edit_editor.update(ctx, |editor, ctx| {
                     editor.system_reset_buffer_text(&initial_text, ctx);
-                    editor.select_all(ctx);
                 });
                 ctx.focus(&self.edit_editor);
             }
@@ -468,9 +517,7 @@ impl TypedActionView for QueuedPromptsPanelView {
                 let removed = QueuedQueryModel::handle(ctx)
                     .update(ctx, |model, ctx| model.remove_by_id(conv_id, query_id, ctx));
                 if let Some(removed) = removed {
-                    ctx.emit(QueuedPromptsPanelEvent::RowDeleted {
-                        text: removed.text().to_owned(),
-                    });
+                    ctx.emit(QueuedPromptsPanelEvent::RowDeleted);
                 }
             }
             QueuedPromptsPanelAction::StartDrag(query_id) => {

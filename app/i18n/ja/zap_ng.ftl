@@ -2413,6 +2413,7 @@ menu-tab-copy-tab-title = タブタイトルをコピー
 queued-prompt-tooltip-edit = キュー内のプロンプトを編集
 queued-prompt-tooltip-delete = キュー内のプロンプトを削除
 queued-prompt-tooltip-send-now = 今すぐ送信
+queued-prompt-tooltip-send-now-lrc = ターミナル操作エージェントに送信
 menu-tab-new-group-with-tab = このタブで新しいグループを作成
 menu-tab-move-to-group = グループに移動
 menu-tab-new-tab-group = 新しいタブグループ
