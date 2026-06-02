@@ -786,7 +786,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::GeminiNotifications,
     FeatureFlag::LocalDockerSandbox,
     FeatureFlag::ConfigurableContextWindow,
-    FeatureFlag::DragTabsToWindows,
     FeatureFlag::ServerFileBrowser,
     FeatureFlag::AsyncFind,
     FeatureFlag::GroupedTabs,
@@ -804,6 +803,8 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
 pub const PREVIEW_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::ShellWidgetHandoff,
     FeatureFlag::HistorySearchRankingV2,
+    #[cfg(target_os = "macos")]
+    FeatureFlag::DragTabsToWindows,
 ];
 
 /// Features enabled for all release builds (i.e.: everything but WarpLocal).
