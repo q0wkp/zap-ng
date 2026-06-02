@@ -2507,6 +2507,7 @@ menu-tab-copy-link = Copy link
 menu-tab-copy-tab-title = Copy tab title
 queued-prompt-tooltip-edit = Edit queued prompt
 queued-prompt-tooltip-delete = Delete queued prompt
+queued-prompt-tooltip-send-now = Send now
 menu-tab-new-group-with-tab = New group with tab
 menu-tab-move-to-group = Move to group
 menu-tab-new-tab-group = New tab group

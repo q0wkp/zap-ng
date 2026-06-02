@@ -2493,6 +2493,7 @@ menu-tab-copy-link = Копировать ссылку
 menu-tab-copy-tab-title = Копировать заголовок вкладки
 queued-prompt-tooltip-edit = Изменить запрос в очереди
 queued-prompt-tooltip-delete = Удалить запрос из очереди
+queued-prompt-tooltip-send-now = Отправить сейчас
 menu-tab-new-group-with-tab = Новая группа с вкладкой
 menu-tab-move-to-group = Переместить в группу
 menu-tab-new-tab-group = Новая группа вкладок

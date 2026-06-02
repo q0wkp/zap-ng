@@ -4,8 +4,14 @@
 //! `FinishedReceivingOutput`. Constructing a full `TerminalView` in a unit test would require
 //! dozens of dependencies, so the tests below exercise the per-conversation singleton semantics
 //! that the drain path relies on.
-use warpui::{App, SingletonEntity};
+use std::cell::RefCell;
+use std::rc::Rc;
 
+use warpui::{App, SingletonEntity, TypedActionView};
+
+use super::queued_prompts_panel::{
+    QueuedPromptsPanelAction, QueuedPromptsPanelEvent, QueuedPromptsPanelView,
+};
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::{
     AutofireAction, BlocklistAIHistoryModel, QueuedQuery, QueuedQueryModel, QueuedQueryOrigin,
@@ -245,6 +251,60 @@ fn drain_is_isolated_per_conversation() {
             assert_eq!(m.queue(conv_a).len(), 0);
             assert_eq!(m.queue(conv_b).len(), 1);
             assert_eq!(m.queue(conv_b)[0].text(), "b-first");
+        });
+    });
+}
+
+#[test]
+fn send_now_action_removes_row_and_emits_send_now_event() {
+    // Clicking "send now" on a queued row removes exactly that row and asks the host to submit its
+    // text immediately.
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+
+        // The panel keys its queue lookups on the history model's active conversation for its
+        // terminal view, so seed one and build the panel as a child of that terminal view.
+        let terminal = add_window_with_terminal(&mut app, None);
+        let terminal_view_id = terminal.read(&app, |view, _| view.view_id());
+        let conversation_id =
+            BlocklistAIHistoryModel::handle(&app).update(&mut app, |history, ctx| {
+                let id = history.start_new_conversation(terminal_view_id, false, false, ctx);
+                history.set_active_conversation_id(id, terminal_view_id, ctx);
+                id
+            });
+        let suggestions_mode_model = {
+            let input = terminal.read(&app, |view, _| view.input.clone());
+            input.read(&app, |input, _| input.suggestions_mode_model().clone())
+        };
+        let panel = terminal.update(&mut app, |_, ctx| {
+            ctx.add_view(move |ctx| {
+                QueuedPromptsPanelView::new(terminal_view_id, suggestions_mode_model, ctx)
+            })
+        });
+
+        let query_id = QueuedQueryModel::handle(&app).update(&mut app, |model, ctx| {
+            model.append(conversation_id, user_query("send me now"), ctx)
+        });
+
+        let send_now_events = Rc::new(RefCell::new(Vec::<String>::new()));
+        let send_now_events_for_subscription = send_now_events.clone();
+        app.update(|ctx| {
+            ctx.subscribe_to_view(&panel, move |_, event: &QueuedPromptsPanelEvent, _| {
+                if let QueuedPromptsPanelEvent::SendNow { text } = event {
+                    send_now_events_for_subscription
+                        .borrow_mut()
+                        .push(text.clone());
+                }
+            });
+        });
+
+        panel.update(&mut app, |panel, ctx| {
+            panel.handle_action(&QueuedPromptsPanelAction::SendNow(query_id), ctx);
+        });
+
+        assert_eq!(send_now_events.borrow().as_slice(), ["send me now"]);
+        QueuedQueryModel::handle(&app).read(&app, |model, _| {
+            assert!(model.queue(conversation_id).is_empty());
         });
     });
 }

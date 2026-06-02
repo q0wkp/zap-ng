@@ -2433,6 +2433,7 @@ menu-tab-copy-link = 复制链接
 menu-tab-copy-tab-title = 复制标签页标题
 queued-prompt-tooltip-edit = 编辑排队的提示
 queued-prompt-tooltip-delete = 删除排队的提示
+queued-prompt-tooltip-send-now = 立即发送
 menu-tab-new-group-with-tab = 用此标签页新建分组
 menu-tab-move-to-group = 移至分组
 menu-tab-new-tab-group = 新建标签页分组

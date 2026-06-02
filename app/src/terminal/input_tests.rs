@@ -5,6 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: added a test for the multi-line command confirmation threshold and dropped the Windows-only setup; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use chrono::Local;
 use fuzzy_match::FuzzyMatchResult;
