@@ -11,14 +11,39 @@ use warpui_core::r#async::executor;
 
 use super::*;
 use crate::proto::{
-    client_message, read_file_chunk_response, resolve_path_response, run_command_response,
-    server_message, write_file_chunk_response, ClientMessage, CodebaseIndexStatus,
-    CodebaseIndexStatusState, CodebaseIndexStatusUpdated, CodebaseIndexStatusesSnapshot, ErrorCode,
-    FileSystemEntryKind, InitializeResponse, ReadFileChunkResponse, ReadFileChunkSuccess,
-    ResolvePathResponse, ResolvePathSuccess, RunCommandResponse, RunCommandSuccess, ServerMessage,
-    WriteFileChunkResponse, WriteFileChunkSuccess,
+    client_message, host_scoped_request, notification, read_file_chunk_response,
+    resolve_path_response, run_command_response, server_message, session_scoped_request,
+    write_file_chunk_response, ClientMessage, CodebaseIndexStatus, CodebaseIndexStatusState,
+    CodebaseIndexStatusUpdated, CodebaseIndexStatusesSnapshot, ErrorCode, FileSystemEntryKind,
+    GetDiffStateResponse, InitializeResponse, OpenBufferResponse, ReadFileChunkResponse,
+    ReadFileChunkSuccess, ResolvePathResponse, ResolvePathSuccess, RunCommandResponse,
+    RunCommandSuccess, ServerMessage, WriteFile, WriteFileChunkResponse, WriteFileChunkSuccess,
 };
 use crate::protocol;
+
+/// Extract the session-scoped inner message from a ClientMessage wrapper.
+fn unwrap_session_scoped(msg: &ClientMessage) -> &session_scoped_request::Message {
+    match &msg.message {
+        Some(client_message::Message::SessionScoped(w)) => w.message.as_ref().unwrap(),
+        other => panic!("Expected SessionScoped, got {other:?}"),
+    }
+}
+
+/// Extract the host-scoped inner message from a ClientMessage wrapper.
+fn unwrap_host_scoped(msg: &ClientMessage) -> &host_scoped_request::Message {
+    match &msg.message {
+        Some(client_message::Message::HostScoped(w)) => w.message.as_ref().unwrap(),
+        other => panic!("Expected HostScoped, got {other:?}"),
+    }
+}
+
+/// Extract the notification inner message from a ClientMessage wrapper.
+fn unwrap_notification(msg: &ClientMessage) -> &notification::Message {
+    match &msg.message {
+        Some(client_message::Message::Notification(w)) => w.message.as_ref().unwrap(),
+        other => panic!("Expected Notification, got {other:?}"),
+    }
+}
 
 /// Generic mock server: loops reading ClientMessages and responds using the
 /// provided closure. Exits cleanly on EOF.
@@ -62,7 +87,7 @@ async fn codebase_index_push_messages_become_client_events() {
     drop(server_read);
 
     let executor = executor::Background::default();
-    let (_client, event_rx, _failure_rx) =
+    let (_client, event_rx, _failure_rx, _host_rx) =
         RemoteServerClient::new(client_read.compat(), client_write.compat_write(), &executor);
     let mut writer = server_write.compat_write();
 
@@ -133,7 +158,7 @@ where
     ));
 
     let executor = executor::Background::default();
-    let (client, event_rx, _failure_rx) =
+    let (client, event_rx, _failure_rx, _host_rx) =
         RemoteServerClient::new(client_read.compat(), client_write.compat_write(), &executor);
     (client, event_rx, executor)
 }
@@ -163,12 +188,10 @@ async fn initialize_round_trip() {
 #[tokio::test]
 async fn initialize_sends_empty_auth_token_when_none() {
     let (client, _disconnect_rx, _executor) = setup_mock_client(|msg| {
-        match &msg.message {
-            Some(client_message::Message::Initialize(init)) => {
-                assert!(init.auth_token.is_empty());
-            }
-            other => panic!("Expected Initialize, got {other:?}"),
-        }
+        let session_scoped_request::Message::Initialize(init) = unwrap_session_scoped(msg) else {
+            panic!("Expected Initialize");
+        };
+        assert!(init.auth_token.is_empty());
         server_message::Message::InitializeResponse(InitializeResponse {
             server_version: "test-0.1.0".to_string(),
             host_id: "test-host-id".to_string(),
@@ -189,12 +212,10 @@ async fn initialize_sends_empty_auth_token_when_none() {
 #[tokio::test]
 async fn initialize_sends_auth_token_when_provided() {
     let (client, _disconnect_rx, _executor) = setup_mock_client(|msg| {
-        match &msg.message {
-            Some(client_message::Message::Initialize(init)) => {
-                assert_eq!(init.auth_token, "secret-token");
-            }
-            other => panic!("Expected Initialize, got {other:?}"),
-        }
+        let session_scoped_request::Message::Initialize(init) = unwrap_session_scoped(msg) else {
+            panic!("Expected Initialize");
+        };
+        assert_eq!(init.auth_token, "secret-token");
         server_message::Message::InitializeResponse(InitializeResponse {
             server_version: "test-0.1.0".to_string(),
             host_id: "test-host-id".to_string(),
@@ -218,7 +239,7 @@ async fn authenticate_sends_fire_and_forget_message() {
     let (server_read, _server_write) = tokio::io::split(server_stream);
     let (client_read, client_write) = tokio::io::split(client_stream);
     let executor = executor::Background::default();
-    let (client, _event_rx, _failure_rx) =
+    let (client, _event_rx, _failure_rx, _host_rx) =
         RemoteServerClient::new(client_read.compat(), client_write.compat_write(), &executor);
 
     client.authenticate("rotated-secret");
@@ -226,12 +247,42 @@ async fn authenticate_sends_fire_and_forget_message() {
     let msg = protocol::read_client_message(&mut server_read.compat())
         .await
         .unwrap();
-    match msg.message {
-        Some(client_message::Message::Authenticate(auth)) => {
-            assert_eq!(auth.auth_token, "rotated-secret");
-        }
-        other => panic!("Expected Authenticate, got {other:?}"),
-    }
+    let notification::Message::Authenticate(auth) = unwrap_notification(&msg) else {
+        panic!("Expected Authenticate");
+    };
+    assert_eq!(auth.auth_token, "rotated-secret");
+}
+
+#[tokio::test]
+async fn send_host_scoped_returns_ok_when_connected() {
+    let (client_stream, server_stream) = tokio::io::duplex(4096);
+    let (server_read, _server_write) = tokio::io::split(server_stream);
+    let (client_read, client_write) = tokio::io::split(client_stream);
+    let executor = executor::Background::default();
+    let (client, _event_rx, _failure_rx, _host_rx) =
+        RemoteServerClient::new(client_read.compat(), client_write.compat_write(), &executor);
+
+    let msg = ClientMessage::host_scoped(
+        "req-host-1".to_string(),
+        host_scoped_request::Message::WriteFile(WriteFile {
+            path: "/tmp/foo.txt".to_string(),
+            content: "hello".to_string(),
+        }),
+    );
+
+    // On a healthy connection, dispatch succeeds (the message is queued).
+    assert!(client.send_host_scoped(msg).is_ok());
+
+    // The queued message is written to the server with the host-scoped envelope.
+    let received = protocol::read_client_message(&mut server_read.compat())
+        .await
+        .unwrap();
+    assert_eq!(received.request_id, "req-host-1");
+    let host_scoped_request::Message::WriteFile(write) = unwrap_host_scoped(&received) else {
+        panic!("Expected WriteFile host-scoped request");
+    };
+    assert_eq!(write.path, "/tmp/foo.txt");
+    assert_eq!(write.content, "hello");
 }
 
 #[tokio::test]
@@ -242,7 +293,7 @@ async fn disconnected_on_closed_stream() {
 
     let (client_read, client_write) = tokio::io::split(client_stream);
     let executor = executor::Background::default();
-    let (client, disconnect_rx, _failure_rx) =
+    let (client, disconnect_rx, _failure_rx, _host_rx) =
         RemoteServerClient::new(client_read.compat(), client_write.compat_write(), &executor);
 
     // An initialize call on a dead stream must complete with an error rather than hang.
@@ -282,10 +333,10 @@ async fn is_disconnected_starts_false() {
 #[tokio::test]
 async fn run_command_round_trip() {
     let (client, _disconnect_rx, _executor) = setup_mock_client(|msg| {
-        let command = match &msg.message {
-            Some(client_message::Message::RunCommand(req)) => req.command.clone(),
-            other => panic!("Expected RunCommand, got {other:?}"),
+        let session_scoped_request::Message::RunCommand(req) = unwrap_session_scoped(msg) else {
+            panic!("Expected RunCommand");
         };
+        let command = req.command.clone();
         server_message::Message::RunCommandResponse(RunCommandResponse {
             result: Some(run_command_response::Result::Success(RunCommandSuccess {
                 stdout: format!("output of: {command}").into_bytes(),
@@ -316,8 +367,8 @@ async fn run_command_round_trip() {
 #[tokio::test]
 async fn resolve_path_round_trip() {
     let (client, _disconnect_rx, _executor) = setup_mock_client(|msg| {
-        match &msg.message {
-            Some(client_message::Message::ResolvePath(req)) => {
+        match unwrap_session_scoped(msg) {
+            session_scoped_request::Message::ResolvePath(req) => {
                 assert_eq!(req.path, "~/project");
             }
             other => panic!("Expected ResolvePath, got {other:?}"),
@@ -342,8 +393,8 @@ async fn resolve_path_round_trip() {
 #[tokio::test]
 async fn read_file_chunk_round_trip() {
     let (client, _disconnect_rx, _executor) = setup_mock_client(|msg| {
-        match &msg.message {
-            Some(client_message::Message::ReadFileChunk(req)) => {
+        match unwrap_session_scoped(msg) {
+            session_scoped_request::Message::ReadFileChunk(req) => {
                 assert_eq!(req.path, "/tmp/blob.bin");
                 assert_eq!(req.offset, 4);
                 assert_eq!(req.max_bytes, 2);
@@ -376,8 +427,8 @@ async fn read_file_chunk_round_trip() {
 #[tokio::test]
 async fn write_file_chunk_round_trip() {
     let (client, _disconnect_rx, _executor) = setup_mock_client(|msg| {
-        match &msg.message {
-            Some(client_message::Message::WriteFileChunk(req)) => {
+        match unwrap_session_scoped(msg) {
+            session_scoped_request::Message::WriteFileChunk(req) => {
                 assert_eq!(req.path, "/tmp/blob.bin");
                 assert_eq!(req.offset, 0);
                 assert_eq!(req.bytes, vec![1, 2, 3]);
@@ -522,4 +573,103 @@ async fn server_returns_error_for_malformed_message_with_parseable_id() {
         }
         other => panic!("expected ErrorResponse, got: {other:?}"),
     }
+}
+
+/// A malformed *server* response carrying a parseable request_id that doesn't
+/// match a session-scoped pending request must surface as
+/// `HostScopedDecodeFailed` so the manager can fail the host request promptly
+/// instead of letting it hang until the request timeout.
+#[tokio::test]
+async fn malformed_host_scoped_response_emits_decode_failed_event() {
+    let (client_stream, server_stream) = tokio::io::duplex(4096);
+    let (server_read, server_write) = tokio::io::split(server_stream);
+    let (client_read, client_write) = tokio::io::split(client_stream);
+    drop(server_read);
+
+    let executor = executor::Background::default();
+    let (_client, event_rx, _failure_rx, _host_rx) =
+        RemoteServerClient::new(client_read.compat(), client_write.compat_write(), &executor);
+    let mut server_write = server_write.compat_write();
+
+    // Field 1 (string): tag=0x0a, length=15, "host-req-decode", then invalid
+    // trailing bytes (field 1, reserved wire type 7) so prost decode fails
+    // while `try_extract_request_id` still recovers the request_id.
+    let mut payload = Vec::new();
+    payload.push(0x0a);
+    payload.push(15);
+    payload.extend_from_slice(b"host-req-decode");
+    payload.extend_from_slice(&[0x0F, 0x01]);
+
+    let len = payload.len() as u32;
+    server_write.write_all(&len.to_le_bytes()).await.unwrap();
+    server_write.write_all(&payload).await.unwrap();
+    server_write.flush().await.unwrap();
+
+    match event_rx.recv().await.unwrap() {
+        ClientEvent::HostScopedDecodeFailed { request_id } => {
+            assert_eq!(request_id.to_string(), "host-req-decode");
+        }
+        other => panic!("Expected HostScopedDecodeFailed, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn get_diff_state_round_trips_as_session_scoped() {
+    let (client, _disconnect_rx, _executor) = setup_mock_client(|msg| {
+        match unwrap_session_scoped(msg) {
+            session_scoped_request::Message::GetDiffState(req) => {
+                assert_eq!(req.repo_path, "/repo");
+            }
+            other => panic!("Expected GetDiffState, got {other:?}"),
+        }
+        server_message::Message::GetDiffStateResponse(GetDiffStateResponse { result: None })
+    });
+
+    let resp = client
+        .get_diff_state("/repo".to_string(), crate::proto::DiffMode::default())
+        .await
+        .expect("get_diff_state should succeed");
+    assert!(resp.result.is_none());
+}
+
+#[tokio::test]
+async fn open_buffer_round_trips_as_session_scoped() {
+    let (client, _disconnect_rx, _executor) = setup_mock_client(|msg| {
+        match unwrap_session_scoped(msg) {
+            session_scoped_request::Message::OpenBuffer(req) => {
+                assert_eq!(req.path, "/tmp/f.txt");
+                assert!(!req.force_reload);
+            }
+            other => panic!("Expected OpenBuffer, got {other:?}"),
+        }
+        server_message::Message::OpenBufferResponse(OpenBufferResponse { result: None })
+    });
+
+    let resp = client
+        .open_buffer("/tmp/f.txt".to_string(), false)
+        .await
+        .expect("open_buffer should succeed");
+    assert!(resp.result.is_none());
+}
+
+/// A session-scoped request on a connection that has already dropped resolves
+/// promptly with a transport error (no hang), because `pending_requests` is
+/// cleared on disconnect.
+#[tokio::test]
+async fn get_diff_state_on_dead_connection_errors_promptly() {
+    let (client_stream, server_stream) = tokio::io::duplex(4096);
+    drop(server_stream);
+
+    let (client_read, client_write) = tokio::io::split(client_stream);
+    let executor = executor::Background::default();
+    let (client, disconnect_rx, _failure_rx, _host_rx) =
+        RemoteServerClient::new(client_read.compat(), client_write.compat_write(), &executor);
+
+    // Drain the Disconnected event so the reader-task teardown is observed.
+    let _ = disconnect_rx.recv().await;
+
+    let result = client
+        .get_diff_state("/repo".to_string(), crate::proto::DiffMode::default())
+        .await;
+    assert!(result.is_err());
 }

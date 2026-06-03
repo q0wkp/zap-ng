@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
-use warp_core::{send_telemetry_from_ctx, HostId};
+use warp_core::{send_telemetry_from_ctx, HostId, SessionId};
 use warp_util::standardized_path::StandardizedPath;
 use warpui::{ModelContext, SingletonEntity};
 
@@ -63,7 +63,12 @@ impl RemoteDiffStateModel {
     /// A session for this host is required at construction time. The model starts in `Loading` and
     /// issues the initial `GetDiffState` request. Runtime disconnects transition the model through
     /// `mark_disconnected`; subsequent reconnects re-subscribe via the `HostConnected` event handler.
-    pub fn new(remote_path: RemotePath, mode: DiffMode, ctx: &mut ModelContext<Self>) -> Self {
+    pub fn new(
+        remote_path: RemotePath,
+        mode: DiffMode,
+        preferred_session: Option<SessionId>,
+        ctx: &mut ModelContext<Self>,
+    ) -> Self {
         // Subscribe to RemoteServerManager push events and filter by remote_path and diff_mode
         let mgr_handle = RemoteServerManager::handle(ctx);
         ctx.subscribe_to_model(&mgr_handle, Self::handle_manager_event);
@@ -72,7 +77,13 @@ impl RemoteDiffStateModel {
         let repo_path = remote_path.path.clone();
         let mode_clone = mode.clone();
         mgr_handle.update(ctx, |mgr, ctx| {
-            mgr.get_diff_state(host_id, repo_path, proto::DiffMode::from(&mode_clone), ctx);
+            mgr.get_diff_state(
+                host_id,
+                repo_path,
+                proto::DiffMode::from(&mode_clone),
+                preferred_session,
+                ctx,
+            );
         });
 
         Self {
@@ -163,7 +174,10 @@ impl RemoteDiffStateModel {
                 if host_id == &self.remote_path.host_id
                     && matches!(self.state, InternalRemoteDiffState::Disconnected) =>
             {
-                self.resubscribe(ctx);
+                // Reconnect is event-driven with no viewing-session in scope
+                // (and the prior session may be gone), so re-subscribe over
+                // any connected session for the host.
+                self.resubscribe(false, None, ctx);
             }
             _ => {}
         }
@@ -182,12 +196,23 @@ impl RemoteDiffStateModel {
     /// Re-sends `GetDiffState` for this model's `(host_id, repo, mode)` and
     /// transitions to `Loading` while waiting for a fresh snapshot. The
     /// manager chooses a connected session for the host at dispatch time.
-    fn resubscribe(&mut self, ctx: &mut ModelContext<Self>) {
+    fn resubscribe(
+        &mut self,
+        _track_load_duration: bool,
+        preferred_session: Option<SessionId>,
+        ctx: &mut ModelContext<Self>,
+    ) {
         let host_id = self.remote_path.host_id.clone();
         let repo_path = self.remote_path.path.clone();
         let mode = self.mode.clone();
         RemoteServerManager::handle(ctx).update(ctx, |mgr, ctx| {
-            mgr.get_diff_state(host_id, repo_path, proto::DiffMode::from(&mode), ctx);
+            mgr.get_diff_state(
+                host_id,
+                repo_path,
+                proto::DiffMode::from(&mode),
+                preferred_session,
+                ctx,
+            );
         });
         self.state = InternalRemoteDiffState::Loading;
         ctx.emit(DiffStateModelEvent::NewDiffsComputed(None));
@@ -253,12 +278,23 @@ impl RemoteDiffStateModel {
     /// so existing views subscribed to this model won't flash a loading state.
     /// The server response arrives as a `DiffStateSnapshotReceived` event and
     /// flows through `apply_snapshot` normally.
-    pub(crate) fn fetch_fresh_snapshot(&self, ctx: &mut ModelContext<Self>) {
+    pub(crate) fn fetch_fresh_snapshot(
+        &mut self,
+        _track_load_duration: bool,
+        preferred_session: Option<SessionId>,
+        ctx: &mut ModelContext<Self>,
+    ) {
         let host_id = self.remote_path.host_id.clone();
         let repo_path = self.remote_path.path.clone();
         let mode = self.mode.clone();
         RemoteServerManager::handle(ctx).update(ctx, |mgr, ctx| {
-            mgr.get_diff_state(host_id, repo_path, proto::DiffMode::from(&mode), ctx);
+            mgr.get_diff_state(
+                host_id,
+                repo_path,
+                proto::DiffMode::from(&mode),
+                preferred_session,
+                ctx,
+            );
         });
     }
 
@@ -473,7 +509,13 @@ impl RemoteDiffStateModel {
 
     // ── Write API ────────────────────────────────────────────────────
 
-    pub fn set_diff_mode(&mut self, mode: DiffMode, ctx: &mut ModelContext<Self>) {
+    pub fn set_diff_mode(
+        &mut self,
+        mode: DiffMode,
+        _track_load_duration: bool,
+        preferred_session: Option<SessionId>,
+        ctx: &mut ModelContext<Self>,
+    ) {
         if self.mode == mode {
             return;
         }
@@ -483,7 +525,7 @@ impl RemoteDiffStateModel {
         // session for the host at dispatch time.
         self.unsubscribe(ctx);
         self.mode = mode;
-        self.resubscribe(ctx);
+        self.resubscribe(_track_load_duration, preferred_session, ctx);
     }
 
     /// Fetches branches for the remote repository via the `GetBranches` RPC.
