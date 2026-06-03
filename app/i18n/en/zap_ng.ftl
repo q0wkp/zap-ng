@@ -1010,6 +1010,7 @@ settings-ai-autodetect-terminal-commands = Autodetect terminal commands in agent
 settings-ai-natural-language-detection = Natural language detection
 settings-ai-natural-language-denylist = Natural language denylist
 settings-ai-natural-language-denylist-description = Commands listed here will never trigger natural language detection.
+settings-ai-openai-long-context-warning = OpenAI automatically applies long-context pricing when context exceeds 272,000 tokens.
 settings-ai-let-us-know = Let us know
 
 # MCP Servers

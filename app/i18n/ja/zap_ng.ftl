@@ -947,6 +947,7 @@ settings-ai-autodetect-terminal-commands = エージェント入力中のター�
 settings-ai-natural-language-detection = 自然言語の検出
 settings-ai-natural-language-denylist = 自然言語拒否リスト
 settings-ai-natural-language-denylist-description = ここに登録したコマンドは自然言語検出をトリガーしません。
+settings-ai-openai-long-context-warning = コンテキストが 272,000 トークンを超えると、OpenAI の長コンテキスト料金が自動的に適用されます。
 settings-ai-let-us-know = フィードバックを送る
 
 # MCP Servers

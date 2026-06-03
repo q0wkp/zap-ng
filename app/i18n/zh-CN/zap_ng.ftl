@@ -993,6 +993,7 @@ settings-ai-autodetect-terminal-commands = 在智能体输入中自动检测终�
 settings-ai-natural-language-detection = 自然语言检测
 settings-ai-natural-language-denylist = 自然语言拒绝列表
 settings-ai-natural-language-denylist-description = 列出的命令永远不会触发自然语言检测。
+settings-ai-openai-long-context-warning = 当上下文超过 272,000 个 token 时，OpenAI 会自动应用长上下文定价。
 settings-ai-let-us-know = 告诉我们
 
 # MCP 服务器

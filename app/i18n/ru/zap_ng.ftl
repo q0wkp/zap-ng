@@ -1008,6 +1008,7 @@ settings-ai-autodetect-terminal-commands = Автоматически распо
 settings-ai-natural-language-detection = Распознавание естественного языка
 settings-ai-natural-language-denylist = Черный список естественного языка
 settings-ai-natural-language-denylist-description = Команды из этого списка никогда не будут распознаны как естественный язык.
+settings-ai-openai-long-context-warning = Когда контекст превышает 272 000 токенов, OpenAI автоматически применяет тарифы для длинного контекста.
 settings-ai-let-us-know = Расскажите нам
 
 # MCP Servers
