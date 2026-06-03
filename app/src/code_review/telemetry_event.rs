@@ -5,11 +5,12 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::fmt::Display;
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_with::SerializeDisplay;
 
-use crate::code_review::diff_state::DiffMode;
+use crate::code_review::diff_state::{BackendOrigin, DiffMode, DiffOperation};
 use crate::server::telemetry::CLIAgentType;
 use crate::view_components::find::FindDirection;
 
@@ -149,9 +150,37 @@ pub enum CodeReviewTelemetryEvent {
         mode: DiffMode,
     },
     /// Failure when we are calculating the diff metadata.
-    CalculateDiffMetadataFailed { error: String },
-    /// Failure when we are loading the actual diff content.
-    LoadDiffFailed { error: String },
+    LoadMetadataFailed {
+        backend_origin: BackendOrigin,
+        mode: DiffMode,
+        error: String,
+    },
+    /// Failure when we are loading the actual diff content. Shared across
+    /// file-invalidation, full diff load, and remote diff paths; the
+    /// `operation` field distinguishes which one produced the failure.
+    LoadDiffFailed {
+        backend_origin: BackendOrigin,
+        operation: DiffOperation,
+        mode: DiffMode,
+        error: String,
+        /// Time elapsed between when the tracked diff load was requested and
+        /// when this failure was observed. `None` if no tracked load was in
+        /// flight (e.g. a background invalidation error).
+        load_duration: Option<Duration>,
+    },
+    /// Emitted when a full diff load completes successfully.
+    DiffLoadCompleted {
+        is_local: Option<bool>,
+        mode: DiffMode,
+        file_count: usize,
+        files_changed: usize,
+        total_additions: usize,
+        total_deletions: usize,
+        /// Time elapsed between when the diff load was requested and when the
+        /// diffs were ready. `None` if the load was not initiated through a
+        /// tracked entry point (e.g. background refresh).
+        load_duration: Option<Duration>,
+    },
     /// Emitted when the code review find bar is opened or closed.
     FindBarToggled {
         /// Whether the find bar is now open.
