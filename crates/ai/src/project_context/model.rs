@@ -32,7 +32,7 @@ cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
         use async_channel::Sender;
         use ignore::gitignore::Gitignore;
-        use repo_metadata::entry::{Entry, FileMetadata};
+        use repo_metadata::entry::{BudgetExceededBehavior, Entry, FileMetadata};
         use repo_metadata::repository::RepositorySubscriber;
         use repo_metadata::{Repository, DirectoryWatcher, RepositoryUpdate};
         // `instant::Instant` 是本仓库全局约定的跨平台(含 WASM)起点,代替
@@ -904,6 +904,7 @@ impl ProjectContextModel {
             MAX_SCAN_DEPTH,
             0,
             &ignore_behavior,
+            BudgetExceededBehavior::StopAndLazyLoad,
         )?;
 
         // Filter files to only include those matching RULES_FILE_PATTERN
