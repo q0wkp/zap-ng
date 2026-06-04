@@ -19,6 +19,7 @@ pub use convert_from::{
     MaybeAIAgentOutputMessage, MessageToAIAgentOutputMessageError,
 };
 use futures_lite::Stream;
+use mcp::TemplatableMCPServerInfo;
 use serde::Serialize;
 use warp_core::channel::ChannelState;
 use warp_core::execution_mode::AppExecutionMode;
@@ -36,7 +37,6 @@ use crate::ai::execution_profiles::prompt_overrides::PromptOverrides;
 use crate::ai::execution_profiles::AIExecutionProfileAppExt;
 use crate::ai::facts::{AIFact, AIFactObjectModel};
 use crate::ai::llms::LLMId;
-use crate::ai::mcp::templatable_manager::TemplatableMCPServerInfo;
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
 use crate::cloud_object::model::persistence::CloudModel;

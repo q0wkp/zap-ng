@@ -129,6 +129,7 @@ log-panics = { version = "2.1.0", features = ["with-backtrace"] }
 zap_ng_logging.workspace = true
 lz4_flex = "0.11"
 markdown_parser.workspace = true
+mcp.workspace = true
 memchr.workspace = true
 memo-map.workspace = true
 mermaid_to_svg.workspace = true
@@ -308,12 +309,6 @@ aws-credential-types = "1"
 aws-sdk-sts = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
 aws-types = "1"
 
-mcp.workspace = true
-rmcp = { workspace = true, features = [
-    "auth",
-    "transport-streamable-http-client-reqwest",
-    "transport-child-process",
-] }
 notify-debouncer-full.workspace = true
 rustls.workspace = true
 syntect = "5.0"
