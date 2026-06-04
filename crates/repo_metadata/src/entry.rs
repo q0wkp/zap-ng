@@ -19,6 +19,8 @@ use notify_debouncer_full::notify::WatchFilter;
 use thiserror::Error;
 use warp_util::standardized_path::StandardizedPath;
 
+use crate::standing_queries::{StandingQueryDefinitions, StandingQueryResults};
+
 /// Maximum file size allowed for treesitter parsing (3MB).
 const MAX_FILE_SIZE: usize = 3 * 1000 * 1000;
 
@@ -81,6 +83,10 @@ pub(crate) struct BuildTreeOptions<'a> {
     pub ignored_path_strategy: &'a IgnoredPathStrategy,
     pub force_included_paths: &'a [PathBuf],
     pub budget_exceeded_behavior: BudgetExceededBehavior,
+}
+struct StandingQueryBuildState<'a> {
+    results: &'a mut StandingQueryResults,
+    definitions: &'a StandingQueryDefinitions,
 }
 
 #[derive(Debug, Clone, Copy, Hash, Eq, PartialEq)]
@@ -147,12 +153,38 @@ impl Entry {
                 budget_exceeded_behavior,
             },
             false,
+            None,
+        )
+    }
+    /// Builds the materialized tree and standing results during the same filesystem traversal.
+    pub(crate) fn build_tree_with_standing_queries(
+        path: impl Into<PathBuf>,
+        files: &mut Vec<FileMetadata>,
+        gitignores: &mut Vec<Gitignore>,
+        remaining_file_quota: Option<&mut usize>,
+        options: BuildTreeOptions<'_>,
+        standing_results: &mut StandingQueryResults,
+        definitions: &StandingQueryDefinitions,
+    ) -> Result<Self, BuildTreeError> {
+        let mut standing_queries = StandingQueryBuildState {
+            results: standing_results,
+            definitions,
+        };
+        Self::build_tree_with_force_included_paths_and_ancestor(
+            path,
+            files,
+            gitignores,
+            remaining_file_quota,
+            options,
+            false,
+            Some(&mut standing_queries),
         )
     }
 
     /// Builds a tree of entries from a given path, eagerly loading any path that
     /// matches one of the supplied force-included paths instead of leaving it
     /// lazy (see [`BuildTreeOptions::force_included_paths`]).
+    #[cfg(test)]
     pub(crate) fn build_tree_with_force_included_paths(
         path: impl Into<PathBuf>,
         files: &mut Vec<FileMetadata>,
@@ -167,6 +199,7 @@ impl Entry {
             remaining_file_quota,
             options,
             false,
+            None,
         )
     }
 
@@ -194,17 +227,19 @@ impl Entry {
                 budget_exceeded_behavior: BudgetExceededBehavior::StopAndLazyLoad,
             },
             ancestor_is_ignored,
+            None,
         )
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn build_tree_with_force_included_paths_and_ancestor(
+    fn build_tree_with_force_included_paths_and_ancestor(
         path: impl Into<PathBuf>,
         files: &mut Vec<FileMetadata>,
         gitignores: &mut Vec<Gitignore>,
         remaining_file_quota: Option<&mut usize>,
         options: BuildTreeOptions<'_>,
         ancestor_is_ignored: bool,
+        mut standing_queries: Option<&mut StandingQueryBuildState<'_>>,
     ) -> Result<Self, BuildTreeError> {
         let root_path: PathBuf = path.into();
 
@@ -224,6 +259,11 @@ impl Entry {
         // Classify the root. Unlike child entries (which are simply omitted when
         // ignored/symlinked), a classification failure at the root propagates to
         // the caller, preserving existing error behavior.
+        if let Some(state) = standing_queries.as_deref_mut() {
+            state
+                .results
+                .record_path(&root_path, root_path.is_dir(), state.definitions);
+        }
         match evaluate_entry(
             &root_path,
             gitignores,
@@ -321,6 +361,13 @@ impl Entry {
                         let Some(child_path) = canonical_path else {
                             continue;
                         };
+                        if let Some(state) = standing_queries.as_deref_mut() {
+                            state.results.record_path(
+                                &child_path,
+                                child_path.is_dir(),
+                                state.definitions,
+                            );
+                        }
 
                         match evaluate_entry(
                             &child_path,

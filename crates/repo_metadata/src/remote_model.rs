@@ -21,6 +21,7 @@ use crate::file_tree_store::{FileTreeEntry, FileTreeState};
 use crate::file_tree_update::{MetadataUpdateType, RepoMetadataUpdate};
 use crate::local_model::{GetContentsArgs, IndexedRepoState, RepoContents};
 use crate::repository_identifier::RemoteRepositoryIdentifier;
+use crate::standing_queries::{StandingQueryResults, StandingQueryResultsDelta};
 use crate::RepoMetadataError;
 
 /// Events emitted by the [`RemoteRepoMetadataModel`].
@@ -41,6 +42,10 @@ pub enum RemoteRepositoryMetadataEvent {
         /// replacement.
         update_type: MetadataUpdateType,
     },
+    StandingQueryResultsUpdated {
+        id: RemoteRepositoryIdentifier,
+        delta: StandingQueryResultsDelta,
+    },
 }
 
 /// Client-side model for remote repository metadata.
@@ -53,12 +58,14 @@ pub enum RemoteRepositoryMetadataEvent {
 /// wrapper rather than using this type directly.
 pub struct RemoteRepoMetadataModel {
     repositories: HashMap<RemoteRepositoryIdentifier, IndexedRepoState>,
+    standing_results: HashMap<RemoteRepositoryIdentifier, StandingQueryResults>,
 }
 
 impl RemoteRepoMetadataModel {
     pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
         Self {
             repositories: HashMap::new(),
+            standing_results: HashMap::new(),
         }
     }
 
@@ -81,6 +88,13 @@ impl RemoteRepoMetadataModel {
             IndexedRepoState::Indexed(state) => Some(state),
             IndexedRepoState::Pending(_) | IndexedRepoState::Failed(_) => None,
         }
+    }
+
+    pub fn standing_query_results(
+        &self,
+        id: &RemoteRepositoryIdentifier,
+    ) -> Option<&StandingQueryResults> {
+        self.standing_results.get(id)
     }
 
     /// Returns whether the given remote repository is indexed.
@@ -196,6 +210,9 @@ impl RemoteRepoMetadataModel {
         entry.apply_repo_metadata_update(update);
         let state = FileTreeState::from_file_tree_entry(entry);
         let id = RemoteRepositoryIdentifier::new(host_id, update.repo_path.clone());
+        let mut standing_results = StandingQueryResults::default();
+        standing_results.apply_delta(&update.standing_results_delta);
+        self.standing_results.insert(id.clone(), standing_results);
         self.insert_repository(id, state, ctx);
     }
 
@@ -244,8 +261,18 @@ impl RemoteRepoMetadataModel {
         if let Some(IndexedRepoState::Indexed(state)) = self.repositories.get_mut(&id) {
             state.entry.apply_repo_metadata_update(update);
             ctx.emit(RemoteRepositoryMetadataEvent::FileTreeEntryUpdated {
-                id,
+                id: id.clone(),
                 update_type: MetadataUpdateType::IncrementalUpdate(update.clone()),
+            });
+        }
+        if !update.standing_results_delta.is_empty() {
+            self.standing_results
+                .entry(id.clone())
+                .or_default()
+                .apply_delta(&update.standing_results_delta);
+            ctx.emit(RemoteRepositoryMetadataEvent::StandingQueryResultsUpdated {
+                id,
+                delta: update.standing_results_delta.clone(),
             });
         }
     }
@@ -272,6 +299,7 @@ impl RemoteRepoMetadataModel {
         &mut self,
         id: &RemoteRepositoryIdentifier,
     ) -> Option<IndexedRepoState> {
+        self.standing_results.remove(id);
         let previous = self.repositories.remove(id);
         if let Some(previous) = &previous {
             previous.complete_if_pending();
@@ -287,3 +315,7 @@ impl RemoteRepoMetadataModel {
         self.replace_repository_state(id, IndexedRepoState::Indexed(state));
     }
 }
+
+#[cfg(test)]
+#[path = "remote_model_tests.rs"]
+mod tests;

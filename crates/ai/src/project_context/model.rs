@@ -35,6 +35,8 @@ cfg_if::cfg_if! {
         use repo_metadata::entry::{BudgetExceededBehavior, Entry, FileMetadata};
         use repo_metadata::repository::RepositorySubscriber;
         use repo_metadata::{Repository, DirectoryWatcher, RepositoryUpdate};
+        use repo_metadata::{RepoMetadataEvent, RepoMetadataModel, RepositoryIdentifier};
+        use warp_util::standardized_path::StandardizedPath;
         // `instant::Instant` 是本仓库全局约定的跨平台(含 WASM)起点,代替
         // `std::time::Instant`。使用 `clippy.toml` 中的 disallowed_types 强制。
         use instant::Instant;
@@ -147,6 +149,26 @@ struct ProjectRules {
 }
 
 impl ProjectRules {
+    #[cfg(feature = "local_fs")]
+    fn all_rule_paths(&self) -> impl Iterator<Item = &PathBuf> {
+        self.rules
+            .iter()
+            .flat_map(|rule| rule.all_rules().map(|rule| &rule.path))
+    }
+    #[cfg(feature = "local_fs")]
+    fn retain_rule_paths(&mut self, retained_paths: &HashSet<PathBuf>) {
+        for rule in &mut self.rules {
+            for slot in &mut rule.slots {
+                if slot
+                    .as_ref()
+                    .is_some_and(|rule| !retained_paths.contains(&rule.path))
+                {
+                    *slot = None;
+                }
+            }
+        }
+        self.rules.retain(|rule| rule.all_rules().next().is_some());
+    }
     /// Finds the set of rules that are active in the given path and the set that are available to be applied.
     fn find_active_or_applicable_rules(&self, path: &Path) -> FindRulesResult {
         let mut active_rules = Vec::new();
@@ -262,6 +284,11 @@ pub struct ProjectContextModel {
     /// subscribe more than once per root.
     #[cfg(feature = "local_fs")]
     watched_roots: HashSet<PathBuf>,
+    /// Latest metadata-backed async refresh per project root.
+    #[cfg(feature = "local_fs")]
+    rule_refresh_generations: HashMap<PathBuf, u64>,
+    #[cfg(feature = "local_fs")]
+    next_rule_refresh_generation: u64,
     /// File-based global rules and their local watcher state. Kept separate
     /// from `path_to_rules`, which is project-scoped.
     pub(super) global_rules: GlobalRules,
@@ -326,6 +353,40 @@ impl ProjectContextModel {
         ctx: &mut ModelContext<Self>,
     ) -> Self {
         #[cfg(feature = "local_fs")]
+        ctx.subscribe_to_model(
+            &RepoMetadataModel::handle(ctx),
+            |me, event, ctx| match event {
+                RepoMetadataEvent::RepositoryUpdated {
+                    id: RepositoryIdentifier::Local(repo_path),
+                } => me.refresh_project_rules_for_repo(repo_path.clone(), ctx),
+                RepoMetadataEvent::StandingQueryResultsUpdated {
+                    id: RepositoryIdentifier::Local(repo_path),
+                    delta,
+                } => {
+                    if delta.project_rules_changed() {
+                        me.refresh_project_rules_for_repo(repo_path.clone(), ctx);
+                    }
+                }
+                RepoMetadataEvent::RepositoryRemoved {
+                    id: RepositoryIdentifier::Local(repo_path),
+                } => me.remove_project_rules_for_repo(repo_path, ctx),
+                RepoMetadataEvent::RepositoryUpdated {
+                    id: RepositoryIdentifier::Remote(_),
+                }
+                | RepoMetadataEvent::RepositoryRemoved {
+                    id: RepositoryIdentifier::Remote(_),
+                }
+                | RepoMetadataEvent::StandingQueryResultsUpdated {
+                    id: RepositoryIdentifier::Remote(_),
+                    ..
+                }
+                | RepoMetadataEvent::FileTreeUpdated { .. }
+                | RepoMetadataEvent::FileTreeEntryUpdated { .. }
+                | RepoMetadataEvent::UpdatingRepositoryFailed { .. }
+                | RepoMetadataEvent::IncrementalUpdateReady { .. } => {}
+            },
+        );
+
         ctx.spawn(
             async move { Self::read_persisted_rules(persisted_rules).await },
             |me, mut res, ctx| {
@@ -351,8 +412,7 @@ impl ProjectContextModel {
         Self::default()
     }
 
-    /// Index a path and find all rule files from that path up to the root directory
-    /// Returns a list of all rule files found
+    /// Reconciles project rule contents from the repository metadata standing result set.
     #[cfg_attr(not(feature = "local_fs"), allow(unused_variables))]
     pub fn index_and_store_rules(
         &mut self,
@@ -361,33 +421,18 @@ impl ProjectContextModel {
     ) -> Result<()> {
         #[cfg(feature = "local_fs")]
         {
-            let root_clone = root_path.clone();
-
-            ctx.spawn(
-                async move { Self::scan_directory_for_rules(&root_path).await },
-                move |me, res: Result<ProjectRules>, ctx| match res {
-                    Ok(rule_files) => {
-                        me.register_watcher_for_path(&root_clone, ctx);
-
-                        // Persist the discovered rules.
-                        let delta = RulesDelta {
-                            discovered_rules: rule_files.rule_paths(&root_clone),
-                            deleted_rules: Default::default(),
-                        };
-                        ctx.emit(ProjectContextModelEvent::KnownRulesChanged(delta));
-
-                        me.path_to_rules.insert(root_clone, rule_files);
-                        ctx.emit(ProjectContextModelEvent::PathIndexed);
-                    }
-                    Err(e) => log::warn!(
-                        "Couldn't index rules for path {}: {}",
-                        root_clone.display(),
-                        e
-                    ),
-                },
-            );
+            let repo_path = StandardizedPath::from_local_canonicalized(&root_path)?;
+            let repo_id = RepositoryIdentifier::local(repo_path.clone());
+            if RepoMetadataModel::as_ref(ctx)
+                .standing_query_results(&repo_id, ctx)
+                .is_none()
+            {
+                RepoMetadataModel::handle(ctx).update(ctx, |metadata, ctx| {
+                    metadata.index_lazy_loaded_path(&repo_path, ctx)
+                })?;
+            }
+            self.refresh_project_rules_for_repo(repo_path, ctx);
         }
-
         Ok(())
     }
 
@@ -528,6 +573,108 @@ impl ProjectContextModel {
                 me.apply_update_result(&repo_path_for_closure, rules, rule_delta, ctx);
             },
         );
+    }
+
+    #[cfg(feature = "local_fs")]
+    fn refresh_project_rules_for_repo(
+        &mut self,
+        repo_path: StandardizedPath,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(project_root) = repo_path.to_local_path() else {
+            return;
+        };
+        let id = RepositoryIdentifier::local(repo_path);
+        let rule_paths = RepoMetadataModel::as_ref(ctx)
+            .standing_query_results(&id, ctx)
+            .into_iter()
+            .flat_map(|results| results.project_rules())
+            .filter(|content| !content.is_directory)
+            .filter_map(|content| content.path.to_local_path())
+            .collect::<Vec<_>>();
+        let existing_rules = self
+            .path_to_rules
+            .get(&project_root)
+            .cloned()
+            .unwrap_or_default();
+
+        self.next_rule_refresh_generation += 1;
+        let refresh_generation = self.next_rule_refresh_generation;
+        self.rule_refresh_generations
+            .insert(project_root.clone(), refresh_generation);
+        let project_root_for_read = project_root.clone();
+        ctx.spawn(
+            async move { Self::read_standing_project_rules(rule_paths, existing_rules).await },
+            move |me, rules, ctx| {
+                if me.rule_refresh_generations.get(&project_root_for_read)
+                    != Some(&refresh_generation)
+                {
+                    return;
+                }
+                let new_paths = rules.all_rule_paths().cloned().collect::<Vec<_>>();
+                let previous = me
+                    .path_to_rules
+                    .insert(project_root_for_read.clone(), rules)
+                    .unwrap_or_default();
+                let deleted_rules = previous
+                    .all_rule_paths()
+                    .filter(|path| !new_paths.contains(path))
+                    .cloned()
+                    .collect();
+                let discovered_rules = new_paths
+                    .into_iter()
+                    .map(|path| ProjectRulePath {
+                        path,
+                        project_root: project_root_for_read.clone(),
+                    })
+                    .collect();
+                ctx.emit(ProjectContextModelEvent::KnownRulesChanged(RulesDelta {
+                    discovered_rules,
+                    deleted_rules,
+                }));
+                ctx.emit(ProjectContextModelEvent::PathIndexed);
+            },
+        );
+    }
+
+    #[cfg(feature = "local_fs")]
+    async fn read_standing_project_rules(
+        rule_paths: Vec<PathBuf>,
+        mut existing_rules: ProjectRules,
+    ) -> ProjectRules {
+        let retained_paths = rule_paths.iter().cloned().collect::<HashSet<_>>();
+        existing_rules.retain_rule_paths(&retained_paths);
+
+        for rule_path in rule_paths {
+            match async_fs::read_to_string(&rule_path).await {
+                Ok(content) => existing_rules.upsert_rule(&rule_path, content),
+                Err(error) => log::debug!(
+                    "Failed to read project rule file {}: {error}",
+                    rule_path.display()
+                ),
+            }
+        }
+        existing_rules
+    }
+
+    #[cfg(feature = "local_fs")]
+    fn remove_project_rules_for_repo(
+        &mut self,
+        repo_path: &StandardizedPath,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(project_root) = repo_path.to_local_path() else {
+            return;
+        };
+        self.rule_refresh_generations.remove(&project_root);
+        if let Some(rules) = self.path_to_rules.remove(&project_root) {
+            let deleted_rules = rules.all_rule_paths().cloned().collect();
+            ctx.emit(ProjectContextModelEvent::KnownRulesChanged(RulesDelta {
+                discovered_rules: Vec::new(),
+                deleted_rules,
+            }));
+            ctx.emit(ProjectContextModelEvent::PathIndexed);
+        }
     }
 
     /// Index all configured global rule sources.
@@ -783,95 +930,6 @@ impl ProjectContextModel {
         })
     }
 
-    #[cfg(feature = "local_fs")]
-    async fn process_repository_updates(
-        repository_update: RepositoryUpdate,
-        mut existing_rules: ProjectRules,
-        project_root: PathBuf,
-    ) -> (ProjectRules, RulesDelta) {
-        let mut rules_delta = RulesDelta::default();
-        // Handle deleted files - remove rules for deleted rule files
-        for target_file in &repository_update.deleted {
-            // Skip gitignored files
-            if target_file.is_ignored {
-                continue;
-            }
-            if let Some(file_name_str) = target_file.path.file_name().and_then(|name| name.to_str())
-            {
-                if matches_rules_pattern(file_name_str) {
-                    // Remove the rule from existing rules
-                    existing_rules.remove_rule(&target_file.path);
-                    rules_delta.deleted_rules.push(target_file.path.clone());
-
-                    log::debug!("Removed rule file: {}", target_file.path.display());
-                }
-            }
-        }
-
-        // Handle moved files - update paths for moved rule files
-        for (to_target, from_target) in &repository_update.moved {
-            // Skip gitignored files
-            if to_target.is_ignored || from_target.is_ignored {
-                continue;
-            }
-            if let Some(file_name_str) = to_target.path.file_name().and_then(|name| name.to_str()) {
-                if matches_rules_pattern(file_name_str) {
-                    // Find and update the rule with the old path
-                    if let Some(rule) = existing_rules.remove_rule(&from_target.path) {
-                        // Emit deletion event for old path
-                        rules_delta.deleted_rules.push(from_target.path.clone());
-
-                        existing_rules.upsert_rule(&to_target.path, rule.content);
-
-                        // Emit upsert event for new path
-                        rules_delta.discovered_rules.push(ProjectRulePath {
-                            path: to_target.path.clone(),
-                            project_root: project_root.clone(),
-                        });
-
-                        log::debug!(
-                            "Updated rule file path: {} -> {}",
-                            from_target.path.display(),
-                            to_target.path.display()
-                        );
-                    }
-                }
-            }
-        }
-
-        // Handle added/updated files - upsert rules for rule files
-        for target_file in repository_update.added_or_modified() {
-            // Skip gitignored files
-            if target_file.is_ignored {
-                continue;
-            }
-            if let Some(file_name_str) = target_file.path.file_name().and_then(|name| name.to_str())
-            {
-                if matches_rules_pattern(file_name_str) {
-                    // Read the content of the rule file
-                    match async_fs::read_to_string(&target_file.path).await {
-                        Ok(content) => {
-                            existing_rules.upsert_rule(&target_file.path, content);
-                            rules_delta.discovered_rules.push(ProjectRulePath {
-                                path: target_file.path.clone(),
-                                project_root: project_root.clone(),
-                            });
-                        }
-                        Err(e) => {
-                            log::warn!(
-                                "Failed to read updated rule file {}: {}",
-                                target_file.path.display(),
-                                e
-                            );
-                        }
-                    }
-                }
-            }
-        }
-
-        (existing_rules, rules_delta)
-    }
-
     /// Scan a directory for rule files (currently WARP.md, extensible for future file types)
     /// Uses repo_metadata::entry::build_tree for efficient directory traversal
     #[cfg(feature = "local_fs")]
@@ -987,6 +1045,95 @@ impl ProjectContextModel {
             })
             .collect()
     }
+
+    #[cfg(feature = "local_fs")]
+    async fn process_repository_updates(
+        repository_update: RepositoryUpdate,
+        mut existing_rules: ProjectRules,
+        project_root: PathBuf,
+    ) -> (ProjectRules, RulesDelta) {
+        let mut rules_delta = RulesDelta::default();
+        // Handle deleted files - remove rules for deleted rule files
+        for target_file in &repository_update.deleted {
+            // Skip gitignored files
+            if target_file.is_ignored {
+                continue;
+            }
+            if let Some(file_name_str) = target_file.path.file_name().and_then(|name| name.to_str())
+            {
+                if matches_rules_pattern(file_name_str) {
+                    // Remove the rule from existing rules
+                    existing_rules.remove_rule(&target_file.path);
+                    rules_delta.deleted_rules.push(target_file.path.clone());
+
+                    log::debug!("Removed rule file: {}", target_file.path.display());
+                }
+            }
+        }
+
+        // Handle moved files - update paths for moved rule files
+        for (to_target, from_target) in &repository_update.moved {
+            // Skip gitignored files
+            if to_target.is_ignored || from_target.is_ignored {
+                continue;
+            }
+            if let Some(file_name_str) = to_target.path.file_name().and_then(|name| name.to_str()) {
+                if matches_rules_pattern(file_name_str) {
+                    // Find and update the rule with the old path
+                    if let Some(rule) = existing_rules.remove_rule(&from_target.path) {
+                        // Emit deletion event for old path
+                        rules_delta.deleted_rules.push(from_target.path.clone());
+
+                        existing_rules.upsert_rule(&to_target.path, rule.content);
+
+                        // Emit upsert event for new path
+                        rules_delta.discovered_rules.push(ProjectRulePath {
+                            path: to_target.path.clone(),
+                            project_root: project_root.clone(),
+                        });
+
+                        log::debug!(
+                            "Updated rule file path: {} -> {}",
+                            from_target.path.display(),
+                            to_target.path.display()
+                        );
+                    }
+                }
+            }
+        }
+
+        // Handle added/updated files - upsert rules for rule files
+        for target_file in repository_update.added_or_modified() {
+            // Skip gitignored files
+            if target_file.is_ignored {
+                continue;
+            }
+            if let Some(file_name_str) = target_file.path.file_name().and_then(|name| name.to_str())
+            {
+                if matches_rules_pattern(file_name_str) {
+                    // Read the content of the rule file
+                    match async_fs::read_to_string(&target_file.path).await {
+                        Ok(content) => {
+                            existing_rules.upsert_rule(&target_file.path, content);
+                            rules_delta.discovered_rules.push(ProjectRulePath {
+                                path: target_file.path.clone(),
+                                project_root: project_root.clone(),
+                            });
+                        }
+                        Err(e) => {
+                            log::warn!(
+                                "Failed to read updated rule file {}: {}",
+                                target_file.path.display(),
+                                e
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        (existing_rules, rules_delta)
+    }
 }
 
 impl Entity for ProjectContextModel {
@@ -994,6 +1141,10 @@ impl Entity for ProjectContextModel {
 }
 
 impl SingletonEntity for ProjectContextModel {}
+
+#[cfg(test)]
+#[path = "model_tests.rs"]
+mod tests;
 
 #[cfg(feature = "local_fs")]
 struct ProjectContextRepositorySubscriber {
@@ -1025,7 +1176,3 @@ impl RepositorySubscriber for ProjectContextRepositorySubscriber {
         })
     }
 }
-
-#[cfg(test)]
-#[path = "model_tests.rs"]
-mod tests;
