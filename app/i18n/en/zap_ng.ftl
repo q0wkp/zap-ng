@@ -1124,6 +1124,7 @@ settings-features-at-context-menu = Enable '@' context menu in terminal mode
 settings-features-slash-commands-in-terminal = Enable slash commands in terminal mode
 settings-features-outline-codebase-symbols = Outline codebase symbols for '@' context menu
 settings-features-show-input-message-bar = Show terminal input message line
+settings-features-preserve-input-focus-block-selection = Preserve input focus on block selection
 settings-features-show-autosuggestion-hint = Show autosuggestion keybinding hint
 settings-features-show-autosuggestion-ignore = Show autosuggestion ignore button
 settings-features-enable-mouse-reporting = Enable Mouse Reporting

@@ -1122,6 +1122,7 @@ settings-features-at-context-menu = Включить контекстное ме
 settings-features-slash-commands-in-terminal = Включить слэш-команды в режиме терминала
 settings-features-outline-codebase-symbols = Строить структуру символов кодовой базы для контекстного меню «@»
 settings-features-show-input-message-bar = Показывать строку сообщений ввода терминала
+settings-features-preserve-input-focus-block-selection = Сохранять фокус ввода при выборе блока
 settings-features-show-autosuggestion-hint = Показывать подсказку сочетания клавиш для автопредложений
 settings-features-show-autosuggestion-ignore = Показывать кнопку игнорирования автопредложений
 settings-features-enable-mouse-reporting = Включить отчеты о событиях мыши

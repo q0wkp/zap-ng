@@ -1105,6 +1105,7 @@ settings-features-at-context-menu = 在终端模式下启用「@」上下文菜�
 settings-features-slash-commands-in-terminal = 在终端模式下启用斜杠命令
 settings-features-outline-codebase-symbols = 为「@」上下文菜单提取代码库符号大纲
 settings-features-show-input-message-bar = 显示终端输入消息行
+settings-features-preserve-input-focus-block-selection = 选择块时保持输入框焦点
 settings-features-show-autosuggestion-hint = 显示自动建议快捷键提示
 settings-features-show-autosuggestion-ignore = 显示自动建议忽略按钮
 settings-features-enable-mouse-reporting = 启用鼠标事件上报

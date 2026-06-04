@@ -1061,6 +1061,7 @@ settings-features-at-context-menu = ターミナルモードで '@' コンテキ
 settings-features-slash-commands-in-terminal = ターミナルモードでスラッシュコマンドを有効化
 settings-features-outline-codebase-symbols = '@' コンテキストメニュー用にコードベースのシンボルをアウトライン化
 settings-features-show-input-message-bar = ターミナル入力メッセージ行を表示
+settings-features-preserve-input-focus-block-selection = ブロック選択時に入力フォーカスを保持
 settings-features-show-autosuggestion-hint = オートサジェストのキーバインドヒントを表示
 settings-features-show-autosuggestion-ignore = オートサジェストの無視ボタンを表示
 settings-features-enable-mouse-reporting = マウスレポートを有効化
