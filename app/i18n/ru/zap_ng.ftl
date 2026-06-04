@@ -1958,6 +1958,7 @@ keybinding-desc-terminal-reinput-commands-sudo = Повторно ввести �
 keybinding-desc-terminal-find = Поиск в терминале
 keybinding-desc-terminal-select-bookmark-up = Выбрать ближайшую закладку выше
 keybinding-desc-terminal-select-bookmark-down = Выбрать ближайшую закладку ниже
+keybinding-desc-terminal-jump-to-latest-agent-message = Перейти к последнему сообщению агента
 keybinding-desc-terminal-open-block-context-menu = Открыть контекстное меню блока
 keybinding-desc-terminal-toggle-workflows-modal = Переключить модальное окно workflow
 keybinding-desc-terminal-copy-git-branch = Копировать ветку git

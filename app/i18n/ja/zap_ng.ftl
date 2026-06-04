@@ -1891,6 +1891,7 @@ keybinding-desc-terminal-reinput-commands-sudo = 選択コマンドを root と�
 keybinding-desc-terminal-find = ターミナル内を検索
 keybinding-desc-terminal-select-bookmark-up = 上の最も近いブックマークを選択
 keybinding-desc-terminal-select-bookmark-down = 下の最も近いブックマークを選択
+keybinding-desc-terminal-jump-to-latest-agent-message = 最新のエージェントメッセージにジャンプ
 keybinding-desc-terminal-open-block-context-menu = ブロックコンテキストメニューを開く
 keybinding-desc-terminal-toggle-workflows-modal = ワークフローモーダルを切り替え
 keybinding-desc-terminal-copy-git-branch = git ブランチをコピー

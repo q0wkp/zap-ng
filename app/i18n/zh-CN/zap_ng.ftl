@@ -1895,6 +1895,7 @@ keybinding-desc-terminal-reinput-commands-sudo = 以 root 身份重新输入所�
 keybinding-desc-terminal-find = 在终端中查找
 keybinding-desc-terminal-select-bookmark-up = 选择上方最近的书签
 keybinding-desc-terminal-select-bookmark-down = 选择下方最近的书签
+keybinding-desc-terminal-jump-to-latest-agent-message = 跳转到最新的 Agent 消息
 keybinding-desc-terminal-open-block-context-menu = 打开命令块上下文菜单
 keybinding-desc-terminal-toggle-workflows-modal = 切换工作流弹窗
 keybinding-desc-terminal-copy-git-branch = 复制 git 分支

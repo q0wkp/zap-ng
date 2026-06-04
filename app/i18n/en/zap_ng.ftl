@@ -1972,6 +1972,7 @@ keybinding-desc-terminal-reinput-commands-sudo = Reinput selected commands as ro
 keybinding-desc-terminal-find = Find in Terminal
 keybinding-desc-terminal-select-bookmark-up = Select the closest bookmark up
 keybinding-desc-terminal-select-bookmark-down = Select the closest bookmark down
+keybinding-desc-terminal-jump-to-latest-agent-message = Jump to latest agent message
 keybinding-desc-terminal-open-block-context-menu = Open block context menu
 keybinding-desc-terminal-toggle-workflows-modal = Toggle workflows modal
 keybinding-desc-terminal-copy-git-branch = Copy git branch
