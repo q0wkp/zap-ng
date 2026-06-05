@@ -975,6 +975,7 @@ fn test_update_file_tree_entry_respects_gitignore() {
             &gitignores,
             &[],
             &standing_query_definitions,
+            false,
         ));
         LocalRepoMetadataModel::apply_file_tree_mutations(&mut root, mutations, false, false);
 
@@ -1448,9 +1449,14 @@ fn added_symlinked_skill_directory_refreshes_provider_without_canonical_tree_mut
             added: vec![linked_skill.clone()],
             ..Default::default()
         };
-        let (mutations, discovered, removed_roots) = block_on(
-            LocalRepoMetadataModel::compute_file_tree_mutations(&update, &[], &[], &definitions),
-        );
+        let (mutations, discovered, removed_roots) =
+            block_on(LocalRepoMetadataModel::compute_file_tree_mutations(
+                &update,
+                &[],
+                &[],
+                &definitions,
+                false,
+            ));
 
         assert!(mutations.is_empty());
         assert!(removed_roots.is_empty());
@@ -1491,6 +1497,7 @@ fn unrelated_skill_support_file_does_not_refresh_project_skills() {
             &[],
             &[],
             &definitions,
+            false,
         ));
 
         assert!(discovered.project_skills().next().is_none());
@@ -1514,6 +1521,7 @@ fn removed_direct_skill_child_refreshes_provider_for_possible_symlink_removal() 
             &[],
             &[],
             &definitions,
+            false,
         ));
 
         assert!(discovered.project_skills().any(|content| {
@@ -2271,6 +2279,7 @@ fn changes_named_through_a_symlinked_directory_land_under_its_target() {
                 &[],
                 &[],
                 &StandingQueryDefinitions::default(),
+                false,
             ));
             let update = LocalRepoMetadataModel::apply_file_tree_mutations(
                 server_tree,
@@ -2631,5 +2640,91 @@ fn deleted_subdir_drops_its_tracked_watch() {
                 assert!(!repo_watch.extra_dirs.contains(&inner));
             });
         });
+    });
+}
+
+/// On a lazy root, a newly created directory is inserted as an unloaded
+/// placeholder rather than having its whole subtree materialized eagerly; the
+/// contents are loaded on demand when the user expands it. On an eager root the
+/// same directory is fully materialized.
+#[test]
+fn lazy_root_created_directory_inserted_as_placeholder() {
+    VirtualFS::test("lazy_created_dir_placeholder", |dirs, mut vfs| {
+        let repo_path = dirs.tests();
+        vfs.mkdir("newdir/sub")
+            .with_files(vec![Stub::FileWithContent("newdir/sub/file.txt", "x")]);
+
+        let new_dir = repo_path.join("newdir");
+        let nested = repo_path.join("newdir/sub");
+        let new_dir_std = StandardizedPath::try_from_local(&new_dir).unwrap();
+        let nested_std = StandardizedPath::try_from_local(&nested).unwrap();
+
+        let make_root = || {
+            FileTreeEntry::from(Entry::Directory(DirectoryEntry {
+                path: StandardizedPath::try_from_local(repo_path).unwrap(),
+                children: Vec::new(),
+                ignored: false,
+                loaded: true,
+            }))
+        };
+        let update = RepoUpdate {
+            added: vec![new_dir.clone()],
+            ..Default::default()
+        };
+        let definitions = StandingQueryDefinitions::default();
+
+        // Lazy root: the new directory is an unloaded placeholder and its
+        // subtree is not materialized.
+        let mut lazy_root = make_root();
+        let (lazy_mutations, _, _) = block_on(LocalRepoMetadataModel::compute_file_tree_mutations(
+            &update,
+            &[],
+            &[],
+            &definitions,
+            true,
+        ));
+        LocalRepoMetadataModel::apply_file_tree_mutations(
+            &mut lazy_root,
+            lazy_mutations,
+            true,
+            false,
+        );
+
+        let placeholder = lazy_root
+            .get(&new_dir_std)
+            .expect("new directory should be present");
+        assert!(
+            !placeholder.loaded(),
+            "lazy root should add the directory as an unloaded placeholder"
+        );
+        assert!(
+            lazy_root.get(&nested_std).is_none(),
+            "lazy root should not materialize the subtree"
+        );
+
+        // Eager root: the same directory is fully materialized.
+        let mut eager_root = make_root();
+        let (eager_mutations, _, _) =
+            block_on(LocalRepoMetadataModel::compute_file_tree_mutations(
+                &update,
+                &[],
+                &[],
+                &definitions,
+                false,
+            ));
+        LocalRepoMetadataModel::apply_file_tree_mutations(
+            &mut eager_root,
+            eager_mutations,
+            false,
+            false,
+        );
+        assert!(
+            eager_root.get(&new_dir_std).is_some_and(|e| e.loaded()),
+            "eager root should materialize the directory"
+        );
+        assert!(
+            eager_root.get(&nested_std).is_some(),
+            "eager root should materialize the subtree"
+        );
     });
 }
