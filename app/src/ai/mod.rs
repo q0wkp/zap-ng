@@ -33,6 +33,7 @@ pub(crate) mod conversation_utils;
 pub(crate) mod document;
 pub(crate) mod harness_display;
 pub(crate) mod llms;
+pub(crate) mod metadata_project_rules;
 pub mod onboarding;
 pub(crate) mod predict;
 pub(crate) mod project_rules_persister;

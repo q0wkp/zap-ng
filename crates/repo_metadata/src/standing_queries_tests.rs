@@ -80,3 +80,12 @@ fn support_file_beneath_skill_does_not_synthesize_provider_update() {
 
     assert!(results.project_skills().next().is_none());
 }
+
+#[test]
+fn claude_md_is_a_project_rule_file() {
+    let definitions = StandingQueryDefinitions::default();
+    assert!(definitions.is_project_rule_file(Path::new("/repo/CLAUDE.md")));
+    assert!(definitions.is_project_rule_file(Path::new("/repo/AGENTS.md")));
+    assert!(definitions.is_project_rule_file(Path::new("/repo/WARP.md")));
+    assert!(!definitions.is_project_rule_file(Path::new("/repo/README.md")));
+}
