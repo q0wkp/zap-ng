@@ -1048,6 +1048,7 @@ settings-ai-auto-show-rich-input = Автоматически показыват
 settings-ai-auto-show-rich-input-tooltip = Требуется плагин Warp для вашего coding-агента
 settings-ai-auto-open-rich-input = Автоматически открывать Rich Input при старте сессии coding-агента
 settings-ai-auto-dismiss-rich-input = Автоматически скрывать Rich Input после отправки промпта
+settings-ai-submit-rich-input-on-ctrl-enter = Отправлять Rich Input по Ctrl+Enter
 settings-ai-toolbar-commands-label = Команды, включающие панель инструментов
 settings-ai-toolbar-commands-description = Добавьте шаблоны регулярных выражений, чтобы показывать панель coding-агента для совпадающих команд.
 settings-ai-per-agent-section = Установленные агенты
