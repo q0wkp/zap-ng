@@ -149,13 +149,27 @@ impl SkillManager {
         // Home skills use the home directory as their dir_path; project skills use their
         // owning directory.
         let mut skill_paths = Vec::new();
+        let path_matches_location = |path: &LocalOrRemotePath| match (working_directory, path) {
+            (Some(LocalOrRemotePath::Local(_)), LocalOrRemotePath::Local(_)) => true,
+            (
+                Some(LocalOrRemotePath::Remote(working_directory)),
+                LocalOrRemotePath::Remote(path),
+            ) => working_directory.host_id == path.host_id,
+            (None, LocalOrRemotePath::Local(_)) => false,
+            (Some(LocalOrRemotePath::Local(_)), LocalOrRemotePath::Remote(_))
+            | (Some(LocalOrRemotePath::Remote(_)), LocalOrRemotePath::Local(_))
+            | (None, LocalOrRemotePath::Remote(_)) => false,
+        };
 
         if let Some(home_dir) = dirs::home_dir() {
-            skill_paths.extend(
-                self.home_skill_paths()
-                    .into_iter()
-                    .map(|path| (LocalOrRemotePath::Local(home_dir.clone()), path)),
-            );
+            let home_dir = LocalOrRemotePath::Local(home_dir);
+            if path_matches_location(&home_dir) {
+                skill_paths.extend(
+                    self.home_skill_paths()
+                        .into_iter()
+                        .map(|path| (home_dir.clone(), path)),
+                );
+            }
         }
 
         if let Some(working_directory) = working_directory {
