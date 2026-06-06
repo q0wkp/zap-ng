@@ -597,6 +597,7 @@ settings-section-shared-blocks = Shared blocks
 settings-section-warp-drive = ZapNG Drive
 settings-section-warpify = Warpify
 settings-section-network = Network
+settings-section-scripting = Scripting
 settings-section-cloud-sync = Cloud Sync
 settings-section-ai = AI
 settings-section-warp-agent = ZapNG Agent

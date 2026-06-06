@@ -30,9 +30,9 @@ pub fn initialize_settings_for_tests_with_mode(
         init_and_register_user_preferences, AISettings, AccessibilitySettings,
         AliasExpansionSettings, AppEditorSettings, BlockVisibilitySettings, CodeSettings,
         DebugSettings, EmacsBindingsSettings, FontSettings, GPUSettings, InputModeSettings,
-        InputSettings, NativePreferenceSettings, PaneSettings, PreferencesSettings,
-        SameLinePromptBlockSettings, ScrollSettings, SelectionSettings, SshSettings, ThemeSettings,
-        VimBannerSettings,
+        InputSettings, LocalControlSettings, NativePreferenceSettings, PaneSettings,
+        PreferencesSettings, SameLinePromptBlockSettings, ScrollSettings, SelectionSettings,
+        SshSettings, ThemeSettings, VimBannerSettings,
     };
     use crate::terminal::general_settings::GeneralSettings;
     use crate::terminal::keys_settings::KeysSettings;
@@ -52,6 +52,10 @@ pub fn initialize_settings_for_tests_with_mode(
     app.update(init_and_register_user_preferences);
     app.add_singleton_model(|_ctx| SettingsManager::default());
     app.add_singleton_model(WarpConfig::mock);
+    app.update(|ctx| {
+        // Register a no-op secure storage provider for testing.
+        warpui_extras::secure_storage::register_noop("test", ctx);
+    });
 
     // The labels the tests compare are the English ones: without this, `t!` returns the message key.
     crate::i18n::init(Some("en"));
@@ -91,6 +95,9 @@ pub fn initialize_settings_for_tests_with_mode(
     InputSettings::register(app);
     KeysSettings::register(app);
     LigatureSettings::register(app);
+    if warp_core::features::FeatureFlag::WarpControlCli.is_enabled() {
+        LocalControlSettings::register(app);
+    }
 
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
@@ -121,9 +128,6 @@ pub fn initialize_settings_for_tests_with_mode(
     SemanticSelection::register(app);
 
     app.update(|ctx| {
-        // Register a no-op secure storage provider for testing.
-        warpui_extras::secure_storage::register_noop("test", ctx);
-
         // Add settings models that are backed by secure storage, not user preferences.
         ctx.add_singleton_model(ai::api_keys::ApiKeyManager::new);
     });

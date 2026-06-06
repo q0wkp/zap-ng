@@ -546,6 +546,7 @@ settings-section-shared-blocks = 共有ブロック
 settings-section-warp-drive = ZapNG Drive
 settings-section-warpify = Warpify
 settings-section-network = ネットワーク
+settings-section-scripting = スクリプト
 settings-section-cloud-sync = クラウド同期
 settings-section-ai = AI
 settings-section-warp-agent = ZapNG エージェント

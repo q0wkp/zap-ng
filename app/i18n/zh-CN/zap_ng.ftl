@@ -587,6 +587,7 @@ settings-section-shared-blocks = 共享命令块
 settings-section-warp-drive = ZapNG Drive
 settings-section-warpify = Warpify
 settings-section-network = 网络
+settings-section-scripting = 脚本
 settings-section-cloud-sync = 云同步
 settings-section-ai = AI
 settings-section-warp-agent = ZapNG 智能体

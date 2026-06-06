@@ -247,6 +247,7 @@ zap_ng_isolation_platform.workspace = true
 zap_ng_ripgrep.workspace = true
 zap_ng_managed_secrets.workspace = true
 zap_ng_sync = { path = "../crates/zap_ng_sync" }
+local_control.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block.workspace = true
@@ -808,6 +809,7 @@ vertical_tabs_summary_mode = []
 tab_configs = []
 grouped_tabs = []
 pinned_tabs = []
+warp_control_cli = []
 agent_harness = []
 hoa_notifications = []
 open_code_notifications = []

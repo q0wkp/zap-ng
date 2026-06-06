@@ -39,6 +39,7 @@ use super::features_page::FeaturesPageView;
 use super::keybindings::KeybindingsView;
 use super::mcp_servers_page::MCPServersSettingsPageView;
 use super::network_page::NetworkPageView;
+use super::scripting_page::ScriptingSettingsPageView;
 use super::warp_drive_page::WarpDriveSettingsPageView;
 use super::warpify_page::WarpifyPageView;
 use super::SettingsSection;
@@ -105,6 +106,7 @@ pub enum SettingsPageViewHandle {
     // `ReferralsPageView` 与对应 ServerApi client trait 物理删。
     // ZapNG Wave 7-3:`CloudEnvironments` variant 随 ambient-agent UI 子系统物理删。
     Warpify(ViewHandle<WarpifyPageView>),
+    Scripting(ViewHandle<ScriptingSettingsPageView>),
     AI(ViewHandle<AISettingsPageView>),
     MCPServers(ViewHandle<MCPServersSettingsPageView>),
     WarpDrive(ViewHandle<WarpDriveSettingsPageView>),
@@ -127,6 +129,7 @@ impl SettingsPageViewHandle {
             // ZapNG Wave 6-8:`SharedBlocks` / `Referrals` arm 随 variant 物理删。
             // ZapNG Wave 7-3:`CloudEnvironments` arm 随 ambient-agent UI 一同物理删。
             Warpify(view_handle) => ChildView::new(view_handle).finish(),
+            Scripting(view_handle) => ChildView::new(view_handle).finish(),
             AI(view_handle) => ChildView::new(view_handle).finish(),
             MCPServers(view_handle) => ChildView::new(view_handle).finish(),
             WarpDrive(view_handle) => ChildView::new(view_handle).finish(),
