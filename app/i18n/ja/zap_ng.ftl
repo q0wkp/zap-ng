@@ -2425,6 +2425,7 @@ menu-tab-group-close-right = 右のタブを閉じる
 menu-tab-group-ungroup = グループを解除
 menu-tab-group-new-tab = グループに新しいタブ
 menu-tab-group-rename = 名前を変更
+menu-tab-group-create-from-tabs = タブからグループを作成
 menu-tab-copy-pane-title = ペインタイトルをコピー
 menu-tab-copy-branch = ブランチをコピー
 menu-tab-copy-working-directory = 作業ディレクトリをコピー

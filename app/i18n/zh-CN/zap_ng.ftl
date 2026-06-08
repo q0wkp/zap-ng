@@ -2446,6 +2446,7 @@ menu-tab-group-close-right = 关闭右侧标签页
 menu-tab-group-ungroup = 取消分组
 menu-tab-group-new-tab = 分组内新建标签页
 menu-tab-group-rename = 重命名
+menu-tab-group-create-from-tabs = 从标签页创建分组
 menu-tab-copy-pane-title = 复制窗格标题
 menu-tab-copy-branch = 复制分支
 menu-tab-copy-working-directory = 复制工作目录

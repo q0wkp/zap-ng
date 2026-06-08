@@ -2520,6 +2520,7 @@ menu-tab-group-close-right = Close tabs to the right
 menu-tab-group-ungroup = Ungroup tabs
 menu-tab-group-new-tab = New tab in group
 menu-tab-group-rename = Rename
+menu-tab-group-create-from-tabs = Create group from tabs
 menu-tab-copy-pane-title = Copy pane title
 menu-tab-copy-branch = Copy branch
 menu-tab-copy-working-directory = Copy working directory

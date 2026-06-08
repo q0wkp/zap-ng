@@ -2506,6 +2506,7 @@ menu-tab-group-close-right = Закрыть вкладки справа
 menu-tab-group-ungroup = Разгруппировать вкладки
 menu-tab-group-new-tab = Новая вкладка в группе
 menu-tab-group-rename = Переименовать
+menu-tab-group-create-from-tabs = Создать группу из вкладок
 menu-tab-copy-pane-title = Копировать заголовок панели
 menu-tab-copy-branch = Копировать ветку
 menu-tab-copy-working-directory = Копировать рабочую директорию
