@@ -162,8 +162,8 @@ use crate::ai::blocklist::{
     BlocklistAIContextEvent, BlocklistAIContextModel, BlocklistAIController,
     BlocklistAIControllerEvent, BlocklistAIHistoryEvent, BlocklistAIHistoryModel,
     BlocklistAIInputEvent, BlocklistAIInputModel, InputConfig, InputType, QueuedQuery,
-    QueuedQueryModel, QueuedQueryOrigin, SlashCommandRequest, BLOCK_CONTEXT_ATTACHMENT_REGEX,
-    DIFF_HUNK_ATTACHMENT_REGEX, DRIVE_OBJECT_ATTACHMENT_REGEX,
+    QueuedQueryEvent, QueuedQueryModel, QueuedQueryOrigin, SlashCommandRequest,
+    BLOCK_CONTEXT_ATTACHMENT_REGEX, DIFF_HUNK_ATTACHMENT_REGEX, DRIVE_OBJECT_ATTACHMENT_REGEX,
 };
 use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
@@ -416,6 +416,9 @@ fn translate_input_key(key: &'static str) -> String {
 const AGENT_MODE_AI_ENABLED_STEER_HINT_KEY_UDI: &str = "terminal-input-steer-agent-hint";
 const AGENT_MODE_AI_ENABLED_STEER_HINT_KEY_CLASSIC: &str =
     "terminal-input-steer-agent-backspace-hint";
+const AGENT_MODE_AI_ENABLED_QUEUE_HINT_KEY_UDI: &str = "terminal-input-queue-agent-hint";
+const AGENT_MODE_AI_ENABLED_QUEUE_HINT_KEY_CLASSIC: &str =
+    "terminal-input-queue-agent-backspace-hint";
 const AGENT_MODE_AI_ENABLED_FOLLOW_UP_HINT_KEY_UDI: &str = "terminal-input-follow-up-hint";
 const AGENT_MODE_AI_ENABLED_FOLLOW_UP_HINT_KEY_CLASSIC: &str =
     "terminal-input-follow-up-backspace-hint";
@@ -2772,6 +2775,20 @@ impl Input {
                 ctx.notify();
             },
         );
+        ctx.subscribe_to_model(&QueuedQueryModel::handle(ctx), |me, _, event, ctx| {
+            let affects_hint = match event {
+                QueuedQueryEvent::QueueNextPromptToggled { conversation_id } => me
+                    .ai_context_model
+                    .as_ref(ctx)
+                    .selected_conversation_id(ctx)
+                    .is_some_and(|selected_id| selected_id == *conversation_id),
+                _ => false,
+            };
+            if affects_hint {
+                me.set_zero_state_hint_text(ctx);
+                ctx.notify();
+            }
+        });
 
         ctx.subscribe_to_model(&ai_context_model, |me, context_model, event, ctx| {
             match event {
@@ -5115,6 +5132,14 @@ impl Input {
     fn agent_mode_hint_text(&mut self, app: &AppContext) -> String {
         let input_model = self.ai_input_model.as_ref(app);
         let is_udi_enabled = InputSettings::as_ref(app).is_universal_developer_input_enabled(app);
+        let selected_conversation_id = self
+            .ai_context_model
+            .as_ref(app)
+            .selected_conversation_id(app);
+        let is_queue_next_prompt_enabled = FeatureFlag::QueueSlashCommand.is_enabled()
+            && selected_conversation_id.is_some_and(|conversation_id| {
+                QueuedQueryModel::as_ref(app).is_queue_next_prompt_enabled(conversation_id)
+            });
 
         let key = match (
             input_model.input_type(),
@@ -5126,6 +5151,30 @@ impl Input {
                 get_stable_agent_mode_hint_key(&mut self.cached_agent_mode_hint_key)
             }
             (InputType::AI, _) => {
+                if let Some(conversation) =
+                    self.ai_context_model.as_ref(app).selected_conversation(app)
+                {
+                    if conversation.is_child_agent_conversation() {
+                        let agent_name = conversation.agent_name().unwrap_or("child");
+                        if conversation.status().is_in_progress() {
+                            if is_queue_next_prompt_enabled {
+                                return crate::t!(
+                                    "terminal-input-queue-child-agent-hint",
+                                    agent_name = agent_name
+                                );
+                            }
+                            return crate::t!(
+                                "terminal-input-steer-child-agent-hint",
+                                agent_name = agent_name
+                            );
+                        }
+                        return crate::t!(
+                            "terminal-input-follow-up-child-agent-hint",
+                            agent_name = agent_name
+                        );
+                    }
+                }
+
                 // Follow the `agent_indicator` pattern (see `app/src/tab.rs`):
                 //  * `None` (no conversation, empty, passive, or untitled) => new conversation => "Warp anything"
                 //  * `InProgress`                                           => agent running    => "Steer"
@@ -5136,7 +5185,13 @@ impl Input {
                     .selected_conversation_status_for_hint(app)
                 {
                     Some(status) if status.is_in_progress() => {
-                        if is_udi_enabled {
+                        if is_queue_next_prompt_enabled {
+                            if is_udi_enabled {
+                                AGENT_MODE_AI_ENABLED_QUEUE_HINT_KEY_UDI
+                            } else {
+                                AGENT_MODE_AI_ENABLED_QUEUE_HINT_KEY_CLASSIC
+                            }
+                        } else if is_udi_enabled {
                             AGENT_MODE_AI_ENABLED_STEER_HINT_KEY_UDI
                         } else {
                             AGENT_MODE_AI_ENABLED_STEER_HINT_KEY_CLASSIC
@@ -5595,7 +5650,7 @@ impl Input {
                 // agent_mode_hint_text now handles caching internally
                 let hint_text = self.agent_mode_hint_text(ctx);
                 self.editor.update(ctx, |editor, ctx| {
-                    editor.set_placeholder_text(&hint_text, ctx);
+                    editor.set_placeholder_text(hint_text, ctx);
                 });
             } else {
                 self.editor.update(ctx, |editor, ctx| {
