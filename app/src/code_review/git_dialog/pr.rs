@@ -1,16 +1,8 @@
-// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
-// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
-// SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
-
 //! Create-PR mode for [`GitDialog`].
 //!
 //! Renders the branch's PR diff (what would be included in the pull request)
 //! with expandable per-file stats. On confirm, spawns `create_pr` and shows
 //! a toast with a clickable "Open PR" link.
-
-use std::path::Path;
 
 use warp_core::ui::appearance::Appearance;
 use warpui::elements::{
@@ -19,11 +11,11 @@ use warpui::elements::{
 use warpui::{SingletonEntity, ViewContext};
 
 use crate::code_review::git_dialog::{
-    interactive_path_future, render_branch_section, render_file_changes_box, show_toast,
-    user_facing_git_error, GitDialog, GitDialogAction, GitDialogEvent, GitDialogMode,
+    render_branch_section, render_file_changes_box, show_toast, user_facing_git_error, GitDialog,
+    GitDialogAction, GitDialogEvent, GitDialogMode,
 };
 use crate::ui_components::icons::Icon;
-use crate::util::git::{create_pr, get_branch_diff_entries, FileChangeEntry, PrInfo};
+use crate::util::git::{FileChangeEntry, PrInfo};
 use crate::view_components::{DismissibleToast, ToastLink};
 use crate::workspace::ToastStack;
 
@@ -59,29 +51,7 @@ pub(super) fn is_ready_to_confirm(_state: &PrState) -> bool {
     true
 }
 
-pub(super) fn new_state(
-    repo_path: &Path,
-    base_branch_name: Option<String>,
-    ctx: &mut ViewContext<GitDialog>,
-) -> PrState {
-    let diff_repo_path = repo_path.to_path_buf();
-    ctx.spawn(
-        async move { get_branch_diff_entries(&diff_repo_path).await },
-        |me, result, ctx| {
-            if let GitDialogMode::CreatePr(state) = &mut me.mode {
-                match result {
-                    Ok(entries) => {
-                        state.file_changes = entries;
-                        ctx.notify();
-                    }
-                    Err(err) => {
-                        log::error!("Failed to load branch diff entries: {err}");
-                    }
-                }
-            }
-        },
-    );
-
+pub(super) fn new_state(base_branch_name: Option<String>) -> PrState {
     PrState {
         base_branch_name: base_branch_name.map(|name| {
             let name = name.trim();
@@ -92,6 +62,37 @@ pub(super) fn new_state(
         summary_mouse_state: MouseStateHandle::default(),
         changes_scroll_state: ClippedScrollStateHandle::default(),
     }
+}
+
+/// Kicks off an on-demand fetch of the committed branch diff
+/// (`merge_base(HEAD, main)..HEAD`) for the create-PR Changes box. The result
+/// arrives via `DiffStateModelEvent::BranchCommittedFilesReceived` and is
+/// applied by [`apply_committed_file_changes`]. Unlike the working-tree-based
+/// `against_base_branch` metadata, this is committed-only, so the box previews
+/// exactly what `gh pr create` will include — not uncommitted or untracked
+/// changes. Called on dialog open; local computes it off-thread, remote fetches
+/// it via RPC.
+pub(super) fn fetch_committed_file_changes(me: &mut GitDialog, ctx: &mut ViewContext<GitDialog>) {
+    me.diff_state_model().update(ctx, |model, ctx| {
+        model.fetch_committed_branch_files(ctx);
+    });
+}
+
+/// Applies the committed branch files delivered via
+/// `DiffStateModelEvent::BranchCommittedFilesReceived` to the create-PR
+/// Changes box. No-op when the dialog isn't in create-PR mode.
+pub(super) fn apply_committed_file_changes(
+    me: &mut GitDialog,
+    files: Vec<FileChangeEntry>,
+    ctx: &mut ViewContext<GitDialog>,
+) {
+    {
+        let GitDialogMode::CreatePr(state) = me.mode_mut() else {
+            return;
+        };
+        state.file_changes = files;
+    }
+    ctx.notify();
 }
 
 pub(super) fn handle_sub_action(
@@ -113,30 +114,29 @@ pub(super) fn start_confirm(me: &mut GitDialog, ctx: &mut ViewContext<GitDialog>
     let GitDialogMode::CreatePr(_) = me.mode() else {
         return;
     };
-    let repo_path = me.repo_path().clone();
+    let branch_name = me.branch_name().to_string();
 
     me.set_loading(loading_label_for(), ctx);
 
-    let path_future = interactive_path_future(ctx);
+    me.diff_state_model().update(ctx, |m, ctx| {
+        m.create_pr(branch_name, false, ctx);
+    });
+}
 
-    ctx.spawn(
-        async move {
-            let path_env = path_future.await;
-            create_pr(&repo_path, None, None, path_env.as_deref()).await
-        },
-        move |_me, result, ctx| {
-            match result {
-                Ok(pr_info) => {
-                    show_pr_created_toast(&pr_info, ctx);
-                }
-                Err(err) => {
-                    log::error!("Failed to create PR: {err}");
-                    show_toast(user_facing_git_error(&err.to_string()), ctx);
-                }
-            }
-            ctx.emit(GitDialogEvent::Completed);
-        },
-    );
+/// Shared create-PR completion: toast (with Open PR link) + close.
+pub(super) fn finish_create_pr(
+    _me: &GitDialog,
+    result: anyhow::Result<PrInfo>,
+    ctx: &mut ViewContext<GitDialog>,
+) {
+    match &result {
+        Ok(pr_info) => show_pr_created_toast(pr_info, ctx),
+        Err(err) => {
+            log::error!("Failed to create PR: {err}");
+            show_toast(user_facing_git_error(&err.to_string()), ctx);
+        }
+    }
+    ctx.emit(GitDialogEvent::Completed);
 }
 
 /// Shows a toast announcing PR creation with a clickable "Open PR" link.
