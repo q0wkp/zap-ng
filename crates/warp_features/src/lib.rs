@@ -787,7 +787,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::ConfigurableContextWindow,
     FeatureFlag::ServerFileBrowser,
     FeatureFlag::AsyncFind,
-    FeatureFlag::GroupedTabs,
     FeatureFlag::RestorePromptOnInlineModelSelectorSearch,
     FeatureFlag::NldPromptHistoryMatch,
     FeatureFlag::FileBackedExecutionProfiles,
@@ -804,6 +803,7 @@ pub const PREVIEW_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::HistorySearchRankingV2,
     #[cfg(target_os = "macos")]
     FeatureFlag::DragTabsToWindows,
+    FeatureFlag::GroupedTabs,
 ];
 
 /// Features enabled for all release builds (i.e.: everything but WarpLocal).
@@ -910,6 +910,7 @@ impl FeatureFlag {
             GitOperationsInCodeReview => Some(
                 "Enables commit, push, and create-PR actions directly from the code review panel.",
             ),
+            GroupedTabs => Some("Enables organizing tabs into named, collapsible groups."),
             _ => None,
         }
     }
