@@ -32,7 +32,7 @@ const OZ_AMBIENT_BACKGROUND_COLOR: ColorU = ColorU {
 // ~76% wide and the status badge is ~57% wide, with the badge's bottom-right anchored at
 // the box's bottom-right corner. With these ratios the badge center sits *inside* the
 // brand circle (not on its edge).
-const CIRCLE_RATIO: f32 = 0.76;
+pub(crate) const CIRCLE_RATIO: f32 = 0.76;
 const ICON_RATIO: f32 = 0.43;
 const DEFAULT_BADGE_RATIO: f32 = 0.57;
 const DEFAULT_BADGE_ICON_RATIO: f32 = 0.34;
