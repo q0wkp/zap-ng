@@ -47,7 +47,7 @@ use warp_multi_agent_api::{diff_hunk as diff_hunk_api, AgentEvent, AgentType};
 
 pub use self::api::{MaybeAIAgentOutputMessage, MessageToAIAgentOutputMessageError};
 use super::llms::LLMId;
-use crate::ai::api_error::AIApiError;
+use crate::ai::api_error::{AIApiError, DeserializationError};
 use crate::ai::block_context::BlockContext;
 use crate::ai::blocklist::block::view_impl::output::are_all_text_sections_empty;
 use crate::ai::skills::SkillDescriptor;
@@ -651,6 +651,22 @@ pub enum RenderableAIError {
 }
 
 impl RenderableAIError {
+    const TRANSIENT_NETWORK_ERROR_MESSAGE: &'static str =
+        "ZapNG lost connection while receiving the agent response. This is usually temporary.";
+    pub fn transient_network_error(will_attempt_resume: bool, waiting_for_network: bool) -> Self {
+        Self::Other {
+            error_message: Self::TRANSIENT_NETWORK_ERROR_MESSAGE.to_string(),
+            will_attempt_resume,
+            waiting_for_network,
+        }
+    }
+
+    fn is_transient_network_transport_error(error: &reqwest::Error) -> bool {
+        // If reqwest has an HTTP status, the server responded. Preserve the existing generic
+        // rendering for those failures rather than calling them lost connections.
+        error.status().is_none()
+    }
+
     pub fn is_invalid_api_key(&self) -> bool {
         matches!(self, Self::InvalidApiKey { .. })
     }
@@ -676,6 +692,12 @@ impl From<&AIApiError> for RenderableAIError {
         match value {
             AIApiError::QuotaLimit => Self::QuotaLimit,
             AIApiError::ServerOverloaded => Self::ServerOverloaded,
+            AIApiError::Transport(error)
+            | AIApiError::Deserialization(DeserializationError::Transport(error))
+                if Self::is_transient_network_transport_error(error) =>
+            {
+                Self::transient_network_error(false, false)
+            }
             AIApiError::Other(error)
                 if error
                     .downcast_ref::<crate::ai::agent_providers::context_overflow::ByopContextOverflowError>()
