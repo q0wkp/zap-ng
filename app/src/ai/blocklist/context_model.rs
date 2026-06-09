@@ -8,7 +8,7 @@
 //! is defined as additional context to be attached to the next AI query.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use ai::project_context::model::ProjectContextModel;
@@ -33,7 +33,6 @@ use crate::ai::agent::{
 use crate::ai::block_context::BlockContext;
 use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
-use crate::code_review::git_status_update::GitRepoStatusModel;
 #[cfg(feature = "local_fs")]
 use crate::code_review::github_repo_model::GitHubRepoModel;
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
@@ -745,14 +744,6 @@ impl BlocklistAIContextModel {
             if let Some(selected_text) = &self.pending_context_selected_text {
                 context.push(AIAgentContext::SelectedText(selected_text.clone()));
             }
-
-            // Add images from pending attachments
-            for attachment in &self.pending_attachments {
-                if let PendingAttachment::Image(image) = attachment {
-                    context.push(AIAgentContext::Image(image.clone()));
-                }
-            }
-
             // ZapNG P0/P1: 把 PendingFile 同步读入并以 AIAgentContext::File 推进 context。
             // - text-like (UTF-8 解析成功) → StringContent → 走 user_context.rs::render_file
             //   渲染成 <file> XML 块(BYOP)/ api::input_context::File(warp-own)
@@ -1409,7 +1400,8 @@ impl BlocklistAIContextModel {
 
     /// Drains all pending attachments, returning them, and emits the same update event as
     /// [`Self::clear_pending_attachments`] so the input's attachment chips disappear. Used to
-    /// move staged attachments into a forked conversation with its initial prompt.
+    /// move staged attachments onto a queued prompt row at enqueue time, or into a forked
+    /// conversation with its initial prompt.
     pub fn take_pending_attachments(
         &mut self,
         ctx: &mut ModelContext<Self>,
