@@ -21,6 +21,8 @@ fn command_line_launch_mode(gui: bool) -> LaunchMode {
         share: warp_cli::share::ShareArgs { share: None },
         mcp_specs: Vec::new(),
         mcp_servers: Vec::new(),
+        strict_mcp_startup: false,
+        mcp_startup_timeout: None,
         idle_on_complete: None,
         sandboxed: false,
         bedrock_inference_role: None,
