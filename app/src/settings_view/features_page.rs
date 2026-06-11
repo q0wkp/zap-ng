@@ -71,8 +71,9 @@ use crate::settings::{
     AtContextMenuInTerminalMode, AutocompleteSymbols, AutosuggestionKeybindingHint,
     CloudPreferencesSettings, CodeEditorLineNumberMode, CodeEditorLineNumberModeSetting,
     CodeSettings, CommandCorrections, CompletionsOpenWhileTyping, CopyOnSelect, CtrlTabBehavior,
-    DefaultSessionMode, DefaultSshKeepalive, EnableSlashCommandsInTerminal, EnableSshAutoDiscovery, ErrorUnderliningEnabled, ExtraMetaKeys, GPUSettings, GlobalHotkeyMode,
-    InputSettings, InputSettingsChangedEvent, LinuxSelectionClipboard, MiddleClickPasteEnabled,
+    DefaultSessionMode, DefaultSshKeepalive, EnableSlashCommandsInTerminal, EnableSshAutoDiscovery,
+    ErrorUnderliningEnabled, ExtraMetaKeys, GPUSettings, GlobalHotkeyMode, InputSettings,
+    InputSettingsChangedEvent, LinuxSelectionClipboard, MiddleClickPasteEnabled,
     MouseScrollMultiplier, PreferLowPowerGPU, PreferredGraphicsBackend, QuakeModeSettings,
     ScrollSettings, ScrollSettingsChangedEvent, SelectionSettings, ShowAutosuggestionIgnoreButton,
     ShowTerminalInputMessageBar, SplitPaneOnSameSshHost, SshSettings, SyntaxHighlighting,
@@ -390,6 +391,30 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         )),
         context,
         flags::SSH_AUTO_DISCOVERY_CONTEXT_FLAG,
+    ));
+
+    // Shown regardless of the tmux wrapper: even when it is on, the legacy
+    // ControlMaster wrapper is still what runs unless the user opts into the
+    // tmux wrapper, so this setting stays meaningful.
+    toggle_binding_pairs.push(ToggleSettingActionPair::new(
+        "reuse existing SSH ControlMaster in the Warp SSH wrapper",
+        builder(SettingsAction::FeaturesPageToggle(
+            FeaturesPageAction::ToggleSshReuseControlMaster,
+        )),
+        context,
+        flags::SSH_REUSE_CONTROL_MASTER_CONTEXT_FLAG,
+    ));
+
+    // Registered regardless of the SSHTmuxWrapper feature flag: even when the
+    // flag is on, the legacy ControlMaster wrapper is still what runs unless
+    // the user opts into the tmux wrapper, so this setting stays meaningful.
+    toggle_binding_pairs.push(ToggleSettingActionPair::new(
+        "reuse existing SSH ControlMaster in the Warp SSH wrapper",
+        builder(SettingsAction::FeaturesPageToggle(
+            FeaturesPageAction::ToggleSshReuseControlMaster,
+        )),
+        context,
+        flags::SSH_REUSE_CONTROL_MASTER_CONTEXT_FLAG,
     ));
 
     toggle_binding_pairs.push(ToggleSettingActionPair::new(
@@ -790,6 +815,7 @@ pub enum FeaturesPageAction {
     ToggleSshAutoDiscovery,
     ToggleSshDefaultKeepalive,
     ToggleSplitPaneOnSameSshHost,
+    ToggleSshReuseControlMaster,
     ToggleSnackbar,
     ToggleLinkTooltip,
     ToggleCompletionsOpenWhileTyping,
@@ -992,6 +1018,10 @@ impl FeaturesPageAction {
             Self::ToggleSplitPaneOnSameSshHost => TelemetryEvent::FeaturesPageAction {
                 action: "ToggleSplitPaneOnSameSshHost".to_string(),
                 value: to_string(*ssh_settings.split_pane_on_same_host.value()),
+            },
+            Self::ToggleSshReuseControlMaster => TelemetryEvent::FeaturesPageAction {
+                action: "ToggleSshReuseControlMaster".to_string(),
+                value: to_string(*ssh_settings.reuse_existing_control_master.value()),
             },
             Self::SetGlobalHotkeyMode(mode) => TelemetryEvent::FeaturesPageAction {
                 action: "SetGlobalHotkeyMode".to_string(),
@@ -1577,6 +1607,13 @@ impl TypedActionView for FeaturesPageView {
                 SshSettings::handle(ctx).update(ctx, |ssh_settings, ctx| {
                     report_if_error!(ssh_settings
                         .split_pane_on_same_host
+                        .toggle_and_save_value(ctx));
+                });
+            }
+            ToggleSshReuseControlMaster => {
+                SshSettings::handle(ctx).update(ctx, |ssh_settings, ctx| {
+                    report_if_error!(ssh_settings
+                        .reuse_existing_control_master
                         .toggle_and_save_value(ctx));
                 });
             }

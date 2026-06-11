@@ -51,5 +51,15 @@ define_settings_group!(SshSettings,
             toml_path: "warpify.ssh.split_pane_on_same_host",
             description: "Whether splitting a pane whose shell is in an SSH session opens the new pane on the same host, by running the same ssh command (or connecting through the SSH manager with the server's saved credentials) and then changing to the same directory there. Splitting with a chosen shell always opens a local shell.",
         },
+        reuse_existing_control_master: ReuseExistingSshControlMaster {
+            type: bool,
+            default: false,
+            supported_platforms: SupportedPlatforms::ALL,
+            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            private: false,
+            storage_key: "ReuseExistingSshControlMaster",
+            toml_path: "warpify.ssh.reuse_existing_control_master",
+            description: "Whether the legacy SSH wrapper attaches to an existing SSH ControlMaster for the destination host instead of always creating its own.",
+        },
     ]
 );

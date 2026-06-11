@@ -377,6 +377,7 @@ pub mod flags {
     pub const SSH_AUTO_DISCOVERY_CONTEXT_FLAG: &str = "SSH_Auto_Discovery";
     pub const SSH_DEFAULT_KEEPALIVE_CONTEXT_FLAG: &str = "SSH_Default_Keepalive";
     pub const SPLIT_PANE_ON_SAME_SSH_HOST_CONTEXT_FLAG: &str = "Split_Pane_On_Same_SSH_Host";
+    pub const SSH_REUSE_CONTROL_MASTER_CONTEXT_FLAG: &str = "SSH_Reuse_Control_Master";
     pub const NOTIFICATIONS_CONTEXT_FLAG: &str = "Notifications_Enabled";
     pub const LINK_TOOLTIP_CONTEXT_FLAG: &str = "Link_Tooltip";
     pub const COMPACT_MODE_CONTEXT_FLAG: &str = "Compact_Mode_Enabled";

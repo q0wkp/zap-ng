@@ -2940,6 +2940,13 @@ impl ansi::Handler for TerminalModel {
                 return;
             }
             self.register_session_id(remote_session_id);
+            if value.external_control_master {
+                log::info!(
+                    "SSH wrapper attached to an external ControlMaster at {}; \
+                     Warp will not tear it down on session exit",
+                    value.socket_path.display()
+                );
+            }
             self.pending_ssh_wrapper_session = Some(value);
             self.event_proxy
                 .send_terminal_event(Event::SSH(remote_shell));

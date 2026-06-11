@@ -18,7 +18,7 @@ use warpui::elements::{
 };
 use warpui::keymap::ContextPredicate;
 use warpui::presenter::ChildView;
-use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{
     Action, AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View,
@@ -33,6 +33,7 @@ use super::settings_page::{
 use super::{flags, SettingsAction, SettingsSection, ToggleSettingActionPair};
 use crate::appearance::Appearance;
 use crate::server::telemetry::TelemetryEvent;
+use crate::settings::{ReuseExistingSshControlMaster, SshSettings};
 use crate::terminal::warpify::settings::{
     EnableSshWarpification, SshExtensionInstallMode, SshExtensionInstallModeSetting,
     WarpifySettings, WarpifySettingsChangedEvent,
@@ -70,6 +71,8 @@ const ITEM_VERTICAL_SPACING: f32 = 24.;
 /// There's a built-in 10px margin below the text input.
 const BUILT_IN_TEXT_INPUT_MARGIN: f32 = 10.;
 const SPACE_AFTER_TEXT_INPUT: f32 = ITEM_VERTICAL_SPACING - BUILT_IN_TEXT_INPUT_MARGIN;
+
+const SSH_REUSE_CONTROL_MASTER_DESCRIPTION: &str = "Attach to a live SSH ControlMaster you already have configured for the destination host instead of creating a Warp-owned one. Takes effect in new tabs.";
 
 /// This page lets users configure when they get asked to warpify a session. Some shell commands
 /// are recognized by default. Users can add new shell commands, or prevent the default ones from
@@ -375,6 +378,9 @@ pub enum WarpifyPageAction {
     RemoveAddedCommand(usize),
     RemoveDenylistedCommand(usize),
     ToggleSshWarpification,
+    /// Toggles whether the legacy SSH wrapper attaches to an existing
+    /// ControlMaster for the destination host instead of creating its own.
+    ToggleReuseSshControlMaster,
     /// Set the SSH extension installation mode (always ask / always install / always skip).
     SetSshExtensionInstallMode(SshExtensionInstallMode),
     OpenUrl(String),
@@ -411,6 +417,23 @@ impl TypedActionView for WarpifyPageView {
                             dropdown.set_disabled(ctx);
                         }
                     });
+            }
+            ToggleReuseSshControlMaster => {
+                SshSettings::handle(ctx).update(ctx, |ssh_settings, ctx| {
+                    report_if_error!(ssh_settings
+                        .reuse_existing_control_master
+                        .toggle_and_save_value(ctx));
+                    send_telemetry_from_ctx!(
+                        TelemetryEvent::FeaturesPageAction {
+                            action: "ToggleSshReuseControlMaster".to_string(),
+                            value: ssh_settings
+                                .reuse_existing_control_master
+                                .value()
+                                .to_string(),
+                        },
+                        ctx
+                    );
+                });
             }
             SetSshExtensionInstallMode(mode) => {
                 WarpifySettings::handle(ctx).update(ctx, |warpify_settings, ctx| {
@@ -581,6 +604,7 @@ impl SettingsWidget for SubshellsWidget {
 #[derive(Default)]
 struct SSHWidget {
     enable_ssh_warpification_switch_state: SwitchStateHandle,
+    reuse_control_master_switch_state: SwitchStateHandle,
     local_only_icon_tooltip_states: RefCell<HashMap<String, MouseStateHandle>>,
 }
 
@@ -667,6 +691,60 @@ impl SettingsWidget for SSHWidget {
                 },
             );
         }
+
+        let reuse_existing_control_master = *SshSettings::as_ref(app)
+            .reuse_existing_control_master
+            .value();
+        add_setting(
+            &mut column,
+            &SshSettings::as_ref(app).reuse_existing_control_master,
+            move || {
+                let mut column = Flex::column();
+                column.add_child(render_body_item::<WarpifyPageAction>(
+                    "Reuse existing SSH ControlMaster".into(),
+                    None,
+                    LocalOnlyIconState::for_setting(
+                        ReuseExistingSshControlMaster::storage_key(),
+                        ReuseExistingSshControlMaster::sync_to_cloud(),
+                        &mut self.local_only_icon_tooltip_states.borrow_mut(),
+                        app,
+                    ),
+                    enable_ssh_warpification.into(),
+                    appearance,
+                    ui_builder
+                        .switch(self.reuse_control_master_switch_state.clone())
+                        .check(reuse_existing_control_master)
+                        .with_disabled(!enable_ssh_warpification)
+                        .build()
+                        .on_click(move |ctx, _, _| {
+                            if !enable_ssh_warpification {
+                                return;
+                            }
+                            ctx.dispatch_typed_action(
+                                WarpifyPageAction::ToggleReuseSshControlMaster,
+                            );
+                        })
+                        .finish(),
+                    None,
+                ));
+                column.add_child(
+                    ui_builder
+                        .paragraph(SSH_REUSE_CONTROL_MASTER_DESCRIPTION.to_owned())
+                        .with_style(UiComponentStyles {
+                            font_color: Some(_description_text_color.into_solid()),
+                            margin: Some(
+                                Coords::default()
+                                    .top(styles::DESCRIPTION_NEGATIVE_MARGIN_OFFSET)
+                                    .bottom(styles::DESCRIPTION_LINE_MARGIN_BOTTOM),
+                            ),
+                            ..Default::default()
+                        })
+                        .build()
+                        .finish(),
+                );
+                column.finish()
+            },
+        );
 
         column.finish()
     }
