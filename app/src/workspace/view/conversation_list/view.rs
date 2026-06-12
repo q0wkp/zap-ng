@@ -34,6 +34,7 @@ use crate::ai::agent_conversations_model::{
     AgentConversationEntryId, AgentConversationNavigationSubject, AgentConversationsModel,
 };
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
+use crate::ai::conversation_rename::rename_conversation;
 use crate::appearance::Appearance;
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
@@ -91,7 +92,11 @@ pub enum ConversationSection {
 #[derive(Clone, Debug)]
 enum ListItem {
     SectionHeader(ConversationSection),
-    Conversation(ConversationEntry),
+    Conversation {
+        entry: ConversationEntry,
+        /// The section the conversation is rendered under.
+        section: ConversationSection,
+    },
     /// The "+ New conversation" item at the end of the active section.
     StartNewConversation,
     ToggleViewAllButton,
@@ -135,6 +140,11 @@ pub enum ConversationListViewAction {
         conversation_id: AgentConversationEntryId,
         destination: ForkedConversationDestination,
     },
+    StartRename {
+        id: AgentConversationEntryId,
+    },
+    FinishRename,
+    CancelRename,
 }
 
 pub enum Event {
@@ -155,6 +165,8 @@ pub struct ConversationListView {
     item_overflow_menu: ViewHandle<Menu<ConversationListViewAction>>,
     /// Tracks the overflow menu state (which item it's open for and where to position it).
     overflow_menu_state: Option<OverflowMenuState>,
+    rename_editor: ViewHandle<EditorView>,
+    renaming_conversation_id: Option<AIConversationId>,
     selected_index: Option<usize>,
     collapsed_sections: HashSet<ConversationSection>,
     /// Cached flat list of items (headers + conversations) for rendering and navigation.
@@ -218,6 +230,30 @@ impl ConversationListView {
         ctx.subscribe_to_view(&query_editor, |me, _handle, event, ctx| {
             me.handle_query_editor_event(event, ctx);
         });
+        let rename_editor = ctx.add_typed_action_view(|ctx| {
+            let appearance = Appearance::as_ref(ctx);
+            EditorView::single_line(
+                SingleLineEditorOptions {
+                    text: TextOptions::ui_text(Some(appearance.ui_font_size() + 2.), appearance),
+                    select_all_on_focus: true,
+                    clear_selections_on_blur: true,
+                    propagate_and_no_op_vertical_navigation_keys:
+                        PropagateAndNoOpNavigationKeys::Always,
+                    propagate_horizontal_navigation_keys: PropagateHorizontalNavigationKeys::Always,
+                    ..Default::default()
+                },
+                ctx,
+            )
+        });
+        ctx.subscribe_to_view(&rename_editor, |me, _, event, ctx| match event {
+            EditorEvent::Blurred | EditorEvent::Enter => {
+                me.finish_rename(ctx);
+            }
+            EditorEvent::Escape => {
+                me.cancel_rename(ctx);
+            }
+            _ => {}
+        });
 
         // We use this as both the "view all" and "show less" button
         // (switching out the text on-toggle).
@@ -257,6 +293,8 @@ impl ConversationListView {
             toggle_view_all_button,
             item_overflow_menu,
             overflow_menu_state: None,
+            rename_editor,
+            renaming_conversation_id: None,
             selected_index: None,
             collapsed_sections: HashSet::new(),
             list_items: Arc::new(Vec::new()),
@@ -277,7 +315,10 @@ impl ConversationListView {
         let past_items: Vec<ListItem> = model
             .filtered_items()
             .iter()
-            .map(|entry| ListItem::Conversation(entry.clone()))
+            .map(|entry| ListItem::Conversation {
+                entry: entry.clone(),
+                section: ConversationSection::Past,
+            })
             .collect();
 
         let mut items = Vec::new();
@@ -337,7 +378,7 @@ impl ConversationListView {
         conversation_id: AgentConversationEntryId,
     ) -> Option<usize> {
         self.list_items.iter().position(|item| match item {
-            ListItem::Conversation(entry) => entry.id == conversation_id,
+            ListItem::Conversation { entry, .. } => entry.id == conversation_id,
             ListItem::SectionHeader(_)
             | ListItem::StartNewConversation
             | ListItem::ToggleViewAllButton => false,
@@ -386,7 +427,7 @@ impl ConversationListView {
 
     fn is_selectable(&self, index: usize) -> bool {
         self.get_list_item(index).is_some_and(|item| match item {
-            ListItem::Conversation(_) | ListItem::StartNewConversation => true,
+            ListItem::Conversation { .. } | ListItem::StartNewConversation => true,
             ListItem::SectionHeader(_) | ListItem::ToggleViewAllButton => false,
         })
     }
@@ -490,7 +531,7 @@ impl ConversationListView {
             ListItem::StartNewConversation => {
                 ctx.emit(Event::NewConversationInNewTab);
             }
-            ListItem::Conversation(entry) => {
+            ListItem::Conversation { entry, .. } => {
                 if let Some(action) = AgentConversationsModel::resolve_open_action(
                     AgentConversationNavigationSubject::Entry(entry.id),
                     None,
@@ -530,6 +571,56 @@ impl ConversationListView {
                 self.selected_index = (index..self.item_count()).find(|&i| self.is_selectable(i));
             }
         }
+        ctx.notify();
+    }
+
+    fn start_rename(&mut self, id: AgentConversationEntryId, ctx: &mut ViewContext<Self>) {
+        let Some(entry) = self.view_model.as_ref(ctx).get_item_by_id(&id, ctx) else {
+            return;
+        };
+        let Some(conversation_id) = entry.identity.local_conversation_id else {
+            return;
+        };
+
+        // Renaming requires the conversation to be loaded in the history model.
+        if BlocklistAIHistoryModel::as_ref(ctx)
+            .conversation(&conversation_id)
+            .is_none()
+        {
+            return;
+        }
+
+        self.overflow_menu_state = None;
+        self.renaming_conversation_id = Some(conversation_id);
+        self.selected_index = self.get_index_of_conversation_id(id);
+        let title = entry.display.title;
+        self.rename_editor.update(ctx, |editor, ctx| {
+            editor.clear_buffer_and_reset_undo_stack(ctx);
+            editor.insert_selected_text(&title, ctx);
+        });
+        ctx.focus(&self.rename_editor);
+        ctx.notify();
+    }
+
+    fn finish_rename(&mut self, ctx: &mut ViewContext<Self>) {
+        let Some(conversation_id) = self.renaming_conversation_id.take() else {
+            return;
+        };
+        let title = self.rename_editor.as_ref(ctx).buffer_text(ctx);
+        self.rename_editor.update(ctx, |editor, ctx| {
+            editor.clear_buffer_and_reset_undo_stack(ctx);
+        });
+        rename_conversation(conversation_id, title, ctx);
+        ctx.notify();
+    }
+
+    fn cancel_rename(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.renaming_conversation_id.take().is_none() {
+            return;
+        }
+        self.rename_editor.update(ctx, |editor, ctx| {
+            editor.clear_buffer_and_reset_undo_stack(ctx);
+        });
         ctx.notify();
     }
 
@@ -1028,6 +1119,15 @@ impl TypedActionView for ConversationListView {
                     destination: *destination,
                 });
             }
+            ConversationListViewAction::StartRename { id } => {
+                self.start_rename(*id, ctx);
+            }
+            ConversationListViewAction::FinishRename => {
+                self.finish_rename(ctx);
+            }
+            ConversationListViewAction::CancelRename => {
+                self.cancel_rename(ctx);
+            }
         }
     }
 }
@@ -1079,6 +1179,8 @@ impl View for ConversationListView {
             let overflow_menu = self.item_overflow_menu.clone();
             let overflow_menu_state = self.overflow_menu_state;
             let focused_conversation: Option<AgentConversationEntryId> = None;
+            let rename_editor = self.rename_editor.clone();
+            let renaming_conversation_id = self.renaming_conversation_id;
             let list_position_id = self.get_position_id();
             let tooltip_opens_right = TabSettings::as_ref(app)
                 .header_toolbar_chip_selection
@@ -1117,7 +1219,7 @@ impl View for ConversationListView {
                                         app,
                                     ))
                                 }
-                                ListItem::Conversation(entry) => {
+                                ListItem::Conversation { entry, .. } => {
                                     let conversation = model.get_item_by_id(&entry.id, app)?;
                                     let local_conversation_entry_id = conversation
                                         .identity
@@ -1134,6 +1236,17 @@ impl View for ConversationListView {
                                     } else {
                                         Some(&entry.highlight_indices)
                                     };
+                                    let local_conversation_id =
+                                        conversation.identity.local_conversation_id;
+                                    let is_renaming = renaming_conversation_id.is_some()
+                                        && local_conversation_id == renaming_conversation_id;
+                                    // Renaming requires the conversation to be loaded in the
+                                    // history model.
+                                    let can_rename = local_conversation_id.is_some_and(|id| {
+                                        BlocklistAIHistoryModel::as_ref(app)
+                                            .conversation(&id)
+                                            .is_some()
+                                    });
 
                                     let overflow_menu_display = match overflow_menu_state {
                                         Some(s) if s.conversation_id == entry.id => {
@@ -1156,6 +1269,9 @@ impl View for ConversationListView {
                                             overflow_menu: &overflow_menu,
                                             overflow_menu_display,
                                             conversation_id: entry.id,
+                                            is_renaming,
+                                            can_rename,
+                                            rename_editor: is_renaming.then_some(&rename_editor),
                                             list_position_id: &list_position_id,
                                             tooltip_opens_right,
                                         },
