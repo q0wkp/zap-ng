@@ -36,7 +36,7 @@ use crate::ai::AIRequestUsageModel;
 use crate::auth::{AuthManager, AuthStateProvider};
 use crate::changelog_model::ChangelogModel;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::code_review::git_status_update::GitStatusUpdateModel;
+use crate::code_review::git_repo_model::GitRepoModels;
 use crate::context_chips::prompt::Prompt;
 use crate::experiments;
 use crate::network::NetworkStatus;
@@ -118,7 +118,7 @@ pub fn initialize_app_for_terminal_view(app: &mut App) {
         model
     });
     app.add_singleton_model(FileSearchModel::new);
-    app.add_singleton_model(|_| GitStatusUpdateModel::new());
+    app.add_singleton_model(|_| GitRepoModels::new());
     // ZapNG:RepoOutlines 已删除,不再注册。
     app.add_singleton_model(HomeDirectoryWatcher::new_for_test);
     app.add_singleton_model(WarpManagedPathsWatcher::new_for_testing);
