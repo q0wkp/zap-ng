@@ -25,7 +25,7 @@ use crate::remote_server::ssh_transport::SshTransport;
 use crate::settings::PrivacySettings;
 // ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用 — `auth_client`
 // 调用点随 AuthClient 一同物理删。
-use crate::terminal::model::session::{IsLegacySSHSession, SessionInfo};
+use crate::terminal::model::session::{IsSSHWrapperSession, SessionInfo};
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::warpify::settings::{SshExtensionInstallMode, WarpifySettings};
 use crate::{send_telemetry_from_ctx, TelemetryEvent};
@@ -186,7 +186,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
 
     /// Idle -> AwaitingCheck
     fn on_ssh_init_shell_requested(&mut self, info: SessionInfo, ctx: &mut ModelContext<Self>) {
-        let IsLegacySSHSession::Yes { socket_path } = &info.is_legacy_ssh_session else {
+        let IsSSHWrapperSession::Yes { socket_path } = &info.is_ssh_wrapper_session else {
             return;
         };
         let session_id = info.session_id;

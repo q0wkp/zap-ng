@@ -89,7 +89,7 @@ pub struct SessionContext {
     /// 远端没装 warp shell hook)的连接信息。`session_type` 仍是 `Local`,
     /// 但 PTY 实际跑在远端,需要在 prompt 里告知 LLM,否则模型默认在本地 OS。
     ssh_connection_info: Option<InteractiveSshCommand>,
-    /// 是否为 legacy SSH 会话(`IsLegacySSHSession::Yes`)。
+    /// 是否为 legacy SSH 会话(`IsSSHWrapperSession::Yes`)。
     is_legacy_ssh: bool,
 }
 
@@ -102,7 +102,7 @@ impl SessionContext {
             .and_then(|info| info.ssh_connection_info.clone());
         let is_legacy_ssh = session_arc
             .as_ref()
-            .map(|s| s.is_legacy_ssh_session())
+            .map(|s| s.is_ssh_wrapper_session())
             .unwrap_or(false);
         SessionContext {
             session_type: session.session_type(app),

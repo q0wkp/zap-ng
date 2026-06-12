@@ -25,7 +25,6 @@ use crate::terminal::model::escape_sequences;
 use crate::terminal::model::session::{
     ExecutorCommandEvent, InBandCommandCancelledEvent, SessionInfo, Sessions,
 };
-use crate::terminal::model::tmux::commands::TmuxCommand;
 use crate::terminal::model_events::{AnsiHandlerEvent, ModelEvent, ModelEventDispatcher};
 use crate::terminal::shell::ShellType;
 use crate::terminal::view::LINEFEED_REGEX;
@@ -64,7 +63,6 @@ enum PtyWrite {
         /// The `mode` for the agent's write.
         mode: AIAgentPtyWriteMode,
     },
-    TmuxCommand(TmuxCommand),
     RunNativeShellCompletions(NativeShellCompletionsState),
 }
 
@@ -82,13 +80,6 @@ impl NativeShellCompletionsState {
     fn is_awaiting_prompt(&self) -> bool {
         matches!(self, Self::AwaitingPrompt { .. })
     }
-}
-
-enum TmuxControlMode {
-    /// Tmux control mode is started, but we don't have the primary pane yet.
-    Pending { buffer: Vec<u8> },
-    /// Tmux control mode is active.
-    Active { primary_pane: u32 },
 }
 
 /// Controller for writes to the PTY.
@@ -110,7 +101,6 @@ pub struct PtyController<T: EventLoopSender> {
     /// complete, it will be dropped to clean up the temporary file.
     #[cfg(not(target_family = "wasm"))]
     bootstrap_file: Option<TempBootstrapFile>,
-    tmux_control_mode: Option<TmuxControlMode>,
     in_flight_native_completions_state: Option<NativeShellCompletionsState>,
 }
 
@@ -142,17 +132,6 @@ impl<T: EventLoopSender> PtyController<T> {
             ModelEvent::Handler(AnsiHandlerEvent::UnsetBracketedPaste) => {
                 me.is_bracketed_paste_enabled = false;
             }
-            ModelEvent::Handler(AnsiHandlerEvent::StartTmuxControlMode) => {
-                me.tmux_control_mode = Some(TmuxControlMode::Pending {
-                    buffer: Default::default(),
-                });
-            }
-            ModelEvent::Handler(AnsiHandlerEvent::RunTmuxCommand(command)) => {
-                me.send_write_to_event_loop(PtyWrite::TmuxCommand(command.to_owned()), ctx);
-            }
-            ModelEvent::Handler(AnsiHandlerEvent::EndTmuxControlMode) => {
-                me.tmux_control_mode = None;
-            }
             ModelEvent::HonorPS1OutOfSync => {
                 // We force re-sync the PS1 state of Warp settings with the shell's environment variable, $WARP_HONOR_PS1, via
                 // a bindkey (which triggers a shell function).
@@ -161,19 +140,6 @@ impl<T: EventLoopSender> PtyController<T> {
                     me.send_switch_to_ps1_bindkey(ctx);
                 } else {
                     me.send_switch_to_warp_prompt_bindkey(ctx);
-                }
-            }
-            ModelEvent::Handler(AnsiHandlerEvent::TmuxControlModeReady { primary_pane }) => {
-                let previous_control_mode_state = me.tmux_control_mode.replace(TmuxControlMode::Active {
-                        primary_pane: *primary_pane,
-                    });
-                if let Some(TmuxControlMode::Pending { buffer }) = previous_control_mode_state {
-                    me.send_write_to_event_loop(
-                        PtyWrite::Bytes {
-                            bytes: Cow::Owned(buffer),
-                        },
-                        ctx,
-                    );
                 }
             }
             ModelEvent::CompletionsFinished(data) => {
@@ -246,9 +212,6 @@ impl<T: EventLoopSender> PtyController<T> {
                 ExecutorCommandEvent::CancelCommand { id } => {
                     me.cancel_in_band_command(id.as_str());
                 }
-                ExecutorCommandEvent::ExecuteTmuxCommand(command) => {
-                    me.send_write_to_event_loop(PtyWrite::TmuxCommand(command), ctx);
-                }
             },
             |_, _| (),
         );
@@ -264,7 +227,6 @@ impl<T: EventLoopSender> PtyController<T> {
             is_bracketed_paste_enabled: false,
             #[cfg(not(target_family = "wasm"))]
             bootstrap_file: None,
-            tmux_control_mode: None,
             in_flight_native_completions_state: None,
         }
     }
@@ -649,72 +611,43 @@ impl<T: EventLoopSender> PtyController<T> {
     /// If the write corresponds to a command, this also calls
     /// [`LineEditorStatus::did_execute_command()`].
     fn send_write_to_event_loop(&mut self, write: PtyWrite, ctx: &mut ModelContext<Self>) -> bool {
-        let (bytes_to_write, is_for_command, on_write_fn, raw_tmux_command, shell_type_for_split) =
-            match write {
-                PtyWrite::Command {
-                    command,
+        let (bytes_to_write, is_for_command, on_write_fn, shell_type_for_split) = match write {
+            PtyWrite::Command {
+                command,
+                shell_type,
+                before_write_fn: on_write_fn,
+                ..
+            } => (
+                Cow::Owned(bytes_to_execute_command(
+                    command.as_str(),
                     shell_type,
-                    before_write_fn: on_write_fn,
-                    ..
-                } => (
-                    Cow::Owned(bytes_to_execute_command(
-                        command.as_str(),
-                        shell_type,
-                        self.is_bracketed_paste_enabled,
-                    )),
-                    true,
-                    on_write_fn,
-                    false,
-                    Some(shell_type),
-                ),
-                PtyWrite::AgentInput { bytes, mode } => {
-                    let decorated_bytes =
-                        mode.decorate_bytes(bytes.into_owned(), self.is_bracketed_paste_enabled);
-                    (decorated_bytes.into(), false, None, false, None)
-                }
-                PtyWrite::Bytes { bytes } => (bytes, false, None, false, None),
-                PtyWrite::TmuxCommand(command) => {
-                    let command = command.get_command_string();
-                    debug_assert!(
-                        command.ends_with('\n'),
-                        "Tmux commands must end in a newlines so they are executed"
-                    );
-                    debug_assert!(
-                        self.tmux_control_mode.is_some(),
-                        "Received tmux command outside of control mode."
-                    );
-                    (command.into_bytes().into(), false, None, true, None)
-                }
-                PtyWrite::RunNativeShellCompletions(state) => {
-                    self.in_flight_native_completions_state = Some(state);
+                    self.is_bracketed_paste_enabled,
+                )),
+                true,
+                on_write_fn,
+                Some(shell_type),
+            ),
+            PtyWrite::AgentInput { bytes, mode } => {
+                let decorated_bytes =
+                    mode.decorate_bytes(bytes.into_owned(), self.is_bracketed_paste_enabled);
+                (decorated_bytes.into(), false, None, None)
+            }
+            PtyWrite::Bytes { bytes } => (bytes, false, None, None),
+            PtyWrite::RunNativeShellCompletions(state) => {
+                self.in_flight_native_completions_state = Some(state);
 
-                    // Send a ^Y control code to trigger the right bindkey.  We
-                    // then wait for an OSC-based signal from the shell before we
-                    // send the text that needs to be completed.
-                    let bytes = vec![0x19_u8];
-                    (bytes.into(), false, None, false, None)
-                }
-            };
+                // Send a ^Y control code to trigger the right bindkey.  We
+                // then wait for an OSC-based signal from the shell before we
+                // send the text that needs to be completed.
+                let bytes = vec![0x19_u8];
+                (bytes.into(), false, None, None)
+            }
+        };
 
         // The terminal hangs if we send 0 bytes through.
         if bytes_to_write.is_empty() {
             return false;
         }
-
-        let bytes_to_write = match &mut self.tmux_control_mode {
-            None => bytes_to_write,
-            Some(_) if raw_tmux_command => bytes_to_write,
-            Some(TmuxControlMode::Pending { buffer }) => {
-                buffer.extend_from_slice(&bytes_to_write);
-                return true;
-            }
-            Some(TmuxControlMode::Active { primary_pane }) => {
-                crate::terminal::model::tmux::format_input(*primary_pane, &bytes_to_write)
-                    .as_bytes()
-                    .to_owned()
-                    .into()
-            }
-        };
 
         if is_for_command {
             self.line_editor_status

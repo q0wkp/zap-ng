@@ -55,14 +55,40 @@ use crate::tab::TabTelemetryAction;
 use crate::terminal::block_list_viewport::InputMode;
 use crate::terminal::cli_agent_sessions::{CLIAgentInputEntrypoint, CLIAgentRichInputCloseReason};
 use crate::terminal::input::TelemetryInputSuggestionsMode;
-use crate::terminal::model::ansi::WarpificationUnavailableReason;
 use crate::terminal::model::block::BlockId;
 use crate::terminal::model::session::SessionId;
-use crate::terminal::model::terminal_model::{BlockSelectionCardinality, TmuxInstallationState};
+use crate::terminal::model::terminal_model::BlockSelectionCardinality;
 use crate::terminal::settings::AltScreenPaddingMode;
 use crate::terminal::shell::ShellType;
-use crate::terminal::ssh::ssh_detection::SshInteractiveSessionDetected;
 use crate::terminal::view::block_onboarding::onboarding_agentic_suggestions_block::OnboardingChipType;
+/// The different possible outcomes of detecting an interactive SSH session.
+/// Also the payload for the [`TelemetryEvent::SshInteractiveSessionDetected`] event.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum SshInteractiveSessionDetected {
+    #[serde(rename = "feature_disabled")]
+    FeatureDisabled,
+    #[serde(rename = "host_denylisted")]
+    HostDenylisted,
+    #[serde(rename = "warpify_prompt")]
+    ShouldPromptWarpification {
+        #[serde(skip)]
+        command: String,
+        #[serde(skip)]
+        host: Option<String>,
+    },
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TmuxInstallationState {
+    InstalledByWarpRootInThisSession,
+    InstalledByWarpInThisSession,
+    InstalledByWarpInPriorSession,
+    InstalledByUser,
+    #[default]
+    NotInstalled,
+}
+
 use crate::terminal::view::inline_banner::{
     ZeroStatePromptSuggestionTriggeredFrom, ZeroStatePromptSuggestionType,
 };
@@ -1570,11 +1596,6 @@ pub enum TelemetryEvent {
         tmux_installation: Option<TmuxInstallationState>,
         duration_ms: u64,
     },
-    /// An SSH Error block was displayed to the user.
-    SshTmuxWarpificationErrorBlock {
-        error: WarpificationUnavailableReason,
-        tmux_installation: Option<TmuxInstallationState>,
-    },
     /// A SSH Install Tmux Block was displayed.
     SshInstallTmuxBlockDisplayed,
     /// A SSH Install Tmux Block was accepted.
@@ -3069,13 +3090,6 @@ impl TelemetryEvent {
                 "duration_ms": duration_ms,
                 "tmux_installation": *tmux_installation,
             })),
-            TelemetryEvent::SshTmuxWarpificationErrorBlock {
-                error,
-                tmux_installation,
-            } => Some(json!({
-                "error": error,
-                "tmux_installation": *tmux_installation,
-            })),
             TelemetryEvent::WebObjectOpenedOnDesktop { object_metadata } => Some(json!({
                 "object": object_metadata,
             })),
@@ -4333,7 +4347,6 @@ impl TelemetryEvent {
             | TelemetryEvent::AgentToolbarDismissed
             | TelemetryEvent::WarpifyFooterAcceptedWarpify { .. }
             | TelemetryEvent::SshTmuxWarpificationSuccess { .. }
-            | TelemetryEvent::SshTmuxWarpificationErrorBlock { .. }
             | TelemetryEvent::SshInstallTmuxBlockDisplayed
             | TelemetryEvent::SshInstallTmuxBlockAccepted
             | TelemetryEvent::SshInstallTmuxBlockDismissed

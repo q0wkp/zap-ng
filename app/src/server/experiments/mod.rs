@@ -34,8 +34,6 @@ pub enum ServerExperiment {
     DisableAgentModeExperiment,
     EnvVarsEarlyAccessExperiment,
     AgentModeAnalyticsExperiment,
-    TmuxSshWarpificationControl,
-    TmuxSshWarpificationExperiment,
     SuggestedCodeDiffsControl,
     SuggestedCodeDiffsExperiment,
     PromptSuggestionsViaMaaControl,
@@ -75,8 +73,6 @@ impl ServerExperiment {
                 FeatureFlag::AIRules.set_enabled(true);
                 FeatureFlag::SuggestedRules.set_enabled(true);
             }
-            Self::TmuxSshWarpificationControl => FeatureFlag::SSHTmuxWrapper.set_enabled(false),
-            Self::TmuxSshWarpificationExperiment => FeatureFlag::SSHTmuxWrapper.set_enabled(true),
             Self::SuggestedCodeDiffsExperiment => {}
             Self::SuggestedCodeDiffsControl => {}
             Self::PromptSuggestionsViaMaaControl => {
