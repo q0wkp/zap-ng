@@ -43,7 +43,7 @@ use warpui::{AppContext, Element, SingletonEntity, ViewContext, ViewHandle};
 use super::ai_page::{AISettingsPageAction, AISettingsPageView, ModelCapabilityKind};
 use super::settings_page::{build_sub_header, SettingsWidget, HEADER_PADDING};
 use crate::ai::agent_providers::AgentProviderSecrets;
-use crate::appearance::Appearance;
+use crate::appearance::{Appearance, AppearanceEvent};
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
 };
@@ -592,6 +592,29 @@ impl AgentProvidersWidget {
         ctx.subscribe_to_view(&api_key_editor, move |_, editor, event, ctx| {
             collapse_selection_if_blurred(&editor, event, ctx);
         });
+
+        // Editor text colors are snapshotted at construction via
+        // `text_colors_override`, so refresh them whenever the theme changes.
+        let themed_editors = [
+            name_editor.clone(),
+            base_url_editor.clone(),
+            api_key_editor.clone(),
+        ];
+        ctx.subscribe_to_model(
+            &Appearance::handle(ctx),
+            move |_, _appearance, event, ctx| {
+                if let AppearanceEvent::ThemeChanged = event {
+                    let text_colors =
+                        crate::settings_view::editor_text_colors(Appearance::as_ref(ctx));
+                    for editor in &themed_editors {
+                        let colors = text_colors.clone();
+                        editor.update(ctx, move |editor, ctx| {
+                            editor.set_text_colors(colors, ctx);
+                        });
+                    }
+                }
+            },
+        );
 
         // ---- 模型行 ----
         let model_rows: Vec<ModelRow> = provider
