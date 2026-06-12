@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
 use warp_core::features::FeatureFlag;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::new_scrollable::{NewScrollable, ScrollableAppearance, SingleAxisConfig};
 use warpui::elements::{
     Border, ChildView, Clipped, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
@@ -19,6 +20,7 @@ use warpui::elements::{
     Text, DEFAULT_UI_LINE_HEIGHT_RATIO,
 };
 use warpui::fonts::{Properties, Style, Weight};
+use warpui::keymap::Keystroke;
 use warpui::platform::Cursor;
 use warpui::text_layout::ClipConfig;
 use warpui::{
@@ -27,6 +29,7 @@ use warpui::{
 };
 
 use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::blocklist::agent_view::shortcuts::render_keystroke_with_color_overrides;
 use crate::ai::blocklist::block::cli_controller::{CLISubagentController, CLISubagentEvent};
 use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, QueuedQueryEvent, QueuedQueryId,
@@ -37,6 +40,7 @@ use crate::editor::{
     EditorOptions, EditorView, Event as EditorEvent, PropagateAndNoOpEscapeKey,
     PropagateAndNoOpNavigationKeys, PropagateHorizontalNavigationKeys, TextOptions,
 };
+use crate::terminal::cli_agent_sessions::{CLIAgentSessionsModel, CLIAgentSessionsModelEvent};
 use crate::terminal::input::suggestions_mode_model::InputSuggestionsModeModel;
 use crate::ui_components::icons::Icon as TerminalIcon;
 use crate::util::truncation::truncate_from_end;
@@ -45,6 +49,7 @@ use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme
 const MAX_PROMPT_LINES: f32 = 5.;
 /// Max characters shown in a row's single-line preview before truncation.
 const PROMPT_PREVIEW_MAX_CHARS: usize = 500;
+const SEND_NOW_AS_READ_ONLY_VIEWER_TOOLTIP: &str = "Read-only viewers cannot send prompts.";
 
 /// Returns the position-cache id used to look up a row's bounding rect during a drag.
 /// Indexed by the row's current visual index so swaps maintain stable lookups.
@@ -129,6 +134,15 @@ pub struct QueuedPromptsPanelView {
     /// because no other view reads this. Reset whenever the active conversation changes or the
     /// queue is cleared.
     collapsed: bool,
+    /// Host-pushed: whether this terminal can send prompts at all (false for read-only
+    /// shared-session viewers). Gates the send-now buttons, empty-Enter sends, and the hint.
+    can_send_prompt: bool,
+    /// Host input's editor. An empty input is what makes Enter send the top queued row, so
+    /// Enter-send and hint decisions read its emptiness live.
+    host_editor: ViewHandle<EditorView>,
+    /// Last observed emptiness of `host_editor`; only damps re-render notifications to
+    /// empty <-> non-empty transitions. Decisions always read the editor live.
+    host_editor_was_empty: bool,
     header_mouse_state: MouseStateHandle,
     row_states: HashMap<QueuedQueryId, QueuedPromptRowState>,
     dragging_query_id: Option<QueuedQueryId>,
@@ -175,12 +189,26 @@ impl QueuedPromptsPanelView {
         terminal_view_id: EntityId,
         suggestions_mode_model: ModelHandle<InputSuggestionsModeModel>,
         cli_subagent_controller: ModelHandle<CLISubagentController>,
+        host_editor: ViewHandle<EditorView>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         let edit_editor = build_edit_editor(ctx);
 
         ctx.subscribe_to_view(&edit_editor, |me, _, event, ctx| {
             me.handle_edit_editor_event(event, ctx);
+        });
+
+        // The header hint hides while the CLI-agent rich input is open (Enter submits to the
+        // CLI agent there), so re-render when it opens or closes.
+        ctx.subscribe_to_model(&CLIAgentSessionsModel::handle(ctx), |me, _, event, ctx| {
+            me.handle_cli_agent_sessions_event(event, ctx);
+        });
+
+        // Enter-send and the header hint depend on the host input's emptiness, which is read
+        // live from `host_editor`; re-render when the buffer transitions between empty and
+        // non-empty.
+        ctx.subscribe_to_view(&host_editor, |me, _, event, ctx| {
+            me.handle_host_editor_event(event, ctx);
         });
 
         let history_handle = BlocklistAIHistoryModel::handle(ctx);
@@ -200,6 +228,7 @@ impl QueuedPromptsPanelView {
             me.handle_cli_subagent_event(event, ctx);
         });
 
+        let host_editor_was_empty = host_editor.as_ref(ctx).is_empty(ctx);
         let mut me = Self {
             view_id: ctx.view_id(),
             terminal_view_id,
@@ -209,6 +238,9 @@ impl QueuedPromptsPanelView {
             edit_editor_is_single_logical_line: true,
             edit_editor_scroll_state: Default::default(),
             collapsed: false,
+            can_send_prompt: true,
+            host_editor,
+            host_editor_was_empty,
             header_mouse_state: MouseStateHandle::default(),
             row_states: HashMap::new(),
             dragging_query_id: None,
@@ -224,6 +256,71 @@ impl QueuedPromptsPanelView {
     fn clear_drag_state(&mut self) {
         self.dragging_query_id = None;
         self.drag_start_index = None;
+    }
+
+    /// Updates whether this terminal can send prompts (false for read-only shared-session
+    /// viewers). Pushed by the host on construction and when the shared-session role changes.
+    pub fn set_can_send_prompt(&mut self, can_send_prompt: bool, ctx: &mut ViewContext<Self>) {
+        if self.can_send_prompt == can_send_prompt {
+            return;
+        }
+        self.can_send_prompt = can_send_prompt;
+        self.update_send_now_availability(ctx);
+        ctx.notify();
+    }
+
+    /// True when pressing Enter in the host input should send the top queued row instead of
+    /// performing its usual action: the panel is showing, prompts can be sent, the input is
+    /// empty (read live from the host editor, so the decision cannot trail same-update buffer
+    /// changes), and the CLI-agent rich input is closed (Enter submits to the CLI agent there).
+    pub fn enter_sends_queued_prompt(&self, ctx: &AppContext) -> bool {
+        self.should_render(ctx)
+            && self.can_send_prompt
+            && self.host_editor.as_ref(ctx).is_empty(ctx)
+            && !CLIAgentSessionsModel::as_ref(ctx).is_input_open(self.terminal_view_id)
+    }
+
+    /// Whether the header shows the "⏎ to send" hint: Enter would send, no row is in inline
+    /// edit mode, and the head row is sendable (not the locked initial cloud-mode prompt).
+    fn should_show_enter_hint(&self, ctx: &AppContext) -> bool {
+        let Some(conv_id) = self.active_conversation_id else {
+            return false;
+        };
+        let queue_model = QueuedQueryModel::as_ref(ctx);
+        self.enter_sends_queued_prompt(ctx)
+            && queue_model.editing_row(conv_id).is_none()
+            && !queue_model.queue(conv_id).is_empty()
+    }
+
+    /// Re-renders when the host input transitions between empty and non-empty, so the header
+    /// hint tracks whether Enter would send.
+    fn handle_host_editor_event(&mut self, event: &EditorEvent, ctx: &mut ViewContext<Self>) {
+        if !matches!(event, EditorEvent::Edited(_) | EditorEvent::BufferReplaced) {
+            return;
+        }
+        let is_empty = self.host_editor.as_ref(ctx).is_empty(ctx);
+        if is_empty != self.host_editor_was_empty {
+            self.host_editor_was_empty = is_empty;
+            ctx.notify();
+        }
+    }
+
+    /// Re-renders the header hint when the CLI-agent rich input opens or closes for this
+    /// terminal.
+    fn handle_cli_agent_sessions_event(
+        &mut self,
+        event: &CLIAgentSessionsModelEvent,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let CLIAgentSessionsModelEvent::InputSessionChanged {
+            terminal_view_id, ..
+        } = event
+        else {
+            return;
+        };
+        if *terminal_view_id == self.terminal_view_id {
+            ctx.notify();
+        }
     }
 
     /// Reseed `row_states` for `conv_id`'s queue, dropping any state for rows not in that queue.
@@ -246,14 +343,16 @@ impl QueuedPromptsPanelView {
     /// Updates each row's "send now" tooltip: while a long-running-command subagent controls the
     /// terminal, the button says it sends to that subagent; otherwise it is the default "Send now".
     fn update_send_now_availability(&mut self, ctx: &mut ViewContext<Self>) {
-        let tooltip = if self
+        let (tooltip, disabled): (String, bool) = if !self.can_send_prompt {
+            (SEND_NOW_AS_READ_ONLY_VIEWER_TOOLTIP.to_owned(), true)
+        } else if self
             .cli_subagent_controller
             .as_ref(ctx)
             .is_agent_in_control()
         {
-            crate::t!("queued-prompt-tooltip-send-now-lrc")
+            (crate::t!("queued-prompt-tooltip-send-now-lrc"), false)
         } else {
-            crate::t!("queued-prompt-tooltip-send-now")
+            (crate::t!("queued-prompt-tooltip-send-now"), false)
         };
         let buttons: Vec<ViewHandle<ActionButton>> = self
             .row_states
@@ -262,7 +361,8 @@ impl QueuedPromptsPanelView {
             .collect();
         for button in buttons {
             button.update(ctx, |button, ctx| {
-                button.set_tooltip(Some(tooltip.clone()), ctx);
+                button.set_disabled(disabled, ctx);
+                button.set_tooltip(Some(tooltip.to_owned()), ctx);
             });
         }
     }
@@ -485,6 +585,25 @@ impl QueuedPromptsPanelView {
     }
 }
 
+#[cfg(test)]
+impl QueuedPromptsPanelView {
+    /// Test accessor: whether the "send now" button for `query_id` is currently disabled.
+    pub(super) fn send_now_button_disabled_for_test(
+        &self,
+        query_id: QueuedQueryId,
+        ctx: &AppContext,
+    ) -> Option<bool> {
+        self.row_states
+            .get(&query_id)
+            .map(|state| state.send_now_button.as_ref(ctx).is_disabled())
+    }
+
+    /// Test accessor: whether the header currently shows the "⏎ to send" hint.
+    pub(super) fn enter_hint_shown_for_test(&self, ctx: &AppContext) -> bool {
+        self.should_show_enter_hint(ctx)
+    }
+}
+
 impl TypedActionView for QueuedPromptsPanelView {
     type Action = QueuedPromptsPanelAction;
 
@@ -612,14 +731,19 @@ impl View for QueuedPromptsPanelView {
             return Empty::new().finish();
         };
 
-        let appearance = Appearance::as_ref(app);
         let queue_model = QueuedQueryModel::as_ref(app);
         let queue: Vec<_> = queue_model.queue(conv_id).to_vec();
         let editing_row_id = queue_model.editing_row(conv_id);
         let collapsed = self.collapsed;
 
         let panel_view_id = self.view_id;
-        let header = render_header(queue.len(), collapsed, &self.header_mouse_state, appearance);
+        let header = render_header(
+            queue.len(),
+            collapsed,
+            self.should_show_enter_hint(app),
+            &self.header_mouse_state,
+            app,
+        );
         let mut panel = Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
             .with_child(header);
@@ -729,12 +853,16 @@ fn updated_index_from_vertical_drag(
 fn render_header(
     count: usize,
     collapsed: bool,
+    show_enter_hint: bool,
     header_mouse_state: &MouseStateHandle,
-    appearance: &Appearance,
+    app: &AppContext,
 ) -> Box<dyn Element> {
+    let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
     let label_text = header_label_text(count);
     let sub_text_color: ColorU = theme.sub_text_color(theme.surface_1()).into();
+    // The keycap is dimmed relative to the header text so it reads as a secondary affordance.
+    let keycap_color: ColorU = internal_colors::text_disabled(theme, theme.surface_1());
     let banner_background: Fill = theme.surface_overlay_1().into();
     let border_color: Fill = theme.split_pane_border_color().into();
     let chevron_icon = if collapsed {
@@ -758,12 +886,37 @@ fn render_header(
             .with_color(sub_text_color)
             .with_selectable(false)
             .finish();
-        let row = Flex::row()
+        let mut row = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(4.)
             .with_child(chevron)
-            .with_child(label)
-            .finish();
+            .with_child(label);
+        if show_enter_hint {
+            // Follow the message-bar hint spacing conventions (see
+            // `render_message_bar_items`): 8px between the label and the keycap, 4px between
+            // the keycap and its text. The row's 4px flex spacing provides part of each gap.
+            let keycap = render_keystroke_with_color_overrides(
+                &Keystroke {
+                    key: "enter".to_owned(),
+                    ..Default::default()
+                },
+                Some(keycap_color),
+                None,
+                app,
+            );
+            row.add_child(Container::new(keycap).with_margin_left(4.).finish());
+            row.add_child(
+                Text::new("to send", ui_font_family, ui_font_size)
+                    .with_style(Properties {
+                        style: Style::Normal,
+                        weight: Weight::Normal,
+                    })
+                    .with_color(sub_text_color)
+                    .with_selectable(false)
+                    .finish(),
+            );
+        }
+        let row = row.finish();
         Container::new(row)
             .with_horizontal_padding(16.)
             .with_vertical_padding(8.)
