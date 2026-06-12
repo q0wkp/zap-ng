@@ -23,15 +23,15 @@ use crate::codebase_index_proto::{
 };
 use crate::proto::{
     notification, read_file_chunk_response, rename_file_response, server_message,
-    session_scoped_request, Abort, Authenticate, BufferEdit, ClientMessage, CloseBuffer,
-    CreateDirectory, CreateDirectoryResponse, DeleteFile, DiffMode, DiffStateFileDelta,
-    DiffStateMetadataUpdate, DiffStateSnapshot, ErrorCode, ImageFileVersion, Initialize,
-    InitializeResponse, ListDirectory, ListDirectoryResponse, LoadRepoMetadataDirectoryResponse,
-    NavigatedToDirectoryResponse, ReadFileChunk, ReadFileChunkResponse, ReadFileContextRequest,
-    ReadFileContextResponse, ReadImageThumbnail, ReadImageThumbnailResponse, RenameFile,
-    ResolvePath, ResolvePathResponse, RunCommandRequest, RunCommandResponse, SaveBuffer,
-    SaveBufferResponse, ServerMessage, SessionBootstrapped, TextEdit, UnsubscribeDiffState,
-    WriteFileChunk, WriteFileChunkResponse,
+    session_scoped_request, Abort, Authenticate, BufferEdit, BundledSkillProto, ClientMessage,
+    CloseBuffer, CreateDirectory, CreateDirectoryResponse, DeleteFile, DiffMode,
+    DiffStateFileDelta, DiffStateMetadataUpdate, DiffStateSnapshot, ErrorCode, ImageFileVersion,
+    Initialize, InitializeResponse, ListDirectory, ListDirectoryResponse,
+    LoadRepoMetadataDirectoryResponse, NavigatedToDirectoryResponse, ReadFileChunk,
+    ReadFileChunkResponse, ReadFileContextRequest, ReadFileContextResponse, ReadImageThumbnail,
+    ReadImageThumbnailResponse, RenameFile, ResolvePath, ResolvePathResponse, RunCommandRequest,
+    RunCommandResponse, SaveBuffer, SaveBufferResponse, ServerMessage, SessionBootstrapped,
+    TextEdit, UnsubscribeDiffState, WriteFileChunk, WriteFileChunkResponse,
 };
 use crate::protocol::{self, ProtocolError, RequestId};
 use crate::repo_metadata_proto::{proto_snapshot_to_update, proto_to_repo_metadata_update};
@@ -132,6 +132,8 @@ pub enum ClientEvent {
         mode: DiffMode,
         delta: DiffStateFileDelta,
     },
+    /// The daemon pushed its pre-parsed bundled skill catalog.
+    BundledSkillsSnapshotReceived { skills: Vec<BundledSkillProto> },
 }
 
 /// Parameters for the `Initialize` handshake, sent to the daemon at
@@ -990,6 +992,11 @@ impl RemoteServerClient {
                     repo_path,
                     mode,
                     delta,
+                })
+            }
+            server_message::Message::BundledSkillsSnapshot(snapshot) => {
+                Some(ClientEvent::BundledSkillsSnapshotReceived {
+                    skills: snapshot.skills,
                 })
             }
             other => {

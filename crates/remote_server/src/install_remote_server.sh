@@ -25,6 +25,7 @@
 #   6 - the tarball's SHA-256 differs from the published one
 # None of them stops the client's SCP fallback, which downloads the tarball and verifies it on
 # the client: a tarball it uploads is extracted without a check here.
+#   {bundled_resources_dir_name} - 安装脚本放置 artifact 的 resources/ 树的全局目录名
 set -e
 
 arch=$(uname -m)
@@ -163,4 +164,17 @@ if [ ! -f "$bin" ]; then
 fi
 if [ -z "$bin" ]; then echo "no binary found in tarball" >&2; exit 1; fi
 chmod +x "$bin"
+
+# Install the resources tree at the global, version-independent location
+# the daemon reads. `$tmpdir` lives inside `$install_dir`, so the `mv` is a
+# same-filesystem rename. Installed before the binary so an interrupted
+# install never leaves a new binary without its resources — the binary miss
+# re-triggers this script. A tarball without resources is not an error: the
+# daemon simply has no bundled skills.
+resources="$(dirname "$bin")/resources"
+if [ -d "$resources" ]; then
+  rm -rf "$install_dir/{bundled_resources_dir_name}"
+  mv "$resources" "$install_dir/{bundled_resources_dir_name}"
+fi
+
 mv "$bin" "$install_dir/{binary_name}{version_suffix}"
