@@ -167,7 +167,7 @@ impl SettingsWidget for LocalControlModeWidget {
             ToggleState::Enabled,
             appearance,
             ChildView::new(&view.local_control_mode_dropdown).finish(),
-            Some("zapngctrl allows for scripting ZapNG's UI.  Use with care.'".to_owned()),
+            Some("zapngctrl allows for scripting ZapNG's UI. Use with care.".to_owned()),
         )
     }
 }

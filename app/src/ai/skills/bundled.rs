@@ -507,9 +507,12 @@ pub(crate) fn icon_for_bundled_skill(skill_id: &str) -> Icon {
 
 /// Returns the activation condition for a bundled skill.
 ///
-/// Most skills are always active. Skills that depend on a bundled resource
-/// file use `RequiresFile` so they only appear when the resource is present.
-fn activation_for_bundled_skill(skill_id: &str, resources_dir: &Path) -> BundledSkillActivation {
+/// Most skills are always active. Other skills appear only when their required
+/// feature, integration, or bundled resource is available.
+pub(crate) fn activation_for_bundled_skill(
+    skill_id: &str,
+    resources_dir: &Path,
+) -> BundledSkillActivation {
     match skill_id {
         "modify-settings" => {
             BundledSkillActivation::RequiresFile(resources_dir.join("settings_schema.json"))

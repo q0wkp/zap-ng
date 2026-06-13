@@ -47,7 +47,7 @@ pub mod i18n;
 mod input_classifier;
 mod interval_timer;
 mod linear;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(feature = "local_fs")]
 mod local_control;
 mod local_managed_secrets;
 mod menu;
