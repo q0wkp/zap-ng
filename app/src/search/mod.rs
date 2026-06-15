@@ -15,7 +15,6 @@ mod palette_styles;
 mod search_bar;
 pub mod search_results_menu;
 pub mod slash_command_menu;
-pub mod welcome_palette;
 mod workflows;
 
 // Re-export core search types.

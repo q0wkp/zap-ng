@@ -153,14 +153,6 @@ impl SearchItem for ProjectSearchItem {
     fn accessibility_label(&self) -> String {
         format!("Project: {}", self.name)
     }
-
-    fn dedup_key(&self) -> Option<String> {
-        if os_probably_case_sensitive() {
-            Some(self.path.clone())
-        } else {
-            Some(self.path.to_lowercase())
-        }
-    }
 }
 
 impl PartialOrd for ProjectSearchItem {

@@ -4023,7 +4023,6 @@ impl PaneGroup {
             | IPaneType::SshServer
             | IPaneType::Sftp
             | IPaneType::RequestInspector
-            | IPaneType::Welcome
             | IPaneType::DeferredPlaceholder => TypedPane::Other,
             #[cfg(test)]
             IPaneType::Dummy => TypedPane::Other,
