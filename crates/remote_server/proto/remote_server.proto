@@ -41,7 +41,6 @@ message HostScopedRequest {
     GitCommitChainRequest git_commit_chain = 15;
     GitPushRequest git_push = 16;
     GitCreatePrRequest git_create_pr = 17;
-    GitGetPrInfoRequest git_get_pr_info = 18;
     GitGetCommittedBranchFilesRequest git_get_committed_branch_files = 20;
   }
 }
@@ -88,6 +87,9 @@ message Notification {
     BufferEdit buffer_edit = 5;
     CloseBuffer close_buffer = 6;
     UnsubscribeDiffState unsubscribe_diff_state = 7;
+    UpdateGitStatus update_git_status = 8;
+    UpdateGitHubPrInfo update_github_pr_info = 9;
+    UpdateGitHubRepoInfo update_github_repo_info = 10;
   }
 }
 // Top-level envelope for all server → client messages.
@@ -129,9 +131,11 @@ message ServerMessage {
     GitCommitChainResponse git_commit_chain_response = 32;
     GitPushResponse git_push_response = 33;
     GitCreatePrResponse git_create_pr_response = 34;
-    GitGetPrInfoResponse git_get_pr_info_response = 35;
     GitGetCommittedBranchFilesResponse git_get_committed_branch_files_response = 37;
     BundledSkillsSnapshot bundled_skills_snapshot = 38;
+    GitStatusPush git_status_push = 39;
+    GitHubPrInfoPush github_pr_info_push = 40;
+    GitHubRepositoryInfoPush github_repository_info_push = 41;
   }
 }
 

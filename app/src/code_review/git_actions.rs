@@ -61,10 +61,3 @@ pub async fn run_push(
 pub async fn create_pr(repo_path: &Path, path_env: Option<&str>) -> anyhow::Result<PrInfo> {
     git::create_pr(repo_path, None, None, path_env).await
 }
-
-/// Fetches PR info for the current branch (the "view PR" action). Returns
-/// `Ok(None)` when the branch has no open PR.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
-pub async fn get_pr(repo_path: &Path, path_env: Option<&str>) -> anyhow::Result<Option<PrInfo>> {
-    git::get_pr_for_branch(repo_path, path_env).await
-}
