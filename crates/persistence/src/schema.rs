@@ -402,6 +402,7 @@ diesel::table! {
         name -> Nullable<Text>,
         color -> Nullable<Text>,
         collapsed -> Bool,
+        pinned -> Bool,
     }
 }
 
@@ -412,6 +413,7 @@ diesel::table! {
         custom_title -> Nullable<Text>,
         color -> Nullable<Text>,
         tab_group_id -> Nullable<Integer>,
+        pinned -> Bool,
     }
 }
 
