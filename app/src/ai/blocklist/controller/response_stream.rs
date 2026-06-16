@@ -861,3 +861,6 @@ async fn byop_required_response_stream(
     .take_until(cancellation_rx);
     Ok(Box::pin(error_stream))
 }
+#[cfg(test)]
+#[path = "response_stream_tests.rs"]
+mod tests;

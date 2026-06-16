@@ -29,8 +29,9 @@ use warpui::r#async::{FutureExt, TimeoutError};
 use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
 use crate::ai::agent::{
-    AIAgentActionResultType, AIAgentExchange, AIAgentInput, AIAgentOutput, AIAgentOutputStatus,
-    CancellationReason, FinishedAIAgentOutput, RenderableAIError, RequestFileEditsResult,
+    AIAgentExchange, AIAgentInput, AIAgentOutput, AIAgentOutputStatus,
+    CancellationReason, FinishedAIAgentOutput, RenderableAIError,
+    TransientNetworkErrorKind,
 };
 use crate::ai::agent_events::DisabledAgentEventStreamClient;
 use crate::ai::agent_sdk::driver::harness::{
@@ -1646,7 +1647,11 @@ impl AgentDriver {
                                 _ => None,
                             })
                             .unwrap_or_else(|| {
-                                RenderableAIError::transient_network_error(false, false)
+                                RenderableAIError::transient_network_error(
+                                    false,
+                                    false,
+                                    TransientNetworkErrorKind::MissingExchangeError,
+                                )
                             });
                         run_exit.end_run_after(
                             AUTO_RESUME_TIMEOUT,
