@@ -54,6 +54,9 @@ pub enum AIApiError {
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 
+    #[error("Connection closed before the response finished.")]
+    UnexpectedEof,
+
     #[error("Got error when streaming {stream_type}: {source:#}")]
     Stream {
         stream_type: &'static str,
@@ -170,6 +173,7 @@ impl AIApiError {
             | AIApiError::ServerOverloaded
             | AIApiError::Deserialization(_)
             | AIApiError::NoContextFound
+            | AIApiError::UnexpectedEof
             | AIApiError::Stream { .. } => true,
             AIApiError::Other(error) => {
                 error.downcast_ref::<BlockedByopReadinessError>().is_none()
@@ -192,9 +196,10 @@ impl ErrorExt for AIApiError {
             AIApiError::Other(error) => error.is_actionable(),
             AIApiError::Stream { source, .. } => source.is_actionable(),
             AIApiError::ErrorStatus(_, _) => self.is_retryable(),
-            AIApiError::QuotaLimit | AIApiError::ServerOverloaded | AIApiError::NoContextFound => {
-                false
-            }
+            AIApiError::QuotaLimit
+            | AIApiError::ServerOverloaded
+            | AIApiError::NoContextFound
+            | AIApiError::UnexpectedEof => false,
         }
     }
 }

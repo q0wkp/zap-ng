@@ -298,8 +298,9 @@ impl NotificationsModel {
         };
 
         match status {
-            // agent 重新开始干活 → 之前的通知作废。
-            ConversationStatus::InProgress => {
+            // When the agent resumes its work (or is automatically recovering from a
+            // transient failure), clear stale notifications.
+            ConversationStatus::InProgress | ConversationStatus::TransientError => {
                 self.remove_notification_by_source(origin, ctx);
             }
             ConversationStatus::Success => {

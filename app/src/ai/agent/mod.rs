@@ -715,10 +715,18 @@ impl From<&AIApiError> for RenderableAIError {
             AIApiError::QuotaLimit => Self::QuotaLimit,
             AIApiError::ServerOverloaded => Self::ServerOverloaded,
             AIApiError::Transport(error)
-            | AIApiError::Deserialization(DeserializationError::Transport(error))
-                if Self::is_transient_network_transport_error(error) =>
-            {
-                Self::transient_network_error(false, false)
+            | AIApiError::Deserialization(DeserializationError::Transport(error)) => {
+                // A transport error with no HTTP status is a lost-connection failure; one that
+                // carries a status means the server responded, so it gets generic rendering.
+                if Self::is_transient_network_transport_error(error) {
+                    Self::transient_network_error(false, false)
+                } else {
+                    Self::Other {
+                        error_message: format!("Request failed with error: {value:?}"),
+                        will_attempt_resume: false,
+                        waiting_for_network: false,
+                    }
+                }
             }
             AIApiError::Other(error)
                 if error
@@ -727,6 +735,8 @@ impl From<&AIApiError> for RenderableAIError {
             {
                 Self::ContextWindowExceeded(error.to_string())
             }
+            // A connection that ends with no complete response is a lost connection too.
+            AIApiError::UnexpectedEof => Self::transient_network_error(false, false),
             AIApiError::Other(error) => Self::Other {
                 error_message: error.to_string(),
                 will_attempt_resume: false,
