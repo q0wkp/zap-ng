@@ -3154,6 +3154,8 @@ global-search-description = Поиск по файлам во всех теку�
 global-search-unavailable-title = Глобальный поиск недоступен
 global-search-unavailable-description = Для глобального поиска требуется доступ к локальному рабочему пространству. Откройте новую сессию или перейдите к активной сессии для просмотра.
 global-search-remote-description = Для глобального поиска требуется доступ к локальному рабочему пространству, что не поддерживается в удаленных сессиях
+global-search-remote-loading-title = Подключение к удалённой сессии
+global-search-remote-loading-description = Глобальный поиск станет доступен после установления соединения.
 global-search-failed = Не удалось выполнить глобальный поиск.
 
 # Wasm NUX dialog (app/src/wasm_nux_dialog.rs)

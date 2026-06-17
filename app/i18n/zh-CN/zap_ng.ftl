@@ -3118,6 +3118,8 @@ global-search-description = 在当前目录的文件中搜索。
 global-search-unavailable-title = 全局搜索不可用
 global-search-unavailable-description = 全局搜索需要访问本地工作区。请打开新会话或切换到活动会话后查看。
 global-search-remote-description = 全局搜索需要访问本地工作区，远程会话不支持此功能
+global-search-remote-loading-title = 正在连接远程会话
+global-search-remote-loading-description = 连接就绪后即可使用全局搜索。
 global-search-failed = 全局搜索失败。
 
 # Wasm NUX dialog (app/src/wasm_nux_dialog.rs)

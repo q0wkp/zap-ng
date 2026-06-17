@@ -3209,6 +3209,8 @@ global-search-description = Search in files across your current directories.
 global-search-unavailable-title = Global search unavailable
 global-search-unavailable-description = Global search requires access to your local workspace. Open a new session or navigate to an active session to view.
 global-search-remote-description = Global search requires access to your local workspace, which isn't supported in remote sessions
+global-search-remote-loading-title = Connecting to remote session
+global-search-remote-loading-description = Global search will be available once the connection is ready.
 global-search-failed = Global search failed.
 
 # Wasm NUX dialog (app/src/wasm_nux_dialog.rs)

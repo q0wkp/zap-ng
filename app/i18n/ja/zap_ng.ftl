@@ -2970,6 +2970,8 @@ global-search-description = 現在のディレクトリ全体のファイル内�
 global-search-unavailable-title = グローバル検索を利用できません
 global-search-unavailable-description = グローバル検索にはローカルワークスペースへのアクセスが必要です。新しいセッションを開くか、アクティブなセッションに移動してください。
 global-search-remote-description = グローバル検索にはローカルワークスペースへのアクセスが必要で、リモートセッションでは未対応です
+global-search-remote-loading-title = リモートセッションに接続中
+global-search-remote-loading-description = 接続が完了するとグローバル検索が利用可能になります。
 global-search-failed = グローバル検索に失敗しました。
 
 # Wasm NUX dialog (app/src/wasm_nux_dialog.rs)
