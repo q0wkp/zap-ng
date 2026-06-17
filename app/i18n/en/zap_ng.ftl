@@ -1466,6 +1466,7 @@ settings-appearance-theme-sync-os-description = Automatically switch between lig
 settings-appearance-custom-icon-label = Customize your app icon
 settings-appearance-custom-icon-bundle-warning = Changing the app icon requires the app to be bundled.
 settings-appearance-custom-icon-restart-warning = You may need to restart ZapNG for MacOS to apply the preferred icon style.
+settings-appearance-show-dock-icon = Show ZapNG in Dock
 
 # Window widgets
 settings-appearance-window-custom-size-label = Open new windows with custom size

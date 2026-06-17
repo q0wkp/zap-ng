@@ -1443,6 +1443,7 @@ settings-appearance-theme-sync-os-description = 当系统切换浅色/深色时�
 settings-appearance-custom-icon-label = 自定义应用图标
 settings-appearance-custom-icon-bundle-warning = 修改应用图标需要应用以 bundle 形式运行。
 settings-appearance-custom-icon-restart-warning = 你可能需要重启 ZapNG 才能让 macOS 应用所选图标样式。
+settings-appearance-show-dock-icon = 在程序坞中显示 ZapNG
 
 # Window widgets
 settings-appearance-window-custom-size-label = 以自定义尺寸打开新窗口

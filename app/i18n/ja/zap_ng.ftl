@@ -1357,6 +1357,7 @@ settings-appearance-theme-sync-os-description = システムに合わせてラ�
 settings-appearance-custom-icon-label = アプリアイコンをカスタマイズ
 settings-appearance-custom-icon-bundle-warning = アプリアイコンの変更にはアプリがバンドルされている必要があります。
 settings-appearance-custom-icon-restart-warning = MacOS で希望のアイコンスタイルを適用するには ZapNG の再起動が必要な場合があります。
+settings-appearance-show-dock-icon = ZapNG を Dock に表示
 
 # Window widgets
 settings-appearance-window-custom-size-label = カスタムサイズで新規ウィンドウを開く

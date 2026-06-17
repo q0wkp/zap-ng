@@ -1418,6 +1418,7 @@ settings-appearance-theme-sync-os-description = Автоматически пе�
 settings-appearance-custom-icon-label = Настройте иконку приложения
 settings-appearance-custom-icon-bundle-warning = Для изменения иконки приложения требуется собранная версия приложения (bundle).
 settings-appearance-custom-icon-restart-warning = Возможно, потребуется перезапустить ZapNG, чтобы MacOS применил выбранный стиль иконки.
+settings-appearance-show-dock-icon = Показывать ZapNG в Dock
 
 # Window widgets
 settings-appearance-window-custom-size-label = Открывать новые окна с заданным размером
