@@ -2931,6 +2931,7 @@ impl CodeReviewView {
         match event {
             LocalCodeEditorEvent::FileSaved => {
                 send_telemetry_from_ctx!(CodeReviewTelemetryEvent::FileSaved, ctx);
+                ctx.notify();
             }
             LocalCodeEditorEvent::FailedToSave { .. } => {}
             LocalCodeEditorEvent::DelayedRenderingFlushed

@@ -218,6 +218,7 @@ pub enum GlobalBufferModelEvent {
     },
     FileSaved {
         file_id: FileId,
+        content_version: ContentVersion,
     },
     FailedToSave {
         file_id: FileId,
@@ -225,9 +226,7 @@ pub enum GlobalBufferModelEvent {
     },
     /// A remote buffer update conflicted with local edits.
     /// The UI should present a resolution dialog.
-    RemoteBufferConflict {
-        file_id: FileId,
-    },
+    RemoteBufferConflict { file_id: FileId },
     /// A server-local buffer was updated from a file-watcher event.
     /// Carries the incremental diff edits for the ServerModel to push
     /// to connected clients as `BufferUpdatedPush`.
@@ -745,7 +744,10 @@ impl GlobalBufferModel {
                 if let Some(state) = self.buffers.get_mut(id) {
                     state.set_base_content_version(*version);
                 }
-                ctx.emit(GlobalBufferModelEvent::FileSaved { file_id: *id });
+                ctx.emit(GlobalBufferModelEvent::FileSaved {
+                    file_id: *id,
+                    content_version: *version,
+                });
             }
             FileModelEvent::FailedToSave { id, error } => {
                 ctx.emit(GlobalBufferModelEvent::FailedToSave {
@@ -1622,7 +1624,12 @@ impl GlobalBufferModel {
     /// `ContentChanged` 的订阅)实时同步过用户编辑,这里只需发一个 `SaveBuffer`
     /// 触发 daemon 落盘。请求成功后 emit `FileSaved`,让编辑器/标签更新已保存状态。
     #[cfg(feature = "local_tty")]
-    pub fn save_remote_buffer(&mut self, file_id: FileId, ctx: &mut ModelContext<Self>) {
+    pub fn save_remote_buffer(
+        &mut self,
+        file_id: FileId,
+        content_version: ContentVersion,
+        ctx: &mut ModelContext<Self>,
+    ) {
         let Some(LocalOrRemotePath::Remote(remote_path)) =
             self.location_to_id.get_by_right(&file_id).cloned()
         else {
@@ -1669,7 +1676,10 @@ impl GlobalBufferModel {
                     use remote_server::proto::save_buffer_response::Result as SaveResult;
                     match response.result {
                         Some(SaveResult::Success(_)) | None => {
-                            ctx.emit(GlobalBufferModelEvent::FileSaved { file_id });
+                            ctx.emit(GlobalBufferModelEvent::FileSaved {
+                                file_id,
+                                content_version,
+                            });
                         }
                         Some(SaveResult::Error(err)) => {
                             // 把远端保存失败上抛给编辑器,显示失败提示。
