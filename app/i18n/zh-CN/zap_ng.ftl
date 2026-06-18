@@ -1843,6 +1843,14 @@ keybinding-desc-workspace-toggle-resource-center = 切换资源中心
 keybinding-desc-workspace-export-all-warp-drive-objects = 导出所有 ZapNG Drive 对象
 keybinding-desc-workspace-install-cli = 安装 Oz CLI 命令
 keybinding-desc-workspace-uninstall-cli = 卸载 Oz CLI 命令
+keybinding-desc-workspace-install-control-cli = 安装 ZapNG 控制命令行工具
+keybinding-desc-workspace-uninstall-control-cli = 卸载 ZapNG 控制命令行工具
+control-cli-installed-toast = 已安装 ZapNG 控制命令行工具，现在可以在命令行中运行 '{ $command }'。
+control-cli-install-failed = 安装 ZapNG 控制命令失败
+control-cli-uninstalled-toast = 已卸载 ZapNG 控制命令。
+control-cli-uninstall-failed = 卸载 ZapNG 控制命令失败
+settings-scripting-control-cli-title = ZapNG 控制命令行工具
+settings-scripting-control-cli-description = 安装 { $command } 命令，在终端里用脚本控制 ZapNG。
 
 # AI 助手 / agent
 keybinding-desc-workspace-toggle-ai-assistant = 切换 ZapNG AI

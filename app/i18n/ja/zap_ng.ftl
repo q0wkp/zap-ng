@@ -1793,6 +1793,14 @@ keybinding-desc-workspace-toggle-resource-center = リソースセンターを�
 keybinding-desc-workspace-export-all-warp-drive-objects = すべての ZapNG Drive オブジェクトをエクスポート
 keybinding-desc-workspace-install-cli = Oz CLI コマンドをインストール
 keybinding-desc-workspace-uninstall-cli = Oz CLI コマンドをアンインストール
+keybinding-desc-workspace-install-control-cli = ZapNG コントロール CLI コマンドをインストール
+keybinding-desc-workspace-uninstall-control-cli = ZapNG コントロール CLI コマンドをアンインストール
+control-cli-installed-toast = ZapNG コントロール CLI をインストールしました。コマンドラインから '{ $command }' を実行できます。
+control-cli-install-failed = ZapNG コントロールコマンドのインストールに失敗しました
+control-cli-uninstalled-toast = ZapNG コントロールコマンドをアンインストールしました。
+control-cli-uninstall-failed = ZapNG コントロールコマンドのアンインストールに失敗しました
+settings-scripting-control-cli-title = ZapNG コントロール CLI コマンド
+settings-scripting-control-cli-description = ターミナルから ZapNG をスクリプトで操作する { $command } コマンドをインストールします。
 
 # AI assistant / agents
 keybinding-desc-workspace-toggle-ai-assistant = ZapNG AI を切り替え

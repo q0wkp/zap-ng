@@ -1919,6 +1919,14 @@ keybinding-desc-workspace-toggle-resource-center = Toggle resource center
 keybinding-desc-workspace-export-all-warp-drive-objects = Export all ZapNG Drive objects
 keybinding-desc-workspace-install-cli = Install Oz CLI command
 keybinding-desc-workspace-uninstall-cli = Uninstall Oz CLI command
+keybinding-desc-workspace-install-control-cli = Install ZapNG control CLI command
+keybinding-desc-workspace-uninstall-control-cli = Uninstall ZapNG control CLI command
+control-cli-installed-toast = Installed the ZapNG control CLI. You can now run '{ $command }' from the command line.
+control-cli-install-failed = Failed to install the ZapNG control command
+control-cli-uninstalled-toast = Uninstalled the ZapNG control command.
+control-cli-uninstall-failed = Failed to uninstall the ZapNG control command
+settings-scripting-control-cli-title = ZapNG control CLI command
+settings-scripting-control-cli-description = Install the { $command } command to script ZapNG from your terminal.
 
 # AI assistant / agents
 keybinding-desc-workspace-toggle-ai-assistant = Toggle ZapNG AI

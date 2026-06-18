@@ -1860,6 +1860,14 @@ keybinding-desc-workspace-toggle-resource-center = Переключить цен
 keybinding-desc-workspace-export-all-warp-drive-objects = Экспортировать все объекты ZapNG Drive
 keybinding-desc-workspace-install-cli = Установить команду Oz CLI
 keybinding-desc-workspace-uninstall-cli = Удалить команду Oz CLI
+keybinding-desc-workspace-install-control-cli = Установить команду ZapNG control CLI
+keybinding-desc-workspace-uninstall-control-cli = Удалить команду ZapNG control CLI
+control-cli-installed-toast = ZapNG control CLI установлен. Теперь можно запускать '{ $command }' из командной строки.
+control-cli-install-failed = Не удалось установить команду ZapNG control
+control-cli-uninstalled-toast = Команда ZapNG control удалена.
+control-cli-uninstall-failed = Не удалось удалить команду ZapNG control
+settings-scripting-control-cli-title = Команда ZapNG control CLI
+settings-scripting-control-cli-description = Установите команду { $command }, чтобы управлять ZapNG скриптами из терминала.
 
 # AI assistant / agents
 keybinding-desc-workspace-toggle-ai-assistant = Переключить ZapNG AI

@@ -51,6 +51,18 @@ impl Channel {
             Channel::Oss => "zap-ng",
         }
     }
+
+    /// Returns the ZapNG Control CLI command name corresponding to this channel.
+    pub fn warpctrl_command_name(&self) -> &'static str {
+        match self {
+            Channel::Stable => "zapngctrl",
+            Channel::Dev => "zapngctrl-dev",
+            Channel::Preview => "zapngctrl-preview",
+            Channel::Local => "zapngctrl-local",
+            Channel::Integration => "zapngctrl-integration",
+            Channel::Oss => "zapngctrl-oss",
+        }
+    }
 }
 
 impl fmt::Display for Channel {
