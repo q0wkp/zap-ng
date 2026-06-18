@@ -177,13 +177,13 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) -> Self {
         let network_status = NetworkStatus::handle(ctx);
-        ctx.subscribe_to_model(&network_status, |me, event, ctx| {
+        ctx.subscribe_to_model(&network_status, |me, _, event, ctx| {
             me.handle_network_status_changed(event, ctx);
         });
 
         let subscribed_to_sync_queue = object_client.is_some();
         if subscribed_to_sync_queue {
-            ctx.subscribe_to_model(&SyncQueue::handle(ctx), |me, event, ctx| {
+            ctx.subscribe_to_model(&SyncQueue::handle(ctx), |me, _, event, ctx| {
                 me.handle_model_event(event, ctx);
             });
         }
@@ -231,7 +231,7 @@ impl UpdateManager {
         self.object_client = object_client;
         if self.object_client.is_some() {
             if !self.subscribed_to_sync_queue {
-                ctx.subscribe_to_model(&SyncQueue::handle(ctx), |me, event, ctx| {
+                ctx.subscribe_to_model(&SyncQueue::handle(ctx), |me, _, event, ctx| {
                     me.handle_model_event(event, ctx);
                 });
                 self.subscribed_to_sync_queue = true;

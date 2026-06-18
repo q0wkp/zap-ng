@@ -414,7 +414,7 @@ impl CodeEditorModel {
             &mut ModelContext<Self>,
         ) -> ModelHandle<RenderState>,
     ) -> Self {
-        ctx.subscribe_to_model(&content, |me, event, ctx| {
+        ctx.subscribe_to_model(&content, |me, _, event, ctx| {
             me.handle_content_model_event(event, ctx);
         });
 
@@ -425,12 +425,12 @@ impl CodeEditorModel {
         let buffer_handle = content.downgrade();
         let syntax_tree =
             ctx.add_model(|_ctx| SyntaxTreeState::new(buffer_handle, buffer_version, color_map));
-        ctx.subscribe_to_model(&syntax_tree, |me, event, ctx| {
+        ctx.subscribe_to_model(&syntax_tree, |me, _, event, ctx| {
             me.handle_syntax_tree_model_event(event, ctx);
         });
 
         let diff = ctx.add_model(|_ctx| DiffModel::new());
-        ctx.subscribe_to_model(&diff, |me, event, ctx| {
+        ctx.subscribe_to_model(&diff, |me, _, event, ctx| {
             me.handle_diff_model_event(event, ctx);
         });
 
@@ -438,7 +438,7 @@ impl CodeEditorModel {
             ctx.add_model(|_| HiddenLinesModel::new(content.clone(), selection_model.clone()));
 
         let render_state = build_render_state(&hidden_lines, ctx);
-        ctx.subscribe_to_model(&render_state, |me, event, ctx| {
+        ctx.subscribe_to_model(&render_state, |me, _, event, ctx| {
             me.handle_render_state_model_event(event, ctx);
         });
         let selection = ctx.add_model(|ctx| {

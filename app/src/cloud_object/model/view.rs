@@ -73,11 +73,12 @@ pub enum CloudViewModelEvent {
 
 impl CloudViewModel {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
-        ctx.subscribe_to_model(&CloudModel::handle(ctx), Self::handle_cloud_model_event);
-        ctx.subscribe_to_model(
-            &UpdateManager::handle(ctx),
-            Self::handle_update_manager_event,
-        );
+        ctx.subscribe_to_model(&CloudModel::handle(ctx), |me, _, event, ctx| {
+            me.handle_cloud_model_event(event, ctx)
+        });
+        ctx.subscribe_to_model(&UpdateManager::handle(ctx), |me, _, event, ctx| {
+            me.handle_update_manager_event(event, ctx)
+        });
         Self {
             folder_timestamp_cache: Default::default(),
         }

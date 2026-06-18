@@ -51,7 +51,7 @@ impl ActiveEnvVarCollectionData {
         // `CloudModel` 订阅保留(本地对象变更仍需 breadcrumbs 刷新)。
         let cloud_model = CloudModel::handle(ctx);
 
-        ctx.subscribe_to_model(&cloud_model, |me, event, ctx| {
+        ctx.subscribe_to_model(&cloud_model, |me, _, event, ctx| {
             me.handle_cloud_model_event(event, ctx);
         });
 

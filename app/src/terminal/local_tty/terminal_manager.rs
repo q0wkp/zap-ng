@@ -684,7 +684,7 @@ fn wire_up_terminal_attribute_poller_with_surface<S: TerminalSurface>(
     // On block start, record the active block index and ask the surface whether
     // password-prompt polling is useful before starting the poller. On block
     // completion, stop polling and let the surface react to the completed block.
-    ctx.subscribe_to_model(model_events, move |_manager, event, ctx| {
+    ctx.subscribe_to_model(model_events, move |_manager, _, event, ctx| {
         let Some(poller) = poller_weak_handle.upgrade(ctx) else {
             return;
         };
@@ -732,7 +732,7 @@ fn wire_up_terminal_attribute_poller_with_surface<S: TerminalSurface>(
     // When the poller detects termios consistent with a password prompt, route the
     // result through the surface and stop after the first detection to preserve
     // today's one-notification-per-command behavior.
-    ctx.subscribe_to_model(terminal_attributes_poller, move |_manager, event, ctx| {
+    ctx.subscribe_to_model(terminal_attributes_poller, move |_manager, _, event, ctx| {
         let TerminalAttributesPollerEvent::TermiosQueryFinished { termios } = event;
 
         // A PTY likely has a password prompt if ECHO is disabled but ICANON is

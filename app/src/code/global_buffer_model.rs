@@ -281,7 +281,9 @@ pub struct GlobalBufferModel {
 impl GlobalBufferModel {
     pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
         #[cfg(feature = "local_fs")]
-        _ctx.subscribe_to_model(&FileModel::handle(_ctx), Self::handle_file_model_events);
+        _ctx.subscribe_to_model(&FileModel::handle(_ctx), |me, _, event, ctx| {
+            me.handle_file_model_events(event, ctx)
+        });
 
         Self {
             location_to_id: BiMap::new(),
@@ -301,7 +303,7 @@ impl GlobalBufferModel {
     pub fn subscribe_to_remote_server_manager(ctx: &mut ModelContext<Self>) {
         use remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
         let mgr = RemoteServerManager::handle(ctx);
-        ctx.subscribe_to_model(&mgr, |me, event, ctx| {
+        ctx.subscribe_to_model(&mgr, |me, _, event, ctx| {
             if let RemoteServerManagerEvent::BufferUpdated {
                 host_id,
                 path,
@@ -1176,7 +1178,7 @@ impl GlobalBufferModel {
             };
             if let Some(client) = client_for_sub {
                 let path_for_edit = path_str.clone();
-                ctx.subscribe_to_model(&buffer, move |me, event, ctx| {
+                ctx.subscribe_to_model(&buffer, move |me, _, event, ctx| {
                     if let BufferEvent::ContentChanged { delta, origin, .. } = event {
                         // Skip server-originated changes to prevent echo loop.
                         // Server pushes applied via insert_at_char_offset_ranges
