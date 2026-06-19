@@ -22,78 +22,103 @@ use warpui::{AppContext, Element, EventContext, SingletonEntity};
 use super::{SkillDescriptor, SkillManager};
 use crate::ai::blocklist::view_util::render_provider_icon_button;
 
-/// Deduplicates skills by **name and owning directory**, keeping a single best representative per
-/// skill name within each directory.
+/// Inserts a skill descriptor into the deduplication map, keyed by **name and owning directory** (ZapNG's
+/// rule, broader than Warp's same-content one). When the key is taken:
 ///
-/// 优先级规则(同名 skill 多份时):
+/// 1. the provider ranked higher in [`SKILL_PROVIDER_DEFINITIONS`] wins (index 0 = highest priority);
+/// 2. at the same rank, the shorter reference wins, as a stable tiebreak.
 ///
-/// 1. **provider rank 小者胜**:依 [`SKILL_PROVIDER_DEFINITIONS`] 顺序(index 0 = 最高优先级),
-///    例如 `Agents > ZapNG > Claude > …`。
-/// 2. **同 rank 时 reference 路径短者胜**:取为稳定 tiebreak。
-///
-/// 该实现覆盖了三种场景:
-/// - `npx skills` 软链同名 skill 到 `~/.agents/skills/` / `~/.warp/skills/` / `~/.claude/skills/`
-///   (同名不同 provider) → 保留高优先级 provider。
-/// - 同名 skill 同时存在于多个目录(例如 repo root + subdir) → 各自保留,让调用方按路径上下文处理。
-/// - 同名不同内容 (不同 provider) → 保留高优先级 provider。
-///
-/// Each element of `skill_paths` is a `(dir_path, skill_file_path)` tuple where
-/// `dir_path` is the directory that owns the skill and participates in the dedup key.
-///
-/// **P0-3 prompt cache 补漏**:返回 Vec 按 `(name, reference)` 字典序排序。
-/// 原因:`HashMap::into_values()` 迭代顺序不稳定,该返回值会进入 system prompt 的
-/// skills section,顺序漂移就会让全部上游供应商(Anthropic / OpenAI / DeepSeek)的
-/// prompt cache 全序失效。与 P0-3 MCP tools 排序同性质。
-/// 当前按 `(name, owning directory)` 去重,所以不同目录可以同时保留同名 skill。
-/// reference 仍作为稳定排序的次级键,保证输出顺序可复现。
+/// This covers `npx skills` linking one skill under `~/.agents/skills/`, `~/.warp/skills/`,
+/// `~/.claude/skills/`, and the same name with different content under different providers (the higher
+/// provider wins); the same name in different directories is kept once per directory.
 #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
-pub(crate) fn unique_skills(
-    skill_paths: &[(LocalOrRemotePath, LocalOrRemotePath)],
-    skills_by_path: &HashMap<LocalOrRemotePath, ParsedSkill>,
-) -> Vec<SkillDescriptor> {
-    let mut name_map: HashMap<(String, LocalOrRemotePath), SkillDescriptor> = HashMap::new();
-
-    for (dir_path, path) in skill_paths {
-        let Some(skill) = skills_by_path.get(path) else {
-            continue;
-        };
-        let descriptor = SkillDescriptor::from(skill.clone());
-        match name_map.entry((descriptor.name.clone(), dir_path.clone())) {
-            Entry::Vacant(e) => {
+fn try_insert_skill(
+    dedup_map: &mut HashMap<(String, LocalOrRemotePath), SkillDescriptor>,
+    descriptor: SkillDescriptor,
+    dir_path: &LocalOrRemotePath,
+) {
+    match dedup_map.entry((descriptor.name.clone(), dir_path.clone())) {
+        Entry::Vacant(e) => {
+            e.insert(descriptor);
+        }
+        Entry::Occupied(mut e) => {
+            let new_rank = provider_rank(descriptor.provider);
+            let existing_rank = provider_rank(e.get().provider);
+            if new_rank < existing_rank
+                || (new_rank == existing_rank
+                    && skill_reference_key(&descriptor.reference).len()
+                        < skill_reference_key(&e.get().reference).len())
+            {
                 e.insert(descriptor);
-            }
-            Entry::Occupied(mut e) => {
-                let new_rank = provider_rank(descriptor.provider);
-                let existing_rank = provider_rank(e.get().provider);
-                if new_rank < existing_rank
-                    || (new_rank == existing_rank
-                        && skill_reference_key(&descriptor.reference).len()
-                            < skill_reference_key(&e.get().reference).len())
-                {
-                    e.insert(descriptor);
-                }
             }
         }
     }
-
-    let mut out: Vec<SkillDescriptor> = name_map.into_values().collect();
-    // P0-3 补漏:按 (name, reference 字面) 字典序排序使 system prompt 稳定。
-    out.sort_by(|a, b| {
-        a.name
-            .cmp(&b.name)
-            .then_with(|| skill_reference_key(&a.reference).cmp(&skill_reference_key(&b.reference)))
-    });
-    out
 }
 
-/// 为 `SkillReference` 生成用于排序的字面化 key。
-/// `Path` 用 `to_string_lossy` 以避免跨平台边界问题;`BundledSkillId`
-/// 直接用 id 字串;两者同 key 不会冲突(bundled id 不含路径分隔符)。
+/// A sort key for a [`SkillReference`](ai::skills::SkillReference): the display path of a file-backed skill, the
+/// id of a bundled one (an id holds no path separator, so the two never collide).
 fn skill_reference_key(reference: &ai::skills::SkillReference) -> String {
     match reference {
         ai::skills::SkillReference::Path(p) => p.display_path(),
         ai::skills::SkillReference::BundledSkillId(id) => id.clone(),
     }
+}
+
+/// Accumulates file-backed skills from one or more catalogs and keeps the best
+/// representative for each name within each owning directory.
+#[derive(Default)]
+#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
+pub(crate) struct SkillDeduplicator {
+    dedup_map: HashMap<(String, LocalOrRemotePath), SkillDescriptor>,
+}
+
+#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
+impl SkillDeduplicator {
+    pub(crate) fn insert(&mut self, dir_path: &LocalOrRemotePath, skill: &ParsedSkill) {
+        try_insert_skill(
+            &mut self.dedup_map,
+            SkillDescriptor::from(skill.clone()),
+            dir_path,
+        );
+    }
+
+    pub(crate) fn extend_paths(
+        &mut self,
+        skill_paths: &[(LocalOrRemotePath, LocalOrRemotePath)],
+        skills_by_path: &HashMap<LocalOrRemotePath, ParsedSkill>,
+    ) {
+        for (dir_path, path) in skill_paths {
+            if let Some(skill) = skills_by_path.get(path) {
+                self.insert(dir_path, skill);
+            }
+        }
+    }
+
+    /// The kept skills, sorted by name and reference: the list goes into the system prompt, and a stable order
+    /// keeps the providers' prompt caches valid from one turn to the next.
+    pub(crate) fn into_descriptors(self) -> Vec<SkillDescriptor> {
+        let mut out: Vec<SkillDescriptor> = self.dedup_map.into_values().collect();
+        out.sort_by(|a, b| {
+            a.name.cmp(&b.name).then_with(|| {
+                skill_reference_key(&a.reference).cmp(&skill_reference_key(&b.reference))
+            })
+        });
+        out
+    }
+}
+
+/// Deduplicates the skills of one indexed catalog by [`SkillDeduplicator`]'s rule.
+///
+/// Each element of `skill_paths` is a `(dir_path, skill_file_path)` tuple where
+/// `dir_path` is the directory that owns the skill.
+#[cfg(test)]
+pub(crate) fn unique_skills(
+    skill_paths: &[(LocalOrRemotePath, LocalOrRemotePath)],
+    skills_by_path: &HashMap<LocalOrRemotePath, ParsedSkill>,
+) -> Vec<SkillDescriptor> {
+    let mut deduplicator = SkillDeduplicator::default();
+    deduplicator.extend_paths(skill_paths, skills_by_path);
+    deduplicator.into_descriptors()
 }
 
 /// 列出当前 working directory 适用的全部 skills。
