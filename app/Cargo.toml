@@ -602,6 +602,7 @@ github_pr_prompt_chip = []
 create_project_flow = []
 agent_mode_evals = [
     "integration_tests",
+    "zap_ng_ui/defer_scene_build",
     "cloud_object_models/agent_mode_evals",
     "rust-embed/debug-embed",
     "zap_ng_ui/log_named_telemetry_events",
