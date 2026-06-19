@@ -103,7 +103,7 @@ impl SkillManagerPanel {
 
         let skill_manager = SkillManager::handle(ctx);
         ctx.subscribe_to_model(&skill_manager, |me, _manager, event, ctx| match event {
-            SkillManagerEvent::InventoryChanged => {
+            SkillManagerEvent::InventoryChanged | SkillManagerEvent::HomeSkillsChanged => {
                 let inventory = SkillManager::as_ref(ctx).list_skill_inventory(ctx);
                 if me.provider_filter.is_some_and(|provider| {
                     !Self::providers_in_inventory(&inventory).contains(&provider)

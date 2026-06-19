@@ -9,8 +9,12 @@ mod file_watchers;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use ai::skills::{provider_rank, ParsedSkill, SkillPathOrigin, SkillProvider, SkillReference};
-pub use file_watchers::{extract_skill_parent_directory, SkillWatcher, SkillWatcherEvent};
+use ai::skills::{
+    provider_rank, ParsedSkill, SkillPathOrigin, SkillProvider, SkillReference, SkillScope,
+};
+pub use file_watchers::{
+    extract_skill_parent_directory, SkillWatcher, SkillWatcherEvent,
+};
 use warp_core::features::FeatureFlag;
 use warp_util::host_id::HostId;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
@@ -28,6 +32,7 @@ use crate::ai::skills::skill_utils::unique_skills;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SkillManagerEvent {
     InventoryChanged,
+    HomeSkillsChanged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -211,6 +216,16 @@ impl SkillManager {
             .get(&LocalOrRemotePath::Local(home_dir))
             .map(|skills| skills.iter().cloned().collect())
             .unwrap_or_default()
+    }
+
+    /// Returns the parsed home skills currently cached by the local watcher.
+    pub fn home_skills(&self) -> impl Iterator<Item = &ParsedSkill> + '_ {
+        dirs::home_dir()
+            .map(LocalOrRemotePath::Local)
+            .into_iter()
+            .filter_map(|home_dir| self.directory_skills.get(&home_dir))
+            .flatten()
+            .filter_map(|path| self.skills_by_path.get(path))
     }
 
     /// Returns the currently-known directories which have skills registered.
@@ -491,6 +506,17 @@ impl SkillManager {
         event: SkillWatcherEvent,
         ctx: &mut ModelContext<Self>,
     ) {
+        let home_dir = dirs::home_dir().map(LocalOrRemotePath::Local);
+        let home_skills_changed = match &event {
+            SkillWatcherEvent::SkillsAdded { skills } => skills.iter().any(|skill| {
+                home_dir
+                    .as_ref()
+                    .is_some_and(|home| skill.path.starts_with(home))
+            }),
+            SkillWatcherEvent::SkillsDeleted { paths } => paths
+                .iter()
+                .any(|path| home_dir.as_ref().is_some_and(|home| path.starts_with(home))),
+        };
         match event {
             SkillWatcherEvent::SkillsAdded { skills } => {
                 self.handle_skills_added(skills, ctx);
@@ -498,6 +524,9 @@ impl SkillManager {
             SkillWatcherEvent::SkillsDeleted { paths } => {
                 self.handle_skills_deleted(paths, ctx);
             }
+        }
+        if home_skills_changed {
+            ctx.emit(SkillManagerEvent::HomeSkillsChanged);
         }
     }
 

@@ -39,6 +39,20 @@ fn rename_file_result(msg: &ServerMessage) -> Result<(), String> {
     }
 }
 
+/// The next message that answers a request. The server also pushes RemoteAgentContextSnapshot on its own (when
+/// the machine running the tests has skills in its home directory), which is not an answer to anything.
+async fn next_reply(responses: &async_channel::Receiver<ServerMessage>) -> ServerMessage {
+    loop {
+        let message = responses.recv().await.unwrap();
+        if !matches!(
+            message.message,
+            Some(server_message::Message::RemoteAgentContextSnapshot(_))
+        ) {
+            return message;
+        }
+    }
+}
+
 fn add_server(
     app: &mut App,
 ) -> (
@@ -75,7 +89,7 @@ fn remote_delete_removes_link_without_touching_referent() {
                 path: link.to_str().unwrap().to_owned(),
             }),
         );
-        let response = responses.recv().await.unwrap();
+        let response = next_reply(&responses).await;
         delete_file_result(&response).unwrap();
         assert!(fs::symlink_metadata(&link).is_err());
         assert_eq!(fs::read_to_string(&referent).unwrap(), "original\n");
@@ -95,7 +109,7 @@ fn remote_move_moves_link_entry_not_referent() {
         std::os::unix::fs::symlink(&referent, &link).unwrap();
 
         move_file(&mut app, &server, &link, destination.clone());
-        rename_file_result(&responses.recv().await.unwrap()).unwrap();
+        rename_file_result(&next_reply(&responses).await).unwrap();
 
         assert!(fs::symlink_metadata(&link).is_err());
         assert_eq!(fs::read_link(&destination).unwrap(), referent);
@@ -114,7 +128,7 @@ fn remote_hard_link_collision_fails_before_writing() {
         fs::hard_link(&source, &destination).unwrap();
 
         move_file(&mut app, &server, &source, destination.clone());
-        assert!(rename_file_result(&responses.recv().await.unwrap()).is_err());
+        assert!(rename_file_result(&next_reply(&responses).await).is_err());
         assert_eq!(fs::read_to_string(&source).unwrap(), "original\n");
         assert_eq!(fs::read_to_string(&destination).unwrap(), "original\n");
     });
@@ -157,7 +171,7 @@ fn remote_move_replaces_destination_and_preserves_source_permissions() {
         fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).unwrap();
         fs::write(&target, "replace me\n").unwrap();
         move_file(&mut app, &server, &source, target.clone());
-        rename_file_result(&responses.recv().await.unwrap()).unwrap();
+        rename_file_result(&next_reply(&responses).await).unwrap();
 
         assert!(!source.exists());
         assert_eq!(fs::read_to_string(&target).unwrap(), "updated\n");
@@ -178,7 +192,7 @@ fn remote_move_destination_setup_failure_leaves_source_unchanged() {
         fs::write(&source, "original\n").unwrap();
         fs::write(&blocker, "blocker").unwrap();
         move_file(&mut app, &server, &source, blocker.join("target.txt"));
-        let result = rename_file_result(&responses.recv().await.unwrap());
+        let result = rename_file_result(&next_reply(&responses).await);
 
         assert!(result.is_err());
         assert_eq!(fs::read_to_string(&source).unwrap(), "original\n");
@@ -196,7 +210,7 @@ fn remote_move_native_rename_failure_reports_saved_source() {
         fs::write(&source, "original\n").unwrap();
         fs::create_dir(&target).unwrap();
         move_file(&mut app, &server, &source, target.clone());
-        let error = rename_file_result(&responses.recv().await.unwrap()).unwrap_err();
+        let error = rename_file_result(&next_reply(&responses).await).unwrap_err();
 
         assert!(error.to_string().contains("Saved content at"));
         assert_eq!(fs::read_to_string(&source).unwrap(), "updated\n");
@@ -211,7 +225,7 @@ fn remote_same_path_move_writes_without_deleting_source() {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("source.txt");
         move_file(&mut app, &server, &source, source.clone());
-        rename_file_result(&responses.recv().await.unwrap()).unwrap();
+        rename_file_result(&next_reply(&responses).await).unwrap();
 
         assert_eq!(fs::read_to_string(&source).unwrap(), "updated\n");
     });
@@ -231,7 +245,7 @@ fn remote_delete_removes_initially_empty_file() {
                 path: source.to_str().unwrap().to_owned(),
             }),
         );
-        delete_file_result(&responses.recv().await.unwrap()).unwrap();
+        delete_file_result(&next_reply(&responses).await).unwrap();
 
         assert!(!source.exists());
     });
