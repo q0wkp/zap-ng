@@ -794,6 +794,7 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::WarpingModelName,
     FeatureFlag::LrcActivitySignal,
     FeatureFlag::WarpControlCli,
+    FeatureFlag::PinnedTabs,
 ];
 
 /// Features enabled for feature preview build users (e.g.: Friends of Warp).
