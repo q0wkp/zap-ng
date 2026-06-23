@@ -603,7 +603,13 @@ impl<S> TerminalManager<S> {
                     .contains(&ContextChipKind::NodeVersion)
         };
 
-        let enable_ssh_wrapper = *SshSettings::as_ref(ctx).enable_ssh_wrapper.value();
+        // `enable_ssh_warpification` is the single source of truth for whether the SSH
+        // wrapper is active. The bootstrap scripts check `WARP_USE_SSH_WRAPPER` (derived
+        // from this value) before invoking `warp_ssh_helper`, which spawns the ControlMaster
+        // and opens agent-protocol channels.
+        let enable_ssh_wrapper = *WarpifySettings::as_ref(ctx)
+            .enable_ssh_warpification
+            .value();
 
         // Read by the SSH wrapper, which adds keepalives to connections whose SSH
         // configuration sets none unless this is "0".
@@ -732,32 +738,35 @@ fn wire_up_terminal_attribute_poller_with_surface<S: TerminalSurface>(
     // When the poller detects termios consistent with a password prompt, route the
     // result through the surface and stop after the first detection to preserve
     // today's one-notification-per-command behavior.
-    ctx.subscribe_to_model(terminal_attributes_poller, move |_manager, _, event, ctx| {
-        let TerminalAttributesPollerEvent::TermiosQueryFinished { termios } = event;
+    ctx.subscribe_to_model(
+        terminal_attributes_poller,
+        move |_manager, _, event, ctx| {
+            let TerminalAttributesPollerEvent::TermiosQueryFinished { termios } = event;
 
-        // A PTY likely has a password prompt if ECHO is disabled but ICANON is
-        // still enabled. Apps like neovim disable both in raw mode, so requiring
-        // ICANON avoids false positives.
-        let might_be_password_prompt = !termios.local_flags.contains(LocalFlags::ECHO)
-            && termios.local_flags.contains(LocalFlags::ICANON);
-        if !might_be_password_prompt {
-            return;
-        }
+            // A PTY likely has a password prompt if ECHO is disabled but ICANON is
+            // still enabled. Apps like neovim disable both in raw mode, so requiring
+            // ICANON avoids false positives.
+            let might_be_password_prompt = !termios.local_flags.contains(LocalFlags::ECHO)
+                && termios.local_flags.contains(LocalFlags::ICANON);
+            if !might_be_password_prompt {
+                return;
+            }
 
-        let Some(surface) = surface_weak_handle_for_termios.upgrade(ctx) else {
-            return;
-        };
-        let block_index = block_index_for_termios.borrow_mut().take();
-        surface.update(ctx, |surface, ctx| {
-            surface.on_possible_password_prompt(block_index, ctx);
-        });
-
-        if let Some(poller) = poller_weak_handle_for_termios.upgrade(ctx) {
-            poller.update(ctx, |poller, _ctx| {
-                poller.stop_polling();
+            let Some(surface) = surface_weak_handle_for_termios.upgrade(ctx) else {
+                return;
+            };
+            let block_index = block_index_for_termios.borrow_mut().take();
+            surface.update(ctx, |surface, ctx| {
+                surface.on_possible_password_prompt(block_index, ctx);
             });
-        }
-    });
+
+            if let Some(poller) = poller_weak_handle_for_termios.upgrade(ctx) {
+                poller.update(ctx, |poller, _ctx| {
+                    poller.stop_polling();
+                });
+            }
+        },
+    );
 }
 
 pub fn get_shell_starter(
