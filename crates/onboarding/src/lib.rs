@@ -32,15 +32,15 @@ impl std::fmt::Display for OnboardingIntention {
 pub use callout::{OnboardingCalloutView, OnboardingKeybindings};
 pub use localization::set_localizer;
 
-/// User-facing names of the AI features enabled when the agent intention is selected.
+/// User-facing descriptions of the AI features enabled when the agent intention is selected.
 /// Shared by the intention slide's agent card checklist and the login slide's
 /// skip-login confirmation dialog so the two always stay in sync.
 pub const AI_FEATURES: &[&str] = &[
-    "ZapNG agents",
-    "Oz local agents platform",
-    "Next command predictions",
-    "Prompt suggestions",
-    "Remote control with Claude Code, Codex, and other agents",
+    "Use frontier and open-weight models with ZapNG Agent",
+    "Automatically diagnose and fix terminal errors",
+    "Agentic control of long-running commands and TUIs",
+    "Review code diffs and send comments directly to agents",
+    "Remote control for Claude Code, Codex, and other agents",
     "Agents over SSH",
 ];
 
