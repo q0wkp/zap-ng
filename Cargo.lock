@@ -1206,6 +1206,7 @@ dependencies = [
  "anyhow",
  "async-compat",
  "async-fs",
+ "base64 0.22.1",
  "bytes",
  "cfg-if",
  "futures",
@@ -7264,6 +7265,16 @@ dependencies = [
  "thiserror 2.0.18",
  "uuid",
  "zap_ng_ui_core",
+]
+
+[[package]]
+name = "ipynb_parser"
+version = "0.1.0"
+dependencies = [
+ "markdown_parser",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.17",
 ]
 
 [[package]]
@@ -17278,6 +17289,7 @@ dependencies = [
  "html5ever 0.35.0",
  "imara-diff",
  "instant",
+ "ipynb_parser",
  "itertools 0.14.0",
  "lazy_static",
  "line-ending",

@@ -123,7 +123,6 @@ fn test_enable_ssh_wrapper_default_does_not_affect_enable_ssh_warpification() {
     });
 }
 
-#[cfg(windows)]
 #[test]
 fn test_zmx_attach_is_not_a_subshell_command() {
     use warp_util::path::ShellFamily;
