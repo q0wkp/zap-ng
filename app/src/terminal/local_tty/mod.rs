@@ -19,6 +19,7 @@ pub mod spawner;
 #[cfg(unix)]
 pub mod terminal_attributes;
 pub mod terminal_manager;
+mod terminal_view_adaptor;
 #[cfg(unix)]
 mod unix;
 
@@ -32,6 +33,9 @@ use serde::{Deserialize, Serialize};
 use shell::ShellStarter;
 
 pub use self::terminal_manager::{get_shell_starter, TerminalManager};
+pub(crate) use self::terminal_view_adaptor::{
+    create_terminal_view_surface, terminal_view_restored_blocks, TerminalViewSurfaceConfig,
+};
 #[cfg(unix)]
 pub use self::unix::*;
 use super::SizeInfo;
