@@ -90,6 +90,7 @@ pub mod pane_manager;
 // ZapNG Wave 6-8:`referrals_page` / `show_blocks_view` 随 `ReferralsClient` /
 // `BlockClient` trait 物理删 —— 两个页面全部 stub Err / 空列表,本地无价值。
 mod scripting_page;
+mod set_default_model_modal;
 mod settings_file_footer;
 pub(crate) mod settings_page;
 // ZapNG Wave 7-3:`telemetry` 随唯一 variant `EnvironmentsPageOpened` (ambient-agent UI)
@@ -1734,6 +1735,7 @@ impl SettingsView {
 
     fn handle_ai_page_event(&mut self, event: &AISettingsPageEvent, ctx: &mut ViewContext<Self>) {
         match event {
+            AISettingsPageEvent::ShowModal | AISettingsPageEvent::HideModal => ctx.notify(),
             AISettingsPageEvent::FocusModal => ctx.focus(&self.search_editor),
             AISettingsPageEvent::OpenAIFactCollection => {
                 ctx.emit(SettingsViewEvent::OpenAIFactCollection)
@@ -2085,6 +2087,9 @@ impl SettingsView {
         match page_handle {
             // ZapNG Wave 3-1:`OzCloudAPIKeys` modal arm 随 UI 一同物理删。
             SettingsPageViewHandle::MCPServers(view) => {
+                view.read(app, |view, _| view.get_modal_content(app))
+            }
+            SettingsPageViewHandle::AI(view) => {
                 view.read(app, |view, _| view.get_modal_content(app))
             }
             // CloudSync 模态在页面内通过 Stack 自渲染居中,这里不接管
