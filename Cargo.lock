@@ -17301,6 +17301,7 @@ dependencies = [
  "string-offset",
  "sum_tree",
  "thiserror 2.0.18",
+ "unicode-width 0.1.14",
  "urlocator",
  "vec1",
  "vim",

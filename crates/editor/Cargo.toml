@@ -54,6 +54,7 @@ string-offset.workspace = true
 sum_tree.workspace = true
 thiserror.workspace = true
 pathfinder_color = "0.5.0"
+unicode-width.workspace = true
 vec1.workspace = true
 zap_ng_ui_core.workspace = true
 zap_ng_core.workspace = true
