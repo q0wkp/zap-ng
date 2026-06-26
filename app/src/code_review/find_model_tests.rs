@@ -16,6 +16,7 @@ use warpui::platform::WindowStyle;
 use warpui::{App, Element as _, ModelHandle, ViewHandle};
 
 use super::*;
+use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::code::buffer_location::LocalOrRemotePath;
@@ -164,6 +165,10 @@ fn initialize_test_app(app: &mut App) {
     app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| ActiveSession::default());
     app.add_singleton_model(NotebookKeybindings::new);
+
+    // CodeReviewView reads AI usage/availability when comments are populated
+    // (e.g. to compute the comment tray's "Send to Agent" button state).
+    app.add_singleton_model(AIRequestUsageModel::new_for_test);
 }
 
 fn create_find_model_with_query(

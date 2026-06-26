@@ -62,6 +62,10 @@ pub enum DiffSetScope {
     File(String),
 }
 
+/// The keystroke that submits in the code review panel. Meant to mirror the keystroke for
+/// [`EditorViewEvent::CmdEnter`].
+pub const CODE_REVIEW_SUBMIT_KEYSTROKE: &str = "cmdorctrl-enter";
+
 /// Register keybindings for code review functionality.
 pub fn init(app: &mut AppContext) {
     app.register_editable_bindings([
@@ -90,12 +94,20 @@ pub fn init(app: &mut AppContext) {
         .with_enabled(|| crate::features::FeatureFlag::GitOperationsInCodeReview.is_enabled()),
     ]);
 
-    app.register_fixed_bindings([FixedBinding::custom(
-        CustomAction::Undo,
-        CodeReviewAction::UndoRevert,
-        crate::t!("keybinding-desc-editor-undo"),
-        id!("CodeReviewView") & !id!("IMEOpen"),
-    )]);
+    app.register_fixed_bindings([
+        FixedBinding::custom(
+            CustomAction::Undo,
+            CodeReviewAction::UndoRevert,
+            crate::t!("keybinding-desc-editor-undo"),
+            id!("CodeReviewView") & !id!("IMEOpen"),
+        ),
+        FixedBinding::new(
+            CODE_REVIEW_SUBMIT_KEYSTROKE,
+            CodeReviewAction::SubmitReviewComments,
+            id!("CodeReviewView_NotEditing"),
+        )
+        .with_command_description(crate::t_static!("code-review-send-diff-comments-to-agent")),
+    ]);
 
     diff_menu::init(app);
     diff_selector::init(app);
