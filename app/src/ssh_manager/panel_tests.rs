@@ -12,7 +12,7 @@ use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
 use warpui::platform::WindowStyle;
 use warpui::units::IntoPixels;
-use warpui::{App, Presenter, WindowInvalidation};
+use warpui::{App, EntityIdSet, Presenter, WindowInvalidation};
 use zap_ng_ssh_manager::{NodeKind, SshNode};
 
 use super::*;
@@ -92,7 +92,7 @@ fn panel_with_nodes(
 }
 
 fn render_panel_scene(app: &mut App, presenter: &mut Presenter, window_id: warpui::WindowId) {
-    let mut updated = std::collections::HashSet::new();
+    let mut updated = EntityIdSet::default();
     updated.insert(app.root_view_id(window_id).unwrap());
     let invalidation = WindowInvalidation {
         updated,

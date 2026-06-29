@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
 use warpui::platform::WindowStyle;
-use warpui::{App, WindowId, WindowInvalidation};
+use warpui::{App, EntityIdSet, WindowId, WindowInvalidation};
 
 /// resolve_test_password 单元测试
 /// author: logic
@@ -304,7 +304,7 @@ fn selecting_onekey_dropdown_item_does_not_rebuild_dropdown_while_it_is_borrowed
             view
         });
         let presenter = app.presenter(window_id).unwrap();
-        let mut updated = std::collections::HashSet::new();
+        let mut updated = EntityIdSet::default();
         updated.insert(app.root_view_id(window_id).unwrap());
         app.update(|ctx| {
             let mut presenter = presenter.borrow_mut();
@@ -351,7 +351,7 @@ fn zmx_session(name: &str, preview: Option<&str>) -> ZmxSession {
 /// 把窗口完整地布局并绘制一遍,渲染代码里的 panic 会在这里暴露。
 fn build_scene(app: &mut App, window_id: WindowId) {
     let presenter = app.presenter(window_id).unwrap();
-    let mut updated = std::collections::HashSet::new();
+    let mut updated = EntityIdSet::default();
     updated.insert(app.root_view_id(window_id).unwrap());
     app.update(|ctx| {
         let mut presenter = presenter.borrow_mut();
