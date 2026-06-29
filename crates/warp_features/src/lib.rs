@@ -803,6 +803,8 @@ pub const PREVIEW_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::HistorySearchRankingV2,
     FeatureFlag::GroupedTabs,
     FeatureFlag::AsyncFind,
+    #[cfg(target_os = "macos")]
+    FeatureFlag::DragTabsToWindows,
 ];
 
 /// Features enabled for all release builds (i.e.: everything but WarpLocal).
@@ -815,8 +817,6 @@ pub const RELEASE_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::ImeMarkedText,
     FeatureFlag::BlocklistMarkdownTableRendering,
     FeatureFlag::SshRemoteServer,
-    #[cfg(target_os = "macos")]
-    FeatureFlag::DragTabsToWindows,
 ];
 
 /// Flags that we want to allow to switch at runtime (assuming RuntimeFeatureFlags is set)
