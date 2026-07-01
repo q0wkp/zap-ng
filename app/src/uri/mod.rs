@@ -33,7 +33,7 @@ use crate::linear::{LinearAction, LinearIssueWork};
 use crate::root_view::{open_new_window_get_handles, OpenLaunchConfigArg};
 use crate::server::ids::ServerId;
 use crate::server::telemetry::{LaunchConfigUiLocation, TelemetryEvent};
-use crate::settings_view::SettingsSection;
+use crate::settings_view::{settings_widget_deeplink_target, SettingsSection};
 use crate::tab_configs::TabConfig;
 use crate::user_config::{load_launch_configs, load_tab_configs, tab_configs_dir};
 use crate::util::openable_file_type::{
@@ -56,6 +56,20 @@ const DESKTOP_REDIRECT_URI_PATH: &str = "/desktop_redirect";
 /// against gallery titles in `autoinstall_from_gallery`.
 pub struct OpenMCPSettingsArgs {
     pub autoinstall: Option<String>,
+}
+
+/// Args for the `warp://settings` deeplink family, dispatched to the
+/// `root_view:open_settings_in_{existing,new}_window` actions.
+pub enum OpenSettingsArgs {
+    /// `warp://settings` — open a settings tab on the default page.
+    Default,
+    /// `warp://settings?q=<query>` — open settings with the search bar pre-filled.
+    Search { query: String },
+    /// `warp://settings?widget=<widget_id>` — open settings scrolled to a widget.
+    Widget {
+        page: SettingsSection,
+        widget_id: &'static str,
+    },
 }
 
 /// Source query parameter value indicating auth was initiated from agent setup.
@@ -259,74 +273,116 @@ impl UriHost {
             }
             UriHost::Settings => {
                 // We support opening different settings pages through URI:
-                // - warp://settings/environments - opens environments settings page
-                // - warp://settings/mcp - opens MCP servers settings page
-                // - warp://settings/platform - opens platform settings page
-                // - warp://settings/appearance - opens appearance settings page (themes, fonts, etc.)
-                // - warp://settings/warp_agent - opens the Warp Agent settings page (inference / API keys)
+                // - warp://settings - opens a settings tab on the default page
+                // - warp://settings?q={query} - opens settings with the search bar pre-filled
+                // - warp://settings?widget={widget_id} - opens settings scrolled to a widget
+                // - warp://settings/mcp?autoinstall={name} - auto-installs an MCP server
+                // - warp://settings/appearance / warp_agent - opens that settings section
+                // - warp://settings/platform - no-op: the cloud API-key page is gone in ZapNG
+                // - warp://settings/environments - only notifies that GitHub auth completed
+                let query_string: HashMap<_, _> = url.query_pairs().collect();
+                // A bare `warp://settings` (or a trailing slash) yields an empty path
+                // segment; treat that as "no sub-page" so the query-param routing below
+                // handles it.
                 let settings_sub_page: Option<String> = url
                     .path_segments()
                     .into_iter()
                     .flatten()
                     .last()
+                    .filter(|s| !s.is_empty())
                     .map(|s| s.to_string());
-                let query_string: HashMap<_, _> = url.query_pairs().collect();
 
-                if let Some(settings_sub_page) = settings_sub_page {
-                    match settings_sub_page.as_str() {
-                        "environments" => {
-                            // ZapNG Wave 7-3:warp://settings/environments URI handler 随
-                            // ambient-agent UI 子系统物理删。还保留 GitHub auth completion
-                            // 通知 —— 其他独立的组件可能需要听。
-                            GitHubAuthNotifier::handle(ctx).update(ctx, |notifier, ctx| {
-                                notifier.notify_auth_completed(ctx);
-                            });
-                            let _ = query_string;
-                        }
-                        "mcp" => {
-                            // warp://settings/mcp?autoinstall=<name> auto-installs a gallery MCP server.
-                            // The value is matched case-insensitively against gallery titles.
-                            let autoinstall =
-                                query_string.get("autoinstall").map(|v| v.to_string());
-                            let args = OpenMCPSettingsArgs { autoinstall };
+                match settings_sub_page.as_deref() {
+                    Some("environments") => {
+                        // ZapNG Wave 7-3: the environments settings page was removed with
+                        // the ambient-agent UI. Keep the GitHub auth completion notification
+                        // that other independent components may listen for.
+                        GitHubAuthNotifier::handle(ctx).update(ctx, |notifier, ctx| {
+                            notifier.notify_auth_completed(ctx);
+                        });
+                    }
+                    Some("mcp") => {
+                        // warp://settings/mcp?autoinstall=<name> auto-installs a gallery MCP server.
+                        // The value is matched case-insensitively against gallery titles.
+                        let autoinstall = query_string.get("autoinstall").map(|v| v.to_string());
+                        let args = OpenMCPSettingsArgs { autoinstall };
+                        dispatch_action_in_new_or_existing_window(
+                            primary_window_id,
+                            "root_view:open_mcp_settings_in_existing_window",
+                            "root_view:open_mcp_settings_in_new_window",
+                            &args,
+                            ctx,
+                        );
+                    }
+                    // ZapNG Wave 3-1: this route pointed at the cloud API-key settings
+                    // page, which was removed; keep the arm as a documented no-op.
+                    Some("platform") => {
+                        log::warn!("warp://settings/platform 路由在 ZapNG 中已下线,忽略该请求");
+                    }
+                    Some("appearance") => {
+                        dispatch_action_in_new_or_existing_window(
+                            primary_window_id,
+                            "root_view:open_settings_page_in_existing_window",
+                            "root_view:open_settings_page_in_new_window",
+                            &SettingsSection::Appearance,
+                            ctx,
+                        );
+                    }
+                    Some("warp_agent") => {
+                        dispatch_action_in_new_or_existing_window(
+                            primary_window_id,
+                            "root_view:open_settings_page_in_existing_window",
+                            "root_view:open_settings_page_in_new_window",
+                            &SettingsSection::WarpAgent,
+                            ctx,
+                        );
+                    }
+                    // No special sub-page: route the bare host, the `q` (search) and
+                    // `widget` (scroll-to) query params.
+                    other => {
+                        let search_query = query_string
+                            .get("q")
+                            .map(|query| query.to_string())
+                            .filter(|query| !query.is_empty());
+                        let widget_target = query_string
+                            .get("widget")
+                            .and_then(|slug| settings_widget_deeplink_target(slug));
+
+                        if let Some((page, widget_id)) = widget_target {
+                            // `?widget=` scrolls to a specific widget; it takes
+                            // precedence over `?q=` since searching would filter the
+                            // target widget out of view.
+                            let args = OpenSettingsArgs::Widget { page, widget_id };
                             dispatch_action_in_new_or_existing_window(
                                 primary_window_id,
-                                "root_view:open_mcp_settings_in_existing_window",
-                                "root_view:open_mcp_settings_in_new_window",
+                                "root_view:open_settings_in_existing_window",
+                                "root_view:open_settings_in_new_window",
                                 &args,
                                 ctx,
                             );
-                        }
-                        // ZapNG Wave 3-1:"platform" URI 路由原指向
-                        // `SettingsSection::OzCloudAPIKeys`(云端 API key 管理页),
-                        // 随 UI 一同物理删。保留 arm 以记录原意图,物理处理为 no-op。
-                        "platform" => {
-                            log::warn!("warp://settings/platform 路由在 ZapNG 中已下线,忽略该请求");
-                        }
-                        "appearance" => {
+                        } else if let Some(query) = search_query {
+                            let args = OpenSettingsArgs::Search { query };
                             dispatch_action_in_new_or_existing_window(
                                 primary_window_id,
-                                "root_view:open_settings_page_in_existing_window",
-                                "root_view:open_settings_page_in_new_window",
-                                &SettingsSection::Appearance,
+                                "root_view:open_settings_in_existing_window",
+                                "root_view:open_settings_in_new_window",
+                                &args,
                                 ctx,
                             );
-                        }
-                        "warp_agent" => {
+                        } else if other.is_none() {
+                            // Bare `warp://settings` opens the default settings page.
+                            let args = OpenSettingsArgs::Default;
                             dispatch_action_in_new_or_existing_window(
                                 primary_window_id,
-                                "root_view:open_settings_page_in_existing_window",
-                                "root_view:open_settings_page_in_new_window",
-                                &SettingsSection::WarpAgent,
+                                "root_view:open_settings_in_existing_window",
+                                "root_view:open_settings_in_new_window",
+                                &args,
                                 ctx,
                             );
-                        }
-                        _ => {
-                            log::warn!("Failed to open settings pane with uri={url}");
+                        } else {
+                            log::warn!("Failed to open settings pane: unrecognized sub-page");
                         }
                     }
-                } else {
-                    log::warn!("Failed to open settings pane with uri={url}");
                 }
             }
             UriHost::Home => {
