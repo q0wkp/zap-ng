@@ -682,7 +682,7 @@ settings_file = []
 sequential_storage = []
 skip_login = []
 # This feature should only be enabled when building a self-contained binary with the bundle script.
-standalone = ["zap_ng_assets/standalone"]
+standalone = ["zap_ng_assets/standalone", "zap_ng_core/standalone"]
 prompt_suggestions_via_maa = []
 voice_input = ["dep:voice_input"]
 system_theme = []
