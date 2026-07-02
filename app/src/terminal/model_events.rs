@@ -258,6 +258,7 @@ impl ModelEventDispatcher {
             Event::ZmxForegroundReported => ModelEvent::ZmxForegroundReported,
             Event::ZmxSessionReported => ModelEvent::ZmxSessionReported,
             Event::ExitShell { session_id } => ModelEvent::ExitShell { session_id },
+            Event::LifecycleRecovery(_) => return,
             _ => return,
         };
 
