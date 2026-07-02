@@ -2010,7 +2010,10 @@ keybinding-desc-workspace-use-local-opencode-warp-plugin = [Debug] Use local Ope
 keybinding-desc-workspace-open-session-config-modal = [Debug] Open Session Config Modal
 keybinding-desc-workspace-start-hoa-onboarding-flow = [Debug] Start HOA Onboarding Flow
 keybinding-desc-workspace-sample-process = Sample Process
-keybinding-desc-workspace-dump-heap-profile = Dump heap profile (can only be done once)
+keybinding-desc-workspace-dump-heap-profile = Write heap profile to disk
+heap-profile-write-success = Wrote heap profile to { $path }
+heap-profile-write-failed = Failed to write heap profile: { $error }
+heap-profile-show-in-file-explorer = Show in file explorer
 
 # Terminal input bindings
 keybinding-desc-input-show-network-log = Show ZapNG network log

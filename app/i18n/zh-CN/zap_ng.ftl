@@ -1933,7 +1933,10 @@ keybinding-desc-workspace-use-local-opencode-warp-plugin = [调试] 使用本地
 keybinding-desc-workspace-open-session-config-modal = [调试] 打开会话配置弹窗
 keybinding-desc-workspace-start-hoa-onboarding-flow = [调试] 启动 HOA 引导流程
 keybinding-desc-workspace-sample-process = 采样进程
-keybinding-desc-workspace-dump-heap-profile = 导出堆分析（只能执行一次）
+keybinding-desc-workspace-dump-heap-profile = 将堆分析写入磁盘
+heap-profile-write-success = 已将堆分析写入 { $path }
+heap-profile-write-failed = 写入堆分析失败：{ $error }
+heap-profile-show-in-file-explorer = 在文件管理器中显示
 
 # 终端输入相关 binding
 keybinding-desc-input-show-network-log = 显示 ZapNG 网络日志

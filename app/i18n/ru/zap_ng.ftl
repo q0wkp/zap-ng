@@ -1950,7 +1950,10 @@ keybinding-desc-workspace-use-local-opencode-warp-plugin = [Debug] Исполь�
 keybinding-desc-workspace-open-session-config-modal = [Debug] Открыть модальное окно конфигурации сессии
 keybinding-desc-workspace-start-hoa-onboarding-flow = [Debug] Запустить сценарий Onboarding HOA
 keybinding-desc-workspace-sample-process = Профилировать процесс
-keybinding-desc-workspace-dump-heap-profile = Создать дамп профиля кучи (можно выполнить только один раз)
+keybinding-desc-workspace-dump-heap-profile = Записать профиль кучи на диск
+heap-profile-write-success = Профиль кучи записан в { $path }
+heap-profile-write-failed = Не удалось записать профиль кучи: { $error }
+heap-profile-show-in-file-explorer = Показать в файловом менеджере
 
 # Terminal input bindings
 keybinding-desc-input-show-network-log = Показать сетевой журнал ZapNG

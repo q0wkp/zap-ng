@@ -1883,7 +1883,10 @@ keybinding-desc-workspace-use-local-opencode-warp-plugin = [Debug] ローカル 
 keybinding-desc-workspace-open-session-config-modal = [Debug] Session Config モーダルを開く
 keybinding-desc-workspace-start-hoa-onboarding-flow = [Debug] HOA オンボーディングフローを開始
 keybinding-desc-workspace-sample-process = プロセスをサンプリング
-keybinding-desc-workspace-dump-heap-profile = ヒーププロファイルをダンプ (一度のみ実行可能)
+keybinding-desc-workspace-dump-heap-profile = ヒーププロファイルをディスクに書き出す
+heap-profile-write-success = ヒーププロファイルを { $path } に書き出しました
+heap-profile-write-failed = ヒーププロファイルの書き出しに失敗しました: { $error }
+heap-profile-show-in-file-explorer = ファイルマネージャーで表示
 
 # Terminal input bindings
 keybinding-desc-input-show-network-log = ZapNG ネットワークログを表示
