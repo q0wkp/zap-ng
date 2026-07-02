@@ -608,6 +608,11 @@ impl BlocklistAIController {
                         );
                     });
                 }
+                // Unlock any pending-LRC row so it isn't left locked if the action
+                // completes without triggering a follow-up request.
+                QueuedQueryModel::handle(ctx).update(ctx, |model, ctx| {
+                    model.unlock_pending_lrc_rows(*conversation_id, ctx);
+                });
                 return;
             }
             let trigger = if has_manual_follow_up {
@@ -618,9 +623,17 @@ impl BlocklistAIController {
             // 优先重发被 readiness 暂存的 BYOP 请求(其中含用户的原始 prompt);
             // 没有则走原 follow-up 路径(只发 finished_action_results)。
             if me.flush_pending_byop_request_after_finished_action(*conversation_id, ctx) {
+                QueuedQueryModel::handle(ctx).update(ctx, |model, ctx| {
+                    model.unlock_pending_lrc_rows(*conversation_id, ctx);
+                });
                 return;
             }
             me.send_follow_up_for_conversation(*conversation_id, trigger, ctx);
+            // Unlock any query queued during the pre-snapshot window now that the
+            // snapshot has been sent.
+            QueuedQueryModel::handle(ctx).update(ctx, |model, ctx| {
+                model.unlock_pending_lrc_rows(*conversation_id, ctx);
+            });
         });
 
         ctx.subscribe_to_model(&conversation_selection, |me, _, event, ctx| {
@@ -3491,6 +3504,11 @@ impl BlocklistAIController {
         // Discard any queued passive suggestion results for this conversation.
         self.pending_passive_suggestion_results
             .remove(&conversation_id);
+
+        // Remove any locked pending-LRC queries so they don't linger after cancellation.
+        QueuedQueryModel::handle(ctx).update(ctx, |model, ctx| {
+            model.remove_pending_lrc_rows(conversation_id, ctx);
+        });
 
         if !self
             .in_flight_response_streams

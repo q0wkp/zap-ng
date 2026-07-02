@@ -49,6 +49,8 @@ use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme
 const MAX_PROMPT_LINES: f32 = 5.;
 /// Max characters shown in a row's single-line preview before truncation.
 const PROMPT_PREVIEW_MAX_CHARS: usize = 500;
+const SEND_NOW_PENDING_LRC_TOOLTIP: &str =
+    "Prompts cannot be sent until the full terminal use agent is initialized.";
 const SEND_NOW_AS_READ_ONLY_VIEWER_TOOLTIP: &str = "Read-only viewers cannot send prompts.";
 /// Suffix on rows auto-queued during an agent-requested long-running command, which fire
 /// when that command completes rather than at the end of the full response.
@@ -292,7 +294,10 @@ impl QueuedPromptsPanelView {
         let queue_model = QueuedQueryModel::as_ref(ctx);
         self.enter_sends_queued_prompt(ctx)
             && queue_model.editing_row(conv_id).is_none()
-            && !queue_model.queue(conv_id).is_empty()
+            && queue_model
+                .queue(conv_id)
+                .first()
+                .is_some_and(|row| !row.is_locked())
     }
 
     /// Returns whether the reusable inline edit editor is currently holding focus for an active
@@ -353,26 +358,42 @@ impl QueuedPromptsPanelView {
     /// Updates each row's "send now" tooltip: while a long-running-command subagent controls the
     /// terminal, the button says it sends to that subagent; otherwise it is the default "Send now".
     fn update_send_now_availability(&mut self, ctx: &mut ViewContext<Self>) {
-        let (tooltip, disabled): (String, bool) = if !self.can_send_prompt {
-            (SEND_NOW_AS_READ_ONLY_VIEWER_TOOLTIP.to_owned(), true)
-        } else if self
+        let Some(conv_id) = self.active_conversation_id else {
+            return;
+        };
+
+        let rows: Vec<(QueuedQueryId, QueuedQueryOrigin)> = QueuedQueryModel::as_ref(ctx)
+            .queue(conv_id)
+            .iter()
+            .map(|query| (query.id(), query.origin()))
+            .collect();
+        let lrc_subagent_in_progress = self
             .cli_subagent_controller
             .as_ref(ctx)
-            .is_agent_in_control()
-        {
-            (crate::t!("queued-prompt-tooltip-send-now-lrc"), false)
-        } else {
-            (crate::t!("queued-prompt-tooltip-send-now"), false)
-        };
-        let buttons: Vec<ViewHandle<ActionButton>> = self
-            .row_states
-            .values()
-            .map(|state| state.send_now_button.clone())
-            .collect();
-        for button in buttons {
-            button.update(ctx, |button, ctx| {
+            .is_agent_in_control();
+        for (query_id, origin) in &rows {
+            let Some(send_now_button) = self
+                .row_states
+                .get(query_id)
+                .map(|state| state.send_now_button.clone())
+            else {
+                continue;
+            };
+            // Rows filed before the LRC snapshot fires stay locked until it does.
+            let disabled_for_pending_lrc = *origin == QueuedQueryOrigin::PendingLrcAutoQueue;
+            let disabled = disabled_for_pending_lrc || !self.can_send_prompt;
+            let tooltip: String = if disabled_for_pending_lrc {
+                SEND_NOW_PENDING_LRC_TOOLTIP.to_owned()
+            } else if !self.can_send_prompt {
+                SEND_NOW_AS_READ_ONLY_VIEWER_TOOLTIP.to_owned()
+            } else if lrc_subagent_in_progress {
+                crate::t!("queued-prompt-tooltip-send-now-lrc")
+            } else {
+                crate::t!("queued-prompt-tooltip-send-now")
+            };
+            send_now_button.update(ctx, |button, ctx| {
                 button.set_disabled(disabled, ctx);
-                button.set_tooltip(Some(tooltip.to_owned()), ctx);
+                button.set_tooltip(Some(tooltip), ctx);
             });
         }
     }
@@ -431,6 +452,7 @@ impl QueuedPromptsPanelView {
             | QueuedQueryEvent::Removed {
                 conversation_id, ..
             }
+            | QueuedQueryEvent::RowUnlocked { conversation_id }
             | QueuedQueryEvent::Reordered { conversation_id }
             | QueuedQueryEvent::EditEntered {
                 conversation_id, ..
@@ -511,6 +533,9 @@ impl QueuedPromptsPanelView {
                         .entry(*query_id)
                         .or_insert_with(|| build_row_state(*query_id, &text, ctx));
                 }
+            }
+            QueuedQueryEvent::RowUnlocked { .. } => {
+                self.update_send_now_availability(ctx);
             }
             QueuedQueryEvent::Reordered { .. }
             | QueuedQueryEvent::QueueNextPromptToggled { .. }
@@ -648,7 +673,7 @@ impl TypedActionView for QueuedPromptsPanelView {
                 let row = QueuedQueryModel::as_ref(ctx)
                     .queue(conv_id)
                     .iter()
-                    .find(|row| row.id() == query_id)
+                    .find(|row| row.id() == query_id && !row.is_locked())
                     .map(|row| (row.text().to_owned(), row.is_command()));
                 if let Some((text, is_command)) = row {
                     ctx.emit(QueuedPromptsPanelEvent::SendNow {
@@ -1065,7 +1090,9 @@ fn render_row(props: RenderRowProps<'_>, app: &AppContext) -> Box<dyn Element> {
                     )
                     .with_child(Expanded::new(1., preview).finish())
                     .finish()
-            } else if origin == QueuedQueryOrigin::LrcAutoQueue {
+            } else if origin == QueuedQueryOrigin::LrcAutoQueue
+                || origin == QueuedQueryOrigin::PendingLrcAutoQueue
+            {
                 let suffix_color: ColorU = theme.sub_text_color(theme.surface_1()).into();
                 let suffix = Text::new(
                     LRC_AUTO_QUEUE_ROW_SUFFIX.to_owned(),

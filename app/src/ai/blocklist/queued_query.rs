@@ -31,6 +31,9 @@ pub enum QueuedQueryOrigin {
     AutoQueueToggle,
     /// Filed because auto-queue was in effect during an agent-requested long-running command.
     LrcAutoQueue,
+    /// Filed while an agent-requested run_shell_command action's snapshot has not yet fired.
+    /// Locked for manual push and auto-fire until the snapshot fires.
+    PendingLrcAutoQueue,
     /// Filed as the follow-up prompt of a `/compact-and <prompt>` slash command, waiting for
     /// the summarize to finish.
     CompactAndSlashCommand,
@@ -110,6 +113,12 @@ impl QueuedQuery {
             QueuedQueryKind::Command => &[],
         }
     }
+
+    /// Returns true if this row is locked from user mutation, reorder, and auto-fire.
+    /// `PendingLrcAutoQueue` rows stay locked until the action snapshot fires.
+    pub fn is_locked(&self) -> bool {
+        matches!(self.origin, QueuedQueryOrigin::PendingLrcAutoQueue)
+    }
 }
 
 /// What the auto-fire drain should do with the head row. Produced by
@@ -183,6 +192,11 @@ pub enum QueuedQueryEvent {
     Appended {
         conversation_id: AIConversationId,
         query_id: QueuedQueryId,
+    },
+    /// Emitted when PendingLrcAutoQueue rows are transitioned to LrcAutoQueue after
+    /// the action snapshot fires.
+    RowUnlocked {
+        conversation_id: AIConversationId,
     },
     Removed {
         conversation_id: AIConversationId,
@@ -309,10 +323,13 @@ impl QueuedQueryModel {
     }
 
     /// Returns true when a queued row would auto-fire for `conversation_id` the next time the
-    /// conversation finishes successfully. Mirrors [`Self::peek_autofire`]'s gating: false only
-    /// for an empty queue.
+    /// conversation finishes successfully. Mirrors [`Self::peek_autofire`]'s gating: false for an
+    /// empty queue or a locked head row (which never auto-fires).
     pub fn has_autofireable_prompt(&self, conversation_id: AIConversationId) -> bool {
-        self.has_queue(conversation_id)
+        self.queues
+            .get(&conversation_id)
+            .and_then(|state| state.queue.first())
+            .is_some_and(|first| !first.is_locked())
     }
 
     /// Marks that a dispatched queued command is running for `conversation_id`. While set, the
@@ -453,6 +470,56 @@ impl QueuedQueryModel {
         }
     }
 
+    /// Transitions all `PendingLrcAutoQueue` rows for `conversation_id` to `LrcAutoQueue`,
+    /// unlocking them for auto-fire when the command completes. Emits `RowUnlocked` if any
+    /// rows were changed.
+    pub fn unlock_pending_lrc_rows(
+        &mut self,
+        conversation_id: AIConversationId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(state) = self.queues.get_mut(&conversation_id) else {
+            return;
+        };
+        let mut unlocked = false;
+        for row in state.queue.iter_mut() {
+            if row.origin == QueuedQueryOrigin::PendingLrcAutoQueue {
+                row.origin = QueuedQueryOrigin::LrcAutoQueue;
+                unlocked = true;
+            }
+        }
+        if unlocked {
+            ctx.emit(QueuedQueryEvent::RowUnlocked { conversation_id });
+        }
+    }
+
+    /// Removes all `PendingLrcAutoQueue` rows for `conversation_id` so stale locked
+    /// rows do not linger.
+    pub fn remove_pending_lrc_rows(
+        &mut self,
+        conversation_id: AIConversationId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(state) = self.queues.get_mut(&conversation_id) else {
+            return;
+        };
+        let mut removed_ids = Vec::new();
+        state.queue.retain(|row| {
+            if row.origin == QueuedQueryOrigin::PendingLrcAutoQueue {
+                removed_ids.push(row.id);
+                false
+            } else {
+                true
+            }
+        });
+        for query_id in removed_ids {
+            ctx.emit(QueuedQueryEvent::Removed {
+                conversation_id,
+                query_id,
+            });
+        }
+    }
+
     /// Appends `query` to the tail of `conversation_id`'s queue.
     pub fn append(
         &mut self,
@@ -478,7 +545,7 @@ impl QueuedQueryModel {
         ctx: &mut ModelContext<Self>,
     ) -> Option<QueuedQuery> {
         let state = self.queues.get_mut(&conversation_id)?;
-        if state.queue.is_empty() {
+        if state.queue.first()?.is_locked() {
             return None;
         }
         let popped = state.queue.remove(0);
@@ -499,6 +566,9 @@ impl QueuedQueryModel {
     pub fn peek_autofire(&self, conversation_id: AIConversationId) -> Option<AutofireAction> {
         let state = self.queues.get(&conversation_id)?;
         let first = state.queue.first()?;
+        if first.is_locked() {
+            return None;
+        }
         let first_in_edit_mode = state.editing == Some(first.id);
         Some(if first_in_edit_mode {
             AutofireAction::PopFromEditMode {
@@ -590,6 +660,9 @@ impl QueuedQueryModel {
     ) -> Option<QueuedQuery> {
         let state = self.queues.get_mut(&conversation_id)?;
         let idx = state.queue.iter().position(|q| q.id == query_id)?;
+        if state.queue[idx].is_locked() {
+            return None;
+        }
         let removed = state.queue.remove(idx);
         if state.editing == Some(query_id) {
             state.editing = None;
@@ -617,6 +690,10 @@ impl QueuedQueryModel {
         let Some(source_idx) = state.queue.iter().position(|q| q.id == source_id) else {
             return;
         };
+        let head_is_locked = state.queue.first().is_some_and(|row| row.is_locked());
+        if state.queue[source_idx].is_locked() || (target_index == 0 && head_is_locked) {
+            return;
+        }
         let row = state.queue.remove(source_idx);
         let clamped = target_index.min(state.queue.len());
         state.queue.insert(clamped, row);
@@ -634,7 +711,11 @@ impl QueuedQueryModel {
         let Some(state) = self.queues.get_mut(&conversation_id) else {
             return;
         };
-        if !state.queue.iter().any(|q| q.id == query_id) {
+        if !state
+            .queue
+            .iter()
+            .any(|q| q.id == query_id && !q.is_locked())
+        {
             return;
         }
         let prev_edit = state.editing.replace(query_id);
