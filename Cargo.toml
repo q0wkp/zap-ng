@@ -329,6 +329,7 @@ arborium = { version = "2", default-features = false, features = [
   "lang-xml",
   "lang-vue",
   "lang-dockerfile",
+  "lang-markdown",
   "lang-dart",
   "lang-zig",
   "lang-scss",
