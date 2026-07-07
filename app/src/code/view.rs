@@ -48,12 +48,8 @@ use crate::code::{EditorTabBarDropTargetData, ImmediateSaveError, SaveOutcome, S
 use crate::editor::InteractionState;
 use crate::input::Vector2F;
 use crate::menu::{MenuItem, MenuItemFields};
-// Read-only rendered Markdown preview for remote files reuses the notebook rich-text
-// machinery. `RichTextEditorView` is referenced by the always-present `TabData` field, so
-// it must be in scope unconditionally; the construction helpers are only used on the
-// `local_fs` toggle path.
 use crate::notebooks::editor::view::RichTextEditorView;
-use crate::notebooks::file::{is_markdown_file, MarkdownDisplayMode};
+use crate::notebooks::file::{renders_in_warp_notebook_viewer, MarkdownDisplayMode};
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view::header::components::{
     render_pane_header_buttons, render_pane_header_title_text, render_three_column_header,
@@ -332,9 +328,12 @@ impl CodeView {
                     .map(|loc| loc.language_path())
             });
 
-        let is_markdown = path.as_ref().map(is_markdown_file).unwrap_or(false);
+        let renders_in_notebook_viewer = path
+            .as_ref()
+            .map(renders_in_warp_notebook_viewer)
+            .unwrap_or(false);
 
-        if !is_markdown {
+        if !renders_in_notebook_viewer {
             self.markdown_mode_segmented_control = None;
             ctx.notify();
             return;
@@ -2303,15 +2302,19 @@ impl CodeView {
                 );
             }
 
-            let is_md = local_path
+            let renders_in_notebook_viewer = local_path
                 .as_ref()
-                .map(is_markdown_file)
+                .map(renders_in_warp_notebook_viewer)
                 .unwrap_or_else(|| {
                     active_location
-                        .map(|loc| is_markdown_file(std::path::Path::new(&loc.display_path())))
+                        .map(|loc| {
+                            renders_in_warp_notebook_viewer(std::path::Path::new(
+                                &loc.display_path(),
+                            ))
+                        })
                         .unwrap_or(false)
                 });
-            if is_md {
+            if renders_in_notebook_viewer {
                 items.push(
                     MenuItemFields::new(crate::t!("code-view-markdown-preview"))
                         .with_on_select_action(CodeViewAction::RenderMarkdown)

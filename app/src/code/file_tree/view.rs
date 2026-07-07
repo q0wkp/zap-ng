@@ -60,7 +60,7 @@ use crate::ui_components::item_highlight::{ImageOrIcon, ItemHighlightState};
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::EditorSettings;
 use crate::util::openable_file_type::{
-    is_file_content_binary, is_markdown_file, EditorLayout, FileTarget,
+    is_file_content_binary, is_jupyter_notebook_file, is_markdown_file, EditorLayout, FileTarget,
 };
 #[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::{
@@ -2258,22 +2258,31 @@ impl FileTreeView {
         match item {
             FileTreeItem::File { metadata, .. } => {
                 if is_remote {
-                    let is_markdown = is_markdown_file(Path::new(metadata.path.as_str()));
-                    if is_markdown {
-                        // Remote Markdown opens in the rendered viewer, as local files do.
+                    let remote_file_path = Path::new(metadata.path.as_str());
+                    let is_jupyter = is_jupyter_notebook_file(remote_file_path)
+                        && FeatureFlag::JupyterNotebookRendering.is_enabled();
+                    let is_markdown = is_markdown_file(remote_file_path);
+                    if is_jupyter || is_markdown {
+                        // Remote Markdown and Jupyter notebooks open in the rendered viewer.
                         if let Some(host_id) = &root_dir.remote_host_id {
                             let remote_path = warp_util::remote_path::RemotePath::new(
                                 host_id.clone(),
                                 (*metadata.path).clone(),
                             );
                             #[cfg(feature = "local_fs")]
-                            let target = if *EditorSettings::as_ref(ctx).prefer_markdown_viewer {
+                            let target = if is_jupyter
+                                || *EditorSettings::as_ref(ctx).prefer_markdown_viewer
+                            {
                                 FileTarget::MarkdownViewer(EditorLayout::SplitPane)
                             } else {
                                 FileTarget::CodeEditor(EditorLayout::SplitPane)
                             };
                             #[cfg(not(feature = "local_fs"))]
-                            let target = FileTarget::CodeEditor(EditorLayout::SplitPane);
+                            let target = if is_jupyter {
+                                FileTarget::MarkdownViewer(EditorLayout::SplitPane)
+                            } else {
+                                FileTarget::CodeEditor(EditorLayout::SplitPane)
+                            };
                             ctx.emit(FileTreeEvent::OpenFile {
                                 path: LocalOrRemotePath::Remote(remote_path),
                                 target,
