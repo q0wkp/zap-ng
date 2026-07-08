@@ -326,3 +326,22 @@ fn make_mock_tab_config(name: &str, source_path: Option<&str>) -> TabConfig {
         source_path: source_path.map(std::path::PathBuf::from),
     }
 }
+
+#[test]
+fn test_open_file_markdown_routes_to_notebook_when_viewer_enabled() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("README.md");
+    std::fs::write(&p, b"# hi\n").unwrap();
+    assert_eq!(
+        classify_open_file_action(&p, true),
+        OpenFileAction::Notebook
+    );
+}
+
+#[test]
+fn test_open_file_markdown_routes_to_editor_when_viewer_disabled() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("README.md");
+    std::fs::write(&p, b"# hi\n").unwrap();
+    assert_eq!(classify_open_file_action(&p, false), OpenFileAction::Editor);
+}
