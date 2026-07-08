@@ -71,6 +71,44 @@ fn create_persisted_query(
     }
 }
 
+fn persisted_agent_conversation(
+    conversation_id: AIConversationId,
+    conversation_data: AgentConversationData,
+    last_modified_at: chrono::NaiveDateTime,
+    initial_query: Option<&str>,
+) -> AgentConversation {
+    let task_id = format!("task-{conversation_id}");
+    let tasks = initial_query
+        .map(|query| {
+            vec![warp_multi_agent_api::Task {
+                id: task_id.clone(),
+                messages: vec![create_user_query_message(
+                    "message-1",
+                    &task_id,
+                    "request-1",
+                    query,
+                )],
+                dependencies: None,
+                description: query.to_string(),
+                summary: String::new(),
+                server_data: String::new(),
+            }]
+        })
+        .unwrap_or_default();
+
+    AgentConversation {
+        conversation: AgentConversationRecord {
+            id: 0,
+            conversation_id: conversation_id.to_string(),
+            conversation_data: serde_json::to_string(&conversation_data)
+                .expect("conversation data should serialize"),
+            last_modified_at,
+            summary: None,
+        },
+        tasks,
+    }
+}
+
 /// Helper function to create an AIAgentExchange for testing
 fn create_exchange_with_query(
     query_text: &str,
@@ -156,6 +194,7 @@ fn persisted_agent_conversation_for_test(
             conversation_data: serde_json::to_string(&empty_agent_conversation_data_for_test())
                 .expect("test conversation data should serialize"),
             last_modified_at,
+            summary: None,
         },
         tasks: vec![byop_test_task("root-task", messages)],
     }
@@ -777,6 +816,7 @@ fn test_initialize_historical_conversations_indexes_child_conversations() {
                 conversation_id: child_id.to_string(),
                 conversation_data: child_conversation_data,
                 last_modified_at: NaiveDateTime::default(),
+                summary: None,
             },
             tasks: vec![],
         }];
