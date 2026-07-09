@@ -5,6 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only WSL path tests; renamed the Warp and Zap names to ZapNG.
 
 mod data_source;
+mod mixer;
 mod search_item;
 mod view;
 
@@ -13,7 +14,8 @@ use std::path::PathBuf;
 
 use ai::skills::SkillReference;
 pub use data_source::*;
-pub use view::*;
+pub use mixer::{build_slash_command_mixer, slash_command_query, SlashCommandMixer};
+pub use view::{CloseReason, InlineSlashCommandView, SlashCommandsEvent};
 use warp_core::features::FeatureFlag;
 use warp_core::send_telemetry_from_ctx;
 use warp_core::ui::appearance::Appearance;
