@@ -97,6 +97,7 @@ pub fn init(app: &mut AppContext) {
     hoa_onboarding::init(app);
     tab_configs::session_config_modal::init(app);
     view::openwarp_launch_modal::init(app);
+    view::feature_intro_modal::init(app);
     view::codex_modal::init(app);
     view::global_search::view::GlobalSearchView::init(app);
     view::right_panel::RightPanelView::init(app);
@@ -126,6 +127,13 @@ pub fn init(app: &mut AppContext) {
             "enter",
             WorkspaceAction::DismissSessionConfigTabConfigChip,
             id!("Workspace") & id!(flags::SESSION_CONFIG_TAB_CONFIG_CHIP_OPEN),
+        ),
+        // Feature intro never steals focus, so Escape must be handled at the workspace
+        // level while the popover is open rather than on FeatureIntroModal itself.
+        FixedBinding::new(
+            "escape",
+            WorkspaceAction::DismissFeatureIntroModal,
+            id!("Workspace") & id!(flags::FEATURE_INTRO_MODAL_OPEN),
         ),
     ]);
 
@@ -200,6 +208,18 @@ pub fn init(app: &mut AppContext) {
                     "workspace:open_session_config_modal",
                     crate::t!("keybinding-desc-workspace-open-session-config-modal"),
                     WorkspaceAction::ShowSessionConfigModal,
+                )
+                .with_context_predicate(id!("Workspace")),
+                EditableBinding::new(
+                    "workspace:open_feature_intro_modal",
+                    crate::t!("keybinding-desc-workspace-open-feature-intro-modal"),
+                    WorkspaceAction::OpenFeatureIntroModal,
+                )
+                .with_context_predicate(id!("Workspace")),
+                EditableBinding::new(
+                    "workspace:reset_feature_intro_modal_state",
+                    crate::t!("keybinding-desc-workspace-reset-feature-intro-modal-state"),
+                    WorkspaceAction::ResetFeatureIntroModalState,
                 )
                 .with_context_predicate(id!("Workspace")),
                 EditableBinding::new(

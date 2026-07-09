@@ -677,6 +677,11 @@ pub enum FeatureFlag {
     /// collapsible tree with typed colors and per-row Copy JSON, instead of
     /// a flat pretty-printed blob.
     McpJsonTreeView,
+
+    /// Enables the one-time "custom model router" feature-intro popover. This is
+    /// the first feature announced through the reusable feature-intro framework
+    /// (see `FEATURE_INTROS`); each registry entry is gated by its own flag.
+    CustomModelRouterIntro,
 }
 
 static FLAG_STATES: [AtomicBool; cardinality::<FeatureFlag>()] =
@@ -740,6 +745,7 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::GroupedTabs,
     FeatureFlag::RestorePromptOnInlineModelSelectorSearch,
     FeatureFlag::McpJsonTreeView,
+    FeatureFlag::CustomModelRouterIntro,
 ];
 
 /// Features enabled for feature preview build users (e.g.: Friends of Warp).
