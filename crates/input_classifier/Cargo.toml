@@ -38,6 +38,7 @@ nld_heuristic_v1 = []
 nld_heuristic_v2 = []
 
 [dependencies]
+zap_ng_errors.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
 clap.workspace = true

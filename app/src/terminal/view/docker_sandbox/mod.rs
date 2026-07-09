@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-#[cfg(all(feature = "local_tty", not(feature = "remote_tty")))]
 use std::collections::HashMap;
 #[cfg(feature = "local_tty")]
 use std::path::PathBuf;
@@ -26,6 +25,8 @@ use crate::banner::BannerState;
 use crate::pane_group::TerminalViewResources;
 #[cfg(feature = "local_tty")]
 use crate::persistence::ModelEvent;
+#[cfg(all(feature = "local_tty", not(feature = "remote_tty")))]
+use crate::report_error;
 #[cfg(all(feature = "local_tty", not(feature = "remote_tty")))]
 use crate::terminal::available_shells::AvailableShell;
 #[cfg(feature = "local_tty")]
@@ -159,7 +160,7 @@ impl TerminalView {
             let sbx_future = resolve_sbx_path_from_user_shell(ctx);
             ctx.spawn(sbx_future, move |me, sbx_path, ctx| {
                 let Some(sbx_path) = sbx_path else {
-                    log::error!("sbx binary not found; cannot create Docker sandbox");
+                    report_error!("sbx binary not found; cannot create Docker sandbox");
                     return;
                 };
                 me.create_and_push_docker_sandbox_with_sbx(sbx_path, ctx);

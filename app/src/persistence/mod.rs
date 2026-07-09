@@ -19,6 +19,8 @@ pub use persistence::model;
 #[cfg_attr(not(feature = "local_fs"), expect(unused_imports))]
 pub use persistence::schema;
 
+use crate::report_error;
+
 #[cfg(feature = "integration_tests")]
 pub mod testing;
 
@@ -208,15 +210,17 @@ impl PersistenceWriter {
         if let Some(handle) = self.thread_handle.take() {
             let start = Instant::now();
             let Some(sender) = self.sender() else {
-                log::error!("Model event sender should exist if thread handle is set");
+                report_error!("Model event sender should exist if thread handle is set");
                 return;
             };
             if let Err(err) = sender.send(ModelEvent::Terminate) {
-                log::error!("Could not terminate SQLite writer thread: {err}");
+                report_error!(
+                    anyhow::Error::new(err).context("Could not terminate SQLite writer thread")
+                );
             }
             if handle.join().is_err() {
                 // crash reporting 启用时 panic hook 已写入本地日志,这里补充线程级上下文。
-                log::error!("SQLite writer thread panicked");
+                report_error!("SQLite writer thread panicked");
             }
             log::info!("Shut down SQLite writer in {:?}", start.elapsed());
         }

@@ -24,7 +24,7 @@ use warp_cli::agent::{Harness, OutputFormat};
 use warp_cli::mcp::MCPSpec;
 use warp_core::features::FeatureFlag;
 use warp_core::{safe_debug, safe_error, safe_info};
-use warp_errors::report_if_error;
+use warp_errors::{report_error, report_if_error};
 use warp_managed_secrets::ManagedSecretValue;
 use warpui::r#async::{FutureExt, TimeoutError};
 use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
@@ -463,7 +463,7 @@ impl AgentDriver {
                 let result = Self::run_internal(task, foreground.clone()).await;
 
                 if tx.send(result).is_err() {
-                    log::error!("Caller did not wait for agent driver to finish");
+                    report_error!("Caller did not wait for agent driver to finish");
                 }
             },
             |_, _, _| {},
@@ -1084,7 +1084,7 @@ impl AgentDriver {
                     .await?
                     .await
                     .map_err(|_| {
-                        log::error!("Subscription dropped before agent finished");
+                        report_error!("Subscription dropped before agent finished");
                         AgentDriverError::InvalidRuntimeState
                     })?;
 

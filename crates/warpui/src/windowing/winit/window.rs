@@ -18,6 +18,7 @@ use lazy_static::lazy_static;
 use parking_lot::Mutex;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::{vec2f, Vector2F};
+use warp_errors::report_error;
 use wgpu::rwh::HasDisplayHandle;
 use wgpu::CompositeAlphaMode;
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Position, Size};
@@ -116,7 +117,7 @@ impl WindowManager {
             x11_manager: match x11::X11Manager::new() {
                 Ok(x11_manager) => Some(x11_manager),
                 Err(err) => {
-                    log::error!("error creating connection to Xorg server: {err:?}");
+                    report_error!(err.context("error creating connection to Xorg server"));
                     None
                 }
             },
@@ -781,7 +782,7 @@ impl Window {
         }
 
         let Some(scene) = scene.clone() else {
-            log::error!(
+            report_error!(
                 "A redraw of the window was requested but no scene was available to render"
             );
             return Ok(());
@@ -895,7 +896,7 @@ impl Window {
         {
             Ok(resources) => resources,
             Err(err) => {
-                log::error!("{err:#}");
+                report_error!(err.context("Failed to create window resources"));
                 return;
             }
         };

@@ -71,7 +71,9 @@ use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
 use crate::workflows::local_workflows::LocalWorkflows;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::{experiments, workspace, GlobalResourceHandlesProvider, ObjectActions};
+use crate::{
+    experiments, report_if_error, workspace, GlobalResourceHandlesProvider, ObjectActions,
+};
 #[test]
 fn query_for_rewind_prefill_uses_custom_display_query_inputs() {
     let context: std::sync::Arc<[crate::ai::agent::AIAgentContext]> = Vec::new().into();

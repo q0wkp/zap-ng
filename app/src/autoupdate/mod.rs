@@ -39,7 +39,9 @@ use crate::features::FeatureFlag;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::AutoupdateSettings;
 use crate::workspace::Workspace;
-use crate::{send_telemetry_from_ctx, send_telemetry_sync_from_app_ctx, ChannelState};
+use crate::{
+    report_error, send_telemetry_from_ctx, send_telemetry_sync_from_app_ctx, ChannelState,
+};
 
 /// OSS 下载完成后给三平台共用的 SHA-256 校验:
 /// 1. 如果 cached release 没找到匹配 asset,跳过(降级到无校验);
@@ -1289,7 +1291,7 @@ pub fn spawn_child_if_necessary(app: &mut AppContext) {
                 log::info!("Terminating app for relaunch. Bye!");
             }
             Err(e) => {
-                log::error!("Error relaunching app after autoupdate: {e:?}");
+                report_error!(e.context("Error relaunching app after autoupdate"));
                 AutoupdateState::handle(app).update(app, |autoupdate_state, ctx| {
                     autoupdate_state.relaunch_failed(ctx);
                 });

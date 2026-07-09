@@ -52,7 +52,7 @@ use crate::persistence::{database_file_path, establish_ro_connection};
 use crate::terminal::model::block::BlockId;
 use crate::terminal::view::blocklist_filter;
 use crate::ui_components::icons::Icon;
-use crate::GlobalResourceHandlesProvider;
+use crate::{report_error, GlobalResourceHandlesProvider};
 
 mod conversation_loader;
 pub use conversation_loader::{
@@ -703,7 +703,7 @@ impl BlocklistAIHistoryModel {
             .get(&terminal_surface_id)
             .is_some_and(|conversation_ids| conversation_ids.contains(&conversation_id))
         {
-            log::error!(
+            report_error!(
                 "Attempted to set active conversation ID for a terminal surface that does not contain that conversation."
             );
             return;
@@ -1581,12 +1581,14 @@ impl BlocklistAIHistoryModel {
                     if let Err(e) = sender.send(ModelEvent::DeleteAIConversation {
                         conversation_id: conversation_id_string.clone(),
                     }) {
-                        log::error!("Error sending DeleteAIConversation event: {e:?}");
+                        report_error!(anyhow::Error::new(e)
+                            .context("Error sending DeleteAIConversation event"));
                     }
                     if let Err(e) = sender.send(ModelEvent::DeleteMultiAgentConversations {
                         conversation_ids: vec![conversation_id_string],
                     }) {
-                        log::error!("Error sending DeleteMultiAgentConversations event: {e:?}");
+                        report_error!(anyhow::Error::new(e)
+                            .context("Error sending DeleteMultiAgentConversations event"));
                     }
                 }
             },

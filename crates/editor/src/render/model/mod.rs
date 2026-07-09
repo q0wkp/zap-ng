@@ -28,6 +28,7 @@ use vim::vim::{MotionType, VimMode};
 use warp_core::channel::ChannelState;
 use warp_core::ui::Icon;
 use warp_core::ui::theme::Fill as ThemeFill;
+use warp_errors::report_error;
 use warpui_core::assets::asset_cache::AssetSource;
 use warpui_core::color::ColorU;
 use warpui_core::elements::{
@@ -1748,8 +1749,9 @@ impl Add for BlockLocation {
             _ => {
                 // Out-of-order block locations should not be added together.
                 if ChannelState::enable_debug_features() {
-                    log::error!(
-                        "Tried to combine block location {self:?} with later location {rhs:?}"
+                    report_error!(
+                        "Tried to combine block location with later location",
+                        extra: { "location" => ?self, "later_location" => ?rhs }
                     );
                 }
                 Self::Middle

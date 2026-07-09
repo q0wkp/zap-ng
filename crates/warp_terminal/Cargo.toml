@@ -41,6 +41,7 @@ version-compare.workspace = true
 vte.workspace = true
 zap_ng_completer.workspace = true
 zap_ng_core.workspace = true
+zap_ng_errors.workspace = true
 zap_ng_util.workspace = true
 zap_ng_ui_core.workspace = true
 

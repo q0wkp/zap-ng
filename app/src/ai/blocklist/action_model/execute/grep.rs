@@ -31,7 +31,7 @@ use crate::ai::paths::{host_native_absolute_path, shell_native_absolute_path};
 use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::session::{shell_quote_arg, Session};
 use crate::terminal::shell::ShellType;
-use crate::{send_telemetry_from_app_ctx, PrivacySettings, TelemetryEvent};
+use crate::{report_error, send_telemetry_from_app_ctx, PrivacySettings, TelemetryEvent};
 
 const GREP_TIMEOUT: Duration = Duration::from_secs(10);
 const NON_ZERO_EXIT_CODE_ERROR: &str = "Grep command exited with non-zero exit code";
@@ -369,7 +369,7 @@ async fn run_grep(
     let is_grep_in_git_repo = is_git_repository(&execute_directory, &session)
         .await
         .unwrap_or_else(|e| {
-            log::error!("Failed to run command to check if in git repository: {e:?}");
+            report_error!(e.context("Failed to run command to check if in git repository"));
             false
         });
     let shell_type = session.shell().shell_type();

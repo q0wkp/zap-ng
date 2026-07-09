@@ -17,6 +17,7 @@ use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
 use crate::ai::agent::AIAgentActionId;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
+use crate::report_error;
 use crate::terminal::shared_session::ParticipantId;
 
 #[derive(Default)]
@@ -121,8 +122,9 @@ impl BlocklistAIController {
             });
 
         let Some(conversation) = history.as_ref(ctx).conversation(&conversation_id) else {
-            log::error!(
-                "Tried to initialize shared session stream for non-existent conversation  {conversation_id:?}"
+            report_error!(
+                "Tried to initialize shared session stream for non-existent conversation",
+                extra: { "conversation_id" => ?conversation_id }
             );
             return;
         };
@@ -212,13 +214,15 @@ impl BlocklistAIController {
                 &skill_path_origin,
                 ctx,
             ) {
-                log::error!(
-                    "Failed to apply client actions to conversation for shared session: {e:?}"
-                );
+                report_error!(anyhow::Error::new(e)
+                    .context("Failed to apply client actions to conversation for shared session"));
             }
         });
         let Some(conversation) = history_model.as_ref(ctx).conversation(&conversation_id) else {
-            log::error!("Failed to find conversation with id: {conversation_id:?}");
+            report_error!(
+                "Failed to find conversation with id",
+                extra: { "conversation_id" => ?conversation_id }
+            );
             return;
         };
 
@@ -310,7 +314,10 @@ impl BlocklistAIController {
 
         let history_model = BlocklistAIHistoryModel::handle(ctx);
         let Some(conversation) = history_model.as_ref(ctx).conversation(&conversation_id) else {
-            log::error!("Failed to find conversation with id: {conversation_id:?}");
+            report_error!(
+                "Failed to find conversation with id",
+                extra: { "conversation_id" => ?conversation_id }
+            );
             return;
         };
 

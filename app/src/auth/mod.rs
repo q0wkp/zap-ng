@@ -701,6 +701,21 @@ pub enum UserAuthenticationError {
     Unexpected(anyhow::Error),
 }
 
+impl warp_errors::ErrorExt for UserAuthenticationError {
+    fn is_actionable(&self) -> bool {
+        match self {
+            UserAuthenticationError::DeniedAccessToken
+            | UserAuthenticationError::UserAccountDisabled => false,
+            UserAuthenticationError::Unexpected(error) => {
+                warp_errors::AnyhowErrorExt::is_actionable(error)
+            }
+            UserAuthenticationError::InvalidStateParameter
+            | UserAuthenticationError::MissingStateParameter => true,
+        }
+    }
+}
+warp_errors::register_error!(UserAuthenticationError);
+
 /// 服务端持久化的用户隐私设置 facade,仍被 `settings/privacy.rs` 消费。
 #[derive(Copy, Clone, Debug, Default)]
 pub struct SyncedUserSettings {

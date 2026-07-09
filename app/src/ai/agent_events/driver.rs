@@ -15,6 +15,7 @@ use instant::Instant;
 use warpui::r#async::Timer;
 
 use crate::ai::agent_events::{AgentEventStreamClient, AgentRunEvent};
+use crate::report_error;
 
 pub(crate) const DEFAULT_AGENT_EVENT_RECONNECT_BACKOFF_STEPS: &[u64] = &[1, 2, 5, 10];
 pub(crate) const DEFAULT_AGENT_EVENT_PROACTIVE_RECONNECT: Duration = Duration::from_secs(14 * 60);
@@ -343,9 +344,13 @@ fn log_stream_failure(
     failures_before_error_log: usize,
 ) {
     if agent_event_failures_exceeded_threshold(failures, failures_before_error_log) {
-        log::error!(
-            "Agent event stream failed {failures} consecutive times for {:?}, retrying in {backoff:?}: {err:#}",
-            run_ids
+        report_error!(
+            err,
+            extra: {
+                "failures" => %failures,
+                "run_ids" => ?run_ids,
+                "backoff" => ?backoff
+            }
         );
     } else {
         log::warn!(

@@ -38,6 +38,7 @@ serde_json.workspace = true
 pin-project.workspace = true
 futures-util.workspace = true
 log.workspace = true
+zap_ng_errors.workspace = true
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 gloo.workspace = true

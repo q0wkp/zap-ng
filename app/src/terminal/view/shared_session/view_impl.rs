@@ -22,6 +22,7 @@ use super::ConversationEndedTombstoneView;
 use crate::context_chips::ContextChipKind;
 use crate::editor::{InteractionState, ReplicaId};
 use crate::menu::{MenuItem, MenuItemFields};
+use crate::report_error;
 use crate::settings::InputModeSettings;
 use crate::terminal::block_list_viewport::ScrollPositionUpdate;
 use crate::terminal::model::blocks::BlockListPoint;
@@ -571,11 +572,11 @@ impl TerminalView {
             .text_selection_range(semantic_selection, input_mode.is_inverted_blocklist())
         {
             let Some(start) = start.to_session_sharing_block_point(model_lock.block_list()) else {
-                log::error!("Failed convert start of selection range to BlockPoint");
+                report_error!("Failed convert start of selection range to BlockPoint");
                 return crate::terminal::shared_session::protocol::Selection::None;
             };
             let Some(end) = end.to_session_sharing_block_point(model_lock.block_list()) else {
-                log::error!("Failed convert end of selection range to BlockPoint");
+                report_error!("Failed convert end of selection range to BlockPoint");
                 return crate::terminal::shared_session::protocol::Selection::None;
             };
             return crate::terminal::shared_session::protocol::Selection::BlockText {

@@ -30,6 +30,7 @@ uuid.workspace = true
 warp-workflows.workspace = true
 zap_ng_cli.workspace = true
 zap_ng_core.workspace = true
+zap_ng_errors.workspace = true
 zap_ng_util.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

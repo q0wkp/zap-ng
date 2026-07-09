@@ -35,7 +35,7 @@ use crate::themes::theme::{CustomTheme, SelectedSystemThemes, ThemeKind};
 use crate::ui_components::blended_colors;
 use crate::user_config::{self, WarpConfig};
 use crate::window_settings::WindowSettings;
-use crate::{send_telemetry_from_ctx, GlobalResourceHandlesProvider, TelemetryEvent};
+use crate::{report_error, send_telemetry_from_ctx, GlobalResourceHandlesProvider, TelemetryEvent};
 
 // UI does not scale, so we set a fixed size for all text.
 const DROPDOWN_BORDER_RADIUS: f32 = 8.;
@@ -888,7 +888,10 @@ impl SettingsImportView {
         let model = ImportedConfigModel::handle(ctx);
         let imported_settings = model.read(ctx, |model, _ctx| {
             let Some(config) = model.config(terminal_type_and_profile) else {
-                log::error!("Could not find config for terminal {terminal_type_and_profile:?}");
+                report_error!(
+                    "Could not find config for terminal",
+                    extra: { "terminal" => ?terminal_type_and_profile }
+                );
                 return Default::default();
             };
 

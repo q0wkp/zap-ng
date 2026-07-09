@@ -9,6 +9,7 @@ use warpui::{App, SingletonEntity};
 
 use super::*;
 use crate::ai::request_usage_model::{RequestLimitInfo, RequestLimitRefreshDuration};
+use crate::report_if_error;
 use crate::server_time::ServerTimestamp;
 use crate::test_util::settings::initialize_settings_for_tests;
 

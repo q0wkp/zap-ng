@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-#[cfg(feature = "local_fs")]
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -48,6 +47,8 @@ use crate::pane_group::pane::view::header::components::{
 };
 use crate::pane_group::pane::view::header::{toolbelt_button_position_id, PaneHeaderAction};
 use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+#[cfg(feature = "local_fs")]
+use crate::report_error;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::FontSettings;
 use crate::terminal::input::MenuPositioning;
@@ -80,6 +81,8 @@ pub fn init(app: &mut AppContext) {
     )]);
 }
 
+#[cfg(feature = "local_fs")]
+use anyhow::Context as _;
 #[cfg(feature = "local_fs")]
 use warp_util::path::LineAndColumnArg;
 
@@ -934,8 +937,10 @@ impl AIDocumentView {
         ctx.open_save_file_picker(
             move |path_opt: Option<String>, _me: &mut Self, _ctx: &mut ViewContext<Self>| {
                 if let Some(path) = path_opt {
-                    if let Err(e) = std::fs::write(&path, &markdown) {
-                        log::error!("Failed to export AI document: {e}");
+                    if let Err(e) =
+                        std::fs::write(&path, &markdown).context("Failed to export AI document")
+                    {
+                        report_error!(e);
                     }
                 }
             },
@@ -1058,7 +1063,7 @@ impl TypedActionView for AIDocumentView {
                         self.refresh(ctx);
                     }
                     Err(e) => {
-                        log::error!("Failed to restore previous version: {e}");
+                        report_error!(e.context("Failed to restore previous version"));
                     }
                 }
             }

@@ -11,6 +11,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+zap_ng_errors.workspace = true
 anyhow.workspace = true
 concat-idents.workspace = true
 inventory = "0.3"

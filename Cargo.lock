@@ -226,6 +226,7 @@ dependencies = [
  "warp_multi_agent_api",
  "watcher",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_terminal",
  "zap_ng_ui_core",
  "zap_ng_ui_extras",
@@ -1228,6 +1229,7 @@ dependencies = [
  "log",
  "reqwest",
  "url",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 
@@ -2991,6 +2993,7 @@ dependencies = [
  "warp-workflows",
  "zap_ng_cli",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_util",
 ]
 
@@ -3266,6 +3269,7 @@ checksum = "cc14f565cf027a105f7a44ccf9e5b424348421a1d8952a8fc9d499d313107789"
 name = "computer_use"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
  "ashpd",
  "async-trait",
  "cfg-if",
@@ -3289,6 +3293,7 @@ dependencies = [
  "tokio",
  "url",
  "x11rb",
+ "zap_ng_errors",
  "zap_ng_ui_core",
  "zbus 5.16.0",
 ]
@@ -7100,6 +7105,7 @@ dependencies = [
  "smol_str",
  "tokenizers",
  "zap_ng_completer",
+ "zap_ng_errors",
  "zap_ng_features",
 ]
 
@@ -7643,6 +7649,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 
@@ -8325,6 +8332,7 @@ dependencies = [
  "url",
  "uuid",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui",
  "zap_ng_ui_extras",
 ]
@@ -9675,6 +9683,7 @@ dependencies = [
  "ui_components",
  "uuid",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_logging",
  "zap_ng_ui",
  "zap_ng_ui_core",
@@ -11459,6 +11468,7 @@ dependencies = [
  "tokio-util",
  "uuid",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui_core",
  "zap_ng_util",
 ]
@@ -11505,6 +11515,7 @@ dependencies = [
  "walkdir",
  "watcher",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui",
  "zap_ng_ui_core",
  "zap_ng_util",
@@ -12574,6 +12585,7 @@ dependencies = [
  "serde_json",
  "settings_value",
  "tempfile",
+ "zap_ng_errors",
  "zap_ng_features",
  "zap_ng_ui_core",
  "zap_ng_ui_extras",
@@ -13151,6 +13163,7 @@ dependencies = [
  "log",
  "rand 0.8.6",
  "sum_tree",
+ "zap_ng_errors",
 ]
 
 [[package]]
@@ -14920,6 +14933,7 @@ dependencies = [
  "parking_lot",
  "rubato",
  "thiserror 2.0.18",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 
@@ -15477,6 +15491,7 @@ dependencies = [
  "futures",
  "log",
  "notify-debouncer-full",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 
@@ -17336,6 +17351,7 @@ dependencies = [
  "vec1",
  "vim",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui",
  "zap_ng_ui_core",
  "zap_ng_util",
@@ -17414,6 +17430,7 @@ dependencies = [
  "wasm-bindgen",
  "web-sys",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_web_event_bus",
  "zip 2.4.2",
 ]
@@ -17500,6 +17517,7 @@ dependencies = [
  "strum_macros 0.27.2",
  "tantivy",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 
@@ -17597,6 +17615,7 @@ dependencies = [
  "vte",
  "zap_ng_completer",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui_core",
  "zap_ng_util",
 ]
@@ -17689,6 +17708,7 @@ dependencies = [
  "winit",
  "x11-dl",
  "x11rb",
+ "zap_ng_errors",
  "zap_ng_ui",
  "zap_ng_ui_core",
  "zbus 5.16.0",
@@ -17771,6 +17791,7 @@ dependencies = [
  "vec1",
  "wasm-bindgen-futures",
  "woothee",
+ "zap_ng_errors",
  "zap_ng_ui_core",
  "zap_ng_util",
 ]
@@ -17796,6 +17817,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "toml_edit 0.25.12+spec-1.1.0",
+ "zap_ng_errors",
  "zap_ng_ui_core",
  "zap_ng_ui_extras",
 ]
@@ -17825,6 +17847,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "typed-path 0.10.0",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 

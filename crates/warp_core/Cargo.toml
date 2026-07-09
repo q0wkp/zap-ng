@@ -16,7 +16,7 @@ license.workspace = true
 name = "warp_core"
 
 [features]
-crash_reporting = []
+crash_reporting = ["zap_ng_errors/crash_reporting"]
 integration_tests = []
 local_fs = []
 release_bundle = []

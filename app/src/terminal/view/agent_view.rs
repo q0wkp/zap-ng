@@ -32,7 +32,7 @@ use crate::terminal::view::{
 use crate::terminal::TerminalView;
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
-use crate::TelemetryEvent;
+use crate::{report_error, TelemetryEvent};
 
 pub const ENTER_AGAIN_TO_SEND_MESSAGE_ID: &str = "enter_again_to_send";
 
@@ -81,10 +81,9 @@ impl TerminalView {
         }
 
         if let Err(e) = self.try_enter_agent_view(initial_prompt, origin.clone(), None, ctx) {
-            log::error!(
-                "Failed to enter agent view for new conversation from origin {:?}: {:?}",
-                origin,
-                e
+            report_error!(
+                anyhow::Error::new(e).context("Failed to enter agent view for new conversation"),
+                extra: { "origin" => ?origin }
             );
             self.show_error_toast(e.to_string(), ctx);
         }
@@ -116,11 +115,9 @@ impl TerminalView {
                 Some(conversation_id),
                 ctx,
             ) {
-                log::error!(
-                    "Failed to enter agent view for existing conversation ({:?}) from origin {:?}: {:?}",
-                    conversation_id,
-                    origin,
-                    e
+                report_error!(
+                    anyhow::Error::new(e).context("Failed to enter agent view for existing conversation"),
+                    extra: { "conversation_id" => ?conversation_id, "origin" => ?origin }
                 );
                 self.show_error_toast(e.to_string(), ctx);
             }
@@ -137,11 +134,10 @@ impl TerminalView {
                 Some(conversation_id),
                 ctx,
             ) {
-                log::error!(
-                    "Failed to enter agent view for restored in-memory conversation ({:?}) from origin {:?}: {:?}",
-                    conversation_id,
-                    origin,
-                    e
+                report_error!(
+                    anyhow::Error::new(e)
+                        .context("Failed to enter agent view for restored in-memory conversation"),
+                    extra: { "conversation_id" => ?conversation_id, "origin" => ?origin }
                 );
                 self.show_error_toast(e.to_string(), ctx);
             }
@@ -246,7 +242,8 @@ impl TerminalView {
                         block_id: block_id.to_string(),
                         agent_view_visibility: agent_view_visibility.into(),
                     }) {
-                        log::error!("Error sending UpdateBlockAgentViewVisibility event: {e:?}");
+                        report_error!(anyhow::Error::new(e)
+                            .context("Error sending UpdateBlockAgentViewVisibility event"));
                     }
                 }
             }

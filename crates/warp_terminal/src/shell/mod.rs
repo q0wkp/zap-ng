@@ -21,6 +21,7 @@ use typed_path::{TypedPath, TypedPathBuf};
 use version_compare::{Cmp, Version};
 use warp_completer::completer::{CommandExitStatus, CommandOutput};
 use warp_core::platform::SessionPlatform;
+use warp_errors::report_error;
 
 use self::unescape::unescape_quotes;
 use crate::model::escape_sequences;
@@ -777,15 +778,13 @@ impl From<ShellLaunchData> for SessionPlatform {
 /// Unescape the key and value for an alias, returning None if either fails
 fn unescape_alias_key_value(key: &str, value: &str) -> Option<(SmolStr, String)> {
     let key = unescape_quotes(key)
-        .map_err(|e| {
-            log::error!("Unable to unescape key for alias: {e}");
-            e
+        .inspect_err(|e| {
+            report_error!(e);
         })
         .ok()?;
     let value = unescape_quotes(value)
-        .map_err(|e| {
-            log::error!("Unable to unescape value for alias: {e}");
-            e
+        .inspect_err(|e| {
+            report_error!(e);
         })
         .ok()?;
     Some((key.into(), value))
