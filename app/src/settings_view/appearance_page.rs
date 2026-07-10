@@ -53,6 +53,7 @@ use crate::channel::{Channel, ChannelState};
 use crate::context_chips::prompt::{Prompt, PromptEvent};
 use crate::context_chips::renderer::{ChipDragState, Renderer as ContextChipRenderer};
 use crate::context_chips::ChipAvailability;
+use crate::drive::settings::WarpDriveSettings;
 use crate::editor::{
     EditOrigin, EditorView, Event as EditorEvent, InteractionState, SingleLineEditorOptions,
     TextOptions,
@@ -64,14 +65,15 @@ use crate::server::telemetry::{InputUXChangeOrigin, TelemetryEvent};
 use crate::settings::app_icon::{AppIcon, AppIconSettings, ShowDockIconState};
 use crate::settings::language::{Language, LanguageSettings};
 use crate::settings::{
-    active_theme_kind, respect_system_theme, AIFontName, AppEditorSettings, CursorBlink,
-    CursorBlinkEnabled, CursorDisplayType, EnforceMinimumContrast, FocusPaneOnHover, FontSettings,
-    FontSettingsChangedEvent, GPUSettings, InputBoxType, InputModeSettings, InputModeState,
-    InputSettings, InputSettingsChangedEvent, MarkdownHeadingH1Scale, MarkdownHeadingH2Scale,
-    MarkdownHeadingH3Scale, MarkdownHeadingH4Scale, MarkdownHeadingH5Scale, MarkdownHeadingH6Scale,
-    MonospaceFallbackFontName, MonospaceFontName, PaneSettings, ShouldDimInactivePanes,
-    ThemeSettings, UiFontName, UseSystemTheme, UseThinStrokes, DEFAULT_MONOSPACE_FONT_NAME,
-    MARKDOWN_HEADING_SCALE_MAX, MARKDOWN_HEADING_SCALE_MIN, UI_FONT_SIZE_MAX, UI_FONT_SIZE_MIN,
+    active_theme_kind, respect_system_theme, AIFontName, AISettings, AppEditorSettings,
+    CodeSettings, CursorBlink, CursorBlinkEnabled, CursorDisplayType, EnforceMinimumContrast,
+    FocusPaneOnHover, FontSettings, FontSettingsChangedEvent, GPUSettings, InputBoxType,
+    InputModeSettings, InputModeState, InputSettings, InputSettingsChangedEvent,
+    MarkdownHeadingH1Scale, MarkdownHeadingH2Scale, MarkdownHeadingH3Scale, MarkdownHeadingH4Scale,
+    MarkdownHeadingH5Scale, MarkdownHeadingH6Scale, MonospaceFallbackFontName, MonospaceFontName,
+    PaneSettings, ShouldDimInactivePanes, ThemeSettings, UiFontName, UseSystemTheme,
+    UseThinStrokes, DEFAULT_MONOSPACE_FONT_NAME, MARKDOWN_HEADING_SCALE_MAX,
+    MARKDOWN_HEADING_SCALE_MIN, UI_FONT_SIZE_MAX, UI_FONT_SIZE_MIN,
 };
 use crate::terminal::block_list_viewport::InputMode;
 use crate::terminal::blockgrid_element::BlockGridElement;
@@ -561,6 +563,10 @@ pub enum AppearancePageAction {
     ToggleUseLatestUserPromptAsConversationTitleInTabNames,
     ToggleLigatureRendering,
     ToggleLeftPanelVisibility,
+    ToggleToolsPanelProjectExplorer,
+    ToggleToolsPanelGlobalSearch,
+    ToggleToolsPanelWarpDrive,
+    ToggleToolsPanelConversationHistory,
     SetEnforceMinimumContrast(EnforceMinimumContrast),
     OpenUrl(String),
     ToggleFocusPaneOnHover,
@@ -698,6 +704,34 @@ impl TypedActionView for AppearanceSettingsPageView {
             ToggleAllAvailableFonts => self.toggle_all_available_fonts(ctx),
             ToggleDimInactivePanes => self.toggle_dim_inactive_panes(ctx),
             ToggleLeftPanelVisibility => self.toggle_left_panel_visibility(ctx),
+            ToggleToolsPanelProjectExplorer => {
+                CodeSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings.show_project_explorer.toggle_and_save_value(ctx));
+                });
+                // The Appearance page does not subscribe to these settings
+                // groups, so notify explicitly to refresh the switch state.
+                ctx.notify();
+            }
+            ToggleToolsPanelGlobalSearch => {
+                CodeSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings.show_global_search.toggle_and_save_value(ctx));
+                });
+                ctx.notify();
+            }
+            ToggleToolsPanelWarpDrive => {
+                WarpDriveSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings.enable_warp_drive.toggle_and_save_value(ctx));
+                });
+                ctx.notify();
+            }
+            ToggleToolsPanelConversationHistory => {
+                AISettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings
+                        .show_conversation_history
+                        .toggle_and_save_value(ctx));
+                });
+                ctx.notify();
+            }
             SetInputMode {
                 new_mode,
                 from_binding,
@@ -1577,6 +1611,33 @@ impl AppearanceSettingsPageView {
             categories.push(Category::new(
                 Box::leak(crate::t!("settings-appearance-category-window").into_boxed_str()),
                 window_settings_widgets,
+            ));
+        }
+
+        // Tools panel tab visibility toggles. These control which of the four
+        // tabs appear in the tools panel and mirror the onboarding "Customize
+        // your UI" tools-panel selection (see `crates/onboarding`); each toggle
+        // points at the same backing setting as onboarding so the two surfaces
+        // stay in sync, and the tools panel already recomputes its available
+        // views live when these settings change (see `Workspace::new`).
+        // Each toggle is gated only on compile-time / feature-flag availability
+        // of the corresponding tab (not on transient login/AI state), so the
+        // section stays stable regardless of when the page is built.
+        let mut tools_panel_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![];
+        if cfg!(feature = "local_fs") {
+            tools_panel_widgets.push(Box::new(ToolsPanelProjectExplorerWidget::default()));
+        }
+        if FeatureFlag::AgentViewConversationListView.is_enabled() {
+            tools_panel_widgets.push(Box::new(ToolsPanelConversationHistoryWidget::default()));
+        }
+        if cfg!(feature = "local_fs") && FeatureFlag::GlobalSearch.is_enabled() {
+            tools_panel_widgets.push(Box::new(ToolsPanelGlobalSearchWidget::default()));
+        }
+        tools_panel_widgets.push(Box::new(ToolsPanelWarpDriveWidget::default()));
+        if !tools_panel_widgets.is_empty() {
+            categories.push(Category::new(
+                Box::leak(crate::t!("onboarding-customize-tools-panel").into_boxed_str()),
+                tools_panel_widgets,
             ));
         }
 
@@ -3939,6 +4000,173 @@ impl SettingsWidget for ToolsPanelStateScopeWidget {
                 })
                 .finish(),
             None,
+        )
+    }
+}
+
+/// Tools panel tab-visibility toggles. Each mirrors an onboarding tools-panel
+/// chip and points at the same backing setting so Settings and onboarding stay
+/// in sync; toggling live-updates the tools panel via `Workspace`'s settings
+/// subscriptions.
+#[derive(Default)]
+struct ToolsPanelProjectExplorerWidget {
+    switch_state: SwitchStateHandle,
+}
+
+impl SettingsWidget for ToolsPanelProjectExplorerWidget {
+    type View = AppearanceSettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "tools panel tabs file explorer project explorer file tree left panel visibility"
+    }
+
+    fn render(
+        &self,
+        _view: &Self::View,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        render_body_item::<AppearancePageAction>(
+            crate::t!("workspace-left-panel-project-explorer"),
+            None,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            appearance
+                .ui_builder()
+                .switch(self.switch_state.clone())
+                .check(*CodeSettings::as_ref(app).show_project_explorer)
+                .build()
+                .on_click(|evt_ctx, _app, _v2f| {
+                    evt_ctx.dispatch_typed_action(
+                        AppearancePageAction::ToggleToolsPanelProjectExplorer,
+                    );
+                })
+                .finish(),
+            Some(crate::t!(
+                "settings-appearance-tools-panel-project-explorer-desc"
+            )),
+        )
+    }
+}
+
+#[derive(Default)]
+struct ToolsPanelConversationHistoryWidget {
+    switch_state: SwitchStateHandle,
+}
+
+impl SettingsWidget for ToolsPanelConversationHistoryWidget {
+    type View = AppearanceSettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "tools panel tabs conversation history agent conversations left panel visibility"
+    }
+
+    fn render(
+        &self,
+        _view: &Self::View,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        render_body_item::<AppearancePageAction>(
+            crate::t!("workspace-left-panel-agent-conversations"),
+            None,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            appearance
+                .ui_builder()
+                .switch(self.switch_state.clone())
+                .check(*AISettings::as_ref(app).show_conversation_history)
+                .build()
+                .on_click(|evt_ctx, _app, _v2f| {
+                    evt_ctx.dispatch_typed_action(
+                        AppearancePageAction::ToggleToolsPanelConversationHistory,
+                    );
+                })
+                .finish(),
+            Some(crate::t!(
+                "settings-appearance-tools-panel-conversations-desc"
+            )),
+        )
+    }
+}
+
+#[derive(Default)]
+struct ToolsPanelGlobalSearchWidget {
+    switch_state: SwitchStateHandle,
+}
+
+impl SettingsWidget for ToolsPanelGlobalSearchWidget {
+    type View = AppearanceSettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "tools panel tabs global file search left panel visibility"
+    }
+
+    fn render(
+        &self,
+        _view: &Self::View,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        render_body_item::<AppearancePageAction>(
+            crate::t!("workspace-left-panel-global-search"),
+            None,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            appearance
+                .ui_builder()
+                .switch(self.switch_state.clone())
+                .check(*CodeSettings::as_ref(app).show_global_search)
+                .build()
+                .on_click(|evt_ctx, _app, _v2f| {
+                    evt_ctx
+                        .dispatch_typed_action(AppearancePageAction::ToggleToolsPanelGlobalSearch);
+                })
+                .finish(),
+            Some(crate::t!(
+                "settings-appearance-tools-panel-global-search-desc"
+            )),
+        )
+    }
+}
+
+#[derive(Default)]
+struct ToolsPanelWarpDriveWidget {
+    switch_state: SwitchStateHandle,
+}
+
+impl SettingsWidget for ToolsPanelWarpDriveWidget {
+    type View = AppearanceSettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "tools panel tabs warp drive left panel visibility"
+    }
+
+    fn render(
+        &self,
+        _view: &Self::View,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        render_body_item::<AppearancePageAction>(
+            crate::t!("workspace-left-panel-warp-drive"),
+            None,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            appearance
+                .ui_builder()
+                .switch(self.switch_state.clone())
+                .check(*WarpDriveSettings::as_ref(app).enable_warp_drive)
+                .build()
+                .on_click(|evt_ctx, _app, _v2f| {
+                    evt_ctx.dispatch_typed_action(AppearancePageAction::ToggleToolsPanelWarpDrive);
+                })
+                .finish(),
+            Some(crate::t!("settings-appearance-tools-panel-drive-desc")),
         )
     }
 }

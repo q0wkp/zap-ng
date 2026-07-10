@@ -1571,6 +1571,10 @@ settings-appearance-window-opacity-graphics-warning = The selected graphics sett
 settings-appearance-window-opacity-graphics-warning-hint = Try changing the settings for the graphics backend or integrated GPU in Features > System.
 settings-appearance-window-blur-radius = Window Blur Radius: { $value }
 settings-appearance-tools-panel-consistent-label = Tools panel visibility is consistent across tabs
+settings-appearance-tools-panel-project-explorer-desc = Show the project explorer / file tree tab in the tools panel.
+settings-appearance-tools-panel-conversations-desc = Show the agent conversation history tab in the tools panel.
+settings-appearance-tools-panel-global-search-desc = Show the global file search tab in the tools panel.
+settings-appearance-tools-panel-drive-desc = Show the ZapNG Drive tab in the tools panel.
 
 # Input
 settings-appearance-input-type-label = Input type

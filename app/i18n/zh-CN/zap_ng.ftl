@@ -1550,6 +1550,10 @@ settings-appearance-window-opacity-graphics-warning = 当前图形设置可能�
 settings-appearance-window-opacity-graphics-warning-hint = 请尝试在“功能”页的“系统”一节中调整图形后端或集成 GPU 设置。
 settings-appearance-window-blur-radius = 窗口模糊半径：{ $value }
 settings-appearance-tools-panel-consistent-label = 工具面板在所有标签页保持一致显示
+settings-appearance-tools-panel-project-explorer-desc = 在工具面板中显示项目浏览器（文件树）标签页。
+settings-appearance-tools-panel-conversations-desc = 在工具面板中显示智能体会话历史标签页。
+settings-appearance-tools-panel-global-search-desc = 在工具面板中显示全局文件搜索标签页。
+settings-appearance-tools-panel-drive-desc = 在工具面板中显示 ZapNG Drive 标签页。
 
 # Input
 settings-appearance-input-type-label = 输入类型
