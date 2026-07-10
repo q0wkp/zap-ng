@@ -685,11 +685,6 @@ pub enum FeatureFlag {
     /// a flat pretty-printed blob.
     McpJsonTreeView,
 
-    /// Enables the one-time "custom model router" feature-intro popover. This is
-    /// the first feature announced through the reusable feature-intro framework
-    /// (see `FEATURE_INTROS`); each registry entry is gated by its own flag.
-    CustomModelRouterIntro,
-
     /// Renders supported solid box-drawing characters (`U+2500..=U+257F`)
     /// procedurally as cell-filling rectangles instead of from the font,
     /// eliminating seams between adjacent box-drawing cells in the terminal.
@@ -756,7 +751,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::GroupedTabs,
     FeatureFlag::RestorePromptOnInlineModelSelectorSearch,
     FeatureFlag::McpJsonTreeView,
-    FeatureFlag::CustomModelRouterIntro,
     FeatureFlag::BoxDrawingGlyphs,
 ];
 
