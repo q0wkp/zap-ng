@@ -143,6 +143,18 @@ impl PassiveSuggestionsModel {
         self.latest_request.take();
     }
 
+    fn is_ambient_agent_session(&self, ctx: &ModelContext<Self>) -> bool {
+        if self.ambient_agent_view_model.as_ref(ctx).is_ambient_agent() {
+            return true;
+        }
+
+        // `ambient_agent_view_model` is captured at construction and may not
+        // reflect a session joined later. Consult live terminal state as well.
+        let terminal_model = self.terminal_model.lock();
+        terminal_model.is_shared_ambient_agent_session()
+            || terminal_model.is_conversation_transcript_viewer()
+    }
+
     /// Sends a MAA request to generate passive suggestions.
     ///
     /// As much as possible, this method avoids mutating the conversation data model;
@@ -407,7 +419,7 @@ impl PassiveSuggestionsModel {
         }
 
         // Suppress passive suggestions in ambient-agent sessions.
-        if self.ambient_agent_view_model.as_ref(ctx).is_ambient_agent() {
+        if self.is_ambient_agent_session(ctx) {
             return;
         }
 
@@ -456,7 +468,7 @@ impl PassiveSuggestionsModel {
     ) {
         self.abort_pending_requests(ctx);
         // Suppress passive suggestions in ambient-agent sessions.
-        if self.ambient_agent_view_model.as_ref(ctx).is_ambient_agent() {
+        if self.is_ambient_agent_session(ctx) {
             return;
         }
 
