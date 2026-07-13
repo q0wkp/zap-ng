@@ -22,7 +22,6 @@ pub use warpui::integration::RUNTIME_TAG_FAILURE_REASON;
 use warpui::{App, SingletonEntity as _, WindowId};
 
 use crate::ai::agent::{AIAgentActionType, AIAgentOutputStatus, FinishedAIAgentOutput};
-pub use crate::ai::blocklist::agent_view::AgentViewState;
 use crate::integration_testing::view_getters::terminal_view;
 use crate::{report_error, BlocklistAIHistoryModel};
 

@@ -7150,7 +7150,7 @@ fn cmd_enter_from_terminal_with_selected_block_enters_agent_view_with_context() 
                 .block_with_id(&selected_block_id)
                 .expect("selected block should still exist");
             assert!(
-                !block.should_hide_block(model.block_list().agent_view_state()),
+                !block.should_hide_block(model.block_list().transcript_scope()),
                 "selected block should remain visible in the new agent conversation"
             );
             match block.agent_view_visibility() {
