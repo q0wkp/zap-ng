@@ -167,9 +167,6 @@ pub fn load_output_message_for_waiting_for_command_completion() -> String {
 pub fn load_output_message_for_web_search() -> String {
     crate::t!("ai-block-loading-searching-web")
 }
-pub fn load_output_message_for_fetching_review_comments() -> String {
-    crate::t!("ai-block-loading-fetching-pr-comments")
-}
 
 #[cfg(feature = "local_fs")]
 pub(crate) type ResolvedBlocklistImageSources = HashMap<String, Option<AssetSource>>;
@@ -290,12 +287,6 @@ pub fn render_warping_indicator<V: View>(
         })
     });
 
-    let is_fetching_review_comments = props
-        .model
-        .inputs_to_render(app)
-        .iter()
-        .any(|input| matches!(input, AIAgentInput::FetchReviewComments { .. }));
-
     let summarization_type: Option<SummarizationType> =
         if FeatureFlag::SummarizationCancellationConfirmation.is_enabled() {
             output_to_render.as_ref().and_then(|output| {
@@ -358,8 +349,6 @@ pub fn render_warping_indicator<V: View>(
         load_output_message_for_preparing_question()
     } else if is_searching_web {
         load_output_message_for_web_search()
-    } else if is_fetching_review_comments {
-        load_output_message_for_fetching_review_comments()
     } else if is_interrupt_query_for_same_conversation
         && output_to_render
             .as_ref()
@@ -3791,7 +3780,6 @@ pub(super) fn query_prefix_highlight_len(
             | AIAgentInput::CreateNewProject { .. }
             | AIAgentInput::CloneRepository { .. }
             | AIAgentInput::CodeReview { .. }
-            | AIAgentInput::FetchReviewComments { .. }
             | AIAgentInput::SummarizeConversation { .. }
             | AIAgentInput::StartFromAmbientRunPrompt { .. }
             | AIAgentInput::ActionResult { .. }
@@ -3835,7 +3823,6 @@ pub(super) fn query_context_references(
         | AIAgentInput::CreateNewProject { .. }
         | AIAgentInput::CloneRepository { .. }
         | AIAgentInput::CodeReview { .. }
-        | AIAgentInput::FetchReviewComments { .. }
         | AIAgentInput::SummarizeConversation { .. }
         | AIAgentInput::StartFromAmbientRunPrompt { .. }
         | AIAgentInput::MessagesReceivedFromAgents { .. }
