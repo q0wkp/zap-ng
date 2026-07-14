@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use clap::ValueEnum;
+use fuzzy_match::FuzzyMatchResult;
 use itertools::Itertools;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use warp_cli::agent::Harness;
@@ -32,11 +33,13 @@ use crate::workspace::{RestoreConversationLayout, WorkspaceAction};
 
 #[allow(dead_code)]
 pub mod entry;
+mod query;
 
 pub use entry::{
     AgentConversationEntry, AgentConversationEntryId, AgentConversationNavigationSubject,
     AgentConversationProvenance,
 };
+pub use query::query_conversation_entries;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum SessionStatus {
@@ -183,6 +186,12 @@ pub trait AgentConversationListPolicy: 'static {
         entry: &AgentConversationEntry,
         app: &AppContext,
     ) -> AgentConversationListEntryState;
+}
+
+/// A normalized conversation entry paired with optional title-match metadata.
+pub struct AgentConversationQueryResult {
+    pub entry: AgentConversationEntry,
+    pub title_match: Option<FuzzyMatchResult>,
 }
 
 impl AgentManagementFilters {
