@@ -14,6 +14,7 @@ use crate::ai::artifacts::Artifact;
 use crate::ai::blocklist::history_model::{AIConversationMetadata, BlocklistAIHistoryModel};
 use crate::ai::conversation_navigation::ConversationNavigationData;
 use crate::auth::{AuthStateProvider, UserUid};
+use crate::workspace::RestoreConversationLayout;
 use crate::workspaces::user_profiles::UserProfiles;
 
 const SESSION_EXPIRATION_TIME: chrono::Duration = chrono::Duration::weeks(1);
@@ -207,6 +208,19 @@ impl AgentConversationEntry {
             HarnessFilter::All => true,
             HarnessFilter::Specific(harness) => self.display.harness == Some(*harness),
         }
+    }
+
+    pub fn has_open_action(
+        &self,
+        restore_layout: Option<RestoreConversationLayout>,
+        app: &AppContext,
+    ) -> bool {
+        super::AgentConversationsModel::resolve_open_action(
+            AgentConversationNavigationSubject::Entry(self.id),
+            restore_layout,
+            app,
+        )
+        .is_some()
     }
 }
 

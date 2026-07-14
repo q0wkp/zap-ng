@@ -7,31 +7,48 @@
 
 use itertools::Itertools;
 use ordered_float::OrderedFloat;
-use warpui::{AppContext, Entity, ModelHandle};
+use warpui::{AppContext, Entity, ModelHandle, SingletonEntity};
 
-use crate::ai::blocklist::agent_view::AgentViewController;
-use crate::ai::conversation_navigation::ConversationNavigationData;
+use crate::ai::agent_conversations_model::{
+    AgentConversationEntry, AgentConversationListEntryState, AgentManagementFilters,
+};
+use crate::ai::blocklist::conversation_selection::ConversationSelectionHandle;
 use crate::search::data_source::{Query, QueryFilter, QueryResult};
 use crate::search::mixer::DataSourceRunErrorWrapper;
 use crate::search::SyncDataSource;
 use crate::terminal::input::conversations::search_item::ConversationSearchItem;
 use crate::terminal::input::conversations::AcceptConversation;
 use crate::terminal::model::session::active_session::ActiveSession;
+use crate::AgentConversationsModel;
 
 pub struct ConversationMenuDataSource {
-    agent_view_controller: ModelHandle<AgentViewController>,
+    conversation_selection: ConversationSelectionHandle,
     active_session: ModelHandle<ActiveSession>,
 }
 
 impl ConversationMenuDataSource {
     pub fn new(
-        agent_view_controller: ModelHandle<AgentViewController>,
+        conversation_selection: ConversationSelectionHandle,
         active_session: ModelHandle<ActiveSession>,
     ) -> Self {
         Self {
-            agent_view_controller,
+            conversation_selection,
             active_session,
         }
+    }
+
+    fn entries(&self, app: &AppContext) -> Vec<(AgentConversationEntry, bool)> {
+        let policy = self.conversation_selection.as_ref(app);
+        AgentConversationsModel::as_ref(app)
+            .get_entries(&AgentManagementFilters::default(), app)
+            .into_iter()
+            .filter_map(|entry| match policy.classify_entry(&entry, app) {
+                AgentConversationListEntryState::Available => Some((entry, false)),
+                AgentConversationListEntryState::OpenElsewhere => Some((entry, true)),
+                AgentConversationListEntryState::Selected
+                | AgentConversationListEntryState::Unavailable => None,
+            })
+            .collect()
     }
 }
 
@@ -43,14 +60,8 @@ impl SyncDataSource for ConversationMenuDataSource {
         query: &Query,
         app: &AppContext,
     ) -> Result<Vec<QueryResult<Self::Action>>, DataSourceRunErrorWrapper> {
-        let conversation_navigation_data = ConversationNavigationData::all_conversations(app);
+        let conversation_entries = self.entries(app);
         let query_text = query.text.trim().to_lowercase();
-
-        let active_conversation_id = self
-            .agent_view_controller
-            .as_ref(app)
-            .agent_view_state()
-            .active_conversation_id();
 
         let filter_by_cwd = query
             .filters
@@ -68,16 +79,17 @@ impl SyncDataSource for ConversationMenuDataSource {
         // whose most recent directory (falling back to initial directory) matches
         // the session's current working directory. If we can't determine the
         // session CWD, leave the results unfiltered.
-        let matches_directory = |data: &ConversationNavigationData| -> bool {
+        let matches_directory = |entry: &AgentConversationEntry| -> bool {
             if !filter_by_cwd {
                 return true;
             }
             let Some(session_pwd) = session_pwd.as_deref() else {
                 return true;
             };
-            data.latest_working_directory
+            entry
+                .display
+                .working_directory
                 .as_deref()
-                .or(data.initial_working_directory.as_deref())
                 .is_some_and(|dir| {
                     dir.trim_end_matches(std::path::MAIN_SEPARATOR)
                         == session_pwd.trim_end_matches(std::path::MAIN_SEPARATOR)
@@ -90,31 +102,25 @@ impl SyncDataSource for ConversationMenuDataSource {
 
             // In the zero state, sort conversations in the active pane above all other conversations.
             // Within each segment, sort to reverse chronological order.
-            Ok(conversation_navigation_data
+            Ok(conversation_entries
                 .into_iter()
-                // Don't show the currently open conversation, that's redundant.
-                .filter(|data| Some(data.id()) != active_conversation_id)
-                .filter(|data| matches_directory(data))
-                .sorted_by(|a, b| b.last_updated.cmp(&a.last_updated))
+                .filter(|(entry, _)| matches_directory(entry))
+                .sorted_by(|(a, _), (b, _)| b.display.last_updated.cmp(&a.display.last_updated))
                 .take(DEFAULT_RESULT_COUNT)
-                .map(|navigation_data| {
-                    QueryResult::from(ConversationSearchItem::new(navigation_data, app))
+                .map(|(entry, is_open_elsewhere)| {
+                    QueryResult::from(ConversationSearchItem::new(entry, is_open_elsewhere))
                 })
                 .rev()
                 .collect())
         } else {
-            let mut search_results = conversation_navigation_data
+            let mut search_results = conversation_entries
                 .into_iter()
-                .filter_map(|navigation_data| {
-                    if Some(navigation_data.id()) == active_conversation_id {
-                        // Don't show the currently open conversation, that's redundant.
-                        return None;
-                    }
-                    if !matches_directory(&navigation_data) {
+                .filter_map(|(entry, is_open_elsewhere)| {
+                    if !matches_directory(&entry) {
                         return None;
                     }
                     let match_result = fuzzy_match::match_indices_case_insensitive(
-                        &navigation_data.title,
+                        &entry.display.title,
                         &query_text,
                     )?;
 
@@ -124,7 +130,7 @@ impl SyncDataSource for ConversationMenuDataSource {
                     }
 
                     Some(QueryResult::from(
-                        ConversationSearchItem::new(navigation_data, app)
+                        ConversationSearchItem::new(entry, is_open_elsewhere)
                             .with_name_match_result(Some(match_result.clone()))
                             .with_score(OrderedFloat(match_result.score as f64)),
                     ))
