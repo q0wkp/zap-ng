@@ -689,6 +689,11 @@ pub enum FeatureFlag {
     /// the first feature announced through the reusable feature-intro framework
     /// (see `FEATURE_INTROS`); each registry entry is gated by its own flag.
     CustomModelRouterIntro,
+
+    /// Renders supported solid box-drawing characters (`U+2500..=U+257F`)
+    /// procedurally as cell-filling rectangles instead of from the font,
+    /// eliminating seams between adjacent box-drawing cells in the terminal.
+    BoxDrawingGlyphs,
 }
 
 static FLAG_STATES: [AtomicBool; cardinality::<FeatureFlag>()] =
@@ -752,6 +757,7 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::RestorePromptOnInlineModelSelectorSearch,
     FeatureFlag::McpJsonTreeView,
     FeatureFlag::CustomModelRouterIntro,
+    FeatureFlag::BoxDrawingGlyphs,
 ];
 
 /// Features enabled for feature preview build users (e.g.: Friends of Warp).

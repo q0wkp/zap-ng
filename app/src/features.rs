@@ -40,6 +40,9 @@ pub fn enabled_features() -> HashSet<FeatureFlag> {
     // Issue #72: HTTP 代理设置页面。不走 channel 判断,所有 channel 含 zap-ng
     // 默认启用,作为企业 VPN / 公司代理场景的基本能力。
     flags.insert(FeatureFlag::HttpProxySettings);
+    // Issue: box-drawing/block glyphs render procedurally to remove seams between
+    // adjacent cells. Enabled on every channel, not only in dogfood builds.
+    flags.insert(FeatureFlag::BoxDrawingGlyphs);
 
     let extra_flags: &[FeatureFlag] = &[
         #[cfg(feature = "autoupdate")]
