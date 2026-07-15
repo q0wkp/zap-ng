@@ -561,6 +561,7 @@ default = [
     "agent_prompt_steering",
     "agent_harness",
     "acp_harness",
+    "terminal_lifecycle_recovery",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.
@@ -816,6 +817,7 @@ configurable_context_window = []
 osc_hyperlinks = []
 shell_widget_handoff = []
 history_search_ranking_v2 = []
+terminal_lifecycle_recovery = []
 
 [package.metadata.bundle.bin.zap-ng]
 category = "public.app-category.developer-tools"
