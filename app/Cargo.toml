@@ -826,6 +826,7 @@ hoa_remote_control = []
 codex_notifications = []
 codex_plugin = []
 configurable_context_window = []
+osc_hyperlinks = []
 
 [package.metadata.bundle.bin.zap-ng]
 category = "public.app-category.developer-tools"
