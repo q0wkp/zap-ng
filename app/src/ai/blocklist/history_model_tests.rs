@@ -830,6 +830,8 @@ fn test_ambient_agent_conversations_excluded_from_list_but_accessible_by_id() {
                 is_restorable_locally: false,
                 artifacts: Vec::new(),
                 ambient_agent_task_id: None,
+                parent_conversation_id: None,
+                parent_agent_id: None,
             };
             model
                 .all_conversations_metadata
@@ -848,6 +850,8 @@ fn test_ambient_agent_conversations_excluded_from_list_but_accessible_by_id() {
                 is_restorable_locally: false,
                 artifacts: Vec::new(),
                 ambient_agent_task_id: Some(ambient_task_id),
+                parent_conversation_id: None,
+                parent_agent_id: None,
             };
             model
                 .all_conversations_metadata
@@ -868,6 +872,57 @@ fn test_ambient_agent_conversations_excluded_from_list_but_accessible_by_id() {
                 model.get_conversation_metadata(&ambient_id).unwrap().title,
                 "Ambient Conversation"
             );
+        });
+    });
+}
+
+#[test]
+fn test_child_agent_conversations_excluded_from_list_but_accessible_by_id() {
+    use crate::ai::agent::conversation::AIConversation;
+
+    App::test((), |mut app| async move {
+        let history_model =
+            app.add_singleton_model(|_| BlocklistAIHistoryModel::new(vec![], vec![], &[]));
+
+        // One child linked via a local parent placeholder, one via the
+        // parent's server-side run identifier (driver-hosted processes).
+        let mut local_child = AIConversation::new(false);
+        local_child.set_parent_conversation_id(AIConversationId::new());
+        let local_child_id = local_child.id();
+        let mut driver_child = AIConversation::new(false);
+        driver_child.set_parent_agent_id("parent-run-id".to_string());
+        let driver_child_id = driver_child.id();
+
+        let regular = AIConversation::new(false);
+        let regular_id = regular.id();
+
+        history_model.update(&mut app, |model, _| {
+            let regular_metadata = AIConversationMetadata::from(&regular);
+            model
+                .all_conversations_metadata
+                .insert(regular_id, regular_metadata);
+            model
+                .all_conversations_metadata
+                .insert(local_child_id, AIConversationMetadata::from(&local_child));
+            model
+                .all_conversations_metadata
+                .insert(driver_child_id, AIConversationMetadata::from(&driver_child));
+        });
+
+        history_model.read(&app, |model, _| {
+            let listed: Vec<AIConversationId> = model
+                .get_local_conversations_metadata()
+                .map(|m| m.id)
+                .collect();
+            assert_eq!(
+                listed,
+                vec![regular_id],
+                "child agent conversations must be excluded from the navigable list"
+            );
+
+            // Both children remain accessible by ID.
+            assert!(model.get_conversation_metadata(&local_child_id).is_some());
+            assert!(model.get_conversation_metadata(&driver_child_id).is_some());
         });
     });
 }
