@@ -68,6 +68,53 @@ fn model_list_parses() {
 }
 
 #[test]
+fn api_key_before_subcommand_parses() {
+    // Regression test: `warp --api-key KEY <subcommand>` should work.
+    let args = Args::try_parse_from(["warp", "--api-key", "test-key", "model", "list"]).unwrap();
+
+    assert_eq!(args.api_key(), Some(&"test-key".to_string()));
+    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
+        panic!("Expected `warp model list` command");
+    };
+    assert!(matches!(
+        boxed_cmd.as_ref(),
+        CliCommand::Model(crate::model::ModelCommand::List)
+    ));
+}
+
+#[test]
+fn debug_before_subcommand_parses() {
+    // Regression test: `warp --debug <subcommand>` should work.
+    let args = Args::try_parse_from(["warp", "--debug", "model", "list"]).unwrap();
+
+    assert!(args.debug());
+    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
+        panic!("Expected `warp model list` command");
+    };
+    assert!(matches!(
+        boxed_cmd.as_ref(),
+        CliCommand::Model(crate::model::ModelCommand::List)
+    ));
+}
+
+#[test]
+fn multiple_global_flags_before_subcommand_parse() {
+    // Both --api-key and --debug before the subcommand should work.
+    let args = Args::try_parse_from(["warp", "--api-key", "test-key", "--debug", "model", "list"])
+        .unwrap();
+
+    assert_eq!(args.api_key(), Some(&"test-key".to_string()));
+    assert!(args.debug());
+    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
+        panic!("Expected `warp model list` command");
+    };
+    assert!(matches!(
+        boxed_cmd.as_ref(),
+        CliCommand::Model(crate::model::ModelCommand::List)
+    ));
+}
+
+#[test]
 fn agent_run_accepts_file() {
     let args = Args::try_parse_from([
         "warp",
