@@ -82,6 +82,7 @@ impl CodeSettingsPageView {
                 Box::new(ProjectExplorerToggleWidget::default()),
                 Box::new(GlobalSearchToggleWidget::default()),
                 Box::new(ShowHiddenFilesToggleWidget::default()),
+                Box::new(AutoSaveToggleWidget::default()),
             ];
             (widgets, Some(editor_view))
         } else {
@@ -109,6 +110,7 @@ impl CodeSettingsPageView {
                     Box::new(ProjectExplorerToggleWidget::default()),
                     Box::new(GlobalSearchToggleWidget::default()),
                     Box::new(ShowHiddenFilesToggleWidget::default()),
+                    Box::new(AutoSaveToggleWidget::default()),
                 ]
             } else {
                 vec![]
@@ -145,6 +147,7 @@ pub enum CodeSettingsPageAction {
     ToggleProjectExplorer,
     ToggleGlobalSearch,
     ToggleShowHiddenFiles,
+    ToggleAutoSave,
 }
 
 impl TypedActionView for CodeSettingsPageView {
@@ -186,6 +189,12 @@ impl TypedActionView for CodeSettingsPageView {
             CodeSettingsPageAction::ToggleShowHiddenFiles => {
                 CodeSettings::handle(ctx).update(ctx, |settings, ctx| {
                     report_if_error!(settings.show_hidden_files.toggle_and_save_value(ctx));
+                });
+                ctx.notify();
+            }
+            CodeSettingsPageAction::ToggleAutoSave => {
+                CodeSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings.auto_save.toggle_and_save_value(ctx));
                 });
                 ctx.notify();
             }
@@ -560,6 +569,46 @@ impl SettingsWidget for ShowHiddenFilesToggleWidget {
                 })
                 .finish(),
             Some(crate::t!("settings-code-show-hidden-files-desc")),
+        )
+    }
+}
+
+#[derive(Default)]
+struct AutoSaveToggleWidget {
+    switch_state: SwitchStateHandle,
+}
+
+impl SettingsWidget for AutoSaveToggleWidget {
+    type View = CodeSettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "auto save autosave automatically save editor files on type focus"
+    }
+
+    fn render(
+        &self,
+        _view: &Self::View,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        let code_settings = CodeSettings::as_ref(app);
+
+        render_body_item::<CodeSettingsPageAction>(
+            crate::t!("settings-code-auto-save"),
+            None,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            appearance
+                .ui_builder()
+                .switch(self.switch_state.clone())
+                .check(*code_settings.auto_save)
+                .build()
+                .on_click(move |ctx, _, _| {
+                    ctx.dispatch_typed_action(CodeSettingsPageAction::ToggleAutoSave);
+                })
+                .finish(),
+            Some(crate::t!("settings-code-auto-save-desc")),
         )
     }
 }

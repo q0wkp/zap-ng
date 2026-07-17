@@ -1323,6 +1323,8 @@ settings-code-global-search = Глобальный поиск по файлам
 settings-code-global-search-desc = Добавляет глобальный поиск по файлам в панель инструментов слева.
 settings-code-show-hidden-files = Показывать скрытые файлы в обозревателе проекта
 settings-code-show-hidden-files-desc = Показывает скрытые файлы (начинающиеся с .) в обозревателе проекта.
+settings-code-auto-save = Автосохранение
+settings-code-auto-save-desc = Автоматически сохраняет изменения в редакторе кода при вводе и при потере фокуса.
 
 # --- ANCHOR-SUB-EXEC-MODAL-BLOCKS (agent-settings-misc) ---
 # ---- execution_profile_view ----

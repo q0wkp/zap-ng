@@ -1394,6 +1394,8 @@ settings-code-global-search = Global file search
 settings-code-global-search-desc = Adds global file search to the left side tools panel.
 settings-code-show-hidden-files = Show hidden files in project explorer
 settings-code-show-hidden-files-desc = Show dotfiles and hidden files (starting with .) in the project explorer.
+settings-code-auto-save = Auto save
+settings-code-auto-save-desc = Automatically saves changes in the code editor as you type and when the editor loses focus.
 
 # --- ANCHOR-SUB-EXEC-MODAL-BLOCKS (agent-settings-misc) ---
 # ---- execution_profile_view ----

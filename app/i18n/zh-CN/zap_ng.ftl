@@ -1375,6 +1375,8 @@ settings-code-global-search = 全局文件搜索
 settings-code-global-search-desc = 在左侧工具面板添加全局文件搜索。
 settings-code-show-hidden-files = 在项目浏览器中显示隐藏文件
 settings-code-show-hidden-files-desc = 在项目浏览器中显示隐藏文件（以 . 开头的文件）。
+settings-code-auto-save = 自动保存
+settings-code-auto-save-desc = 在输入时以及编辑器失去焦点时自动保存代码编辑器中的更改。
 
 # --- ANCHOR-SUB-EXEC-MODAL-BLOCKS (agent-settings-misc) ---
 # ---- execution_profile_view ----

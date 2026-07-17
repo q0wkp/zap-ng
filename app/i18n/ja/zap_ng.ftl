@@ -1268,6 +1268,8 @@ settings-code-global-search = グローバルファイル検索
 settings-code-global-search-desc = 左側ツールパネルにグローバルファイル検索を追加します。
 settings-code-show-hidden-files = プロジェクトエクスプローラーで隠しファイルを表示
 settings-code-show-hidden-files-desc = プロジェクトエクスプローラーでドットファイル(. で始まるファイル)を表示します。
+settings-code-auto-save = 自動保存
+settings-code-auto-save-desc = 入力時およびエディタがフォーカスを失ったときに、コードエディタの変更を自動的に保存します。
 
 # --- ANCHOR-SUB-EXEC-MODAL-BLOCKS (agent-settings-misc) ---
 # ---- execution_profile_view ----
