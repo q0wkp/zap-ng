@@ -3,17 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: marked the zmx chip's menu closed when another menu opens.
 
-use warp_core::send_telemetry_from_ctx;
 use warpui::{SingletonEntity, UpdateView};
 
 use super::{
     fork_label_for_query, mark_feature_used_and_write_to_user_defaults, AIAgentExchangeId,
     AIConversationId, AgentModeRewindEntrypoint, AppContext, BlocklistAIHistoryModel, ChannelState,
-    ClipboardContent, ContextMenuAction, ContextMenuInfo, ContextMenuState, ContextMenuType,
-    EntityId, FeatureFlag, ForkAIConversationParams, ForkFromExchange,
-    ForkedConversationDestination, MenuItem, MenuItemFields, RichContentLink, TelemetryEvent,
-    TerminalAction, TerminalModel, TerminalView, Tip, TipHint, Vector2F, ViewContext,
-    CONTEXT_MENU_WIDTH, ONEKEY_CONTEXT_MENU_WIDTH,
+    ClipboardContent, ContextMenuAction, ContextMenuState, ContextMenuType, EntityId, FeatureFlag,
+    ForkAIConversationParams, ForkFromExchange, ForkedConversationDestination, MenuItem,
+    MenuItemFields, RichContentLink, TerminalAction, TerminalModel, TerminalView, Tip, TipHint,
+    Vector2F, ViewContext, CONTEXT_MENU_WIDTH, ONEKEY_CONTEXT_MENU_WIDTH,
 };
 
 impl TerminalView {
@@ -368,14 +366,6 @@ impl TerminalView {
             self.refresh_zmx_sessions(ctx);
         }
 
-        send_telemetry_from_ctx!(
-            TelemetryEvent::OpenContextMenu {
-                context_menu_info: ContextMenuInfo {
-                    menu_type: menu_state.menu_type,
-                }
-            },
-            ctx
-        );
         self.tips_completed.update(ctx, |tips, ctx| {
             mark_feature_used_and_write_to_user_defaults(
                 Tip::Hint(TipHint::BlockAction),

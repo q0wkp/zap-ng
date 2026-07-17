@@ -48,7 +48,7 @@ use crate::prompt::editor_modal::OpenSource as PromptEditorOpenSource;
 use crate::search::command_search::searcher::CommandSearchItemAction;
 use crate::search::QueryFilter;
 use crate::server::ids::{ObjectUid, ServerId};
-use crate::settings::import::config::{ParsedTerminalSetting, SettingType};
+use crate::settings::import::config::ParsedTerminalSetting;
 use crate::settings::import::model::TerminalType;
 use crate::settings::AgentModeCodingPermissionsType;
 use crate::tab::TabTelemetryAction;
@@ -92,9 +92,8 @@ use crate::terminal::view::inline_banner::{
     ZeroStatePromptSuggestionTriggeredFrom, ZeroStatePromptSuggestionType,
 };
 use crate::terminal::view::{
-    BlockEntity, BlockSelectionDetails, ContextMenuInfo, GridHighlightedLink,
-    NotificationsDiscoveryBannerAction, NotificationsErrorBannerAction, NotificationsTrigger,
-    PromptPart,
+    BlockEntity, BlockSelectionDetails, NotificationsDiscoveryBannerAction,
+    NotificationsErrorBannerAction, NotificationsTrigger, PromptPart,
 };
 use crate::tips::WelcomeTipFeature;
 #[cfg(feature = "local_fs")]
@@ -147,14 +146,6 @@ pub struct AppStartupInfo {
     pub from_relaunch: bool,
     pub is_crash_reporting_enabled: bool,
     pub timing_data: Vec<TimingDataPoint>,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-pub struct BlockLatencyInfo {
-    pub command: &'static str,
-    pub shell: &'static str,
-    pub is_ssh: bool,
-    pub execution_ms: u64,
 }
 
 // Compatibility metadata for local ZapNG Drive object event shells.
@@ -394,13 +385,6 @@ pub enum FindOption {
     Regex,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-pub enum LinkOpenMethod {
-    CmdClick,
-    ToolTip,
-    MiddleClick,
-}
-
 /// The possible ways to trigger command x-ray
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum CommandXRayTrigger {
@@ -514,26 +498,6 @@ pub enum WarpDriveSource {
     Legacy,
     LeftPanelToolbelt,
     ForceOpened,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-pub enum CommandCorrectionAcceptedType {
-    /// TODO: We don't use the Autosuggestion variant yet. We need to wire through
-    /// when an autosuggestion is accepted to be able to check this.
-    Autosuggestion,
-    Banner,
-    Keybinding,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-pub enum CommandCorrectionEvent {
-    Proposed {
-        rule: &'static str,
-    },
-    Accepted {
-        via: CommandCorrectionAcceptedType,
-        rule: &'static str,
-    },
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -1146,10 +1110,6 @@ pub enum CLISubagentControlState {
 
 #[derive(Clone)]
 pub enum TelemetryEvent {
-    AutosuggestionInserted {
-        insertion_length: usize,
-        buffer_length: usize,
-    },
     BlockCompleted {
         block_finished_to_precmd_delay_ms: u64,
         honor_ps1_enabled: bool,
@@ -1186,18 +1146,11 @@ pub enum TelemetryEvent {
     },
     /// A new block of background output was started and added to the block list.
     BackgroundBlockStarted,
-    /// User-perceptible latency (i.e. from hitting enter to first frame after command finishes) for
-    /// a number of commands that perform minimal work we use as a baseline.
-    BaselineCommandLatency(BlockLatencyInfo),
     SessionCreation,
     Login,
-    OpenSuggestionsMenu(TelemetryInputSuggestionsMode),
     ConfirmSuggestion {
         mode: TelemetryInputSuggestionsMode,
         match_type: MatchType,
-    },
-    OpenContextMenu {
-        context_menu_info: ContextMenuInfo,
     },
     /// Copy command, output or both for some number of blocks.
     ContextMenuCopy(BlockEntity, BlockSelectionCardinality),
@@ -1209,7 +1162,6 @@ pub enum TelemetryEvent {
         enabled: bool,
     },
     ContextMenuInsertSelectedText,
-    ContextMenuCopySelectedText,
     /// The user opened the prompt editor modal.
     OpenPromptEditor {
         entrypoint: PromptEditorOpenSource,
@@ -1236,7 +1188,6 @@ pub enum TelemetryEvent {
     /// This event is named with 'Tab' to maintain backwards compatibility; the completion
     /// suggestions menu may be triggered with a keybinding other than tab.
     TabSingleResultAutocompletion,
-    EditorUnhandledModifierKey(String),
     OpenThemeChooser,
     ThemeSelection {
         theme: String,
@@ -1372,7 +1323,6 @@ pub enum TelemetryEvent {
     TabOperations {
         action: TabTelemetryAction,
     },
-    EditedInputBeforePrecmd,
     TriedToExecuteBeforePrecmd,
     ThinStrokesSettingChanged {
         new_value: ThinStrokes,
@@ -1387,10 +1337,6 @@ pub enum TelemetryEvent {
     },
     ToggleShowBlockDividers {
         enabled: bool,
-    },
-    OpenLink {
-        link: GridHighlightedLink,
-        open_with: LinkOpenMethod,
     },
     OpenChangelogLink {
         url: String,
@@ -1411,9 +1357,6 @@ pub enum TelemetryEvent {
     DeletedWorkflow,
     DeletedNotebook,
     ToggleApprovalsModal,
-    CommandCorrection {
-        event: CommandCorrectionEvent,
-    },
     SetLineHeight {
         new_value: f32,
     },
@@ -1434,9 +1377,6 @@ pub enum TelemetryEvent {
         query_filter: Option<QueryFilter>,
         buffer_length: usize,
         was_immediately_executed: bool,
-    },
-    CommandSearchFilterChanged {
-        new_filter: Option<QueryFilter>,
     },
     GlobalSearchOpened,
     GlobalSearchQueryStarted,
@@ -2010,12 +1950,6 @@ pub enum TelemetryEvent {
     SettingsImportConfigFocused(TerminalType),
     /// The user clicked the "Reset to defaults" button in the settings import onboarding block.
     SettingsImportResetButtonClicked,
-    /// Completed parsing a terminal for its settings to import.
-    SettingsImportConfigParsed {
-        timing_data: Vec<TimingDataPoint>,
-        terminal_type: TerminalType,
-        settings_shown_to_user: Option<Vec<SettingType>>,
-    },
     /// When parsing iTerm for settings it contained multiple hotkey bindings.
     ITermMultipleHotkeys,
     UserMenuUpgradeClicked,
@@ -2200,14 +2134,6 @@ pub enum TelemetryEvent {
     InputUXModeChanged {
         is_udi_enabled: bool,
         origin: InputUXChangeOrigin,
-    },
-    /// User interacted with context chips (git branch, working directory, etc.)
-    ContextChipInteracted {
-        chip_type: String,
-        /// "opened"
-        action: String,
-        /// Whether or not Universal Developer Input mode is enabled
-        is_udi_enabled: bool,
     },
     /// User used voice input functionality
     VoiceInputUsed {
@@ -2604,12 +2530,6 @@ impl TelemetryEvent {
             TelemetryEvent::AISuggestedAgentModeWorkflowAdded { logging_id } => Some(json!({
                 "logging_id": logging_id,
             })),
-            TelemetryEvent::AutosuggestionInserted {
-                insertion_length,
-                buffer_length,
-            } => {
-                Some(json!({"insertion_length": insertion_length, "buffer_length": buffer_length}))
-            }
             TelemetryEvent::AgentModeContinueConversationButtonClicked { conversation_id } => {
                 Some(json!({"conversation_id": conversation_id}))
             }
@@ -2679,9 +2599,6 @@ impl TelemetryEvent {
             TelemetryEvent::SSHBootstrapAttempt(remote_shell) => {
                 Some(json!({ "shell": remote_shell.as_str() }))
             }
-            TelemetryEvent::OpenContextMenu { context_menu_info } => Some(
-                json!({ "type": context_menu_info.type_for_telemetry(), "open_method": context_menu_info.open_method_for_telemetry() }),
-            ),
             TelemetryEvent::ContextMenuCopy(entity, cardinality) => {
                 Some(json!({ "entity": entity.as_str(), "cardinality": cardinality }))
             }
@@ -2696,12 +2613,8 @@ impl TelemetryEvent {
                 Some(json!({ "enabled": enabled }))
             }
             TelemetryEvent::BlockSelection(details) => Some(json!(details)),
-            TelemetryEvent::OpenSuggestionsMenu(mode) => Some(json!(mode)),
             TelemetryEvent::ConfirmSuggestion { mode, match_type } => {
                 Some(json!({ "mode": mode, "match_type": match_type }))
-            }
-            TelemetryEvent::EditorUnhandledModifierKey(normalized_keystroke) => {
-                Some(json!(normalized_keystroke.as_str()))
             }
             TelemetryEvent::ThemeSelection { theme, entrypoint } => {
                 Some(json!({ "theme": theme, "entrypoint": entrypoint }))
@@ -2726,7 +2639,6 @@ impl TelemetryEvent {
             TelemetryEvent::DatabaseReadError(error) => Some(json!(error)),
             TelemetryEvent::DatabaseWriteError(error) => Some(json!(error)),
             TelemetryEvent::AppStartup(info) => Some(json!(info)),
-            TelemetryEvent::BaselineCommandLatency(info) => Some(json!(info)),
             TelemetryEvent::KeybindingChanged { action, keystroke } => {
                 Some(json!({ "action": action, "keystroke": keystroke.normalized() }))
             }
@@ -2801,14 +2713,10 @@ impl TelemetryEvent {
             TelemetryEvent::BookmarkBlockToggled { enable_bookmark } => {
                 Some(json!({ "enable_bookmark": enable_bookmark }))
             }
-            TelemetryEvent::OpenLink { link, open_with } => {
-                Some(json!({"link_type": link, "open_with": open_with}))
-            }
             TelemetryEvent::OpenChangelogLink { url } => Some(json!({ "url": url })),
             TelemetryEvent::CommandXRayTriggered { trigger } => Some(json!({ "trigger": trigger })),
             TelemetryEvent::SaveLaunchConfig { state } => Some(json!({ "state": state })),
             TelemetryEvent::SaveAsWorkflowModal { source } => Some(json!({ "source": source })),
-            TelemetryEvent::CommandCorrection { event } => Some(json!({ "event": event })),
             TelemetryEvent::SetLineHeight { new_value } => Some(json!({ "new_value": new_value })),
             TelemetryEvent::CommandSearchOpened { has_initial_query } => {
                 Some(json!({ "has_initial_query": has_initial_query }))
@@ -2830,9 +2738,6 @@ impl TelemetryEvent {
                 "buffer_length": buffer_length,
                 "was_immediately_executed": was_immediately_executed
             })),
-            TelemetryEvent::CommandSearchFilterChanged { new_filter } => {
-                Some(json!({ "new_filter": new_filter }))
-            }
             TelemetryEvent::AICommandSearchOpened { entrypoint } => {
                 Some(json!({ "entrypoint": entrypoint }))
             }
@@ -3353,13 +3258,6 @@ impl TelemetryEvent {
             } => Some(
                 json!({ "terminal_type": terminal_type, "imported_settings": imported_settings}),
             ),
-            TelemetryEvent::SettingsImportConfigParsed {
-                timing_data,
-                terminal_type,
-                settings_shown_to_user,
-            } => Some(
-                json!({"timing_data": timing_data,  "terminal_type": terminal_type, "settings_shown_to_user": settings_shown_to_user}),
-            ),
             TelemetryEvent::SettingsImportConfigFocused(terminal_type_and_profile) => {
                 Some(json!({"terminal_and_type_profile": terminal_type_and_profile}))
             }
@@ -3558,15 +3456,6 @@ impl TelemetryEvent {
                 "is_udi_enabled": is_udi_enabled,
                 "origin": origin,
             })),
-            TelemetryEvent::ContextChipInteracted {
-                chip_type,
-                action,
-                is_udi_enabled,
-            } => Some(json!({
-                "chip_type": chip_type,
-                "action": action,
-                "is_udi_enabled": is_udi_enabled,
-            })),
             TelemetryEvent::VoiceInputUsed {
                 action,
                 session_duration_ms,
@@ -3603,7 +3492,6 @@ impl TelemetryEvent {
             | TelemetryEvent::SessionCreation
             | TelemetryEvent::Login
             | TelemetryEvent::ContextMenuInsertSelectedText
-            | TelemetryEvent::ContextMenuCopySelectedText
             | TelemetryEvent::JumpToPreviousCommand
             | TelemetryEvent::TabSingleResultAutocompletion
             | TelemetryEvent::OpenThemeChooser
@@ -3625,7 +3513,6 @@ impl TelemetryEvent {
             | TelemetryEvent::OpenNewSessionFromFilePath
             | TelemetryEvent::SelectNavigationPaletteItem
             | TelemetryEvent::DragAndDropTab
-            | TelemetryEvent::EditedInputBeforePrecmd
             | TelemetryEvent::TriedToExecuteBeforePrecmd
             | TelemetryEvent::JumpToBookmark
             | TelemetryEvent::JumpToBottomofBlockButtonClicked
@@ -4159,25 +4046,20 @@ impl TelemetryEvent {
             TelemetryEvent::ShowedSuggestedAgentModeWorkflowModal { .. }
             | TelemetryEvent::ShowedSuggestedAgentModeWorkflowChip { .. }
             | TelemetryEvent::AISuggestedAgentModeWorkflowAdded { .. }
-            | TelemetryEvent::AutosuggestionInserted { .. }
             | TelemetryEvent::BlockCompleted { .. }
             | TelemetryEvent::BlockCompletedOnDogfoodOnly { .. }
             | TelemetryEvent::BackgroundBlockStarted
-            | TelemetryEvent::BaselineCommandLatency(_)
             | TelemetryEvent::SessionCreation
             | TelemetryEvent::Login
             | TelemetryEvent::AgentModeContinueConversationButtonClicked { .. }
             | TelemetryEvent::AgentModeRewindDialogOpened { .. }
             | TelemetryEvent::AgentModeRewindExecuted { .. }
-            | TelemetryEvent::OpenSuggestionsMenu(_)
             | TelemetryEvent::ConfirmSuggestion { .. }
-            | TelemetryEvent::OpenContextMenu { .. }
             | TelemetryEvent::ContextMenuCopy(_, _)
             | TelemetryEvent::ContextMenuFindWithinBlocks(_)
             | TelemetryEvent::ContextMenuCopyPrompt { .. }
             | TelemetryEvent::ContextMenuToggleGitPromptDirtyIndicator { .. }
             | TelemetryEvent::ContextMenuInsertSelectedText
-            | TelemetryEvent::ContextMenuCopySelectedText
             | TelemetryEvent::OpenPromptEditor { .. }
             | TelemetryEvent::PromptEdited { .. }
             | TelemetryEvent::ReinputCommands(_)
@@ -4187,7 +4069,6 @@ impl TelemetryEvent {
             | TelemetryEvent::SessionAbandonedBeforeBootstrap { .. }
             | TelemetryEvent::BootstrappingSucceeded(_)
             | TelemetryEvent::TabSingleResultAutocompletion
-            | TelemetryEvent::EditorUnhandledModifierKey(_)
             | TelemetryEvent::OpenThemeChooser
             | TelemetryEvent::ThemeSelection { .. }
             | TelemetryEvent::AppIconSelection { .. }
@@ -4246,7 +4127,6 @@ impl TelemetryEvent {
             | TelemetryEvent::MoveTab { .. }
             | TelemetryEvent::DragAndDropTab
             | TelemetryEvent::TabOperations { .. }
-            | TelemetryEvent::EditedInputBeforePrecmd
             | TelemetryEvent::TriedToExecuteBeforePrecmd
             | TelemetryEvent::ThinStrokesSettingChanged { .. }
             | TelemetryEvent::BookmarkBlockToggled { .. }
@@ -4254,7 +4134,6 @@ impl TelemetryEvent {
             | TelemetryEvent::JumpToBottomofBlockButtonClicked
             | TelemetryEvent::ToggleJumpToBottomofBlockButton { .. }
             | TelemetryEvent::ToggleShowBlockDividers { .. }
-            | TelemetryEvent::OpenLink { .. }
             | TelemetryEvent::OpenChangelogLink { .. }
             | TelemetryEvent::ShowInFileExplorer
             | TelemetryEvent::CommandXRayTriggered { .. }
@@ -4265,7 +4144,6 @@ impl TelemetryEvent {
             | TelemetryEvent::DeletedWorkflow
             | TelemetryEvent::DeletedNotebook
             | TelemetryEvent::ToggleApprovalsModal
-            | TelemetryEvent::CommandCorrection { .. }
             | TelemetryEvent::SetLineHeight { .. }
             | TelemetryEvent::ResourceCenterOpened
             | TelemetryEvent::ResourceCenterTipsCompleted
@@ -4276,7 +4154,6 @@ impl TelemetryEvent {
             | TelemetryEvent::CommandSearchOpened { .. }
             | TelemetryEvent::CommandSearchExited { .. }
             | TelemetryEvent::CommandSearchResultAccepted { .. }
-            | TelemetryEvent::CommandSearchFilterChanged { .. }
             | TelemetryEvent::AICommandSearchOpened { .. }
             | TelemetryEvent::OpenNotebook(_)
             | TelemetryEvent::EditNotebook { .. }
@@ -4413,7 +4290,6 @@ impl TelemetryEvent {
             | TelemetryEvent::CompletedSettingsImport { .. }
             | TelemetryEvent::SettingsImportConfigFocused(_)
             | TelemetryEvent::SettingsImportResetButtonClicked
-            | TelemetryEvent::SettingsImportConfigParsed { .. }
             | TelemetryEvent::ITermMultipleHotkeys
             | TelemetryEvent::ToggleWorkspaceDecorationVisibility { .. }
             | TelemetryEvent::UpdateAltScreenPaddingMode { .. }
@@ -4462,7 +4338,6 @@ impl TelemetryEvent {
             | TelemetryEvent::FileGlobToolFailed { .. }
             | TelemetryEvent::ShellTerminatedPrematurely { .. }
             | TelemetryEvent::InputUXModeChanged { .. }
-            | TelemetryEvent::ContextChipInteracted { .. }
             | TelemetryEvent::VoiceInputUsed { .. }
             | TelemetryEvent::AtMenuInteracted { .. }
             | TelemetryEvent::UserMenuUpgradeClicked
