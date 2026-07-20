@@ -349,7 +349,8 @@ impl ConvertToExchanges for &api::Task {
                         | api::message::system_query::Type::FetchReviewComments(_)
                         | api::message::system_query::Type::GeneratePassiveSuggestions(_)
                         // TODO: Implement this for real. ZB adding this to bump proto version for unrelated API changes.
-                        | api::message::system_query::Type::SummarizeConversation(_)=> false,
+                        | api::message::system_query::Type::SummarizeConversation(_)
+                        | api::message::system_query::Type::HandoffRehydration(_) => false,
                     }
                 }
                 api::message::Message::ToolCallResult(tool_call_result) => {
@@ -428,7 +429,8 @@ impl ConvertToExchanges for &api::Task {
                 | api::message::Message::DebugOutput(_)
                 | api::message::Message::ArtifactEvent(_)
                 | api::message::Message::MessagesReceivedFromAgents(_)
-                | api::message::Message::ModelUsed(_) => false,
+                | api::message::Message::ModelUsed(_)
+                | api::message::Message::OrchestrationConfigSnapshot(_) => false,
             };
 
             if !added_message_as_exchange_input
@@ -1256,7 +1258,11 @@ pub(crate) fn convert_tool_call_result_to_input(
         }
         // Deprecated/unused result types.
         Some(ToolCallResultType::SuggestCreatePlan(..))
-        | Some(ToolCallResultType::SuggestPlan(..)) => None,
+        | Some(ToolCallResultType::SuggestPlan(..))
+        | Some(ToolCallResultType::RunAgentsResult(..))
+        | Some(ToolCallResultType::WaitForEvents(..))
+        | Some(ToolCallResultType::StartRecording(..))
+        | Some(ToolCallResultType::StopRecording(..)) => None,
         None => {
             create_cancelled_result_for_tool_call(task_id, &tool_call_id, tool_call_map, context)
         }
@@ -1347,6 +1353,10 @@ fn create_cancelled_result_for_tool_call(
             AIAgentActionResultType::AskUserQuestion(AskUserQuestionResult::Cancelled)
         }
         ToolType::SendMessageToAgent(_) => return None,
+        ToolType::RunAgents(_)
+        | ToolType::WaitForEvents(_)
+        | ToolType::StartRecording(_)
+        | ToolType::StopRecording(_) => return None,
         // These tools are deprecated.
         ToolType::SuggestCreatePlan(_) | ToolType::SuggestPlan(_) => return None,
     };
@@ -1548,7 +1558,8 @@ where
                 | api::message::Message::DebugOutput(_)
                 | api::message::Message::ArtifactEvent(_)
                 | api::message::Message::InvokeSkill(_)
-                | api::message::Message::ModelUsed(_) => {
+                | api::message::Message::ModelUsed(_)
+                | api::message::Message::OrchestrationConfigSnapshot(_) => {
                     message.timestamp.as_ref().map(|timestamp| {
                         proto_timestamp_to_local_datetime(timestamp.seconds, timestamp.nanos)
                     })

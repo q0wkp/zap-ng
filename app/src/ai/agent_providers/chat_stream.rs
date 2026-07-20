@@ -834,6 +834,7 @@ fn build_serializer_readiness_projection(
             | api::message::Message::MessagesReceivedFromAgents(_)
             | api::message::Message::ModelUsed(_)
             | api::message::Message::EventsFromAgents(_)
+            | api::message::Message::OrchestrationConfigSnapshot(_)
             | api::message::Message::PassiveSuggestionResult(_) => {}
         }
     }
@@ -997,6 +998,7 @@ fn build_controller_readiness_projection(
             | api::message::Message::MessagesReceivedFromAgents(_)
             | api::message::Message::ModelUsed(_)
             | api::message::Message::EventsFromAgents(_)
+            | api::message::Message::OrchestrationConfigSnapshot(_)
             | api::message::Message::PassiveSuggestionResult(_) => {}
         }
     }
@@ -4905,6 +4907,10 @@ pub async fn generate_byop_output(
                 tool_usage_metadata: None,
                 warp_token_usage: std::collections::HashMap::new(),
                 byok_token_usage: std::collections::HashMap::new(),
+                total_input_tokens: 0,
+                platform_credits_spent: 0.0,
+                custom_endpoint_token_usage: std::collections::HashMap::new(),
+                context_window_segments: Vec::new(),
             })
         });
         yield Ok(make_finished_done(
@@ -5146,6 +5152,7 @@ fn make_append_event(task_id: &str, message_id: &str, kind: AppendKind) -> api::
         ),
     };
     let message = api::Message {
+        fetched_memories: vec![],
         id: message_id.to_owned(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5289,6 +5296,7 @@ fn parse_incoming_tool_call(
 
 fn make_reasoning_message(task_id: &str, request_id: &str, reasoning: String) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5306,6 +5314,7 @@ fn make_reasoning_message(task_id: &str, request_id: &str, reasoning: String) ->
 
 fn make_agent_output_message(task_id: &str, request_id: &str, text: String) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5351,6 +5360,7 @@ fn make_user_query_message(
         })
     };
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5373,6 +5383,7 @@ fn make_web_search_searching_message(
     query: String,
 ) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5485,6 +5496,7 @@ fn make_web_search_status_from_result(
         })
     };
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5507,6 +5519,7 @@ fn make_web_fetch_fetching_message(
     urls: Vec<String>,
 ) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5555,6 +5568,7 @@ fn make_web_fetch_status_from_result(
         })
     };
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5583,6 +5597,7 @@ fn make_tool_call_result_message(
     // `Message::ToolCallResult` 分支需要特判:result=None 时从 server_message_data
     // 读 content(否则走 tools::serialize_result 反序列化结构化 variant)。
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: content,
@@ -5614,6 +5629,7 @@ fn make_tool_call_carrier_message(
 ) -> api::Message {
     let carrier = format!("{}\n{}", fn_name, args_str);
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: carrier,
@@ -5634,6 +5650,7 @@ fn make_tool_call_message(
     tool: api::message::tool_call::Tool,
 ) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -8158,6 +8175,7 @@ mod issue_94_task_linearization_tests {
     /// 构造一条带 `request_id` 的 UserQuery message。
     fn user_query_msg(id: &str, task_id: &str, request_id: &str, query: &str) -> api::Message {
         api::Message {
+            fetched_memories: vec![],
             id: id.to_string(),
             task_id: task_id.to_string(),
             server_message_data: String::new(),

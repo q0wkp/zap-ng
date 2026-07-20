@@ -290,6 +290,9 @@ fn convert_provider(
         api::skill_descriptor::provider::Type::Droid(_) => Ok(SkillProvider::Droid),
         api::skill_descriptor::provider::Type::Github(_) => Ok(SkillProvider::Github),
         api::skill_descriptor::provider::Type::OpenCode(_) => Ok(SkillProvider::OpenCode),
+        api::skill_descriptor::provider::Type::Kiro(_) => {
+            Err(SkillConversionError::ProviderInvalid)
+        }
     }
 }
 

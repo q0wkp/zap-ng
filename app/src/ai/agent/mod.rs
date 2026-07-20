@@ -2345,6 +2345,8 @@ pub enum AIAgentContext {
         name: String,
         /// The repository owner/organization (e.g. "warpdotdev"), if determinable from the remote URL.
         owner: Option<String>,
+        /// The repository host (e.g. "github.com"), if determinable from the remote URL.
+        host: Option<String>,
     },
 
     /// Information about the GitHub pull request associated with the current branch.
@@ -2357,6 +2359,9 @@ pub enum AIAgentContext {
         draft: bool,
         /// The pull request's base branch.
         base_branch: String,
+        /// The full URL of the pull request (e.g. "https://github.com/owner/repo/pull/123").
+        #[serde(default)]
+        url: String,
     },
 
     /// List of available skills is provided to the agent during initialization
@@ -2402,6 +2407,7 @@ enum AIAgentContextTagged {
     Repository {
         name: String,
         owner: Option<String>,
+        host: Option<String>,
     },
     PullRequest {
         #[serde(default, deserialize_with = "deserialize_pull_request_number")]
@@ -2412,6 +2418,8 @@ enum AIAgentContextTagged {
         draft: bool,
         #[serde(default)]
         base_branch: String,
+        #[serde(default)]
+        url: String,
     },
     Skills {
         skills: Vec<SkillDescriptor>,
@@ -2452,19 +2460,21 @@ impl From<AIAgentContextTagged> for AIAgentContext {
             },
             AIAgentContextTagged::File(file) => AIAgentContext::File(file),
             AIAgentContextTagged::Git { head, branch } => AIAgentContext::Git { head, branch },
-            AIAgentContextTagged::Repository { name, owner } => {
-                AIAgentContext::Repository { name, owner }
+            AIAgentContextTagged::Repository { name, owner, host } => {
+                AIAgentContext::Repository { name, owner, host }
             }
             AIAgentContextTagged::PullRequest {
                 number,
                 state,
                 draft,
                 base_branch,
+                url,
             } => AIAgentContext::PullRequest {
                 number,
                 state,
                 draft,
                 base_branch,
+                url,
             },
             AIAgentContextTagged::Skills { skills } => AIAgentContext::Skills { skills },
         }

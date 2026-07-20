@@ -535,6 +535,7 @@ impl ConvertAPIMessageToClientOutputMessage for api::Message {
             | api::message::Message::CodeReview(_)
             | api::message::Message::ServerEvent(_)
             | api::message::Message::InvokeSkill(_)
+            | api::message::Message::OrchestrationConfigSnapshot(_)
             | api::message::Message::PassiveSuggestionResult(_) => {
                 Ok(MaybeAIAgentOutputMessage::NoClientRepresentation)
             }
@@ -671,10 +672,13 @@ impl ConvertAPIToolCallToAIAgentAction for api::message::ToolCall {
                         } else {
                             Some(cs_meta.query)
                         };
-                        let conversation_id = if cs_meta.conversation_id.is_empty() {
-                            None
-                        } else {
-                            Some(cs_meta.conversation_id)
+                        let conversation_id = match cs_meta.target {
+                            Some(
+                                api::message::tool_call::subagent::conversation_search_metadata::Target::ConversationId(
+                                    id,
+                                ),
+                            ) if !id.is_empty() => Some(id),
+                            _ => None,
                         };
                         SubagentType::ConversationSearch {
                             query,

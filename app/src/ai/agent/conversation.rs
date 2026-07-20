@@ -3637,6 +3637,7 @@ impl AIConversation {
                                 command_id,
                                 output: command_output,
                                 exit_code,
+                                ..
                             },
                         )) = &cmd_result.result
                     {
