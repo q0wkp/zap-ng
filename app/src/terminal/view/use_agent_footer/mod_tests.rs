@@ -403,6 +403,14 @@ fn cli_agent_footer_renders_for_viewer_of_shared_ambient_agent_session() {
     })
 }
 #[test]
+fn test_rich_input_submit_strategy_for_oh_my_pi() {
+    assert_eq!(
+        rich_input_submit_strategy(CLIAgent::Omp),
+        RichInputSubmitStrategy::BracketedPaste
+    );
+}
+
+#[test]
 fn test_rich_input_submit_strategy_for_muse_uses_bracketed_paste() {
     assert_eq!(
         rich_input_submit_strategy(CLIAgent::Muse),
