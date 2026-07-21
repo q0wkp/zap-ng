@@ -1085,7 +1085,7 @@ impl LLMPreferences {
             let profile = profiles.active_profile(terminal_view_id, ctx);
 
             if profile.data().coding_model != new_value {
-                profiles.set_coding_model(*profile.id(), new_value, ctx);
+                profiles.set_coding_model(profile.id(), new_value, ctx);
                 changed = true;
             }
         });
@@ -1234,7 +1234,7 @@ impl LLMPreferences {
         let profiles_model = AIExecutionProfilesModel::handle(ctx);
         profiles_model.update(ctx, |profiles, ctx| {
             for profile_id in profiles.get_all_profile_ids() {
-                if let Some(profile) = profiles.get_profile_by_id(profile_id, ctx) {
+                if let Some(profile) = profiles.get_profile_by_id(&profile_id, ctx) {
                     let profile_data = profile.data();
                     let preferred_base_model = profile_data.base_model.clone();
                     let effective_base_model_id = preferred_base_model
@@ -1266,13 +1266,13 @@ impl LLMPreferences {
                         && preferred_base_model_is_recognized
                         && effective_base_model_unusable
                     {
-                        profiles.set_base_model(profile_id, None, ctx);
+                        profiles.set_base_model(&profile_id, None, ctx);
                     }
                     if has_context_window_limit
                         && preferred_base_model_is_recognized
                         && (effective_base_model_unusable || !effective_base_model_is_configurable)
                     {
-                        profiles.set_context_window_limit(profile_id, None, ctx);
+                        profiles.set_context_window_limit(&profile_id, None, ctx);
                     }
                     if let Some(preferred_llm_id) = &profile.data().coding_model {
                         // Same guard: only clear recognized IDs.
@@ -1288,7 +1288,7 @@ impl LLMPreferences {
                                 .usable_info_for_id(preferred_llm_id, ctx)
                                 .is_none()
                         {
-                            profiles.set_coding_model(profile_id, None, ctx);
+                            profiles.set_coding_model(&profile_id, None, ctx);
                         }
                     }
                     if let Some(preferred_llm_id) = &profile.data().cli_agent_model {
@@ -1303,7 +1303,7 @@ impl LLMPreferences {
                                 .usable_info_for_id(preferred_llm_id, ctx)
                                 .is_none()
                         {
-                            profiles.set_cli_agent_model(profile_id, None, ctx);
+                            profiles.set_cli_agent_model(&profile_id, None, ctx);
                         }
                     }
                     if let Some(preferred_llm_id) = &profile.data().computer_use_model
@@ -1312,7 +1312,7 @@ impl LLMPreferences {
                             .usable_info_for_id(preferred_llm_id, ctx)
                             .is_none()
                     {
-                        profiles.set_computer_use_model(profile_id, None, ctx);
+                        profiles.set_computer_use_model(&profile_id, None, ctx);
                     }
                 }
             }

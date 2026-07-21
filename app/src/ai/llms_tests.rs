@@ -221,22 +221,22 @@ fn reconcile_preserves_custom_endpoint_models_not_configured_locally() {
         let preserved_context_window_limit: u32 = 200_000;
         profiles_model.update(&mut app, |profiles, ctx| {
             profiles.set_base_model(
-                default_profile_id,
+                &default_profile_id,
                 Some(remote_custom_model_id.clone()),
                 ctx,
             );
             profiles.set_coding_model(
-                default_profile_id,
+                &default_profile_id,
                 Some(remote_custom_model_id.clone()),
                 ctx,
             );
             profiles.set_cli_agent_model(
-                default_profile_id,
+                &default_profile_id,
                 Some(remote_custom_model_id.clone()),
                 ctx,
             );
             profiles.set_context_window_limit(
-                default_profile_id,
+                &default_profile_id,
                 Some(preserved_context_window_limit),
                 ctx,
             );
