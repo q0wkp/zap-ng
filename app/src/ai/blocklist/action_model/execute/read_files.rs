@@ -11,10 +11,11 @@ use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::{
     ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput,
-    read_local_file_context,
+    describe_failed_files, read_local_file_context,
 };
 use crate::ai::agent::{
-    AIAgentAction, AIAgentActionResultType, AIAgentActionType, ReadFilesRequest, ReadFilesResult,
+    AIAgentAction, AIAgentActionResultType, AIAgentActionType, ReadFilesFailedFile,
+    ReadFilesRequest, ReadFilesResult,
 };
 use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::paths::host_native_absolute_path;
@@ -170,20 +171,19 @@ impl ReadFilesExecutor {
                         .await
                         .map_err(|e| anyhow::anyhow!("Remote read failed: {e}"))?;
 
-                    if !response.failed_files.is_empty() && response.file_contexts.is_empty() {
-                        let failed = response
-                            .failed_files
-                            .iter()
-                            .map(|f| {
-                                let reason = f
-                                    .error
-                                    .as_ref()
-                                    .map(|e| e.message.as_str())
-                                    .unwrap_or("unknown error");
-                                format!("{}: {reason}", f.path)
-                            })
-                            .collect::<Vec<_>>()
-                            .join(", ");
+                    let failed_files = response
+                        .failed_files
+                        .into_iter()
+                        .map(|f| ReadFilesFailedFile {
+                            path: f.path,
+                            message: f.error.map(|e| e.message).unwrap_or_else(|| {
+                                "File not found or could not be read".to_string()
+                            }),
+                        })
+                        .collect::<Vec<_>>();
+
+                    if !failed_files.is_empty() && response.file_contexts.is_empty() {
+                        let failed = describe_failed_files(&failed_files);
                         return Ok(ReadFilesResult::Error(format!(
                             "Failed to read files: {failed}"
                         )));
@@ -236,14 +236,14 @@ impl ReadFilesExecutor {
                 let result =
                     read_local_file_context(&locations, current_working_directory, None, None)
                         .await?;
-                if result.missing_files.is_empty() {
+                if result.failed_files.is_empty() {
                     Ok(ReadFilesResult::Success {
                         files: result.file_contexts,
                     })
                 } else {
-                    let missing_files = result.missing_files.join(", ");
+                    let failed_files = describe_failed_files(&result.failed_files);
                     Ok(ReadFilesResult::Error(format!(
-                        "These files do not exist: {missing_files}"
+                        "Failed to read files: {failed_files}"
                     )))
                 }
             }),

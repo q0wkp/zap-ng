@@ -34,7 +34,6 @@ use crate::ai::predict::generate_am_query_suggestions::{
 };
 use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::network::NetworkStatus;
-use crate::report_error;
 use crate::server::telemetry::PromptSuggestionFallbackReason;
 use crate::settings::AISettings;
 use crate::terminal::event::{BlockType, UserBlockCompleted};
@@ -45,6 +44,7 @@ use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::view::{AgentModePromptSuggestion, PromptSuggestion};
 use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::{report_error, safe_warn};
 
 const NUM_TOP_BLOCK_LINES: usize = 100;
 const NUM_BOTTOM_BLOCK_LINES: usize = 200;
@@ -427,10 +427,16 @@ impl PassiveSuggestionsModel {
 
                 let content = match content {
                     Ok(content) => {
-                        if !content.missing_files.is_empty() {
-                            log::warn!(
-                                "Missing files when retrieving file content for suggested code diffs: {:?}",
-                                content.missing_files
+                        if !content.failed_files.is_empty() {
+                            safe_warn!(
+                                safe: (
+                                    "Failed to read {} file(s) when retrieving content for suggested code diffs",
+                                    content.failed_files.len()
+                                ),
+                                full: (
+                                    "Failed to read files when retrieving content for suggested code diffs: {:?}",
+                                    content.failed_files
+                                )
                             );
                             ctx.emit(PassiveSuggestionsEvent::PassiveCodeDiffFailed {
                                 reason: PromptSuggestionFallbackReason::MissingFile,
