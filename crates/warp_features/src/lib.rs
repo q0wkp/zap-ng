@@ -785,7 +785,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::ConfigurableContextWindow,
     FeatureFlag::ServerFileBrowser,
     FeatureFlag::RestorePromptOnInlineModelSelectorSearch,
-    FeatureFlag::FileBackedExecutionProfiles,
     FeatureFlag::McpJsonTreeView,
     FeatureFlag::BoxDrawingGlyphs,
     FeatureFlag::WarpingModelName,
