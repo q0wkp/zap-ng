@@ -85,6 +85,7 @@ use crate::ai::blocklist::secret_redaction::{SecretRedactionState, redact_secret
 use crate::ai::blocklist::view_util::error_color;
 use crate::ai::blocklist::{BlocklistAIActionModel, ShellCommandExecutor, TextLocation};
 use crate::ai::loading::shimmering_warp_loading_text;
+use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::code::editor::view::CodeEditorView;
 use crate::code::editor_management::CodeSource;
 use crate::notebooks::editor::{MarkdownTableAppearance, rich_text_styles};
@@ -363,8 +364,20 @@ pub fn render_warping_indicator<V: View>(
             .map(|action| &action.action)
         {
             Some(AIAgentActionType::Grep { .. }) => load_output_message_for_grep(),
-            Some(AIAgentActionType::CallMCPTool { name, .. }) => {
-                crate::t!("ai-block-loading-calling-mcp-tool", name = name.to_string())
+            Some(AIAgentActionType::CallMCPTool {
+                server_id, name, ..
+            }) => {
+                match server_id
+                    .as_ref()
+                    .and_then(|id| TemplatableMCPServerManager::get_mcp_name(id, app))
+                {
+                    Some(server) => crate::t!(
+                        "ai-block-loading-calling-mcp-tool-on-server",
+                        name = name.to_string(),
+                        server = server
+                    ),
+                    None => crate::t!("ai-block-loading-calling-mcp-tool", name = name.to_string()),
+                }
             }
             Some(AIAgentActionType::ReadMCPResource { name, .. }) => {
                 crate::t!(
