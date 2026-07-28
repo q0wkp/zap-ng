@@ -490,7 +490,9 @@ struct ExecutionProfileFile {
     next_command_model: Option<String>,
     #[schemars(skip)]
     prompt_overrides: super::prompt_overrides::PromptOverrides,
-    #[schemars(description = "Optional maximum context window in tokens.")]
+    #[schemars(
+        description = "Optional context window limit in tokens. The valid range is model-dependent; the value is automatically clamped to the selected model's supported context window."
+    )]
     context_window_limit: Option<u32>,
     #[schemars(description = "Whether plans are automatically synced to Warp Drive.")]
     autosync_plans_to_warp_drive: bool,
