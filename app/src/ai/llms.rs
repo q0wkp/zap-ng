@@ -46,6 +46,26 @@ pub fn should_show_bedrock_icon_for_model(llm: &LLMInfo, app: &AppContext) -> bo
             .is_some_and(|config| config.enabled)
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ModelIconFlags {
+    pub is_auto: bool,
+    pub is_using_bedrock: bool,
+}
+
+/// The leading icon shown next to a model in the model picker and model menus.
+///
+/// Auto models deliberately get the generic agent glyph rather than a host or
+/// provider logo.
+pub fn model_leading_icon(llm: &LLMInfo, flags: ModelIconFlags) -> Icon {
+    if flags.is_auto {
+        Icon::Oz
+    } else if flags.is_using_bedrock {
+        Icon::Aws
+    } else {
+        llm.provider.icon().unwrap_or(Icon::Oz)
+    }
+}
+
 /// Key for cached LLM metadata in user preferences.
 ///
 /// Note: this key used to store a single [`AvailableLLMs`]

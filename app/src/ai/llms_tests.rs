@@ -159,6 +159,59 @@ fn test_llm(id: &str) -> LLMInfo {
 }
 
 #[test]
+fn auto_models_show_the_agent_glyph_instead_of_a_host_logo() {
+    // The server reports host availability for auto models from host-level org
+    // settings, without checking whether the auto variant's routing table can
+    // actually reach that host. Badging the row with a host logo would promise a
+    // destination the classifier may never pick, so auto models stay generic.
+    let llm = test_llm("auto-open");
+
+    assert_eq!(
+        model_leading_icon(
+            &llm,
+            ModelIconFlags {
+                is_auto: true,
+                is_using_bedrock: true,
+            }
+        ),
+        Icon::Oz
+    );
+}
+
+#[test]
+fn non_auto_models_keep_their_host_logo() {
+    let llm = test_llm("claude-test");
+
+    assert_eq!(
+        model_leading_icon(
+            &llm,
+            ModelIconFlags {
+                is_using_bedrock: true,
+                ..Default::default()
+            }
+        ),
+        Icon::Aws
+    );
+}
+
+#[test]
+fn models_without_a_host_fall_back_to_the_provider_icon() {
+    let mut llm = test_llm("gpt-test");
+    llm.provider = LLMProvider::OpenAI;
+    assert_eq!(
+        model_leading_icon(&llm, ModelIconFlags::default()),
+        Icon::OpenAILogo
+    );
+
+    // Providers with no logo of their own land on the agent glyph.
+    llm.provider = LLMProvider::Unknown;
+    assert_eq!(
+        model_leading_icon(&llm, ModelIconFlags::default()),
+        Icon::Oz
+    );
+}
+
+#[test]
 fn deserialized_available_llms_with_missing_default_does_not_panic() {
     // `AvailableLLMs::new()` guarantees `default_id` is one of `choices`, but
     // deserialization (e.g. a stale persisted cache or a server payload)
