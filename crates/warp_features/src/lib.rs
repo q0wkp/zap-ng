@@ -798,7 +798,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
 pub const PREVIEW_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::ShellWidgetHandoff,
     FeatureFlag::HistorySearchRankingV2,
-    FeatureFlag::OscHyperlinks,
 ];
 
 /// Features enabled for all release builds (i.e.: everything but WarpLocal).

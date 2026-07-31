@@ -573,6 +573,7 @@ default = [
     "git_operations_in_code_review",
     "async_find",
     "file_backed_execution_profiles",
+    "osc_hyperlinks",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.
