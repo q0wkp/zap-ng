@@ -5548,7 +5548,7 @@ ai-agent-error-transient-network =
     接收智能体回复时 ZapNG 断开了连接，这通常是暂时的。
 
     调试信息：{ $debug_info }
-ai-agent-error-agent-exited-shell = 智能体运行命令时 Shell 退出了，运行无法继续。请不要让智能体运行可能导致 Shell 退出的命令，也不要让它 source 这类脚本。
+ai-agent-error-agent-exited-shell = 智能体运行命令 `{ $command }` 时 Shell 退出了，运行无法继续。请不要让智能体运行可能导致 Shell 退出的命令，也不要让它 source 这类脚本。
 ai-agent-conversation-status-in-progress = 进行中
 ai-agent-conversation-status-reconnecting = 正在重新连接
 ai-agent-conversation-status-cancelled = 已取消

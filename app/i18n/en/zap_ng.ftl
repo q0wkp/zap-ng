@@ -5743,7 +5743,7 @@ ai-agent-error-transient-network =
     ZapNG lost connection while receiving the agent response. This is usually temporary.
 
     Debug info: { $debug_info }
-ai-agent-error-agent-exited-shell = The shell exited while the agent was running a command, so the run could not continue. Ensure the agent is not asked to run commands or source scripts that can exit the shell.
+ai-agent-error-agent-exited-shell = The shell exited while the agent was running the command `{ $command }`, so the run could not continue. Ensure the agent is not asked to run commands or source scripts that can exit the shell.
 ai-agent-conversation-status-in-progress = In progress
 ai-agent-conversation-status-reconnecting = Reconnecting
 ai-agent-conversation-status-cancelled = Cancelled

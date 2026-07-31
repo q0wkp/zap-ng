@@ -3327,7 +3327,7 @@ pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<d
             // reach here recovery has failed, so surface the error directly.
             format!("{}\n\n{error_message}", error_apology_text())
         }
-        RenderableAIError::AgentExitedShell => {
+        RenderableAIError::AgentExitedShell { .. } => {
             format!("{}\n\n{}", error_apology_text(), props.error)
         }
         RenderableAIError::TransientNetworkError { .. } => {

@@ -729,9 +729,11 @@ pub enum RenderableAIError {
         waiting_for_network: bool,
     },
     /// An agent-issued command caused the shell process to exit, so the run
-    /// cannot continue. Surfaced as a terminal failure (FAILED) rather than a
-    /// user cancellation.
-    AgentExitedShell,
+    /// cannot continue. Surfaced as a terminal failure (FAILED).
+    /// `command` is the (secret-redacted) command that exited the shell.
+    AgentExitedShell {
+        command: String,
+    },
 }
 
 impl RenderableAIError {
@@ -907,8 +909,15 @@ impl Display for RenderableAIError {
                 )
             ),
             Self::Other { error_message, .. } => write!(f, "{error_message}"),
-            Self::AgentExitedShell => {
-                write!(f, "{}", crate::t!("ai-agent-error-agent-exited-shell"))
+            Self::AgentExitedShell { command } => {
+                write!(
+                    f,
+                    "{}",
+                    crate::t!(
+                        "ai-agent-error-agent-exited-shell",
+                        command = command.as_str()
+                    )
+                )
             }
         }
     }
