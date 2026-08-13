@@ -9,12 +9,13 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write;
 use std::future::Future;
 use std::sync::Arc;
 
 use ai::diff_validation::{
-    AIRequestedCodeDiff, AmbiguousMatch, DiffDelta, DiffMatchFailures, DiffType, LooseMatch,
-    LooseMatchKind, ParsedDiff, SearchAndReplace, V4AHunk, fuzzy_match_diffs,
+    AIRequestedCodeDiff, AmbiguousMatch, DiffDelta, DiffMatchFailure, DiffMatchFailures, DiffType,
+    LooseMatch, LooseMatchKind, ParsedDiff, SearchAndReplace, V4AHunk, fuzzy_match_diffs,
     fuzzy_match_v4a_diffs,
 };
 use itertools::Itertools;
@@ -104,20 +105,22 @@ impl DiffApplicationError {
                 file,
                 match_failures,
             } => {
-                use std::fmt::Write;
                 let mut message = String::new();
                 if match_failures.fuzzy_match_failures > 0 || match_failures.ambiguous_matches > 0
                 {
                     let _ = write!(message, "Could not apply all diffs to {file}.");
+                    append_fuzzy_match_failure_details(&mut message, match_failures);
                 }
                 append_ambiguous_match_details(&mut message, match_failures);
 
                 if match_failures.noop_deltas > 0 {
                     if !message.is_empty() {
-                        if match_failures.ambiguous_match_details.is_empty() {
+                        if match_failures.ambiguous_match_details.is_empty()
+                            && match_failures.fuzzy_match_failure_details.is_empty()
+                        {
                             message.push(' ');
                         } else {
-                            // Ambiguous matches render as a multi-line message, so add a newline.
+                            // Multi-line match details follow, so add a newline.
                             message.push('\n');
                         }
                     }
@@ -241,6 +244,22 @@ fn append_ambiguous_match(message: &mut String, ambiguous: &AmbiguousMatch) {
         );
     }
     message.push('.');
+}
+
+fn append_fuzzy_match_failure_details(message: &mut String, match_failures: &DiffMatchFailures) {
+    if match_failures.fuzzy_match_failure_details.is_empty() {
+        return;
+    }
+
+    message.push_str(" The following search blocks did not match the current file contents:");
+    for failure in &match_failures.fuzzy_match_failure_details {
+        message.push('\n');
+        append_fuzzy_match_failure(message, failure);
+    }
+}
+
+fn append_fuzzy_match_failure(message: &mut String, failure: &DiffMatchFailure) {
+    let _ = write!(message, "Search block {}.", failure.block_number);
 }
 
 /// Given a list of suggested edits from the server API, parse it into applicable diffs to be shown
@@ -728,7 +747,12 @@ async fn apply_search_replace<F, Fut>(
                 && let Some(failures) = fuzzy_match_diffs.failures.as_ref()
             {
                 safe_warn!(
-                    safe: ("Failure(s) applying diff: {failures:?}"),
+                    safe: (
+                        "Failure(s) applying diff: {} unmatched, {} noop, {} missing line numbers",
+                        failures.fuzzy_match_failures,
+                        failures.noop_deltas,
+                        failures.missing_line_numbers
+                    ),
                     full: ("Failure(s) applying diff for {absolute_path:?}: {failures:?}")
                 );
                 result.errors.push(DiffApplicationError::UnmatchedDiffs {
@@ -820,7 +844,12 @@ async fn apply_v4a_update<F, Fut>(
         if source_diffs.warrants_failure() {
             if let Some(failures) = source_diffs.failures.as_ref() {
                 safe_warn!(
-                    safe: ("Failure(s) applying V4A diff: {failures:?}"),
+                    safe: (
+                        "Failure(s) applying V4A diff: {} unmatched, {} noop, {} missing line numbers",
+                        failures.fuzzy_match_failures,
+                        failures.noop_deltas,
+                        failures.missing_line_numbers
+                    ),
                     full: ("Failure(s) applying V4A diff for {absolute_path:?}: {failures:?}")
                 );
                 result.errors.push(DiffApplicationError::UnmatchedDiffs {
@@ -882,7 +911,12 @@ async fn apply_v4a_update<F, Fut>(
             && let Some(failures) = diffs.failures.as_ref()
         {
             safe_warn!(
-                safe: ("Failure(s) applying V4A diff: {failures:?}"),
+                safe: (
+                    "Failure(s) applying V4A diff: {} unmatched, {} noop, {} missing line numbers",
+                    failures.fuzzy_match_failures,
+                    failures.noop_deltas,
+                    failures.missing_line_numbers
+                ),
                 full: ("Failure(s) applying V4A diff for {absolute_path:?}: {failures:?}")
             );
             result.errors.push(DiffApplicationError::UnmatchedDiffs {

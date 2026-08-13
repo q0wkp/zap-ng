@@ -158,6 +158,7 @@ impl AIRequestedCodeDiff {
                 ambiguous_matches,
                 ambiguous_match_details: _,
                 loose_matches: _,
+                fuzzy_match_failure_details: _,
             }) => {
                 let update_deltas_empty = match &self.diff_type {
                     DiffType::Update { deltas, .. } => deltas.is_empty(),
@@ -352,6 +353,9 @@ pub struct DiffMatchFailures {
     /// the model is told about. Skipped for telemetry.
     #[serde(skip)]
     pub loose_matches: Vec<LooseMatch>,
+    /// Identifiers for blocks that failed to fuzzy match. Skipped for telemetry.
+    #[serde(skip)]
+    pub fuzzy_match_failure_details: Vec<DiffMatchFailure>,
 }
 
 /// A search block that was applied where the file did not match it exactly.
@@ -383,6 +387,15 @@ pub enum LooseMatchKind {
 pub struct AmbiguousMatch {
     pub block_number: usize,
     pub start_lines: Vec<usize>,
+}
+
+/// Identifies a search/hunk block that failed to match, without carrying file content.
+///
+/// `block_number` is 1-based and refers to the block's position among all blocks for the file in
+/// the original tool call (not merely among failures).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DiffMatchFailure {
+    pub block_number: usize,
 }
 
 /// Fix two common issues with responses from the models that request code actions:
@@ -449,7 +462,7 @@ pub fn fuzzy_match_v4a_diffs(
 
     let file_lines: Vec<&str> = file_content.lines().collect();
 
-    for diff in diffs {
+    for (block_index, diff) in diffs.iter().enumerate() {
         // Check for no-op diffs
         if diff.old == diff.new {
             log::info!("Ignoring V4A diff with identical old and new content.");
@@ -480,6 +493,9 @@ pub fn fuzzy_match_v4a_diffs(
             None => {
                 log::warn!("Failed to find matching location for V4A diff");
                 failures.fuzzy_match_failures += 1;
+                failures.fuzzy_match_failure_details.push(DiffMatchFailure {
+                    block_number: block_index + 1,
+                });
             }
         }
     }
@@ -700,6 +716,9 @@ fn fuzzy_match_file_diffs(
             }
             BlockMatch::NotFound => {
                 failures.fuzzy_match_failures += 1;
+                failures.fuzzy_match_failure_details.push(DiffMatchFailure {
+                    block_number: block_index + 1,
+                });
             }
         }
     }
