@@ -9,7 +9,6 @@
 use std::collections::VecDeque;
 use std::io;
 use std::path::{Component, Path, PathBuf};
-#[cfg(feature = "local_fs")]
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -21,6 +20,7 @@ use thiserror::Error;
 use warp_errors::{ErrorExt, register_error, report_error};
 use warp_util::standardized_path::StandardizedPath;
 
+use crate::gitignore_cache;
 use crate::standing_queries::{StandingQueryDefinitions, StandingQueryResults};
 
 /// Maximum file size allowed for treesitter parsing (3MB).
@@ -144,7 +144,7 @@ impl Entry {
     pub async fn build_tree(
         path: impl Into<PathBuf>,
         files: &mut Vec<FileMetadata>,
-        gitignores: &mut Vec<Gitignore>,
+        gitignores: &mut Vec<Arc<Gitignore>>,
         remaining_file_quota: Option<&mut usize>,
         max_depth: usize,
         current_depth: usize,
@@ -174,7 +174,7 @@ impl Entry {
     pub(crate) async fn build_tree_with_standing_queries(
         path: impl Into<PathBuf>,
         files: &mut Vec<FileMetadata>,
-        gitignores: &mut Vec<Gitignore>,
+        gitignores: &mut Vec<Arc<Gitignore>>,
         remaining_file_quota: Option<&mut usize>,
         options: BuildTreeOptions<'_>,
         ancestor_is_ignored: bool,
@@ -204,7 +204,7 @@ impl Entry {
     pub(crate) async fn build_tree_with_force_included_paths(
         path: impl Into<PathBuf>,
         files: &mut Vec<FileMetadata>,
-        gitignores: &mut Vec<Gitignore>,
+        gitignores: &mut Vec<Arc<Gitignore>>,
         remaining_file_quota: Option<&mut usize>,
         options: BuildTreeOptions<'_>,
     ) -> Result<Self, BuildTreeError> {
@@ -224,7 +224,7 @@ impl Entry {
     pub(crate) async fn build_tree_with_ignored_ancestor(
         path: impl Into<PathBuf>,
         files: &mut Vec<FileMetadata>,
-        gitignores: &mut Vec<Gitignore>,
+        gitignores: &mut Vec<Arc<Gitignore>>,
         remaining_file_quota: Option<&mut usize>,
         max_depth: usize,
         current_depth: usize,
@@ -253,7 +253,7 @@ impl Entry {
     async fn build_tree_with_force_included_paths_and_ancestor(
         path: impl Into<PathBuf>,
         files: &mut Vec<FileMetadata>,
-        gitignores: &mut Vec<Gitignore>,
+        gitignores: &mut Vec<Arc<Gitignore>>,
         remaining_file_quota: Option<&mut usize>,
         options: BuildTreeOptions<'_>,
         ancestor_is_ignored: bool,
@@ -473,7 +473,10 @@ impl Entry {
     }
 
     /// Loads an unloaded directory
-    pub async fn load(&mut self, gitignores: &mut Vec<Gitignore>) -> Result<(), BuildTreeError> {
+    pub async fn load(
+        &mut self,
+        gitignores: &mut Vec<Arc<Gitignore>>,
+    ) -> Result<(), BuildTreeError> {
         // TODO: Consider a similar `unload` method if we run into performance issues.
         let Self::Directory(directory) = self else {
             return Ok(());
@@ -584,7 +587,7 @@ enum EvaluatedEntry {
 /// omitted; callers decide whether that is fatal (root) or a skip (child).
 fn evaluate_entry(
     curr_path: &Path,
-    gitignores: &mut Vec<Gitignore>,
+    gitignores: &mut Vec<Arc<Gitignore>>,
     options: &BuildTreeOptions<'_>,
     current_depth: usize,
     ancestor_is_ignored: bool,
@@ -598,8 +601,7 @@ fn evaluate_entry(
 
     let gitignore_path = curr_path.join(".gitignore");
     if gitignore_path.exists() {
-        let (gitignore, _) = Gitignore::new(gitignore_path);
-        gitignores.push(gitignore);
+        gitignores.push(gitignore_cache::get_or_parse(&gitignore_path));
     }
 
     let path_is_ignored = ancestor_is_ignored
@@ -771,7 +773,7 @@ pub(crate) fn matches_force_included_path(path: &Path, force_included_paths: &[P
 pub fn matches_gitignores(
     path: &Path,
     is_dir: bool,
-    gitignores: &[Gitignore],
+    gitignores: &[Arc<Gitignore>],
     check_ancestors: bool,
 ) -> bool {
     gitignores.iter().any(|gitignore| {
@@ -1013,7 +1015,7 @@ fn descend_allowlist_matches(suffix: &[Component<'_>]) -> bool {
 pub fn should_watch_repo_directory(
     path: &Path,
     repo_root: &Path,
-    gitignores: &[Gitignore],
+    gitignores: &[Arc<Gitignore>],
     force_included_paths: &[PathBuf],
 ) -> bool {
     // Do not follow directory symlinks while recursively registering watches.
@@ -1083,7 +1085,7 @@ fn is_within_symlink(path: &Path, repo_root: &Path) -> bool {
 #[cfg(feature = "local_fs")]
 pub fn repo_watch_filter(
     repo_root: PathBuf,
-    gitignores: Vec<Gitignore>,
+    gitignores: Vec<Arc<Gitignore>>,
     force_included_paths: Vec<PathBuf>,
 ) -> WatchFilter {
     let should_watch = move |path: &Path| {
@@ -1101,16 +1103,15 @@ pub fn is_file_parsable(path: &Path) -> Result<bool, io::Error> {
     std::fs::metadata(path).map(|metadata| (metadata.len() as usize) < MAX_FILE_SIZE)
 }
 
-pub fn gitignores_for_directory(directory_path: &Path) -> Vec<Gitignore> {
+pub fn gitignores_for_directory(directory_path: &Path) -> Vec<Arc<Gitignore>> {
     let mut gitignores = Vec::new();
     let gitignore_path = directory_path.join(".gitignore");
     if gitignore_path.exists() {
-        let (gitignore, _) = Gitignore::new(&gitignore_path);
-        gitignores.push(gitignore);
+        gitignores.push(gitignore_cache::get_or_parse(&gitignore_path));
     }
     let (global_gitignore, _) = Gitignore::global();
     if !global_gitignore.is_empty() {
-        gitignores.push(global_gitignore);
+        gitignores.push(Arc::new(global_gitignore));
     }
     gitignores
 }
