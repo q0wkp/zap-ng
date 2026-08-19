@@ -4908,7 +4908,9 @@ pub async fn generate_byop_output(
                 warp_token_usage: std::collections::HashMap::new(),
                 byok_token_usage: std::collections::HashMap::new(),
                 total_input_tokens: 0,
+                #[allow(deprecated)]
                 platform_credits_spent: 0.0,
+                total_charges: None,
                 custom_endpoint_token_usage: std::collections::HashMap::new(),
                 context_window_segments: Vec::new(),
             })
@@ -5789,7 +5791,9 @@ fn make_finished_done(
                 conversation_usage_metadata: usage_metadata,
                 token_usage,
                 should_refresh_model_config: false,
+                #[allow(deprecated)]
                 request_cost: None,
+                request_charges: None,
             },
         )),
     }

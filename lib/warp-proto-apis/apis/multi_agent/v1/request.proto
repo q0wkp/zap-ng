@@ -158,10 +158,8 @@ message Request {
 
     // Tool call result
     message ToolCallResult {
-      reserved 10;     // Removed: RefineResult - no longer used by client
-      reserved refine; // Field name also reserved for field masks
-      reserved 4;  // OpenWarp: removed SearchCodebaseResult - codebase index 全栈下线
-      reserved search_codebase;
+      reserved 4, 10, 28, 32;  // 4: OpenWarp removed SearchCodebaseResult - codebase index 全栈下线
+      reserved refine, search_codebase, start_agent, start_agent_v2;
 
       string tool_call_id = 1;
 
@@ -191,12 +189,10 @@ message Request {
         RequestComputerUseResult request_computer_use = 25;
         ReadSkillResult read_skill = 26;
         FetchConversationResult fetch_conversation = 27;
-        StartAgentResult start_agent = 28;
         SendMessageToAgentResult send_message_to_agent = 29;
         TransferShellCommandControlToUserResult
             transfer_shell_command_control_to_user = 30;
         AskUserQuestionResult ask_user_question = 31;
-        StartAgentV2Result start_agent_v2 = 32;
         UploadFileArtifactResult upload_file_artifact = 33;
         RunAgentsResult run_agents_result = 34;
         WaitForEventsResult wait_for_events = 35;
@@ -490,6 +486,10 @@ message Request {
     // `config_key`, which indexes into this registry.
     CustomModelRouters custom_model_routers = 30;
 
+    // If `true`, the client supports selecting and propagating a remote
+    // `runner_id` for orchestrated child agents.
+    bool supports_orchestration_runners = 31;
+
     // The model IDs provided in the model config can either be a warp-hosted
     // model ID (e.g. "gemini-2.5-pro") or the `config_key` for a model provided
     // in `custom_model_providers`.
@@ -552,6 +552,11 @@ message Request {
 
     message CustomModelProviders {
       repeated CustomModelProvider providers = 1;
+      enum CustomEndpointSchema {
+        OPENAI_CHAT_COMPLETIONS = 0;
+        OPENAI_RESPONSES = 1;
+        ANTHROPIC_MESSAGES = 2;
+      }
 
       message CustomModelProvider {
         // The base URL for the custom model provider.
@@ -560,6 +565,8 @@ message Request {
         string api_key = 2 [ (sensitive) = true ];
         // The list of custom models made available on the provider.
         repeated CustomModel models = 3;
+        // The request/response protocol spoken by this provider.
+        CustomEndpointSchema schema = 4;
       }
 
       message CustomModel {
@@ -568,6 +575,10 @@ message Request {
         // The key to use in the ModelConfig message (e.g. "base"). The client
         // must guarantee this is unique across all custom models.
         string config_key = 2;
+        // Optional provider-specific reasoning effort. The value is forwarded
+        // unchanged to schemas that support it; unset preserves the provider's
+        // default behavior.
+        string reasoning_effort = 3;
       }
     }
 
