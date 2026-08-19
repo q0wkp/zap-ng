@@ -28,10 +28,12 @@ pub use slash_command::*;
 use warp_core::assertions::safe_assert;
 use warp_multi_agent_api::client_action::{Action, UpdateTaskDescription};
 use warp_multi_agent_api::{ClientAction, Task, ToolType, message};
-use warpui::r#async::SpawnedFutureHandle;
+use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
-use self::response_stream::{PendingTitleGeneration, ResponseStream, ResponseStreamEvent};
+use self::response_stream::{
+    PendingTitleGeneration, RecoveryBudget, ResponseStream, ResponseStreamEvent,
+};
 use super::action_model::{BlocklistAIActionEvent, BlocklistAIActionModel};
 use super::agent_view::AgentViewEntryOrigin;
 use super::context_model::{BlocklistAIContextModel, PendingAttachment, PendingFile};
@@ -417,7 +419,7 @@ struct PendingByopRequest {
     request_input: RequestInput,
     query_metadata: Option<RequestMetadata>,
     default_to_follow_up_on_success: bool,
-    can_attempt_resume_on_error: bool,
+    recovery: RecoveryBudget,
     is_queued_prompt: bool,
 }
 
@@ -871,7 +873,7 @@ impl BlocklistAIController {
                 is_auto_resume_after_error: false,
             }),
             /*default_to_follow_up_on_success*/ true,
-            /*can_attempt_resume_on_error*/ true,
+            RecoveryBudget::fresh(),
             is_queued_prompt,
             ctx,
         ) {
@@ -1675,7 +1677,7 @@ impl BlocklistAIController {
             request_input,
             None,
             /*default_to_follow_up_on_success*/ false,
-            /*can_attempt_resume_on_error*/ true,
+            RecoveryBudget::fresh(),
             /*is_queued_prompt*/ false,
             ctx,
         );
@@ -1699,7 +1701,7 @@ impl BlocklistAIController {
             mut request_input,
             query_metadata,
             default_to_follow_up_on_success,
-            can_attempt_resume_on_error,
+            recovery,
             is_queued_prompt,
         } = pending;
 
@@ -1735,7 +1737,7 @@ impl BlocklistAIController {
             request_input,
             query_metadata,
             default_to_follow_up_on_success,
-            can_attempt_resume_on_error,
+            recovery,
             is_queued_prompt,
             ctx,
         ) {
@@ -1832,7 +1834,7 @@ impl BlocklistAIController {
             request_input,
             None,
             /*default_to_follow_up_on_success*/ false,
-            /*can_attempt_resume_on_error*/ false,
+            RecoveryBudget::fresh().without_resume(),
             /*is_queued_prompt*/ true,
             ctx,
         )
@@ -1872,7 +1874,7 @@ impl BlocklistAIController {
             request_input,
             query_metadata,
             default_to_follow_up_on_success,
-            can_attempt_resume_on_error,
+            recovery,
             is_queued_prompt,
         } = pending;
         self.byop_compaction_resends.insert(conversation_id);
@@ -1880,7 +1882,7 @@ impl BlocklistAIController {
             request_input,
             query_metadata,
             default_to_follow_up_on_success,
-            can_attempt_resume_on_error,
+            recovery,
             is_queued_prompt,
             ctx,
         ) && e.downcast_ref::<PendingByopToolResultsError>().is_none()
@@ -1890,10 +1892,33 @@ impl BlocklistAIController {
         self.byop_compaction_resends.remove(&conversation_id);
     }
 
+    /// Resumes the conversation with a request that is not itself recovering another, so it
+    /// starts with a full recovery budget. Automatic resumes go through
+    /// [`Self::resume_conversation_with_recovery_budget`] instead, to inherit the failed
+    /// request's remaining budget.
     pub fn resume_conversation(
         &mut self,
         conversation_id: AIConversationId,
-        can_attempt_resume_on_error: bool,
+        additional_context: Vec<AIAgentContext>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        self.resume_conversation_with_recovery_budget(
+            conversation_id,
+            RecoveryBudget::fresh(),
+            /*is_auto_resume_after_error*/ false,
+            additional_context,
+            ctx,
+        );
+    }
+
+    /// Resumes the conversation with `recovery` as the new request's retry/resume budget.
+    ///
+    /// An automatic resume passes the failed request's remaining budget so the recovery
+    /// chain stays bounded; see [`RecoveryBudget`].
+    fn resume_conversation_with_recovery_budget(
+        &mut self,
+        conversation_id: AIConversationId,
+        recovery: RecoveryBudget,
         is_auto_resume_after_error: bool,
         additional_context: Vec<AIAgentContext>,
         ctx: &mut ModelContext<Self>,
@@ -1956,7 +1981,7 @@ impl BlocklistAIController {
             ),
             metadata,
             /*default_to_follow_up_on_success*/ true,
-            can_attempt_resume_on_error,
+            recovery,
             /*is_queued_prompt*/ false,
             ctx,
         );
@@ -2004,7 +2029,7 @@ impl BlocklistAIController {
                 is_auto_resume_after_error: false,
             }),
             /*default_to_follow_up_on_success*/ false,
-            /*can_attempt_resume_on_error*/ true,
+            RecoveryBudget::fresh(),
             /*is_queued_prompt*/ false,
             ctx,
         )
@@ -2166,7 +2191,7 @@ impl BlocklistAIController {
                 is_auto_resume_after_error: false,
             }),
             /*default_to_follow_up_on_success*/ false,
-            /*can_attempt_resume_on_error*/ true,
+            RecoveryBudget::fresh(),
             /*is_queued_prompt*/ false,
             ctx,
         )
@@ -3164,7 +3189,7 @@ impl BlocklistAIController {
         mut request_input: RequestInput,
         query_metadata: Option<RequestMetadata>,
         default_to_follow_up_on_success: bool,
-        can_attempt_resume_on_error: bool,
+        recovery: RecoveryBudget,
         is_queued_prompt: bool,
         ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<(AIConversationId, ResponseStreamId)> {
@@ -3198,7 +3223,11 @@ impl BlocklistAIController {
         let is_passive_request = request_input
             .all_inputs()
             .any(|input| input.is_passive_request());
-        let can_attempt_resume_on_error = can_attempt_resume_on_error && !is_passive_request;
+        let recovery = if is_passive_request {
+            recovery.without_resume()
+        } else {
+            recovery
+        };
 
         // Make sure there's no existing response stream for the conversation. If
         // there is, something has gone wrong.
@@ -3271,7 +3300,7 @@ impl BlocklistAIController {
                         request_input,
                         query_metadata,
                         default_to_follow_up_on_success,
-                        can_attempt_resume_on_error,
+                        recovery,
                         is_queued_prompt,
                     },
                 );
@@ -3344,7 +3373,7 @@ impl BlocklistAIController {
                                 request_input,
                                 query_metadata,
                                 default_to_follow_up_on_success,
-                                can_attempt_resume_on_error,
+                                recovery,
                                 is_queued_prompt,
                             },
                         ),
@@ -3371,12 +3400,7 @@ impl BlocklistAIController {
                 client_exchange_id: None,
                 model_id: Some(request_params.model.clone()),
             };
-            ResponseStream::new(
-                request_params.clone(),
-                ai_identifiers,
-                can_attempt_resume_on_error,
-                ctx,
-            )
+            ResponseStream::new(request_params.clone(), ai_identifiers, recovery, ctx)
         });
         let response_stream_id = response_stream.as_ref(ctx).id().clone();
         let response_stream_clone = response_stream.clone();
@@ -4107,7 +4131,7 @@ impl BlocklistAIController {
                     //
                     // 检测最近 ~16 条 messages 是否含 BYOP synthetic 错误标记;有的话复用
                     // line 2695+ 的 auto-resume 路径触发重发,让模型立即基于 error tool_result
-                    // 修正参数重试。`can_attempt_resume_on_error=false` 防 LLM 持续输出坏 args 导致死循环。
+                    // 修正参数重试。复用 `fresh().without_resume()` 预算,防 LLM 持续输出坏 args 导致死循环。
                     // 只在本轮新加的 messages 里查找 synthetic 错误标记,避免历史持久化的
                     // 同标记反复命中导致死循环。
                     // ZapNG BYOP:没有进入 AIAgentAction 队列的 synthetic
@@ -4143,10 +4167,11 @@ impl BlocklistAIController {
                         let wait_for_online = network_status.as_ref(ctx).wait_until_online();
                         let handle = ctx.spawn(wait_for_online, move |me, _, ctx| {
                             me.pending_auto_resume_handles.remove(&conversation_id);
-                            me.resume_conversation(
+                            me.resume_conversation_with_recovery_budget(
                                 conversation_id,
-                                /*can_attempt_resume_on_error*/
-                                false,
+                                // ZapNG BYOP: keep the original one-shot behaviour for this
+                                // synthetic local resume so bad tool arguments cannot loop.
+                                RecoveryBudget::fresh().without_resume(),
                                 /*is_auto_resume_after_error*/
                                 true,
                                 vec![],
@@ -4164,27 +4189,33 @@ impl BlocklistAIController {
                 }
 
                 // Before cleaning up the response stream, check if we should attempt to resume.
-                if response_stream
-                    .as_ref(ctx)
-                    .should_resume_conversation_after_stream_finished()
-                {
+                // The resume inherits the failed request's remaining recovery budget, so
+                // retries and resumes stay bounded by one shared counter, and it waits out the
+                // recovery backoff before sending.
+                let pending_resume = response_stream.as_ref(ctx).pending_resume();
+                if let Some(resume) = pending_resume {
+                    let backoff = resume.backoff();
+                    let recovery = resume.recovery();
                     let network_status = NetworkStatus::handle(ctx);
                     let wait_for_online = network_status.as_ref(ctx).wait_until_online();
-                    let handle = ctx.spawn(wait_for_online, move |me, _, ctx| {
-                        // Clean up the pending handle now that the resume is executing.
-                        me.pending_auto_resume_handles.remove(&conversation_id);
-                        me.resume_conversation(
-                            conversation_id,
-                            // Don't allow a second resume-on-error to prevent a persistent
-                            // loop.
-                            /*can_attempt_resume_on_error*/
-                            false,
-                            /*is_auto_resume_after_error*/
-                            true,
-                            vec![],
-                            ctx,
-                        );
-                    });
+                    let handle = ctx.spawn(
+                        async move {
+                            Timer::after(backoff).await;
+                            wait_for_online.await;
+                        },
+                        move |me, _, ctx| {
+                            // Clean up the pending handle now that the resume is executing.
+                            me.pending_auto_resume_handles.remove(&conversation_id);
+                            me.resume_conversation_with_recovery_budget(
+                                conversation_id,
+                                recovery,
+                                /*is_auto_resume_after_error*/
+                                true,
+                                vec![],
+                                ctx,
+                            );
+                        },
+                    );
                     self.pending_auto_resume_handles
                         .insert(conversation_id, handle);
                 }
