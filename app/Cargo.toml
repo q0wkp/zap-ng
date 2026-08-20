@@ -254,6 +254,8 @@ zap_ng_managed_secrets.workspace = true
 zap_ng_sync = { path = "../crates/zap_ng_sync" }
 zap_ng_drive_client = { path = "../crates/zap_ng_drive_client" }
 local_control.workspace = true
+hashbrown.workspace = true
+rustc-hash.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block.workspace = true

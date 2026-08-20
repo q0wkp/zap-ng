@@ -6354,6 +6354,8 @@ version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 dependencies = [
+ "allocator-api2",
+ "equivalent",
  "foldhash 0.2.0",
 ]
 
@@ -16912,6 +16914,7 @@ dependencies = [
  "git2",
  "gloo",
  "handlebars",
+ "hashbrown 0.17.1",
  "hex",
  "htmd",
  "http 1.4.2",
@@ -16995,6 +16998,7 @@ dependencies = [
  "reqwest",
  "rmcp",
  "rust-embed 8.11.0",
+ "rustc-hash 2.1.2",
  "rustls",
  "schemars 1.2.1",
  "security-framework-sys",

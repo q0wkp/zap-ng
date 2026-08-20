@@ -447,7 +447,7 @@ impl AIConversation {
             })
             .collect();
 
-        let mut tasks_by_id = HashMap::new();
+        let mut tasks_by_id = hashbrown::HashMap::new();
         let mut root_task = None;
         for task_id in task_ids {
             let Some((task, exchanges)) = api_tasks_and_exchanges_by_id.remove(&task_id) else {
