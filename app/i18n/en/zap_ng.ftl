@@ -1137,6 +1137,7 @@ settings-ai-unlimited = Unlimited
 
 # AI Input section
 settings-ai-show-input-hint-text = Show input hint text
+settings-ai-hash-trigger-label = Enable '#' trigger for AI Command Search
 settings-ai-show-agent-tips = Show agent tips
 settings-ai-show-agent-zero-state-hints = Show Agent shortcut hints
 settings-ai-include-agent-commands-in-history = Include agent-executed commands in history

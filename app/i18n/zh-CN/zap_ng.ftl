@@ -1122,6 +1122,7 @@ settings-ai-unlimited = 不限量
 
 # AI 输入区段
 settings-ai-show-input-hint-text = 显示输入提示文本
+settings-ai-hash-trigger-label = 启用 '#' 触发 AI 命令搜索
 settings-ai-show-agent-tips = 显示智能体提示
 settings-ai-show-agent-zero-state-hints = 显示智能体快捷键提示
 settings-ai-include-agent-commands-in-history = 将智能体执行的命令纳入历史
