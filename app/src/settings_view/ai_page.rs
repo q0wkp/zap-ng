@@ -37,9 +37,9 @@ use super::agent_providers_widget::AgentProvidersWidget;
 use super::execution_profile_view::{ExecutionProfileView, ExecutionProfileViewEvent};
 use super::set_default_model_modal::{SetDefaultModelModalBody, SetDefaultModelModalBodyEvent};
 use super::settings_page::{
-    HEADER_PADDING, InputListItem, LocalOnlyIconState, MatchData, PageType, SettingsPageMeta,
-    SettingsPageViewHandle, SettingsWidget, TOGGLE_BUTTON_RIGHT_PADDING, ToggleState,
-    build_sub_header, build_toggle_element, render_body_item_label,
+    HEADER_PADDING, InputListItem, LocalOnlyIconState, MatchData, PageTitle, PageType,
+    SettingsPageMeta, SettingsPageViewHandle, SettingsWidget, TOGGLE_BUTTON_RIGHT_PADDING,
+    ToggleState, build_sub_header, build_toggle_element, render_body_item_label,
     render_body_item_label_with_icon, render_custom_size_header, render_dropdown_item,
     render_dropdown_item_label, render_full_pane_width_ai_button, render_input_list,
     render_separator, render_settings_info_banner,
@@ -2025,10 +2025,12 @@ impl AISettingsPageView {
         // Single-topic subpages follow the Account-page convention and render their title as
         // page chrome, so filtering their setting widgets never removes the title.
         let title = match subpage {
-            Some(AISubpage::Knowledge) => Some(crate::t_static!("settings-ai-knowledge-section")),
-            Some(AISubpage::ThirdPartyCLIAgents) => {
-                Some(crate::t_static!("settings-ai-third-party-cli-section"))
-            }
+            Some(AISubpage::Knowledge) => Some(PageTitle::new(crate::t_static!(
+                "settings-ai-knowledge-section"
+            ))),
+            Some(AISubpage::ThirdPartyCLIAgents) => Some(PageTitle::new(crate::t_static!(
+                "settings-ai-third-party-cli-section"
+            ))),
             None
             | Some(AISubpage::WarpAgent)
             | Some(AISubpage::Providers)
