@@ -30,11 +30,6 @@ path = "src/bin/integration.rs"
 test = false
 required-features = ["integration_tests"]
 
-[[bin]]
-name = "generate_settings_schema"
-path = "src/bin/generate_settings_schema.rs"
-test = false
-
 [dependencies]
 addr = "0.15.6"
 ai.workspace = true
