@@ -9157,4 +9157,3 @@ fn hotkey_opens_ai_command_search_even_when_hash_trigger_disabled() {
         );
     });
 }
-
