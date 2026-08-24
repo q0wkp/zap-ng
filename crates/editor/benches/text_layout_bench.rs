@@ -1,4 +1,5 @@
 use std::hint::black_box;
+use std::sync::Arc;
 use std::time::Duration;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
@@ -124,7 +125,7 @@ fn benchmark_delta(texts: impl IntoIterator<Item = String>) -> (EditDelta, usize
     (
         EditDelta {
             old_offset: CharOffset::from(1)..CharOffset::from(1 + chars),
-            new_lines: blocks,
+            new_lines: Arc::new(blocks),
             ..Default::default()
         },
         chars,
@@ -137,11 +138,7 @@ fn layout_delta(
     layout_options: &RenderLayoutOptions,
     app: &warpui_core::AppContext,
 ) {
-    black_box(
-        delta
-            .clone()
-            .layout_delta(text_layout, None, layout_options, None, app),
-    );
+    black_box(delta.layout_delta(text_layout, None, layout_options, None, app));
 }
 
 fn text_layout_benchmarks(criterion: &mut Criterion) {
