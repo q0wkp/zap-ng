@@ -316,7 +316,6 @@ syntect = "5.0"
 sysinfo.workspace = true
 warp-command-signatures = { workspace = true, features = ["embed-signatures"] }
 is_executable = "1.0.1"
-gethostname = "1.1.0"
 watcher.workspace = true
 zap_ng_files.workspace = true
 
@@ -345,9 +344,7 @@ web-sys.workspace = true
 zap_ng_web_event_bus.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-cvt = "0.1.1"
 signal-hook = "0.3.17"
-signal-hook-mio = { version = "0.2.4", features = ["support-v1_0"] }
 nix = { workspace = true, features = [
     "fs",
     "hostname",
@@ -407,6 +404,7 @@ zap_ng_util.workspace = true
 
 # Note that we support channel-specific enables for these features
 [features]
+tui = ["zap_ng_terminal/tui", "zap_ng_ui_core/tui"]
 ai_resume_button = []
 autoupdate = []
 figma_detection = []
@@ -428,6 +426,7 @@ crash_reporting = [
     "dep:crash-handler",
     "zap_ng_logging/crash_reporting",
     "zap_ng_errors/crash_reporting",
+    "zap_ng_terminal/crash_reporting",
     "ai/crash_reporting",
 ]
 default = [
@@ -636,7 +635,7 @@ list_skills = []
 # This feature is enabled in build.rs when compiling for platforms which
 # support having a local tty/shell session.  It can be used to conditionally
 # include dependencies that should only exist in such environments.
-local_tty = []
+local_tty = ["zap_ng_terminal/local_tty"]
 local_computer_use = []
 # This feature is enabled in build.rs when compiling for platforms which
 # have APIs for interacting with a local filesystem.  It can be used to
@@ -647,6 +646,7 @@ local_fs = [
     "persistence/local_fs",
     "repo_metadata/local_fs",
     "zap_ng_core/local_fs",
+    "zap_ng_terminal/local_fs",
 ]
 jupyter_notebook_rendering = []
 markdown_tables = []
@@ -656,7 +656,7 @@ mcp_oauth = []
 mcp_debugging_ids = []
 notebook_parameter = []
 # Remote-backed tty that connects to a PTY-like interface via a server.
-remote_tty = []
+remote_tty = ["zap_ng_terminal/remote_tty"]
 # Fix for cursor reflow bug during window resize, from Alacritty resizing logic.
 resize_fix = []
 pluggable_notifications = []
@@ -696,6 +696,7 @@ integration_tests = [
     "zap_ng_ui/integration_tests",
     "zap_ng_ui/test-util",
     "zap_ng_core/integration_tests",
+    "zap_ng_terminal/integration_tests",
 ]
 traces = []
 workflow_aliases = []

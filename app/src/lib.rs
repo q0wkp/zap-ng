@@ -586,7 +586,7 @@ pub fn run() -> Result<()> {
                 // be a separate binary, but it's much easier to distribute a single binary,
                 // so starting the terminal server event loop immediately is the closest
                 // approximation we can get to running a separate binary.
-                crate::terminal::local_tty::server::run_terminal_server(args);
+                crate::terminal::local_tty::run_terminal_server(args);
                 return Ok(());
             }
             #[cfg(feature = "local_tty")]

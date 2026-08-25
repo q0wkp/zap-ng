@@ -15,7 +15,6 @@ use pathfinder_geometry::vector::Vector2F;
 use super::ansi::Color;
 use super::cell::Cell;
 use super::char_or_str::CharOrStr;
-use super::kitty::VirtualPlacement;
 
 /// The character a placeholder cell holds.
 pub const PLACEHOLDER: char = '\u{10EEEE}';
@@ -404,36 +403,6 @@ impl PlaceholderCell {
             row,
             column,
         })
-    }
-}
-
-impl VirtualPlacement {
-    /// The number of columns and rows the placement spans. A size the placement leaves out is the
-    /// one that keeps the image's proportions, or the image's own size if it gives neither.
-    pub fn size_in_cells(&self, image_size: Vector2F, cell_size: Vector2F) -> (u32, u32) {
-        let cells = |pixels: f32, cell_pixels: f32| (pixels / cell_pixels).ceil() as u32;
-        let aspect_ratio = image_size.x() / image_size.y();
-
-        let (columns, rows) = match (
-            self.cols.filter(|&cols| cols != 0),
-            self.rows.filter(|&rows| rows != 0),
-        ) {
-            (Some(columns), Some(rows)) => (columns, rows),
-            (Some(columns), None) => {
-                let height = columns as f32 * cell_size.x() / aspect_ratio;
-                (columns, cells(height, cell_size.y()))
-            }
-            (None, Some(rows)) => {
-                let width = rows as f32 * cell_size.y() * aspect_ratio;
-                (cells(width, cell_size.x()), rows)
-            }
-            (None, None) => (
-                cells(image_size.x(), cell_size.x()),
-                cells(image_size.y(), cell_size.y()),
-            ),
-        };
-
-        (columns.clamp(1, MAX_CELLS), rows.clamp(1, MAX_CELLS))
     }
 }
 

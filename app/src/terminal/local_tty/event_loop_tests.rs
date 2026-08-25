@@ -1,14 +1,21 @@
+use std::borrow::Cow;
+use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
+use std::thread;
+use std::time::Duration;
 
 use instant::Instant;
 use mio::unix::SourceFd;
-use parking_lot::Mutex;
+use parking_lot::{FairMutex, Mutex};
+use warp_terminal::SizeInfo;
+use warp_terminal::event_listener::ChannelEventListener;
+use warp_terminal::local_tty::event_loop::{EventLoop, PTY_TOKEN, SIGNALS_TOKEN};
+use warp_terminal::local_tty::{ChildEvent, EventedPty, EventedReadWrite, mio_channel};
+use warp_terminal::writeable_pty::Message;
 
-use super::*;
-use crate::terminal::SizeInfo;
-use crate::terminal::local_tty::{ChildEvent, EventedPty, EventedReadWrite, mio_channel};
+use crate::terminal::TerminalModel;
 
 /// How long a test waits for the event loop before calling it stuck.
 const TIMEOUT: Duration = Duration::from_secs(10);

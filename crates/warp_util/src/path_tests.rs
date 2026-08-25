@@ -447,3 +447,35 @@ mod group_roots_by_common_ancestor_tests {
         );
     }
 }
+/// TODO(CORE-3626): write an equivalent test with Windows paths.
+#[test]
+fn test_resolve_command() {
+    use std::path::Path;
+
+    use crate::path::resolve_executable;
+
+    assert_eq!(
+        &resolve_executable("/bin/sh").unwrap(),
+        Path::new("/bin/sh")
+    );
+    assert_eq!(
+        &resolve_executable("env").unwrap(),
+        Path::new("/usr/bin/env")
+    );
+    // This path exists in the Warp repo, so it should resolve. The `../../`
+    // is because Rust unit tests run from the root of the crate (`warp_util` in
+    // this case).
+    assert_eq!(
+        &resolve_executable("../../script/run").unwrap(),
+        Path::new("../../script/run")
+    );
+    // `pwd` should always exist (it's also a shell builtin), but we won't
+    // assume a specific location.
+    assert!(resolve_executable("pwd").is_some());
+    assert!(resolve_executable("unlikely-command").is_none());
+    assert!(resolve_executable("nonexistent/relative/path").is_none());
+    // src/main.rs does exist, but is not executable.
+    assert!(resolve_executable("src/main.rs").is_none());
+    // Note the trailing space.
+    assert!(resolve_executable("zsh ").is_none());
+}
