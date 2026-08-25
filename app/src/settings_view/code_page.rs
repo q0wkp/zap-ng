@@ -14,7 +14,6 @@
 use std::path::PathBuf;
 
 use ai::project_context::model::{ProjectContextModel, ProjectContextModelEvent};
-use warp_core::features::FeatureFlag;
 use warp_core::settings::{Setting as _, ToggleableSetting as _};
 use warp_errors::report_if_error;
 use warpui::elements::{ChildView, Element, Empty};
@@ -89,31 +88,24 @@ impl CodeSettingsPageView {
     fn build_page(
         ctx: &mut ViewContext<Self>,
     ) -> (PageType<Self>, Option<ViewHandle<ExternalEditorView>>) {
-        let (widgets, external_editor_view) = if FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
+        let editor_view = ctx.add_typed_action_view(ExternalEditorView::new);
+        let mut widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
+            Box::new(ExternalEditorCodeWidget),
+            Box::new(AutoOpenCodeReviewPaneCodeWidget::default()),
+            Box::new(CodeReviewPanelToggleWidget::default()),
+            Box::new(CodeReviewDiffStatsToggleWidget::default()),
+            Box::new(ProjectExplorerToggleWidget::default()),
+            Box::new(GlobalSearchToggleWidget::default()),
+            Box::new(ShowHiddenFilesToggleWidget::default()),
+            Box::new(AutoSaveToggleWidget::default()),
+        ];
+        if AppEditorSettings::as_ref(ctx)
+            .code_editor_line_number_mode
+            .is_supported_on_current_platform()
         {
-            let editor_view = ctx.add_typed_action_view(ExternalEditorView::new);
-            let mut widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
-                Box::new(ExternalEditorCodeWidget),
-                Box::new(AutoOpenCodeReviewPaneCodeWidget::default()),
-                Box::new(CodeReviewPanelToggleWidget::default()),
-                Box::new(CodeReviewDiffStatsToggleWidget::default()),
-                Box::new(ProjectExplorerToggleWidget::default()),
-                Box::new(GlobalSearchToggleWidget::default()),
-                Box::new(ShowHiddenFilesToggleWidget::default()),
-                Box::new(AutoSaveToggleWidget::default()),
-            ];
-            if AppEditorSettings::as_ref(ctx)
-                .code_editor_line_number_mode
-                .is_supported_on_current_platform()
-            {
-                widgets.insert(1, Box::new(CodeEditorLineNumberModeWidget::default()));
-            }
-            (widgets, Some(editor_view))
-        } else {
-            // legacy 视图:旧设置模式下 Code 页不渲染任何内容(原 CodePageWidget
-            // 仅渲染一个 LSP 时代的 header,无实际意义,直接返回空页面)。
-            (vec![], None)
-        };
+            widgets.insert(1, Box::new(CodeEditorLineNumberModeWidget::default()));
+        }
+        let external_editor_view = Some(editor_view);
         (
             PageType::new_uncategorized(widgets, None),
             external_editor_view,
@@ -123,31 +115,23 @@ impl CodeSettingsPageView {
     /// wasm 构建下没有 ExternalEditorView,只渲染 4 个非外部编辑器开关。
     #[cfg(not(feature = "local_fs"))]
     fn build_page(
-        _ctx: &mut ViewContext<Self>,
+        ctx: &mut ViewContext<Self>,
     ) -> (PageType<Self>, Option<ViewHandle<ExternalEditorView>>) {
-        let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
-            if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
-                {
-                    let mut widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
-                        Box::new(AutoOpenCodeReviewPaneCodeWidget::default()),
-                        Box::new(CodeReviewPanelToggleWidget::default()),
-                        Box::new(CodeReviewDiffStatsToggleWidget::default()),
-                        Box::new(ProjectExplorerToggleWidget::default()),
-                        Box::new(GlobalSearchToggleWidget::default()),
-                        Box::new(ShowHiddenFilesToggleWidget::default()),
-                        Box::new(AutoSaveToggleWidget::default()),
-                    ];
-                    if AppEditorSettings::as_ref(ctx)
-                        .code_editor_line_number_mode
-                        .is_supported_on_current_platform()
-                    {
-                        widgets.insert(0, Box::new(CodeEditorLineNumberModeWidget::default()));
-                    }
-                    widgets
-                }
-            } else {
-                vec![]
-            };
+        let mut widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
+            Box::new(AutoOpenCodeReviewPaneCodeWidget::default()),
+            Box::new(CodeReviewPanelToggleWidget::default()),
+            Box::new(CodeReviewDiffStatsToggleWidget::default()),
+            Box::new(ProjectExplorerToggleWidget::default()),
+            Box::new(GlobalSearchToggleWidget::default()),
+            Box::new(ShowHiddenFilesToggleWidget::default()),
+            Box::new(AutoSaveToggleWidget::default()),
+        ];
+        if AppEditorSettings::as_ref(ctx)
+            .code_editor_line_number_mode
+            .is_supported_on_current_platform()
+        {
+            widgets.insert(0, Box::new(CodeEditorLineNumberModeWidget::default()));
+        }
         (PageType::new_uncategorized(widgets, None), None)
     }
 
@@ -316,53 +300,51 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     context: &ContextPredicate,
     builder: fn(SettingsAction) -> T,
 ) {
-    if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
-        ToggleSettingActionPair::add_toggle_setting_action_pairs_as_bindings(
-            vec![
-                ToggleSettingActionPair::new(
-                    &crate::t!("toggle-suffix-auto-open-code-review-panel"),
-                    builder(SettingsAction::Code(
-                        CodeSettingsPageAction::ToggleAutoOpenCodeReviewPane,
-                    )),
-                    context,
-                    flags::AUTO_OPEN_CODE_REVIEW_PANE_FLAG,
-                ),
-                ToggleSettingActionPair::new(
-                    &crate::t!("toggle-suffix-code-review-button"),
-                    builder(SettingsAction::Code(
-                        CodeSettingsPageAction::ToggleCodeReviewPanel,
-                    )),
-                    context,
-                    flags::SHOW_CODE_REVIEW_BUTTON_FLAG,
-                ),
-                ToggleSettingActionPair::new(
-                    &crate::t!("toggle-suffix-code-review-diff-stats"),
-                    builder(SettingsAction::Code(
-                        CodeSettingsPageAction::ToggleShowCodeReviewDiffStats,
-                    )),
-                    context,
-                    flags::SHOW_CODE_REVIEW_DIFF_STATS_FLAG,
-                ),
-                ToggleSettingActionPair::new(
-                    &crate::t!("toggle-suffix-project-explorer"),
-                    builder(SettingsAction::Code(
-                        CodeSettingsPageAction::ToggleProjectExplorer,
-                    )),
-                    context,
-                    flags::SHOW_PROJECT_EXPLORER,
-                ),
-                ToggleSettingActionPair::new(
-                    &crate::t!("toggle-suffix-global-file-search"),
-                    builder(SettingsAction::Code(
-                        CodeSettingsPageAction::ToggleGlobalSearch,
-                    )),
-                    context,
-                    flags::SHOW_GLOBAL_SEARCH,
-                ),
-            ],
-            app,
-        );
-    }
+    ToggleSettingActionPair::add_toggle_setting_action_pairs_as_bindings(
+        vec![
+            ToggleSettingActionPair::new(
+                &crate::t!("toggle-suffix-auto-open-code-review-panel"),
+                builder(SettingsAction::Code(
+                    CodeSettingsPageAction::ToggleAutoOpenCodeReviewPane,
+                )),
+                context,
+                flags::AUTO_OPEN_CODE_REVIEW_PANE_FLAG,
+            ),
+            ToggleSettingActionPair::new(
+                &crate::t!("toggle-suffix-code-review-button"),
+                builder(SettingsAction::Code(
+                    CodeSettingsPageAction::ToggleCodeReviewPanel,
+                )),
+                context,
+                flags::SHOW_CODE_REVIEW_BUTTON_FLAG,
+            ),
+            ToggleSettingActionPair::new(
+                &crate::t!("toggle-suffix-code-review-diff-stats"),
+                builder(SettingsAction::Code(
+                    CodeSettingsPageAction::ToggleShowCodeReviewDiffStats,
+                )),
+                context,
+                flags::SHOW_CODE_REVIEW_DIFF_STATS_FLAG,
+            ),
+            ToggleSettingActionPair::new(
+                &crate::t!("toggle-suffix-project-explorer"),
+                builder(SettingsAction::Code(
+                    CodeSettingsPageAction::ToggleProjectExplorer,
+                )),
+                context,
+                flags::SHOW_PROJECT_EXPLORER,
+            ),
+            ToggleSettingActionPair::new(
+                &crate::t!("toggle-suffix-global-file-search"),
+                builder(SettingsAction::Code(
+                    CodeSettingsPageAction::ToggleGlobalSearch,
+                )),
+                context,
+                flags::SHOW_GLOBAL_SEARCH,
+            ),
+        ],
+        app,
+    );
 }
 
 #[cfg(feature = "local_fs")]
@@ -441,7 +423,7 @@ impl SettingsPageMeta for CodeSettingsPageView {
     }
 
     fn should_render(&self, _ctx: &AppContext) -> bool {
-        FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
+        true
     }
 
     fn on_page_selected(&mut self, _: bool, _ctx: &mut ViewContext<Self>) {}

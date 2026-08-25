@@ -6,7 +6,7 @@
 
 use ai::LLMId;
 use onboarding::SelectedSettings;
-use onboarding::slides::{AgentAutonomy, AgentDevelopmentSettings, ProjectOnboardingSettings};
+use onboarding::slides::{AgentAutonomy, AgentDevelopmentSettings};
 use warpui::{App, SingletonEntity};
 
 use crate::LaunchMode;
@@ -108,7 +108,6 @@ fn apply_onboarding_settings_preserves_existing_cloud_profile_on_existing_user_l
                 disable_oz: false,
                 show_agent_notifications: true,
             },
-            project_settings: ProjectOnboardingSettings::default(),
             ui_customization: None,
         };
 
