@@ -2672,6 +2672,7 @@ menu-ai-block-copy-url = Copy URL
 menu-ai-block-copy-path = Copy path
 menu-ai-block-copy-command = Copy command
 menu-ai-block-copy-git-branch = Copy git branch
+menu-ai-block-copy-timestamp = Copy timestamp
 menu-ai-block-save-as-prompt = Save as prompt
 menu-ai-block-copy-conversation-text = Copy conversation text
 menu-ai-block-fork-from-here = Fork from here (dev only)

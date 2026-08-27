@@ -2600,6 +2600,7 @@ menu-ai-block-copy-url = 复制 URL
 menu-ai-block-copy-path = 复制路径
 menu-ai-block-copy-command = 复制命令
 menu-ai-block-copy-git-branch = 复制 git 分支
+menu-ai-block-copy-timestamp = 复制时间戳
 menu-ai-block-save-as-prompt = 另存为提示词
 menu-ai-block-copy-conversation-text = 复制对话文本
 menu-ai-block-fork-from-here = 从此处分叉（仅开发版）
