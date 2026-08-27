@@ -11429,6 +11429,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
+name = "regex_dfas"
+version = "0.0.0"
+dependencies = [
+ "regex",
+ "regex-automata",
+]
+
+[[package]]
 name = "remote_server"
 version = "0.1.0"
 dependencies = [
@@ -12214,6 +12222,22 @@ dependencies = [
  "serde",
  "sha2 0.10.9",
  "zbus 5.16.0",
+]
+
+[[package]]
+name = "secret_redaction"
+version = "0.0.0"
+dependencies = [
+ "itertools 0.14.0",
+ "lazy_static",
+ "log",
+ "parking_lot",
+ "regex",
+ "regex-automata",
+ "regex_dfas",
+ "string-offset",
+ "zap_ng_core",
+ "zap_ng_errors",
 ]
 
 [[package]]
@@ -16998,6 +17022,7 @@ dependencies = [
  "rustc-hash 2.1.2",
  "rustls",
  "schemars 1.2.1",
+ "secret_redaction",
  "security-framework-sys",
  "serde",
  "serde-bytes-repr",
@@ -17566,6 +17591,8 @@ dependencies = [
  "rangemap",
  "regex",
  "regex-automata",
+ "regex_dfas",
+ "secret_redaction",
  "serde",
  "serde_json",
  "shellexpand",
