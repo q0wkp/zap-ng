@@ -363,7 +363,7 @@ vte = { git = "https://github.com/warpdotdev/vte.git", rev = "4b399c87b63ba88f45
 walkdir = "2"
 warp-workflows = { git = "https://github.com/warpdotdev/workflows", rev = "793a98ddda6ef19682aed66364faebd2829f0e01" }
 # ZapNG 本地 fork — Warp 的 AI 协议定义(warpdotdev/warp-proto-apis),
-# 基于 Warp 的 b40bca688c39c52c6fbc12bd6a6511a95d7b9f54,删去了 SearchCodebase 相关的字段
+# 基于 Warp 的 0ca49ce589580a211e4bdf84c1b1721424fabdc8,删去了 SearchCodebase 相关的字段
 # (ZapNG 没有代码库索引)。Warp 挪动它钉的 rev 时,把 warp-proto-apis 两个版本之间
 # 对 lib/warp-proto-apis 里这些文件的改动打进来,并更新这里记的 Warp 版本。
 warp_multi_agent_api = { path = "lib/warp-proto-apis/apis/multi_agent/v1/gen/rust" }
