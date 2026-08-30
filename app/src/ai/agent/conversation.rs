@@ -91,6 +91,13 @@ impl TodoStatus {
     }
 }
 
+/// The wire counters are `uint64` while the persisted and displayed usage rows
+/// are `u32`, so an oversized count saturates instead of wrapping to a small
+/// number that would read as a plausible total.
+fn narrow_token_count(tokens: u64) -> u32 {
+    u32::try_from(tokens).unwrap_or(u32::MAX)
+}
+
 // basic info for creating a dummy command block based on an exchange's inputs
 pub(crate) struct CommandBlockInfo {
     pub(crate) command: String,
@@ -1848,22 +1855,28 @@ impl AIConversation {
             let mut token_usage: HashMap<_, ModelTokenUsage> = HashMap::new();
             for (model_id, usage) in usage_metadata.warp_token_usage {
                 let entry = token_usage.entry(model_id.clone()).or_default();
-                entry.warp_tokens += usage.total_tokens;
+                entry.warp_tokens = entry
+                    .warp_tokens
+                    .saturating_add(narrow_token_count(usage.total_tokens));
                 for (category, tokens) in usage.token_usage_by_category {
-                    *entry
+                    let category_tokens = entry
                         .warp_token_usage_by_category
                         .entry(category)
-                        .or_default() += tokens;
+                        .or_default();
+                    *category_tokens = category_tokens.saturating_add(narrow_token_count(tokens));
                 }
             }
             for (model_id, usage) in usage_metadata.byok_token_usage {
                 let entry = token_usage.entry(model_id.clone()).or_default();
-                entry.byok_tokens += usage.total_tokens;
+                entry.byok_tokens = entry
+                    .byok_tokens
+                    .saturating_add(narrow_token_count(usage.total_tokens));
                 for (category, tokens) in usage.token_usage_by_category {
-                    *entry
+                    let category_tokens = entry
                         .byok_token_usage_by_category
                         .entry(category)
-                        .or_default() += tokens;
+                        .or_default();
+                    *category_tokens = category_tokens.saturating_add(narrow_token_count(tokens));
                 }
             }
 
