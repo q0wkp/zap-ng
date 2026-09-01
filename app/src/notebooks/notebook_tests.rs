@@ -10,7 +10,6 @@ use chrono::{Duration, Utc};
 use futures_util::future::BoxFuture;
 use warp_core::ui::appearance::Appearance;
 use warp_editor::editor::EditorView;
-use warpui::r#async::Timer;
 use warpui::platform::WindowStyle;
 use warpui::presenter::ChildView;
 use warpui::{
@@ -18,7 +17,7 @@ use warpui::{
     ViewHandle, WindowId,
 };
 
-use super::{NotebookEvent, NotebookView, SAVE_PERIOD};
+use super::{NotebookEvent, NotebookView};
 use crate::auth::{AuthManager, AuthStateProvider, TEST_USER_EMAIL, TEST_USER_UID, UserUid};
 use crate::cloud_object::model::actions::ObjectActions;
 use crate::cloud_object::model::persistence::CloudModel;
@@ -39,6 +38,7 @@ use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ClientId, ServerId, SyncId};
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::terminal::keys::TerminalKeybindings;
+use crate::test_util::assert_eventually;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workflows::workflow::Workflow;
 use crate::workflows::{WorkflowSource, WorkflowType};
@@ -169,16 +169,12 @@ async fn initial_load(app: &mut App, updated_notebooks: impl Into<Vec<CloudNoteb
 
 /// Wait for all edits to be saved.
 async fn ensure_saved(app: &mut App, notebook_view: &ViewHandle<NotebookView>) {
-    loop {
-        let has_edits = notebook_view.read(app, |notebook, _| {
+    assert_eventually!(
+        4000 => !notebook_view.read(app, |notebook, _| {
             notebook.content_is_dirty || notebook.title_is_dirty
-        });
-        if has_edits {
-            Timer::after(SAVE_PERIOD).await;
-        } else {
-            break;
-        }
-    }
+        }),
+        "timed out after ~20s waiting for notebook edits to save"
+    );
 
     // Ensure that any updates from the debounced save were processed.
     app.update(|_| ());
