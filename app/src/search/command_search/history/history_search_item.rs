@@ -30,6 +30,7 @@ const COMMAND_METADATA_LEFT_MARGIN_FROM_METADATA: f32 = 8.;
 pub struct HistorySearchItem {
     pub entry: Arc<HistoryEntry>,
     pub match_result: fuzzy_match::FuzzyMatchResult,
+    pub score: OrderedFloat<f64>,
 }
 
 impl SearchItem for HistorySearchItem {
@@ -146,7 +147,7 @@ impl SearchItem for HistorySearchItem {
     }
 
     fn score(&self) -> OrderedFloat<f64> {
-        OrderedFloat(self.match_result.score as f64)
+        self.score
     }
 
     fn accept_result(&self) -> CommandSearchItemAction {
