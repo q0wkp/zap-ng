@@ -12,6 +12,7 @@ async-trait.workspace = true
 cfg-if.workspace = true
 cloud_object_models.workspace = true
 futures.workspace = true
+handlebars.workspace = true
 http = "1"
 log.workspace = true
 oauth2.workspace = true
@@ -35,3 +36,6 @@ zap_ng_ui_extras = { workspace = true, features = ["default", "user_preferences-
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 rmcp = { workspace = true, features = ["client", "client-side-sse", "auth", "transport-streamable-http-client-reqwest", "transport-child-process"] }
 tokio = { workspace = true, features = ["sync", "macros", "rt", "time", "process", "io-util"] }
+
+[dev-dependencies]
+axum.workspace = true
