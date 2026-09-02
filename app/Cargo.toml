@@ -817,6 +817,7 @@ codex_notifications = []
 codex_plugin = []
 configurable_context_window = []
 osc_hyperlinks = []
+shell_widget_handoff = []
 history_search_ranking_v2 = []
 
 [package.metadata.bundle.bin.zap-ng]
