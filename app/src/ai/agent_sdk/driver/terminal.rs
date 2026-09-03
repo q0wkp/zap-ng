@@ -273,6 +273,17 @@ impl TerminalDriver {
         });
     }
 
+    /// Sends a raw Enter (`\r`) to the CLI agent's PTY, bypassing the normal
+    /// rich-input submission pipeline (which no-ops on empty text). Used to
+    /// retry a bare Enter during harness exit escalation — e.g. in case a
+    /// prior exit write was silently dropped, or to dismiss a confirmation
+    /// prompt.
+    pub(super) fn send_bare_enter_to_cli(&self, ctx: &mut ModelContext<Self>) {
+        self.terminal_view.update(ctx, |terminal, ctx| {
+            terminal.submit_bare_enter_to_cli_agent_pty(ctx);
+        });
+    }
+
     /// Return a snapshot of the block with the given ID.
     pub fn block_snapshot(&self, block_id: &BlockId, ctx: &AppContext) -> Option<SerializedBlock> {
         let terminal = self.terminal_view.as_ref(ctx);
