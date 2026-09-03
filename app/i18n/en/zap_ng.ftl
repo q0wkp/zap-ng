@@ -2104,6 +2104,7 @@ keybinding-desc-input-edit-prompt = Edit Prompt
 keybinding-desc-terminal-attach-block-as-context = Attach Selected Block as Agent Context
 keybinding-desc-terminal-attach-text-as-context = Attach Selected Text as Agent Context
 keybinding-desc-terminal-attach-as-context-menu = Attach Selection as Agent Context
+keybinding-desc-terminal-attach-file = Attach File to Agent Conversation
 keybinding-desc-workspace-init-project = Initiate project for ZapNG
 keybinding-desc-workspace-add-current-folder = Add current folder as project
 

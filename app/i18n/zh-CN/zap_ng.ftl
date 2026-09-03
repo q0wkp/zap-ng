@@ -2029,6 +2029,7 @@ keybinding-desc-input-edit-prompt = 编辑 Prompt
 keybinding-desc-terminal-attach-block-as-context = 将所选块作为智能体上下文附加
 keybinding-desc-terminal-attach-text-as-context = 将所选文本作为智能体上下文附加
 keybinding-desc-terminal-attach-as-context-menu = 将所选内容作为智能体上下文附加
+keybinding-desc-terminal-attach-file = 将文件附加到智能体对话
 keybinding-desc-workspace-init-project = 为 ZapNG 初始化项目
 keybinding-desc-workspace-add-current-folder = 将当前文件夹添加为项目
 
