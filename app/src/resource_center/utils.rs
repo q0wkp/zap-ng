@@ -121,11 +121,6 @@ pub const FUNDAMENTALS_KEYBINDINGS: &[&str] = &[
 pub fn get_additional_keybindings() -> Vec<CommandBinding> {
     vec![
         CommandBinding::new(
-            "workspace:new_window".into(),
-            crate::t!("resource-center-binding-open-new-window"),
-            Some(Keystroke::parse("cmd-n").expect("Valid keystroke")),
-        ),
-        CommandBinding::new(
             "workspace:hide_warp".into(),
             crate::t!("resource-center-binding-hide-app"),
             Some(Keystroke::parse("cmd-h").expect("Valid keystroke")),
