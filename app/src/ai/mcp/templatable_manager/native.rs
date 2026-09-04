@@ -235,6 +235,7 @@ impl TemplatableMCPServerManager {
             } => {
                 me.purge_file_based_server_credentials(installation_hashes, ctx);
             }
+            FileBasedMCPManagerEvent::InitialGlobalMcpScanComplete { .. } => {}
         });
 
         // TemplatableMCPServerManager is the source of truth for templatable MCP servers stored on the cloud

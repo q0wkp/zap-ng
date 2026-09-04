@@ -53,7 +53,8 @@ use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::ai::mcp::parsing::{ParsedTemplatableMCPServerResult, normalize_mcp_json, resolve_json};
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
 use crate::ai::mcp::{
-    JSONMCPServer, MCPServerState, TemplatableMCPServerInstallation, TemplatableMCPServerManager,
+    FileBasedMCPManager, FileBasedMCPManagerEvent, JSONMCPServer, MCPServerState,
+    TemplatableMCPServerInstallation, TemplatableMCPServerManager,
 };
 use crate::ai::skills::SkillManager;
 use crate::auth::AuthStateProvider;
@@ -1021,6 +1022,57 @@ impl AgentDriver {
     /// [`TemplatableMCPServerManager`] at a time. This function, [`Self::start_mcp_servers`],
     /// and [`Self::start_ephemeral_mcp_servers`] must therefore run sequentially, never
     /// concurrently.
+    /// Await the one-time initial global home-config MCP scan (e.g. `~/.warp/.mcp.json`,
+    /// `~/.claude.json`, `~/.codex/config.toml`), returning the UUIDs of servers that were
+    /// actually auto-start requested while it ran.
+    ///
+    /// Checks [`FileBasedMCPManager::initial_global_scan_result`] before subscribing for the
+    /// transient completion event. Non-fatal: resolves with an empty snapshot on timeout or
+    /// cancellation.
+    fn wait_for_initial_global_file_based_mcp_scan(
+        &self,
+        timeout: Duration,
+        ctx: &mut ModelContext<Self>,
+    ) -> impl Future<Output = Vec<Uuid>> + use<> {
+        let manager = FileBasedMCPManager::handle(ctx);
+        if let Some(wait_uuids) = manager.as_ref(ctx).initial_global_scan_result() {
+            return Either::Right(future::ready(wait_uuids));
+        }
+
+        log::info!("Waiting for the initial global file-based MCP scan to complete...");
+        let (tx, rx) = oneshot::channel::<Vec<Uuid>>();
+        let mut tx = Some(tx);
+        ctx.subscribe_to_model(&manager, move |_me, manager, event, ctx| {
+            let FileBasedMCPManagerEvent::InitialGlobalMcpScanComplete { wait_server_uuids } =
+                event
+            else {
+                return;
+            };
+            if let Some(sender) = tx.take() {
+                let _ = sender.send(wait_server_uuids.clone());
+            }
+            ctx.unsubscribe_from_model(&manager);
+        });
+
+        Either::Left(async move {
+            match rx.with_timeout(timeout).await {
+                Ok(Ok(wait_uuids)) => wait_uuids,
+                Ok(Err(Canceled)) => {
+                    log::warn!(
+                        "Initial global file-based MCP scan subscription dropped early; proceeding without"
+                    );
+                    vec![]
+                }
+                Err(TimeoutError) => {
+                    log::warn!(
+                        "Timed out waiting for the initial global file-based MCP scan to complete; proceeding without"
+                    );
+                    vec![]
+                }
+            }
+        })
+    }
+
     fn wait_for_file_based_mcps_running(
         &self,
         uuids: Vec<Uuid>,
@@ -1234,6 +1286,24 @@ impl AgentDriver {
         // Run the harness with a prompt
         match task.harness {
             HarnessKind::Oz => {
+                // Join global file-based MCP startup immediately before the first Oz turn so it
+                // can overlap preceding setup without omitting tools from the first request.
+                let initial_global_scan = foreground
+                    .spawn(|me, ctx| {
+                        me.wait_for_initial_global_file_based_mcp_scan(
+                            MCP_SERVER_STARTUP_TIMEOUT,
+                            ctx,
+                        )
+                    })
+                    .await?
+                    .await;
+                foreground
+                    .spawn(move |me, ctx| {
+                        me.wait_for_file_based_mcps_running(initial_global_scan, ctx)
+                    })
+                    .await?
+                    .await;
+
                 let conversation_status = foreground
                     .spawn(move |me, ctx| me.execute_run(task.prompt, ctx))
                     .await?

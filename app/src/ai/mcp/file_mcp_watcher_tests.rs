@@ -120,3 +120,67 @@ fn test_config_without_servers_is_an_empty_snapshot() {
         "a valid config without servers should parse to an empty snapshot"
     );
 }
+
+/// A pending scan only completes once every config source it owes a first result
+/// for has settled, and a later settle of an already-settled source is a no-op.
+#[test]
+fn scan_complete_fires_once_every_owed_source_settles() {
+    use std::path::PathBuf;
+
+    use warpui::{App, Entity};
+
+    use super::{FileMCPWatcher, FileMCPWatcherEvent, PendingScan};
+
+    #[derive(Default)]
+    struct ScanEvents {
+        completed: usize,
+    }
+
+    impl Entity for ScanEvents {
+        type Event = ();
+    }
+
+    App::test((), |mut app| async move {
+        let watcher = app.add_model(|_| FileMCPWatcher::new_inert());
+        let events = app.add_model(|_| ScanEvents::default());
+        events.update(&mut app, |_, ctx| {
+            ctx.subscribe_to_model(&watcher, |me, _, event, _| {
+                if matches!(
+                    event,
+                    FileMCPWatcherEvent::ScanComplete(PendingScan::InitialGlobal)
+                ) {
+                    me.completed += 1;
+                }
+            });
+        });
+
+        let source = (PathBuf::from("/tmp/scan-a.json"), MCPProvider::Claude);
+        let other = (PathBuf::from("/tmp/scan-b.json"), MCPProvider::Codex);
+        watcher.update(&mut app, |watcher, ctx| {
+            watcher.pending_scans.insert(
+                PendingScan::InitialGlobal,
+                [source.clone(), other.clone()].into_iter().collect(),
+            );
+            watcher.settle_pending_source(&source.0, source.1, ctx);
+        });
+        assert_eq!(
+            events.read(&app, |events, _| events.completed),
+            0,
+            "the scan still owes the second source"
+        );
+
+        watcher.update(&mut app, |watcher, ctx| {
+            watcher.settle_pending_source(&other.0, other.1, ctx);
+        });
+        assert_eq!(events.read(&app, |events, _| events.completed), 1);
+
+        watcher.update(&mut app, |watcher, ctx| {
+            watcher.settle_pending_source(&source.0, source.1, ctx);
+        });
+        assert_eq!(
+            events.read(&app, |events, _| events.completed),
+            1,
+            "a scan that already completed must not complete again"
+        );
+    });
+}
