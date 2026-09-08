@@ -783,7 +783,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::LocalDockerSandbox,
     FeatureFlag::ConfigurableContextWindow,
     FeatureFlag::ServerFileBrowser,
-    FeatureFlag::RestorePromptOnInlineModelSelectorSearch,
     FeatureFlag::McpJsonTreeView,
     FeatureFlag::BoxDrawingGlyphs,
     FeatureFlag::WarpingModelName,

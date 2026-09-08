@@ -574,6 +574,7 @@ default = [
     "async_find",
     "file_backed_execution_profiles",
     "osc_hyperlinks",
+    "restore_prompt_on_inline_model_selector_search",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.
