@@ -74,8 +74,12 @@ impl RenderableBlock for RenderableBulletList {
             ctx,
             app,
         );
-        self.placeholder
-            .layout(&self.viewport_item, model, ctx, app, |block| {
+        self.placeholder.layout(
+            &self.viewport_item,
+            model,
+            ctx.text_layout_cache,
+            app,
+            |block| {
                 let indent_level = match block {
                     BlockItem::UnorderedList { indent_level, .. } => *indent_level,
                     _ => ListIndentLevel::One,
@@ -84,7 +88,8 @@ impl RenderableBlock for RenderableBulletList {
                     text: crate::localization::localized_static("list-placeholder", "List"),
                     block_style: BufferBlockStyle::UnorderedList { indent_level },
                 }
-            })
+            },
+        )
     }
 
     fn paint(
