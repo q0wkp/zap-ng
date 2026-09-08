@@ -8,6 +8,7 @@ pub(crate) mod claude;
 pub(crate) mod codex;
 pub(crate) mod deepseek;
 pub(crate) mod gemini;
+pub(crate) mod grok;
 pub(crate) mod opencode;
 
 use std::cmp::Ordering;
@@ -20,6 +21,7 @@ use claude::ClaudeCodePluginManager;
 use codex::CodexPluginManager;
 use deepseek::DeepSeekPluginManager;
 use gemini::GeminiPluginManager;
+use grok::GrokPluginManager;
 use opencode::OpenCodePluginManager;
 
 use crate::features::FeatureFlag;
@@ -266,6 +268,7 @@ pub(crate) fn plugin_manager_for_with_shell(
         CLIAgent::DeepSeek if FeatureFlag::HOANotifications.is_enabled() => {
             Some(Box::new(DeepSeekPluginManager))
         }
+        CLIAgent::Grok => Some(Box::new(GrokPluginManager)),
         CLIAgent::OpenCode
         | CLIAgent::Codex
         | CLIAgent::Gemini

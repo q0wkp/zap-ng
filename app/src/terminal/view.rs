@@ -12751,7 +12751,9 @@ impl TerminalView {
 
         // 使用 OSC 9 通知的 agent 不会发结构化 SessionStart 事件，
         // 因此在命令检测时主动创建监听器。
-        if let Some((agent @ (CLIAgent::Codex | CLIAgent::DeepSeek), _)) = detection {
+        if let Some((agent @ (CLIAgent::Codex | CLIAgent::DeepSeek | CLIAgent::Grok), _)) =
+            detection
+        {
             self.register_cli_agent_listener_without_session_start_event(agent, ctx);
         }
 
