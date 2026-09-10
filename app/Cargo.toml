@@ -575,6 +575,9 @@ default = [
     "file_backed_execution_profiles",
     "osc_hyperlinks",
     "restore_prompt_on_inline_model_selector_search",
+    "history_search_ranking_v2",
+    "native_shell_completions",
+    "shell_widget_handoff",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.
