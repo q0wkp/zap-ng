@@ -48,7 +48,8 @@ use crate::ai::ambient_agents::{
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::hooks::turn::ended_turn_stops_settled;
 use crate::ai::blocklist::{
-    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate,
+    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate, QueuedQueryEvent,
+    QueuedQueryModel,
 };
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{LLMId, LLMPreferences};
@@ -808,6 +809,22 @@ impl AgentDriver {
                         AgentDriverError::InvalidRuntimeState
                     })?;
 
+                // The run is over: release the native conversation and drop any prompt that
+                // never made it out, so a later local queue against it is not blocked.
+                foreground
+                    .spawn(|me, ctx| {
+                        me.terminal_driver
+                            .as_ref(ctx)
+                            .terminal_view()
+                            .as_ref(ctx)
+                            .ai_controller()
+                            .clone()
+                            .update(ctx, |controller, ctx| {
+                                controller.unbind_native_prompt_conversation(ctx)
+                            });
+                    })
+                    .await?;
+
                 // Pause before returning to make sure that all conversation events are transmitted before the session is closed.
                 // TODO: This is a bit of a bandaid fix, and it would be better if we explicitly waited for the session to end before terminating.
                 // The way we could do that is through having the driver wait for all in-flight streams to be finished before terminating
@@ -1497,6 +1514,60 @@ impl AgentDriver {
         let (tx, rx) = oneshot::channel();
         let run_exit = IdleTimeoutSender::new(tx);
 
+        // A promptless run (a test or a harness driven directly) has no initial request to
+        // hold prompts behind, so it leaves the conversation alone.
+        let has_initial_prompt = matches!(
+            &task_prompt,
+            AgentRunPrompt::Local(prompt) if !prompt.trim().is_empty()
+        );
+
+        // Bind the conversation before the initial prompt is sent, so a prompt the person
+        // submits while the run is still starting up is queued for it instead of starting a
+        // second conversation or racing the first request. The barrier is released when the
+        // initial prompt actually goes out (see `send_request_input`), and queued rows then
+        // ride the next request or the turn's finish.
+        let prepared_conversation_id = has_initial_prompt.then(|| {
+            self.terminal_driver
+                .as_ref(ctx)
+                .terminal_view()
+                .as_ref(ctx)
+                .ai_controller()
+                .clone()
+                .update(ctx, |controller, ctx| {
+                    controller.bind_native_prompt_conversation(None, ctx)
+                })
+        });
+
+        // Keep the run alive while rows queued for the bound conversation are still waiting to
+        // be sent: ending on the turn's own success would drop a prompt the person steered in
+        // mid-turn. The queue drains one row at a time, each as its own request.
+        let queue_run_exit = run_exit.clone();
+        ctx.subscribe_to_model(&QueuedQueryModel::handle(ctx), move |me, _, event, ctx| {
+            let Some(conversation_id) = prepared_conversation_id else {
+                return;
+            };
+            let event_conversation_id = match event {
+                QueuedQueryEvent::DispatchStateChanged { conversation_id }
+                | QueuedQueryEvent::Removed {
+                    conversation_id, ..
+                }
+                | QueuedQueryEvent::Cleared { conversation_id } => *conversation_id,
+                _ => return,
+            };
+            if event_conversation_id != conversation_id {
+                return;
+            }
+            if QueuedQueryModel::as_ref(ctx).has_pending_native_injections(conversation_id) {
+                return;
+            }
+            if BlocklistAIHistoryModel::as_ref(ctx)
+                .conversation(&conversation_id)
+                .is_some_and(|conversation| conversation.status() == &ConversationStatus::Success)
+            {
+                me.end_run_for_settled_conversation(conversation_id, queue_run_exit.clone(), ctx);
+            }
+        });
+
         // Subscribe before the conversation starts.
         let history_model_handle = BlocklistAIHistoryModel::handle(ctx);
         let terminal_id = self.terminal_driver.as_ref(ctx).terminal_view().id();
@@ -1638,6 +1709,19 @@ impl AgentDriver {
                         return;
                     }
 
+                    if conversation.status() == &ConversationStatus::Success
+                        && QueuedQueryModel::as_ref(ctx)
+                            .has_pending_native_injections(*conversation_id)
+                    {
+                        log::info!(
+                            "Ambient agent idle lifecycle: event=run_exit_deferred task_id={:?} conversation_id={conversation_id} reason=pending_queued_prompts queue_len={}",
+                            me.task_id,
+                            QueuedQueryModel::as_ref(ctx).queue(*conversation_id).len(),
+                        );
+                        run_exit.cancel_idle_timeout();
+                        return;
+                    }
+
                     // A turn that was cancelled or failed fires its stop hooks after its status
                     // is set; the run ends once they are done, so a hook that records every
                     // turn's end sees the last one. The controller records the stop from this
@@ -1698,18 +1782,25 @@ impl AgentDriver {
         self.terminal_driver.update(ctx, |td, ctx| {
             td.with_terminal_view(ctx, |terminal, ctx| {
                 let AgentRunPrompt::Local(prompt_str) = task_prompt;
+                let Some(conversation_id) = prepared_conversation_id else {
+                    return;
+                };
                 if FeatureFlag::AgentView.is_enabled() {
                     terminal.enter_agent_view(
                         Some(prompt_str),
-                        None,
+                        Some(conversation_id),
                         AgentViewEntryOrigin::Cli,
                         ctx,
                     );
                 } else {
-                    terminal.set_ai_input_mode_with_query(Some(&prompt_str), ctx);
-                    terminal
-                        .input()
-                        .update(ctx, |input, ctx| input.input_enter(ctx));
+                    terminal.ai_controller().update(ctx, |controller, ctx| {
+                        controller.send_user_query_in_conversation(
+                            prompt_str,
+                            conversation_id,
+                            None,
+                            ctx,
+                        );
+                    });
                 }
             })
         });

@@ -367,6 +367,29 @@ impl QueuedQueryModel {
             .is_some_and(|state| state.native_setup_pending || !state.queue.is_empty())
     }
 
+    /// Removes every row queued for `conversation_id`, in FIFO order, emitting a `Removed`
+    /// event for each. Used when the controller unbinds its native conversation so prompts
+    /// that never made it out when the run ended are not left behind.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) fn clear_queue(
+        &mut self,
+        conversation_id: AIConversationId,
+        ctx: &mut ModelContext<Self>,
+    ) -> Vec<QueuedQuery> {
+        let Some(state) = self.queues.get_mut(&conversation_id) else {
+            return Vec::new();
+        };
+        let cleared = std::mem::take(&mut state.queue);
+        state.editing = None;
+        for row in &cleared {
+            ctx.emit(QueuedQueryEvent::Removed {
+                conversation_id,
+                query_id: row.id,
+            });
+        }
+        cleared
+    }
+
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         // Drop queue/toggle state for any conversation that is removed, deleted, or cleared
         // from its owning terminal view. Agent-view exit is intentionally NOT subscribed to:

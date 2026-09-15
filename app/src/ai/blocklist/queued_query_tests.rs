@@ -55,6 +55,85 @@ fn command_query(text: &str) -> QueuedQuery {
     QueuedQuery::new_command(text.to_owned(), QueuedQueryOrigin::AutoQueueToggle)
 }
 
+#[test]
+fn native_setup_barrier_blocks_dispatch_until_finished() {
+    with_model(|mut app, model, _| {
+        let id = AIConversationId::new();
+        model.update(&mut app, |queue, ctx| {
+            queue.begin_native_setup(id, ctx);
+            assert!(queue.is_dispatch_blocked(id));
+            assert!(queue.has_pending_native_injections(id));
+
+            queue.append(id, user_query("first"), ctx);
+            assert!(queue.has_pending_native_injections(id));
+            assert!(queue.peek_autofire(id).is_none());
+
+            // The barrier -- not `clear_queue` itself -- is what gates when a caller is
+            // allowed to dispatch; the row sits untouched until then.
+            queue.finish_native_setup(id, ctx);
+            assert!(!queue.is_dispatch_blocked(id));
+            assert!(queue.has_pending_native_injections(id));
+
+            let cleared = queue.clear_queue(id, ctx);
+            assert_eq!(cleared.len(), 1);
+            assert_eq!(cleared[0].text(), "first");
+            assert!(!queue.has_pending_native_injections(id));
+
+            // Idempotent once already released.
+            queue.finish_native_setup(id, ctx);
+            assert!(!queue.is_dispatch_blocked(id));
+        });
+    });
+}
+
+#[test]
+fn clear_queue_removes_every_row_in_fifo_order() {
+    with_model(|mut app, model, events| {
+        let id = AIConversationId::new();
+        let (first, second, command) = model.update(&mut app, |queue, ctx| {
+            let first = queue.append(id, user_query("first"), ctx);
+            let second = queue.append(id, user_query("second"), ctx);
+            let command = queue.append(id, command_query("ls"), ctx);
+            (first, second, command)
+        });
+        events.borrow_mut().clear();
+
+        let cleared = model.update(&mut app, |queue, ctx| queue.clear_queue(id, ctx));
+        assert_eq!(
+            cleared.iter().map(QueuedQuery::text).collect::<Vec<_>>(),
+            vec!["first", "second", "ls"],
+            "every row is cleared, in FIFO order"
+        );
+        assert_eq!(cleared[0].id(), first);
+        assert_eq!(cleared[1].id(), second);
+        assert_eq!(cleared[2].id(), command);
+
+        model.read(&app, |queue, _| {
+            assert!(!queue.has_queue(id));
+            assert!(!queue.has_pending_native_injections(id));
+        });
+
+        let evts = events.borrow();
+        assert_eq!(evts.len(), 3);
+        assert!(evts.iter().all(|e| matches!(
+            e,
+            QueuedQueryEvent::Removed { conversation_id, .. } if *conversation_id == id
+        )));
+    });
+}
+
+#[test]
+fn clear_queue_no_ops_when_nothing_queued() {
+    with_model(|mut app, model, events| {
+        let id = AIConversationId::new();
+        events.borrow_mut().clear();
+
+        let cleared = model.update(&mut app, |queue, ctx| queue.clear_queue(id, ctx));
+        assert!(cleared.is_empty());
+        assert!(events.borrow().is_empty());
+    });
+}
+
 fn image_attachment(file_name: &str) -> PendingAttachment {
     PendingAttachment::Image(ImageContext {
         data: String::new(),

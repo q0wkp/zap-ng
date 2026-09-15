@@ -13221,6 +13221,9 @@ impl Input {
         let queue_for_summarize = is_summarizing;
 
         let queue_model = QueuedQueryModel::as_ref(ctx);
+        // A run that is still setting up has bound its conversation but not sent its first
+        // request yet: a prompt submitted now must wait for that request rather than race it.
+        let setup_blocked = queue_model.is_dispatch_blocked(conversation_id);
         let queue_head_allows_lrc = match queue_model.queue(conversation_id).first() {
             Some(row) => matches!(
                 row.origin(),
@@ -13264,7 +13267,7 @@ impl Input {
             })
         };
 
-        if !queue_enabled && !queue_for_summarize && !queued_for_pending_lrc {
+        if !queue_enabled && !queue_for_summarize && !queued_for_pending_lrc && !setup_blocked {
             return false;
         }
 
@@ -13277,7 +13280,7 @@ impl Input {
         // accepting rows so FIFO order is preserved (PRODUCT §14).
         let command_in_flight =
             QueuedQueryModel::as_ref(ctx).has_command_in_flight(conversation_id);
-        if !conversation_in_progress && !command_in_flight {
+        if !conversation_in_progress && !command_in_flight && !setup_blocked {
             return false;
         }
 
