@@ -39,7 +39,9 @@ use super::agent_view::AgentViewEntryOrigin;
 use super::context_model::{BlocklistAIContextModel, PendingAttachment, PendingFile};
 use super::conversation_selection::{ConversationSelectionEvent, ConversationSelectionHandle};
 use super::history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
-use super::queued_query::{QueuedQueryId, QueuedQueryModel};
+use super::queued_query::{
+    AutofireAction, QueuedPromptDeliveryMode, QueuedQueryId, QueuedQueryModel,
+};
 use super::{BlocklistAIInputModel, ResponseStreamId};
 use crate::ai::agent::api::{self, ServerConversationToken};
 use crate::ai::agent::conversation::{AIConversation, AIConversationId, ConversationStatus};
@@ -368,6 +370,7 @@ pub struct BlocklistAIController {
     should_refresh_available_llms_on_stream_finish: bool,
 
     shared_session_state: shared_session::SharedSessionState,
+    native_prompt_conversation_id: Option<AIConversationId>,
 
     /// Ambient agent task ID attached to this controller. This is a property of the controller, and not an individual
     /// conversation, because the ambient agent task driver owns the entire Warp window working on a task, and any
@@ -677,6 +680,7 @@ impl BlocklistAIController {
             terminal_surface_id,
             should_refresh_available_llms_on_stream_finish: false,
             shared_session_state: shared_session::SharedSessionState::default(),
+            native_prompt_conversation_id: None,
             ambient_agent_task_id: None,
             attachments_download_dir: None,
             pending_auto_resume_handles: HashMap::new(),
@@ -1354,7 +1358,14 @@ impl BlocklistAIController {
         ctx: &mut ModelContext<Self>,
     ) {
         let participant_id = self.get_sharer_participant_id();
-        let which_task = match self.context_model.as_ref(ctx).selected_conversation_id(ctx) {
+        let target_conversation =
+            if matches!(ai_input, AIAgentInput::StartFromAmbientRunPrompt { .. }) {
+                self.native_prompt_conversation_id
+                    .or_else(|| self.context_model.as_ref(ctx).selected_conversation_id(ctx))
+            } else {
+                self.context_model.as_ref(ctx).selected_conversation_id(ctx)
+            };
+        let which_task = match target_conversation {
             Some(id) => {
                 let Some(conversation) = BlocklistAIHistoryModel::as_ref(ctx).conversation(&id)
                 else {
@@ -1619,6 +1630,106 @@ impl BlocklistAIController {
             .push((suggestion, trigger));
     }
 
+    /// Binds this controller to a native conversation before follow-ups can be queued against
+    /// it, switching that conversation's queue to [`QueuedPromptDeliveryMode::Steering`] and
+    /// holding dispatch until the initial prompt is sent. Idempotent.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) fn bind_native_prompt_conversation(
+        &mut self,
+        restored_conversation_id: Option<AIConversationId>,
+        ctx: &mut ModelContext<Self>,
+    ) -> AIConversationId {
+        if let Some(id) = self.native_prompt_conversation_id {
+            return id;
+        }
+        let id = restored_conversation_id.unwrap_or_else(|| {
+            BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+                history.start_new_conversation(self.terminal_surface_id, false, false, ctx)
+            })
+        });
+        self.native_prompt_conversation_id = Some(id);
+        QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
+            queue.begin_native_setup(id, ctx);
+            queue.set_delivery_mode(id, QueuedPromptDeliveryMode::Steering);
+        });
+        id
+    }
+
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) fn native_prompt_conversation_id(&self) -> Option<AIConversationId> {
+        self.native_prompt_conversation_id
+    }
+
+    /// Unbinds this controller from its native conversation, releasing the native setup barrier
+    /// so a future local queueing against the conversation is not left permanently blocked.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) fn unbind_native_prompt_conversation(&mut self, ctx: &mut ModelContext<Self>) {
+        let Some(id) = self.native_prompt_conversation_id.take() else {
+            return;
+        };
+        QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
+            queue.finish_native_setup(id, ctx);
+        });
+    }
+
+    /// If `conversation_id`'s queue is in `Steering` mode and has an eligible head row queued,
+    /// pops that row and returns it built as a fresh `AIAgentInput::UserQuery`, ready to append
+    /// to whichever request the caller is about to send for this conversation (a tool-result
+    /// follow-up, an orchestration-event injection, or a direct send).
+    ///
+    /// Only pops a plain, unlocked, non-edited prompt row (`AutofireAction::Submit`); a shell
+    /// command or a row being edited is left queued for `TerminalView::drain_queued_prompts` to
+    /// handle once the conversation goes idle, since neither can be folded synchronously into an
+    /// already-in-flight request.
+    fn steer_head_prompt_for_request(
+        &mut self,
+        conversation_id: AIConversationId,
+        task_id: &TaskId,
+        ctx: &mut ModelContext<Self>,
+    ) -> Option<AIAgentInput> {
+        if !QueuedQueryModel::as_ref(ctx).is_steering(conversation_id)
+            || QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(conversation_id)
+        {
+            return None;
+        }
+        let Some(AutofireAction::Submit { query_id, .. }) =
+            QueuedQueryModel::as_ref(ctx).peek_autofire(conversation_id)
+        else {
+            return None;
+        };
+        let row = QueuedQueryModel::as_ref(ctx)
+            .queue(conversation_id)
+            .iter()
+            .find(|row| row.id() == query_id)?
+            .clone();
+        let prompt_attachments = QueuedQueryModel::as_ref(ctx)
+            .attachments_for(conversation_id, query_id)
+            .to_vec();
+
+        let input = input_for_query(
+            row.text().to_owned(),
+            task_id,
+            conversation_id,
+            None,
+            UserQueryMode::Normal,
+            None,
+            HashMap::new(),
+            prompt_attachments,
+            self.context_model.as_ref(ctx),
+            self.active_session.as_ref(ctx),
+            ctx,
+        );
+
+        QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
+            queue.remove_fired_row(conversation_id, query_id, ctx);
+        });
+        log::info!(
+            "event=steered_prompt_included conversation_id={conversation_id} query_id={query_id:?}"
+        );
+
+        Some(input)
+    }
+
     fn send_follow_up_for_conversation(
         &mut self,
         conversation_id: AIConversationId,
@@ -1651,7 +1762,13 @@ impl BlocklistAIController {
         let finished_results = self.action_model.update(ctx, |action_model, _| {
             action_model.drain_finished_action_results(conversation_id)
         });
-        if finished_results.is_empty() {
+        let root_task_id = BlocklistAIHistoryModel::as_ref(ctx)
+            .conversation(&conversation_id)
+            .map(|conversation| conversation.get_root_task_id().clone());
+        let steered_input = root_task_id
+            .as_ref()
+            .and_then(|task_id| self.steer_head_prompt_for_request(conversation_id, task_id, ctx));
+        if finished_results.is_empty() && steered_input.is_none() {
             return;
         }
 
@@ -1663,7 +1780,7 @@ impl BlocklistAIController {
             vec![],
             ctx,
         );
-        let request_input = RequestInput::for_actions_results(
+        let mut request_input = RequestInput::for_actions_results(
             finished_results,
             context,
             &self.active_session,
@@ -1673,12 +1790,21 @@ impl BlocklistAIController {
             ctx,
         );
 
+        let is_queued_prompt = steered_input.is_some();
+        if let (Some(steered_input), Some(root_task_id)) = (steered_input, root_task_id) {
+            request_input
+                .input_messages
+                .entry(root_task_id)
+                .or_default()
+                .push(steered_input);
+        }
+
         let _ = self.send_request_input(
             request_input,
             None,
             /*default_to_follow_up_on_success*/ false,
             RecoveryBudget::fresh(),
-            /*is_queued_prompt*/ false,
+            is_queued_prompt,
             ctx,
         );
 
@@ -1969,20 +2095,34 @@ impl BlocklistAIController {
         } else {
             None
         };
+        let root_task_id = Some(task_id.clone());
+        let steered_input = root_task_id.as_ref().and_then(|root_task_id| {
+            self.steer_head_prompt_for_request(conversation_id, root_task_id, ctx)
+        });
+        let is_queued_prompt = steered_input.is_some();
+
+        let mut request_input = RequestInput::for_task(
+            inputs,
+            task_id,
+            &self.active_session,
+            self.get_current_response_initiator(),
+            conversation_id,
+            self.terminal_surface_id,
+            ctx,
+        );
+        if let (Some(steered_input), Some(root_task_id)) = (steered_input, root_task_id) {
+            request_input
+                .input_messages
+                .entry(root_task_id)
+                .or_default()
+                .push(steered_input);
+        }
         let _ = self.send_request_input(
-            RequestInput::for_task(
-                inputs,
-                task_id,
-                &self.active_session,
-                self.get_current_response_initiator(),
-                conversation_id,
-                self.terminal_surface_id,
-                ctx,
-            ),
+            request_input,
             metadata,
             /*default_to_follow_up_on_success*/ true,
             recovery,
-            /*is_queued_prompt*/ false,
+            is_queued_prompt,
             ctx,
         );
     }
@@ -3481,6 +3621,11 @@ impl BlocklistAIController {
             }
         }
 
+        if self.native_prompt_conversation_id == Some(conversation_id) && !is_passive_request {
+            QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
+                queue.finish_native_setup(conversation_id, ctx);
+            });
+        }
         ctx.emit(BlocklistAIControllerEvent::SentRequest {
             contains_user_query: input_contains_user_query,
             is_queued_prompt,
@@ -3546,6 +3691,18 @@ impl BlocklistAIController {
     ) -> bool {
         self.in_flight_response_streams
             .has_active_stream_for_conversation(conversation_id, ctx)
+    }
+
+    /// True when nothing prevents dispatching a fresh, automatic request for `conversation_id`
+    /// right now: native setup (if any) has finished, and no response stream is currently
+    /// active.
+    pub(crate) fn can_dispatch_queued_warp_agent_prompt(
+        &self,
+        conversation_id: AIConversationId,
+        ctx: &AppContext,
+    ) -> bool {
+        !QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(conversation_id)
+            && !self.has_active_stream_for_conversation(conversation_id, ctx)
     }
 
     #[cfg(test)]
