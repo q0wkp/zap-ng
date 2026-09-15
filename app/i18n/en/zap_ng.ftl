@@ -5565,6 +5565,24 @@ ai-usage-last-response-time-header = LAST RESPONSE TIME
 ai-usage-time-to-first-token = Time to first token
 ai-usage-total-agent-response-time = Total agent response time
 ai-usage-total-time-including-tool-calls = Total time (including tool calls)
+ai-usage-turn-title = Turn
+ai-usage-turn-tooltip = Turn: { $tokens }
+ai-usage-turn-input = Input
+ai-usage-turn-output = Output
+ai-usage-turn-cache-read = Cache read
+ai-usage-turn-cache-write = Cache write
+ai-usage-turn-web-search = Web search
+ai-usage-turn-inference-usage-header = INFERENCE USAGE
+ai-usage-turn-context-window-usage = Context window usage
+ai-usage-turn-response-time-header = RESPONSE TIME
+ai-usage-turn-token-count = { $count ->
+    [one] { $tokens } token
+   *[other] { $tokens } tokens
+}
+ai-usage-turn-search-count = { $count ->
+    [one] { $count } search
+   *[other] { $count } searches
+}
 ai-usage-seconds = { $seconds } seconds
 ai-prompt-alert-no-connection = No internet connection
 ai-prompt-alert-at-limit = At Limit -
