@@ -2910,6 +2910,7 @@ fn byop_result_message_ids_by_tool_call_key(
                 | Some(warp_multi_agent_api::message::Message::ModelUsed(_))
                 | Some(warp_multi_agent_api::message::Message::EventsFromAgents(_))
                 | Some(warp_multi_agent_api::message::Message::OrchestrationConfigSnapshot(_))
+                | Some(warp_multi_agent_api::message::Message::RequestMetadata(_))
                 | Some(warp_multi_agent_api::message::Message::PassiveSuggestionResult(_))
                 | None => {}
             }
@@ -2974,6 +2975,7 @@ fn byop_tool_call_keys_by_message_id(
                 | Some(warp_multi_agent_api::message::Message::ModelUsed(_))
                 | Some(warp_multi_agent_api::message::Message::EventsFromAgents(_))
                 | Some(warp_multi_agent_api::message::Message::OrchestrationConfigSnapshot(_))
+                | Some(warp_multi_agent_api::message::Message::RequestMetadata(_))
                 | Some(warp_multi_agent_api::message::Message::PassiveSuggestionResult(_))
                 | None => {}
             }

@@ -835,6 +835,7 @@ fn build_serializer_readiness_projection(
             | api::message::Message::ModelUsed(_)
             | api::message::Message::EventsFromAgents(_)
             | api::message::Message::OrchestrationConfigSnapshot(_)
+            | api::message::Message::RequestMetadata(_)
             | api::message::Message::PassiveSuggestionResult(_) => {}
         }
     }
@@ -999,6 +1000,7 @@ fn build_controller_readiness_projection(
             | api::message::Message::ModelUsed(_)
             | api::message::Message::EventsFromAgents(_)
             | api::message::Message::OrchestrationConfigSnapshot(_)
+            | api::message::Message::RequestMetadata(_)
             | api::message::Message::PassiveSuggestionResult(_) => {}
         }
     }

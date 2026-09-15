@@ -536,6 +536,7 @@ impl ConvertAPIMessageToClientOutputMessage for api::Message {
             | api::message::Message::ServerEvent(_)
             | api::message::Message::InvokeSkill(_)
             | api::message::Message::OrchestrationConfigSnapshot(_)
+            | api::message::Message::RequestMetadata(_)
             | api::message::Message::PassiveSuggestionResult(_) => {
                 Ok(MaybeAIAgentOutputMessage::NoClientRepresentation)
             }
