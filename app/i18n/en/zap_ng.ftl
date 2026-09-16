@@ -3645,6 +3645,7 @@ ai-toolbar-autodetection = Autodetection
 ai-toolbar-voice-input = Voice Input
 ai-toolbar-attach-file = Attach File
 ai-toolbar-context-usage = Context Usage
+ai-toolbar-conversation-usage = Conversation Usage
 ai-toolbar-file-explorer = File Explorer
 ai-toolbar-rich-input = Rich Input
 ai-toolbar-fast-forward = Fast Forward
@@ -5553,6 +5554,11 @@ ai-usage-turn-search-count = { $count ->
    *[other] { $count } searches
 }
 ai-usage-seconds = { $seconds } seconds
+ai-usage-popover-title = Conversation
+ai-usage-popover-tooltip = Conversation usage: { $usage }
+ai-usage-popover-tooltip-empty = Conversation usage
+ai-usage-popover-all-models = All models
+ai-usage-popover-no-breakdown = No detailed breakdown available
 ai-prompt-alert-no-connection = No internet connection
 ai-prompt-alert-at-limit = At Limit -
 ai-prompt-alert-out-of-credits = Out of credits

@@ -22,7 +22,7 @@ use std::time::Duration;
 use ai::document::{AIDocumentId, AIDocumentVersion};
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
-use pathfinder_geometry::vector::Vector2F;
+use pathfinder_geometry::vector::{Vector2F, vec2f};
 #[cfg(feature = "voice_input")]
 use settings::Setting;
 use settings::ToggleableSetting;
@@ -48,9 +48,10 @@ use warpui::r#async::SpawnedFutureHandle;
 #[cfg(not(target_family = "wasm"))]
 use warpui::r#async::Timer;
 use warpui::elements::{
-    ChildView, Clipped, ConstrainedBox, Container, CrossAxisAlignment, DispatchEventResult,
-    Element, EventHandler, Flex, MainAxisAlignment, MainAxisSize, ParentElement, Shrinkable, Wrap,
-    WrapFill, WrapFillEntireRun,
+    ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CrossAxisAlignment,
+    DispatchEventResult, Element, EventHandler, Flex, MainAxisAlignment, MainAxisSize,
+    OffsetPositioning, ParentElement, SavePosition, Shrinkable, Stack, Wrap, WrapFill,
+    WrapFillEntireRun,
 };
 use warpui::{
     AppContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
@@ -68,6 +69,9 @@ use crate::ai::blocklist::BlocklistAIInputModel;
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::blocklist::prompt::prompt_alert::PromptAlertView;
 use crate::ai::blocklist::usage::icon_for_context_window_usage;
+use crate::ai::blocklist::usage::usage_popover_view::{
+    UsagePopoverEvent, UsagePopoverView, conversation_has_usage, conversation_total_text,
+};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::completer::SessionContext;
 use crate::context_chips::display_chip::{DisplayChip, DisplayChipConfig, PromptChipShellCommand};
@@ -89,8 +93,8 @@ use crate::terminal::cli_agent_sessions::plugin_manager::{
 use crate::terminal::cli_agent_sessions::{
     CLIAgentInputState, CLIAgentSessionsModel, CLIAgentSessionsModelEvent,
 };
-use crate::terminal::input::MenuPositioningProvider;
 use crate::terminal::input::models::InlineModelSelectorTab;
+use crate::terminal::input::{MenuPositioning, MenuPositioningProvider};
 #[cfg(not(target_family = "wasm"))]
 use crate::terminal::local_shell::LocalShellState;
 use crate::terminal::profile_model_selector::{ProfileModelSelector, ProfileModelSelectorEvent};
@@ -118,6 +122,9 @@ use crate::workspace::view::TOGGLE_PROJECT_EXPLORER_BINDING_NAME;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 // ZapNG Wave 7-3: removed the hosted-mode footer gap constant with the old footer.
+
+/// id for the conversation usage popover's trigger button to anchor the popover overlay
+const USAGE_BUTTON_SAVE_POSITION_ID: &str = "agent_input_footer::usage_button";
 
 /// Voice input state for the CLI agent footer. Unlike the editor-based voice
 /// flow (which goes through Input → EditorView), this state is self-contained
@@ -177,6 +184,7 @@ pub struct AgentInputFooter {
     nld_button: ViewHandle<ActionButton>,
     file_button: ViewHandle<ActionButton>,
     context_window_button: ViewHandle<ActionButton>,
+    usage_button: ViewHandle<ActionButton>,
     model_selector: ViewHandle<ProfileModelSelector>,
     harness_selector: ViewHandle<HarnessSelector>,
     // ZapNG Wave 7-3:`environment_selector` field was removed with the hosted-mode footer.
@@ -223,6 +231,12 @@ pub struct AgentInputFooter {
     #[cfg(feature = "voice_input")]
     cli_transcription_handle: Option<SpawnedFutureHandle>,
     v2_model_selector: Option<ViewHandle<ModelSelector>>,
+
+    /// Used to anchor the usage popover above or below the input box, matching the
+    /// surrounding menu positioning.
+    menu_positioning_provider: Arc<dyn MenuPositioningProvider>,
+    usage_popover: ViewHandle<UsagePopoverView>,
+    usage_popover_open: bool,
 }
 
 impl AgentInputFooter {
@@ -556,6 +570,24 @@ impl AgentInputFooter {
                 .with_tooltip_alignment(TooltipAlignment::Left)
         });
 
+        let usage_button = ctx.add_typed_action_view(|_ctx| {
+            ActionButton::new("", AgentInputButtonTheme)
+                .with_icon(Icon::PieChart)
+                .with_size(button_size)
+                .with_tooltip_alignment(TooltipAlignment::Left)
+                .on_click(|ctx| {
+                    ctx.dispatch_typed_action(AgentInputFooterAction::ToggleUsagePopover);
+                })
+        });
+
+        let usage_popover = ctx.add_typed_action_view(|ctx| UsagePopoverView::new(None, ctx));
+        ctx.subscribe_to_view(&usage_popover, |me, _, event, ctx| match event {
+            UsagePopoverEvent::Close => {
+                me.usage_popover_open = false;
+                ctx.notify();
+            }
+        });
+
         let profile_model_selector_full = ctx.add_typed_action_view(|ctx| {
             let mut selector = ProfileModelSelector::new(
                 menu_positioning_provider.clone(),
@@ -658,14 +690,33 @@ impl AgentInputFooter {
                     | BlocklistAIHistoryEvent::UpdatedAutoexecuteOverride { .. } => {
                         me.sync_fast_forward_button(ctx);
                         me.update_context_window_button(ctx);
+                        me.update_usage_button(ctx);
+                        me.retarget_usage_popover_if_open(ctx);
                         me.model_selector.update(ctx, |_, ctx| ctx.notify());
                         ctx.notify();
+                    }
+                    BlocklistAIHistoryEvent::UpdatedConversationMetadata {
+                        conversation_id,
+                        ..
+                    } => {
+                        // Only the active conversation's usage affects this
+                        // footer's figures, and a metadata-only event can flip
+                        // the usage item's visibility, so the footer must
+                        // repaint too.
+                        let is_active_conversation = BlocklistAIHistoryModel::as_ref(ctx)
+                            .active_conversation(me.terminal_view_id)
+                            .is_some_and(|conversation| conversation.id() == *conversation_id);
+                        if is_active_conversation {
+                            me.update_usage_button(ctx);
+                            ctx.notify();
+                        }
                     }
                     BlocklistAIHistoryEvent::UpdatedTodoList { .. }
                     | BlocklistAIHistoryEvent::UpdatedConversationStatus { .. }
                     | BlocklistAIHistoryEvent::AppendedExchange { .. }
                     | BlocklistAIHistoryEvent::UpdatedStreamingExchange { .. } => {
                         me.update_context_window_button(ctx);
+                        me.update_usage_button(ctx);
                         me.model_selector.update(ctx, |_, ctx| ctx.notify());
                         ctx.notify();
                     }
@@ -703,6 +754,7 @@ impl AgentInputFooter {
             plugin_operation_in_progress: false,
             plugin_chip_ready: false,
             context_window_button,
+            usage_button,
             model_selector: profile_model_selector_full,
             harness_selector,
             // ZapNG Wave 7-3:`environment_selector` field init was removed with hosted-mode UI.
@@ -723,9 +775,13 @@ impl AgentInputFooter {
             #[cfg(feature = "voice_input")]
             cli_transcription_handle: None,
             v2_model_selector,
+            menu_positioning_provider: menu_positioning_provider.clone(),
+            usage_popover,
+            usage_popover_open: false,
         };
         me.sync_fast_forward_button(ctx);
         me.update_context_window_button(ctx);
+        me.update_usage_button(ctx);
         me.update_display_chips(&prompt, ctx);
         me
     }
@@ -1228,6 +1284,7 @@ impl AgentInputFooter {
             AgentToolbarItemKind::ModelSelector
             | AgentToolbarItemKind::NLDToggle
             | AgentToolbarItemKind::ContextWindowUsage
+            | AgentToolbarItemKind::UsageSummary
             | AgentToolbarItemKind::FastForwardToggle => None,
         }
     }
@@ -1705,6 +1762,47 @@ impl AgentInputFooter {
         }
     }
 
+    /// Retargets (or closes) an open usage popover when the active
+    /// conversation changes, so it never shows the previous conversation's
+    /// figures.
+    fn retarget_usage_popover_if_open(&mut self, ctx: &mut ViewContext<Self>) {
+        if !self.usage_popover_open {
+            return;
+        }
+        let active_conversation_id = BlocklistAIHistoryModel::as_ref(ctx)
+            .active_conversation(self.terminal_view_id)
+            .map(|conversation| conversation.id());
+        if self.usage_popover.as_ref(ctx).conversation_id() == active_conversation_id {
+            return;
+        }
+        match active_conversation_id {
+            Some(conversation_id) => self.usage_popover.update(ctx, |popover, ctx| {
+                popover.reset_for_conversation(conversation_id, ctx);
+            }),
+            None => self.usage_popover_open = false,
+        }
+    }
+
+    /// Refreshes the usage button's tooltip with the active conversation's
+    /// total tokens — the same figure the popover's header shows.
+    fn update_usage_button(&mut self, ctx: &mut ViewContext<Self>) {
+        // Falls back to the bare label rather than keeping the previous
+        // conversation's figure, which would attribute another conversation's
+        // usage to this one.
+        let tooltip = BlocklistAIHistoryModel::as_ref(ctx)
+            .active_conversation(self.terminal_view_id)
+            .map(|conversation| {
+                crate::t!(
+                    "ai-usage-popover-tooltip",
+                    usage = conversation_total_text(conversation)
+                )
+            })
+            .unwrap_or_else(|| crate::t!("ai-usage-popover-tooltip-empty"));
+        self.usage_button.update(ctx, |button, ctx| {
+            button.set_tooltip(Some(tooltip), ctx);
+        });
+    }
+
     fn render_toolbar_item(
         &self,
         item: &AgentToolbarItemKind,
@@ -1764,6 +1862,47 @@ impl AgentInputFooter {
                         .is_some();
                 has_conversation.then(|| ChildView::new(&self.context_window_button).finish())
             }
+            AgentToolbarItemKind::UsageSummary => {
+                let conversation = BlocklistAIHistoryModel::as_ref(app)
+                    .active_conversation(self.terminal_view_id)?;
+                if !conversation_has_usage(conversation) {
+                    return None;
+                }
+
+                let button = SavePosition::new(
+                    ChildView::new(&self.usage_button).finish(),
+                    USAGE_BUTTON_SAVE_POSITION_ID,
+                )
+                .finish();
+                let mut stack = Stack::new().with_child(button);
+                if self.usage_popover_open {
+                    let positioning = match self.menu_positioning_provider.menu_position(app) {
+                        MenuPositioning::BelowInputBox => {
+                            OffsetPositioning::offset_from_save_position_element(
+                                USAGE_BUTTON_SAVE_POSITION_ID,
+                                vec2f(0., 4.),
+                                warpui::elements::PositionedElementOffsetBounds::WindowByPosition,
+                                warpui::elements::PositionedElementAnchor::BottomRight,
+                                ChildAnchor::TopRight,
+                            )
+                        }
+                        MenuPositioning::AboveInputBox => {
+                            OffsetPositioning::offset_from_save_position_element(
+                                USAGE_BUTTON_SAVE_POSITION_ID,
+                                vec2f(0., -4.),
+                                warpui::elements::PositionedElementOffsetBounds::WindowByPosition,
+                                warpui::elements::PositionedElementAnchor::TopRight,
+                                ChildAnchor::BottomRight,
+                            )
+                        }
+                    };
+                    stack.add_positioned_overlay_child(
+                        ChildView::new(&self.usage_popover).finish(),
+                        positioning,
+                    );
+                }
+                Some(stack.finish())
+            }
             AgentToolbarItemKind::ShareSession => {
                 let _ = shared_status;
                 None
@@ -1777,6 +1916,14 @@ impl AgentInputFooter {
             // Handled by the available_in() guard above; included for exhaustiveness.
             AgentToolbarItemKind::RichInput | AgentToolbarItemKind::Settings => None,
         }
+    }
+
+    #[cfg(test)]
+    pub fn usage_tooltip_for_test(&self, app: &AppContext) -> Option<String> {
+        self.usage_button
+            .as_ref(app)
+            .tooltip_for_test()
+            .map(str::to_string)
     }
 
     #[cfg(test)]
@@ -1837,11 +1984,22 @@ impl View for AgentInputFooter {
 
         // ZapNG Wave 7-3: removed environment-selector ambient-agent chip injection.
 
-        let terminal_model = self.terminal_model.lock();
-        let shared_status = terminal_model.shared_session_status();
+        // The lock is released before rendering toolbar items: the usage popover's menu
+        // positioning provider re-locks the same non-reentrant model.
+        let (shared_status, zmx_chip) = {
+            let terminal_model = self.terminal_model.lock();
+            (
+                terminal_model.shared_session_status().clone(),
+                zmx_chip::for_terminal(
+                    &terminal_model,
+                    &self.zmx_chip_mouse,
+                    Appearance::as_ref(app),
+                ),
+            )
+        };
 
         for item in &left_items {
-            if let Some(element) = self.render_toolbar_item(item, shared_status, app) {
+            if let Some(element) = self.render_toolbar_item(item, &shared_status, app) {
                 left_buttons.add_child(element);
             }
         }
@@ -1862,7 +2020,7 @@ impl View for AgentInputFooter {
             );
         } else {
             for item in &right_items {
-                if let Some(element) = self.render_toolbar_item(item, shared_status, app) {
+                if let Some(element) = self.render_toolbar_item(item, &shared_status, app) {
                     right_buttons.add_child(element);
                 }
             }
@@ -1870,11 +2028,7 @@ impl View for AgentInputFooter {
         right_buttons.add_child(ChildView::new(&self.harness_selector).finish());
 
         // The zmx session the terminal is in, last of all the controls.
-        if let Some(zmx_chip) = zmx_chip::for_terminal(
-            &terminal_model,
-            &self.zmx_chip_mouse,
-            Appearance::as_ref(app),
-        ) {
+        if let Some(zmx_chip) = zmx_chip {
             right_buttons.add_child(zmx_chip);
         }
 
@@ -1921,6 +2075,7 @@ pub enum AgentInputFooterAction {
     ShowContextMenu {
         position: Vector2F,
     },
+    ToggleUsagePopover,
 }
 
 impl TypedActionView for AgentInputFooter {
@@ -2099,6 +2254,23 @@ impl TypedActionView for AgentInputFooter {
                 ctx.emit(AgentInputFooterEvent::ShowContextMenu {
                     position: *position,
                 });
+            }
+            AgentInputFooterAction::ToggleUsagePopover => {
+                self.usage_popover_open = !self.usage_popover_open;
+                if self.usage_popover_open {
+                    let conversation_id = BlocklistAIHistoryModel::as_ref(ctx)
+                        .active_conversation(self.terminal_view_id)
+                        .map(|conversation| conversation.id());
+                    match conversation_id {
+                        Some(conversation_id) => {
+                            self.usage_popover.update(ctx, |popover, ctx| {
+                                popover.reset_for_conversation(conversation_id, ctx);
+                            });
+                        }
+                        None => self.usage_popover_open = false,
+                    }
+                }
+                ctx.notify();
             }
         }
     }
@@ -2386,3 +2558,7 @@ impl ActionButtonTheme for NLDButtonTheme {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;
