@@ -415,7 +415,19 @@ impl LaunchMode {
         }
     }
 
-    /// Returns `true` if Warp should run headlessly, without a visible UI.
+    /// Returns `true` if Warp renders to native GUI windows on the platform app backend.
+    fn is_gui(&self) -> bool {
+        match self {
+            LaunchMode::App { .. } | LaunchMode::Test { .. } => true,
+            LaunchMode::CommandLine { command, .. } => {
+                matches!(command, CliCommand::Agent(AgentCommand::Run(args)) if args.gui)
+            }
+            LaunchMode::RemoteServerProxy | LaunchMode::RemoteServerDaemon { .. } => false,
+        }
+    }
+
+    /// Returns `true` if Warp runs with no user interface at all.
+    #[allow(dead_code)]
     fn is_headless(&self) -> bool {
         match self {
             LaunchMode::CommandLine { command, .. } => match command {
@@ -432,7 +444,7 @@ impl LaunchMode {
     /// 否则同机共存的 headless 进程(daemon、CLI、proxy)会争抢同一个固定端口。
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     fn should_start_local_http_server(&self) -> bool {
-        !self.is_headless()
+        self.is_gui()
     }
 
     /// Whether or not to start a crash recovery process (on platforms that support it).
@@ -751,9 +763,9 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
     timer.mark_interval_end("LOG_FILE_SETUP_COMPLETE");
 
     // Claim a background-only process type before anything else can reach
-    // AppKit, so a headless launch never acquires a Dock tile. See APP-2946.
+    // AppKit, so a windowless launch never acquires a Dock tile. See APP-2946.
     #[cfg(target_os = "macos")]
-    if launch_mode.is_headless()
+    if !launch_mode.is_gui()
         && let Err(e) = platform::mac::mark_process_as_background_only()
     {
         log::warn!("Failed to mark process as background-only: {e:#}");
@@ -880,24 +892,24 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
     let pty_spawner =
         terminal::local_tty::spawner::PtySpawner::new().context("Failed to create pty spawner")?;
 
-    let mut app_builder = if launch_mode.is_headless() {
-        warpui::platform::AppBuilder::new_headless(
+    let mut app_builder = if launch_mode.is_gui() {
+        warpui::platform::AppBuilder::new(
             app_callbacks(launch_mode.is_integration_test()),
             Box::new(ASSETS),
             launch_mode.take_test_driver(),
         )
     } else {
-        warpui::platform::AppBuilder::new(
+        warpui::platform::AppBuilder::new_windowless(
             app_callbacks(launch_mode.is_integration_test()),
             Box::new(ASSETS),
             launch_mode.take_test_driver(),
         )
     };
 
-    // A headless invocation has no Dock presence, so it performs no Dock-visible
+    // A windowless invocation has no Dock presence, so it performs no Dock-visible
     // setup at all (Dock icon, Dock menu, menu bar). See APP-2946.
     #[cfg(target_os = "macos")]
-    if !launch_mode.is_headless() {
+    if launch_mode.is_gui() {
         use warpui::AssetProvider as _;
         use warpui::platform::mac::AppExt;
 
@@ -1268,7 +1280,7 @@ pub(crate) fn initialize_app(
     });
 
     #[cfg(target_os = "macos")]
-    if !launch_mode.is_headless() {
+    if launch_mode.is_gui() {
         AppearanceManager::as_ref(ctx).set_app_icon(ctx);
     }
 
