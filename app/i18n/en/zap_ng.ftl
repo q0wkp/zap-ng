@@ -2140,6 +2140,7 @@ keybinding-desc-input-command-search = Command Search
 keybinding-desc-input-history-search = History Search
 keybinding-desc-input-open-completions-menu = Open completions menu
 keybinding-desc-input-external-file-search = External File Search
+keybinding-desc-input-external-directory-search = External Directory Search
 keybinding-desc-input-workflows = Workflows
 keybinding-desc-input-open-ai-command-suggestions = Open AI Command Suggestions
 keybinding-desc-input-new-agent-conversation = New agent conversation

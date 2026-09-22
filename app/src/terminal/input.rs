@@ -380,6 +380,7 @@ pub const OPEN_COMPLETIONS_KEYBINDING_NAME: &str = "input:open_completion_sugges
 pub const INPUT_A11Y_LABEL_KEY: &str = "terminal-input-a11y-label";
 pub const INPUT_A11Y_HELPER_KEY: &str = "terminal-input-a11y-helper";
 pub const AI_COMMAND_SEARCH_HINT_KEY: &str = "terminal-input-ai-command-search-hint";
+pub(crate) const EXTERNAL_ALT_C_BINDING_CONTEXT: &str = "ExternalAltCDirectorySearch";
 
 const AGENT_MODE_AI_DISABLED_AUTODETECTION_DISABLED_HINT_KEY: &str =
     "terminal-input-run-commands-hint";
@@ -2025,6 +2026,14 @@ pub fn init(app: &mut AppContext) {
         .with_enabled(|| FeatureFlag::ShellWidgetHandoff.is_enabled())
         .with_context_predicate(id!("Input") & !id!("VoltronActive") & !id!("LongRunningCommand"))
         .with_key_binding("ctrl-t"),
+        EditableBinding::new(
+            "workspace:trigger_external_alt_c_directory_search",
+            crate::t!("keybinding-desc-input-external-directory-search"),
+            WorkspaceAction::TriggerExternalAltCDirectorySearch,
+        )
+        .with_enabled(|| FeatureFlag::ShellWidgetHandoff.is_enabled())
+        .with_context_predicate(id!(EXTERNAL_ALT_C_BINDING_CONTEXT))
+        .with_key_binding("alt-c"),
     ]);
 
     if let Some(custom_action) = workflows::CategoriesView::custom_action() {
@@ -14601,6 +14610,9 @@ impl Input {
         InputSettings::as_ref(app).is_universal_developer_input_enabled(app)
     }
 
+    pub(crate) fn is_voltron_open(&self) -> bool {
+        self.is_voltron_open
+    }
     /// Returns whether the input box is currently pinned to the top of the screen.
     fn is_input_at_top(&self, model: &TerminalModel, ctx: &AppContext) -> bool {
         match InputModeSettings::as_ref(ctx).input_mode.value() {

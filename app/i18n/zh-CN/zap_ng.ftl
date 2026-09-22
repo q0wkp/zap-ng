@@ -2065,6 +2065,7 @@ keybinding-desc-input-command-search = 命令搜索
 keybinding-desc-input-history-search = 历史记录搜索
 keybinding-desc-input-open-completions-menu = 打开补全菜单
 keybinding-desc-input-external-file-search = 外部文件搜索
+keybinding-desc-input-external-directory-search = 外部目录搜索
 keybinding-desc-input-workflows = 工作流
 keybinding-desc-input-open-ai-command-suggestions = 打开 AI 命令建议
 keybinding-desc-input-new-agent-conversation = 新建智能体对话
