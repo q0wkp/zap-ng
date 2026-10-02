@@ -450,6 +450,7 @@ pub enum CLIAgentType {
     Omp,
     Hermes,
     Vibe,
+    Kiro,
     Unknown,
 }
 
