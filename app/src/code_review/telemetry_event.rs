@@ -7,11 +7,11 @@
 use std::fmt::Display;
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 use serde_with::SerializeDisplay;
 
 use crate::code_review::diff_state::{BackendOrigin, DiffMode, DiffOperation};
-use crate::server::telemetry::CLIAgentType;
+use crate::terminal::CLIAgent;
 use crate::view_components::find::FindDirection;
 
 /// Entry points for opening the code review pane.
@@ -130,7 +130,8 @@ pub enum CodeReviewTelemetryEvent {
         entrypoint: CodeReviewPaneEntrypoint,
         is_code_mode_v2: bool,
         /// The CLI agent type if opened from a CLI agent footer (e.g., Claude Code).
-        cli_agent: Option<CLIAgentType>,
+        #[serde(serialize_with = "serialize_optional_cli_agent_telemetry_name")]
+        cli_agent: Option<CLIAgent>,
     },
     /// Emitted when a user adds content to AI context from code review.
     AddToContext {
@@ -248,4 +249,13 @@ pub enum CodeReviewTelemetryEvent {
         /// Number of outdated imported comments after relocation.
         outdated_count: usize,
     },
+}
+
+fn serialize_optional_cli_agent_telemetry_name<S: Serializer>(
+    agent: &Option<CLIAgent>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    agent
+        .map(|agent| agent.telemetry_name())
+        .serialize(serializer)
 }
