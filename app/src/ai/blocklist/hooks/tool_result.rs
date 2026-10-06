@@ -208,7 +208,8 @@ fn shell_progress(result: &AIAgentActionResultType) -> ShellProgress {
         AIAgentActionResultType::RequestCommandOutput(
             RequestCommandOutputResult::Completed { .. }
             | RequestCommandOutputResult::CancelledBeforeExecution
-            | RequestCommandOutputResult::Denylisted { .. },
+            | RequestCommandOutputResult::Denylisted { .. }
+            | RequestCommandOutputResult::TerminalBusy { .. },
         )
         | AIAgentActionResultType::ReadShellCommandOutput(
             ReadShellCommandOutputResult::LongRunningCommandSnapshot { .. }
@@ -259,7 +260,8 @@ pub(crate) fn ran_and_returned(result: &AIAgentActionResultType) -> bool {
             RequestCommandOutputResult::Completed { .. }
             | RequestCommandOutputResult::LongRunningCommandSnapshot { .. } => true,
             RequestCommandOutputResult::CancelledBeforeExecution
-            | RequestCommandOutputResult::Denylisted { .. } => false,
+            | RequestCommandOutputResult::Denylisted { .. }
+            | RequestCommandOutputResult::TerminalBusy { .. } => false,
         },
         AIAgentActionResultType::DeniedByHook { .. } => false,
         AIAgentActionResultType::ReadShellCommandOutput(_)

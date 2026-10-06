@@ -90,7 +90,8 @@ pub(super) fn finished_shell_command(payload: &HookPayload) -> Option<FinishedSh
             }),
             RequestCommandOutputResult::LongRunningCommandSnapshot { .. }
             | RequestCommandOutputResult::CancelledBeforeExecution
-            | RequestCommandOutputResult::Denylisted { .. } => None,
+            | RequestCommandOutputResult::Denylisted { .. }
+            | RequestCommandOutputResult::TerminalBusy { .. } => None,
         },
         AIAgentActionResultType::ReadShellCommandOutput(_)
         | AIAgentActionResultType::WriteToLongRunningShellCommand(_)

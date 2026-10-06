@@ -125,6 +125,11 @@ pub(super) fn result_view(result: &AIAgentActionResultType) -> Value {
             RequestCommandOutputResult::Denylisted { command } => {
                 json!({ "kind": "denylisted", "command": command })
             }
+            RequestCommandOutputResult::TerminalBusy { command, block_id } => json!({
+                "kind": "terminal_busy",
+                "command": command,
+                "block_id": serialized("block_id", block_id),
+            }),
         },
         AIAgentActionResultType::WriteToLongRunningShellCommand(result) => match result {
             WriteToLongRunningShellCommandResult::Snapshot {
