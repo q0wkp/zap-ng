@@ -40,6 +40,11 @@ pub(super) fn parse(body: &str) -> Option<CLIAgentEvent> {
         .and_then(resolve_agent)
         .unwrap_or(CLIAgent::Unknown);
 
+    let pending_background_work_count = match (raw.background_task_count, raw.session_cron_count) {
+        (None, None) => None,
+        (tasks, crons) => Some(tasks.unwrap_or(0).saturating_add(crons.unwrap_or(0))),
+    };
+
     Some(CLIAgentEvent {
         v: raw.v.unwrap_or(1),
         agent,
@@ -56,6 +61,7 @@ pub(super) fn parse(body: &str) -> Option<CLIAgentEvent> {
             tool_input_preview,
             plugin_version: raw.plugin_version,
             error_type: raw.error_type,
+            pending_background_work_count,
         },
         source: CLIAgentEventSource::RichPlugin,
     })
@@ -77,4 +83,6 @@ struct RawEvent {
     tool_input: Option<serde_json::Value>,
     plugin_version: Option<String>,
     error_type: Option<String>,
+    background_task_count: Option<u32>,
+    session_cron_count: Option<u32>,
 }
