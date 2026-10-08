@@ -603,6 +603,11 @@ pub enum FeatureFlag {
     /// CLIs (e.g. `claude`) to execute prompts instead of Warp's agent harness.
     AgentHarness,
 
+
+    /// Enables the `--harness-transport acp` flag for `oz agent run`, which drives a third-party
+    /// harness over the Agent Client Protocol instead of as an interactive CLI in the terminal
+    /// session.
+    AcpHarness,
     /// Enables the upgraded CLI agent session tracking and notifications infrastructure.
     HOANotifications,
 
@@ -781,6 +786,7 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::EditableMarkdownMermaid,
     FeatureFlag::CodeReviewScrollPreservation,
     FeatureFlag::AgentHarness,
+    FeatureFlag::AcpHarness,
     FeatureFlag::RememberFastForwardState,
     FeatureFlag::HOANotifications,
     FeatureFlag::CodexPlugin,

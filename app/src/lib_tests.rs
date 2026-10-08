@@ -29,6 +29,7 @@ fn command_line_launch_mode(gui: bool) -> LaunchMode {
         computer_use: Default::default(),
         profile: None,
         harness: Default::default(),
+        harness_transport: None,
     };
 
     LaunchMode::CommandLine {

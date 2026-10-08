@@ -21,7 +21,7 @@ use futures::channel::oneshot;
 use futures::future::{self, Either, FusedFuture};
 use oneshot::{Canceled, Receiver};
 use uuid::Uuid;
-use warp_cli::agent::{Harness, OutputFormat};
+use warp_cli::agent::{Harness, HarnessTransport, OutputFormat};
 use warp_cli::mcp::MCPSpec;
 use warp_core::features::FeatureFlag;
 use warp_core::{safe_debug, safe_error, safe_info};
@@ -236,6 +236,8 @@ pub struct AgentDriverOptions {
     pub idle_on_complete: Option<Duration>,
     /// Selected execution harness for this run.
     pub selected_harness: Harness,
+    /// How the selected harness is driven. Only used for non-Oz harnesses.
+    pub harness_transport: HarnessTransport,
     /// Model ID for the selected harness. Only used for non-Oz harnesses.
     pub third_party_harness_model_id: Option<String>,
     /// Fail the run when MCP servers fail to start, instead of continuing
@@ -475,6 +477,7 @@ impl AgentDriver {
             idle_on_complete,
             secrets,
             selected_harness,
+            harness_transport: _,
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout,
