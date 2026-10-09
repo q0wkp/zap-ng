@@ -5,6 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: added an output message type and plain-text summary for tool calls whose arguments were invalid, and showed a BYOP context-window overflow as such; renamed the Warp and Zap names to ZapNG.
 
 pub(crate) mod conversation;
+pub(crate) mod conversation_driver;
 pub(crate) mod conversation_yaml;
 pub(crate) mod todos;
 

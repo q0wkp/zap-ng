@@ -50,6 +50,7 @@ use self::tool_result::ShellCompletions;
 use self::turn::TurnStops;
 use crate::ai::agent::AIAgentActionId;
 use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::conversation_driver::ConversationDriver;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::blocklist::history_model::BlocklistAIHistoryEvent;
 #[cfg(feature = "local_tty")]
@@ -527,12 +528,7 @@ fn longest_matching_timeout(
 
 /// Whether this client drives `conversation_id`'s turns.
 pub(super) fn owns_turn_lifecycle(conversation_id: AIConversationId, ctx: &AppContext) -> bool {
-    ctx.has_singleton_model::<BlocklistAIHistoryModel>()
-        && BlocklistAIHistoryModel::as_ref(ctx)
-            .conversation(&conversation_id)
-            .is_some_and(|conversation| {
-                !conversation.is_viewing_shared_session() && !conversation.is_remote_child()
-            })
+    driver_check(conversation_id, ctx, |driver| driver.owns_turn_lifecycle())
 }
 
 /// Whether this client runs `conversation_id`'s tool calls.
@@ -540,10 +536,18 @@ pub(super) fn executes_tool_calls_locally(
     conversation_id: AIConversationId,
     ctx: &AppContext,
 ) -> bool {
+    driver_check(conversation_id, ctx, |driver| {
+        driver.executes_tool_calls_locally()
+    })
+}
+
+fn driver_check(
+    conversation_id: AIConversationId,
+    ctx: &AppContext,
+    check: impl FnOnce(ConversationDriver) -> bool,
+) -> bool {
     ctx.has_singleton_model::<BlocklistAIHistoryModel>()
         && BlocklistAIHistoryModel::as_ref(ctx)
             .conversation(&conversation_id)
-            .is_some_and(|conversation| {
-                !conversation.is_viewing_shared_session() && !conversation.is_remote_child()
-            })
+            .is_some_and(|conversation| check(conversation.driver()))
 }
