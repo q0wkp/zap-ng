@@ -9,6 +9,11 @@
 //!
 //! The `BlocklistAIController` orchestrates state updates and service calls to power the
 //! Agent Mode UI.
+#[allow(
+    dead_code,
+    reason = "the ACP harness runner that drives these turns lands in a follow-up"
+)]
+pub(crate) mod external_harness;
 pub mod input_context;
 mod pending_response_streams;
 pub mod response_stream;
@@ -51,11 +56,11 @@ use crate::ai::agent::conversation::{AIConversation, AIConversationId, Conversat
 use crate::ai::agent::task::TaskId;
 use crate::ai::agent::{
     AIAgentActionResult, AIAgentActionResultType, AIAgentAttachment, AIAgentContext,
-    AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus, AIIdentifiers, CancellationOutcome,
-    CancellationReason, DocumentContentAttachmentSource, EntrypointType, FileContext,
-    FinishedAIAgentOutput, MessageId, PassiveSuggestionResultType, PassiveSuggestionTrigger,
-    PassiveSuggestionTriggerType, RenderableAIError, RequestCost, RequestMetadata, RunningCommand,
-    StaticQueryType, TransientNetworkErrorKind, UserQueryMode,
+    AIAgentExchange, AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus, AIIdentifiers,
+    CancellationOutcome, CancellationReason, DocumentContentAttachmentSource, EntrypointType,
+    FileContext, FinishedAIAgentOutput, MessageId, PassiveSuggestionResultType,
+    PassiveSuggestionTrigger, PassiveSuggestionTriggerType, RenderableAIError, RequestCost,
+    RequestMetadata, RunningCommand, StaticQueryType, TransientNetworkErrorKind, UserQueryMode,
 };
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::api_error::AIApiError;
@@ -374,6 +379,10 @@ pub struct BlocklistAIController {
 
     shared_session_state: shared_session::SharedSessionState,
     native_prompt_conversation_id: Option<AIConversationId>,
+    /// When set, prompts injected into the bound native conversation are handed to an external
+    /// harness driving it instead of being sent to Warp's agent.
+    external_harness_prompt_sink:
+        Option<async_channel::Sender<external_harness::ExternalHarnessPrompt>>,
 
     /// Ambient agent task ID attached to this controller. This is a property of the controller, and not an individual
     /// conversation, because the ambient agent task driver owns the entire Warp window working on a task, and any
@@ -530,27 +539,24 @@ impl BlocklistAIController {
             }
 
             let history_model = BlocklistAIHistoryModel::handle(ctx);
-            let Some((is_viewing_shared_session, is_entirely_passive_code_diff, has_failed)) =
-                history_model
-                    .as_ref(ctx)
-                    .conversation(conversation_id)
-                    .map(|conversation| {
-                        (
-                            conversation.is_viewing_shared_session(),
-                            conversation.is_entirely_passive_code_diff(),
-                            matches!(conversation.status(), ConversationStatus::Error),
-                        )
-                    })
+            let Some((driver, is_entirely_passive_code_diff, has_failed)) = history_model
+                .as_ref(ctx)
+                .conversation(conversation_id)
+                .map(|conversation| {
+                    (
+                        conversation.driver(),
+                        conversation.is_entirely_passive_code_diff(),
+                        matches!(conversation.status(), ConversationStatus::Error),
+                    )
+                })
             else {
                 return;
             };
 
-            // Viewer sessions should not send follow-ups.
-            // They only act as passive viewers of the action stream.
             // An action that finishes after its conversation was failed (by an agent hook that
             // ended the run while the action was being decided) must not send its result or
             // move the conversation out of `Error`.
-            if is_viewing_shared_session || has_failed {
+            if !driver.owns_turn_lifecycle() || has_failed {
                 return;
             }
 
@@ -717,6 +723,7 @@ impl BlocklistAIController {
             should_refresh_available_llms_on_stream_finish: false,
             shared_session_state: shared_session::SharedSessionState::default(),
             native_prompt_conversation_id: None,
+            external_harness_prompt_sink: None,
             ambient_agent_task_id: None,
             attachments_download_dir: None,
             pending_auto_resume_handles: HashMap::new(),
@@ -4358,6 +4365,179 @@ impl BlocklistAIController {
         );
     }
 
+    /// Applies one MAA response event to `conversation_id`: dispatches on its type.
+    /// viewers, then dispatches on its type. `did_input_contain_user_query` is what the sender
+    /// knew when the request went out; `None` derives it from the exchanges this stream added,
+    /// for drivers whose inputs only exist once their messages have streamed in.
+    pub(super) fn apply_response_event(
+        &mut self,
+        stream_id: &ResponseStreamId,
+        conversation_id: AIConversationId,
+        event: warp_multi_agent_api::ResponseEvent,
+        did_input_contain_user_query: Option<bool>,
+        response_stream: Option<&ModelHandle<ResponseStream>>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(event) = event.r#type else {
+            return;
+        };
+        let history_model = BlocklistAIHistoryModel::handle(ctx);
+        match event {
+            warp_multi_agent_api::response_event::Type::Init(init_event) => {
+                history_model.update(ctx, |history_model, ctx| {
+                    history_model.initialize_output_for_response_stream(
+                        stream_id,
+                        conversation_id,
+                        self.terminal_surface_id,
+                        init_event,
+                        ctx,
+                    );
+
+                    // Clear the forked_from token after the first Init event.
+                    // For forked conversations, we only need to send this once so
+                    // viewers can update their conversation's server token. After
+                    // that, the viewer's conversation uses the new token directly.
+                    if let Some(conversation) = history_model.conversation_mut(&conversation_id) {
+                        conversation.clear_forked_from_server_conversation_token();
+                    }
+                });
+            }
+            warp_multi_agent_api::response_event::Type::Finished(finished_event) => {
+                let did_input_contain_user_query =
+                    did_input_contain_user_query.unwrap_or_else(|| {
+                        history_model
+                            .as_ref(ctx)
+                            .conversation(&conversation_id)
+                            .is_some_and(|conversation| {
+                                conversation
+                                    .new_exchange_ids_for_response(stream_id)
+                                    .filter_map(|id| conversation.exchange_with_id(id))
+                                    .any(AIAgentExchange::has_user_query)
+                            })
+                    });
+                let mut summary = None;
+                let mut compaction_limit = None;
+                if let Some(response_stream) = response_stream {
+                    let completed_successfully = matches!(
+                        finished_event.reason.as_ref(),
+                        Some(
+                            warp_multi_agent_api::response_event::stream_finished::Reason::Done(_)
+                        ) | None
+                    );
+                    if completed_successfully
+                        && let Some(pending_title_generation) = response_stream
+                            .update(ctx, |response_stream, _| {
+                                response_stream.take_pending_title_generation()
+                            })
+                    {
+                        self.start_title_generation(
+                            pending_title_generation,
+                            stream_id.clone(),
+                            conversation_id,
+                            ctx,
+                        );
+                    }
+                    // ZapNG BYOP 本地会话压缩:在 stream finished 前拿 summarization 标志
+                    let summarize_overflow = response_stream.as_ref(ctx).summarization_overflow();
+                    let summary_source = summarize_overflow.map(|_| {
+                        crate::ai::agent_providers::chat_stream::summary_source(
+                            response_stream.as_ref(ctx).params(),
+                        )
+                    });
+                    compaction_limit = response_stream.as_ref(ctx).params().compaction_limit;
+                    summary = summarize_overflow.zip(summary_source);
+                }
+                self.handle_response_stream_finished(
+                    stream_id,
+                    finished_event,
+                    conversation_id,
+                    did_input_contain_user_query,
+                    summary,
+                    compaction_limit,
+                    ctx,
+                );
+            }
+            warp_multi_agent_api::response_event::Type::ClientActions(actions) => {
+                let client_actions = actions.actions;
+                let hook_observations =
+                    hooks::stream::collect_observations(&client_actions, conversation_id, ctx);
+                let skill_path_origin =
+                    SessionContext::from_session(self.active_session.as_ref(ctx), ctx)
+                        .skill_path_origin();
+                let apply_result = history_model.update(ctx, |history_model, ctx| {
+                    history_model.apply_client_actions(
+                        stream_id,
+                        client_actions,
+                        conversation_id,
+                        self.terminal_surface_id,
+                        &skill_path_origin,
+                        ctx,
+                    )
+                });
+                if let Err(e) = apply_result {
+                    report_error!(
+                        anyhow::Error::new(e)
+                            .context("Failed to apply client actions to conversation")
+                    );
+                }
+                if !hook_observations.is_empty() {
+                    let conversation_after = history_model
+                        .as_ref(ctx)
+                        .conversation_for_response_stream(stream_id);
+                    hooks::stream::observe(
+                        stream_id,
+                        conversation_id,
+                        conversation_after,
+                        hook_observations,
+                        &self.active_session,
+                        ctx,
+                    );
+                }
+                self.record_streamed_tool_call_results_as_finished(stream_id, conversation_id, ctx);
+            }
+        }
+    }
+
+    /// For drivers that run their own tools, tool call results arrive as streamed messages
+    /// rather than from the action model, which would otherwise still treat the matching tool
+    /// calls as pending and try to execute them locally.
+    fn record_streamed_tool_call_results_as_finished(
+        &mut self,
+        stream_id: &ResponseStreamId,
+        conversation_id: AIConversationId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let history_model = BlocklistAIHistoryModel::as_ref(ctx);
+        let Some(conversation) = history_model.conversation(&conversation_id) else {
+            return;
+        };
+        if conversation.driver().executes_tool_calls_locally() {
+            return;
+        }
+        let streamed_results = conversation
+            .new_exchange_ids_for_response(stream_id)
+            .filter_map(|exchange_id| conversation.exchange_with_id(exchange_id))
+            .flat_map(|exchange| {
+                exchange
+                    .input
+                    .iter()
+                    .filter_map(|input| input.action_result().cloned())
+            })
+            .collect_vec();
+        for result in streamed_results {
+            if self
+                .action_model
+                .as_ref(ctx)
+                .get_action_result(&result.id)
+                .is_none()
+            {
+                self.action_model.update(ctx, |action_model, ctx| {
+                    action_model.apply_finished_action_result(conversation_id, result, ctx);
+                });
+            }
+        }
+    }
+
     fn handle_response_stream_event(
         &mut self,
         did_input_contain_user_query: bool,
@@ -4386,118 +4566,14 @@ impl BlocklistAIController {
                 let history_model = BlocklistAIHistoryModel::handle(ctx);
                 match event {
                     Ok(event) => {
-                        let Some(event) = event.r#type else {
-                            return;
-                        };
-                        match event {
-                            warp_multi_agent_api::response_event::Type::Init(init_event) => {
-                                history_model.update(ctx, |history_model, ctx| {
-                                    history_model.initialize_output_for_response_stream(
-                                        &stream_id,
-                                        conversation_id,
-                                        self.terminal_surface_id,
-                                        init_event,
-                                        ctx,
-                                    );
-
-                                    // Clear the forked_from token after the first Init event.
-                                    // For forked conversations, we only need to send this once so
-                                    // viewers can update their conversation's server token. After
-                                    // that, the viewer's conversation uses the new token directly.
-                                    if let Some(conversation) =
-                                        history_model.conversation_mut(&conversation_id)
-                                    {
-                                        conversation.clear_forked_from_server_conversation_token();
-                                    }
-                                });
-                            }
-                            warp_multi_agent_api::response_event::Type::Finished(
-                                finished_event,
-                            ) => {
-                                let completed_successfully = matches!(
-                                    finished_event.reason.as_ref(),
-                                    Some(
-                                        warp_multi_agent_api::response_event::stream_finished::Reason::Done(_)
-                                    ) | None
-                                );
-                                if completed_successfully
-                                    && let Some(pending_title_generation) =
-                                        response_stream.update(ctx, |response_stream, _| {
-                                            response_stream.take_pending_title_generation()
-                                        })
-                                {
-                                    self.start_title_generation(
-                                        pending_title_generation,
-                                        stream_id.clone(),
-                                        conversation_id,
-                                        ctx,
-                                    );
-                                }
-                                // ZapNG BYOP 本地会话压缩:在 stream finished 前拿 summarization 标志
-                                let summarize_overflow =
-                                    response_stream.as_ref(ctx).summarization_overflow();
-                                let summary_source = summarize_overflow.map(|_| {
-                                    crate::ai::agent_providers::chat_stream::summary_source(
-                                        response_stream.as_ref(ctx).params(),
-                                    )
-                                });
-                                let compaction_limit =
-                                    response_stream.as_ref(ctx).params().compaction_limit;
-                                self.handle_response_stream_finished(
-                                    &stream_id,
-                                    finished_event,
-                                    conversation_id,
-                                    did_input_contain_user_query,
-                                    summarize_overflow.zip(summary_source),
-                                    compaction_limit,
-                                    ctx,
-                                );
-                            }
-                            warp_multi_agent_api::response_event::Type::ClientActions(actions) => {
-                                let client_actions = actions.actions;
-                                let hook_observations = hooks::stream::collect_observations(
-                                    &client_actions,
-                                    conversation_id,
-                                    ctx,
-                                );
-                                let skill_path_origin = SessionContext::from_session(
-                                    self.active_session.as_ref(ctx),
-                                    ctx,
-                                )
-                                .skill_path_origin();
-                                let apply_result =
-                                    history_model.update(ctx, |history_model, ctx| {
-                                        history_model.apply_client_actions(
-                                            &stream_id,
-                                            client_actions,
-                                            conversation_id,
-                                            self.terminal_surface_id,
-                                            &skill_path_origin,
-                                            ctx,
-                                        )
-                                    });
-                                if let Err(e) = apply_result {
-                                    report_error!(
-                                        anyhow::Error::new(e).context(
-                                            "Failed to apply client actions to conversation"
-                                        )
-                                    );
-                                }
-                                if !hook_observations.is_empty() {
-                                    let conversation_after = history_model
-                                        .as_ref(ctx)
-                                        .conversation_for_response_stream(&stream_id);
-                                    hooks::stream::observe(
-                                        &stream_id,
-                                        conversation_id,
-                                        conversation_after,
-                                        hook_observations,
-                                        &self.active_session,
-                                        ctx,
-                                    );
-                                }
-                            }
-                        }
+                        self.apply_response_event(
+                            &stream_id,
+                            conversation_id,
+                            event,
+                            Some(did_input_contain_user_query),
+                            Some(response_stream),
+                            ctx,
+                        );
                     }
                     Err(e) => {
                         if matches!(e.as_ref(), AIApiError::QuotaLimit) {
