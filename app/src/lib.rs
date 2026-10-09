@@ -649,6 +649,12 @@ pub fn run() -> Result<()> {
                 .map_err(|err| anyhow!(err.to_string()))?;
                 return Ok(());
             }
+            #[cfg(not(target_family = "wasm"))]
+            warp_cli::Command::Worker(warp_cli::WorkerCommand::AcpBridge { launch_file }) => {
+                // Stdout belongs to the agent's protocol stream, so there is no logging and no
+                // initialize_app.
+                return crate::ai::agent_sdk::driver::harness::acp::run_bridge(launch_file);
+            }
             #[cfg(all(target_family = "wasm", not(feature = "local_tty")))]
             warp_cli::Command::Worker(worker) => {
                 // Need this case to handle platforms where there are no enum variants in
