@@ -31,6 +31,7 @@ use warpui::r#async::{FutureExt, TimeoutError};
 use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
 use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::agent::{
     AIAgentExchange, AIAgentInput, AIAgentOutput, AIAgentOutputStatus, CancellationReason,
     FinishedAIAgentOutput, RenderableAIError, TransientNetworkErrorKind,
@@ -46,10 +47,10 @@ use crate::ai::ambient_agents::{
     AmbientAgentTaskId, AmbientConversationStatus, conversation_output_status_from_conversation,
 };
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
-use crate::ai::blocklist::history_model::ConversationStatusUpdate;
 use crate::ai::blocklist::hooks::turn::ended_turn_stops_settled;
 use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, BlocklistAIPermissions,
+    ConversationStatusUpdate,
 };
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{LLMId, LLMPreferences};
@@ -277,10 +278,6 @@ pub struct AgentDriver {
     /// - We're using a third-party harness.
     /// In the future, we _may_ use the harness abstraction for the Oz agent as well.
     harness: Option<Arc<dyn HarnessRunner>>,
-
-    /// Exit signal for a third-party harness that has no CLI agent session to fire it. Held so
-    /// the receiver in `run_harness` stays pending until the harness command ends on its own.
-    detached_harness_exit: Option<IdleTimeoutSender<()>>,
 
     // Optional idle timeout after completion. If set, the process will stay alive for follow-ups
     // and exit after this period of inactivity.
@@ -544,7 +541,6 @@ impl AgentDriver {
             output_format: OutputFormat::default(),
             task_id,
             harness: None,
-            detached_harness_exit: None,
             idle_on_complete,
             third_party_harness_model_id,
             strict_mcp_startup,
@@ -1539,11 +1535,13 @@ impl AgentDriver {
         let harness_exit = IdleTimeoutSender::new(exit_tx);
 
         // Harnesses that report progress through the native conversation instead of a CLI agent
-        // session have no hook plugin to install and no session status to subscribe to; their
-        // exit is driven by the harness command ending.
+        // session have no hook plugin to install; the conversation's own status drives their
+        // idle window instead.
         if !harness.drives_cli_agent_session() {
             foreground
-                .spawn(move |me, _| me.detached_harness_exit = Some(harness_exit))
+                .spawn(move |me, ctx| {
+                    me.subscribe_to_native_conversation_status_events(harness_exit, ctx)
+                })
                 .await?;
             return Ok(exit_rx);
         }
@@ -2393,6 +2391,74 @@ impl AgentDriver {
                 | CLIAgentSessionsModelEvent::Ended { .. } => {}
             },
         );
+    }
+
+    /// Drives the harness exit signal from the status of the driver's bound native
+    /// conversation, for harnesses that author that conversation's turns themselves (see
+    /// `ConversationDriver::ExternalHarness`).
+    fn subscribe_to_native_conversation_status_events(
+        &self,
+        harness_exit: IdleTimeoutSender<()>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let terminal_view_id = self.terminal_driver.as_ref(ctx).terminal_view().id();
+        ctx.subscribe_to_model(&BlocklistAIHistoryModel::handle(ctx), move |me, _, event, ctx| {
+            let BlocklistAIHistoryEvent::UpdatedConversationStatus {
+                conversation_id,
+                terminal_surface_id,
+                update: ConversationStatusUpdate::Changed { .. },
+                new_status,
+            } = event
+            else {
+                return;
+            };
+            if *terminal_surface_id != terminal_view_id {
+                return;
+            }
+            let bound_conversation_id = me
+                .terminal_driver
+                .as_ref(ctx)
+                .terminal_view()
+                .as_ref(ctx)
+                .ai_controller()
+                .as_ref(ctx)
+                .native_prompt_conversation_id();
+            if bound_conversation_id != Some(*conversation_id) {
+                return;
+            }
+            match new_status {
+                ConversationStatus::InProgress => {
+                    log::info!(
+                        "Ambient agent harness lifecycle: event=idle_timeout_cancel_requested task_id={:?} conversation_id={conversation_id} trigger=turn_in_progress",
+                        me.task_id
+                    );
+                    harness_exit.cancel_idle_timeout();
+                }
+                ConversationStatus::Success
+                | ConversationStatus::Cancelled
+                | ConversationStatus::Blocked { .. } => {
+                    log::info!(
+                        "Ambient agent harness lifecycle: event=turn_settled task_id={:?} conversation_id={conversation_id} idle_window={:?}",
+                        me.task_id,
+                        me.idle_on_complete
+                    );
+                    match me.idle_on_complete {
+                        Some(window) if !window.is_zero() => {
+                            harness_exit.end_run_after(window, ())
+                        }
+                        _ => harness_exit.end_run_now(()),
+                    }
+                }
+                ConversationStatus::Error => {
+                    log::info!(
+                        "Ambient agent harness lifecycle: event=run_completion_immediate task_id={:?} conversation_id={conversation_id} outcome=error",
+                        me.task_id
+                    );
+                    harness_exit.end_run_now(());
+                }
+                ConversationStatus::TransientError => {}
+            }
+        });
     }
 
     /// Handle events re-emitted by the `TerminalDriver`.

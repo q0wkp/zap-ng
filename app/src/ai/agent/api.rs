@@ -18,6 +18,8 @@ pub use convert_from::{
     ConversionParams, ConvertAPIMessageToClientOutputMessage, MaybeAIAgentOutputMessage,
     MessageToAIAgentOutputMessageError, user_inputs_from_messages,
 };
+#[cfg_attr(target_family = "wasm", allow(unused_imports))]
+pub(crate) use convert_to::serde_json_to_prost;
 use futures_lite::Stream;
 use mcp::TemplatableMCPServerInfo;
 use serde::Serialize;
