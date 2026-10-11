@@ -271,6 +271,7 @@ pub(crate) fn plugin_manager_for_with_shell(
         | CLIAgent::Gemini
         | CLIAgent::DeepSeek
         | CLIAgent::Grok
+        | CLIAgent::Muse
         | CLIAgent::Amp
         | CLIAgent::Droid
         | CLIAgent::Copilot

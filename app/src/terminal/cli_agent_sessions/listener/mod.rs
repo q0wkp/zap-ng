@@ -55,6 +55,7 @@ pub fn is_agent_supported(agent: &CLIAgent) -> bool {
             | CLIAgent::DeepSeek
             | CLIAgent::Antigravity
             | CLIAgent::Grok
+            | CLIAgent::Muse
     )
 }
 
@@ -74,6 +75,7 @@ fn create_handler(agent: &CLIAgent) -> Option<Box<dyn CLIAgentSessionHandler>> {
         | CLIAgent::Auggie
         | CLIAgent::Droid
         | CLIAgent::Pi
+        | CLIAgent::Muse
         | CLIAgent::Antigravity => Some(Box::new(DefaultSessionListener)),
         CLIAgent::Codex | CLIAgent::Grok => {
             Some(Box::new(Osc9FallbackSessionHandler { agent: *agent }))

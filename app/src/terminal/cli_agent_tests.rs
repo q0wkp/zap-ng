@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use ai::skills::SkillProvider;
 use chrono::Local;
 use smol_str::SmolStr;
 use warp_editor::render::model::LineCount;
@@ -26,6 +27,7 @@ use crate::code_review::comments::{
     AttachedReviewComment, AttachedReviewCommentTarget, CommentOrigin, LineDiffContent,
 };
 use crate::server::ids::ServerId;
+use crate::ui_components::icons::Icon;
 use crate::workspaces::team::Team;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::Workspace;
@@ -275,6 +277,7 @@ fn test_detect_known_agents() {
                 ("omp", CLIAgent::Omp),
                 ("vibe", CLIAgent::Vibe),
                 ("grok", CLIAgent::Grok),
+                ("muse", CLIAgent::Muse),
             ] {
                 assert_eq!(
                     CLIAgent::detect(command, None, None, ctx),
@@ -298,6 +301,11 @@ fn test_detect_with_arguments() {
                 CLIAgent::detect("gemini chat", None, None, ctx),
                 Some(CLIAgent::Gemini),
             );
+            assert_eq!(
+                CLIAgent::detect(r#"muse exec "ping""#, None, None, ctx),
+                Some(CLIAgent::Muse),
+            );
+            assert_eq!(CLIAgent::detect("npx muse", None, None, ctx), None);
         });
     });
 }
@@ -421,6 +429,23 @@ fn test_grok_public_configuration() {
     assert_eq!(
         CLIAgent::Grok.icon(),
         Some(crate::ui_components::icons::Icon::GrokLogo)
+    );
+}
+
+#[test]
+fn test_muse_public_configuration() {
+    assert_eq!(CLIAgent::Muse.command_prefix(), "muse");
+    assert_eq!(CLIAgent::Muse.display_name(), "Muse Code");
+    assert!(CLIAgent::Muse.supports_bash_mode());
+    assert_eq!(CLIAgent::Muse.skill_command_prefix(), "/");
+    assert_eq!(CLIAgent::Muse.icon(), Some(Icon::MuseLogo));
+    assert_eq!(
+        CLIAgent::Muse.supported_skill_providers(),
+        &[
+            SkillProvider::Agents,
+            SkillProvider::Claude,
+            SkillProvider::Codex,
+        ]
     );
 }
 
