@@ -2311,6 +2311,7 @@ keybinding-desc-editor-find-in-code-editor = Find in code editor
 
 # Code editor (Code) binding desc
 keybinding-desc-code-save-as = Save file as
+keybinding-desc-toggle-markdown-display-mode = Toggle Markdown rendered/raw view
 keybinding-desc-code-close-all-tabs = Close all tabs
 keybinding-desc-code-close-saved-tabs = Close saved tabs
 
