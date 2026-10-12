@@ -89,10 +89,16 @@ impl crate::Actor for Actor {
                     Timer::after(*duration).await;
                 }
                 Action::MouseDown { button, at } => {
-                    mouse.move_to(*at)?;
+                    let at = match at {
+                        Some(at) => {
+                            mouse.move_to(*at)?;
+                            *at
+                        }
+                        None => mouse.current_position()?,
+                    };
                     mouse.focus_window_under_pointer()?;
                     mouse.button_down(button)?;
-                    last_mouse_position = Some(*at);
+                    last_mouse_position = Some(at);
                 }
                 Action::MouseUp { button } => {
                     mouse.button_up(button)?;
