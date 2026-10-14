@@ -41,7 +41,7 @@ use crate::ai::agent_sdk::driver::harness::exit_escalation::{
     ExitEscalation, ExitEscalationAction, ExitEscalationEvent, driver_result_after_harness_run,
 };
 use crate::ai::agent_sdk::driver::harness::{
-    HarnessKind, HarnessRunner, SavePoint, ThirdPartyHarness, harness_model_env_vars, task_env_vars,
+    HarnessKind, HarnessRunner, SavePoint, ThirdPartyHarness, harness_env_vars, task_env_vars,
 };
 use crate::ai::ambient_agents::{
     AmbientAgentTaskId, AmbientConversationStatus, conversation_output_status_from_conversation,
@@ -505,7 +505,7 @@ impl AgentDriver {
             parent_run_id.as_deref(),
             selected_harness,
         ));
-        env_vars.extend(harness_model_env_vars(
+        env_vars.extend(harness_env_vars(
             selected_harness,
             third_party_harness_model_id.as_deref(),
         ));

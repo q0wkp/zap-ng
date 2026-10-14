@@ -20,6 +20,7 @@ mod bridge;
 mod connection;
 mod launch;
 mod mapping;
+mod model_config;
 mod policy;
 mod protocol;
 
@@ -37,7 +38,7 @@ pub(crate) use launch::AcpLaunchSpec;
 use parking_lot::Mutex;
 use serde_json::Value;
 use uuid::Uuid;
-use warp_cli::agent::{Harness, HarnessTransport};
+use warp_cli::agent::Harness;
 use warp_core::channel::ChannelState;
 use warp_core::safe_warn;
 use warp_managed_secrets::ManagedSecretValue;
@@ -52,22 +53,25 @@ use self::attachments::AttachmentResolver;
 use self::bridge::{BridgeListener, bridge_command};
 use self::connection::{AcpConnection, InboundNotification, RpcError};
 use self::mapping::{AcpTurnMapper, TurnEvent};
+use self::model_config::configure_model_and_thinking_through_acp;
 use self::policy::{PolicyDecision, PolicyRequest};
 use self::protocol::{
     CancelParams, ClientCapabilities, ClientInfo, ContentBlock, FsCapabilities, InitializeParams,
     InitializeResponse, McpServer, NewSessionParams, NewSessionResponse, PROTOCOL_VERSION,
     PermissionOptionKind, PermissionOutcome, PromptParams, PromptResponse, ReadTextFileParams,
-    ReadTextFileResponse, RequestPermissionParams, RequestPermissionResponse, SessionUpdateParams,
-    StopReason, WriteTextFileParams,
+    ReadTextFileResponse, RequestPermissionParams, RequestPermissionResponse, SessionUpdate,
+    SessionUpdateParams, StopReason, WriteTextFileParams,
 };
 use super::super::terminal::{CommandHandle, TerminalDriver};
 use super::super::{AgentDriver, AgentDriverError};
 use super::claude_code::prepare_claude_environment_config;
 use super::codex::prepare_codex_environment_config;
 use super::gemini::prepare_gemini_environment_config;
+use super::pi;
+use super::pi::prepare_pi_environment_config;
 use super::{
-    HarnessKind, HarnessRunner, JSONMCPServer, SavePoint, ThirdPartyHarness, harness_kind,
-    validate_cli_installed,
+    ClaudeHarness, CodexHarness, GeminiHarness, HarnessRunner, JSONMCPServer, SavePoint,
+    ThirdPartyHarness, validate_cli_installed,
 };
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::{
@@ -93,11 +97,13 @@ impl AcpHarness {
     }
 
     /// The terminal-based harness with the same identity, whose per-harness knowledge (install
-    /// docs, auth checks) applies regardless of transport.
+    /// docs, auth checks) applies regardless of transport. Pi has no terminal-based harness.
     fn pty_harness(&self) -> Option<Box<dyn ThirdPartyHarness>> {
-        match harness_kind(self.harness, HarnessTransport::Pty) {
-            Ok(HarnessKind::ThirdParty(harness)) => Some(harness),
-            Ok(HarnessKind::Oz | HarnessKind::Unsupported(_)) | Err(_) => None,
+        match self.harness {
+            Harness::Claude => Some(Box::new(ClaudeHarness)),
+            Harness::Codex => Some(Box::new(CodexHarness)),
+            Harness::Gemini => Some(Box::new(GeminiHarness)),
+            Harness::Pi | Harness::Oz | Harness::OpenCode | Harness::Unknown => None,
         }
     }
 
@@ -110,6 +116,7 @@ impl AcpHarness {
         harness_working_dir: &Path,
         resolved_env_vars: &HashMap<OsString, OsString>,
         resolved_secrets: &HashMap<String, ManagedSecretValue>,
+        resolved_mcp_servers: &HashMap<String, JSONMCPServer>,
         third_party_harness_model_id: Option<&str>,
     ) -> Result<()> {
         match self.harness {
@@ -129,6 +136,15 @@ impl AcpHarness {
             Harness::Gemini => {
                 prepare_gemini_environment_config(harness_working_dir, system_prompt)
             }
+            Harness::Pi => prepare_pi_environment_config(
+                harness_working_dir,
+                system_prompt,
+                resolved_env_vars,
+                resolved_mcp_servers,
+                resolved_secrets,
+                third_party_harness_model_id,
+            )
+            .map(|_| ()),
             Harness::Oz | Harness::OpenCode | Harness::Unknown => Ok(()),
         }
     }
@@ -146,7 +162,7 @@ impl ThirdPartyHarness for AcpHarness {
             Harness::Claude => CLIAgent::Claude,
             Harness::Codex => CLIAgent::Codex,
             Harness::Gemini => CLIAgent::Gemini,
-            Harness::Oz | Harness::OpenCode | Harness::Unknown => CLIAgent::Unknown,
+            Harness::Pi | Harness::Oz | Harness::OpenCode | Harness::Unknown => CLIAgent::Unknown,
         }
     }
 
@@ -194,6 +210,7 @@ impl ThirdPartyHarness for AcpHarness {
             harness_working_dir,
             resolved_env_vars,
             resolved_secrets,
+            resolved_mcp_servers,
             third_party_harness_model_id,
         )
         .map_err(|error| AgentDriverError::HarnessConfigSetupFailed {
@@ -206,7 +223,7 @@ impl ThirdPartyHarness for AcpHarness {
         // prompt itself.
         let system_prompt_in_turn = match self.harness {
             Harness::Claude | Harness::Oz | Harness::OpenCode | Harness::Unknown => system_prompt,
-            Harness::Codex | Harness::Gemini => None,
+            Harness::Codex | Harness::Gemini | Harness::Pi => None,
         };
         let prompt_text = [resumption_prompt, system_prompt_in_turn, Some(prompt)]
         .into_iter()
@@ -221,11 +238,13 @@ impl ThirdPartyHarness for AcpHarness {
             user_prompt: prompt.to_owned(),
             prompt_text,
             harness_working_dir: harness_working_dir.to_path_buf(),
+            model_config: third_party_harness_model_id.map(str::to_owned),
             task_id,
             terminal_driver,
             attachments: Arc::new(attachments),
             mcp_servers: resolved_mcp_servers
                 .iter()
+                .filter(|_| self.harness != Harness::Pi)
                 .map(|(name, server)| mcp_server_for_acp(name, server))
                 .collect(),
             agent: Mutex::new(None),
@@ -247,6 +266,7 @@ pub(crate) struct AcpHarnessRunner {
     /// The full text sent to the agent, including server-composed context.
     prompt_text: String,
     harness_working_dir: PathBuf,
+    model_config: Option<String>,
     task_id: Option<AmbientAgentTaskId>,
     terminal_driver: ModelHandle<TerminalDriver>,
     attachments: Arc<AttachmentResolver>,
@@ -387,7 +407,7 @@ impl HarnessRunner for AcpHarnessRunner {
                 initialize.protocol_version,
                 initialize.auth_methods.len(),
             );
-            let session: NewSessionResponse = connection
+            let mut session: NewSessionResponse = connection
                 .request(
                     protocol::METHOD_SESSION_NEW,
                     NewSessionParams {
@@ -397,7 +417,22 @@ impl HarnessRunner for AcpHarnessRunner {
                 )
                 .await
                 .context("session/new failed")?;
-            Ok::<_, anyhow::Error>(session.session_id)
+            configure_model_and_thinking_through_acp(
+                &connection,
+                &mut session,
+                self.model_config.as_deref(),
+            )
+            .await?;
+            let suppressed_startup_message = match self.harness {
+                Harness::Pi => pi::startup_message(&session.meta),
+                Harness::Claude
+                | Harness::Codex
+                | Harness::Gemini
+                | Harness::Oz
+                | Harness::OpenCode
+                | Harness::Unknown => None,
+            };
+            Ok::<_, anyhow::Error>((session.session_id, suppressed_startup_message))
         }
         .fuse();
         pin_mut!(handshake);
@@ -408,11 +443,20 @@ impl HarnessRunner for AcpHarnessRunner {
                 Err(anyhow!("the agent did not complete its handshake within {HANDSHAKE_TIMEOUT:?}"))
             }
         };
-        let session_id = match session_id {
-            Ok(session_id) => session_id,
+        let (session_id, suppressed_startup_message) = match session_id {
+            Ok(session) => session,
             Err(error) => {
                 connection.close().await;
                 self.interrupt_terminal(foreground).await;
+                if error
+                    .downcast_ref::<RpcError>()
+                    .is_some_and(|error| error.code == -32000)
+                {
+                    return Err(AgentDriverError::HarnessAuthCheckFailed {
+                        harness: self.harness.to_string(),
+                        detail: "ACP authentication required".to_owned(),
+                    });
+                }
                 return Err(self.setup_failed(format!("{error:#}")));
             }
         };
@@ -447,6 +491,7 @@ impl HarnessRunner for AcpHarnessRunner {
             run_id,
             turn: Mutex::new(turn),
             session_id,
+            suppressed_startup_message: Mutex::new(suppressed_startup_message),
             prompt_text: self.prompt_text.clone(),
             attachments: self.attachments.clone(),
         };
@@ -516,6 +561,10 @@ struct TurnDriver {
     /// The currently open request stream.
     turn: Mutex<ExternalHarnessTurn>,
     session_id: String,
+    /// Text the adapter announced at `session/new` and will also stream once as an agent
+    /// message chunk. That chunk is not part of any response, so it is dropped on arrival and
+    /// this is cleared.
+    suppressed_startup_message: Mutex<Option<String>>,
     prompt_text: String,
     attachments: Arc<AttachmentResolver>,
 }
@@ -668,6 +717,13 @@ impl TurnDriver {
                 return Ok(());
             }
         };
+        if let SessionUpdate::AgentMessageChunk { content, .. } = &params.update {
+            let mut suppressed = self.suppressed_startup_message.lock();
+            if suppressed.as_deref() == Some(content.as_text().trim()) {
+                suppressed.take();
+                return Ok(());
+            }
+        }
         let events = mapper.map_update(params.update);
         self.apply_events(mapper, events).await
     }
