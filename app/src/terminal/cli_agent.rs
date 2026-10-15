@@ -253,12 +253,13 @@ impl CLIAgent {
     fn command_prefix_aliases(&self) -> &'static [&'static str] {
         match self {
             CLIAgent::DeepSeek => &["deepseek-tui"],
+            CLIAgent::Antigravity => &["antigravity"],
             CLIAgent::Kiro => &["kiro"],
             _ => &[],
         }
     }
 
-    fn matches_command_prefix(&self, command: &str) -> bool {
+    pub(crate) fn matches_command_prefix(&self, command: &str) -> bool {
         command == self.command_prefix() || self.command_prefix_aliases().contains(&command)
     }
 
