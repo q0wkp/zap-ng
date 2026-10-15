@@ -403,11 +403,18 @@ impl HarnessRunner for AcpHarnessRunner {
                     initialize.protocol_version
                 );
             }
+            let capabilities = &initialize.agent_capabilities;
+            let extra_capabilities = capabilities.extra.keys().cloned().collect::<Vec<_>>();
             log::info!(
-                "ACP agent initialized: protocol v{} agent={agent_description} auth_methods={}",
+                "ACP agent initialized: protocol v{} agent={agent_description} auth_methods={} \
+                 load_session={} prompt_capabilities={:?} other_capabilities={extra_capabilities:?}",
                 initialize.protocol_version,
                 initialize.auth_methods.len(),
+                capabilities.load_session,
+                capabilities.prompt_capabilities,
             );
+            self.attachments
+                .set_prompt_capabilities(capabilities.prompt_capabilities);
             let mut session: NewSessionResponse = connection
                 .request(
                     protocol::METHOD_SESSION_NEW,
@@ -537,8 +544,16 @@ impl HarnessRunner for AcpHarnessRunner {
         };
         if let Some(session_id) = session_id {
             connection
-                .notify(protocol::METHOD_SESSION_CANCEL, CancelParams { session_id })
+                .notify(
+                    protocol::METHOD_SESSION_CANCEL,
+                    CancelParams {
+                        session_id: session_id.clone(),
+                    },
+                )
                 .await?;
+            connection
+                .cancel_pending_permission_requests(&session_id)
+                .await;
         }
         connection.close().await;
         Ok(())
