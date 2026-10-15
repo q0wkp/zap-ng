@@ -391,9 +391,8 @@ impl RequestParams {
         let byop_target_task_id = if request_input.input_messages.len() == 1 {
             request_input
                 .input_messages
-                .keys()
-                .next()
-                .map(ToString::to_string)
+                .first()
+                .map(|(task_id, _)| task_id.to_string())
         } else {
             None
         };

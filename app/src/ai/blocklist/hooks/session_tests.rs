@@ -211,7 +211,7 @@ fn a_conversation_with_exchanges_is_not_a_new_session() {
                     .update_conversation_for_new_request_input(
                         RequestInput {
                             conversation_id: harness.conversation_id,
-                            input_messages: std::collections::HashMap::from([(task_id, vec![])]),
+                            input_messages: vec![(task_id, vec![])],
                             working_directory: None,
                             model_id: LLMId::from("test-model"),
                             coding_model_id: LLMId::from("test-coding-model"),

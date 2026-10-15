@@ -48,7 +48,7 @@ fn a_boundary_before_a_request_names_that_requests_model_not_the_last_exchanges(
                     .update_conversation_for_new_request_input(
                         RequestInput {
                             conversation_id: harness.conversation_id,
-                            input_messages: std::collections::HashMap::from([(task_id, vec![])]),
+                            input_messages: vec![(task_id, vec![])],
                             working_directory: None,
                             model_id: LLMId::from("last-model"),
                             coding_model_id: LLMId::from("test-coding-model"),

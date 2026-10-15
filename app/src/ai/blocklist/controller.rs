@@ -218,7 +218,9 @@ pub enum BlocklistAIControllerEvent {
 #[derive(Debug, Clone)]
 pub struct RequestInput {
     pub conversation_id: AIConversationId,
-    pub input_messages: HashMap<TaskId, Vec<AIAgentInput>>,
+    /// Ordered input batches; a task may appear more than once. Empty batches preserve history
+    /// exchanges for shared-session viewers without adding a wire input.
+    pub input_messages: Vec<(TaskId, Vec<AIAgentInput>)>,
     pub working_directory: Option<String>,
     pub model_id: LLMId,
     pub coding_model_id: LLMId,
@@ -258,7 +260,7 @@ impl RequestInput {
             terminal_surface_id,
             app,
         );
-        me.input_messages.insert(task_id, inputs);
+        me.input_messages.push((task_id, inputs));
         me
     }
 
@@ -279,19 +281,19 @@ impl RequestInput {
             app,
         );
         for result in action_results.into_iter() {
-            me.input_messages
-                .entry(result.task_id.clone())
-                .or_default()
-                .push(AIAgentInput::ActionResult {
+            me.input_messages.push((
+                result.task_id.clone(),
+                vec![AIAgentInput::ActionResult {
                     result,
                     context: context.clone(),
-                });
+                }],
+            ));
         }
         me
     }
 
     pub fn all_inputs(&self) -> impl Iterator<Item = &AIAgentInput> {
-        self.input_messages.values().flatten()
+        self.input_messages.iter().flat_map(|(_, inputs)| inputs)
     }
 
     pub fn with_supported_tools(mut self, tools: Vec<ToolType>) -> Self {
@@ -301,7 +303,7 @@ impl RequestInput {
 
     fn remove_action_results_by_tool_call_id(&mut self, keys: &HashSet<(String, String)>) -> usize {
         let mut removed = 0;
-        for inputs in self.input_messages.values_mut() {
+        for (_, inputs) in self.input_messages.iter_mut() {
             let before = inputs.len();
             inputs.retain(|input| {
                 let AIAgentInput::ActionResult { result, .. } = input else {
@@ -2104,9 +2106,7 @@ impl BlocklistAIController {
         if let (Some(steered_input), Some(root_task_id)) = (steered_input, root_task_id) {
             request_input
                 .input_messages
-                .entry(root_task_id)
-                .or_default()
-                .push(steered_input);
+                .push((root_task_id, vec![steered_input]));
         }
 
         let _ = self.send_request_input(
@@ -2154,14 +2154,13 @@ impl BlocklistAIController {
                 ctx,
             );
             for result in finished_results {
-                request_input
-                    .input_messages
-                    .entry(result.task_id.clone())
-                    .or_default()
-                    .push(AIAgentInput::ActionResult {
+                request_input.input_messages.push((
+                    result.task_id.clone(),
+                    vec![AIAgentInput::ActionResult {
                         result,
                         context: context.clone(),
-                    });
+                    }],
+                ));
             }
         }
 
@@ -2423,9 +2422,7 @@ impl BlocklistAIController {
         if let (Some(steered_input), Some(root_task_id)) = (steered_input, root_task_id) {
             request_input
                 .input_messages
-                .entry(root_task_id)
-                .or_default()
-                .push(steered_input);
+                .push((root_task_id, vec![steered_input]));
         }
         let _ = self.send_request_input(
             request_input,
