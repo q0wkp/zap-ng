@@ -19,6 +19,7 @@ mod attachments;
 mod bridge;
 mod connection;
 mod launch;
+mod manifest;
 mod mapping;
 mod model_config;
 mod policy;
@@ -35,7 +36,6 @@ use anyhow::{Context as _, Result, anyhow};
 use async_trait::async_trait;
 pub(crate) use bridge::run_bridge;
 use futures::{FutureExt, future, pin_mut, select};
-pub(crate) use launch::AcpLaunchSpec;
 use parking_lot::Mutex;
 use serde_json::Value;
 use uuid::Uuid;
@@ -54,6 +54,8 @@ use warpui::{ModelContext, ModelHandle, ModelSpawner};
 use self::attachments::AttachmentResolver;
 use self::bridge::{BridgeListener, bridge_command};
 use self::connection::{AcpConnection, RpcError};
+use self::launch::AcpLaunchSpec;
+use self::manifest::HarnessManifest;
 use self::mapping::AcpTurnMapper;
 use self::model_config::configure_model_and_thinking_through_acp;
 use self::policy::{PolicyDecision, PolicyRequest};
@@ -74,8 +76,8 @@ use super::gemini::prepare_gemini_environment_config;
 use super::pi;
 use super::pi::prepare_pi_environment_config;
 use super::{
-    ClaudeHarness, CodexHarness, GeminiHarness, HarnessRunner, JSONMCPServer, SavePoint,
-    ThirdPartyHarness, validate_cli_installed,
+    HarnessRunner, JSONMCPServer, SavePoint, ThirdPartyHarness, install_docs_url,
+    validate_cli_installed,
 };
 use crate::ai::agent::CancellationReason;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
@@ -90,27 +92,18 @@ use crate::terminal::CLIAgent;
 /// `session/new` handshakes.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// A third-party harness driven over ACP. `harness` is the harness identity (which decides
-/// bootstrap, auth checks, and server-side bookkeeping); `launch` is the ACP adapter process.
-pub(crate) struct AcpHarness {
+/// A third-party harness driven over ACP with manifest-defined launch and setup metadata.
+pub(super) struct AcpHarness {
     harness: Harness,
-    launch: AcpLaunchSpec,
+    manifest: HarnessManifest,
 }
 
 impl AcpHarness {
-    pub(crate) fn new(harness: Harness, launch: AcpLaunchSpec) -> Self {
-        Self { harness, launch }
-    }
-
-    /// The terminal-based harness with the same identity, whose per-harness knowledge (install
-    /// docs, auth checks) applies regardless of transport. Pi has no terminal-based harness.
-    fn pty_harness(&self) -> Option<Box<dyn ThirdPartyHarness>> {
-        match self.harness {
-            Harness::Claude => Some(Box::new(ClaudeHarness)),
-            Harness::Codex => Some(Box::new(CodexHarness)),
-            Harness::Gemini => Some(Box::new(GeminiHarness)),
-            Harness::Pi | Harness::Oz | Harness::OpenCode | Harness::Unknown => None,
-        }
+    pub(super) fn new(harness: Harness) -> Result<Self, AgentDriverError> {
+        Ok(Self {
+            harness,
+            manifest: manifest::resolve(harness)?,
+        })
     }
 
     /// Writes the harness's own config files (trust, auth, system prompt) the way the terminal
@@ -173,24 +166,23 @@ impl ThirdPartyHarness for AcpHarness {
     }
 
     fn install_docs_url(&self) -> Option<&'static str> {
-        self.pty_harness()
-            .and_then(|harness| harness.install_docs_url())
+        install_docs_url(self.harness)
     }
 
     fn validate(&self) -> Result<(), AgentDriverError> {
-        validate_cli_installed(&self.launch.program, self.install_docs_url())
+        if self.manifest.is_sidecar {
+            Ok(())
+        } else {
+            validate_cli_installed(&self.manifest.launch.program, self.install_docs_url())
+        }
     }
 
     fn auth_check_command(&self) -> Option<String> {
-        self.pty_harness()
-            .and_then(|harness| harness.auth_check_command())
+        self.manifest.auth_check_command.clone()
     }
 
-    /// The agent's stderr lands in its terminal block, so the CLI's failure signatures apply.
-    fn runtime_error_patterns(&self) -> &'static [&'static str] {
-        self.pty_harness()
-            .map(|harness| harness.runtime_error_patterns())
-            .unwrap_or(&[])
+    fn runtime_error_patterns_for_run(&self) -> Vec<String> {
+        self.manifest.runtime_error_patterns.clone()
     }
 
     fn drives_cli_agent_session(&self) -> bool {
@@ -240,7 +232,7 @@ impl ThirdPartyHarness for AcpHarness {
         let attachments = AttachmentResolver::new();
         Ok(Box::new(AcpHarnessRunner {
             harness: self.harness,
-            launch: self.launch.clone(),
+            launch: self.manifest.launch.clone(),
             user_prompt: prompt.to_owned(),
             prompt_text,
             harness_working_dir: harness_working_dir.to_path_buf(),

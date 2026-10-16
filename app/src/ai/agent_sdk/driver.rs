@@ -1420,9 +1420,16 @@ impl AgentDriver {
                 .await?;
                 Self::run_preflight_checks(harness.as_ref(), &foreground).await?;
 
-                let runtime_error_patterns = harness.runtime_error_patterns();
-                Self::run_harness(runner, runtime_error_patterns, &foreground, harness_exit_rx)
-                    .await
+                let runtime_error_patterns = harness.runtime_error_patterns_for_run();
+                let runtime_error_patterns: Vec<&str> =
+                    runtime_error_patterns.iter().map(String::as_str).collect();
+                Self::run_harness(
+                    runner,
+                    &runtime_error_patterns,
+                    &foreground,
+                    harness_exit_rx,
+                )
+                .await
             }
             HarnessKind::Unsupported(harness) => Err(AgentDriverError::HarnessSetupFailed {
                 harness: harness.to_string(),
@@ -1666,7 +1673,7 @@ impl AgentDriver {
     /// same `AuthenticationRequired` error code used by the auth preflight.
     async fn run_harness(
         runner: Arc<dyn harness::HarnessRunner>,
-        runtime_error_patterns: &'static [&'static str],
+        runtime_error_patterns: &[&str],
         foreground: &ModelSpawner<Self>,
         harness_exit_rx: oneshot::Receiver<()>,
     ) -> Result<(), AgentDriverError> {
