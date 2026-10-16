@@ -253,7 +253,7 @@ use crate::ai::blocklist::{
     BlocklistAIActionEvent, BlocklistAIActionModel, BlocklistAIContextEvent,
     BlocklistAIContextModel, BlocklistAIController, BlocklistAIControllerEvent,
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, BlocklistAIInputEvent, BlocklistAIInputModel,
-    ClientIdentifiers, ConversationSelection, ConversationStatusUpdate, InputConfig, InputType,
+    CancellationRoute, ClientIdentifiers, ConversationSelection, ConversationStatusUpdate, InputConfig, InputType,
     LegacyPassiveSuggestionsEvent, LegacyPassiveSuggestionsModel, MaaPassiveSuggestionsEvent,
     MaaPassiveSuggestionsModel, PRE_REWIND_PREFIX, PassiveSuggestionsModels, PendingAttachment,
     PendingQueryState, PromptSuggestionExecutor, PromptSuggestionExecutorEvent, QueuedQuery,
@@ -8257,13 +8257,18 @@ impl TerminalView {
             .as_ref(ctx)
             .has_active_stream_for_conversation(conversation_id, ctx);
 
-        self.ai_controller.update(ctx, |controller, ctx| {
-            controller.cancel_conversation_progress(
+        let route = self.ai_controller.update(ctx, |controller, ctx| {
+            controller.cancel_conversation_progress_routed(
                 conversation_id,
                 CancellationReason::ManuallyCancelled,
                 ctx,
-            );
+            )
         });
+        // An external harness interrupts its own agent's turn and settles the conversation's
+        // status itself; a Ctrl-C to the PTY would kill the agent instead.
+        if route == CancellationRoute::ExternalHarness {
+            return;
+        }
 
         let visible_conversation_id = self
             .agent_view_controller

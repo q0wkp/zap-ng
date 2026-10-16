@@ -23,6 +23,7 @@ mod mapping;
 mod model_config;
 mod policy;
 mod protocol;
+mod turn_driver;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -43,7 +44,7 @@ use warp_core::channel::ChannelState;
 use warp_core::safe_warn;
 use warp_errors::report_error;
 use warp_managed_secrets::ManagedSecretValue;
-use warp_multi_agent_api::response_event::{StreamFinished, stream_finished};
+use warp_multi_agent_api::response_event::StreamFinished;
 use warp_multi_agent_api::{ClientAction, ResponseEvent, response_event};
 use warp_util::path::{EscapeChar, ShellFamily};
 use warpui::r#async::Timer;
@@ -52,16 +53,18 @@ use warpui::{ModelContext, ModelHandle, ModelSpawner};
 
 use self::attachments::AttachmentResolver;
 use self::bridge::{BridgeListener, bridge_command};
-use self::connection::{AcpConnection, InboundNotification, RpcError};
-use self::mapping::{AcpTurnMapper, TurnEvent};
+use self::connection::{AcpConnection, RpcError};
+use self::mapping::AcpTurnMapper;
 use self::model_config::configure_model_and_thinking_through_acp;
 use self::policy::{PolicyDecision, PolicyRequest};
 use self::protocol::{
-    CancelParams, ClientCapabilities, ClientInfo, ContentBlock, FsCapabilities, InitializeParams,
+    CancelParams, ClientCapabilities, ClientInfo, FsCapabilities, InitializeParams,
     InitializeResponse, McpServer, NewSessionParams, NewSessionResponse, PROTOCOL_VERSION,
-    PermissionOptionKind, PermissionOutcome, PromptParams, PromptResponse, ReadTextFileParams,
-    ReadTextFileResponse, RequestPermissionParams, RequestPermissionResponse, SessionUpdate,
-    SessionUpdateParams, StopReason, WriteTextFileParams,
+    PermissionOptionKind, PermissionOutcome, ReadTextFileParams, ReadTextFileResponse,
+    RequestPermissionParams, RequestPermissionResponse, WriteTextFileParams,
+};
+use self::turn_driver::{
+    EXIT_CANCEL_DEADLINE, STEER_CANCEL_DEADLINE, TurnCancellation, TurnDriver, TurnHost, TurnState,
 };
 use super::super::terminal::{CommandHandle, TerminalDriver};
 use super::super::{AgentDriver, AgentDriverError};
@@ -74,9 +77,11 @@ use super::{
     ClaudeHarness, CodexHarness, GeminiHarness, HarnessRunner, JSONMCPServer, SavePoint,
     ThirdPartyHarness, validate_cli_installed,
 };
+use crate::ai::agent::CancellationReason;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::{
-    BlocklistAIController, ExternalHarnessPrompt, ExternalHarnessTurn, ResponseStreamId,
+    BlocklistAIController, ExternalHarnessCancel, ExternalHarnessPrompt, ExternalHarnessTurn,
+    ResponseStreamId,
 };
 use crate::ai::mcp::JSONTransportType;
 use crate::terminal::CLIAgent;
@@ -249,6 +254,7 @@ impl ThirdPartyHarness for AcpHarness {
                 .map(|(name, server)| mcp_server_for_acp(name, server))
                 .collect(),
             agent: Mutex::new(None),
+            turn_state: Arc::default(),
         }))
     }
 }
@@ -273,6 +279,8 @@ pub(crate) struct AcpHarnessRunner {
     attachments: Arc<AttachmentResolver>,
     mcp_servers: Vec<McpServer>,
     agent: Mutex<Option<RunningAgent>>,
+    /// Turn activity reported by the turn driver.
+    turn_state: Arc<TurnState>,
 }
 
 impl AcpHarnessRunner {
@@ -481,18 +489,27 @@ impl HarnessRunner for AcpHarnessRunner {
         }
 
         let run_id = self.task_id.map(|id| id.to_string());
-        let turn = begin_turn(foreground, &self.terminal_driver, run_id.clone()).await;
-        let turn = match turn {
+        let host = Arc::new(DriverTurnHost {
+            foreground: foreground.clone(),
+            terminal_driver: self.terminal_driver.clone(),
+            run_id,
+        });
+        let turn = match host.begin_turn().await {
             Ok(turn) => turn,
             Err(error) => {
                 connection.close().await;
                 self.interrupt_terminal(foreground).await;
-                return Err(error);
+                return Err(AgentDriverError::HarnessSetupFailed {
+                    harness: "acp".to_owned(),
+                    reason: format!("{error:#}"),
+                });
             }
         };
         let (follow_up_tx, follow_up_rx) = async_channel::unbounded::<ExternalHarnessPrompt>();
+        let (cancel_tx, cancel_rx) = async_channel::unbounded::<ExternalHarnessCancel>();
         with_ai_controller(foreground, &self.terminal_driver, move |controller, _| {
             controller.set_external_harness_prompt_sink(follow_up_tx);
+            controller.set_external_harness_cancel_sink(cancel_tx);
         })
         .await?;
 
@@ -508,15 +525,17 @@ impl HarnessRunner for AcpHarnessRunner {
         let turn_driver = TurnDriver {
             connection,
             notifications,
-            follow_ups: follow_up_rx,
-            foreground: foreground.clone(),
-            terminal_driver: self.terminal_driver.clone(),
-            run_id,
-            turn: Mutex::new(turn),
+            follow_ups: Some(follow_up_rx),
+            cancels: Some(cancel_rx),
+            host,
+            state: self.turn_state.clone(),
+            turn,
             session_id,
-            suppressed_startup_message: Mutex::new(suppressed_startup_message),
+            suppressed_startup_message,
             prompt_text: self.prompt_text.clone(),
             attachments: self.attachments.clone(),
+            queued: std::collections::VecDeque::new(),
+            cancel_deadline: STEER_CANCEL_DEADLINE,
         };
         background
             .spawn(async move { turn_driver.run(&mut mapper).await })
@@ -538,6 +557,9 @@ impl HarnessRunner for AcpHarnessRunner {
         Ok(())
     }
 
+    /// Cancels any turn in flight and waits up to [`EXIT_CANCEL_DEADLINE`] for the agent to
+    /// answer it before closing the connection, so an agent that persists its session at the end
+    /// of a turn gets to. The driver's exit ladder only starts once this returns.
     async fn exit(&self, _foreground: &ModelSpawner<AgentDriver>) -> Result<()> {
         let Some((connection, session_id)) = self.running_agent() else {
             return Ok(());
@@ -554,9 +576,22 @@ impl HarnessRunner for AcpHarnessRunner {
             connection
                 .cancel_pending_permission_requests(&session_id)
                 .await;
+            let idle = self.turn_state.wait_until_idle().fuse();
+            pin_mut!(idle);
+            select! {
+                _ = idle => {}
+                _ = Timer::after(EXIT_CANCEL_DEADLINE).fuse() => log::warn!(
+                    "ACP agent did not answer session/cancel within {EXIT_CANCEL_DEADLINE:?} \
+                     on exit; closing anyway"
+                ),
+            }
         }
         connection.close().await;
         Ok(())
+    }
+
+    fn is_settling_turn(&self) -> bool {
+        self.turn_state.is_settling()
     }
 
     /// Interrupts the agent's block; the driver's exit ladder force-kills the process group if
@@ -570,223 +605,6 @@ impl HarnessRunner for AcpHarnessRunner {
 
     async fn cleanup(&self, _foreground: &ModelSpawner<AgentDriver>) -> Result<()> {
         self.agent.lock().take();
-        Ok(())
-    }
-}
-
-/// Runs the initial prompt turn, then any follow-up prompts that arrive while the session is
-/// open. The session ends when the driver closes the connection (its idle window elapsed or it
-/// is shutting down), when the controller unbinds the conversation, or when the agent leaves.
-///
-/// A prompt turn spans one or more MAA request streams: every time the agent reports results
-/// for tool calls announced in the current stream, that stream is finished and a new one is
-/// opened, as the MAA server does for its own tool round trips.
-struct TurnDriver {
-    connection: Arc<AcpConnection>,
-    notifications: async_channel::Receiver<InboundNotification>,
-    /// Follow-up prompts injected into the conversation (e.g. by shared-session viewers).
-    follow_ups: async_channel::Receiver<ExternalHarnessPrompt>,
-    foreground: ModelSpawner<AgentDriver>,
-    terminal_driver: ModelHandle<TerminalDriver>,
-    run_id: Option<String>,
-    /// The currently open request stream.
-    turn: Mutex<ExternalHarnessTurn>,
-    session_id: String,
-    /// Text the adapter announced at `session/new` and will also stream once as an agent
-    /// message chunk. That chunk is not part of any response, so it is dropped on arrival and
-    /// this is cleared.
-    suppressed_startup_message: Mutex<Option<String>>,
-    prompt_text: String,
-    attachments: Arc<AttachmentResolver>,
-}
-
-impl TurnDriver {
-    /// A failed turn is already reflected in the conversation status (the stream finishes with
-    /// an internal error), which is what the task status follows; the block's exit code remains
-    /// the agent's own.
-    async fn run(self, mapper: &mut AcpTurnMapper) {
-        let initial = vec![ContentBlock::Text {
-            text: self.prompt_text.clone(),
-        }];
-        let mut turn_result = self.run_turn(mapper, initial).await;
-
-        log::info!("ACP turn finished; accepting follow-ups until the driver ends the run");
-        loop {
-            select! {
-                prompt = self.follow_ups.recv().fuse() => match prompt {
-                    Ok(prompt) => {
-                        log::info!("Running ACP follow-up turn");
-                        turn_result = self.run_follow_up(mapper, prompt).await;
-                    }
-                    // The controller unbound the conversation; nothing more can be routed here.
-                    Err(_) => break,
-                },
-                notification = self.notifications.recv().fuse() => match notification {
-                    Ok(notification) => log::debug!(
-                        "Ignoring ACP notification {} received between turns",
-                        notification.method
-                    ),
-                    // The agent closed its side, typically because the driver closed ours.
-                    Err(_) => break,
-                },
-            }
-        }
-        self.connection.close().await;
-        match turn_result {
-            Ok(stop_reason) => log::info!("ACP turns finished (last stop reason {stop_reason:?})"),
-            Err(error) => log::warn!("ACP turns finished with an error: {error:#}"),
-        }
-    }
-
-    /// Opens a new request stream for a follow-up prompt, echoes it, and runs the turn. The
-    /// echo shows the text only; attachments reach the agent but are not yet rendered on the
-    /// user-query entry.
-    async fn run_follow_up(
-        &self,
-        mapper: &mut AcpTurnMapper,
-        prompt: ExternalHarnessPrompt,
-    ) -> Result<StopReason> {
-        let next = begin_turn(&self.foreground, &self.terminal_driver, self.run_id.clone())
-            .await
-            .map_err(|error| anyhow!("{error}"))?;
-        mapper.start_segment(next.request_id.clone());
-        *self.turn.lock() = next;
-        let echo = vec![mapper.user_query_action(&prompt.text)];
-        self.apply_events(mapper, vec![TurnEvent::Actions(echo)])
-            .await?;
-        let content = self
-            .attachments
-            .prompt_content(prompt.text, prompt.attachments)
-            .await;
-        self.run_turn(mapper, content).await
-    }
-
-    /// Runs one prompt turn to completion and finishes its last request stream.
-    async fn run_turn(
-        &self,
-        mapper: &mut AcpTurnMapper,
-        prompt: Vec<ContentBlock>,
-    ) -> Result<StopReason> {
-        let turn_result = self.prompt(mapper, prompt).await;
-        let finished = match &turn_result {
-            Ok(stop_reason) => stream_finished_for(*stop_reason),
-            Err(error) => {
-                log::error!("ACP turn failed: {error:#}");
-                StreamFinished {
-                    reason: Some(stream_finished::Reason::InternalError(
-                        stream_finished::InternalError {
-                            message: format!("{error:#}"),
-                        },
-                    )),
-                    ..Default::default()
-                }
-            }
-        };
-        let finish_events = mapper.finish_events();
-        if let Err(error) = self.apply_events(mapper, finish_events).await {
-            log::warn!("Failed to settle ACP tool calls: {error}");
-        }
-        let stream_id = self.turn.lock().stream_id.clone();
-        if finish_turn(&self.foreground, &self.terminal_driver, stream_id, finished)
-            .await
-            .is_err()
-        {
-            log::warn!("Agent driver dropped before the ACP turn could be finished");
-        }
-        turn_result
-    }
-
-    /// Sends the prompt and applies every update the agent streams before responding.
-    async fn prompt(
-        &self,
-        mapper: &mut AcpTurnMapper,
-        prompt: Vec<ContentBlock>,
-    ) -> Result<StopReason> {
-        let prompt_fut = self
-            .connection
-            .request::<_, PromptResponse>(
-                protocol::METHOD_SESSION_PROMPT,
-                PromptParams {
-                    session_id: self.session_id.clone(),
-                    prompt,
-                },
-            )
-            .fuse();
-        pin_mut!(prompt_fut);
-        loop {
-            select! {
-                notification = self.notifications.recv().fuse() => match notification {
-                    Ok(notification) => self.handle_notification(mapper, notification).await?,
-                    // The agent closed its stdout; the pending prompt resolves with the error.
-                    Err(_) => break,
-                },
-                response = prompt_fut => {
-                    let response = response?;
-                    while let Ok(notification) = self.notifications.try_recv() {
-                        self.handle_notification(mapper, notification).await?;
-                    }
-                    return Ok(response.stop_reason);
-                }
-            }
-        }
-        prompt_fut.await.map(|response| response.stop_reason)
-    }
-
-    async fn handle_notification(
-        &self,
-        mapper: &mut AcpTurnMapper,
-        notification: InboundNotification,
-    ) -> Result<()> {
-        if notification.method != protocol::METHOD_SESSION_UPDATE {
-            log::debug!("Ignoring ACP notification {}", notification.method);
-            return Ok(());
-        }
-        let params: SessionUpdateParams = match serde_json::from_value(notification.params) {
-            Ok(params) => params,
-            Err(error) => {
-                log::warn!("Ignoring unparseable ACP session/update: {error}");
-                return Ok(());
-            }
-        };
-        if let SessionUpdate::AgentMessageChunk { content, .. } = &params.update {
-            let mut suppressed = self.suppressed_startup_message.lock();
-            if suppressed.as_deref() == Some(content.as_text().trim()) {
-                suppressed.take();
-                return Ok(());
-            }
-        }
-        let events = mapper.map_update(params.update);
-        self.apply_events(mapper, events).await
-    }
-
-    async fn apply_events(&self, mapper: &mut AcpTurnMapper, events: Vec<TurnEvent>) -> Result<()> {
-        for event in events {
-            match event {
-                TurnEvent::Actions(actions) => {
-                    let stream_id = self.turn.lock().stream_id.clone();
-                    apply_actions(&self.foreground, &self.terminal_driver, &stream_id, actions)
-                        .await
-                        .map_err(|error| anyhow!("{error}"))?;
-                }
-                TurnEvent::SegmentBoundary => {
-                    let stream_id = self.turn.lock().stream_id.clone();
-                    finish_turn(
-                        &self.foreground,
-                        &self.terminal_driver,
-                        stream_id,
-                        stream_finished_for(StopReason::EndTurn),
-                    )
-                    .await
-                    .map_err(|error| anyhow!("{error}"))?;
-                    let next =
-                        begin_turn(&self.foreground, &self.terminal_driver, self.run_id.clone())
-                            .await
-                            .map_err(|error| anyhow!("{error}"))?;
-                    mapper.start_segment(next.request_id.clone());
-                    *self.turn.lock() = next;
-                }
-            }
-        }
         Ok(())
     }
 }
@@ -812,38 +630,112 @@ async fn with_ai_controller<T: Send + 'static>(
         .map_err(|_| AgentDriverError::InvalidRuntimeState)
 }
 
-/// Opens a request stream on the driver's bound native conversation.
-async fn begin_turn(
-    foreground: &ModelSpawner<AgentDriver>,
-    terminal_driver: &ModelHandle<TerminalDriver>,
+/// The turn driver's view of the driver: the bound native conversation, reached on the
+/// foreground thread, and the terminal the agent runs in.
+struct DriverTurnHost {
+    foreground: ModelSpawner<AgentDriver>,
+    terminal_driver: ModelHandle<TerminalDriver>,
     run_id: Option<String>,
-) -> Result<ExternalHarnessTurn, AgentDriverError> {
-    with_ai_controller(foreground, terminal_driver, move |controller, ctx| {
-        let conversation_id = controller
-            .native_prompt_conversation_id()
-            .unwrap_or_else(|| controller.bind_native_prompt_conversation(None, ctx));
-        controller.begin_external_harness_turn(conversation_id, run_id, ctx)
-    })
-    .await?
-    .map_err(|error| AgentDriverError::HarnessSetupFailed {
-        harness: "acp".to_owned(),
-        reason: format!("could not open conversation turn: {error}"),
-    })
 }
 
-async fn finish_turn(
-    foreground: &ModelSpawner<AgentDriver>,
-    terminal_driver: &ModelHandle<TerminalDriver>,
-    stream_id: ResponseStreamId,
-    finished: StreamFinished,
-) -> Result<(), AgentDriverError> {
-    apply_event(
-        foreground,
-        terminal_driver,
-        stream_id,
-        response_event::Type::Finished(finished),
-    )
-    .await
+#[async_trait]
+impl TurnHost for DriverTurnHost {
+    async fn begin_turn(&self) -> Result<ExternalHarnessTurn> {
+        let run_id = self.run_id.clone();
+        with_ai_controller(
+            &self.foreground,
+            &self.terminal_driver,
+            move |controller, ctx| {
+                let conversation_id = controller
+                    .native_prompt_conversation_id()
+                    .unwrap_or_else(|| controller.bind_native_prompt_conversation(None, ctx));
+                controller.begin_external_harness_turn(conversation_id, run_id, ctx)
+            },
+        )
+        .await
+        .map_err(|error| anyhow!("{error}"))?
+        .map_err(|error| anyhow!("could not open conversation turn: {error}"))
+    }
+
+    async fn apply_actions(
+        &self,
+        stream_id: &ResponseStreamId,
+        actions: Vec<ClientAction>,
+    ) -> Result<()> {
+        apply_actions(&self.foreground, &self.terminal_driver, stream_id, actions)
+            .await
+            .map_err(|error| anyhow!("{error}"))
+    }
+
+    async fn finish_turn(
+        &self,
+        stream_id: ResponseStreamId,
+        finished: StreamFinished,
+    ) -> Result<()> {
+        apply_event(
+            &self.foreground,
+            &self.terminal_driver,
+            stream_id,
+            response_event::Type::Finished(finished),
+        )
+        .await
+        .map_err(|error| anyhow!("{error}"))
+    }
+
+    async fn cancel_turn(&self, stream_id: ResponseStreamId, by: TurnCancellation) {
+        let reason = match by {
+            TurnCancellation::FollowUp => CancellationReason::FollowUpSubmitted {
+                is_for_same_conversation: true,
+            },
+            TurnCancellation::Interrupt => CancellationReason::ManuallyCancelled,
+        };
+        let cancelled = with_ai_controller(
+            &self.foreground,
+            &self.terminal_driver,
+            move |controller, ctx| {
+                controller.cancel_external_harness_turn(&stream_id, reason, ctx);
+            },
+        )
+        .await;
+        if cancelled.is_err() {
+            log::warn!("Agent driver dropped before the cancelled ACP turn could be finished");
+        }
+    }
+
+    async fn mark_conversation_cancelled(&self) {
+        let marked = with_ai_controller(
+            &self.foreground,
+            &self.terminal_driver,
+            move |controller, ctx| {
+                if let Some(conversation_id) = controller.native_prompt_conversation_id() {
+                    controller.mark_external_harness_conversation_cancelled(conversation_id, ctx);
+                }
+            },
+        )
+        .await;
+        if marked.is_err() {
+            log::warn!(
+                "Agent driver dropped before the ACP conversation could be marked cancelled"
+            );
+        }
+    }
+
+    async fn interrupt_terminal(&self) {
+        let terminal_driver = self.terminal_driver.clone();
+        let _ = self
+            .foreground
+            .spawn(move |_, ctx| {
+                terminal_driver.update(ctx, |driver, ctx| driver.send_interrupt_to_pty(ctx));
+            })
+            .await;
+    }
+
+    async fn turn_driver_stopped(&self) {
+        let _ = with_ai_controller(&self.foreground, &self.terminal_driver, |controller, _| {
+            controller.release_external_harness_sinks();
+        })
+        .await;
+    }
 }
 
 async fn apply_actions(
@@ -880,26 +772,6 @@ async fn apply_event(
         );
     })
     .await
-}
-
-fn stream_finished_for(stop_reason: StopReason) -> StreamFinished {
-    let reason = match stop_reason {
-        StopReason::EndTurn | StopReason::Cancelled => {
-            stream_finished::Reason::Done(stream_finished::Done {})
-        }
-        StopReason::MaxTokens => {
-            stream_finished::Reason::MaxTokenLimit(stream_finished::ReachedMaxTokenLimit {})
-        }
-        StopReason::MaxTurnRequests | StopReason::Refusal | StopReason::Unknown => {
-            stream_finished::Reason::InternalError(stream_finished::InternalError {
-                message: format!("ACP agent stopped: {stop_reason:?}"),
-            })
-        }
-    };
-    StreamFinished {
-        reason: Some(reason),
-        ..Default::default()
-    }
 }
 
 /// What answering the agent's requests needs from the driver: a way onto the foreground thread

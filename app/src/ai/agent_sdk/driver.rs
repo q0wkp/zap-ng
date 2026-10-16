@@ -2426,6 +2426,17 @@ impl AgentDriver {
             if bound_conversation_id != Some(*conversation_id) {
                 return;
             }
+            let is_settling_turn = me
+                .harness
+                .as_ref()
+                .is_some_and(|runner| runner.is_settling_turn());
+            if is_settling_turn && !matches!(new_status, ConversationStatus::InProgress) {
+                log::info!(
+                    "Ambient agent harness lifecycle: event=idle_exit_deferred task_id={:?} conversation_id={conversation_id} status={new_status:?} reason=turn_settling",
+                    me.task_id
+                );
+                return;
+            }
             match new_status {
                 ConversationStatus::InProgress => {
                     log::info!(
