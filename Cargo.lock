@@ -17627,6 +17627,7 @@ dependencies = [
  "smol_str",
  "static_assertions",
  "string-offset",
+ "tempfile",
  "thiserror 2.0.18",
  "typed-path 0.10.0",
  "unicode-general-category",

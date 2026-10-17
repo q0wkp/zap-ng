@@ -100,6 +100,7 @@ signal-hook = "0.3.17"
 signal-hook-mio = { version = "0.2.4", features = ["support-v1_0"] }
 
 [dev-dependencies]
+tempfile.workspace = true
 unicode-segmentation = "1.11.0"
 zap_ng_core = { workspace = true, features = ["test-util"] }
 
