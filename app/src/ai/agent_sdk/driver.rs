@@ -478,7 +478,7 @@ impl AgentDriver {
             idle_on_complete,
             secrets,
             selected_harness,
-            harness_transport: _,
+            harness_transport,
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout,
@@ -507,6 +507,7 @@ impl AgentDriver {
         ));
         env_vars.extend(harness_env_vars(
             selected_harness,
+            harness_transport,
             third_party_harness_model_id.as_deref(),
         ));
 

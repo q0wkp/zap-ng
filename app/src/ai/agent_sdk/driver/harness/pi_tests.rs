@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
-use warp_cli::agent::Harness;
+use warp_cli::agent::{Harness, HarnessTransport};
 
 use super::super::harness_env_vars;
 use super::{
@@ -14,8 +14,8 @@ use crate::ai::mcp::JSONMCPServer;
 
 #[test]
 fn environment_allocates_isolated_session_directories() {
-    let first = harness_env_vars(Harness::Pi, None);
-    let second = harness_env_vars(Harness::Pi, None);
+    let first = harness_env_vars(Harness::Pi, HarnessTransport::Acp, None);
+    let second = harness_env_vars(Harness::Pi, HarnessTransport::Acp, None);
     let first_agent_dir = PathBuf::from(&first[OsStr::new(PI_CODING_AGENT_DIR_ENV)]);
     let second_agent_dir = PathBuf::from(&second[OsStr::new(PI_CODING_AGENT_DIR_ENV)]);
     let first_session_dir = PathBuf::from(&first[OsStr::new("PI_CODING_AGENT_SESSION_DIR")]);

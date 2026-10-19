@@ -426,12 +426,17 @@ pub(crate) fn task_env_vars(
 
 /// Returns the per-run environment for a third-party harness.
 ///
-/// Model selection is carried in the environment only for the PTY transport; ACP sessions
-/// select their model through the protocol instead. We use the `ANTHROPIC_MODEL` env var
+/// Claude Code reads its model from `ANTHROPIC_MODEL` on both transports. We use the env var
 /// rather than the `--model` CLI flag because the env var is the most reliable mechanism and
 /// avoids precedence conflicts with Claude Code's `settings.json`.
+///
+/// An ACP session additionally selects the model through the protocol, which only accepts
+/// values the adapter advertises from Claude Code's model picker. The picker lists aliases
+/// such as `opus` and `sonnet`, so `ANTHROPIC_CUSTOM_MODEL_OPTION` adds the requested id as a
+/// picker entry and lets the protocol selection match it verbatim.
 pub(crate) fn harness_env_vars(
     selected_harness: Harness,
+    transport: HarnessTransport,
     third_party_harness_model_id: Option<&str>,
 ) -> HashMap<OsString, OsString> {
     if selected_harness == Harness::Pi {
@@ -448,6 +453,12 @@ pub(crate) fn harness_env_vars(
     match selected_harness {
         Harness::Claude => {
             env_vars.insert(OsString::from("ANTHROPIC_MODEL"), OsString::from(model_id));
+            if transport == HarnessTransport::Acp && model_id != "default" {
+                env_vars.insert(
+                    OsString::from("ANTHROPIC_CUSTOM_MODEL_OPTION"),
+                    OsString::from(model_id),
+                );
+            }
         }
         Harness::Oz
         | Harness::OpenCode

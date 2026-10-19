@@ -3,11 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed a Windows-only test attribute.
 
+use std::ffi::OsStr;
+
 use warp_cli::agent::{Harness, HarnessTransport};
 
 use super::{
     HARNESS_FAILURE_OUTPUT_MAX_BYTES, HARNESS_FAILURE_OUTPUT_TRUNCATION_MARKER, HarnessKind,
-    auth_check_command_for, harness_kind, prepare_harness_failure_output,
+    auth_check_command_for, harness_env_vars, harness_kind, prepare_harness_failure_output,
     truncate_harness_failure_output, validate_cli_installed,
 };
 use crate::ai::agent_sdk::driver::AgentDriverError;
@@ -78,6 +80,33 @@ fn acp_transport_does_not_affect_the_oz_harness() {
         harness_kind(Harness::Oz, HarnessTransport::Acp),
         Ok(HarnessKind::Oz)
     ));
+}
+
+#[test]
+fn claude_model_env_vars_depend_on_transport() {
+    let model_id = "claude-fable-5-1";
+    let pty = harness_env_vars(Harness::Claude, HarnessTransport::Pty, Some(model_id));
+    assert_eq!(
+        pty.get(OsStr::new("ANTHROPIC_MODEL")).map(|v| v.to_str()),
+        Some(Some("claude-fable-5-1"))
+    );
+    assert!(!pty.contains_key(OsStr::new("ANTHROPIC_CUSTOM_MODEL_OPTION")));
+
+    let acp = harness_env_vars(Harness::Claude, HarnessTransport::Acp, Some(model_id));
+    assert_eq!(
+        acp.get(OsStr::new("ANTHROPIC_MODEL")).map(|v| v.to_str()),
+        Some(Some("claude-fable-5-1"))
+    );
+    assert_eq!(
+        acp.get(OsStr::new("ANTHROPIC_CUSTOM_MODEL_OPTION"))
+            .map(|v| v.to_str()),
+        Some(Some("claude-fable-5-1"))
+    );
+
+    let acp_default = harness_env_vars(Harness::Claude, HarnessTransport::Acp, Some("default"));
+    assert!(!acp_default.contains_key(OsStr::new("ANTHROPIC_CUSTOM_MODEL_OPTION")));
+
+    assert!(harness_env_vars(Harness::Claude, HarnessTransport::Acp, None).is_empty());
 }
 
 #[test]
