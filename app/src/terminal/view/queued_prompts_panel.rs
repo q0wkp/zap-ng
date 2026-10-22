@@ -1097,14 +1097,23 @@ fn render_row(props: RenderRowProps<'_>, app: &AppContext) -> Box<dyn Element> {
                     )
                     .with_child(Expanded::new(1., preview).finish())
                     .finish()
-            } else if origin == QueuedQueryOrigin::LrcAutoQueue
-                || origin == QueuedQueryOrigin::PendingLrcAutoQueue
-            {
+            } else if matches!(
+                origin,
+                QueuedQueryOrigin::LrcAutoQueue
+                    | QueuedQueryOrigin::PendingLrcAutoQueue
+                    | QueuedQueryOrigin::LocalSteering
+            ) {
                 let suffix_color: ColorU = theme.sub_text_color(theme.surface_1()).into();
-                // Suffix on rows auto-queued during an agent-requested long-running command,
-                // which fire when that command completes rather than at the end of the response.
+                // Rows that do not simply fire after the response carry an italic suffix
+                // explaining when they will: an LRC auto-queue row fires when the command
+                // completes, a steered row at the agent's next request boundary.
+                let suffix_text = if origin == QueuedQueryOrigin::LocalSteering {
+                    crate::t!("terminal-queued-next-turn")
+                } else {
+                    crate::t!("terminal-queued-until-command-finishes")
+                };
                 let suffix = Text::new(
-                    crate::t!("terminal-queued-until-command-finishes"),
+                    suffix_text,
                     appearance.ui_font_family(),
                     queued_input_font_size,
                 )

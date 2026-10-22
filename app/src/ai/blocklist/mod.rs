@@ -90,7 +90,7 @@ pub(crate) use persistence::PersistedAIInputType;
 pub(crate) use persistence::{PersistedAIInput, SerializedBlockListItem};
 pub(crate) use queued_query::{
     AutofireAction, QueuedPromptDeliveryMode, QueuedQuery, QueuedQueryEvent, QueuedQueryId,
-    QueuedQueryModel, QueuedQueryOrigin, is_lrc_auto_queue_active,
+    QueuedQueryModel, QueuedQueryOrigin, is_lrc_auto_queue_active, is_prompt_steering_enabled,
 };
 pub use suggestion_chip_view::*;
 pub use view_util::error_color;
