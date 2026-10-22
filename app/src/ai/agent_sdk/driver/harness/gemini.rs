@@ -21,8 +21,11 @@ use warpui::{ModelHandle, ModelSpawner};
 
 use super::super::terminal::{CommandHandle, TerminalDriver};
 use super::super::{AgentDriver, AgentDriverError};
+use super::ResolvedMCPServers;
 use super::json_utils::{read_json_file_or_default, write_json_file};
-use super::{HarnessRunner, JSONMCPServer, SavePoint, ThirdPartyHarness, install_docs_url, write_temp_file};
+use super::{
+    HarnessRunner, SavePoint, ThirdPartyHarness, install_docs_url, write_temp_file,
+};
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_events::AgentEventStreamClient;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
@@ -60,7 +63,7 @@ impl ThirdPartyHarness for GeminiHarness {
         terminal_driver: ModelHandle<TerminalDriver>,
         _resolved_env_vars: &HashMap<OsString, OsString>,
         _resolved_secrets: &HashMap<String, ManagedSecretValue>,
-        _resolved_mcp_servers: &HashMap<String, JSONMCPServer>,
+        _resolved_mcp_servers: &ResolvedMCPServers,
         _third_party_harness_model_id: Option<&str>,
     ) -> Result<Box<dyn HarnessRunner>, AgentDriverError> {
         // Prepare the environment config files.

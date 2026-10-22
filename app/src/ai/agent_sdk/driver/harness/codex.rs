@@ -16,8 +16,11 @@ use warpui::{ModelHandle, ModelSpawner};
 
 use super::super::terminal::{CommandHandle, TerminalDriver};
 use super::super::{AgentDriver, AgentDriverError};
+use super::ResolvedMCPServers;
 use super::json_utils::read_json_file_or_default;
-use super::{HarnessRunner, JSONMCPServer, SavePoint, ThirdPartyHarness, install_docs_url, write_temp_file};
+use super::{
+    HarnessRunner, JSONMCPServer, SavePoint, ThirdPartyHarness, install_docs_url, write_temp_file,
+};
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_events::AgentEventStreamClient;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
@@ -83,7 +86,7 @@ impl ThirdPartyHarness for CodexHarness {
         terminal_driver: ModelHandle<TerminalDriver>,
         resolved_env_vars: &HashMap<OsString, OsString>,
         resolved_secrets: &HashMap<String, ManagedSecretValue>,
-        resolved_mcp_servers: &HashMap<String, JSONMCPServer>,
+        resolved_mcp_servers: &ResolvedMCPServers,
         third_party_harness_model_id: Option<&str>,
     ) -> Result<Box<dyn HarnessRunner>, AgentDriverError> {
         // Prepare the environment config files.
@@ -92,7 +95,7 @@ impl ThirdPartyHarness for CodexHarness {
             system_prompt,
             resolved_env_vars,
             resolved_secrets,
-            resolved_mcp_servers,
+            &resolved_mcp_servers.configs,
             third_party_harness_model_id,
         )
         .map_err(|error| AgentDriverError::HarnessConfigSetupFailed {

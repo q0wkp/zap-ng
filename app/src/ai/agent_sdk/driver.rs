@@ -41,7 +41,8 @@ use crate::ai::agent_sdk::driver::harness::exit_escalation::{
     ExitEscalation, ExitEscalationAction, ExitEscalationEvent, driver_result_after_harness_run,
 };
 use crate::ai::agent_sdk::driver::harness::{
-    HarnessKind, HarnessRunner, SavePoint, ThirdPartyHarness, harness_env_vars, task_env_vars,
+    HarnessKind, HarnessRunner, ResolvedMCPServers, SavePoint, ThirdPartyHarness, harness_env_vars,
+    task_env_vars,
 };
 use crate::ai::ambient_agents::{
     AmbientAgentTaskId, AmbientConversationStatus, conversation_output_status_from_conversation,
@@ -1624,11 +1625,13 @@ impl AgentDriver {
             .spawn(move |_, ctx| Self::resolve_mcp_specs_to_json(&mcp_specs, &secrets, ctx))
             .await
             .map_err(|_| AgentDriverError::InvalidRuntimeState)?;
-        let resolved_mcp_servers = resolved_mcp_servers?;
-        if !resolved_mcp_servers.is_empty() {
-            log::info!(
+        let resolved_mcp_servers = ResolvedMCPServers {
+            configs: resolved_mcp_servers?,
+            warp_ids: HashMap::new(),
+        };
+        if !resolved_mcp_servers.configs.is_empty() {            log::info!(
                 "Resolved {} MCP server(s) for third-party harness",
-                resolved_mcp_servers.len()
+                resolved_mcp_servers.configs.len()
             );
         }
 

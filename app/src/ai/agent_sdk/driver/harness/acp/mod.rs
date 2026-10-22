@@ -45,7 +45,7 @@ use warp_core::safe_warn;
 use warp_errors::report_error;
 use warp_managed_secrets::ManagedSecretValue;
 use warp_multi_agent_api::response_event::StreamFinished;
-use warp_multi_agent_api::{ClientAction, ResponseEvent, response_event};
+use warp_multi_agent_api::{ClientAction, McpServerIdentity, ResponseEvent, response_event};
 use warp_util::path::{EscapeChar, ShellFamily};
 use warpui::r#async::Timer;
 use warpui::r#async::executor::Background;
@@ -77,10 +77,11 @@ use super::gemini::prepare_gemini_environment_config;
 use super::pi;
 use super::pi::prepare_pi_environment_config;
 use super::{
-    HarnessRunner, JSONMCPServer, SavePoint, ThirdPartyHarness, install_docs_url,
-    validate_cli_installed,
+    HarnessRunner, JSONMCPServer, ResolvedMCPServers, SavePoint, ThirdPartyHarness,
+    install_docs_url, validate_cli_installed,
 };
 use crate::ai::agent::CancellationReason;
+use crate::ai::agent::api::mcp_server_identity;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::{
     BlocklistAIController, ExternalHarnessCancel, ExternalHarnessPrompt, ExternalHarnessTurn,
@@ -201,7 +202,7 @@ impl ThirdPartyHarness for AcpHarness {
         terminal_driver: ModelHandle<TerminalDriver>,
         resolved_env_vars: &HashMap<OsString, OsString>,
         resolved_secrets: &HashMap<String, ManagedSecretValue>,
-        resolved_mcp_servers: &HashMap<String, JSONMCPServer>,
+        resolved_mcp_servers: &ResolvedMCPServers,
         third_party_harness_model_id: Option<&str>,
     ) -> Result<Box<dyn HarnessRunner>, AgentDriverError> {
         self.prepare_harness_environment(
@@ -209,7 +210,7 @@ impl ThirdPartyHarness for AcpHarness {
             harness_working_dir,
             resolved_env_vars,
             resolved_secrets,
-            resolved_mcp_servers,
+            &resolved_mcp_servers.configs,
             third_party_harness_model_id,
         )
         .map_err(|error| AgentDriverError::HarnessConfigSetupFailed {
@@ -242,9 +243,18 @@ impl ThirdPartyHarness for AcpHarness {
             terminal_driver,
             attachments: Arc::new(attachments),
             mcp_servers: resolved_mcp_servers
+                .configs
                 .iter()
                 .filter(|_| self.harness != Harness::Pi)
                 .map(|(name, server)| mcp_server_for_acp(name, server))
+                .collect(),
+            mcp_server_identities: resolved_mcp_servers
+                .configs
+                .keys()
+                .map(|name| {
+                    let warp_id = resolved_mcp_servers.warp_ids.get(name).map(String::as_str);
+                    (name.clone(), tool_call_server_identity(name, warp_id))
+                })
                 .collect(),
             agent: Mutex::new(None),
             turn_state: Arc::default(),
@@ -271,6 +281,8 @@ pub(crate) struct AcpHarnessRunner {
     terminal_driver: ModelHandle<TerminalDriver>,
     attachments: Arc<AttachmentResolver>,
     mcp_servers: Vec<McpServer>,
+    /// Stamped on the agent's MCP tool calls, keyed by server name.
+    mcp_server_identities: HashMap<String, McpServerIdentity>,
     agent: Mutex<Option<RunningAgent>>,
     /// Turn activity reported by the turn driver.
     turn_state: Arc<TurnState>,
@@ -506,7 +518,11 @@ impl HarnessRunner for AcpHarnessRunner {
         })
         .await?;
 
-        let mut mapper = AcpTurnMapper::new(Uuid::new_v4().to_string(), turn.request_id.clone());
+        let mut mapper = AcpTurnMapper::new(
+            Uuid::new_v4().to_string(),
+            turn.request_id.clone(),
+            self.mcp_server_identities.clone(),
+        );
         apply_actions(
             foreground,
             &self.terminal_driver,
@@ -923,6 +939,15 @@ async fn write_text_file(context: &AgentRequestContext, params: Value) -> Result
         Ok(Value::Null)
     })
     .await
+}
+
+/// The identity of an MCP server as its tool calls carry it. No server request sees these calls,
+/// so the display name warp-server would otherwise fill in is set here.
+fn tool_call_server_identity(name: &str, warp_id: Option<&str>) -> McpServerIdentity {
+    McpServerIdentity {
+        display_name: name.to_owned(),
+        ..warp_id.and_then(mcp_server_identity).unwrap_or_default()
+    }
 }
 
 fn mcp_server_for_acp(name: &str, server: &JSONMCPServer) -> McpServer {
