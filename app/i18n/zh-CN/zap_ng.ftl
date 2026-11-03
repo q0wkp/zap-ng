@@ -5981,3 +5981,10 @@ terminal-voice-transcribing = 正在转写…
 # Words of the interface language that no setting's label contains, each with the English search
 # terms it stands for: `word: term term; word: term`. English needs none.
 settings-search-synonyms = 背景: background; 配色: theme; 皮肤: theme; 暗色: theme; 亮色: theme; 夜间: theme; 提示符: ps1; 提示音: bell; 铃声: bell; 热键: hotkey; 键位: keybindings shortcuts; 放大: zoom; 毛玻璃: blur; 剪切板: clipboard; 自动完成: autocomplete completions
+
+# Third-party agent harnesses: why a followed-up conversation could not reopen its CLI session.
+acp-harness-resume-missed = 无法重新打开之前的智能体会话（{ $reason }）。已开始新会话，智能体不会记得之前的对话。
+acp-harness-resume-missed-no-record = 该对话没有记录会话
+acp-harness-resume-missed-stale-record = 记录的会话属于其他智能体或工作目录
+acp-harness-resume-missed-not-supported = 该智能体既不支持 session/resume 也不支持 session/load
+acp-harness-resume-missed-refused = 智能体拒绝重新打开该会话：{ $error }
