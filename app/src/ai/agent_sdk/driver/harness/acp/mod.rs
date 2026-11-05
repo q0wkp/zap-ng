@@ -85,7 +85,7 @@ use super::codex::prepare_codex_environment_config;
 use super::gemini::prepare_gemini_environment_config;
 use super::pi::prepare_pi_environment_config;
 use super::{
-    HarnessRunner, JSONMCPServer, ResolvedMCPServers, SavePoint, ThirdPartyHarness,
+    AcpAdapter, HarnessRunner, JSONMCPServer, ResolvedMCPServers, SavePoint, ThirdPartyHarness,
     install_docs_url, pi, validate_cli_installed,
 };
 use crate::ai::agent::CancellationReason;
@@ -109,6 +109,21 @@ pub(super) struct AcpHarness {
 }
 
 impl AcpHarness {
+    /// Whether the adapter this harness would launch is on `path_env`. A sidecar names an
+    /// absolute program that was verified when its manifest was read, so it is always present.
+    fn acp_adapter_on_path(&self, path_env: &std::ffi::OsStr) -> AcpAdapter {
+        let Some(adapter) = &self.manifest.default else {
+            return AcpAdapter::Available;
+        };
+        if adapter.programs().any(|program| {
+            crate::util::path::resolve_executable_in_path(program, path_env).is_some()
+        }) {
+            AcpAdapter::Available
+        } else {
+            AcpAdapter::Missing
+        }
+    }
+
     pub(super) fn new(harness: Harness) -> Result<Self, AgentDriverError> {
         Ok(Self {
             harness,
@@ -208,12 +223,25 @@ impl ThirdPartyHarness for AcpHarness {
         install_docs_url(self.harness)
     }
 
+    fn acp_adapter(&self) -> Option<AcpAdapter> {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        Some(self.acp_adapter_on_path(&path))
+    }
+
     fn validate(&self) -> Result<(), AgentDriverError> {
-        if self.manifest.is_sidecar {
-            Ok(())
-        } else {
-            validate_cli_installed(&self.manifest.launch.program, self.install_docs_url())
+        // A sidecar's program was verified when its manifest was read.
+        let Some(adapter) = &self.manifest.default else {
+            return Ok(());
+        };
+        // Checked against this process's `PATH`, like the terminal transports do. The bridge
+        // picks the name again on the session shell's `PATH`, which is the one that counts.
+        if adapter
+            .programs()
+            .any(|program| crate::util::path::resolve_executable(program).is_some())
+        {
+            return Ok(());
         }
+        validate_cli_installed(adapter.preferred, self.install_docs_url())
     }
 
     fn auth_check_command(&self) -> Option<String> {
@@ -273,6 +301,7 @@ impl ThirdPartyHarness for AcpHarness {
         Ok(Box::new(AcpHarnessRunner {
             harness: self.harness,
             launch: self.manifest.launch.clone(),
+            program_candidates: self.manifest.program_candidates(),
             user_prompt: prompt.to_owned(),
             prompt_text,
             resumed_prompt_text,
@@ -319,6 +348,8 @@ impl From<anyhow::Error> for HandshakeError {
 pub(crate) struct AcpHarnessRunner {
     harness: Harness,
     launch: AcpLaunchSpec,
+    /// Names the bridge may launch `launch.program` under, preferred first.
+    program_candidates: Vec<String>,
     /// The prompt as the user wrote it, echoed into the conversation.
     user_prompt: String,
     /// The full text sent to the agent, including server-composed context.
@@ -423,7 +454,12 @@ impl HarnessRunner for AcpHarnessRunner {
             .await
             .map_err(|_| AgentDriverError::InvalidRuntimeState)?;
 
-        let listener = BridgeListener::bind(&self.launch.program, &self.launch.args)
+        let programs = self
+            .program_candidates
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        let listener = BridgeListener::bind(&programs, &self.launch.args)
             .map_err(|error| self.setup_failed(format!("{error:#}")))?;
         let command = bridge_command(listener.launch_file(), shell_family)
             .map_err(|error| self.setup_failed(format!("{error:#}")))?;
@@ -1158,3 +1194,4 @@ fn mcp_server_for_acp(name: &str, server: &JSONMCPServer) -> McpServer {
         },
     }
 }
+

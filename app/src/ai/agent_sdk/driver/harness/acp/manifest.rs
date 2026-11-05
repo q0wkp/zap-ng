@@ -41,10 +41,44 @@ struct Auth {
 /// there is no sidecar and the adapter is expected on `PATH`. Anything that depends on the
 /// sidecar's own layout is the launched program's business, not the client's.
 pub(super) struct HarnessManifest {
+    /// The preferred program and its arguments. The bridge launches the first of
+    /// [`Self::program_candidates`] it finds on the terminal session's `PATH`, which may be a
+    /// different name; this one is for logs and messages.
     pub(super) launch: AcpLaunchSpec,
+    /// The built-in default this manifest came from; `None` for a sidecar, whose program was
+    /// verified when the manifest was read.
+    pub(super) default: Option<DefaultAdapter>,
     pub(super) auth_check_command: Option<String>,
     pub(super) runtime_error_patterns: Vec<String>,
-    pub(super) is_sidecar: bool,
+}
+
+impl HarnessManifest {
+    /// Program names in preference order. A sidecar has exactly one, already absolute.
+    pub(super) fn program_candidates(&self) -> Vec<String> {
+        match &self.default {
+            Some(adapter) => adapter.programs().map(str::to_owned).collect(),
+            None => vec![self.launch.program.clone()],
+        }
+    }
+}
+
+/// The built-in launch for a harness with no sidecar. The adapter is expected on `PATH` under
+/// one of its names, which differ between where it came from: the bin an npm package installs
+/// versus the launcher an agent package ships.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct DefaultAdapter {
+    /// The name tried first.
+    pub(super) preferred: &'static str,
+    /// Other names the adapter may be installed under, in preference order.
+    pub(super) alternates: &'static [&'static str],
+    args: &'static [&'static str],
+}
+
+impl DefaultAdapter {
+    /// Every name the adapter may be installed under, preferred first.
+    pub(super) fn programs(&self) -> impl Iterator<Item = &'static str> + '_ {
+        std::iter::once(self.preferred).chain(self.alternates.iter().copied())
+    }
 }
 
 pub(super) fn resolve(harness: Harness) -> Result<HarnessManifest, AgentDriverError> {
@@ -87,32 +121,73 @@ fn discover(
     log::info!("Selected ACP manifest for {harness}: {}", path.display());
     Ok(HarnessManifest {
         launch: manifest.acp,
+        default: None,
         auth_check_command: manifest.auth.check_command,
         runtime_error_patterns: manifest.auth.runtime_error_patterns,
-        is_sidecar: true,
     })
 }
 
 /// Launch and auth details for a harness with no sidecar: the ACP adapter is resolved on
 /// `PATH`, and the auth knowledge comes from the terminal transport for the same harness.
 fn default_manifest(harness: Harness) -> Option<HarnessManifest> {
-    let (program, args, pty): (&str, &[&str], Option<&dyn ThirdPartyHarness>) = match harness {
-        Harness::Claude => ("claude-code-acp", &[], Some(&ClaudeHarness)),
-        Harness::Codex => ("codex-acp", &[], Some(&CodexHarness)),
-        Harness::Gemini => ("gemini", &["--experimental-acp"], Some(&GeminiHarness)),
-        Harness::Pi => ("pi-acp", &[], None),
-        Harness::Oz | Harness::OpenCode | Harness::Unknown => return None,
-    };
+    let (adapter, pty) = default_adapter(harness)?;
     Some(HarnessManifest {
         launch: AcpLaunchSpec {
-            program: program.to_owned(),
-            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            program: adapter.preferred.to_owned(),
+            args: adapter.args.iter().map(|arg| (*arg).to_owned()).collect(),
         },
+        default: Some(adapter),
         auth_check_command: pty.and_then(ThirdPartyHarness::auth_check_command),
         runtime_error_patterns: pty
             .map(ThirdPartyHarness::runtime_error_patterns_for_run)
             .unwrap_or_default(),
-        is_sidecar: false,
+    })
+}
+
+/// The built-in adapter for `harness`, with the terminal transport it borrows auth checks
+/// from; `None` for a harness that cannot be driven over ACP.
+fn default_adapter(
+    harness: Harness,
+) -> Option<(DefaultAdapter, Option<&'static dyn ThirdPartyHarness>)> {
+    const NONE: DefaultAdapter = DefaultAdapter {
+        preferred: "",
+        alternates: &[],
+        args: &[],
+    };
+    Some(match harness {
+        // The launcher the agent packages put on `PATH` pins the adapter version, so it wins
+        // over a globally installed copy of the upstream npm package.
+        Harness::Claude => (
+            DefaultAdapter {
+                preferred: "claude-code-acp",
+                alternates: &["claude-agent-acp"],
+                ..NONE
+            },
+            Some(&ClaudeHarness),
+        ),
+        Harness::Codex => (
+            DefaultAdapter {
+                preferred: "codex-acp",
+                ..NONE
+            },
+            Some(&CodexHarness),
+        ),
+        Harness::Gemini => (
+            DefaultAdapter {
+                preferred: "gemini",
+                args: &["--experimental-acp"],
+                ..NONE
+            },
+            Some(&GeminiHarness),
+        ),
+        Harness::Pi => (
+            DefaultAdapter {
+                preferred: "pi-acp",
+                ..NONE
+            },
+            None,
+        ),
+        Harness::Oz | Harness::OpenCode | Harness::Unknown => return None,
     })
 }
 

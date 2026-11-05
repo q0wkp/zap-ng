@@ -5988,3 +5988,7 @@ acp-harness-resume-missed-no-record = 该对话没有记录会话
 acp-harness-resume-missed-stale-record = 记录的会话属于其他智能体或工作目录
 acp-harness-resume-missed-not-supported = 该智能体既不支持 session/resume 也不支持 session/load
 acp-harness-resume-missed-refused = 智能体拒绝 { $method }：{ $error }
+
+# Third-party agent harnesses: no ACP adapter is installed, so the harness runs in the terminal.
+acp-harness-fallback-adapter-missing = PATH 上没有 ACP 适配器
+acp-harness-fallback-notice = ZapNG：{ $cause }，因此 { $harness } 改为在终端中运行，而不通过 ACP。本次运行的后续消息无法附带文件。

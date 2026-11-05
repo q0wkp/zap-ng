@@ -6197,3 +6197,7 @@ acp-harness-resume-missed-no-record = no session was recorded for this conversat
 acp-harness-resume-missed-stale-record = the recorded session belongs to another harness or working directory
 acp-harness-resume-missed-not-supported = the agent supports neither session/resume nor session/load
 acp-harness-resume-missed-refused = the agent refused { $method }: { $error }
+
+# Third-party agent harnesses: no ACP adapter is installed, so the harness runs in the terminal.
+acp-harness-fallback-adapter-missing = no ACP adapter is on PATH
+acp-harness-fallback-notice = ZapNG: { $cause }, so { $harness } runs in the terminal instead of over ACP. Follow-ups to this run cannot carry file attachments.

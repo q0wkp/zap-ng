@@ -340,7 +340,7 @@ impl AgentDriverRunner {
             // Pull relevant variables out of args before moving it into the closure.
             let bedrock_inference_role = args.bedrock_inference_role.clone();
 
-            let (driver_options, task) =
+            let (mut driver_options, mut task) =
                 Self::build_driver_options_and_task(&foreground, args).await?;
 
             let bedrock_task_id = driver_options.task_id.map(|id| id.to_string());
@@ -380,6 +380,21 @@ impl AgentDriverRunner {
                 }
                 HarnessKind::Oz | HarnessKind::ThirdParty(_) => {}
             }
+
+            // A run requested over ACP whose machine has no ACP adapter is driven over a PTY
+            // instead. This runs before anything reads the transport: the harness environment,
+            // the terminal launch and the resume path.
+            let transport_fallback = driver::harness::apply_transport_fallback(
+                &mut task.harness,
+                &mut driver_options.harness_transport,
+            )?;
+            if let Some(reason) = transport_fallback {
+                log::info!(
+                    "No ACP adapter for the {} harness ({reason}); driving it over a PTY",
+                    task.harness.harness()
+                );
+            }
+            driver_options.harness_transport_fallback = transport_fallback;
 
             // Validate that the third-party harness is installed and authed.
             if let HarnessKind::ThirdParty(harness) = &task.harness {
@@ -508,6 +523,7 @@ impl AgentDriverRunner {
                     secrets: Default::default(),
                     selected_harness: args.harness,
                     harness_transport: args.harness_transport.unwrap_or_default(),
+                    harness_transport_fallback: None,
                     resume_conversation_id: None,
                     third_party_harness_model_id,
                     strict_mcp_startup: args.strict_mcp_startup,

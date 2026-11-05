@@ -86,6 +86,8 @@ const HARNESS_EXIT_FOLLOWUP_DELAY: Duration = Duration::from_secs(1);
 const HARNESS_EXIT_FORCE_KILL_DELAY: Duration = Duration::from_secs(14);
 /// Timeout for individual harness auth preflight commands.
 const PREFLIGHT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the echo that shows the transport fallback notice may take before setup moves on.
+const TRANSPORT_FALLBACK_NOTICE_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const WARP_DRIVE_SYNC_TIMEOUT: Duration = Duration::from_secs(60);
 /// Maximum time to wait for an automatic error resume before propagating the error.
 /// If no follow-up status arrives within this window, the driver terminates with the
@@ -217,6 +219,9 @@ pub struct AgentDriverOptions {
     pub selected_harness: Harness,
     /// How the selected harness is driven. Only used for non-Oz harnesses.
     pub harness_transport: HarnessTransport,
+    /// Why the run is driven over a PTY although it was requested over ACP, when no ACP adapter
+    /// is installed. The session shows a notice saying so before the harness starts.
+    pub harness_transport_fallback: Option<harness::TransportFallbackReason>,
     /// Conversation whose recorded CLI session this run should reopen. When set, an ACP run asks
     /// the harness for the session id recorded for that conversation (see
     /// [`crate::persistence::read_harness_session`]) instead of starting a new one; the record
@@ -267,6 +272,9 @@ pub struct AgentDriver {
     idle_on_complete: Option<Duration>,
     /// Conversation whose recorded CLI session this run reopens, if any.
     resume_conversation_id: Option<AIConversationId>,
+    /// Why a run requested over ACP is driven over a PTY; see
+    /// `AgentDriverOptions::harness_transport_fallback`.
+    harness_transport_fallback: Option<harness::TransportFallbackReason>,
     third_party_harness_model_id: Option<String>,
     /// Whether MCP server startup failures are fatal for the run.
     strict_mcp_startup: bool,
@@ -464,6 +472,7 @@ impl AgentDriver {
             secrets,
             selected_harness,
             harness_transport,
+            harness_transport_fallback,
             resume_conversation_id,
             third_party_harness_model_id,
             strict_mcp_startup,
@@ -530,6 +539,7 @@ impl AgentDriver {
             harness: None,
             idle_on_complete,
             resume_conversation_id,
+            harness_transport_fallback,
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout: mcp_startup_timeout.unwrap_or(MCP_SERVER_STARTUP_TIMEOUT),
@@ -554,6 +564,7 @@ impl AgentDriver {
             harness: None,
             idle_on_complete: None,
             resume_conversation_id: None,
+            harness_transport_fallback: None,
             third_party_harness_model_id: None,
             strict_mcp_startup: false,
             mcp_startup_timeout: MCP_SERVER_STARTUP_TIMEOUT,
@@ -855,6 +866,7 @@ impl AgentDriver {
                 )
                 .await?;
                 Self::run_preflight_checks(harness.as_ref(), &foreground).await?;
+                Self::show_transport_fallback_notice(harness.harness(), &foreground).await;
 
                 let runtime_error_patterns = harness.runtime_error_patterns_for_run();
                 let runtime_error_patterns: Vec<&str> =
@@ -893,6 +905,44 @@ impl AgentDriver {
         }
 
         Ok(())
+    }
+
+    /// Tells whoever watches the session why a run requested over ACP runs in the terminal, with
+    /// a setup block that echoes [`harness::transport_fallback_notice`]. It runs right before the
+    /// harness starts, as its own block: prefixing the harness command would stop the viewer from
+    /// recognising the harness's block. Best effort, so it never fails the run.
+    async fn show_transport_fallback_notice(
+        selected_harness: Harness,
+        foreground: &ModelSpawner<Self>,
+    ) {
+        let Ok(Some(reason)) = foreground
+            .spawn(|me, _| me.harness_transport_fallback)
+            .await
+        else {
+            return;
+        };
+        let command = harness::transport_fallback_notice_command(selected_harness, reason);
+        let shown: Result<(), AgentDriverError> = async {
+            let start_future = foreground
+                .spawn(move |me, ctx| {
+                    me.terminal_driver
+                        .update(ctx, |driver, ctx| driver.execute_command(&command, ctx))
+                })
+                .await??;
+            let command_handle = start_future.await?;
+            if command_handle
+                .with_timeout(TRANSPORT_FALLBACK_NOTICE_TIMEOUT)
+                .await
+                .is_err()
+            {
+                log::warn!("The transport fallback notice did not finish in time");
+            }
+            Ok(())
+        }
+        .await;
+        if let Err(error) = shown {
+            log::warn!("Failed to show the transport fallback notice: {error}");
+        }
     }
 
     /// Run a single preflight check command and return an error if it fails.
