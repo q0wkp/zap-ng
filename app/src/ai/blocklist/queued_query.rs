@@ -330,7 +330,7 @@ impl QueuedQueryModel {
         ctx.emit(QueuedQueryEvent::DispatchStateChanged { conversation_id });
     }
 
-    /// Clears the native setup barrier once the initial prompt has actually been sent.
+    /// Releases startup follow-ups for steering or idle delivery after the initial submission.
     pub(crate) fn finish_native_setup(
         &mut self,
         conversation_id: AIConversationId,

@@ -148,7 +148,18 @@ fn explicit_dispatch_targets_that_row_not_the_head() {
         });
 
         controller.update(&mut app, |controller, ctx| {
+            controller.send_user_query_in_conversation("prompt1".into(), id, None, ctx);
+            let streams = controller
+                .in_flight_response_streams
+                .stream_ids_for_conversation(id, ctx);
             controller.dispatch_queued_warp_agent_prompt(id, Some(second_row_id), ctx);
+            assert_ne!(
+                controller
+                    .in_flight_response_streams
+                    .stream_ids_for_conversation(id, ctx),
+                streams,
+                "an explicitly targeted row may start its own stream"
+            );
         });
 
         QueuedQueryModel::handle(&app).read(&app, |queue, _| {
@@ -163,7 +174,7 @@ fn explicit_dispatch_targets_that_row_not_the_head() {
             );
         });
         BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
-            assert_eq!(user_queries_in_order(history, id), ["prompt3"]);
+            assert_eq!(user_queries_in_order(history, id), ["prompt1", "prompt3"]);
         });
     });
 }
@@ -212,6 +223,19 @@ fn initial_prompt_uses_the_bound_conversation_without_agent_view() {
                     queue.append(id, local_prompt("followup"), ctx);
                 });
                 controller.send_user_query_in_conversation("prompt1".into(), id, None, ctx);
+                let streams = controller
+                    .in_flight_response_streams
+                    .stream_ids_for_conversation(id, ctx);
+                assert_eq!(streams.len(), 1);
+                // Automatic dispatch right after the initial send must not start a second
+                // stream: the queued follow-up waits for the turn's next boundary.
+                controller.dispatch_queued_warp_agent_prompt(id, None, ctx);
+                assert_eq!(
+                    controller
+                        .in_flight_response_streams
+                        .stream_ids_for_conversation(id, ctx),
+                    streams
+                );
                 assert_eq!(
                     BlocklistAIHistoryModel::as_ref(ctx)
                         .conversation(&id)
@@ -219,8 +243,6 @@ fn initial_prompt_uses_the_bound_conversation_without_agent_view() {
                         .exchange_count(),
                     1
                 );
-                // The initial send finishes the barrier; the queued follow-up waits for the
-                // turn's next boundary instead of interrupting this request.
                 assert!(!QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(id));
                 assert_eq!(QueuedQueryModel::as_ref(ctx).queue(id).len(), 1);
             });
