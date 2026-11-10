@@ -1628,6 +1628,7 @@ impl AgentDriver {
         let resolved_mcp_servers = ResolvedMCPServers {
             configs: resolved_mcp_servers?,
             warp_ids: HashMap::new(),
+            installation_ids: HashMap::new(),
         };
         if !resolved_mcp_servers.configs.is_empty() {            log::info!(
                 "Resolved {} MCP server(s) for third-party harness",
