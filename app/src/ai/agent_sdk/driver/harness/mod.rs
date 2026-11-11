@@ -474,6 +474,13 @@ pub(crate) fn harness_env_vars(
                 );
             }
         }
+        Harness::Codex if transport == HarnessTransport::Acp => {
+            // The runner already provides isolation; nested bwrap cannot start in its sandbox.
+            env_vars.insert(
+                OsString::from("INITIAL_AGENT_MODE"),
+                OsString::from("agent-full-access"),
+            );
+        }
         Harness::Oz
         | Harness::OpenCode
         | Harness::Gemini
