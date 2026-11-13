@@ -5987,4 +5987,4 @@ acp-harness-resume-missed = 无法重新打开之前的智能体会话（{ $reas
 acp-harness-resume-missed-no-record = 该对话没有记录会话
 acp-harness-resume-missed-stale-record = 记录的会话属于其他智能体或工作目录
 acp-harness-resume-missed-not-supported = 该智能体既不支持 session/resume 也不支持 session/load
-acp-harness-resume-missed-refused = 智能体拒绝重新打开该会话：{ $error }
+acp-harness-resume-missed-refused = 智能体拒绝 { $method }：{ $error }

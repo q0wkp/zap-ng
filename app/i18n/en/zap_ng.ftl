@@ -6196,4 +6196,4 @@ acp-harness-resume-missed = The earlier agent session could not be reopened ({ $
 acp-harness-resume-missed-no-record = no session was recorded for this conversation
 acp-harness-resume-missed-stale-record = the recorded session belongs to another harness or working directory
 acp-harness-resume-missed-not-supported = the agent supports neither session/resume nor session/load
-acp-harness-resume-missed-refused = the agent refused to reopen it: { $error }
+acp-harness-resume-missed-refused = the agent refused { $method }: { $error }

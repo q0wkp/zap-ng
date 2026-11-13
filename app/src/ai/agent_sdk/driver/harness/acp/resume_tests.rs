@@ -1,4 +1,4 @@
-//! Tests for opening a conversation's ACP session from the locally recorded CLI session.
+//! Tests for reopening a conversation's ACP session from the locally recorded CLI session.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -10,12 +10,12 @@ use warp_cli::agent::Harness;
 use warpui::r#async::Timer;
 
 use super::super::connection::tests::{FakeAgent, connect, rejecting_handler};
-use super::super::protocol::{InitializeResponse, SessionCapabilities};
+use super::super::protocol::{AgentCapabilities, InitializeResponse};
 use super::*;
 use crate::ai::agent::conversation::AIConversationId;
 use crate::persistence::HarnessSessionRecord;
 
-fn capabilities(resume: bool, load: bool) -> SessionCapabilities {
+fn capabilities(resume: bool, load: bool) -> AgentCapabilities {
     let session_capabilities = match (resume, load) {
         (true, true) => json!({"resume": {}, "load": {}}),
         (true, false) => json!({"resume": {}}),
@@ -30,7 +30,7 @@ fn capabilities(resume: bool, load: bool) -> SessionCapabilities {
         },
     }))
     .unwrap();
-    response.agent_capabilities.session_capabilities
+    response.agent_capabilities
 }
 
 fn record(harness: Harness, working_directory: &str) -> HarnessSessionRecord {
@@ -40,6 +40,17 @@ fn record(harness: Harness, working_directory: &str) -> HarnessSessionRecord {
         session_id: "prior-session".to_owned(),
         working_directory: PathBuf::from(working_directory),
     }
+}
+
+fn plan_for(resume: bool, load: bool) -> SessionPlan {
+    let record = record(Harness::Claude, "/workspace");
+    plan_session(
+        Some(&record),
+        true,
+        Harness::Claude,
+        Path::new("/workspace"),
+        &capabilities(resume, load),
+    )
 }
 
 /// Answers the client's next request with `result`, or with an error when it is `None`, and
@@ -59,31 +70,22 @@ async fn answer_next(agent: &mut FakeAgent, result: Option<Value>) -> Value {
 }
 
 #[test]
-fn plan_session_resumes_a_recorded_session_the_agent_can_resume() {
-    let record = record(Harness::Claude, "/workspace");
-    for (resume, load) in [(true, false), (true, true)] {
-        let plan = plan_session(
-            Some(&record),
-            true,
-            Harness::Claude,
-            Path::new("/workspace"),
-            &capabilities(resume, load),
-        );
-        assert_eq!(plan, SessionPlan::Resume("prior-session".to_owned()));
-    }
+fn plan_session_picks_the_method_the_agent_announces() {
+    let expected = |method| SessionPlan::Reopen {
+        method,
+        session_id: "prior-session".to_owned(),
+    };
+    assert_eq!(plan_for(true, false), expected(ReopenMethod::Resume));
+    assert_eq!(plan_for(false, true), expected(ReopenMethod::Load));
+    assert_eq!(plan_for(true, true), expected(ReopenMethod::Resume));
 }
 
 #[test]
-fn plan_session_starts_new_when_the_agent_has_no_reopen_capability() {
-    let record = record(Harness::Claude, "/workspace");
-    let plan = plan_session(
-        Some(&record),
-        true,
-        Harness::Claude,
-        Path::new("/workspace"),
-        &capabilities(false, false),
+fn plan_session_starts_new_when_the_agent_can_reopen_nothing() {
+    assert_eq!(
+        plan_for(false, false),
+        SessionPlan::Missed(ResumeMiss::AgentCannotReopen)
     );
-    assert_eq!(plan, SessionPlan::Missed(ResumeMiss::AgentCannotResume));
 }
 
 #[test]
@@ -189,7 +191,10 @@ fn a_recorded_session_is_resumed_in_place_of_a_new_one() {
     block_on(async {
         let open = open_session(
             &connection,
-            SessionPlan::Resume("prior-session".to_owned()),
+            SessionPlan::Reopen {
+                method: ReopenMethod::Resume,
+                session_id: "prior-session".to_owned(),
+            },
             "/workspace".to_owned(),
             Vec::new(),
             &clock,
@@ -205,48 +210,106 @@ fn a_recorded_session_is_resumed_in_place_of_a_new_one() {
         let (opened, ()) = join!(open, agent);
         let (session, origin) = opened.unwrap();
         assert_eq!(session.session_id, "prior-session");
-        assert_eq!(origin, SessionOrigin::Resumed);
+        assert_eq!(origin, SessionOrigin::Resumed(ReopenMethod::Resume));
     });
     assert_eq!(clock.phase(), "opening");
 }
 
 #[test]
-fn a_refused_resume_falls_back_to_a_new_session_with_a_fresh_phase() {
-    let (connection, _notifications, mut agent) = connect(rejecting_handler());
+fn a_load_replays_history_that_never_reaches_the_turn() {
+    let (connection, notifications, mut agent) = connect(rejecting_handler());
     let clock = PhaseClock::start("opening");
     block_on(async {
         let open = open_session(
             &connection,
-            SessionPlan::Resume("prior-session".to_owned()),
+            SessionPlan::Reopen {
+                method: ReopenMethod::Load,
+                session_id: "prior-session".to_owned(),
+            },
             "/workspace".to_owned(),
             Vec::new(),
             &clock,
         );
         let agent = async {
-            let resume = answer_next(&mut agent, None).await;
-            assert_eq!(resume["method"], "session/resume");
-            let new = answer_next(&mut agent, Some(json!({"sessionId": "fresh"}))).await;
-            assert_eq!(new["method"], "session/new");
+            let request = agent.next_message().await;
+            assert_eq!(request["method"], "session/load");
+            assert_eq!(
+                request["params"],
+                json!({"sessionId": "prior-session", "cwd": "/workspace", "mcpServers": []})
+            );
+            // The replay the agent sends before answering must be discarded.
+            agent
+                .send(json!({
+                    "jsonrpc": "2.0",
+                    "method": "session/update",
+                    "params": {
+                        "sessionId": "prior-session",
+                        "update": {"sessionUpdate": "agent_message_chunk",
+                                   "content": {"type": "text", "text": "an earlier answer"}}
+                    }
+                }))
+                .await;
+            agent
+                .send(json!({"jsonrpc": "2.0", "id": request["id"], "result": {}}))
+                .await;
         };
         let (opened, ()) = join!(open, agent);
         let (session, origin) = opened.unwrap();
-        assert_eq!(session.session_id, "fresh");
+        assert_eq!(session.session_id, "prior-session");
+        assert_eq!(origin, SessionOrigin::Resumed(ReopenMethod::Load));
         assert!(
-            matches!(&origin, SessionOrigin::ResumeMissed(ResumeMiss::Rejected(error)) if error.contains("Resource not found")),
-            "unexpected origin: {origin:?}"
+            notifications.try_recv().is_err(),
+            "the replayed history must not reach the turn"
         );
     });
-    assert_eq!(clock.phase(), FALLBACK_SESSION_PHASE);
 }
 
 #[test]
-fn a_resume_the_agent_does_not_answer_fails_the_handshake() {
+fn a_refused_reopen_falls_back_to_a_new_session_with_a_fresh_phase() {
+    for method in [ReopenMethod::Resume, ReopenMethod::Load] {
+        let (connection, _notifications, mut agent) = connect(rejecting_handler());
+        let clock = PhaseClock::start("opening");
+        block_on(async {
+            let open = open_session(
+                &connection,
+                SessionPlan::Reopen {
+                    method,
+                    session_id: "prior-session".to_owned(),
+                },
+                "/workspace".to_owned(),
+                Vec::new(),
+                &clock,
+            );
+            let agent = async {
+                let reopen = answer_next(&mut agent, None).await;
+                assert_eq!(reopen["method"], method.wire_method());
+                let new = answer_next(&mut agent, Some(json!({"sessionId": "fresh"}))).await;
+                assert_eq!(new["method"], "session/new");
+            };
+            let (opened, ()) = join!(open, agent);
+            let (session, origin) = opened.unwrap();
+            assert_eq!(session.session_id, "fresh");
+            assert!(
+                matches!(&origin, SessionOrigin::ResumeMissed(ResumeMiss::Rejected { method: refused, error })
+                    if *refused == method && error.contains("Resource not found")),
+                "unexpected origin: {origin:?}"
+            );
+        });
+        assert_eq!(clock.phase(), FALLBACK_SESSION_PHASE);
+    }
+}
+
+#[test]
+fn a_reopen_the_agent_does_not_answer_fails_the_handshake() {
     let (connection, _notifications, mut agent) = connect(rejecting_handler());
     let clock = PhaseClock::start("opening");
     block_on(async {
         let open = open_session(
             &connection,
-            SessionPlan::Resume("prior-session".to_owned()),
+            SessionPlan::Reopen {
+                method: ReopenMethod::Resume,
+                session_id: "prior-session".to_owned(),
+            },
             "/workspace".to_owned(),
             Vec::new(),
             &clock,
@@ -267,7 +330,7 @@ fn a_resume_the_agent_does_not_answer_fails_the_handshake() {
 }
 
 #[test]
-fn without_a_session_to_resume_a_new_one_is_opened() {
+fn without_a_session_to_reopen_a_new_one_is_opened() {
     for (plan, expected_origin) in [
         (SessionPlan::New, SessionOrigin::New),
         (

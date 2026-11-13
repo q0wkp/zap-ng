@@ -69,7 +69,9 @@ use self::protocol::{
     ReadTextFileParams, ReadTextFileResponse, RequestPermissionParams, RequestPermissionResponse,
     WriteTextFileParams,
 };
-use self::resume::{PhaseClock, ResumeMiss, SessionOrigin, open_session, plan_session};
+use self::resume::{
+    PhaseClock, ReopenMethod, ResumeMiss, SessionOrigin, open_session, plan_session,
+};
 use self::turn_driver::{
     EXIT_CANCEL_DEADLINE, STEER_CANCEL_DEADLINE, STEER_SETTLE_DEADLINE, TurnCancellation,
     TurnDriver, TurnHost, TurnState, cancel_deadline,
@@ -96,8 +98,8 @@ use crate::ai::mcp::JSONTransportType;
 use crate::terminal::CLIAgent;
 
 /// Bound on each phase of the handshake: the agent connecting back through the bridge and
-/// answering `initialize`, then opening its session (resuming one, or starting a new one after a
-/// refused resume), each counted from the phase's start.
+/// answering `initialize`, then opening its session (reopening one, or starting a new one after
+/// a refused reopening), each counted from the phase's start.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// A third-party harness driven over ACP with manifest-defined launch and setup metadata.
@@ -128,7 +130,7 @@ impl AcpHarness {
         origin: &SessionOrigin,
     ) -> String {
         let system_prompt_in_turn = match (self.harness, origin) {
-            (_, SessionOrigin::Resumed) => None,
+            (_, SessionOrigin::Resumed(ReopenMethod::Resume | ReopenMethod::Load)) => None,
             (Harness::Claude | Harness::Oz | Harness::OpenCode | Harness::Unknown, _) => {
                 system_prompt
             }
@@ -265,7 +267,7 @@ impl ThirdPartyHarness for AcpHarness {
             prompt,
             system_prompt,
             resumption_prompt,
-            &SessionOrigin::Resumed,
+            &SessionOrigin::Resumed(ReopenMethod::Resume),
         );
         let attachments = AttachmentResolver::new();
         Ok(Box::new(AcpHarnessRunner {
@@ -321,7 +323,7 @@ pub(crate) struct AcpHarnessRunner {
     user_prompt: String,
     /// The full text sent to the agent, including server-composed context.
     prompt_text: String,
-    /// `prompt_text` for a run that resumed its agent session, without what the session's
+    /// `prompt_text` for a run that reopened its agent session, without what the session's
     /// transcript already holds.
     resumed_prompt_text: String,
     harness_working_dir: PathBuf,
@@ -506,11 +508,12 @@ impl HarnessRunner for AcpHarnessRunner {
             let steering_supported = initialize.supports_steering();
             log::info!(
                 "ACP agent initialized: protocol v{} agent={agent_description} auth_methods={} \
-                 load_session={} prompt_capabilities={:?} steering={steering_supported} \
-                 other_capabilities={extra_capabilities:?}",
+                 load_session={} resume_session={} prompt_capabilities={:?} \
+                 steering={steering_supported} other_capabilities={extra_capabilities:?}",
                 initialize.protocol_version,
                 initialize.auth_methods.len(),
                 capabilities.load_session,
+                capabilities.session_capabilities.supports_resume(),
                 capabilities.prompt_capabilities,
             );
             self.attachments
@@ -521,7 +524,7 @@ impl HarnessRunner for AcpHarnessRunner {
                 self.resume_requested,
                 self.harness,
                 &self.harness_working_dir,
-                &capabilities.session_capabilities,
+                capabilities,
             );
             let (mut session, origin) = open_session(
                 &connection,
@@ -555,8 +558,9 @@ impl HarnessRunner for AcpHarnessRunner {
         }
         .fuse();
         pin_mut!(handshake);
-        // Each phase gets the full budget; a timed-out `session/resume` cannot be taken back, so
-        // it ends the run rather than falling back to a new session on the same connection.
+        // Each phase gets the full budget; a timed-out `session/resume` or `session/load` cannot
+        // be taken back, so it ends the run rather than falling back to a new session on the same
+        // connection.
         let deadline = clock.expire(HANDSHAKE_TIMEOUT).fuse();
         pin_mut!(deadline);
         let session_id = select! {
@@ -574,9 +578,14 @@ impl HarnessRunner for AcpHarnessRunner {
         };
         match &origin {
             SessionOrigin::New => log::info!("ACP session {session_id} created"),
-            SessionOrigin::Resumed => log::info!("ACP session {session_id} resumed"),
+            SessionOrigin::Resumed(ReopenMethod::Resume) => {
+                log::info!("ACP session {session_id} resumed")
+            }
+            SessionOrigin::Resumed(ReopenMethod::Load) => log::info!(
+                "ACP session {session_id} loaded; the history the agent replayed was discarded"
+            ),
             SessionOrigin::ResumeMissed(miss) => log::warn!(
-                "Could not resume the restored conversation's ACP session ({miss}); continuing \
+                "Could not reopen the restored conversation's ACP session ({miss}); continuing \
                  in new session {session_id} without its earlier turns"
             ),
         }
@@ -655,7 +664,9 @@ impl HarnessRunner for AcpHarnessRunner {
             session_id,
             suppressed_startup_message,
             prompt_text: match &origin {
-                SessionOrigin::Resumed => self.resumed_prompt_text.clone(),
+                SessionOrigin::Resumed(ReopenMethod::Resume | ReopenMethod::Load) => {
+                    self.resumed_prompt_text.clone()
+                }
                 SessionOrigin::New | SessionOrigin::ResumeMissed(_) => self.prompt_text.clone(),
             },
             attachments: self.attachments.clone(),
@@ -749,9 +760,14 @@ pub(in crate::ai::agent_sdk::driver::harness::acp) fn resume_missed_notice(
     let reason = match miss {
         ResumeMiss::NoRecord => crate::t!("acp-harness-resume-missed-no-record"),
         ResumeMiss::StaleRecord => crate::t!("acp-harness-resume-missed-stale-record"),
-        ResumeMiss::AgentCannotResume => crate::t!("acp-harness-resume-missed-not-supported"),
-        ResumeMiss::Rejected(error) => {
-            crate::t!("acp-harness-resume-missed-refused", error = error.as_str())
+        ResumeMiss::AgentCannotReopen => crate::t!("acp-harness-resume-missed-not-supported"),
+        ResumeMiss::Rejected { method, error } => {
+            let method = method.to_string();
+            crate::t!(
+                "acp-harness-resume-missed-refused",
+                method = method.as_str(),
+                error = error.as_str()
+            )
         }
     };
     crate::t!("acp-harness-resume-missed", reason = reason.as_str())
