@@ -785,7 +785,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::McpJsonTreeView,
     FeatureFlag::BoxDrawingGlyphs,
     FeatureFlag::WarpingModelName,
-    FeatureFlag::LrcActivitySignal,
     FeatureFlag::WarpControlCli,
     FeatureFlag::TerminalLifecycleRecovery,
 ];
@@ -793,6 +792,7 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
 /// Features enabled for feature preview build users (e.g.: Friends of Warp).
 /// All PREVIEW_FLAGS are also automatically added to dogfood builds (WarpDev).
 pub const PREVIEW_FLAGS: &[FeatureFlag] = &[
+    FeatureFlag::LrcActivitySignal,
 ];
 
 /// Features enabled for all release builds (i.e.: everything but WarpLocal).
