@@ -715,6 +715,9 @@ pub enum FeatureFlag {
     /// snapshots, giving the agent evidence that a silent command is still
     /// doing work before it decides to cancel.
     LrcActivitySignal,
+
+    /// Runs user-configured agent hooks at fixed points in Warp's agent loop.
+    AgentHooks,
 }
 
 static FLAG_STATES: [AtomicBool; cardinality::<FeatureFlag>()] =

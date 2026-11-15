@@ -650,6 +650,11 @@ impl TryFrom<AIAgentActionResult> for api::request::input::user_inputs::user_inp
             AIAgentActionResultType::TransferShellCommandControlToUser(transfer_control_result) => {
                 Some(transfer_control_result.try_into()?)
             }
+            AIAgentActionResultType::DeniedByHook { reason } => {
+                Some(api::request::input::tool_call_result::Result::DeniedByHook(
+                    api::DeniedByHook { reason },
+                ))
+            }
             AIAgentActionResultType::AskUserQuestion(ask_user_question_result) => {
                 Some(ask_user_question_result.into())
             }

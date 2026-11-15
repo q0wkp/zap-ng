@@ -18,6 +18,7 @@ test-util = []
 crash_reporting = []
 
 [dependencies]
+ai_types.workspace = true
 async-channel.workspace = true
 async-trait.workspace = true
 bincode.workspace = true

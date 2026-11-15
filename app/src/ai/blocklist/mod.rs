@@ -8,6 +8,7 @@ mod controller;
 pub(crate) mod conversation_selection;
 pub(crate) mod diff_storage;
 pub(crate) mod diff_types;
+pub(crate) mod hooks;
 mod passive_suggestions;
 pub(crate) mod queued_query;
 pub(super) use controller::RequestInput;
