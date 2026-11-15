@@ -20,6 +20,7 @@ crash_reporting = []
 [dependencies]
 ai_types.workspace = true
 async-channel.workspace = true
+async-lock.workspace = true
 async-trait.workspace = true
 bincode.workspace = true
 bytes.workspace = true

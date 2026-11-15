@@ -12,6 +12,7 @@ use std::ffi::OsStr;
 use std::future::Future;
 use std::path::Path;
 use std::process::{ExitStatus, Output, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fmt, io};
 
 use async_process::Child;
@@ -94,6 +95,12 @@ impl Command {
 
         let inner: async_process::Command = command.into();
         Self::new_internal(inner)
+    }
+
+    /// Same as [`Command::new`], configured to be spawned with [`Command::spawn_in_job`] so the
+    /// child's whole process tree can be stopped as a unit through the returned [`JobGuard`].
+    pub fn new_in_job<S: AsRef<OsStr>>(program: S) -> Command {
+        Self::new_with_process_group(program)
     }
 
     fn new_internal(inner: async_process::Command) -> Command {
@@ -347,6 +354,20 @@ impl Command {
         self.inner.spawn()
     }
 
+    /// Spawns a command built with [`Command::new_in_job`] and returns the child with the
+    /// [`JobGuard`] that controls its process tree. If attaching the guard fails, the child is
+    /// killed before the error is returned.
+    pub fn spawn_in_job(&mut self) -> io::Result<(Child, JobGuard)> {
+        let mut child = self.spawn()?;
+        match JobGuard::for_child(&child) {
+            Ok(guard) => Ok((child, guard)),
+            Err(error) => {
+                let _ = child.kill();
+                Err(error)
+            }
+        }
+    }
+
     /// Executes the command, waits for it to exit, and returns the exit status.
     ///
     /// If not configured, stdin, stdout and stderr will be set to [`Stdio::null()`].
@@ -409,3 +430,107 @@ impl Command {
         self.inner.output()
     }
 }
+
+/// Control over the process tree of a child spawned with [`Command::spawn_in_job`]: the process
+/// group on Unix, the Job Object on Windows. Dropping the guard ends whatever is still running
+/// in the tree.
+///
+/// Once the tree has been seen to have ended, the guard never signals its id again: on Unix a
+/// process group id becomes reusable the moment its last member is gone, and a signal sent after
+/// that could reach an unrelated process group that took the id.
+#[derive(Debug)]
+pub struct JobGuard {
+    process_group: libc::pid_t,
+    ended: AtomicBool,
+}
+
+impl JobGuard {
+    fn for_child(child: &Child) -> io::Result<Self> {
+        Ok(Self {
+            process_group: child.id() as libc::pid_t,
+            ended: AtomicBool::new(false),
+        })
+    }
+
+    /// Asks the tree to stop. On Unix this is `SIGTERM` to the process group, which a process may
+    /// handle or ignore; on Windows it ends the job outright, since there is no gentler signal.
+    /// Returns whether anything was sent.
+    pub fn request_stop(&self) -> bool {
+        if self.has_ended() {
+            return false;
+        }
+        self.signal_group(libc::SIGTERM)
+    }
+
+    /// Ends everything still running in the tree now. Returns whether anything was sent.
+    pub fn terminate(&self) -> bool {
+        if self.has_ended() {
+            return false;
+        }
+        self.signal_group(libc::SIGKILL)
+    }
+
+    /// Whether any process in the tree still exists. A finished-but-unreaped process counts, so
+    /// callers should keep collecting the child's exit status while polling this.
+    pub fn is_alive(&self) -> bool {
+        if self.has_ended() {
+            return false;
+        }
+        // Signal 0 only checks that the group exists.
+        // SAFETY: `killpg` has no memory-safety preconditions.
+        let alive = !self.group_is_gone(unsafe { libc::killpg(self.process_group, 0) });
+        if !alive {
+            self.ended.store(true, Ordering::Release);
+        }
+        alive
+    }
+
+    fn has_ended(&self) -> bool {
+        self.ended.load(Ordering::Acquire)
+    }
+
+    fn signal_group(&self, signal: libc::c_int) -> bool {
+        // SAFETY: `killpg` has no memory-safety preconditions.
+        let result = unsafe { libc::killpg(self.process_group, signal) };
+        if result == 0 {
+            return true;
+        }
+        if !self.group_is_gone(result) {
+            log::debug!(
+                "could not send signal {signal} to process group {}: {}",
+                self.process_group,
+                io::Error::last_os_error()
+            );
+        }
+        false
+    }
+
+    fn group_is_gone(&self, killpg_result: libc::c_int) -> bool {
+        let gone = killpg_says_gone(killpg_result, io::Error::last_os_error().raw_os_error());
+        if gone {
+            self.ended.store(true, Ordering::Release);
+        }
+        gone
+    }
+}
+
+/// Only `ESRCH` means the process group is gone; `EPERM` means the group still exists and holds
+/// a process this user cannot signal.
+fn killpg_says_gone(result: libc::c_int, errno: Option<i32>) -> bool {
+    result != 0 && errno == Some(libc::ESRCH)
+}
+
+impl Drop for JobGuard {
+    fn drop(&mut self) {
+        // Checked first so a tree that already ended is never signalled by an id that may have
+        // been reused since. On Windows closing the job handle would end the tree anyway;
+        // terminating first makes the order explicit.
+        if self.is_alive() {
+            self.terminate();
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "async_tests.rs"]
+mod tests;
