@@ -8,7 +8,9 @@ use warp_core::ui::appearance::Appearance;
 use warpui::platform::WindowStyle;
 use warpui::{App, TypedActionView};
 
-use super::{Menu, MenuAction, MenuItem, MenuItemFields, SelectAction, SubMenu};
+use super::{
+    AnyMenuItem, AnySubMenu, Menu, MenuAction, MenuItem, MenuItemFields, SelectAction, SubMenu,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum TestAction {
@@ -57,16 +59,29 @@ fn two_submenu_items() -> Vec<MenuItem<TestAction>> {
     ]
 }
 
+fn selected_label(menu: &AnySubMenu) -> String {
+    match menu.selected_item() {
+        Some(AnyMenuItem::Item(fields)) => fields.label().to_string(),
+        other => panic!("expected a selected single item, got {other:?}"),
+    }
+}
+
 #[test]
 fn test_menu_item_selectable() {
-    assert!(MenuItemFields::<()>::new("normal").into_item().selectable());
+    assert!(
+        MenuItemFields::<()>::new("normal")
+            .into_item()
+            .into_any()
+            .selectable()
+    );
     assert!(
         !MenuItemFields::<()>::new("disabled")
             .with_disabled(true)
             .into_item()
+            .into_any()
             .selectable()
     );
-    assert!(!MenuItem::<()>::Separator.selectable());
+    assert!(!MenuItem::<()>::Separator.into_any().selectable());
 }
 
 #[test]
@@ -95,7 +110,8 @@ fn test_next_and_previous_indexes() {
         menu.update(&mut app, |menu, _ctx| {
             assert!(menu.selected_item().is_none());
 
-            menu.menu
+            menu.any
+                .menu
                 .select_internal(SelectAction::Index { row: 1, item: 0 });
             assert!(menu.selected_item().is_some());
             assert_eq!(
@@ -104,14 +120,14 @@ fn test_next_and_previous_indexes() {
             );
 
             // Make sure we skip the disabled menu items
-            menu.menu.select_internal(SelectAction::Next);
+            menu.any.menu.select_internal(SelectAction::Next);
             assert!(menu.selected_item().is_some());
             assert_eq!(
                 menu.selected_item().unwrap().fields().unwrap().label(),
                 "item4"
             );
 
-            menu.menu.select_internal(SelectAction::Next);
+            menu.any.menu.select_internal(SelectAction::Next);
             assert!(menu.selected_item().is_some());
             assert_eq!(
                 menu.selected_item().unwrap().fields().unwrap().label(),
@@ -119,7 +135,7 @@ fn test_next_and_previous_indexes() {
             );
 
             // Make sure we go around
-            menu.menu.select_internal(SelectAction::Next);
+            menu.any.menu.select_internal(SelectAction::Next);
             assert!(menu.selected_item().is_some());
             assert_eq!(
                 menu.selected_item().unwrap().fields().unwrap().label(),
@@ -127,14 +143,14 @@ fn test_next_and_previous_indexes() {
             );
 
             // Makre sure we go around with Prev action too
-            menu.menu.select_internal(SelectAction::Previous);
+            menu.any.menu.select_internal(SelectAction::Previous);
             assert!(menu.selected_item().is_some());
             assert_eq!(
                 menu.selected_item().unwrap().fields().unwrap().label(),
                 "item5"
             );
 
-            menu.menu.select_internal(SelectAction::Previous);
+            menu.any.menu.select_internal(SelectAction::Previous);
             assert!(menu.selected_item().is_some());
             assert_eq!(
                 menu.selected_item().unwrap().fields().unwrap().label(),
@@ -142,7 +158,7 @@ fn test_next_and_previous_indexes() {
             );
 
             // Makre sure we skip the disabled ones for previous as well
-            menu.menu.select_internal(SelectAction::Previous);
+            menu.any.menu.select_internal(SelectAction::Previous);
             assert!(menu.selected_item().is_some());
             assert_eq!(
                 menu.selected_item().unwrap().fields().unwrap().label(),
@@ -168,12 +184,9 @@ fn test_right_opens_selected_submenu_and_selects_first_child() {
             menu.handle_action(&MenuAction::OpenSubmenu, ctx);
 
             assert_eq!(menu.selected_index(), Some(0));
-            let submenu = menu.menu.selected_submenu().unwrap();
+            let submenu = menu.any.menu.selected_submenu().unwrap();
             assert_eq!(submenu.selected_index(), Some(0));
-            assert_eq!(
-                submenu.selected_item().unwrap().fields().unwrap().label(),
-                "child one"
-            );
+            assert_eq!(selected_label(submenu), "child one");
         });
     })
 }
@@ -194,21 +207,15 @@ fn test_up_and_down_navigate_the_active_submenu() {
             menu.handle_action(&MenuAction::OpenSubmenu, ctx);
             menu.handle_action(&MenuAction::Select(SelectAction::Next), ctx);
 
-            let submenu = menu.menu.selected_submenu().unwrap();
+            let submenu = menu.any.menu.selected_submenu().unwrap();
             assert_eq!(submenu.selected_index(), Some(1));
-            assert_eq!(
-                submenu.selected_item().unwrap().fields().unwrap().label(),
-                "child two"
-            );
+            assert_eq!(selected_label(submenu), "child two");
 
             menu.handle_action(&MenuAction::Select(SelectAction::Previous), ctx);
 
-            let submenu = menu.menu.selected_submenu().unwrap();
+            let submenu = menu.any.menu.selected_submenu().unwrap();
             assert_eq!(submenu.selected_index(), Some(0));
-            assert_eq!(
-                submenu.selected_item().unwrap().fields().unwrap().label(),
-                "child one"
-            );
+            assert_eq!(selected_label(submenu), "child one");
         });
     })
 }
@@ -230,12 +237,16 @@ fn test_enter_uses_the_active_submenu_selection() {
             menu.handle_action(&MenuAction::OpenSubmenu, ctx);
             menu.handle_action(&MenuAction::Select(SelectAction::Next), ctx);
 
-            selected_action = menu
-                .menu
-                .selected_action_for_enter(menu.submenu_position_namespace, ctx);
+            let namespace = menu.any.submenu_position_namespace;
+            selected_action = menu.any.menu.selected_action_for_enter(namespace, ctx);
         });
 
-        assert_eq!(selected_action, Some(TestAction::ChildTwo));
+        assert_eq!(
+            selected_action
+                .as_ref()
+                .and_then(|action| action.downcast_ref::<TestAction>()),
+            Some(&TestAction::ChildTwo)
+        );
     })
 }
 
@@ -255,7 +266,7 @@ fn test_right_is_a_noop_for_leaf_items() {
             menu.handle_action(&MenuAction::OpenSubmenu, ctx);
 
             assert_eq!(menu.selected_index(), Some(1));
-            assert!(menu.menu.selected_submenu().is_none());
+            assert!(menu.any.menu.selected_submenu().is_none());
             assert_eq!(
                 menu.selected_item().unwrap().fields().unwrap().label(),
                 "root"
@@ -318,7 +329,7 @@ fn test_submenu_parent_unhover_keeps_submenu_open() {
             menu.handle_action(&MenuAction::UnhoverSubmenuParent(0, 0), ctx);
 
             assert_eq!(menu.selected_index(), Some(0));
-            assert!(menu.menu.selected_submenu().is_some());
+            assert!(menu.any.menu.selected_submenu().is_some());
         });
     })
 }
@@ -339,7 +350,7 @@ fn test_leaf_hover_clears_previously_selected_submenu_parent() {
                 &MenuAction::HoverSubmenuWithChildren(0, SelectAction::Index { row: 0, item: 0 }),
                 ctx,
             );
-            assert!(menu.menu.selected_submenu().is_some());
+            assert!(menu.any.menu.selected_submenu().is_some());
 
             menu.handle_action(
                 &MenuAction::HoverSubmenuLeafNode {
@@ -352,7 +363,7 @@ fn test_leaf_hover_clears_previously_selected_submenu_parent() {
             );
 
             assert_eq!(menu.selected_index(), Some(1));
-            assert!(menu.menu.selected_submenu().is_none());
+            assert!(menu.any.menu.selected_submenu().is_none());
             assert_eq!(
                 menu.selected_item().unwrap().fields().unwrap().label(),
                 "root"
@@ -388,7 +399,7 @@ fn test_leaf_mouse_in_tracking_does_not_clear_open_submenu() {
             );
 
             assert_eq!(menu.selected_index(), Some(0));
-            assert!(menu.menu.selected_submenu().is_some());
+            assert!(menu.any.menu.selected_submenu().is_some());
         });
     })
 }
@@ -443,7 +454,8 @@ fn test_switching_submenu_parent_clears_nested_selection() {
                 ctx,
             );
             assert_eq!(
-                menu.menu
+                menu.any
+                    .menu
                     .selected_submenu()
                     .and_then(|submenu| submenu.selected_index()),
                 Some(1)
@@ -459,7 +471,8 @@ fn test_switching_submenu_parent_clears_nested_selection() {
             );
 
             assert_eq!(
-                menu.menu
+                menu.any
+                    .menu
                     .selected_submenu()
                     .and_then(|submenu| submenu.selected_index()),
                 None
@@ -484,7 +497,7 @@ fn test_nested_submenu_leaf_hover_is_handled_at_child_depth() {
                 &MenuAction::HoverSubmenuWithChildren(0, SelectAction::Index { row: 0, item: 0 }),
                 ctx,
             );
-            assert!(menu.menu.selected_submenu().is_some());
+            assert!(menu.any.menu.selected_submenu().is_some());
 
             menu.handle_action(
                 &MenuAction::HoverSubmenuLeafNode {
@@ -498,7 +511,8 @@ fn test_nested_submenu_leaf_hover_is_handled_at_child_depth() {
 
             assert_eq!(menu.selected_index(), Some(0));
             assert_eq!(
-                menu.menu
+                menu.any
+                    .menu
                     .selected_submenu()
                     .and_then(|submenu| submenu.selected_index()),
                 Some(0)
