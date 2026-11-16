@@ -1,16 +1,17 @@
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::post;
 use rmcp::model::{ErrorCode, ErrorData, Resource, ServerCapabilities, Tool};
 
 use super::{
-    challenge_parameter_names, determine_transport, has_caller_supplied_credential,
-    is_oauth_challenge, query_resources_for, query_tools_for, should_query_resources,
-    should_query_tools,
+    build_client_with_headers, challenge_parameter_names, determine_transport,
+    has_caller_supplied_credential, is_oauth_challenge, query_resources_for, query_tools_for,
+    should_query_resources, should_query_tools,
 };
 
 /// Build a `ServerCapabilities` with selected capability flags toggled on.
@@ -297,6 +298,24 @@ fn headers(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         .collect()
 }
 
+async fn serve_http_router(app: Router) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .expect("fake MCP server should bind");
+    let url = format!(
+        "http://{}/mcp",
+        listener
+            .local_addr()
+            .expect("fake MCP address should resolve")
+    );
+    let server = tokio::spawn(async move {
+        axum::serve(listener, app)
+            .await
+            .expect("fake MCP server should run");
+    });
+    (url, server)
+}
+
 /// Only a protected-resource challenge means "begin OAuth". A plain rejection
 /// of a bearer token must not be read as one, since that is what sends a user
 /// looking for an OAuth flow that does not exist.
@@ -574,4 +593,43 @@ async fn credential_header_contents_are_not_parsed_as_template_references() {
     assert_eq!(requests.load(Ordering::SeqCst), 1);
 
     server.abort();
+}
+
+#[tokio::test]
+async fn http_client_sends_default_user_agent_unless_configured() {
+    let user_agents = Arc::new(Mutex::new(Vec::new()));
+    let captured = user_agents.clone();
+    let app = Router::new().route(
+        "/mcp",
+        post(move |headers: HeaderMap| {
+            captured.lock().expect("user agent capture").push(
+                headers
+                    .get(axum::http::header::USER_AGENT)
+                    .and_then(|v| v.to_str().ok())
+                    .map(ToString::to_string),
+            );
+            async { StatusCode::OK }
+        }),
+    );
+    let (url, server) = serve_http_router(app).await;
+
+    for configured in [headers(&[]), headers(&[("User-Agent", "custom-agent/1.0")])] {
+        build_client_with_headers(&configured)
+            .expect("client should build")
+            .post(&url)
+            .send()
+            .await
+            .expect("request should succeed");
+    }
+    server.abort();
+
+    let user_agents = user_agents.lock().expect("user agent capture").clone();
+    let [Some(default), Some(configured)] = user_agents.as_slice() else {
+        panic!("expected a User-Agent on every request, got {user_agents:?}");
+    };
+    assert_eq!(
+        default,
+        "ZapNG-MCP-Client/1.0 (+https://github.com/zerx-lab/zap)"
+    );
+    assert_eq!(configured, "custom-agent/1.0");
 }
