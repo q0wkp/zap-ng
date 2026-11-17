@@ -56,7 +56,6 @@ use crate::ai::agent_sdk::driver::{AgentDriver, AgentDriverError, SDKConversatio
 use crate::ai::blocklist::{BlocklistAIActionModel, BlocklistAIHistoryModel};
 use crate::ai::execution_profiles::ActionPermission;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::features::FeatureFlag;
 use crate::settings::AgentModeCommandExecutionPredicate;
 use crate::terminal::ShellLaunchData;
 use crate::terminal::event::BlockMetadataReceivedEvent;
@@ -380,7 +379,6 @@ fn is_denylisted(result: &AIAgentActionResultType) -> bool {
 #[test]
 fn permission_matrix_run_to_completion() {
     App::test((), |mut app| async move {
-        let _flag = FeatureFlag::AgentHooks.override_enabled(true);
         let (sandbox, harness) = oz_run(&mut app, ActionPermission::AlwaysAllow);
         let work = sandbox.dir("work");
         move_session(&mut app, &harness, &work);
@@ -495,7 +493,6 @@ esac"#,
 #[test]
 fn batch_denial_with_cwd_changes() {
     App::test((), |mut app| async move {
-        let _flag = FeatureFlag::AgentHooks.override_enabled(true);
         let (sandbox, harness) = oz_run(&mut app, ActionPermission::AlwaysAllow);
         let outer = sandbox.dir("outer");
         let nested = outer.join("nested");
@@ -621,7 +618,6 @@ fn worker_entry(dir: &Path, kind: HookSourceKind, strict: bool) -> ConfiguredHoo
 #[test]
 fn stop_versus_idle_exit() {
     App::test((), |mut app| async move {
-        let _flag = FeatureFlag::AgentHooks.override_enabled(true);
         let harness = controller_harness(&mut app);
         let sandbox = Sandbox::new();
         install_real_runner(&mut app, &sandbox.home);
@@ -685,7 +681,6 @@ fi"#,
 #[test]
 fn duplicate_session_start() {
     App::test((), |mut app| async move {
-        let _flag = FeatureFlag::AgentHooks.override_enabled(true);
         let harness = controller_harness(&mut app);
         let sandbox = Sandbox::new();
         install_real_runner(&mut app, &sandbox.home);
@@ -805,7 +800,6 @@ fn reasoning_message(task_id: &str, text: &str) -> Message {
 #[test]
 fn once_per_message_response_observations() {
     App::test((), |mut app| async move {
-        let _flag = FeatureFlag::AgentHooks.override_enabled(true);
         let harness = controller_harness(&mut app);
         let sandbox = Sandbox::new();
         install_real_runner(&mut app, &sandbox.home);
@@ -884,7 +878,6 @@ printf '%s\n' "$input" >> "$PWD/audit.log""#;
 #[test]
 fn deny_reason_reaches_the_wire() {
     App::test((), |mut app| async move {
-        let _flag = FeatureFlag::AgentHooks.override_enabled(true);
         let (sandbox, harness) = oz_run(&mut app, ActionPermission::AlwaysAllow);
         let work = sandbox.dir("work");
         move_session(&mut app, &harness, &work);
@@ -1015,7 +1008,6 @@ impl HookMessenger for NdjsonRecords {
 #[test]
 fn oz_messenger_output() {
     App::test((), |mut app| async move {
-        let _flag = FeatureFlag::AgentHooks.override_enabled(true);
         let harness = controller_harness(&mut app);
         let sandbox = Sandbox::new();
         install_real_runner(&mut app, &sandbox.home);

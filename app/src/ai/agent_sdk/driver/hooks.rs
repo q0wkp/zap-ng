@@ -142,9 +142,15 @@ impl AgentDriver {
     /// Records the run this process belongs to and installs the messenger that writes to the
     /// run's output.
     pub(super) fn prepare_hooks_for_run(&self, ctx: &mut ModelContext<Self>) {
-        if !HookRuntime::is_installed(ctx) {
+        // A run with no hooks has nothing to record or report.
+        if self.hooks.sources.is_empty() || !HookRuntime::is_installed(ctx) {
             return;
         }
+        // Capture the login shell's PATH before the run's first hook; the command runner reads
+        // it once the capture settles.
+        HookRuntime::handle(ctx).update(ctx, |runtime, ctx| {
+            runtime.start_login_shell_path_capture(ctx);
+        });
         let run = self.task_id.map(|task_id| RunIdentity {
             metadata: RunMetadata {
                 run_id: task_id.to_string(),
