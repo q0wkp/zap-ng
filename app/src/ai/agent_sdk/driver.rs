@@ -69,6 +69,7 @@ use crate::terminal::model::BlockId;
 
 pub(crate) mod harness;
 mod harness_output_monitor;
+pub(crate) mod hooks;
 pub(super) mod output;
 pub(crate) mod terminal;
 
@@ -230,6 +231,8 @@ pub struct AgentDriverOptions {
     pub strict_mcp_startup: bool,
     /// MCP server startup timeout override.
     pub mcp_startup_timeout: Option<Duration>,
+    /// The agent hooks the run's execution configuration selected.
+    pub(crate) hooks: hooks::RunHooks,
 }
 
 /// `AgentDriver` is a model for driving an ambient Warp agent to completion.
@@ -270,6 +273,8 @@ pub struct AgentDriver {
     /// How long to wait for MCP servers to start before degrading (or failing,
     /// in strict mode).
     mcp_startup_timeout: Duration,
+    /// The agent hooks the run's execution configuration selected.
+    hooks: hooks::RunHooks,
 }
 
 pub(crate) enum SDKConversationOutputStatus {
@@ -334,6 +339,17 @@ pub enum AgentDriverError {
     },
     #[error("Failed to parse MCP server JSON: {0}")]
     MCPJsonParseError(String),
+    #[error("Strict agent hook sources could not be loaded: {}", .details.join("; "))]
+    HookSourcesUnavailable {
+        /// One line per strict source that could not take part in the run.
+        details: Vec<String>,
+    },
+    #[error(
+        "This run has agent hooks, which only the Oz harness runs, but its harness is {harness}"
+    )]
+    HooksRequireOzHarness { harness: String },
+    #[error("This run has agent hooks, but this build of ZapNG cannot run them")]
+    HooksUnsupportedByThisBuild,
     #[error("MCP server configuration is missing required variables")]
     MCPMissingVariables,
     #[error(
@@ -450,6 +466,7 @@ impl AgentDriver {
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout,
+            hooks,
         } = options;
 
         safe_info!(
@@ -512,6 +529,7 @@ impl AgentDriver {
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout: mcp_startup_timeout.unwrap_or(MCP_SERVER_STARTUP_TIMEOUT),
+            hooks,
         })
     }
 
@@ -524,6 +542,7 @@ impl AgentDriver {
         task: Task,
         ctx: &mut ModelContext<Self>,
     ) -> impl Future<Output = Result<(), AgentDriverError>> + use<> {
+        self.subscribe_to_hook_runtime_events(ctx);
         let (tx, rx) = oneshot::channel();
         let foreground = ctx.spawner();
 
@@ -1223,6 +1242,22 @@ impl AgentDriver {
             .await
             .map_err(|error| AgentDriverError::BootstrapFailed { error })?;
 
+        // The server rejects hooks on an agent whose harness is not Oz; a run that still has
+        // them fails before any setup work rather than running without them.
+        match &task.harness {
+            HarnessKind::Oz => {}
+            HarnessKind::ThirdParty(_) | HarnessKind::Unsupported(_) => {
+                let has_hooks = foreground
+                    .spawn(|me, _| !me.hooks.sources.is_empty())
+                    .await?;
+                if has_hooks {
+                    return Err(AgentDriverError::HooksRequireOzHarness {
+                        harness: format!("{:?}", task.harness),
+                    });
+                }
+            }
+        }
+
         // For the Oz harness only: set up MCP servers, model overrides, and profile information.
         if matches!(task.harness, HarnessKind::Oz) {
             // Resolve MCP specs into existing server UUIDs and ephemeral installations.
@@ -1306,6 +1341,15 @@ impl AgentDriver {
                     })
                     .await?
                     .await;
+
+                // Load the run's agent hooks before its first request. ZapNG's driver has no
+                // Factory repository checkout, so no repository hook sources are added here.
+                foreground
+                    .spawn(|me, ctx| me.prepare_hooks_for_run(ctx))
+                    .await?;
+                foreground
+                    .spawn(|me, ctx| me.load_hook_sources_for_run(ctx))
+                    .await??;
 
                 let conversation_status = foreground
                     .spawn(move |me, ctx| me.execute_run(task.prompt, ctx))

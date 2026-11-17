@@ -40,6 +40,7 @@ use crate::code_review::git_repo_model::GitRepoModels;
 use crate::context_chips::prompt::Prompt;
 use crate::experiments;
 use crate::network::NetworkStatus;
+use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::pricing::PricingInfoModel;
 use crate::search::files::model::FileSearchModel;
 use crate::server::cloud_objects::update_manager::UpdateManager;
@@ -88,6 +89,7 @@ pub fn initialize_app_for_terminal_view(app: &mut App) {
 
     app.add_singleton_model(AIRequestUsageModel::new_for_test);
     app.add_singleton_model(|_| KeybindingChangedNotifier::new());
+    app.add_singleton_model(NotebookKeybindings::new);
     app.add_singleton_model(TerminalKeybindings::new);
     app.add_singleton_model(crate::terminal::available_shells::AvailableShells::new);
     app.add_singleton_model(remote_server::manager::RemoteServerManager::new);

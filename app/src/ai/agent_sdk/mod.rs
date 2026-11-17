@@ -505,6 +505,7 @@ impl AgentDriverRunner {
                     third_party_harness_model_id,
                     strict_mcp_startup: args.strict_mcp_startup,
                     mcp_startup_timeout: args.mcp_startup_timeout.map(|duration| duration.into()),
+                    hooks: Default::default(),
                 };
 
                 Ok((task, driver_options))
