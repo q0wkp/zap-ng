@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use ai::hooks::{
@@ -422,6 +422,22 @@ impl AgentDriver {
     ) -> Result<(), AgentDriverError> {
         self.hooks = hooks;
         self.load_hook_sources_for_run(ctx)
+    }
+
+    /// Loads `hooks` against `repositories` and starts the run with no initial turn, as the run
+    /// loop does after environment preparation, for tests outside this module. The runtime keeps
+    /// whatever messenger the test installed.
+    pub(crate) fn start_run_with_hooks_for_test(
+        &mut self,
+        hooks: RunHooks,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<
+        futures::channel::oneshot::Receiver<super::SDKConversationOutputStatus>,
+        AgentDriverError,
+    > {
+        self.idle_on_complete = None;
+        self.load_hooks_for_test(hooks, ctx)?;
+        Ok(self.execute_run(super::AgentRunPrompt::Local(String::new()), ctx))
     }
 }
 

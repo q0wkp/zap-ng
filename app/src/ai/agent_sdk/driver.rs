@@ -533,6 +533,29 @@ impl AgentDriver {
         })
     }
 
+    /// Builds a driver over an existing terminal for tests that drive a full run.
+    #[cfg(test)]
+    pub(crate) fn new_for_test(
+        working_dir: PathBuf,
+        terminal_driver: ModelHandle<terminal::TerminalDriver>,
+        _ctx: &mut ModelContext<Self>,
+    ) -> Self {
+        Self {
+            terminal_driver,
+            working_dir,
+            secrets: Arc::new(HashMap::new()),
+            resolved_env_vars: Arc::new(HashMap::new()),
+            output_format: OutputFormat::default(),
+            task_id: None,
+            harness: None,
+            idle_on_complete: None,
+            third_party_harness_model_id: None,
+            strict_mcp_startup: false,
+            mcp_startup_timeout: MCP_SERVER_STARTUP_TIMEOUT,
+            hooks: hooks::RunHooks::default(),
+        }
+    }
+
     pub fn set_output_format(&mut self, output_format: OutputFormat) {
         self.output_format = output_format;
     }
