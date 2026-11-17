@@ -27,7 +27,7 @@ use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::controller::response_stream::ResponseStreamId;
 use super::persistence::{PersistedAIInput, PersistedAIInputType};
-use super::{RequestInput, hooks};
+use super::RequestInput;
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::{
     AIConversation, AIConversationId, ConversationStatus, UpdateConversationError,
@@ -895,10 +895,6 @@ impl BlocklistAIHistoryModel {
             terminal_surface_id,
         });
 
-        if !is_viewing_shared_session {
-            hooks::session::notify_session_start(new_conversation_id, ctx);
-        }
-
         new_conversation_id
     }
 
@@ -1511,18 +1507,24 @@ impl BlocklistAIHistoryModel {
         }
     }
 
+    /// Marks the stream's exchanges as finished without updating the conversation status.
+    /// Returns `true` when the stream's output queued no actions, so the turn ended with it.
     pub fn mark_response_stream_completed_successfully(
         &mut self,
         stream_id: &ResponseStreamId,
         conversation_id: AIConversationId,
         terminal_surface_id: EntityId,
         ctx: &mut ModelContext<Self>,
-    ) {
+    ) -> bool {
         let Some(conversation) = self.conversations_by_id.get_mut(&conversation_id) else {
-            return;
+            return false;
         };
-        if let Err(e) = conversation.mark_request_completed(stream_id, terminal_surface_id, ctx) {
-            log::warn!("Failed to mark exchange as completed: {e}");
+        match conversation.mark_request_completed(stream_id, terminal_surface_id, ctx) {
+            Ok(turn_ended) => turn_ended,
+            Err(e) => {
+                log::warn!("Failed to mark exchange as completed: {e}");
+                false
+            }
         }
     }
 

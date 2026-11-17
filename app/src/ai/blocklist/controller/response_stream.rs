@@ -480,6 +480,34 @@ impl ResponseStream {
             event,
         ))));
     }
+    /// Uses up the stream's recovery budget so the next failure is final.
+    #[cfg(test)]
+    pub fn exhaust_recovery_budget_for_test(&mut self, ctx: &mut ModelContext<Self>) {
+        while self.recovery.has_remaining() {
+            self.retry(ctx);
+        }
+    }
+
+    /// Emits an error through the normal controller subscription.
+    #[cfg(test)]
+    pub fn emit_error_event_for_test(
+        &mut self,
+        error: Arc<AIApiError>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        ctx.emit(ResponseStreamEvent::ReceivedEvent(Consumable::new(Err(
+            error,
+        ))));
+    }
+
+    /// Emits the natural-completion `AfterStreamFinished` event (no cancellation) through
+    /// the normal controller subscription, mirroring what `on_response_stream_complete`
+    /// emits once the real network stream ends.
+    #[cfg(test)]
+    pub fn emit_after_stream_finished_for_test(&mut self, ctx: &mut ModelContext<Self>) {
+        ctx.emit(ResponseStreamEvent::AfterStreamFinished { cancellation: None });
+    }
+
     #[cfg(test)]
     pub fn new_for_test(id: ResponseStreamId) -> Self {
         let (cancellation_tx, _rx) = oneshot::channel();

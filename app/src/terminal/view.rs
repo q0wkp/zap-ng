@@ -2916,6 +2916,12 @@ pub(crate) fn file_attach_allowed_for_shared_session(
 }
 
 impl TerminalView {
+    /// The action model this view drives, exposed for tests that need to inspect pending
+    /// actions on the surface.
+    pub(crate) fn ai_action_model(&self) -> &ModelHandle<BlocklistAIActionModel> {
+        &self.ai_action_model
+    }
+
     /// Returns the path to the current repository, if any.
     pub fn current_repo_path(&self) -> Option<&LocalOrRemotePath> {
         self.current_repo_path.as_ref()

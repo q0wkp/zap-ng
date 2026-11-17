@@ -1129,6 +1129,23 @@ fn render_row(props: RenderRowProps<'_>, app: &AppContext) -> Box<dyn Element> {
             }
         };
 
+        // The inline editor renders bare; only the preview carries the command prefix and the
+        // italic suffix explaining when rows that don't simply fire after the response will go.
+        let prompt_text_or_editor = if is_command && !is_in_edit_mode {
+            Flex::row()
+                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                .with_spacing(4.)
+                .with_child(
+                    Text::new("!", appearance.ui_font_family(), queued_input_font_size)
+                        .with_color(command_prefix_color)
+                        .with_selectable(false)
+                        .finish(),
+                )
+                .with_child(Expanded::new(1., prompt_text_or_editor).finish())
+                .finish()
+        } else {
+            prompt_text_or_editor
+        };
         let drag_handle: Box<dyn Element> = if !show_drag_handle {
             // Reserve the handle's footprint without drawing it (single-row queue).
             ConstrainedBox::new(Empty::new().finish())
