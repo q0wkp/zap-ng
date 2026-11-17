@@ -26,10 +26,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use ai::agent::action_result::{InsertReviewCommentsResult, RequestCommandOutputResult};
-use ai::hooks::{
-    HookNotice, HookNoticeKind, HookPermissionPolicy, PermissionDecision, PermissionFloors,
-    WarpPermissionResult,
-};
+use ai::hooks::{PermissionDecision, PermissionFloors, WarpPermissionResult};
 pub use ask_user_question::AskUserQuestionExecutor;
 use call_mcp_tool::CallMCPToolExecutor;
 pub(crate) use call_mcp_tool::coerce_integer_args;
@@ -77,7 +74,7 @@ use crate::ai::agent::{
 };
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::hooks::pre_tool::{self, PendingDispatch, PreToolLookup};
-use crate::ai::blocklist::hooks::{HookRuntime, tool_result};
+use crate::ai::blocklist::hooks::tool_result;
 #[cfg(feature = "local_fs")]
 use crate::ai::{agent::AnyFileContent, paths::host_native_absolute_path};
 use crate::terminal::TerminalModel;
@@ -253,6 +250,7 @@ pub struct BlocklistAIActionExecutor {
     terminal_model: Arc<FairMutex<TerminalModel>>,
     /// The session actions run in, used to describe their working directory to hooks.
     active_session: ModelHandle<ActiveSession>,
+    terminal_view_id: EntityId,
 }
 
 impl BlocklistAIActionExecutor {
@@ -311,6 +309,7 @@ impl BlocklistAIActionExecutor {
             async_executing_actions: Default::default(),
             terminal_model,
             active_session,
+            terminal_view_id,
             read_skill_executor,
             ask_user_question_executor,
         }
@@ -510,30 +509,38 @@ impl BlocklistAIActionExecutor {
         let is_autonomous_shell_exception =
             is_agent_autonomous && action.action.is_request_command_output();
 
-        // A hook denial ends the action here. The policy's other outcomes are exactly the checks
-        // below, so they fall through to them.
-        if let Some(merged) = hook_effects
-            && let PermissionDecision::Deny { reason, .. } = HookPermissionPolicy::compose(
+        // A hook denial ends the action here and a hook's request for confirmation holds it;
+        // execution falls through to the checks below, which are what the policy started from.
+        if let Some(merged) = hook_effects {
+            let floors = self.permission_floors(input, can_auto_execute, ctx);
+            let decision = pre_tool::decide(
                 &merged,
                 WarpPermissionResult {
                     can_auto_execute,
                     is_user_initiated,
                     is_autonomous_shell_exception,
                 },
-                &PermissionFloors::default(),
-            )
-        {
-            let result = AIAgentActionResultType::DeniedByHook {
-                reason: reason.text.clone(),
-            };
-            HookRuntime::as_ref(ctx).messenger().notify(HookNotice {
+                floors,
+                &action,
                 conversation_id,
-                action_id: Some(action.id.clone()),
-                kind: HookNoticeKind::Denied,
-                text: reason.text,
-            });
-            self.finish_sync(action, result, conversation_id, ctx);
-            return TryExecuteResult::ExecutedSync;
+                ctx,
+            );
+            match decision {
+                PermissionDecision::Deny { reason, .. } => {
+                    let result = AIAgentActionResultType::DeniedByHook {
+                        reason: reason.text,
+                    };
+                    self.finish_sync(action, result, conversation_id, ctx);
+                    return TryExecuteResult::ExecutedSync;
+                }
+                PermissionDecision::RequireConfirmation { .. } => {
+                    return TryExecuteResult::NotExecuted {
+                        action: Box::new(action),
+                        reason: NotExecutedReason::NeedsConfirmation,
+                    };
+                }
+                PermissionDecision::Execute => {}
+            }
         }
 
         // The agent cannot auto execute and either:
@@ -859,6 +866,23 @@ impl BlocklistAIActionExecutor {
         for action_id in action_ids {
             self.cancel_running_async_action(&action_id, reason, ctx);
         }
+    }
+
+    /// The facts behind Warp's own permission answer for `input` that no hook may loosen.
+    fn permission_floors(
+        &self,
+        input: ExecuteActionInput,
+        can_auto_execute: bool,
+        ctx: &ModelContext<Self>,
+    ) -> PermissionFloors {
+        pre_tool::permission_floors(
+            &input.action.action,
+            &input.conversation_id,
+            can_auto_execute,
+            &self.active_session,
+            self.terminal_view_id,
+            ctx,
+        )
     }
 
     fn should_autoexecute(&self, input: ExecuteActionInput, ctx: &mut ModelContext<Self>) -> bool {
