@@ -16,10 +16,10 @@ use warpui::{ModelHandle, ModelSpawner};
 
 use super::super::terminal::{CommandHandle, TerminalDriver};
 use super::super::{AgentDriver, AgentDriverError};
-use super::ResolvedMCPServers;
 use super::json_utils::read_json_file_or_default;
 use super::{
-    HarnessRunner, JSONMCPServer, SavePoint, ThirdPartyHarness, install_docs_url, write_temp_file,
+    HarnessRunner, JSONMCPServer, ResolvedMCPServers, SavePoint, ThirdPartyHarness,
+    install_docs_url, write_temp_file,
 };
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_events::AgentEventStreamClient;

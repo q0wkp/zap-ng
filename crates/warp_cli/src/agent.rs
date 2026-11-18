@@ -361,7 +361,6 @@ pub struct RunAgentArgs {
     #[arg(long = "harness", value_name = "HARNESS", default_value_t = Harness::Oz, hide = true)]
     pub harness: Harness,
 
-
     /// How to drive a third-party harness. Unset means the harness's interactive CLI runs in the
     /// terminal session; `acp` drives the harness over the Agent Client Protocol instead. Has no
     /// effect on the `oz` harness.

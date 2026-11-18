@@ -656,7 +656,7 @@ impl TurnDriver {
                             stream_finished_for(StopReason::EndTurn),
                         )
                         .await?;
-                                let next = self.host.begin_turn().await?;
+                    let next = self.host.begin_turn().await?;
                     mapper.start_segment(next.request_id.clone());
                     self.turn = next;
                 }
@@ -685,4 +685,3 @@ pub(super) fn stream_finished_for(stop_reason: StopReason) -> StreamFinished {
         ..Default::default()
     }
 }
-

@@ -1630,7 +1630,8 @@ impl AgentDriver {
             warp_ids: HashMap::new(),
             installation_ids: HashMap::new(),
         };
-        if !resolved_mcp_servers.configs.is_empty() {            log::info!(
+        if !resolved_mcp_servers.configs.is_empty() {
+            log::info!(
                 "Resolved {} MCP server(s) for third-party harness",
                 resolved_mcp_servers.configs.len()
             );

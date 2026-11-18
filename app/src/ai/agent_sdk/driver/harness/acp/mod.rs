@@ -73,14 +73,15 @@ use self::turn_driver::{
 };
 use super::super::terminal::{CommandHandle, TerminalDriver};
 use super::super::{AgentDriver, AgentDriverError};
-use super::claude_code::prepare_claude_environment_config;
+use super::claude_code::{
+    default_claude_sessions_to_manual_permission_mode, prepare_claude_environment_config,
+};
 use super::codex::prepare_codex_environment_config;
 use super::gemini::prepare_gemini_environment_config;
-use super::pi;
 use super::pi::prepare_pi_environment_config;
 use super::{
     HarnessRunner, JSONMCPServer, ResolvedMCPServers, SavePoint, ThirdPartyHarness,
-    install_docs_url, validate_cli_installed,
+    install_docs_url, pi, validate_cli_installed,
 };
 use crate::ai::agent::CancellationReason;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
@@ -123,7 +124,8 @@ impl AcpHarness {
     ) -> Result<()> {
         match self.harness {
             Harness::Claude => {
-                prepare_claude_environment_config(harness_working_dir, resolved_env_vars)
+                prepare_claude_environment_config(harness_working_dir, resolved_env_vars)?;
+                default_claude_sessions_to_manual_permission_mode()
             }
             // MCP servers are handed to the agent in `session/new` rather than written into
             // `config.toml`, so they are not registered twice.
@@ -227,11 +229,11 @@ impl ThirdPartyHarness for AcpHarness {
             Harness::Codex | Harness::Gemini | Harness::Pi => None,
         };
         let prompt_text = [resumption_prompt, system_prompt_in_turn, Some(prompt)]
-        .into_iter()
-        .flatten()
-        .filter(|part| !part.trim().is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n");
+            .into_iter()
+            .flatten()
+            .filter(|part| !part.trim().is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n");
         let attachments = AttachmentResolver::new();
         Ok(Box::new(AcpHarnessRunner {
             harness: self.harness,

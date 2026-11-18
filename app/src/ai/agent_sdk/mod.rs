@@ -20,8 +20,7 @@ pub(crate) use driver::harness::{
     ClaudeHarness, ThirdPartyHarness, task_env_vars, validate_cli_installed,
 };
 use warp_cli::agent::{
-    AgentCommand, AgentProfileCommand, Harness, OutputFormat, Prompt,
-    RunAgentArgs,
+    AgentCommand, AgentProfileCommand, Harness, OutputFormat, Prompt, RunAgentArgs,
 };
 use warp_cli::mcp::MCPCommand;
 use warp_cli::model::ModelCommand;

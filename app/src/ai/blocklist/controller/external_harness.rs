@@ -10,8 +10,7 @@ use warpui::{ModelContext, SingletonEntity};
 use super::response_stream::ResponseStreamId;
 use super::{BlocklistAIController, RequestInput};
 use crate::ai::agent::conversation::{AIConversationId, ConversationDriver, ConversationStatus};
-use crate::ai::agent::AIAgentAttachment;
-use crate::ai::agent::CancellationReason;
+use crate::ai::agent::{AIAgentAttachment, CancellationReason};
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryModel, UpdateHistoryError};
 
 /// Identifiers for one harness-driven turn.

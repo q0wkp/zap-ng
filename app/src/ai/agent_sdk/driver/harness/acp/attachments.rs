@@ -76,7 +76,9 @@ impl AttachmentResolver {
                     file_name,
                     file_path,
                     ..
-                } => files.push(ResolvedFile::read(&file_name, Path::new(&file_path), capabilities).await),
+                } => files.push(
+                    ResolvedFile::read(&file_name, Path::new(&file_path), capabilities).await,
+                ),
                 other => log::warn!(
                     "Ignoring an attachment on an ACP follow-up that has no local content: {other:?}"
                 ),

@@ -63,11 +63,9 @@ pub(super) fn prepare_pi_environment_config(
 ) -> Result<PathBuf> {
     if let Some(model_id) = third_party_harness_model_id
         && model_id != "default"
-        && !model_id
-            .split_once('/')
-            .is_some_and(|(provider, model)| {
-                matches!(provider, "anthropic" | "openai") && !model.is_empty()
-            })
+        && !model_id.split_once('/').is_some_and(|(provider, model)| {
+            matches!(provider, "anthropic" | "openai") && !model.is_empty()
+        })
     {
         return Err(anyhow!(
             "Pi models must use anthropic/model or openai/model"
