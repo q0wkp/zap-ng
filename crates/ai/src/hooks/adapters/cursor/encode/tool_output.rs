@@ -1,8 +1,6 @@
 //! A `kind`-tagged JSON view of every `AIAgentActionResultType`, carried as a string in
 //! `tool_output`.
 
-use std::time::SystemTime;
-
 use chrono::{DateTime, Local};
 use serde_json::{Map, Value, json};
 use warp_terminal::model::BlockId;
@@ -484,12 +482,6 @@ fn document_view(document: &DocumentContext) -> Value {
 
 fn document_views(documents: &[DocumentContext]) -> Value {
     Value::Array(documents.iter().map(document_view).collect())
-}
-
-fn unix_millis(time: SystemTime) -> Option<u64> {
-    time.duration_since(SystemTime::UNIX_EPOCH)
-        .ok()
-        .map(|since| since.as_millis() as u64)
 }
 
 fn timestamp(ts: Option<DateTime<Local>>) -> Option<String> {

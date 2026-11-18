@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use ai::hooks::{
     DiagnosticSeverity, HookDiagnostic, HookFormat, HookNotice, HookNoticeKind, HookSourceId,

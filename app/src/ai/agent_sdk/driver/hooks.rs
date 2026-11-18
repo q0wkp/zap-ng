@@ -272,8 +272,6 @@ impl AgentDriver {
     }
 }
 
-/// Loads `sources` into the registry, finalizing it, and returns the sources that failed.
-#[cfg(feature = "local_fs")]
 fn load_into_registry(
     sources: &[ExplicitHookSource],
     ctx: &mut AppContext,

@@ -21,7 +21,6 @@ use super::facets::{
     McpCallOutcome, finished_shell_command, mcp_tool_call, pending_shell_command, subagent_launch,
 };
 use super::parts::{ToolPart, tool_parts};
-use crate::agent::action::AIAgentActionType;
 use crate::agent::action_result::{AIAgentActionResultType, RequestCommandOutputResult};
 use crate::hooks::adapters::HookInput;
 use crate::hooks::model::{

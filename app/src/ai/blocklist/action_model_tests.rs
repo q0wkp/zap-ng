@@ -107,10 +107,8 @@ mod hooks {
     use ai::hooks::{DeclaredBinding, HookBoundary, HookPayload};
     use warpui::App;
 
-    use crate::ai::agent::task::TaskId;
     use crate::ai::agent::{
-        AIAgentAction, AIAgentActionId, AIAgentActionResultType, AIAgentActionType,
-        CancellationReason,
+        AIAgentAction, AIAgentActionResultType, AIAgentActionType, CancellationReason,
     };
     use crate::ai::blocklist::hooks::pre_tool::{PreToolHookState, cached_state};
     use crate::ai::blocklist::hooks::test_utils::{

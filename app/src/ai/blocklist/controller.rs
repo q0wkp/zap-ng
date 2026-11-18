@@ -789,10 +789,23 @@ impl BlocklistAIController {
             input_query.input_query,
             InputQueryType::UserSubmittedQueryFromInput { .. }
         );
-        // Hooks see the prompt as it was typed, including any mode prefix. The copy is only made
-        // when a hook could fire, so the inactive path adds nothing beyond the check.
-        let prompt_text =
-            (is_user_submitted_prompt && hooks::HookRuntime::is_active(ctx)).then(|| query.clone());
+        // Hooks see a typed prompt as it was typed, including any mode prefix, and a run's
+        // first prompt as the server resolved it, when the driver fetched it for them. The copy
+        // is only made when a hook could fire, so the inactive path adds nothing beyond the
+        // check.
+        let prompt_text = hooks::HookRuntime::is_active(ctx)
+            .then(|| match &input_query.input_query {
+                InputQueryType::UserSubmittedQueryFromInput { .. } => Some(query.clone()),
+                InputQueryType::AIInputType {
+                    ai_input:
+                        AIAgentInput::StartFromAmbientRunPrompt {
+                            resolved_prompt: Some(prompt),
+                            ..
+                        },
+                } => Some(prompt.text.clone()),
+                InputQueryType::AIInputType { .. } => None,
+            })
+            .flatten();
         let (query, user_query_mode) = if is_hook_follow_up {
             (query, UserQueryMode::Normal)
         } else if let Some(q) = commands::strip_command_prefix(&query, commands::PLAN_NAME) {
@@ -930,7 +943,8 @@ impl BlocklistAIController {
 
     /// Sends a query whose wait ended in its favor, or puts back what a query that is not sent
     /// took. A turn whose finalization was left to this query is finished if the query does not
-    /// go out.
+    /// go out. A halted prompt that would have started an ambient agent run is announced, since
+    /// the run's owner has to end the run.
     fn conclude_prepared_query(
         &mut self,
         prepared: PreparedQuery,
