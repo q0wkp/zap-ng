@@ -1,9 +1,13 @@
+use std::path::PathBuf;
+
 use serde_json::json;
 use warp_terminal::model::BlockId;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 
 use super::*;
 use crate::agent::action::{
     AIAgentPtyWriteMode, AskUserQuestionItem, AskUserQuestionType, ReadFilesRequest,
+    ReadSkillRequest,
 };
 use crate::hooks::adapters::cursor::test_support::shell_action;
 
