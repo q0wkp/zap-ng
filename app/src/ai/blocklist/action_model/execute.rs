@@ -24,6 +24,7 @@ use std::any::Any;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use ai::agent::action_result::{InsertReviewCommentsResult, RequestCommandOutputResult};
 use ai::hooks::{PermissionDecision, PermissionFloors, WarpPermissionResult};
@@ -38,6 +39,7 @@ use futures::AsyncReadExt;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use grep::GrepExecutor;
+use instant::Instant;
 #[cfg(feature = "local_fs")]
 use mime_guess::from_path;
 use parking_lot::FairMutex;
@@ -213,6 +215,9 @@ struct AsyncExecutingAction {
     /// The conversation this action belongs to so cancellation and follow-up scheduling remain
     /// scoped even when several conversations have async actions in flight.
     conversation_id: AIConversationId,
+    /// When the executor started the action, after every check and confirmation, so hooks can
+    /// be told how long the tool itself ran.
+    started: Instant,
 }
 
 impl AsyncExecutingAction {
@@ -690,6 +695,7 @@ impl BlocklistAIActionExecutor {
                     AsyncExecutingAction {
                         action: action_clone,
                         conversation_id,
+                        started: Instant::now(),
                     },
                 );
                 ctx.emit(BlocklistAIActionExecutorEvent::ExecutingAction {
@@ -704,6 +710,7 @@ impl BlocklistAIActionExecutor {
                         &running.action,
                         &result,
                         None,
+                        Some(running.started.elapsed()),
                         running.conversation_id,
                         &me.active_session,
                         ctx,
@@ -739,6 +746,7 @@ impl BlocklistAIActionExecutor {
             &action,
             &result,
             None,
+            Some(Duration::ZERO),
             conversation_id,
             &self.active_session,
             ctx,
@@ -812,6 +820,7 @@ impl BlocklistAIActionExecutor {
                 &running.action,
                 &result,
                 reason,
+                Some(running.started.elapsed()),
                 running.conversation_id,
                 &self.active_session,
                 ctx,
