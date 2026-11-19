@@ -257,9 +257,9 @@ pub(crate) fn ran_and_returned(result: &AIAgentActionResultType) -> bool {
     match result {
         AIAgentActionResultType::RequestCommandOutput(result) => match result {
             RequestCommandOutputResult::Completed { .. }
-            | RequestCommandOutputResult::LongRunningCommandSnapshot { .. }
-            | RequestCommandOutputResult::CancelledBeforeExecution
-            | RequestCommandOutputResult::Denylisted { .. } => true,
+            | RequestCommandOutputResult::LongRunningCommandSnapshot { .. } => true,
+            RequestCommandOutputResult::CancelledBeforeExecution
+            | RequestCommandOutputResult::Denylisted { .. } => false,
         },
         AIAgentActionResultType::DeniedByHook { .. } => false,
         AIAgentActionResultType::ReadShellCommandOutput(_)

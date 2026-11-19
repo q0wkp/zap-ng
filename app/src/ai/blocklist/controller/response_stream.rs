@@ -480,11 +480,12 @@ impl ResponseStream {
             event,
         ))));
     }
-    /// Uses up the stream's recovery budget so the next failure is final.
+    /// Uses up the stream's recovery budget so the next failure is final, without sending
+    /// replacement requests.
     #[cfg(test)]
-    pub fn exhaust_recovery_budget_for_test(&mut self, ctx: &mut ModelContext<Self>) {
+    pub fn exhaust_recovery_budget_for_test(&mut self, _ctx: &mut ModelContext<Self>) {
         while self.recovery.has_remaining() {
-            self.retry(ctx);
+            self.recovery = self.recovery.next_attempt();
         }
     }
 

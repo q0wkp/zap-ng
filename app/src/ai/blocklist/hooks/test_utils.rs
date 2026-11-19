@@ -39,6 +39,15 @@ use crate::terminal::model::terminal_model::{BlockIndex, TerminalModel};
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 
+/// Registers the global resource handles the conversation history needs when it persists an
+/// in-flight request; the hook harnesses do not persist anywhere, so a mock is enough.
+fn install_global_resources_for_hook_tests(app: &mut App) {
+    if !app.read(|ctx| ctx.has_singleton_model::<crate::GlobalResourceHandlesProvider>()) {
+        let handles = crate::GlobalResourceHandles::mock(app);
+        app.add_singleton_model(|_| crate::GlobalResourceHandlesProvider::new(handles));
+    }
+}
+
 /// A terminal view in a window with the hook doubles installed, for tests that drive the
 /// controller the way a person or a response stream would.
 pub(crate) struct ControllerHarness {
@@ -48,6 +57,7 @@ pub(crate) struct ControllerHarness {
 
 pub(crate) fn controller_harness(app: &mut App) -> ControllerHarness {
     initialize_app_for_terminal_view(app);
+    install_global_resources_for_hook_tests(app);
     let hooks = app.update(install_test_hooks);
     let terminal = add_window_with_terminal(app, None);
     ControllerHarness { hooks, terminal }
@@ -386,6 +396,7 @@ pub(crate) struct HookTestApp {
 
 pub(crate) fn hook_test_app(app: &mut App) -> HookTestApp {
     initialize_app_for_terminal_view(app);
+    install_global_resources_for_hook_tests(app);
     let hooks = app.update(install_test_hooks);
     let (active_session, dispatcher, sessions) = mock_session(app);
     let terminal_view_id = warpui::EntityId::new();

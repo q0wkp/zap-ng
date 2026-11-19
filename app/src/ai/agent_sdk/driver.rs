@@ -30,6 +30,7 @@ use warp_managed_secrets::ManagedSecretValue;
 use warpui::r#async::{FutureExt, TimeoutError};
 use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
+use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
     AIAgentExchange, AIAgentInput, AIAgentOutput, AIAgentOutputStatus, CancellationReason,
     FinishedAIAgentOutput, RenderableAIError, TransientNetworkErrorKind,
@@ -45,6 +46,8 @@ use crate::ai::ambient_agents::{
     AmbientAgentTaskId, AmbientConversationStatus, conversation_output_status_from_conversation,
 };
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::blocklist::history_model::ConversationStatusUpdate;
+use crate::ai::blocklist::hooks::turn::ended_turn_stops_settled;
 use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, BlocklistAIPermissions,
 };
@@ -154,6 +157,15 @@ const LEGACY_OZ_PARENT_STATE_ROOT_ENV: &str = "OZ_PARENT_STATE_ROOT";
 struct IdleTimeoutSender<T: Send + 'static> {
     tx_cell: Arc<Mutex<Option<oneshot::Sender<T>>>>,
     generation: Arc<AtomicUsize>,
+}
+
+impl<T: Send + 'static> Clone for IdleTimeoutSender<T> {
+    fn clone(&self) -> Self {
+        Self {
+            tx_cell: Arc::clone(&self.tx_cell),
+            generation: Arc::clone(&self.generation),
+        }
+    }
 }
 
 impl<T: Send + 'static> IdleTimeoutSender<T> {
@@ -1938,6 +1950,82 @@ impl AgentDriver {
     /// Execute an AI run in the terminal session and wait for it to complete.
     ///
     /// Conversation output is streamed as it's available.
+    /// Ends a run whose conversation settled on a status that ends it, now or after the idle
+    /// window for that status. Read from live state, since the decision can follow the status
+    /// change by the time its stop hooks took: a conversation that is under way again by then is
+    /// left alone.
+    fn end_run_for_settled_conversation(
+        &mut self,
+        conversation_id: AIConversationId,
+        run_exit: IdleTimeoutSender<SDKConversationOutputStatus>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let history_model = BlocklistAIHistoryModel::as_ref(ctx);
+        let Some(conversation) = history_model.conversation(&conversation_id) else {
+            log::warn!("No conversation with id {conversation_id} to end the run for");
+            return;
+        };
+        let status = conversation.status();
+        if !(status.is_done() || status.is_blocked()) {
+            log::info!(
+                "Ambient agent idle lifecycle: event=run_exit_skipped task_id={:?} reason=conversation_under_way_again status={status:?}",
+                self.task_id
+            );
+            return;
+        }
+        let Some(conversation_status) = conversation_output_status_from_conversation(conversation)
+        else {
+            return;
+        };
+        let output_status = match conversation_status {
+            AmbientConversationStatus::Success => SDKConversationOutputStatus::Success,
+            AmbientConversationStatus::Cancelled { reason } => {
+                SDKConversationOutputStatus::Cancelled { reason }
+            }
+            AmbientConversationStatus::Error { error } => {
+                SDKConversationOutputStatus::Error { error }
+            }
+            AmbientConversationStatus::Blocked { blocked_action } => {
+                SDKConversationOutputStatus::Blocked { blocked_action }
+            }
+        };
+        self.end_run_with_status(&run_exit, output_status);
+    }
+
+    /// Ends the run now, or after the idle window for its outcome.
+    fn end_run_with_status(
+        &self,
+        run_exit: &IdleTimeoutSender<SDKConversationOutputStatus>,
+        output_status: SDKConversationOutputStatus,
+    ) {
+        match output_status {
+            SDKConversationOutputStatus::Success
+            | SDKConversationOutputStatus::Blocked { .. }
+            | SDKConversationOutputStatus::Cancelled { .. } => {
+                // Whether to keep the process alive after completion is controlled by the
+                // `warp agent run --idle-on-complete[=<DURATION>]` flag.
+                if let Some(idle_timeout) = self.idle_on_complete {
+                    if idle_timeout.is_zero() {
+                        run_exit.cancel_idle_timeout();
+                        run_exit.end_run_now(output_status);
+                    } else {
+                        run_exit.end_run_after(idle_timeout, output_status);
+                    }
+                } else {
+                    run_exit.end_run_now(output_status);
+                }
+            }
+            // Errors here are terminal: in-flight recoveries surface as TransientError.
+            SDKConversationOutputStatus::Error { .. } => {
+                log::info!(
+                    "Ambient agent idle lifecycle: event=run_completion_immediate task_id={:?} outcome=error",
+                    self.task_id
+                );
+                run_exit.end_run_now(output_status);
+            }
+        }
+    }
+
     fn execute_run(
         &self,
         task_prompt: AgentRunPrompt,
@@ -2032,7 +2120,7 @@ impl AgentDriver {
 
                 }
 
-                BlocklistAIHistoryEvent::UpdatedConversationStatus { terminal_surface_id: conversation_terminal_id, conversation_id, .. } => {
+                BlocklistAIHistoryEvent::UpdatedConversationStatus { terminal_surface_id: conversation_terminal_id, conversation_id, update, new_status } => {
                     if *conversation_terminal_id != terminal_id {
                         return;
                     }
@@ -2041,6 +2129,15 @@ impl AgentDriver {
                         log::warn!("No active conversation for terminal view {conversation_terminal_id} with id {conversation_id}");
                         return;
                     };
+
+                    // Events are delivered once the update that caused them is over, by which
+                    // time the status can have changed again (a denied action sets `InProgress`
+                    // on the way to the failure a hook asked for). The later change has an
+                    // event of its own, and that one decides; acting on this one would read
+                    // the later status before its stop hooks were recorded.
+                    if conversation.status() != new_status {
+                        return;
+                    }
 
                     if conversation.status().is_in_progress() {
                         // Conversation resumed or a new one started; cancel any pending idle timeout.
@@ -2079,52 +2176,33 @@ impl AgentDriver {
                         return;
                     }
 
-                    // Conversation is no longer in progress. Handle completion based on the result.
-                    if let Some(conversation_status) =
-                         conversation_output_status_from_conversation(conversation)
-                    {
-                        let output_status = match conversation_status {
-                            AmbientConversationStatus::Success => {
-                                SDKConversationOutputStatus::Success
-                            }
-                            AmbientConversationStatus::Cancelled { reason } => {
-                                SDKConversationOutputStatus::Cancelled { reason }
-                            }
-                            AmbientConversationStatus::Error { error } => {
-                                SDKConversationOutputStatus::Error { error }
-                            }
-                            AmbientConversationStatus::Blocked { blocked_action } => {
-                                SDKConversationOutputStatus::Blocked { blocked_action }
-                            }
-                        };
-
-                        match output_status {
-                            SDKConversationOutputStatus::Success
-                            | SDKConversationOutputStatus::Blocked { .. }
-                            | SDKConversationOutputStatus::Cancelled { .. } => {
-                                // Whether to keep the process alive after completion is controlled by
-                                // the `warp agent run --idle-on-complete[=<DURATION>]` flag.
-                                if let Some(idle_timeout) = me.idle_on_complete {
-                                    if idle_timeout.is_zero() {
-                                        run_exit.cancel_idle_timeout();
-                                        run_exit.end_run_now(output_status);
-                                    } else {
-                                        run_exit.end_run_after(idle_timeout, output_status);
-                                    }
-                                } else {
-                                    run_exit.end_run_now(output_status);
-                                }
-                            }
-                            // Errors here are terminal: in-flight recoveries surface as
-                            // TransientError (handled above).
-                            SDKConversationOutputStatus::Error { .. } => {
-                                log::info!(
-                                    "Ambient agent idle lifecycle: event=run_completion_immediate task_id={:?} terminal_view_id={terminal_id:?} outcome=error",
-                                    me.task_id
-                                );
-                                run_exit.end_run_now(output_status);
-                            }
-                        }
+                    // A turn that was cancelled or failed fires its stop hooks after its status
+                    // is set; the run ends once they are done, so a hook that records every
+                    // turn's end sees the last one. The controller records the stop from this
+                    // same event, but which of the two sees the event first is not fixed, so it
+                    // is recorded here as well before asking whether there is one to wait for.
+                    if let ConversationStatusUpdate::Changed { prev_status } = update {
+                        let controller = me
+                            .terminal_driver
+                            .as_ref(ctx)
+                            .terminal_view()
+                            .as_ref(ctx)
+                            .ai_controller()
+                            .clone();
+                        controller.update(ctx, |controller, ctx| {
+                            controller.stop_ended_turn(*conversation_id, prev_status, new_status, ctx);
+                        });
+                    }
+                    if let Some(stops_settled) = ended_turn_stops_settled(*conversation_id, ctx) {
+                        log::info!(
+                            "Ambient agent idle lifecycle: event=run_exit_deferred task_id={:?} terminal_view_id={terminal_id:?} reason=turn_stop_hooks",
+                            me.task_id
+                        );
+                        let conversation_id = *conversation_id;
+                        let run_exit = run_exit.clone();
+                        ctx.spawn(stops_settled, move |me, _, ctx| {
+                            me.end_run_for_settled_conversation(conversation_id, run_exit, ctx);
+                        });
                     }
                 }
 

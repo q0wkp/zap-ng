@@ -39,7 +39,9 @@ use super::action_model::{BlocklistAIActionEvent, BlocklistAIActionModel};
 use super::agent_view::AgentViewEntryOrigin;
 use super::context_model::{BlocklistAIContextModel, PendingAttachment, PendingFile};
 use super::conversation_selection::{ConversationSelectionEvent, ConversationSelectionHandle};
-use super::history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
+use super::history_model::{
+    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate,
+};
 use super::queued_query::{
     AutofireAction, QueuedPromptDeliveryMode, QueuedQueryId, QueuedQueryModel, QueuedQueryOrigin,
 };
@@ -611,7 +613,7 @@ impl BlocklistAIController {
                         || treat_as_success
                     {
                         me.hold_or_finalize_turn(*conversation_id, ctx);
-                        me.start_held_turn_stop(*conversation_id, ctx);
+                        me.start_held_turn_stop_hooks(*conversation_id, ctx);
                     } else {
                         // This is an imperfect heuristic that practically speaking should have no effect.
                         //
@@ -683,6 +685,24 @@ impl BlocklistAIController {
                     CancellationReason::ManuallyCancelled,
                     ctx,
                 );
+            }
+        });
+        // A turn ends as cancelled or failed from many places (a cancelled or errored stream,
+        // actions cancelled with nothing to send back, a shell exit, a hook that ended the run),
+        // all of which set the status; the status change is the one place that sees them all.
+        let history_model = BlocklistAIHistoryModel::handle(ctx);
+        ctx.subscribe_to_model(&history_model, |me, _, event, ctx| {
+            let BlocklistAIHistoryEvent::UpdatedConversationStatus {
+                conversation_id,
+                terminal_surface_id,
+                update: ConversationStatusUpdate::Changed { prev_status },
+                new_status,
+            } = event
+            else {
+                return;
+            };
+            if *terminal_surface_id == me.terminal_surface_id {
+                me.stop_ended_turn(*conversation_id, prev_status, new_status, ctx);
             }
         });
 
@@ -959,7 +979,7 @@ impl BlocklistAIController {
             false
         };
         if !sent && outcome.owes_earlier_turn {
-            self.settle_turn_after_stop(conversation_id, ctx);
+            self.settle_turn_after_stop_hooks(conversation_id, ctx);
         }
     }
 
@@ -1027,7 +1047,7 @@ impl BlocklistAIController {
 
     /// Runs the stop hooks of a turn [`Self::hold_or_finalize_turn`] held, once the turn's own
     /// stream is out of the way so a follow-up can be sent.
-    fn start_held_turn_stop(
+    fn start_held_turn_stop_hooks(
         &mut self,
         conversation_id: AIConversationId,
         ctx: &mut ModelContext<Self>,
@@ -1045,10 +1065,52 @@ impl BlocklistAIController {
                         me.finalize_held_turn(conversation_id, ctx)
                     }
                     hooks::turn::TurnStopResolution::FollowUpQueued => {
-                        me.settle_turn_after_stop(conversation_id, ctx)
+                        me.settle_turn_after_stop_hooks(conversation_id, ctx)
                     }
                 },
             );
+        }
+    }
+
+    /// Runs the stop hooks of a turn that a status change ended as cancelled or failed, once the
+    /// stream that ended it is out of the way. Nothing here waits for their answer; an Oz run
+    /// about to exit on that status does, and calls this itself first, since it may see the
+    /// status change before this controller does. A turn fires at most one stop, so the second
+    /// call for the same change does nothing.
+    pub(crate) fn stop_ended_turn(
+        &mut self,
+        conversation_id: AIConversationId,
+        prev_status: &ConversationStatus,
+        new_status: &ConversationStatus,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let held = hooks::turn::hold_ended_turn(
+            conversation_id,
+            prev_status,
+            new_status,
+            &self.active_session,
+            ctx,
+        );
+        if held {
+            self.start_ended_turn_stop_hooks(conversation_id, ctx);
+        }
+    }
+
+    /// Starts the stop hooks of `conversation_id`'s ended turns that are waiting to start, unless
+    /// the stream that ended one of them is still being cleaned up, in which case the stream's end
+    /// starts them.
+    fn start_ended_turn_stop_hooks(
+        &mut self,
+        conversation_id: AIConversationId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        if self.has_active_stream_for_conversation(conversation_id, ctx) {
+            return;
+        }
+        for stop in hooks::turn::start_ended_turn_stops(conversation_id, ctx) {
+            ctx.spawn(stop, move |_, outcome, ctx| {
+                hooks::turn::finish_ended_turn_stop(conversation_id, outcome, ctx);
+            });
         }
     }
 
@@ -1056,13 +1118,19 @@ impl BlocklistAIController {
     /// turn successful if nothing took the conversation over. A conversation that is not the one
     /// this surface is working in keeps its queue for the next drain: sending from here would go
     /// through the surface's own prompt path and cancel the conversation the person is in.
-    fn settle_turn_after_stop(
+    fn settle_turn_after_stop_hooks(
         &mut self,
         conversation_id: AIConversationId,
         ctx: &mut ModelContext<Self>,
     ) {
-        // ZapNG has no controller-side queued-prompt dispatcher; a queued follow-up is
-        // drained by the terminal view once the conversation is idle.
+        let is_this_surfaces_conversation = self.native_prompt_conversation_id
+            == Some(conversation_id)
+            || BlocklistAIHistoryModel::as_ref(ctx)
+                .active_conversation_id(self.terminal_surface_id)
+                == Some(conversation_id);
+        if is_this_surfaces_conversation && !self.turn_in_flight(conversation_id, ctx) {
+            self.dispatch_queued_warp_agent_prompt(conversation_id, None, ctx);
+        }
         hooks::turn::end_follow_up_wait(conversation_id, ctx);
         if self.turn_in_flight(conversation_id, ctx) {
             return;
@@ -3941,6 +4009,58 @@ impl BlocklistAIController {
                 })
     }
 
+    /// Sends a prepared queued prompt from this surface's queue, preserving FIFO unless an
+    /// explicit row is named. Only prompts are sent here; command rows stay for the terminal
+    /// view's own drain.
+    pub(crate) fn dispatch_queued_warp_agent_prompt(
+        &mut self,
+        conversation_id: AIConversationId,
+        query_id: Option<QueuedQueryId>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        if query_id.is_none() && !self.can_dispatch_queued_warp_agent_prompt(conversation_id, ctx) {
+            return;
+        }
+        if BlocklistAIHistoryModel::as_ref(ctx)
+            .conversation(&conversation_id)
+            .is_some_and(|conversation| conversation.has_active_subagent())
+        {
+            return;
+        }
+        let queue = QueuedQueryModel::as_ref(ctx);
+        let query_id = match query_id {
+            Some(query_id) => query_id,
+            None => match queue.peek_autofire(conversation_id) {
+                Some(AutofireAction::Submit { query_id, .. }) => query_id,
+                Some(AutofireAction::ExecuteCommand { .. })
+                | Some(AutofireAction::PopFromEditMode { .. })
+                | None => return,
+            },
+        };
+        let Some(row) = queue
+            .queue(conversation_id)
+            .iter()
+            .find(|row| row.id() == query_id)
+            .cloned()
+        else {
+            return;
+        };
+        if row.is_command() {
+            return;
+        }
+        // The send path resolves the row's attachments by id, so it must still be queued.
+        self.send_queued_user_query_in_conversation(
+            row.text().to_owned(),
+            conversation_id,
+            None,
+            query_id,
+            ctx,
+        );
+        QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
+            queue.remove_fired_row(conversation_id, query_id, ctx);
+        });
+    }
+
     #[cfg(test)]
     pub fn register_mock_stream_for_test(
         &mut self,
@@ -4654,8 +4774,11 @@ impl BlocklistAIController {
 
                     // Run the stop hooks of a turn this stream ended, which may send a
                     // follow-up now that nothing is in flight for the conversation.
-                    self.start_held_turn_stop(conversation_id, ctx);
+                    self.start_held_turn_stop_hooks(conversation_id, ctx);
                 }
+                // A turn this stream ended as failed set its status before the stream was
+                // cleaned up, so its stop hooks waited for this point.
+                self.start_ended_turn_stop_hooks(conversation_id, ctx);
 
                 // Before cleaning up the response stream, check if we should attempt to resume.
                 // The resume inherits the failed request's remaining recovery budget, so

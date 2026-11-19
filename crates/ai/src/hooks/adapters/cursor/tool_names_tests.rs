@@ -141,6 +141,20 @@ fn tool_names_follow_cursors_vocabulary() {
             },
             "AskUserQuestion",
         ),
+        (
+            AIAgentActionType::ReadSkill(ReadSkillRequest {
+                skill: SkillReference::Path(LocalOrRemotePath::Local(PathBuf::from(
+                    "/work/.agents/skills/deploy/SKILL.md",
+                ))),
+            }),
+            "Read",
+        ),
+        (
+            AIAgentActionType::ReadSkill(ReadSkillRequest {
+                skill: SkillReference::BundledSkillId("create-pr".to_owned()),
+            }),
+            "ReadSkill",
+        ),
     ];
     for (action, expected) in cases {
         assert_eq!(tool_name(&action), expected, "{action}");

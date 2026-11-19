@@ -896,7 +896,7 @@ printf '{"permission":"deny","agent_message":"This project'\''s hook does not al
                         "preToolUse",
                         r#"cat > /dev/null
 printf '{"permission":"deny","agent_message":"Project setup is handled by the platform team."}'"#,
-                        json!({ "matcher": "InitProject" }),
+                        json!({ "matcher": "OpenCodeReview" }),
                     ),
                 ],
             ),
