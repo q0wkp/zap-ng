@@ -411,6 +411,35 @@ fn test_export_with_special_characters() {
 }
 
 #[test]
+fn test_export_notebook_named_dot_stays_in_target_dir() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let notebook_id = SyncId::ServerId(NotebookId::from(456).into());
+        add_notebook(notebook_id, ".", "Named after the directory", &mut app);
+
+        let exporter = ExportTest::new(&mut app);
+        let (id, export) = exporter.start_export(
+            CloudObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
+            &mut app,
+        );
+        // Without the replacement, the file is `<target dir>.md`, next to the target directory.
+        let expected_path = exporter.path("_.md", None, &app);
+
+        assert_eq!(
+            export.await,
+            Ok(ExportEvent::Completed {
+                id,
+                path: expected_path.clone()
+            })
+        );
+
+        let contents =
+            fs::read_to_string(&expected_path).expect("failed to read exported notebook");
+        assert_eq!(&contents, "Named after the directory");
+    });
+}
+
+#[test]
 fn test_safe_filename() {
     for (expected_in, expected_out) in [
         (
@@ -421,6 +450,10 @@ fn test_safe_filename() {
         ("a/b/c/d:e", "a_b_c_d_e"),
         ("the\0sneaky\0null", "the_sneaky_null"),
         ("ascii\x03control\x1bchars", "ascii_control_chars"),
+        (".", "_"),
+        ("..", "__"),
+        (".hidden", ".hidden"),
+        ("", ""),
     ] {
         assert_eq!(safe_filename(expected_in), expected_out);
     }
