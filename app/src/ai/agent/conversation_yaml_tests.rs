@@ -1,9 +1,11 @@
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use warp_multi_agent_api as api;
 
-use super::{base_dir, materialize_tasks_to_yaml};
+use super::{base_dir, is_materialized_dir, materialize_tasks_to_yaml};
 use crate::test_util::ai_agent_tasks::{
     create_api_subtask, create_api_task, create_message, create_subagent_tool_call_message,
 };
@@ -113,7 +115,7 @@ fn mixed_message_types_produce_sequentially_indexed_files() {
 
     let dir = materialize_tasks_to_yaml(&tasks).unwrap();
     assert!(
-        Path::new(&dir).starts_with(base_dir()),
+        Path::new(&dir).starts_with(base_dir().unwrap()),
         "returned path should be under temp_dir(), got: {dir}",
     );
     // Verify no mixed separators: on Windows the path should use only '\',
@@ -223,6 +225,51 @@ fn missing_subtask_in_task_map_produces_file_but_no_directory() {
     assert!(entries[0].contains("subagent"));
 
     cleanup_dir(&dir);
+}
+
+#[test]
+fn materialized_dir_is_inside_a_private_base_dir() {
+    let task_id = "root";
+    let tasks = vec![create_api_task(
+        task_id,
+        vec![make_user_query_message("m1", task_id, "hello")],
+    )];
+
+    let dir = materialize_tasks_to_yaml(&tasks).unwrap();
+    let base_dir = base_dir().unwrap();
+
+    assert_eq!(Path::new(&dir).parent(), Some(base_dir));
+    // A fixed name in the shared temp directory could be created by another user first.
+    assert_ne!(
+        base_dir,
+        std::env::temp_dir().join("warp_conversation_search")
+    );
+    #[cfg(unix)]
+    assert_eq!(
+        fs::metadata(base_dir).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+
+    cleanup_dir(&dir);
+}
+
+#[test]
+fn is_materialized_dir_accepts_only_children_of_the_base_dir() {
+    let base_dir = base_dir().unwrap();
+
+    assert!(is_materialized_dir(&base_dir.join("abc")));
+
+    assert!(!is_materialized_dir(base_dir));
+    assert!(!is_materialized_dir(&base_dir.join("abc").join("def")));
+    assert!(!is_materialized_dir(&base_dir.join("..")));
+    assert!(!is_materialized_dir(
+        &base_dir.join("abc").join("..").join("..")
+    ));
+    assert!(!is_materialized_dir(
+        &std::env::temp_dir()
+            .join("warp_conversation_search")
+            .join("abc")
+    ));
 }
 
 #[test]

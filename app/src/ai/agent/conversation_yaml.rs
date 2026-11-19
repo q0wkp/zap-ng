@@ -7,7 +7,10 @@ mod tests;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use api::message::Message;
 use api::message::tool_call::Tool;
@@ -16,24 +19,58 @@ use warp_multi_agent_api as api;
 
 use super::task::helper::{SubagentExt, ToolExt};
 
-const BASE_DIR_NAME: &str = "warp_conversation_search";
+const BASE_DIR_PREFIX: &str = "warp_conversation_search-";
 
-/// Returns the base directory for conversation search temp files.
+/// The directory holding this process's conversation search temp files, once one was needed.
+static BASE_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Returns the base directory for conversation search temp files, creating it on first use.
+///
+/// It is a directory of this process alone, with a random name and readable only by the user:
+/// a fixed name in the platform temp directory is shared with every other user of the machine,
+/// who could create it first.
 ///
 /// Uses the platform temp directory so paths are fully qualified with
 /// native separators on every OS (e.g. includes drive prefix on Windows).
-pub(crate) fn base_dir() -> PathBuf {
-    std::env::temp_dir().join(BASE_DIR_NAME)
+fn base_dir() -> Result<&'static Path, String> {
+    if let Some(base_dir) = BASE_DIR.get() {
+        return Ok(base_dir.as_path());
+    }
+
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(BASE_DIR_PREFIX);
+    // The default mode leaves the directory readable by whoever the umask allows.
+    #[cfg(unix)]
+    builder.permissions(fs::Permissions::from_mode(0o700));
+    let created = builder
+        .tempdir()
+        .map_err(|e| format!("Failed to create base dir: {e}"))?
+        .keep();
+    let base_dir = BASE_DIR.get_or_init(|| created.clone());
+    if base_dir != &created {
+        // Another thread created the base directory first.
+        let _ = fs::remove_dir(&created);
+    }
+    Ok(base_dir.as_path())
+}
+
+/// Whether `path` is a directory [`materialize_tasks_to_yaml`] created in this process.
+pub(crate) fn is_materialized_dir(path: &Path) -> bool {
+    // Compare the parent instead of the prefix, and require a name: `<base dir>/../..` starts
+    // with the base directory too, and the parent of `<base dir>/..` is the base directory.
+    path.file_name().is_some()
+        && BASE_DIR
+            .get()
+            .is_some_and(|base_dir| path.parent() == Some(base_dir.as_path()))
 }
 
 /// Materializes a conversation's tasks into a directory of YAML files.
 ///
 /// Returns the path to the root directory, or an error string.
 pub fn materialize_tasks_to_yaml(tasks: &[api::Task]) -> Result<String, String> {
-    let base_dir = base_dir();
-    fs::create_dir_all(&base_dir).map_err(|e| format!("Failed to create base dir: {e}"))?;
+    let base_dir = base_dir()?;
 
-    let dir = tempfile::tempdir_in(&base_dir)
+    let dir = tempfile::tempdir_in(base_dir)
         .map_err(|e| format!("Failed to create temp dir: {e}"))?
         .keep();
 
