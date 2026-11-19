@@ -17,7 +17,7 @@
 //! - Applies consistent skill-directory precedence (e.g. `.claude/` vs `.codex/`, etc.).
 //! - Falls back to scanning disk when the manager cache has not warmed yet.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use ai::skills::{
     ParsedSkill, SKILL_PROVIDER_DEFINITIONS, SkillProvider, home_skills_path, parse_skill,
@@ -49,6 +49,11 @@ fn resolve_from_skill_dirs_by_directory_scan(
     if spec.is_full_path() {
         return Ok(None);
     }
+    if !stays_below_base(Path::new(&spec.skill_identifier)) {
+        return Err(ResolveSkillError::NotFound {
+            skill: spec.skill_identifier.clone(),
+        });
+    }
 
     for skill_dir in skill_dirs {
         let path = skill_dir.join(&spec.skill_identifier).join(SKILL_FILE_NAME);
@@ -78,6 +83,17 @@ fn home_skill_dirs_for_resolution() -> Vec<PathBuf> {
         }
     }
     skill_dirs
+}
+
+/// Whether joining `path` onto a base directory yields a path below that directory: `path` is
+/// relative and has no `..` component.
+///
+/// The check is lexical, so a symlink below the base directory is still followed.
+fn stays_below_base(path: &Path) -> bool {
+    path.components().all(|component| match component {
+        Component::Normal(_) | Component::CurDir => true,
+        Component::ParentDir | Component::RootDir | Component::Prefix(_) => false,
+    })
 }
 
 fn push_unique_path(paths: &mut Vec<PathBuf>, path: PathBuf) {
@@ -225,7 +241,7 @@ fn resolve_repo_qualified(
         .collect();
 
     // Fallback: if we don't know about the repo yet, check a direct child directory.
-    if candidate_repo_roots.is_empty() {
+    if candidate_repo_roots.is_empty() && stays_below_base(Path::new(repo)) {
         let direct_child = working_dir.join(repo);
         if direct_child.is_dir() {
             candidate_repo_roots.push(direct_child);
@@ -414,17 +430,16 @@ fn resolve_from_root_path_by_directory_scan(
     spec: &SkillSpec,
     root: &Path,
 ) -> Result<Option<ResolvedSkill>, ResolveSkillError> {
+    // Reject absolute paths and `..` components, which would resolve outside the root directory.
+    if !stays_below_base(Path::new(&spec.skill_identifier)) {
+        return Err(ResolveSkillError::NotFound {
+            skill: spec.skill_identifier.clone(),
+        });
+    }
+
     // If the skill_path is a full path (contains "/" or ends with ".md"),
     // try to resolve it directly without iterating through SKILL_PROVIDER_DEFINITIONS.
     if spec.is_full_path() {
-        // Reject absolute paths to prevent escaping the root directory
-        let skill_path = Path::new(&spec.skill_identifier);
-        if skill_path.is_absolute() {
-            return Err(ResolveSkillError::NotFound {
-                skill: spec.skill_identifier.clone(),
-            });
-        }
-
         let path = root.join(&spec.skill_identifier);
         if path.exists() {
             let parsed = parse_skill(&path).map_err(|err| ResolveSkillError::ParseFailed {

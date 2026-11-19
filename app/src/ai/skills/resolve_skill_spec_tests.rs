@@ -230,3 +230,66 @@ fn resolve_simple_name_uses_directory_precedence() -> Result<()> {
 
     Ok(())
 }
+
+#[test]
+fn resolve_with_full_path_rejects_parent_dir_components() -> Result<()> {
+    let temp_dir = tempfile::TempDir::new().context("Failed to create temp dir")?;
+    let root = temp_dir.path().join("repo");
+    fs::create_dir_all(&root).context("Failed to create root dir")?;
+
+    // A skill that exists on disk, but outside the root.
+    write_skill_file(
+        &temp_dir.path().join("outside/SKILL.md"),
+        "outside",
+        "desc",
+        "# Outside the root",
+    )?;
+
+    for identifier in ["../outside/SKILL.md", ".claude/../../outside/SKILL.md"] {
+        let spec = SkillSpec::without_repo(identifier.to_string());
+        let result = resolve_from_root_path_by_directory_scan(&spec, &root);
+        assert!(
+            matches!(result, Err(ResolveSkillError::NotFound { .. })),
+            "{identifier} resolved outside the root: {result:?}"
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
+fn resolve_simple_name_rejects_parent_dir() -> Result<()> {
+    let temp_dir = tempfile::TempDir::new().context("Failed to create temp dir")?;
+    let root = temp_dir.path();
+    let skill_dir = root.join(".claude").join("skills");
+    fs::create_dir_all(&skill_dir).context("Failed to create skill dir")?;
+
+    // `<skill dir>/../SKILL.md` exists, but is not a skill of that directory.
+    write_skill_file(&root.join(".claude/SKILL.md"), "stray", "desc", "# Stray")?;
+
+    let spec = SkillSpec::without_repo("..".to_string());
+    assert!(matches!(
+        resolve_from_root_path_by_directory_scan(&spec, root),
+        Err(ResolveSkillError::NotFound { .. })
+    ));
+    assert!(matches!(
+        resolve_from_skill_dirs_by_directory_scan(&spec, [skill_dir]),
+        Err(ResolveSkillError::NotFound { .. })
+    ));
+
+    Ok(())
+}
+
+#[test]
+fn stays_below_base_accepts_only_descending_relative_paths() {
+    assert!(stays_below_base(Path::new("my-skill")));
+    assert!(stays_below_base(Path::new(
+        ".claude/skills/my-skill/SKILL.md"
+    )));
+    assert!(stays_below_base(Path::new("./my-skill/SKILL.md")));
+
+    assert!(!stays_below_base(Path::new("..")));
+    assert!(!stays_below_base(Path::new("../my-skill/SKILL.md")));
+    assert!(!stays_below_base(Path::new("skills/../../SKILL.md")));
+    assert!(!stays_below_base(Path::new("/etc/SKILL.md")));
+}
