@@ -181,29 +181,8 @@ impl AIApiError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ai::byop_readiness::{BlockedByopReadinessError, ReadinessCategory};
-
-    #[test]
-    fn byop_blocked_readiness_error_is_not_retryable() {
-        let error = AIApiError::Other(
-            BlockedByopReadinessError::new(ReadinessCategory::MissingResultWithoutRepairSource)
-                .into(),
-        );
-
-        assert!(!error.is_retryable());
-    }
-
-    #[test]
-    fn byop_incomplete_summary_error_is_not_retryable() {
-        let error = AIApiError::Other(
-            crate::ai::byop_compaction::commit::IncompleteSummaryError::new("it is empty").into(),
-        );
-
-        assert!(!error.is_retryable());
-    }
-}
+#[path = "api_error_tests.rs"]
+mod tests;
 
 impl ErrorExt for AIApiError {
     fn is_actionable(&self) -> bool {

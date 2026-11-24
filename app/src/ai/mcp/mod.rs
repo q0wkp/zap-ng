@@ -144,21 +144,8 @@ pub fn mcp_provider_from_file_path(file_path: &Path) -> Option<MCPProvider> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{mcp_provider_from_file_path, MCPProvider};
-
-    #[test]
-    fn mcp_provider_from_file_path_recognizes_zap_ng_home_path() {
-        if let Some(zap_ng_home_mcp_config_file_path) =
-            zap_ng_core::paths::zap_ng_home_mcp_config_file_path()
-        {
-            assert_eq!(
-                mcp_provider_from_file_path(&zap_ng_home_mcp_config_file_path),
-                Some(MCPProvider::ZapNG)
-            );
-        }
-    }
-}
+#[path = "mod_tests.rs"]
+mod tests;
 
 pub mod gallery;
 pub use gallery::MCPGalleryManager;
@@ -691,6 +678,3 @@ pub enum MCPServerUpdate {
         json_template: JsonTemplate,
     },
 }
-
-#[cfg(test)]
-mod mod_tests;

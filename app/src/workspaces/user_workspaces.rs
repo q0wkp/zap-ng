@@ -882,13 +882,5 @@ impl SingletonEntity for UserWorkspaces {}
 // 本地化后这些路径不可达，整文件物理删除。
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn no_team_allows_ai_in_remote_sessions() {
-        let workspaces = UserWorkspaces::new(vec![], None);
-
-        assert!(workspaces.is_ai_allowed_in_remote_sessions());
-    }
-}
+#[path = "user_workspaces_tests.rs"]
+mod tests;

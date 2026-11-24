@@ -57,11 +57,5 @@ pub struct McpOAuthProviderConfig {
 }
 
 #[cfg(all(test, not(feature = "test-util")))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn disabled_http_sentinel_matches_legacy_literal() {
-        assert_eq!(DISABLED_HTTP_SENTINEL, "http://192.0.2.0:9");
-    }
-}
+#[path = "config_tests.rs"]
+mod tests;
