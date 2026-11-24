@@ -210,7 +210,7 @@ fn collect_rust_sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or_default();
-            if !name.ends_with("_tests.rs") && !name.ends_with("_test.rs") {
+            if !name.ends_with("_tests.rs") && !name.ends_with("_tests.rs") {
                 out.push(path);
             }
         }

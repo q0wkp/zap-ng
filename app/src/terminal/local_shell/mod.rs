@@ -350,5 +350,5 @@ impl Entity for LocalShellState {
 impl SingletonEntity for LocalShellState {}
 
 #[cfg(all(test, feature = "local_tty"))]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;

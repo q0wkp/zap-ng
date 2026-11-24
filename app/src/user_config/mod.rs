@@ -404,5 +404,5 @@ impl Entity for ZapNGConfig {
 impl SingletonEntity for ZapNGConfig {}
 
 #[cfg(test)]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;

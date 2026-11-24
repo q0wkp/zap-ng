@@ -323,5 +323,5 @@ fn pacman_package_url(file: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "command_update_test.rs"]
+#[path = "command_update_tests.rs"]
 mod tests;

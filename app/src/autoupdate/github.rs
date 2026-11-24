@@ -174,5 +174,5 @@ pub(crate) async fn fetch_release(
 }
 
 #[cfg(test)]
-#[path = "github_test.rs"]
+#[path = "github_tests.rs"]
 mod tests;

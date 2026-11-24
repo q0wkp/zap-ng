@@ -189,5 +189,5 @@ pub fn zapngify_ssh_session_command(
     }
 }
 #[cfg(test)]
-#[path = "zapngify_test.rs"]
+#[path = "zapngify_tests.rs"]
 mod tests;

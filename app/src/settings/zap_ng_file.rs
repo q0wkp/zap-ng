@@ -204,5 +204,5 @@ impl LogLimits {
 }
 
 #[cfg(test)]
-#[path = "zap_ng_file_test.rs"]
+#[path = "zap_ng_file_tests.rs"]
 mod tests;

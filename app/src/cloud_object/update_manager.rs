@@ -1619,7 +1619,7 @@ impl Entity for UpdateManager {
 
 impl SingletonEntity for UpdateManager {}
 
-// Phase 2c-2 删除 `update_manager_test.rs`(7500+ 行云端同步行为测试):
+// Phase 2c-2 删除 `update_manager_tests.rs`(7500+ 行云端同步行为测试):
 // `update_object` ZapNG 本地化后,云端断言全部失效;本文件原属 Phase 2d-4a
 // 整文件删除范围,提前删避免 12 个 `#[ignore]` 累积。`server/cloud_objects/`
 // 其余消费者(listener / update_manager 本体)在 2d-4a 整片下线。

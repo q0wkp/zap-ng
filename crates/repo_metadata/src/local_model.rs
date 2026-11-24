@@ -1082,7 +1082,7 @@ fn resolve_parent_symlinks(path: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-#[path = "local_model_test.rs"]
+#[path = "local_model_tests.rs"]
 mod tests;
 
 #[cfg(all(test, feature = "local_fs"))]

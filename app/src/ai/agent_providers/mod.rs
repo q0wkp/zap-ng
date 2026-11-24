@@ -37,7 +37,7 @@ pub mod tools;
 pub mod user_context;
 
 #[cfg(test)]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;
 
 #[cfg(test)]

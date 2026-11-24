@@ -248,5 +248,5 @@ fn expand_root_command_alias<'a>(
 }
 
 #[cfg(test)]
-#[path = "alias_test.rs"]
+#[path = "alias_tests.rs"]
 mod test;

@@ -1130,5 +1130,5 @@ pub fn create_kitty_error_reply(ids: KittyReplyIds, err: KittyError) -> Vec<u8> 
 }
 
 #[cfg(test)]
-#[path = "kitty_test.rs"]
+#[path = "kitty_tests.rs"]
 mod tests;

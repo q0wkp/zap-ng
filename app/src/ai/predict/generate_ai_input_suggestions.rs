@@ -174,7 +174,7 @@ pub fn convert_context_messages_to_strings(
 
 /// Merges history contexts that might be overlapping into a string of commands.
 /// History contexts should be sorted from oldest to newest.
-/// See generate_ai_input_suggestions_test.rs for an example.
+/// See generate_ai_input_suggestions_tests.rs for an example.
 fn merge_history_contexts_to_string(history_contexts: Vec<HistoryContext>) -> String {
     if history_contexts.is_empty() {
         return "".to_string();
@@ -214,5 +214,5 @@ pub fn create_generate_ai_input_suggestions_request(
 }
 
 #[cfg(test)]
-#[path = "generate_ai_input_suggestions_test.rs"]
+#[path = "generate_ai_input_suggestions_tests.rs"]
 mod tests;

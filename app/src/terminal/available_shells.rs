@@ -739,5 +739,5 @@ pub fn register(app: &mut impl zap_ng_ui::AddSingletonModel) {
 }
 
 #[cfg(test)]
-#[path = "available_shells_test.rs"]
+#[path = "available_shells_tests.rs"]
 mod tests;

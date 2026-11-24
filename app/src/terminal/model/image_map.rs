@@ -402,5 +402,5 @@ pub struct ImagePlacementData {
 }
 
 #[cfg(test)]
-#[path = "image_map_test.rs"]
+#[path = "image_map_tests.rs"]
 mod tests;

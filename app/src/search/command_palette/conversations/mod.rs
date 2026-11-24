@@ -3,7 +3,7 @@ mod search;
 mod search_item;
 
 #[cfg(test)]
-mod search_test;
+mod search_tests;
 
 pub use crate::ai::conversation_navigation::ConversationNavigationData;
 pub use data_source::DataSource;

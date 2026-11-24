@@ -348,5 +348,5 @@ pub(super) fn write_temp_file(
 }
 
 #[cfg(test)]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;

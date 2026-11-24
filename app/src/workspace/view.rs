@@ -17,7 +17,7 @@ pub(crate) mod right_panel;
 pub(crate) mod server_file_browser;
 mod startup_directory;
 #[cfg(test)]
-#[path = "view_test.rs"]
+#[path = "view_tests.rs"]
 mod tests;
 mod vertical_tabs;
 #[cfg(target_family = "wasm")]

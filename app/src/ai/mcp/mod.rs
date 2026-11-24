@@ -697,4 +697,4 @@ pub enum MCPServerUpdate {
 }
 
 #[cfg(test)]
-mod mod_test;
+mod mod_tests;

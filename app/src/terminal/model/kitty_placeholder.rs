@@ -446,5 +446,5 @@ pub fn image_rect_in_box(image_size: Vector2F, box_size: Vector2F) -> RectF {
 }
 
 #[cfg(test)]
-#[path = "kitty_placeholder_test.rs"]
+#[path = "kitty_placeholder_tests.rs"]
 mod tests;

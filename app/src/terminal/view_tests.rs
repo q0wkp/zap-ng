@@ -1386,7 +1386,7 @@ fn test_insert_into_input() {
         initialize_app_for_terminal_view(&mut app);
         let terminal = add_window_with_terminal(&mut app, None);
 
-        // TODO: Potentially explore if we can re-use helpers from `input_test.rs` (`select_first_command_line_of_block` and `insert_dummy_block`).
+        // TODO: Potentially explore if we can re-use helpers from `input_tests.rs` (`select_first_command_line_of_block` and `insert_dummy_block`).
         terminal.update(&mut app, |terminal_view, ctx| {
             {
                 let mut terminal_model = terminal_view.model.lock();

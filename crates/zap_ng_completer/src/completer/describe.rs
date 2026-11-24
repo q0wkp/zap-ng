@@ -263,5 +263,5 @@ fn floor_char_boundary(original_string: &str, idx: usize) -> usize {
 }
 
 #[cfg(test)]
-#[path = "describe_test.rs"]
+#[path = "describe_tests.rs"]
 mod tests;

@@ -1575,7 +1575,7 @@ impl Entity for GlobalBufferModel {
 impl SingletonEntity for GlobalBufferModel {}
 
 #[cfg(test)]
-#[path = "buffer_location_test.rs"]
+#[path = "buffer_location_tests.rs"]
 mod buffer_location_test;
 
 #[cfg(test)]

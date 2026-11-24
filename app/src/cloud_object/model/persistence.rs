@@ -107,7 +107,7 @@ enum FolderOpenState {
 }
 
 /// [StoredObject] 信息的持久化 model。ZapNG 中它对应 SQLite 内的本地 object store。
-/// 超出基础 update/query 的逻辑应放在 [ObjectStoreViewModel] 并在 model_test.rs 覆盖。
+/// 超出基础 update/query 的逻辑应放在 [ObjectStoreViewModel] 并在 model_tests.rs 覆盖。
 pub struct ObjectStoreModel {
     objects_by_id: HashMap<ObjectUid, Box<dyn StoredObject>>,
     model_event_sender: Option<SyncSender<ModelEvent>>,
@@ -1354,5 +1354,5 @@ impl Entity for ObjectStoreModel {
 impl SingletonEntity for ObjectStoreModel {}
 
 #[cfg(test)]
-#[path = "model_test.rs"]
+#[path = "model_tests.rs"]
 mod tests;

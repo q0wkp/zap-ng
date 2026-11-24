@@ -1820,5 +1820,5 @@ fn parse_user_var(payload: &[u8]) -> Option<(String, String)> {
 }
 
 #[cfg(test)]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;

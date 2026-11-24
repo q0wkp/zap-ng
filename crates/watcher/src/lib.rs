@@ -445,5 +445,5 @@ fn deduplicate_and_merge_raw_notifier_events(
 }
 
 #[cfg(test)]
-#[path = "lib_test.rs"]
+#[path = "lib_tests.rs"]
 mod tests;

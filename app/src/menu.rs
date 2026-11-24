@@ -2945,5 +2945,5 @@ impl<A: Action + Clone> Menu<A> {
 }
 
 #[cfg(test)]
-#[path = "menu_test.rs"]
+#[path = "menu_tests.rs"]
 mod tests;

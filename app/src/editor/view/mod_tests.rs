@@ -4473,7 +4473,7 @@ fn test_system_delete_various_unicode_categories() {
     })
 }
 
-#[path = "vim_handler_test.rs"]
+#[path = "vim_handler_tests.rs"]
 mod vim_handler_tests;
 
 #[path = "marked_text_tests.rs"]

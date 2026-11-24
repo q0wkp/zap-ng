@@ -263,7 +263,7 @@ impl<'a, T: Entity> ModelContext<'a, T> {
             .set_accessibility_contents(content);
     }
 
-    // Only public in crate::core so it can be used by ui/src/core/mod_test.rs.
+    // Only public in crate::core so it can be used by ui/src/core/mod_tests.rs.
     pub(in crate::core) fn spawn_local<S, F, U>(
         &mut self,
         future: S,
@@ -665,5 +665,5 @@ impl<M> ModelSpawner<M> {
 }
 
 #[cfg(test)]
-#[path = "context_test.rs"]
+#[path = "context_tests.rs"]
 mod tests;
