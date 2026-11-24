@@ -4,21 +4,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows font choice from the example; renamed the Warp and Zap names to ZapNG.
 
+use std::borrow::Cow;
+
 use anyhow::{anyhow, Result};
 use onboarding::components::onboarding_callout::{
     Button as CalloutButton, OnboardingCallout, Options as CalloutOptions, Params as CalloutParams,
     StepStatus,
 };
 use rust_embed::RustEmbed;
-use std::borrow::Cow;
 use ui_components::Component as _;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::{AnsiColor, AnsiColors, Details, Fill, TerminalColors, ZapNGTheme};
 use zap_ng_ui::color::ColorU;
 use zap_ng_ui::elements::{Rect, Stack};
 use zap_ng_ui::fonts::{Cache, FamilyId, Weight};
-use zap_ng_ui::platform;
-use zap_ng_ui::{prelude::*, AddWindowOptions, AssetProvider, ModelContext};
+use zap_ng_ui::prelude::*;
+use zap_ng_ui::{platform, AddWindowOptions, AssetProvider, ModelContext};
 
 #[derive(Clone, Copy, RustEmbed)]
 #[folder = "../../app/assets"]

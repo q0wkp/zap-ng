@@ -4,6 +4,16 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 #![cfg_attr(not(feature = "local_fs"), allow(dead_code))]
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use futures_lite::future::yield_now;
+use fuzzy_match::FuzzyMatchResult;
+use itertools::Itertools;
+use repo_metadata::repositories::DetectedRepositories;
+use zap_ng_ui::{AppContext, SingletonEntity};
+
 use super::search_item::FileSearchItem;
 use crate::code::opened_files::OpenedFilesModel;
 use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
@@ -13,15 +23,6 @@ use crate::search::files::model::FileSearchModel;
 use crate::search::files::search_item::FileSearchResult;
 use crate::search::mixer::{BoxFuture, DataSourceRunErrorWrapper};
 use crate::workspace::ActiveSession;
-use futures_lite::future::yield_now;
-use fuzzy_match::FuzzyMatchResult;
-use itertools::Itertools;
-use repo_metadata::repositories::DetectedRepositories;
-use std::collections::HashMap;
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use zap_ng_ui::{AppContext, SingletonEntity};
 
 const MAX_RESULTS: usize = 200;
 

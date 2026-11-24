@@ -6,14 +6,11 @@
 use std::fmt::Debug;
 
 use itertools::{Itertools, Position};
-use zap_ng_ui::{
-    elements::{
-        CrossAxisAlignment, Flex, Hoverable, MainAxisSize, MouseStateHandle, ParentElement,
-        Shrinkable,
-    },
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element, EventContext,
+use zap_ng_ui::elements::{
+    CrossAxisAlignment, Flex, Hoverable, MainAxisSize, MouseStateHandle, ParentElement, Shrinkable,
 };
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, EventContext};
 
 use crate::appearance::Appearance;
 

@@ -4,12 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::define_search_schema;
-use crate::search::searcher::{CustomTokenizer, MIN_MEMORY_BUDGET};
-use itertools::Itertools;
 use std::sync::Arc;
+
+use itertools::Itertools;
 use tantivy::tokenizer::{TextAnalyzer, Token};
 use zap_ng_ui::r#async::executor::Background;
+
+use crate::define_search_schema;
+use crate::search::searcher::{CustomTokenizer, MIN_MEMORY_BUDGET};
 
 fn token_stream_helper(text: &str) -> Vec<Token> {
     let mut a = TextAnalyzer::from(CustomTokenizer::default());

@@ -196,7 +196,9 @@ impl SshZapNGifyCommand {
         } else if GCLOUD_REGEX.is_match(command) {
             Some(SshZapNGifyCommand::SshLike(SshLikeCommand::Gcloud))
         } else if ELASTIC_BEANSTALK_REGEX.is_match(command) {
-            Some(SshZapNGifyCommand::SshLike(SshLikeCommand::ElasticBeanstalk))
+            Some(SshZapNGifyCommand::SshLike(
+                SshLikeCommand::ElasticBeanstalk,
+            ))
         } else if DIGITAL_OCEAN_DROPLET_REGEX.is_match(command) {
             Some(SshZapNGifyCommand::SshLike(
                 SshLikeCommand::DigitalOceanDroplet,

@@ -13,8 +13,10 @@ use instant::Duration;
 use zap_ng_core::channel::{Channel, ChannelState};
 
 use super::command_update::{self, PkgsRelease, PkgsTarget};
-use super::release_assets_directory_url;
-use super::{github, DownloadProgress, DownloadReady, ProgressCallback, ReadyForRelaunch};
+use super::{
+    github, release_assets_directory_url, DownloadProgress, DownloadReady, ProgressCallback,
+    ReadyForRelaunch,
+};
 
 lazy_static::lazy_static! {
     /// Stores the path to the current executable.
@@ -176,18 +178,12 @@ mod appimage {
             if downloaded - last_reported >= REPORT_BYTES_THRESHOLD
                 || last_reported_at.elapsed() >= REPORT_TIME_THRESHOLD
             {
-                on_progress(DownloadProgress {
-                    downloaded,
-                    total,
-                });
+                on_progress(DownloadProgress { downloaded, total });
                 last_reported = downloaded;
                 last_reported_at = Instant::now();
             }
         }
-        on_progress(DownloadProgress {
-            downloaded,
-            total,
-        });
+        on_progress(DownloadProgress { downloaded, total });
 
         // ZapNG:在覆盖原 AppImage 之前先对临时文件做 SHA-256 校验,
         // 防御 CDN 中间人 / 网络损坏。其他 channel 跳过(有自家流程)。
@@ -434,9 +430,7 @@ impl PackageManager {
             .output();
         let output = match output {
             Ok(o) => o,
-            Err(err) => {
-                return Err(err).context("Failed to run package manager detection script")
-            }
+            Err(err) => return Err(err).context("Failed to run package manager detection script"),
         };
 
         // exit 1 = 这个候选名没被任何 PM 识别;不是错,继续下一个候选。

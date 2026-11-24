@@ -5,25 +5,19 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_ui::{
-    elements::{Container, Flex, MouseStateHandle, ParentElement},
-    fonts::Weight,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element, SingletonEntity,
-};
-
-use crate::{
-    appearance::Appearance,
-    cloud_object::{
-        model::actions::{ObjectActionType, ObjectActions},
-        StoredObjectMetadata,
-    },
-    drive::{index::DriveIndexAction, DriveObjectType, ObjectTypeAndId},
-    themes::theme::Fill,
-    workflows::{WorkflowObject, WorkflowViewMode},
-};
+use zap_ng_ui::elements::{Container, Flex, MouseStateHandle, ParentElement};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
 use super::{ZapNGDriveItem, ZapNGDriveItemId};
+use crate::appearance::Appearance;
+use crate::cloud_object::model::actions::{ObjectActionType, ObjectActions};
+use crate::cloud_object::StoredObjectMetadata;
+use crate::drive::index::DriveIndexAction;
+use crate::drive::{DriveObjectType, ObjectTypeAndId};
+use crate::themes::theme::Fill;
+use crate::workflows::{WorkflowObject, WorkflowViewMode};
 
 #[derive(Clone)]
 pub struct ZapNGDriveWorkflow {
@@ -76,8 +70,8 @@ impl ZapNGDriveItem for ZapNGDriveWorkflow {
     }
 
     fn preview(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
-        let mut modal =
-            Flex::column().with_cross_axis_alignment(zap_ng_ui::elements::CrossAxisAlignment::Stretch);
+        let mut modal = Flex::column()
+            .with_cross_axis_alignment(zap_ng_ui::elements::CrossAxisAlignment::Stretch);
 
         let mut text = Flex::column()
             .with_child(Container::new(self.render_workflow_name(appearance)).finish());

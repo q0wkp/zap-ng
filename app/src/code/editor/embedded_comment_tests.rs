@@ -3,14 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use serde_yaml::{Mapping, Value};
+use zap_ng_editor::content::markdown::MarkdownStyle;
+use zap_ng_ui::{EntityId, WindowId};
+
 use super::{
     comment_embedded_item_conversion, EmbeddedCommentSpace, EmbeddedItem as _,
     COMMENT_ID_MAPPING_KEY, ENTITY_ID_MAPPING_KEY, WINDOW_ID_MAPPING_KEY,
 };
 use crate::code_review::comments::CommentId;
-use serde_yaml::{Mapping, Value};
-use zap_ng_editor::content::markdown::MarkdownStyle;
-use zap_ng_ui::{EntityId, WindowId};
 
 #[test]
 fn test_comment_embedded_item_conversion_valid_input() {

@@ -4,20 +4,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added the request inspector pane as a pane type that is not persisted; renamed the Warp and Zap names to ZapNG.
 
-use pathfinder_geometry::rect::RectF;
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use zap_ng_ui::platform::FullscreenState;
 
-use zap_ng_ui::AppContext;
+use pathfinder_geometry::rect::RectF;
+use serde::{Deserialize, Serialize};
+use zap_ng_ui::platform::FullscreenState;
+use zap_ng_ui::{AppContext, SingletonEntity as _};
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_conversations_model::AgentManagementFilters;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::blocklist::InputConfig;
-use crate::ai::blocklist::SerializedBlockListItem;
+use crate::ai::blocklist::{InputConfig, SerializedBlockListItem};
 use crate::code::editor_management::CodeSource;
 use crate::drive::ZapNGDriveObjectSettings;
 use crate::root_view::quake_mode_window_id;
@@ -28,7 +27,6 @@ use crate::terminal::ShellLaunchData;
 use crate::themes::theme::{AnsiColorIdentifier, ThemeKind};
 use crate::workspace::view::left_panel::ToolPanelView;
 use crate::workspace::WorkspaceRegistry;
-use zap_ng_ui::SingletonEntity as _;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppState {

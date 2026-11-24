@@ -3,6 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::ops::Range;
+
+use fuzzy_match::match_indices_case_insensitive;
+use itertools::Itertools;
+use zap_ng_ui::{AppContext, ModelHandle};
+
 use crate::pane_group::PaneId;
 use crate::search::command_palette::navigation::render::CommandRenderInfo;
 use crate::search::command_palette::navigation::search_item::SearchItem;
@@ -10,10 +16,6 @@ use crate::search::command_palette::navigation::DataSource;
 use crate::search::data_source::QueryResult;
 use crate::search::SyncDataSource;
 use crate::session_management::{CommandContext, SessionNavigationData, SessionSource};
-use fuzzy_match::match_indices_case_insensitive;
-use itertools::Itertools;
-use std::ops::Range;
-use zap_ng_ui::{AppContext, ModelHandle};
 
 /// A session that was fuzzy matched against a search term.
 pub struct MatchedSession {
@@ -247,6 +249,11 @@ impl SessionSearcher for FuzzySessionSearcher {
 pub use full_text_searcher::FullTextSessionSearcher;
 #[cfg(not(target_family = "wasm"))]
 mod full_text_searcher {
+    use std::collections::HashMap;
+
+    use itertools::Itertools;
+    use zap_ng_ui::{AppContext, ModelHandle};
+
     use crate::define_search_schema;
     use crate::pane_group::PaneId;
     use crate::search::command_palette::navigation::search::{
@@ -257,9 +264,6 @@ mod full_text_searcher {
     use crate::search::data_source::QueryResult;
     use crate::search::searcher::{DEFAULT_MEMORY_BUDGET, SCORE_CONVERSION_FACTOR};
     use crate::session_management::{SessionNavigationData, SessionSource};
-    use itertools::Itertools;
-    use std::collections::HashMap;
-    use zap_ng_ui::{AppContext, ModelHandle};
 
     define_search_schema!(
         schema_name: SESSION_SEARCH_SCHEMA,

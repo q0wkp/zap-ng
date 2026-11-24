@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use super::*;
 use serde_json::json;
+
+use super::*;
 
 fn scope() -> ReasoningScope {
     ReasoningScope::new("https://api.openai.com/v1/", "gpt-5")

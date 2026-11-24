@@ -6,6 +6,19 @@
 
 //! This module contains the implementation of `BackingView` for `TerminalView`, as well as
 //! business logic for integrating the terminal view with the pane infra (`crate::pane_group`).
+use zap_ng_core::ui::Icon as ZapNGIcon;
+use zap_ng_ui::elements::{
+    ChildAnchor, ConstrainedBox, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Shrinkable, Stack,
+};
+use zap_ng_ui::prelude::{vec2f, ChildView, Container, Hoverable};
+use zap_ng_ui::text_layout::ClipConfig;
+use zap_ng_ui::ui_components::components::UiComponent;
+use zap_ng_ui::{
+    AppContext, Element, ModelHandle, SingletonEntity, TypedActionView, ViewContext,
+    WeakModelHandle,
+};
+
 use super::shared_session::adapter::Kind as SharedSessionKind;
 use super::{Event, PaneConfiguration, TerminalAction, TerminalViewState, Viewer};
 use crate::ai::agent::conversation::{AIConversation, ConversationStatus};
@@ -20,29 +33,18 @@ use crate::pane_group::pane::view::header::components::{
     header_edge_min_width, render_pane_header_buttons, render_pane_header_title_text,
     render_three_column_header, CenteredHeaderEdgeWidth,
 };
-use crate::pane_group::pane::PaneStack;
-use crate::pane_group::{pane::view, pane::view::PaneHeaderAction, BackingView, SplitPaneState};
+use crate::pane_group::pane::view::PaneHeaderAction;
+use crate::pane_group::pane::{view, PaneStack};
+use crate::pane_group::{BackingView, SplitPaneState};
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::model::terminal_model::ConversationTranscriptViewerStatus;
 use crate::terminal::shared_session::participant_avatar_view::render_participants_and_role_elements;
 use crate::terminal::shared_session::render_util::shared_session_indicator_color;
 use crate::terminal::shared_session::SharedSessionActionSource;
-use crate::terminal::TerminalManager;
-use crate::terminal::TerminalView;
-use crate::ui_components::blended_colors;
+use crate::terminal::{TerminalManager, TerminalView};
 use crate::ui_components::buttons::icon_button_with_color;
-use crate::ui_components::icons;
+use crate::ui_components::{blended_colors, icons};
 use crate::workspace::tab_settings::TabSettings;
-use zap_ng_core::ui::Icon as ZapNGIcon;
-use zap_ng_ui::elements::{
-    ChildAnchor, ConstrainedBox, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
-    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Shrinkable, Stack,
-};
-use zap_ng_ui::prelude::{vec2f, ChildView, Container, Hoverable};
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::WeakModelHandle;
-use zap_ng_ui::{AppContext, Element, ModelHandle, SingletonEntity, TypedActionView, ViewContext};
 
 impl TerminalView {
     /// Returns a reference to the focus handle if one has been set.

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use futures_lite::future::yield_now;
 use zap_ng_ui::{AppContext, SingletonEntity};
 
+use super::WorkflowSearchItem;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::search::async_snapshot_data_source::AsyncSnapshotDataSource;
 use crate::search::command_search::searcher::CommandSearchItemAction;
@@ -20,8 +21,6 @@ use crate::server::ids::SyncId;
 use crate::settings::AISettings;
 use crate::workflows::{WorkflowObjectModel, WorkflowSource};
 use crate::workspaces::user_workspaces::UserWorkspaces;
-
-use super::WorkflowSearchItem;
 
 pub(crate) struct WorkflowMatchCandidate {
     pub id: SyncId,

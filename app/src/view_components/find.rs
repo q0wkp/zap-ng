@@ -4,6 +4,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use pathfinder_color::ColorU;
+use serde::Serialize;
+pub use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
+use zap_ng_ui::elements::{
+    Align, Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, DropShadow, Element, Flex, Hoverable, MouseStateHandle, OffsetPositioning,
+    ParentAnchor, ParentOffsetBounds, Radius, SavePosition, Shrinkable, Text,
+};
+pub use zap_ng_ui::elements::{ParentElement as _, Stack};
+pub use zap_ng_ui::geometry::vector::vec2f;
+use zap_ng_ui::keymap::EditableBinding;
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::components::UiComponent;
+pub use zap_ng_ui::AppContext;
+use zap_ng_ui::{
+    Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
+
 use crate::appearance::Appearance;
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
@@ -12,30 +31,9 @@ use crate::editor::{
 use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::{FindOption, TelemetryEvent};
 use crate::settings::InputModeSettings;
-use crate::ui_components::{blended_colors, icons::Icon};
-use serde::Serialize;
-
 use crate::themes::theme::Fill;
-use pathfinder_color::ColorU;
-use zap_ng_ui::elements::{ChildAnchor, OffsetPositioning, Radius, SavePosition, Shrinkable};
-use zap_ng_ui::keymap::EditableBinding;
-use zap_ng_ui::ui_components::components::UiComponent;
-pub use zap_ng_ui::{
-    accessibility::{AccessibilityContent, ZapNGA11yRole},
-    elements::{ParentElement as _, Stack},
-    geometry::vector::vec2f,
-    AppContext,
-};
-use zap_ng_ui::{
-    elements::{
-        Align, Border, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        DropShadow, Element, Flex, Hoverable, MouseStateHandle, ParentAnchor, ParentOffsetBounds,
-        Text,
-    },
-    Entity, SingletonEntity, TypedActionView, View,
-};
-use zap_ng_ui::{presenter::ChildView, ViewContext, ViewHandle};
-use zap_ng_ui::{FocusContext, ModelHandle};
+use crate::ui_components::blended_colors;
+use crate::ui_components::icons::Icon;
 
 pub const FIND_BAR_WIDTH: f32 = 500.;
 const ICON_PADDING: f32 = 4.;
@@ -45,7 +43,6 @@ pub const FIND_BAR_PADDING: f32 = 4.;
 const FIND_EDITOR_PADDING: f32 = 6.;
 pub const FIND_EDITOR_BORDER_RADIUS: f32 = 6.;
 pub(crate) const FIND_EDITOR_BORDER_WIDTH: f32 = 1.;
-
 
 pub const REGEX_TOGGLE_LABEL: &str = ". *";
 pub const REGEX_TOGGLE_TOOLTIP: &str = "Regex toggle";
@@ -330,12 +327,16 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
             Some(idx) => idx + 1,
         };
         let label = format!("{}/{}", index, self.model.as_ref(app).match_count());
-        Text::new_inline(label, appearance.ui_font_family(), appearance.ui_font_body())
-            .with_color(blended_colors::text_sub(
-                appearance.theme(),
-                appearance.theme().surface_1(),
-            ))
-            .finish()
+        Text::new_inline(
+            label,
+            appearance.ui_font_family(),
+            appearance.ui_font_body(),
+        )
+        .with_color(blended_colors::text_sub(
+            appearance.theme(),
+            appearance.theme().surface_1(),
+        ))
+        .finish()
     }
 
     #[allow(clippy::too_many_arguments)]

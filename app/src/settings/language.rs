@@ -15,7 +15,8 @@
 
 use enum_iterator::Sequence;
 use serde::{Deserialize, Serialize};
-use zap_ng_core::settings::{macros::define_settings_group, SupportedPlatforms, SyncToCloud};
+use zap_ng_core::settings::macros::define_settings_group;
+use zap_ng_core::settings::{SupportedPlatforms, SyncToCloud};
 
 #[derive(
     Default,

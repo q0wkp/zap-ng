@@ -4,28 +4,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use pathfinder_color::ColorU;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_ui::elements::{
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MouseStateHandle,
+    ParentElement, Radius, Shrinkable,
+};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::text_input::TextInput;
+use zap_ng_ui::{Action, AppContext, Element, SingletonEntity, ViewHandle};
+
 use crate::appearance::Appearance;
 use crate::editor::EditorView;
 use crate::ui_components::icons::Icon;
-use pathfinder_color::ColorU;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{Flex, ParentElement};
-use zap_ng_ui::ui_components::components::Coords;
-use zap_ng_ui::ui_components::text_input::TextInput;
-use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, MouseStateHandle, Radius,
-        Shrinkable,
-    },
-    fonts::Weight,
-    platform::Cursor,
-    ui_components::{
-        button::ButtonVariant,
-        components::{UiComponent, UiComponentStyles},
-    },
-    Action, AppContext, Element,
-};
-use zap_ng_ui::{SingletonEntity, ViewHandle};
 
 pub const INPUT_BOX_FONT_SIZE: f32 = 14.;
 pub const TEAM_BLOCK_INITIAL_HEIGHT: f32 = 92.;

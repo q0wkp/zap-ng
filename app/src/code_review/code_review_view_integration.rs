@@ -9,7 +9,8 @@ use zap_ng_editor::model::CoreEditorModel;
 use zap_ng_editor::render::model::{
     BlockItem, HitTestOptions, LineCount, Location, RenderLineLocation,
 };
-use zap_ng_ui::{units::Pixels, AppContext, ViewContext};
+use zap_ng_ui::units::Pixels;
+use zap_ng_ui::{AppContext, ViewContext};
 
 use super::{CodeReviewView, CodeReviewViewState, FILE_HEADER_HEIGHT};
 use crate::code::editor::line::EditorLineLocation;

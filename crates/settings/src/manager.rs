@@ -5,16 +5,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
-
 use std::ops::Deref;
 
 use anyhow::{Result, anyhow};
 use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
 use zap_ng_ui_extras::user_preferences::UserPreferences;
 
-use super::PrivatePreferences;
-
-use super::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
+use super::{PrivatePreferences, RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
 
 type UpdateFn = Box<dyn FnMut(String, bool, &mut AppContext) -> Result<()>>;
 

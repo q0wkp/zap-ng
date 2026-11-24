@@ -4,8 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the permanent bootstrap file stub that only Windows used.
 
 use std::io::Write;
-use tempfile::NamedTempFile;
 
+use tempfile::NamedTempFile;
 
 /// Represents a temporary file used for bootstrap.
 pub struct TempBootstrapFile {

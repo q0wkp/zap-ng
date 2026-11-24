@@ -8,15 +8,11 @@ use std::collections::HashMap;
 use itertools::Itertools;
 use zap_ng_ui::{AppContext, ModelContext, ModelHandle, SingletonEntity};
 
-use crate::{
-    ai::agent::{conversation::AIConversationId, CancellationReason},
-    BlocklistAIHistoryModel,
-};
-
-use super::{
-    response_stream::{ResponseStream, ResponseStreamId},
-    BlocklistAIController,
-};
+use super::response_stream::{ResponseStream, ResponseStreamId};
+use super::BlocklistAIController;
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::CancellationReason;
+use crate::BlocklistAIHistoryModel;
 
 pub(super) struct PendingResponseStreams {
     streams: HashMap<ResponseStreamId, ModelHandle<ResponseStream>>,

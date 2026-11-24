@@ -5,14 +5,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use serde::{Deserialize, Serialize};
+use settings::Setting as _;
+use zap_ng_ui::{AppContext, SingletonEntity};
 
 use crate::features::FeatureFlag;
 use crate::settings::AISettings;
 use crate::ui_components::icons::Icon;
 use crate::workspace::tab_settings::TabSettings;
-
-use settings::Setting as _;
-use zap_ng_ui::{AppContext, SingletonEntity};
 
 /// A configurable item in the vertical tabs header toolbar.
 ///

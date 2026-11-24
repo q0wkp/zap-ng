@@ -4,10 +4,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::{HashMap, HashSet};
+
+use chrono::{DateTime, Utc};
+use clap::ValueEnum;
+use itertools::Itertools;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use zap_ng_cli::agent::Harness;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_core::ui::theme::ZapNGTheme;
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity, WindowId};
+
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::ambient_agents::{AgentSource, AmbientAgentTask, AmbientAgentTaskState};
+use crate::ai::ambient_agents::{
+    AgentSource, AmbientAgentTask, AmbientAgentTaskId, AmbientAgentTaskState,
+};
 use crate::ai::artifacts::Artifact;
 use crate::ai::blocklist::{format_credits, BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::conversation_navigation::ConversationNavigationData;
@@ -15,16 +29,6 @@ use crate::auth::{AuthStateProvider, UserUid};
 use crate::ui_components::icons::Icon;
 use crate::workspace::{RestoreConversationLayout, WorkspaceAction};
 use crate::workspaces::user_profiles::UserProfiles;
-use chrono::{DateTime, Utc};
-use clap::ValueEnum;
-use itertools::Itertools;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::collections::{HashMap, HashSet};
-use zap_ng_cli::agent::Harness;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::theme::{color::internal_colors, ZapNGTheme};
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity, WindowId};
 
 const SESSION_EXPIRATION_TIME: chrono::Duration = chrono::Duration::weeks(1);
 

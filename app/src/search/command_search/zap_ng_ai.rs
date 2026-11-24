@@ -4,28 +4,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    ai_assistant::AI_ASSISTANT_LOGO_COLOR,
-    appearance::Appearance,
-    features::FeatureFlag,
-    search::{
-        command_search::searcher::CommandSearchItemAction,
-        data_source::{Query, QueryResult},
-        item::SearchItem,
-        mixer::{DataSourceRunErrorWrapper, SyncDataSource},
-        result_renderer::ItemHighlightState,
-    },
-    themes::theme::Blend,
-    ui_components::icons::Icon as UIIcon,
-    util::color::{ContrastingColor, MinimumAllowedContrast},
-};
-
 use ordered_float::OrderedFloat;
 use zap_ng_core::ui::builder;
-use zap_ng_ui::{
-    elements::{ConstrainedBox, Container, Text},
-    AppContext, Element, SingletonEntity,
-};
+use zap_ng_ui::elements::{ConstrainedBox, Container, Text};
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
+
+use crate::ai_assistant::AI_ASSISTANT_LOGO_COLOR;
+use crate::appearance::Appearance;
+use crate::features::FeatureFlag;
+use crate::search::command_search::searcher::CommandSearchItemAction;
+use crate::search::data_source::{Query, QueryResult};
+use crate::search::item::SearchItem;
+use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
+use crate::search::result_renderer::ItemHighlightState;
+use crate::themes::theme::Blend;
+use crate::ui_components::icons::Icon as UIIcon;
+use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
 
 const OPEN_WARP_AI_ITEM_BODY_TEXT: &str = "Ask ZapNG AI for command suggestions";
 const TRANSLATE_WITH_WARP_AI_ITEM_BODY_TEXT: &str = "Translate into shell command using ZapNG AI";

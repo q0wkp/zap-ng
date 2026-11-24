@@ -7,16 +7,14 @@ use itertools::Itertools;
 use markdown_parser::parse_markdown;
 use string_offset::CharOffset;
 use zap_ng_core::features::FeatureFlag;
+use zap_ng_ui::App;
+use zap_ng_ui::text::TextBuffer;
+use zap_ng_ui::text::point::Point;
+use zap_ng_ui::text::word_boundaries::WordBoundariesPolicy;
 
-use crate::content::{
-    buffer::{Buffer, EditOrigin},
-    selection_model::BufferSelectionModel,
-    text::IndentBehavior,
-};
-use zap_ng_ui::{
-    App,
-    text::{TextBuffer, point::Point, word_boundaries::WordBoundariesPolicy},
-};
+use crate::content::buffer::{Buffer, EditOrigin};
+use crate::content::selection_model::BufferSelectionModel;
+use crate::content::text::IndentBehavior;
 
 #[test]
 fn test_forward_iteration() {

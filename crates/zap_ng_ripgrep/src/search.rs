@@ -4,16 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::ops::Not;
 use std::path::PathBuf;
 
 use anyhow::anyhow;
+use grep::printer::JSONBuilder;
 use grep::regex::RegexMatcherBuilder;
-use grep::{
-    printer::JSONBuilder,
-    searcher::{BinaryDetection, SearcherBuilder},
-};
+use grep::searcher::{BinaryDetection, SearcherBuilder};
 use ignore::{WalkBuilder, WalkState};
-use std::ops::Not;
 use string_offset::ByteOffset;
 
 /// Maximum line length (in bytes) the ripgrep searcher will tolerate.

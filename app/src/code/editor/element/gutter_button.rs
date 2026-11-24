@@ -3,9 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::view_components::action_button::{
-    ActionButtonTheme, DisabledSecondaryTheme, SecondaryTheme,
-};
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::color::contrast::MinimumAllowedContrast;
 use zap_ng_core::ui::color::ContrastingColor;
@@ -13,6 +10,10 @@ use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_core::ui::theme::Fill;
 use zap_ng_core::ui::Icon;
 use zap_ng_ui::elements::MouseState;
+
+use crate::view_components::action_button::{
+    ActionButtonTheme, DisabledSecondaryTheme, SecondaryTheme,
+};
 
 /// A button rendered within the gutter of the editor.
 pub(super) trait GutterButton {

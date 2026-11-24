@@ -12,10 +12,9 @@ use similar::DiffableStr;
 use zap_ng_ui::elements::{MouseStateHandle, PartialClickableElement, SecretRange};
 use zap_ng_ui::platform::Cursor;
 
+use super::{AIBlockAction, TextLocation};
 use crate::ai::agent::{AIAgentOutput, AIAgentTextSection, AgentOutputText};
 use crate::terminal::model::secrets::{SecretLevel, SecretsRegex, SECRETS_REGEX};
-
-use super::{AIBlockAction, TextLocation};
 
 pub const SECRET_REDACTION_REPLACEMENT_CHARACTER: &str = "*";
 

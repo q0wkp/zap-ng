@@ -12,7 +12,6 @@ pub mod global_search;
 pub(crate) mod launch_modal;
 pub(crate) mod left_panel;
 pub(crate) mod onboarding;
-pub(crate) mod zap_ng_launch_modal;
 pub(crate) mod right_panel;
 pub(crate) mod server_file_browser;
 mod startup_directory;
@@ -22,367 +21,91 @@ mod tests;
 mod vertical_tabs;
 #[cfg(target_family = "wasm")]
 mod wasm_view;
+pub(crate) mod zap_ng_launch_modal;
+
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+#[cfg(feature = "local_fs")]
+use std::convert::TryFrom;
+#[cfg(target_os = "macos")]
+use std::env;
+use std::fmt::Write;
+#[cfg(all(target_os = "macos", feature = "crash_reporting"))]
+use std::fs;
+use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
+use std::process;
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
+#[cfg(target_os = "macos")]
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use ::settings::{Setting, ToggleableSetting};
+use autoupdate::AutoupdateStage;
+#[cfg(target_os = "macos")]
+use command::blocking::Command;
+use futures::Future;
+use instant::Instant;
+use itertools::Itertools;
+use lazy_static::lazy_static;
+pub(crate) use onboarding::OnboardingTutorial;
+use parking_lot::FairMutex;
+use pathfinder_color::ColorU;
+use pathfinder_geometry::rect::RectF;
+use repo_metadata::repositories::DetectedRepositories;
+#[cfg(feature = "local_fs")]
+use repo_metadata::RemoteRepositoryIdentifier;
+use serde_json;
+#[cfg(target_family = "wasm")]
+use url::Url;
+use zap_ng_core::context_flag::ContextFlag;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::semantic_selection::SemanticSelection;
+use zap_ng_core::ui::color::coloru_with_opacity;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_core::ui::theme::phenomenon::PhenomenonStyle;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_core::ui::Icon;
+use zap_ng_core::user_preferences::GetUserPreferences as _;
+use zap_ng_core::HostId;
+use zap_ng_editor::editor::NavigationKey;
+use zap_ng_ui::accessibility::{
+    AccessibilityContent, AccessibilityVerbosity, ActionAccessibilityContent, ZapNGA11yRole,
+};
+use zap_ng_ui::clipboard::ClipboardContent;
+#[cfg(target_family = "wasm")]
+use zap_ng_ui::elements::Percentage;
+use zap_ng_ui::elements::{
+    Align, Border, CacheOption, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container,
+    CornerRadius, CrossAxisAlignment, Dismiss, DispatchEventResult, DraggableState, DropTarget,
+    Element, Empty, EventHandler, Expanded, Fill as ElementFill, Flex, Highlight, Hoverable,
+    Icon as ZapNGUiIcon, Image, MainAxisAlignment, MainAxisSize, MouseInBehavior, MouseStateHandle,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, PositionedElementAnchor,
+    PositionedElementOffsetBounds, Radius, Rect, SavePosition, Shrinkable, Stack, Text,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::geometry::vector::{vec2f, Vector2F};
+use zap_ng_ui::keymap::Context;
+use zap_ng_ui::modals::{AlertDialogWithCallbacks, AppModalCallback};
+use zap_ng_ui::notification::{NotificationSendError, RequestPermissionsOutcome, UserNotification};
+use zap_ng_ui::platform::{
+    Cursor, FilePickerConfiguration, FullscreenState, SystemTheme, TerminationMode,
+};
+use zap_ng_ui::text_layout::ClipConfig;
+use zap_ng_ui::ui_components::button::Button;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::windowing::{StateEvent, WindowManager};
+use zap_ng_ui::{
+    AppContext, Entity, EntityId, FocusContext, ModelHandle, SingletonEntity, TypedActionView,
+    UpdateModel, UpdateView, View, ViewAsRef, ViewContext, ViewHandle, WeakViewHandle, WindowId,
+};
+use zap_ng_util::path::{user_friendly_path, LineAndColumnArg};
 
 use self::vertical_tabs::telemetry::{VerticalTabsDisplayOption, VerticalTabsTelemetryEvent};
 use self::vertical_tabs::{
     render_detail_sidecar, render_settings_popup, VerticalTabsPanelState,
     VERTICAL_TABS_SETTINGS_BUTTON_POSITION_ID,
 };
-use crate::workspace::cross_window_tab_drag::{
-    AttachTarget, CrossWindowTabDrag, DragResult, DropResult, GhostState,
-};
-pub(crate) use onboarding::OnboardingTutorial;
-
-use crate::ai::agent_conversations_model::AgentConversationsModel;
-use crate::ai::agent_conversations_model::ConversationOrTask;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::blocklist::agent_view::agent_input_footer::editor::AgentToolbarEditorMode;
-use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
-use crate::ai::blocklist::suggested_agent_mode_workflow_modal::SuggestedAgentModeWorkflowAndId;
-use crate::ai::blocklist::suggested_rule_modal::{
-    SuggestedRuleAndId, SuggestedRuleModal, SuggestedRuleModalEvent,
-};
-use crate::ai::conversation_utils;
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel};
-use crate::ai::llms::LLMPreferences;
-use crate::ai::{
-    agent::{api::ServerConversationToken, conversation::AIConversationId, EntrypointType},
-    blocklist::{
-        inline_action::code_diff_view::CodeDiffView,
-        suggested_agent_mode_workflow_modal::{
-            SuggestedAgentModeWorkflowModal, SuggestedAgentModeWorkflowModalEvent,
-        },
-        SlashCommandRequest,
-    },
-    facts::{view::AIFactPage, AIFactManager, AIFactView, AIFactViewEvent},
-};
-use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
-use crate::app_state::{
-    LeafContents, LeafSnapshot, LeftPanelDisplayedTab, LeftPanelSnapshot, NotebookPaneSnapshot,
-    PaneNodeSnapshot, PaneUuid, RightPanelSnapshot, SettingsPaneSnapshot, TabSnapshot,
-    TerminalPaneSnapshot, WindowSnapshot, WorkflowPaneSnapshot,
-};
-use crate::code_review::diff_state::DiffStateModel;
-#[cfg(feature = "local_fs")]
-use crate::code_review::CodeReviewTelemetryEvent;
-use crate::code_review::GlobalCodeReviewModel;
-use crate::coding_panel_enablement_state::CodingPanelEnablementState;
-use crate::default_terminal::DefaultTerminal;
-use crate::notebooks::NotebookObject;
-use crate::notification::NotificationContext;
-use crate::notifications::model::NotificationsModel;
-use crate::notifications::{
-    AgentNotificationToastStack, NotificationFilter, NotificationMailboxView,
-    NotificationMailboxViewEvent,
-};
-use crate::pane_group::pane::ActionOrigin;
-use crate::projects::ProjectManagementModel;
-use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
-use crate::terminal::model::terminal_model::ConversationTranscriptViewerStatus;
-use crate::terminal::session_settings::SessionSettings;
-use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
-use crate::terminal::view::load_ai_conversation::{RestorationDirState, RestoredAIConversation};
-use crate::terminal::view::{ConversationRestorationInNewPaneType, OnboardingIntention};
-use crate::ui_components::red_notification_dot::RedNotificationDot;
-#[cfg(feature = "local_fs")]
-use crate::util::file::external_editor::settings::OpenConversationPreference;
-use crate::workspace::bonus_grant_notification_model::BonusGrantNotificationEvent;
-use crate::workspace::toast_stack::ToastStack;
-use crate::workspace::view::global_search::view::GlobalSearchEntryFocus;
-use crate::workspace::view::left_panel::{
-    LeftPanelAction, LeftPanelEvent, LeftPanelView, ToolPanelView,
-};
-use crate::workspace::view::right_panel::{RightPanelEvent, RightPanelView};
-
-use crate::ui_components::window_focus_dimming::WindowFocusDimming;
-#[cfg(feature = "local_fs")]
-use crate::util::file::external_editor::Editor;
-#[cfg(feature = "local_fs")]
-use crate::util::file::external_editor::EditorSettings;
-use crate::util::openable_file_type::FileTarget;
-#[cfg(feature = "local_fs")]
-use crate::util::openable_file_type::{resolve_file_target_with_editor_choice, EditorLayout};
-
-use crate::ai::blocklist::history_model::LoadedConversationData;
-use crate::ai::blocklist::FORK_PREFIX;
-#[cfg(not(target_family = "wasm"))]
-use crate::terminal::cli_agent_sessions::plugin_manager::{plugin_manager_for, PluginModalKind};
-use crate::terminal::cli_agent_sessions::{CLIAgentSessionsModel, CLIAgentSessionsModelEvent};
-use crate::terminal::cli_agent::{CLIAgentInstallEvent, CLIAgentInstallModel};
-use crate::terminal::CLIAgent;
-use crate::workspace::header_toolbar_editor::{HeaderToolbarEditorEvent, HeaderToolbarEditorModal};
-use crate::workspace::header_toolbar_item::HeaderToolbarItemKind;
-use crate::workspace::tab_settings::TabCloseButtonPosition;
-use crate::workspace::view::codex_modal::{CodexModal, CodexModalEvent};
-use crate::workspace::view::zap_ng_launch_modal::{
-    ZapLaunchModal, ZapNGLaunchModalEvent,
-};
-use crate::workspace::{ForkFromExchange, ForkedConversationDestination};
-use crate::BlocklistAIHistoryModel;
-
-use serde_json;
-use zap_ng_ui::notification::NotificationSendError;
-
-use super::hoa_onboarding::{
-    mark_hoa_onboarding_completed, HoaOnboardingFlow, HoaOnboardingFlowEvent, HoaOnboardingStep,
-};
-use super::lightbox_view::{LightboxParams, LightboxView, LightboxViewEvent};
-use super::util;
-use super::WorkspaceRegistry;
-use crate::ai::execution_profiles::editor::ExecutionProfileEditorManager;
-use crate::ai::execution_profiles::profiles::{AIExecutionProfilesModel, ClientProfileId};
-use crate::auth::AuthState;
-use crate::auth::{AuthManager, AuthManagerEvent};
-use crate::auth::{
-    AuthOverrideWarningModal, AuthOverrideWarningModalEvent, AuthOverrideWarningModalVariant,
-};
-use crate::auth::{AuthView, AuthViewEvent, AuthViewVariant};
-#[cfg(feature = "local_fs")]
-use crate::code::editor_management::CodeManager;
-use crate::code::editor_management::CodeSource;
-use crate::code_review::telemetry_event::CodeReviewPaneEntrypoint;
-use crate::drive::export::ExportManager;
-use crate::drive::settings::ZapNGDriveSettings;
-use crate::launch_configs::launch_config::WindowTemplate;
-use crate::pane_group::{
-    AIFactPane, CodeReviewPanelArg, Direction as PaneGroupDirection, ExecutionProfileEditorPane,
-    PaneGroup, PaneId, TerminalPaneId,
-};
-use crate::quit_warning::UnsavedStateSummary;
-use crate::search::command_palette::view::NavigationMode;
-use crate::search::slash_command_menu::static_commands::commands;
-// ZapNG Wave 3-1:`AuthClient` trait 随 server_api/auth.rs 一同物理删。
-use crate::settings::{
-    AISettings, AISettingsChangedEvent, CodeSettings, CodeSettingsChangedEvent, CtrlTabBehavior,
-    DefaultSessionMode, InputModeSettings,
-};
-// ZapNG Wave 7-3:`environments_page::EnvironmentsPage` import 随 ambient-agent UI
-// 子系统物理删。
-use crate::settings_view::pane_manager::SettingsPaneManager;
-use crate::settings_view::{SettingsSection, SettingsView, SettingsViewEvent};
-use crate::terminal::available_shells::AvailableShell;
-use crate::terminal::block_list_viewport::InputMode;
-use crate::terminal::ligature_settings::should_use_ligature_rendering;
-use crate::terminal::zapngify::settings::ZapNGifySettings;
-use crate::ui_components::avatar::{Avatar, AvatarContent, StatusElementTypes};
-
-#[cfg(target_family = "wasm")]
-use crate::ai::agent_conversations_model::AgentConversationsModelEvent;
-#[cfg(target_family = "wasm")]
-use crate::ai::conversation_details_panel::ConversationDetailsPanel;
-#[cfg(target_family = "wasm")]
-use crate::uri::browser_url_handler::{parse_current_url, update_browser_url};
-use crate::workflows::manager::WorkflowManager;
-use crate::workflows::workflow::Workflow;
-#[cfg(feature = "local_fs")]
-use repo_metadata::RemoteRepositoryIdentifier;
-#[cfg(target_family = "wasm")]
-use url::Url;
-
-// ZapNG:删除 SharedObjectsCreationDeniedModal(云端 Drive 配额拒绝弹窗)
-
-#[cfg(target_family = "wasm")]
-use crate::wasm_nux_dialog::WasmNUXDialog;
-
-use crate::drive::items::ZapNGDriveItemId;
-use crate::drive::settings::ZapNGDriveSettingsChangedEvent;
-use crate::env_vars::{
-    manager::{EnvVarCollectionManager, EnvVarCollectionSource},
-    EnvVarCollectionObject,
-};
-use crate::settings::cloud_preferences::PreferencesSettings;
-
-use crate::appearance::{Appearance, AppearanceManager};
-use crate::auth::AuthStateProvider;
-use crate::autoupdate::{
-    is_incoming_version_past_current, AutoupdateState, AutoupdateStateEvent, RelaunchModel,
-};
-use crate::banner::BannerState;
-use crate::changelog_model::{ChangelogModel, ChangelogRequestType, Event as ChangelogEvent};
-use crate::channel::Channel;
-use crate::cloud_object::toast_message::StoredObjectToastMessage;
-use crate::cloud_object::{
-    GenericStringObjectFormat, JsonObjectType, ObjectType, Owner, Space, StoredObject,
-};
-use crate::context_chips::ChipRuntimeCapabilities;
-use crate::drive::import::modal::{ImportModal, ImportModalEvent};
-use crate::drive::workflows::arguments::ArgumentsState;
-use crate::drive::workflows::modal::{WorkflowModal, WorkflowModalEvent};
-use crate::drive::{
-    DriveObjectType, DrivePanel, DrivePanelEvent, ObjectTypeAndId, ZapNGDriveObjectSettings,
-};
-use crate::experiments::{BlockOnboarding, Experiment};
-use crate::menu::{
-    Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuSelectionSource,
-    DEFAULT_WIDTH as MENU_DEFAULT_WIDTH,
-};
-use crate::modal::{Modal, ModalEvent, ModalViewState};
-use crate::network::{NetworkStatus, NetworkStatusEvent};
-use crate::notebooks::manager::{NotebookManager, NotebookSource};
-#[cfg(feature = "local_fs")]
-use crate::pane_group::FilePane;
-use crate::pane_group::ImagePane;
-use crate::pane_group::{
-    self, AnyPaneContent, CodeDiffPane, CodePane, Direction, NewTerminalOptions, PanesLayout,
-    TabBarHoverIndex,
-};
-use crate::remote_server::manager::RemoteServerManager;
-#[cfg(feature = "local_fs")]
-use crate::remote_server::manager::RemoteServerManagerEvent;
-use crate::terminal::keys_settings::KeysSettings;
-
-use crate::ai::blocklist::agent_view::editor::{AgentToolbarEditorEvent, AgentToolbarEditorModal};
-use crate::cloud_object::update_manager::{
-    ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
-};
-use crate::prompt::editor_modal::{
-    EditorModal as PromptEditorModal, EditorModalEvent as PromptEditorModalEvent,
-    OpenSource as PromptEditorOpenSource,
-};
-use crate::report_if_error;
-use crate::resource_center::{
-    mark_feature_used_and_write_to_user_defaults, skip_tips_and_write_to_user_defaults,
-    ResourceCenterEvent, ResourceCenterPage, ResourceCenterView, Tip, TipAction, TipsCompleted,
-};
-use crate::root_view::{NewWorkspaceSource, OpenLaunchConfigArg};
-use crate::search::command_search::searcher::{
-    AcceptedHistoryItem, AcceptedWorkflow, CommandSearchItemAction,
-};
-use crate::search::command_search::view::{CommandSearchEvent, CommandSearchView};
-use crate::server::ids::{ObjectUid, SyncId};
-use crate::server::telemetry::{
-    AddTabWithShellSource, CloseTarget, EnvVarTelemetryMetadata, FileTreeSource,
-    KnowledgePaneEntrypoint, LaunchConfigUiLocation, MCPServerCollectionPaneEntrypoint,
-    OpenedZapNGAISource, ZapNGDriveSource,
-};
-use crate::server_time::ServerTime;
-use crate::session_management::{SessionNavigationData, SessionSource};
-use crate::settings::{
-    active_theme_kind, respect_system_theme, AccessibilitySettings, AliasExpansionSettings,
-    AppEditorSettings, BlockVisibilitySettings, CursorBlink, DebugSettings, FontSettings,
-    GPUSettings, InputSettings, MonospaceFontSize, PaneSettings, PrivacySettings,
-    SelectionSettings, SshSettings, ThemeSettings,
-};
-use crate::settings_view::flags;
-use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
-use crate::terminal::alt_screen_reporting::AltScreenReporting;
-use crate::terminal::general_settings::GeneralSettings;
-use crate::terminal::input::{Input, MenuPositioning};
-#[cfg(feature = "local_tty")]
-use crate::terminal::local_tty::docker_sandbox::resolve_sbx_path_from_user_shell;
-use crate::terminal::model::blockgrid::BlockGrid;
-#[cfg(feature = "local_fs")]
-use crate::terminal::model::session::Session;
-use crate::terminal::model::session::SessionId;
-use crate::terminal::resizable_data::{
-    ModalSizes, ModalType, ResizableData, DEFAULT_LEFT_PANEL_WIDTH, DEFAULT_RIGHT_PANEL_WIDTH,
-};
-use crate::terminal::safe_mode_settings::SafeModeSettings;
-use crate::terminal::session_settings::{
-    NewSessionSource, NotificationsMode, NotificationsSettings, SessionSettingsChangedEvent,
-    WorkingDirectoryMode,
-};
-use crate::terminal::settings::{SpacingMode, TerminalSettings};
-use crate::terminal::shell::ShellType;
-#[cfg(feature = "local_tty")]
-use crate::terminal::view::docker_sandbox::DEFAULT_DOCKER_SANDBOX_BASE_IMAGE;
-use crate::terminal::{self, SizeInfo, TerminalView};
-#[cfg(target_os = "macos")]
-use crate::workspace::cli_install;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-use ::settings::{Setting, ToggleableSetting};
-use zap_ng_core::features::FeatureFlag;
-
-use crate::search::{self, QueryFilter};
-use crate::terminal::view::{
-    SyncEvent, SyncInputType, TerminalAction, NOTIFICATIONS_TROUBLESHOOT_URL,
-};
-use crate::terminal::{BlockListSettings, TerminalModel};
-use crate::themes::theme::{AnsiColorIdentifier, RespectSystemTheme, ThemeKind};
-use crate::themes::theme_chooser::{ThemeChooser, ThemeChooserEvent, ThemeChooserMode};
-use crate::themes::theme_creator_modal::{ThemeCreatorModal, ThemeCreatorModalEvent};
-use crate::themes::theme_deletion_modal::{ThemeDeletionModal, ThemeDeletionModalEvent};
-use crate::tips::{TipsEvent, TipsView};
-use crate::ui_components::buttons::{combo_inner_button, icon_button_with_color};
-use crate::undo_close::UndoCloseStack;
-#[cfg(feature = "local_fs")]
-use crate::user_config::{
-    ensure_default_worktree_config, find_unused_tab_config_path, find_unused_toml_path,
-    find_unused_worktree_config_path, materialize_default_worktree_config, sanitize_toml_base_name,
-    tab_configs_dir,
-};
-use crate::user_config::{ZapNGConfig, ZapNGConfigUpdateEvent};
-use crate::util::bindings::{keybinding_name_to_display_string, keybinding_name_to_keystroke};
-use crate::util::links;
-use crate::util::traffic_lights::{traffic_light_data, TrafficLightMouseStates, TrafficLightSide};
-use crate::util::truncation::truncate_from_end;
-#[cfg(target_family = "wasm")]
-use crate::view_components::action_button::ActionButton;
-use crate::view_components::callout_bubble::{
-    render_callout_bubble, CalloutArrowDirection, CalloutArrowPosition, CalloutBubbleConfig,
-};
-use crate::view_components::{AgentToastStack, DismissibleToast, DismissibleToastStack, ToastLink};
-use crate::window_settings::{WindowSettings, WindowSettingsChangedEvent, ZoomLevel};
-use crate::workflows::{
-    manager::WorkflowOpenSource, AIWorkflowOrigin, WorkflowObject, WorkflowSelectionSource,
-    WorkflowSource, WorkflowType, WorkflowViewMode,
-};
-use crate::workspace::action::CommandSearchOptions;
-use crate::workspace::one_time_modal_model::OneTimeModalModel;
-use crate::workspace::sync_inputs::SyncedInputState;
-use crate::workspace::toast_stack::{
-    ToastStack as WorkspaceToastStack, ToastStackEvent as WorkspaceToastStackEvent,
-};
-use crate::{
-    ai_assistant::{
-        panel::{AIAssistantPanelEvent, AIAssistantPanelView},
-        AskAIType, AI_ASSISTANT_FEATURE_NAME, AI_ASSISTANT_LOGO_COLOR,
-    },
-    settings,
-    ui_components::blended_colors,
-};
-use crate::{send_telemetry_from_ctx, GlobalResourceHandles};
-
-use futures::Future;
-use instant::Instant;
-use itertools::Itertools;
-use parking_lot::FairMutex;
-use pathfinder_geometry::rect::RectF;
-use repo_metadata::repositories::DetectedRepositories;
-use std::collections::{HashMap, HashSet};
-#[cfg(feature = "local_fs")]
-use std::convert::TryFrom;
-use std::time::Duration;
-#[cfg(target_os = "macos")]
-use std::time::{SystemTime, UNIX_EPOCH};
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::HostId;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_util::path::{user_friendly_path, LineAndColumnArg};
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::modals::{AlertDialogWithCallbacks, AppModalCallback};
-
-use zap_ng_core::user_preferences::GetUserPreferences as _;
-use zap_ng_ui::clipboard::ClipboardContent;
-#[cfg(target_family = "wasm")]
-use zap_ng_ui::elements::Percentage;
-use zap_ng_ui::elements::{
-    CacheOption, DispatchEventResult, DraggableState, DropTarget, EventHandler, Image,
-    MouseInBehavior, Rect,
-};
-use zap_ng_ui::ui_components::button::Button;
-use zap_ng_ui::windowing::{StateEvent, WindowManager};
-use zap_ng_ui::{elements::MouseStateHandle, fonts::Properties};
-
-use crate::{autoupdate, channel::ChannelState};
-
-use crate::ai::blocklist::{BlocklistAIHistoryEvent, PendingQueryState, SerializedBlockListItem};
-use crate::editor::{
-    EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
-    TextOptions,
-};
-use crate::persistence::ModelEvent;
-
 use super::action::{
     InitContent, RestoreConversationLayout, TabContextMenuAnchor,
     VerticalTabsPaneContextMenuTarget, WorkspaceAction,
@@ -394,6 +117,10 @@ use super::delete_conversation_confirmation_dialog::{
     DeleteConversationConfirmationDialog, DeleteConversationConfirmationEvent,
     DeleteConversationDialogSource,
 };
+use super::hoa_onboarding::{
+    mark_hoa_onboarding_completed, HoaOnboardingFlow, HoaOnboardingFlowEvent, HoaOnboardingStep,
+};
+use super::lightbox_view::{LightboxParams, LightboxView, LightboxViewEvent};
 use super::multiline_command_confirmation_dialog::{
     MultilineCommandConfirmationDialog, MultilineCommandConfirmationEvent,
     MultilineCommandConfirmationSource,
@@ -403,8 +130,6 @@ use super::one_time_modal_model::OneTimeModalEvent;
 use super::rewind_confirmation_dialog::{
     RewindConfirmationDialog, RewindConfirmationEvent, RewindDialogSource,
 };
-use super::{ActiveSession, TabBarDropTargetData, TabBarLocation};
-
 use super::tab_settings::{
     HeaderToolbarChipSelection, NewTabPlacement, TabSettings, TabSettingsChangedEvent,
     VerticalTabsDisplayGranularity, WorkspaceDecorationVisibility,
@@ -413,8 +138,175 @@ use super::util::{
     PaneViewLocator, TabMovement, TerminalSessionFallbackBehavior, WelcomeTipsViewState,
     WorkspaceMouseStates, WorkspaceState,
 };
+use super::{util, ActiveSession, TabBarDropTargetData, TabBarLocation, WorkspaceRegistry};
+use crate::ai::agent::api::ServerConversationToken;
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::EntrypointType;
+#[cfg(target_family = "wasm")]
+use crate::ai::agent_conversations_model::AgentConversationsModelEvent;
+use crate::ai::agent_conversations_model::{AgentConversationsModel, ConversationOrTask};
+use crate::ai::ambient_agents::AmbientAgentTaskId;
+use crate::ai::blocklist::agent_view::agent_input_footer::editor::AgentToolbarEditorMode;
+use crate::ai::blocklist::agent_view::editor::{AgentToolbarEditorEvent, AgentToolbarEditorModal};
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::blocklist::history_model::LoadedConversationData;
+use crate::ai::blocklist::inline_action::code_diff_view::CodeDiffView;
+use crate::ai::blocklist::suggested_agent_mode_workflow_modal::{
+    SuggestedAgentModeWorkflowAndId, SuggestedAgentModeWorkflowModal,
+    SuggestedAgentModeWorkflowModalEvent,
+};
+use crate::ai::blocklist::suggested_rule_modal::{
+    SuggestedRuleAndId, SuggestedRuleModal, SuggestedRuleModalEvent,
+};
+use crate::ai::blocklist::{
+    BlocklistAIHistoryEvent, PendingQueryState, SerializedBlockListItem, SlashCommandRequest,
+    FORK_PREFIX,
+};
+#[cfg(target_family = "wasm")]
+use crate::ai::conversation_details_panel::ConversationDetailsPanel;
+use crate::ai::conversation_utils;
+use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel};
+use crate::ai::execution_profiles::editor::ExecutionProfileEditorManager;
+use crate::ai::execution_profiles::profiles::{AIExecutionProfilesModel, ClientProfileId};
+use crate::ai::facts::view::AIFactPage;
+use crate::ai::facts::{AIFactManager, AIFactView, AIFactViewEvent};
+use crate::ai::llms::LLMPreferences;
+use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
+use crate::ai_assistant::panel::{AIAssistantPanelEvent, AIAssistantPanelView};
+use crate::ai_assistant::{AskAIType, AI_ASSISTANT_FEATURE_NAME, AI_ASSISTANT_LOGO_COLOR};
+use crate::app_state::{
+    LeafContents, LeafSnapshot, LeftPanelDisplayedTab, LeftPanelSnapshot, NotebookPaneSnapshot,
+    PaneNodeSnapshot, PaneUuid, RightPanelSnapshot, SettingsPaneSnapshot, TabSnapshot,
+    TerminalPaneSnapshot, WindowSnapshot, WorkflowPaneSnapshot,
+};
+use crate::appearance::{Appearance, AppearanceManager};
+use crate::auth::{
+    AuthManager, AuthManagerEvent, AuthOverrideWarningModal, AuthOverrideWarningModalEvent,
+    AuthOverrideWarningModalVariant, AuthState, AuthStateProvider, AuthView, AuthViewEvent,
+    AuthViewVariant,
+};
+use crate::autoupdate::{
+    is_incoming_version_past_current, AutoupdateState, AutoupdateStateEvent, RelaunchModel,
+};
+use crate::banner::BannerState;
+use crate::changelog_model::{ChangelogModel, ChangelogRequestType, Event as ChangelogEvent};
+use crate::channel::{Channel, ChannelState};
 use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::toast_message::StoredObjectToastMessage;
+use crate::cloud_object::update_manager::{
+    ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
+};
+use crate::cloud_object::{
+    GenericStringObjectFormat, JsonObjectType, ObjectType, Owner, Space, StoredObject,
+};
+use crate::code::editor::{add_color, remove_color};
+#[cfg(feature = "local_fs")]
+use crate::code::editor_management::CodeManager;
+use crate::code::editor_management::CodeSource;
+use crate::code_review::diff_state::DiffStateModel;
+use crate::code_review::telemetry_event::CodeReviewPaneEntrypoint;
+#[cfg(feature = "local_fs")]
+use crate::code_review::CodeReviewTelemetryEvent;
+use crate::code_review::GlobalCodeReviewModel;
+use crate::coding_panel_enablement_state::CodingPanelEnablementState;
+use crate::context_chips::ChipRuntimeCapabilities;
+use crate::default_terminal::DefaultTerminal;
+use crate::drive::export::ExportManager;
+use crate::drive::import::modal::{ImportModal, ImportModalEvent};
+use crate::drive::items::ZapNGDriveItemId;
+use crate::drive::settings::{ZapNGDriveSettings, ZapNGDriveSettingsChangedEvent};
+use crate::drive::workflows::arguments::ArgumentsState;
+use crate::drive::workflows::modal::{WorkflowModal, WorkflowModalEvent};
+use crate::drive::{
+    DriveObjectType, DrivePanel, DrivePanelEvent, ObjectTypeAndId, ZapNGDriveObjectSettings,
+};
+use crate::editor::{
+    EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
+    TextOptions,
+};
+use crate::env_vars::manager::{EnvVarCollectionManager, EnvVarCollectionSource};
+use crate::env_vars::EnvVarCollectionObject;
+use crate::experiments::{BlockOnboarding, Experiment};
+use crate::launch_configs::launch_config::WindowTemplate;
 use crate::launch_configs::save_modal::{LaunchConfigModalEvent, LaunchConfigSaveModal};
+use crate::menu::{
+    Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuSelectionSource,
+    DEFAULT_WIDTH as MENU_DEFAULT_WIDTH,
+};
+use crate::modal::{Modal, ModalEvent, ModalViewState};
+use crate::network::{NetworkStatus, NetworkStatusEvent};
+use crate::notebooks::manager::{NotebookManager, NotebookSource};
+use crate::notebooks::NotebookObject;
+use crate::notification::NotificationContext;
+use crate::notifications::model::NotificationsModel;
+use crate::notifications::{
+    AgentNotificationToastStack, NotificationFilter, NotificationMailboxView,
+    NotificationMailboxViewEvent,
+};
+use crate::palette::PaletteMode;
+use crate::pane_group::pane::ActionOrigin;
+#[cfg(feature = "local_fs")]
+use crate::pane_group::FilePane;
+use crate::pane_group::{
+    self, AIFactPane, AnyPaneContent, CodeDiffPane, CodePane, CodeReviewPanelArg,
+    Direction as PaneGroupDirection, Direction, ExecutionProfileEditorPane, ImagePane,
+    NewTerminalOptions, PaneGroup, PaneId, PanesLayout, TabBarHoverIndex, TerminalPaneId,
+};
+use crate::persistence::ModelEvent;
+use crate::projects::ProjectManagementModel;
+use crate::prompt::editor_modal::{
+    EditorModal as PromptEditorModal, EditorModalEvent as PromptEditorModalEvent,
+    OpenSource as PromptEditorOpenSource,
+};
+use crate::quit_warning::UnsavedStateSummary;
+use crate::remote_server::manager::RemoteServerManager;
+#[cfg(feature = "local_fs")]
+use crate::remote_server::manager::RemoteServerManagerEvent;
+use crate::resource_center::{
+    mark_feature_used_and_write_to_user_defaults, skip_tips_and_write_to_user_defaults,
+    ResourceCenterEvent, ResourceCenterPage, ResourceCenterView, Tip, TipAction, TipsCompleted,
+};
+use crate::root_view::{NewWorkspaceSource, OpenLaunchConfigArg};
+use crate::search::command_palette::view::{
+    Event as CommandPaletteEvent, NavigationMode, View as CommandPalette,
+};
+use crate::search::command_search::searcher::{
+    AcceptedHistoryItem, AcceptedWorkflow, CommandSearchItemAction,
+};
+use crate::search::command_search::view::{CommandSearchEvent, CommandSearchView};
+use crate::search::slash_command_menu::static_commands::commands;
+use crate::search::{self, QueryFilter};
+use crate::server::ids::{ObjectUid, SyncId};
+use crate::server::telemetry::{
+    AddTabWithShellSource, CloseTarget, EnvVarTelemetryMetadata, FileTreeSource,
+    KnowledgePaneEntrypoint, LaunchConfigUiLocation, MCPServerCollectionPaneEntrypoint,
+    NotificationsTurnedOnSource, OpenedZapNGAISource, PaletteSource, TabRenameEvent,
+    ZapNGDriveSource,
+};
+use crate::server_time::ServerTime;
+use crate::session_management::{SessionNavigationData, SessionSource};
+use crate::settings::cloud_preferences::PreferencesSettings;
+use crate::settings::{
+    active_theme_kind, respect_system_theme, AccessibilitySettings, AliasExpansionSettings,
+    AppEditorSettings, BlockVisibilitySettings, CursorBlink, DebugSettings, FontSettings,
+    GPUSettings, InputSettings, MonospaceFontSize, PaneSettings, PrivacySettings,
+    SelectionSettings, SshSettings, ThemeSettings,
+};
+// ZapNG Wave 3-1:`AuthClient` trait 随 server_api/auth.rs 一同物理删。
+use crate::settings::{
+    AISettings, AISettingsChangedEvent, CodeSettings, CodeSettingsChangedEvent, CtrlTabBehavior,
+    DefaultSessionMode, InputModeSettings,
+};
+use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
+use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
+// ZapNG Wave 7-3:`environments_page::EnvironmentsPage` import 随 ambient-agent UI
+// 子系统物理删。
+use crate::settings_view::pane_manager::SettingsPaneManager;
+use crate::settings_view::{flags, SettingsSection, SettingsView, SettingsViewEvent};
+use crate::tab::{
+    tab_position_id, uses_vertical_tabs, NewSessionMenuItem, PaneNameMenuTarget, SelectedTabColor,
+    TabBarState, TabComponent, TabData, TabTelemetryAction, TAB_BAR_BORDER_HEIGHT,
+};
 use crate::tab_configs::action_sidecar::SidecarItemKind;
 use crate::tab_configs::remove_confirmation_dialog::{
     RemoveTabConfigConfirmationDialog, RemoveTabConfigConfirmationEvent,
@@ -428,65 +320,122 @@ use crate::tab_configs::telemetry::{NewWorktreeConfigOpenSource, WorktreeBranchN
 use crate::tab_configs::{
     NewWorktreeModal, NewWorktreeModalEvent, TabConfigParamsModal, TabConfigParamsModalEvent,
 };
-
-use crate::code::editor::{add_color, remove_color};
-use crate::palette::PaletteMode;
-use crate::search::command_palette::view::{Event as CommandPaletteEvent, View as CommandPalette};
-use crate::server::telemetry::{NotificationsTurnedOnSource, PaletteSource, TabRenameEvent};
-use crate::tab::{
-    tab_position_id, uses_vertical_tabs, NewSessionMenuItem, PaneNameMenuTarget, SelectedTabColor,
-    TabBarState, TabComponent, TabData, TabTelemetryAction, TAB_BAR_BORDER_HEIGHT,
+use crate::terminal::alt_screen_reporting::AltScreenReporting;
+use crate::terminal::available_shells::AvailableShell;
+use crate::terminal::block_list_viewport::InputMode;
+use crate::terminal::cli_agent::{CLIAgentInstallEvent, CLIAgentInstallModel};
+#[cfg(not(target_family = "wasm"))]
+use crate::terminal::cli_agent_sessions::plugin_manager::{plugin_manager_for, PluginModalKind};
+use crate::terminal::cli_agent_sessions::{CLIAgentSessionsModel, CLIAgentSessionsModelEvent};
+use crate::terminal::general_settings::GeneralSettings;
+use crate::terminal::input::{Input, MenuPositioning};
+use crate::terminal::keys_settings::KeysSettings;
+use crate::terminal::ligature_settings::should_use_ligature_rendering;
+#[cfg(feature = "local_tty")]
+use crate::terminal::local_tty::docker_sandbox::resolve_sbx_path_from_user_shell;
+use crate::terminal::model::blockgrid::BlockGrid;
+#[cfg(feature = "local_fs")]
+use crate::terminal::model::session::Session;
+use crate::terminal::model::session::SessionId;
+use crate::terminal::model::terminal_model::ConversationTranscriptViewerStatus;
+use crate::terminal::resizable_data::{
+    ModalSizes, ModalType, ResizableData, DEFAULT_LEFT_PANEL_WIDTH, DEFAULT_RIGHT_PANEL_WIDTH,
 };
+use crate::terminal::safe_mode_settings::SafeModeSettings;
+use crate::terminal::session_settings::{
+    NewSessionSource, NotificationsMode, NotificationsSettings, SessionSettings,
+    SessionSettingsChangedEvent, WorkingDirectoryMode,
+};
+use crate::terminal::settings::{SpacingMode, TerminalSettings};
+use crate::terminal::shell::ShellType;
+#[cfg(feature = "local_tty")]
+use crate::terminal::view::docker_sandbox::DEFAULT_DOCKER_SANDBOX_BASE_IMAGE;
+use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
+use crate::terminal::view::load_ai_conversation::{RestorationDirState, RestoredAIConversation};
 use crate::terminal::view::ssh_file_upload::FileUploadId;
-use crate::ui_components::icons;
-use crate::TelemetryEvent;
-use autoupdate::AutoupdateStage;
-#[cfg(target_os = "macos")]
-use command::blocking::Command;
-use lazy_static::lazy_static;
-use pathfinder_color::ColorU;
-#[cfg(target_os = "macos")]
-use std::env;
-use std::fmt::Write;
-#[cfg(all(target_os = "macos", feature = "crash_reporting"))]
-use std::fs;
-use std::path::Path;
-use std::path::PathBuf;
-#[cfg(target_os = "macos")]
-use std::process;
-use std::sync::{mpsc, Mutex};
-use std::{cmp::Ordering, sync::Arc};
-use zap_ng_core::ui::theme::{color::internal_colors, phenomenon::PhenomenonStyle, Fill};
-use zap_ng_core::ui::{color::coloru_with_opacity, Icon};
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::keymap::Context;
-use zap_ng_ui::notification::{RequestPermissionsOutcome, UserNotification};
-use zap_ng_ui::platform::{
-    Cursor, FilePickerConfiguration, FullscreenState, SystemTheme, TerminationMode,
+use crate::terminal::view::{
+    ConversationRestorationInNewPaneType, LeftPanelTargetView, OnboardingIntention, SyncEvent,
+    SyncInputType, TerminalAction, NOTIFICATIONS_TROUBLESHOOT_URL,
 };
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
-    accessibility::{
-        AccessibilityContent, AccessibilityVerbosity, ActionAccessibilityContent, ZapNGA11yRole,
-    },
-    elements::{
-        Align, Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, Dismiss, Element, Empty, Expanded, Fill as ElementFill, Flex,
-        Highlight, Hoverable, Icon as ZapNGUiIcon, MainAxisAlignment, MainAxisSize,
-        OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds,
-        PositionedElementAnchor, PositionedElementOffsetBounds, Radius, SavePosition, Shrinkable,
-        Stack, Text,
-    },
-    geometry::vector::{vec2f, Vector2F},
-    AppContext, Entity, TypedActionView, UpdateView, View, ViewContext, ViewHandle,
+use crate::terminal::zapngify::settings::ZapNGifySettings;
+use crate::terminal::{self, BlockListSettings, CLIAgent, SizeInfo, TerminalModel, TerminalView};
+use crate::themes::theme::{AnsiColorIdentifier, RespectSystemTheme, ThemeKind};
+use crate::themes::theme_chooser::{ThemeChooser, ThemeChooserEvent, ThemeChooserMode};
+use crate::themes::theme_creator_modal::{ThemeCreatorModal, ThemeCreatorModalEvent};
+use crate::themes::theme_deletion_modal::{ThemeDeletionModal, ThemeDeletionModalEvent};
+use crate::tips::{TipsEvent, TipsView};
+use crate::ui_components::avatar::{Avatar, AvatarContent, StatusElementTypes};
+use crate::ui_components::buttons::{combo_inner_button, icon_button_with_color};
+use crate::ui_components::red_notification_dot::RedNotificationDot;
+use crate::ui_components::window_focus_dimming::WindowFocusDimming;
+use crate::ui_components::{blended_colors, icons};
+use crate::undo_close::UndoCloseStack;
+#[cfg(target_family = "wasm")]
+use crate::uri::browser_url_handler::{parse_current_url, update_browser_url};
+#[cfg(feature = "local_fs")]
+use crate::user_config::{
+    ensure_default_worktree_config, find_unused_tab_config_path, find_unused_toml_path,
+    find_unused_worktree_config_path, materialize_default_worktree_config, sanitize_toml_base_name,
+    tab_configs_dir,
 };
-use zap_ng_ui::{
-    EntityId, FocusContext, ModelHandle, SingletonEntity, UpdateModel, ViewAsRef, WeakViewHandle,
-    WindowId,
+use crate::user_config::{ZapNGConfig, ZapNGConfigUpdateEvent};
+use crate::util::bindings::{keybinding_name_to_display_string, keybinding_name_to_keystroke};
+#[cfg(feature = "local_fs")]
+use crate::util::file::external_editor::settings::OpenConversationPreference;
+#[cfg(feature = "local_fs")]
+use crate::util::file::external_editor::Editor;
+#[cfg(feature = "local_fs")]
+use crate::util::file::external_editor::EditorSettings;
+use crate::util::links;
+use crate::util::openable_file_type::FileTarget;
+#[cfg(feature = "local_fs")]
+use crate::util::openable_file_type::{resolve_file_target_with_editor_choice, EditorLayout};
+use crate::util::traffic_lights::{traffic_light_data, TrafficLightMouseStates, TrafficLightSide};
+use crate::util::truncation::truncate_from_end;
+#[cfg(target_family = "wasm")]
+use crate::view_components::action_button::ActionButton;
+use crate::view_components::callout_bubble::{
+    render_callout_bubble, CalloutArrowDirection, CalloutArrowPosition, CalloutBubbleConfig,
 };
-
-use crate::terminal::view::LeftPanelTargetView;
+use crate::view_components::{AgentToastStack, DismissibleToast, DismissibleToastStack, ToastLink};
+// ZapNG:删除 SharedObjectsCreationDeniedModal(云端 Drive 配额拒绝弹窗)
+#[cfg(target_family = "wasm")]
+use crate::wasm_nux_dialog::WasmNUXDialog;
+use crate::window_settings::{WindowSettings, WindowSettingsChangedEvent, ZoomLevel};
+use crate::workflows::manager::{WorkflowManager, WorkflowOpenSource};
+use crate::workflows::workflow::Workflow;
+use crate::workflows::{
+    AIWorkflowOrigin, WorkflowObject, WorkflowSelectionSource, WorkflowSource, WorkflowType,
+    WorkflowViewMode,
+};
+use crate::workspace::action::CommandSearchOptions;
+use crate::workspace::bonus_grant_notification_model::BonusGrantNotificationEvent;
+#[cfg(target_os = "macos")]
+use crate::workspace::cli_install;
+use crate::workspace::cross_window_tab_drag::{
+    AttachTarget, CrossWindowTabDrag, DragResult, DropResult, GhostState,
+};
+use crate::workspace::header_toolbar_editor::{HeaderToolbarEditorEvent, HeaderToolbarEditorModal};
+use crate::workspace::header_toolbar_item::HeaderToolbarItemKind;
+use crate::workspace::one_time_modal_model::OneTimeModalModel;
+use crate::workspace::sync_inputs::SyncedInputState;
+use crate::workspace::tab_settings::TabCloseButtonPosition;
+use crate::workspace::toast_stack::{
+    ToastStack, ToastStack as WorkspaceToastStack, ToastStackEvent as WorkspaceToastStackEvent,
+};
+use crate::workspace::view::codex_modal::{CodexModal, CodexModalEvent};
+use crate::workspace::view::global_search::view::GlobalSearchEntryFocus;
+use crate::workspace::view::left_panel::{
+    LeftPanelAction, LeftPanelEvent, LeftPanelView, ToolPanelView,
+};
+use crate::workspace::view::right_panel::{RightPanelEvent, RightPanelView};
+use crate::workspace::view::zap_ng_launch_modal::{ZapLaunchModal, ZapNGLaunchModalEvent};
+use crate::workspace::{ForkFromExchange, ForkedConversationDestination};
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::{
+    autoupdate, report_if_error, send_telemetry_from_ctx, settings, BlocklistAIHistoryModel,
+    GlobalResourceHandles, TelemetryEvent,
+};
 
 /// The padding that should be applied to the workspace as a whole.
 pub const WORKSPACE_PADDING: f32 = 1.0;
@@ -1384,11 +1333,7 @@ impl Workspace {
                     id_to_force_expand = Some(workflow.id);
                 }
                 if let Some(id) = id_to_force_expand {
-                    self.open_workflow_with_existing(
-                        id,
-                        &ZapNGDriveObjectSettings::default(),
-                        ctx,
-                    );
+                    self.open_workflow_with_existing(id, &ZapNGDriveObjectSettings::default(), ctx);
                     ObjectStoreModel::handle(ctx).update(ctx, |object_store_model, ctx| {
                         object_store_model.force_expand_object_and_ancestors(id, ctx);
                     });
@@ -5527,7 +5472,8 @@ impl Workspace {
                 server.username.as_str()
             }
         };
-        if let Err(e) = zap_ng_ssh_manager::validate_ssh_endpoint(&server.host, username, server.port)
+        if let Err(e) =
+            zap_ng_ssh_manager::validate_ssh_endpoint(&server.host, username, server.port)
         {
             self.toast_stack.update(ctx, |toast_stack, ctx| {
                 toast_stack.add_ephemeral_toast(DismissibleToast::error(e.to_string()), ctx);
@@ -5802,6 +5748,7 @@ impl Workspace {
     #[cfg(not(target_family = "wasm"))]
     fn collect_log_bundle_extras(ctx: &AppContext) -> zap_ng_logging::LogBundleExtras {
         use std::path::{Path, PathBuf};
+
         use zap_ng_core::channel::ChannelState;
         use zap_ng_core::execution_mode::AppExecutionMode;
         use zap_ng_logging::{ExtraFile, InlineFile, LogBundleExtras};
@@ -5834,8 +5781,10 @@ impl Workspace {
                 generated_at =
                     crate::t!("workspace-log-export-generated-at", time = now.to_string()),
                 version_line = crate::t!("workspace-log-export-version", version = version),
-                channel_line =
-                    crate::t!("workspace-log-export-channel", channel = channel.to_string()),
+                channel_line = crate::t!(
+                    "workspace-log-export-channel",
+                    channel = channel.to_string()
+                ),
                 execution_mode_line = crate::t!(
                     "workspace-log-export-execution-mode",
                     mode = format!("{execution_mode:?}")
@@ -6188,9 +6137,7 @@ impl Workspace {
                     open_in_active_window: false,
                 },
             ),
-            NewSessionMenuItem::OpenLaunchConfigDocs => {
-                ctx.open_url("")
-            }
+            NewSessionMenuItem::OpenLaunchConfigDocs => ctx.open_url(""),
             #[cfg(feature = "local_fs")]
             NewSessionMenuItem::CreateNewTabConfig => {
                 self.create_and_open_new_tab_config(ctx);
@@ -6604,7 +6551,11 @@ impl Workspace {
 
     /// Opens the ZapNG Drive object identified by `uid` in a new pane
     /// if it has a pane representation.
-    fn open_zap_ng_drive_object_in_new_pane(&mut self, uid: &ObjectUid, ctx: &mut ViewContext<Self>) {
+    fn open_zap_ng_drive_object_in_new_pane(
+        &mut self,
+        uid: &ObjectUid,
+        ctx: &mut ViewContext<Self>,
+    ) {
         let Some(object) = ObjectStoreModel::as_ref(ctx).get_by_uid(uid) else {
             return;
         };
@@ -10291,9 +10242,7 @@ impl Workspace {
     }
 
     pub fn open_autoupdate_failure_link(&mut self, ctx: &mut ViewContext<Self>) {
-        ctx.open_url(
-            "",
-        );
+        ctx.open_url("");
     }
 
     pub fn add_terminal_tab(&mut self, hide_homepage: bool, ctx: &mut ViewContext<Self>) {
@@ -12246,9 +12195,11 @@ impl Workspace {
         F: FnOnce(&mut DrivePanel, &mut ViewContext<DrivePanel>),
     {
         self.left_panel_view.update(ctx, |left_panel, ctx| {
-            left_panel.zap_ng_drive_view().update(ctx, |zap_ng_drive, ctx| {
-                update_fn(zap_ng_drive, ctx);
-            });
+            left_panel
+                .zap_ng_drive_view()
+                .update(ctx, |zap_ng_drive, ctx| {
+                    update_fn(zap_ng_drive, ctx);
+                });
         });
     }
 
@@ -13979,12 +13930,9 @@ impl Workspace {
             DrivePanelEvent::OpenEnvVarCollection(source) => {
                 self.open_env_var_collection(source, false, ctx)
             }
-            DrivePanelEvent::OpenWorkflowInPane(source, mode) => self.open_workflow_in_pane(
-                source,
-                &ZapNGDriveObjectSettings::default(),
-                *mode,
-                ctx,
-            ),
+            DrivePanelEvent::OpenWorkflowInPane(source, mode) => {
+                self.open_workflow_in_pane(source, &ZapNGDriveObjectSettings::default(), *mode, ctx)
+            }
             DrivePanelEvent::OpenAIFactCollection => {
                 self.open_ai_fact_collection_pane(None, None, ctx);
                 send_telemetry_from_ctx!(
@@ -16684,33 +16632,24 @@ impl Workspace {
             let icon = agent.icon().unwrap_or(icons::Icon::LayoutAlt01);
             let theme = appearance.theme();
             let icon_color = theme.sub_text_color(theme.background());
-            let button = icon_button_with_color(
-                appearance,
-                icon,
-                false,
-                handle.clone(),
-                icon_color,
-            )
-            .with_hovered_styles(UiComponentStyles {
-                font_color: Some(icon_color.into()),
-                background: Some(theme.surface_2().into()),
-                ..UiComponentStyles::default()
-            })
-            .with_clicked_styles(UiComponentStyles {
-                font_color: Some(icon_color.into()),
-                background: Some(theme.background().into()),
-                ..UiComponentStyles::default()
-            })
-            // 图标缩小到 14×14：padding 从 4 增大到 5.0，按钮外框 24×24 不变
-            .with_style(UiComponentStyles::default()
-                .set_padding(Coords::uniform(5.0))
-            );
+            let button =
+                icon_button_with_color(appearance, icon, false, handle.clone(), icon_color)
+                    .with_hovered_styles(UiComponentStyles {
+                        font_color: Some(icon_color.into()),
+                        background: Some(theme.surface_2().into()),
+                        ..UiComponentStyles::default()
+                    })
+                    .with_clicked_styles(UiComponentStyles {
+                        font_color: Some(icon_color.into()),
+                        background: Some(theme.background().into()),
+                        ..UiComponentStyles::default()
+                    })
+                    // 图标缩小到 14×14：padding 从 4 增大到 5.0，按钮外框 24×24 不变
+                    .with_style(UiComponentStyles::default().set_padding(Coords::uniform(5.0)));
 
             let agent_name = agent.display_name().to_string();
             let button = button
-                .with_tooltip(
-                    self.render_tab_bar_icon_button_tooltip(appearance, agent_name, None),
-                )
+                .with_tooltip(self.render_tab_bar_icon_button_tooltip(appearance, agent_name, None))
                 .build()
                 .on_click(move |ctx, _, _| {
                     ctx.dispatch_typed_action(WorkspaceAction::AddSpecificAgentTab(agent));
@@ -17285,7 +17224,10 @@ impl Workspace {
         Align::new(hoverable.finish()).finish()
     }
 
-    fn render_legacy_zap_ng_ai_entrypoint_button(&self, appearance: &Appearance) -> Box<dyn Element> {
+    fn render_legacy_zap_ng_ai_entrypoint_button(
+        &self,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
         let (icon, action, label) = (
             icons::Icon::AiAssistant,
             WorkspaceAction::ClickedAIAssistantIcon,
@@ -17801,11 +17743,14 @@ impl Workspace {
         let text_color = theme.main_text_color(Fill::Solid(bg_color)).into_solid();
 
         // Left side: alert icon + bold heading + regular description, all inline.
-        let icon =
-            ConstrainedBox::new(Icon::AlertCircle.to_zap_ng_ui_icon(text_color.into()).finish())
-                .with_width(16.)
-                .with_height(16.)
-                .finish();
+        let icon = ConstrainedBox::new(
+            Icon::AlertCircle
+                .to_zap_ng_ui_icon(text_color.into())
+                .finish(),
+        )
+        .with_width(16.)
+        .with_height(16.)
+        .finish();
 
         let ui_font_family = appearance.ui_font_family();
         const BANNER_FONT_SIZE: f32 = 12.;
@@ -18859,7 +18804,8 @@ impl Workspace {
         }
         // ZapNG 独有:SSH 管理器,无 feature flag,默认始终显示。
         views.push(ToolPanelView::SshManager);
-        if FeatureFlag::ServerFileBrowser.is_enabled() && FeatureFlag::SshRemoteServer.is_enabled() {
+        if FeatureFlag::ServerFileBrowser.is_enabled() && FeatureFlag::SshRemoteServer.is_enabled()
+        {
             views.push(ToolPanelView::ServerFileBrowser);
         }
         // ZapNG 独有:Skill 管理器,无 feature flag,local_fs 构建下默认显示。
@@ -20367,7 +20313,8 @@ impl TypedActionView for Workspace {
             }
             #[cfg(debug_assertions)]
             InstallOpenCodeZapNGPlugin => {
-                let message = set_opencode_zap_ng_plugin("github:warpdotdev/opencode-warp-internal");
+                let message =
+                    set_opencode_zap_ng_plugin("github:warpdotdev/opencode-warp-internal");
                 self.toast_stack.update(ctx, |view, ctx| {
                     view.add_ephemeral_toast(DismissibleToast::default(message), ctx);
                 });

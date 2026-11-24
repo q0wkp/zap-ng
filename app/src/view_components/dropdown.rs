@@ -7,27 +7,23 @@
 use std::fmt::Debug;
 
 use pathfinder_color::ColorU;
+use zap_ng_ui::elements::{
+    Border, ChildAnchor, ChildView, ConstrainedBox, Container, Element, Icon, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
+    PositionedElementOffsetBounds, SavePosition, Stack,
+};
+use zap_ng_ui::fonts::FamilyId;
+use zap_ng_ui::geometry::vector::vec2f;
+use zap_ng_ui::scene::DropShadow;
+use zap_ng_ui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{
-        Border, ChildAnchor, ChildView, ConstrainedBox, Container, Element, Icon,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentElement,
-        PositionedElementAnchor, PositionedElementOffsetBounds, SavePosition, Stack,
-    },
-    fonts::FamilyId,
-    geometry::vector::vec2f,
-    scene::DropShadow,
-    ui_components::{
-        button::{ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
     Action, AppContext, BlurContext, Entity, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle, WeakViewHandle,
 };
 
-use crate::{
-    appearance::Appearance,
-    menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant},
-};
+use crate::appearance::Appearance;
+use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant};
 
 pub const TOP_MENU_BAR_HEIGHT: f32 = 30.;
 pub const TOP_MENU_BAR_MAX_WIDTH: f32 = 190.;
@@ -481,9 +477,9 @@ where
             ctx.dispatch_typed_action(DropdownAction::<A>::ToggleExpanded);
         });
 
-        let effective_height = self.top_bar_height.unwrap_or_else(|| {
-            appearance.dropdown_top_bar_height()
-        });
+        let effective_height = self
+            .top_bar_height
+            .unwrap_or_else(|| appearance.dropdown_top_bar_height());
 
         SavePosition::new(
             Container::new(

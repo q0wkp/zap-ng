@@ -3,22 +3,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ui_components::blended_colors;
-use crate::{appearance::Appearance, themes::theme::Fill, ui_components::icons};
 use pathfinder_geometry::vector::vec2f;
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::{
+    Align, Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Dismiss, Element, Flex, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Radius, Shrinkable, Stack, Text,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    color::ColorU,
-    elements::{
-        Align, Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, Dismiss, Element, Flex, MouseStateHandle, OffsetPositioning,
-        ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Shrinkable, Stack, Text,
-    },
-    fonts::{Properties, Weight},
-    keymap::FixedBinding,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
     AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
+
+use crate::appearance::Appearance;
+use crate::themes::theme::Fill;
+use crate::ui_components::{blended_colors, icons};
 
 pub const MODAL_CORNER_RADIUS: Radius = Radius::Pixels(8.);
 pub const MODAL_WIDTH: f32 = 440.;

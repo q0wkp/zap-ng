@@ -4,22 +4,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::any::Any;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use anyhow::Result;
+use futures::FutureExt as _;
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::{vec2f, Vector2F, Vector2I};
+use zap_ng_ui::fonts::{Cache as FontCache, FamilyId, FontId, GlyphId, Metrics, Properties};
+use zap_ng_ui::platform::{self, LoadedSystemFonts, TextLayoutSystem};
+use zap_ng_ui::text_layout::{ClipConfig, Line, TextAlignment, TextFrame};
+use zap_ng_ui::units::{IntoLines, Lines, Pixels};
+
 use super::{active_or_next_match, CachedBackgroundColor};
 use crate::terminal::grid_size_util::calculate_grid_baseline_position;
 use crate::terminal::model::index::Point;
 use crate::terminal::model::selection::SelectionPoint;
 use crate::terminal::{grid_renderer, SizeInfo};
-use anyhow::Result;
-use futures::FutureExt as _;
-use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::{vec2f, Vector2F, Vector2I};
-use std::any::Any;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
-use zap_ng_ui::fonts::{Cache as FontCache, FamilyId, FontId, GlyphId, Metrics, Properties};
-use zap_ng_ui::platform::{self, LoadedSystemFonts, TextLayoutSystem};
-use zap_ng_ui::text_layout::{ClipConfig, Line, TextAlignment, TextFrame};
-use zap_ng_ui::units::{IntoLines, Lines, Pixels};
 
 fn rect_from_points(min_x: f32, min_y: f32, max_x: f32, max_y: f32) -> RectF {
     RectF::from_points(vec2f(min_x, min_y), vec2f(max_x, max_y))

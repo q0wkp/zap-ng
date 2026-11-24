@@ -4,22 +4,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashMap, fmt, sync::Arc};
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::Arc;
 
 use channel_versions::{Changelog, MarkdownSection};
 use itertools::Itertools;
 use markdown_parser::{parse_markdown, FormattedText};
-use zap_ng_ui::{
-    assets::asset_cache::{AssetCache, AssetSource},
-    image_cache::ImageType,
-    Entity, ModelContext, SingletonEntity,
-};
+use zap_ng_ui::assets::asset_cache::{AssetCache, AssetSource};
+use zap_ng_ui::image_cache::ImageType;
+use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
-use crate::{
-    autoupdate::{self},
-    channel::{Channel, ChannelState},
-    features::PREVIEW_FLAGS,
-};
+use crate::autoupdate::{self};
+use crate::channel::{Channel, ChannelState};
+use crate::features::PREVIEW_FLAGS;
 
 pub struct ChangelogModel {
     pub changelog: ChangelogState,

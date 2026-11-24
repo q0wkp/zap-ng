@@ -11,40 +11,37 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai::diff_validation::DiffDelta;
 // TODO(vorporeal): Remove this re-export at some point.
 pub use ai::document::{AIDocumentId, AIDocumentVersion};
 use anyhow;
 use chrono::{DateTime, Local, Utc};
 use itertools::Itertools;
 use uuid::Uuid;
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity, WindowId};
-
-use crate::ai::ai_document_view::DEFAULT_PLANNING_DOCUMENT_TITLE;
-use crate::global_resource_handles::GlobalResourceHandlesProvider;
-use crate::persistence::ModelEvent;
-use crate::{
-    ai::{
-        agent::{conversation::AIConversationId, AIAgentActionId},
-        execution_profiles::profiles::AIExecutionProfilesModel,
-    },
-    appearance::Appearance,
-    notebooks::{
-        editor::{
-            model::{FileLinkResolutionContext, NotebooksEditorModel, RichTextEditorModelEvent},
-            rich_text_styles,
-        },
-        post_process_notebook,
-    },
-    settings::FontSettings,
-    terminal::{
-        model::session::{active_session::ActiveSession, Session},
-        TerminalView,
-    },
-    throttle::throttle,
-};
-use ai::diff_validation::DiffDelta;
-use zap_ng_editor::{model::RichTextEditorModel, render::model::RichTextStyles};
+use zap_ng_editor::model::RichTextEditorModel;
+use zap_ng_editor::render::model::RichTextStyles;
 use zap_ng_ui::color::ColorU;
+use zap_ng_ui::{
+    AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity, WindowId,
+};
+
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::AIAgentActionId;
+use crate::ai::ai_document_view::DEFAULT_PLANNING_DOCUMENT_TITLE;
+use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
+use crate::appearance::Appearance;
+use crate::global_resource_handles::GlobalResourceHandlesProvider;
+use crate::notebooks::editor::model::{
+    FileLinkResolutionContext, NotebooksEditorModel, RichTextEditorModelEvent,
+};
+use crate::notebooks::editor::rich_text_styles;
+use crate::notebooks::post_process_notebook;
+use crate::persistence::ModelEvent;
+use crate::settings::FontSettings;
+use crate::terminal::model::session::active_session::ActiveSession;
+use crate::terminal::model::session::Session;
+use crate::terminal::TerminalView;
+use crate::throttle::throttle;
 
 /// The frequency at which we check for modifications and save the AI document to the server.
 /// Uses the same 2-second period as notebooks for consistency.

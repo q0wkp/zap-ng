@@ -4,20 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{new_builder, Builder};
 use regex::Regex;
+use zap_ng::integration_testing::step::new_step_with_default_assertions;
+use zap_ng::integration_testing::tab::assert_pane_title;
+use zap_ng::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use zap_ng::integration_testing::view_getters::{pane_group_view, workspace_view};
+use zap_ng::workspace::WorkspaceAction;
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::{async_assert, async_assert_eq, App};
 
-use zap_ng::{
-    integration_testing::{
-        step::new_step_with_default_assertions,
-        tab::assert_pane_title,
-        terminal::wait_until_bootstrapped_single_pane_for_tab,
-        view_getters::{pane_group_view, workspace_view},
-    },
-    workspace::WorkspaceAction,
-};
-use zap_ng_ui::{async_assert, async_assert_eq, integration::TestStep, App};
-
+use super::{new_builder, Builder};
 use crate::util::write_all_rc_files_for_test;
 
 fn open_file_tree_panel(app: &mut App) {

@@ -23,10 +23,11 @@ pub mod tooltips;
 pub(crate) mod traffic_lights;
 pub(crate) mod truncation;
 
-use itertools::Itertools;
 use std::cmp::Ordering;
 use std::fmt;
 use std::ops::Range;
+
+use itertools::Itertools;
 
 pub fn merge_ranges(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
     let mut i = 1;

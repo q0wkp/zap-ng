@@ -4,18 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{workflow::Workflow, WorkflowObjectModel};
-use crate::{
-    cloud_object::{model::persistence::ObjectStoreModel, GenericStoredObject, Owner},
-    drive::ZapNGDriveObjectSettings,
-    pane_group::{PaneContent, WorkflowPane},
-    safe_warn,
-    server::ids::{ClientId, SyncId},
-    workflows::{workflow_view::WorkflowView, WorkflowViewMode},
-    PaneViewLocator, WindowId,
-};
-use std::collections::{hash_map::Entry, HashMap};
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
+
 use zap_ng_ui::{Entity, EntityId, ModelContext, SingletonEntity};
+
+use super::workflow::Workflow;
+use super::WorkflowObjectModel;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::{GenericStoredObject, Owner};
+use crate::drive::ZapNGDriveObjectSettings;
+use crate::pane_group::{PaneContent, WorkflowPane};
+use crate::server::ids::{ClientId, SyncId};
+use crate::workflows::workflow_view::WorkflowView;
+use crate::workflows::WorkflowViewMode;
+use crate::{safe_warn, PaneViewLocator, WindowId};
 
 pub struct WorkflowManager {
     panes_by_hashed_id: HashMap<String, WorkflowPaneData>,

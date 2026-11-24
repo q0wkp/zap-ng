@@ -3,12 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::code::local_code_editor::LocalCodeEditorView;
-use crate::code_review::code_review_view::CodeReviewView;
-use crate::code_review::telemetry_event::CodeReviewTelemetryEvent;
-use crate::view_components::find::{FindDirection, FindEvent, FindModel};
 use std::collections::HashMap;
 use std::ops::Range;
+
 use string_offset::CharOffset;
 #[cfg(not(target_family = "wasm"))]
 use zap_ng_core::channel::ChannelState;
@@ -18,10 +15,13 @@ use zap_ng_editor::content::find::SearchConfig;
 #[cfg(not(target_family = "wasm"))]
 use zap_ng_editor::search::Searcher;
 use zap_ng_editor::search::{RestorableSearchResults, SelectedResult};
-use zap_ng_ui::WeakViewHandle;
-use zap_ng_ui::{
-    r#async::SpawnedFutureHandle, AppContext, Entity, EntityId, ModelContext, ViewHandle,
-};
+use zap_ng_ui::r#async::SpawnedFutureHandle;
+use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ViewHandle, WeakViewHandle};
+
+use crate::code::local_code_editor::LocalCodeEditorView;
+use crate::code_review::code_review_view::CodeReviewView;
+use crate::code_review::telemetry_event::CodeReviewTelemetryEvent;
+use crate::view_components::find::{FindDirection, FindEvent, FindModel};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchMatch {

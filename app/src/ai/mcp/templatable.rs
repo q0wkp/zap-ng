@@ -13,19 +13,18 @@ use uuid::Uuid;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_ui::{AppContext, SingletonEntity as _};
 
-use crate::{
-    cloud_object::{
-        model::{
-            generic_string_model::{GenericStringModel, GenericStringObjectId, StringModel},
-            json_model::{JsonModel, JsonSerializer},
-            persistence::ObjectStoreModel,
-        },
-        GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey,
-        JsonObjectType, UniquePer,
-    },
-    drive::items::ZapNGDriveItem,
-    server::{datetime_ext::DateTimeExt, ids::SyncId},
+use crate::cloud_object::model::generic_string_model::{
+    GenericStringModel, GenericStringObjectId, StringModel,
 };
+use crate::cloud_object::model::json_model::{JsonModel, JsonSerializer};
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::{
+    GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
+    UniquePer,
+};
+use crate::drive::items::ZapNGDriveItem;
+use crate::server::datetime_ext::DateTimeExt;
+use crate::server::ids::SyncId;
 
 const UNIQUENESS_KEY_PREFIX: &str = "templatable_mcp_server";
 

@@ -7,28 +7,22 @@
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{
-    elements::{
-        Align, ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, MainAxisAlignment,
-        MainAxisSize, ParentElement, Rect, Shrinkable, Stack,
-    },
-    fonts::Weight,
-    ui_components::{
-        button::{ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::{UiComponent, UiComponentStyles},
-    },
-    Element, ViewContext,
+use zap_ng_ui::elements::{
+    Align, ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, MainAxisAlignment,
+    MainAxisSize, ParentElement, Rect, Shrinkable, Stack,
 };
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{Element, ViewContext};
 
-use crate::{
-    drive::sharing::{ContentEditability, SharingAccessLevel},
-    env_vars::{
-        active_env_var_collection_data::TrashStatus,
-        view::env_var_collection::{EnvVarCollectionAction, EnvVarCollectionView},
-    },
-    ui_components::{breadcrumb::BreadcrumbState, buttons::icon_button, icons::Icon},
-    AppContext, Appearance, SingletonEntity,
-};
+use crate::drive::sharing::{ContentEditability, SharingAccessLevel};
+use crate::env_vars::active_env_var_collection_data::TrashStatus;
+use crate::env_vars::view::env_var_collection::{EnvVarCollectionAction, EnvVarCollectionView};
+use crate::ui_components::breadcrumb::BreadcrumbState;
+use crate::ui_components::buttons::icon_button;
+use crate::ui_components::icons::Icon;
+use crate::{AppContext, Appearance, SingletonEntity};
 
 const VARIABLE_DIVIDER_HEIGHT: f32 = 2.;
 const BUTTON_HEIGHT: f32 = 32.;
@@ -247,7 +241,8 @@ impl EnvVarCollectionView {
                 TextAndIcon::new(
                     TextAndIconAlignment::TextFirst,
                     "Load",
-                    Icon::TerminalInput.to_zap_ng_ui_icon(appearance.theme().active_ui_text_color()),
+                    Icon::TerminalInput
+                        .to_zap_ng_ui_icon(appearance.theme().active_ui_text_color()),
                     MainAxisSize::Min,
                     MainAxisAlignment::SpaceBetween,
                     Vector2F::new(10., 10.),

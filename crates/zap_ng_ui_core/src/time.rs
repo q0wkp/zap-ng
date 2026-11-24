@@ -4,10 +4,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 #[cfg(test)]
+use std::sync::atomic::{AtomicI64, Ordering};
+
+#[cfg(test)]
 use chrono::TimeZone;
 use chrono::{DateTime, Utc};
-#[cfg(test)]
-use std::sync::atomic::{AtomicI64, Ordering};
 
 #[cfg(not(test))]
 pub fn get_current_time() -> DateTime<Utc> {

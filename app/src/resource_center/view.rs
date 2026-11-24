@@ -5,40 +5,36 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use vec1::{vec1, Vec1};
-use zap_ng_core::{features::FeatureFlag, ui::builder::AnimatedButtonOptions};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::ui::builder::AnimatedButtonOptions;
+use zap_ng_ui::elements::{
+    Align, Border, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Icon,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
+};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::windowing::{StateEvent, WindowManager};
 use zap_ng_ui::{
-    elements::{
-        Align, Border, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Icon,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
-    },
-    fonts::Weight,
-    platform::Cursor,
-    presenter::ChildView,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    windowing::{StateEvent, WindowManager},
     AppContext, Entity, EntityId, FocusContext, ModelHandle, SingletonEntity, TypedActionView,
     View, ViewContext, ViewHandle, WindowId,
 };
 
-use super::{
-    keybindings_page::KeybindingsEvent,
-    section_views::{
-        FOOTER_ICON_SIZE, HEADER_FONT_SIZE, ICON_PADDING, KEYBOARD_ICON_SIZE, SCROLLBAR_OFFSET,
-        SECTION_SPACING,
-    },
-    KeybindingsView, ResourceCenterMainEvent, ResourceCenterMainView, TipsCompleted,
+use super::keybindings_page::KeybindingsEvent;
+use super::section_views::{
+    FOOTER_ICON_SIZE, HEADER_FONT_SIZE, ICON_PADDING, KEYBOARD_ICON_SIZE, SCROLLBAR_OFFSET,
+    SECTION_SPACING,
 };
-use crate::ui_components::{buttons::icon_button, window_focus_dimming::WindowFocusDimming};
-use crate::{
-    appearance::Appearance,
-    changelog_model::ChangelogModel,
-    ui_components::icons,
-    util::links,
-    workspace::{WorkspaceAction, PANEL_HEADER_HEIGHT},
-};
+use super::{KeybindingsView, ResourceCenterMainEvent, ResourceCenterMainView, TipsCompleted};
+use crate::appearance::Appearance;
+use crate::changelog_model::ChangelogModel;
+use crate::ui_components::buttons::icon_button;
+use crate::ui_components::icons;
+use crate::ui_components::window_focus_dimming::WindowFocusDimming;
+use crate::util::links;
+use crate::workspace::{WorkspaceAction, PANEL_HEADER_HEIGHT};
 
 // Footer icons
 const DOCS_SVG_PATH: &str = "bundled/svg/gitbook-logo.svg";

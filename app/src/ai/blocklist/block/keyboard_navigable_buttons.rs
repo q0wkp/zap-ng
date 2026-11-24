@@ -5,22 +5,17 @@
 
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
-    },
-    keymap::FixedBinding,
-    ui_components::{
-        button::{Button, ButtonVariant},
-        components::{UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+use zap_ng_ui::elements::{
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
 };
-
-use crate::ui_components::icons::Icon;
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::ui_components::button::{Button, ButtonVariant};
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use super::numbered_button::render_recommended_badge;
+use crate::ui_components::icons::Icon;
 
 const MARGIN_BETWEEN_BUTTONS: f32 = 4.;
 const HAS_OPTIONS: &str = "HasOptions";

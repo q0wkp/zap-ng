@@ -6,11 +6,10 @@
 
 mod glibc;
 
-pub use glibc::{GlibcVersion, RemoteLibc};
-
 use std::time::Duration;
 
 use anyhow::{anyhow, Result};
+pub use glibc::{GlibcVersion, RemoteLibc};
 use zap_ng_core::channel::{Channel, ChannelState};
 
 /// State machine for the remote server install → launch → initialize flow.
@@ -566,9 +565,8 @@ impl OpenPgpSignature {
         };
         let hashed_end = 6 + usize::from(u16::from_be_bytes([hashed_high, hashed_low]));
         let hashed = body.get(..hashed_end).ok_or_else(malformed)?;
-        let [unhashed_high, unhashed_low] = *body
-            .get(hashed_end..hashed_end + 2)
-            .ok_or_else(malformed)?
+        let [unhashed_high, unhashed_low] =
+            *body.get(hashed_end..hashed_end + 2).ok_or_else(malformed)?
         else {
             return Err(malformed());
         };

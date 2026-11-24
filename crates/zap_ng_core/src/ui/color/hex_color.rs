@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::borrow::Cow;
+use std::fmt;
+
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
-use std::{borrow::Cow, fmt};
 use zap_ng_ui::color::ColorU;
 
 use super::OPAQUE;

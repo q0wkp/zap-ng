@@ -4,7 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
 use async_channel::{unbounded, Receiver};
-use zap_ng_ui::{r#async::block_on, App, ModelHandle};
+use zap_ng_ui::r#async::block_on;
+use zap_ng_ui::{App, ModelHandle};
 
 // lib_tests.rs
 use super::*;

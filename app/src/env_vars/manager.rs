@@ -4,16 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    cloud_object::{model::persistence::ObjectStoreModel, Owner},
-    env_vars::view::env_var_collection::EnvVarCollectionView,
-    pane_group::{EnvVarCollectionPane, PaneContent},
-    safe_warn,
-    server::ids::SyncId,
-    PaneViewLocator, WindowId,
-};
-use std::collections::{hash_map::Entry, HashMap};
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
+
 use zap_ng_ui::{Entity, EntityId, ModelContext, SingletonEntity, WeakViewHandle};
+
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::Owner;
+use crate::env_vars::view::env_var_collection::EnvVarCollectionView;
+use crate::pane_group::{EnvVarCollectionPane, PaneContent};
+use crate::server::ids::SyncId;
+use crate::{safe_warn, PaneViewLocator, WindowId};
 
 pub struct EnvVarCollectionManager {
     panes_by_hashed_id: HashMap<String, EnvVarCollectionPaneData>,

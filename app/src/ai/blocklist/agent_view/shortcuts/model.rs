@@ -3,15 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_core::send_telemetry_from_ctx;
 use zap_ng_ui::{Entity, ModelContext, ModelHandle};
 
-use zap_ng_core::send_telemetry_from_ctx;
-
-use crate::{
-    ai::blocklist::agent_view::{AgentViewController, AgentViewControllerEvent},
-    server::telemetry::TelemetryEvent,
-    terminal::input::buffer_model::InputBufferModel,
-};
+use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewControllerEvent};
+use crate::server::telemetry::TelemetryEvent;
+use crate::terminal::input::buffer_model::InputBufferModel;
 
 /// Model responsible for managing state required to conditionally render the shortcuts view.
 pub struct AgentShortcutViewModel {

@@ -9,16 +9,16 @@
 
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_core::ui::theme::AnsiColorIdentifier;
-use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
-    },
-    platform::Cursor,
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+use zap_ng_ui::elements::{
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
 };
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
-use crate::{terminal::model::session::SessionId, ui_components::icons::Icon, Appearance};
+use crate::terminal::model::session::SessionId;
+use crate::ui_components::icons::Icon;
+use crate::Appearance;
 
 const BANNER_BODY: &str =
     "While advanced features like file browsing and code review are currently \
@@ -104,10 +104,14 @@ impl View for SshRemoteServerFailedBanner {
 
         // Alert-circle icon
         let icon = Container::new(
-            ConstrainedBox::new(Icon::AlertCircle.to_zap_ng_ui_icon(fg_color.into()).finish())
-                .with_width(16.)
-                .with_height(16.)
-                .finish(),
+            ConstrainedBox::new(
+                Icon::AlertCircle
+                    .to_zap_ng_ui_icon(fg_color.into())
+                    .finish(),
+            )
+            .with_width(16.)
+            .with_height(16.)
+            .finish(),
         )
         .with_margin_right(8.)
         .finish();

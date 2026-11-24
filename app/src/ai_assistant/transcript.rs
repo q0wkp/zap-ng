@@ -10,51 +10,41 @@ use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::builder::AnimatedButtonOptions;
 use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{DispatchEventResult, Stack};
-use zap_ng_ui::units::Pixels;
+use zap_ng_ui::elements::{
+    Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
+    Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, EventHandler, Expanded, Fill,
+    Flex, FormattedTextElement, HyperlinkUrl, Icon, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentAnchor, ParentElement, Radius, SavePosition, ScrollbarWidth,
+    Shrinkable, Stack, Text, Wrap,
+};
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::units::{IntoPixels, Pixels};
 use zap_ng_ui::{
-    elements::{
-        Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
-        Container, CornerRadius, CrossAxisAlignment, EventHandler, Fill, Flex,
-        FormattedTextElement, HyperlinkUrl, Icon, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, ParentAnchor, ParentElement, Radius, SavePosition, ScrollbarWidth,
-        Expanded, Shrinkable, Text, Wrap,
-    },
-    keymap::Keystroke,
-    platform::Cursor,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    units::IntoPixels,
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    WeakViewHandle,
+    AppContext, BlurContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity,
+    TypedActionView, View, ViewContext, WeakViewHandle,
 };
-use zap_ng_ui::{BlurContext, FocusContext};
 
+use super::panel::{HEADER_HEIGHT, HEXAGON_ALERT_SVG_PATH};
+use super::requests::{RequestStatus, Requests};
+use super::utils::{
+    code_block_position_id, markdown_segments_from_text, render_prepared_response_button,
+    render_request_limit_info, save_as_workflow_position_id, AssistantTranscriptPart,
+    CodeBlockIndex, FormattedTranscriptMessage, MarkdownSegment, TranscriptPartSubType,
+};
+use super::AI_ASSISTANT_SVG_PATH;
+use crate::appearance::Appearance;
+use crate::send_telemetry_from_ctx;
+use crate::server::telemetry::{SaveAsWorkflowModalSource, TelemetryEvent, ZapNGAIActionType};
+use crate::ui_components::blended_colors;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::{
-    appearance::Appearance,
-    send_telemetry_from_ctx,
-    server::telemetry::{SaveAsWorkflowModalSource, TelemetryEvent, ZapNGAIActionType},
-    ui_components::blended_colors,
-};
-
-use super::panel::HEADER_HEIGHT;
-use super::{
-    panel::HEXAGON_ALERT_SVG_PATH,
-    requests::{RequestStatus, Requests},
-    utils::{
-        code_block_position_id, markdown_segments_from_text, render_prepared_response_button,
-        render_request_limit_info, save_as_workflow_position_id, AssistantTranscriptPart,
-        CodeBlockIndex, FormattedTranscriptMessage, MarkdownSegment, TranscriptPartSubType,
-    },
-    AI_ASSISTANT_SVG_PATH,
-};
 
 const TRANSCRIPT_POSITION_ID: &str = "ai_assistant::transcript";
 
 const TERMINAL_INPUT_SVG_PATH: &str = "bundled/svg/terminal-input.svg";
 const USER_ICON_SVG_PATH: &str = "bundled/svg/user.svg";
 const SAVE_WORKFLOW_ICON_PATH: &str = "bundled/svg/workflow.svg";
-
 
 const PANEL_LEFT_MARGIN: f32 = 15.;
 const DETAILS_BOTTOM_MARGIN: f32 = 12.;
@@ -640,7 +630,9 @@ impl Transcript {
                         theme.main_text_color(theme.surface_2()).into_solid(),
                         highlighted_hyperlink.clone(),
                     )
-                    .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+                    .with_heading_to_font_size_multipliers(
+                        appearance.heading_font_size_multipliers().clone(),
+                    )
                     .with_inline_code_properties(
                         Some(theme.nonactive_ui_text_color().into()),
                         Some(inline_code_bg_color),

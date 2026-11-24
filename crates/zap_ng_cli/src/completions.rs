@@ -7,9 +7,9 @@
 use std::io;
 
 use clap_complete::aot::{Shell, generate};
+use zap_ng_core::channel::ChannelState;
 
 use crate::{Args, binary_name};
-use zap_ng_core::channel::ChannelState;
 
 /// Generate shell completions for the ZapNG CLI and write them to stdout.
 pub fn generate_to_stdout(shell: Option<Shell>) -> anyhow::Result<()> {

@@ -3,28 +3,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-#[cfg(feature = "local_fs")]
-use indexmap::IndexSet;
-#[cfg(feature = "local_fs")]
-use repo_metadata::repositories::DetectedRepositories;
 use std::collections::HashMap;
 #[cfg(feature = "local_fs")]
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+
+#[cfg(feature = "local_fs")]
+use indexmap::IndexSet;
+#[cfg(feature = "local_fs")]
+use repo_metadata::repositories::DetectedRepositories;
 #[cfg(feature = "local_fs")]
 use zap_ng_ui::{AppContext, SingletonEntity as _};
-use zap_ng_ui::{Entity, EntityId, ModelContext};
-use zap_ng_ui::{ModelHandle, ViewHandle};
+use zap_ng_ui::{Entity, EntityId, ModelContext, ModelHandle, ViewHandle};
 
 #[cfg(feature = "local_fs")]
 use crate::code::file_tree::FileTreeView;
+use crate::code_review::code_review_view::CodeReviewView;
 use crate::code_review::comments::{
     AttachedReviewComment, PendingImportedReviewComment, ReviewCommentBatch,
 };
-use crate::code_review::{
-    code_review_view::CodeReviewView,
-    diff_state::{DiffMode, DiffStateModel},
-};
+use crate::code_review::diff_state::{DiffMode, DiffStateModel};
 use crate::workspace::view::global_search::view::GlobalSearchView;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

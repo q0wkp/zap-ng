@@ -4,24 +4,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the WSL, MSYS2 and Windows PowerShell shell starters; renamed the Warp and Zap names to ZapNG.
 
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
 use serde::{Deserialize, Serialize};
-use std::{
-    ffi::OsString,
-    path::{Path, PathBuf},
-};
 use zap_ng_core::channel::{Channel, ChannelState};
 use zap_ng_util::path::zap_ng_shell_path;
 
-use crate::{
-    terminal::{
-        available_shells::AvailableShell,
-        bootstrap::init_shell_script_for_shell,
-        local_tty::docker_sandbox::DockerSandboxShellStarter,
-        shell::{ShellName, ShellType},
-        ShellLaunchData,
-    },
-    util::path::resolve_executable,
-};
+use crate::terminal::available_shells::AvailableShell;
+use crate::terminal::bootstrap::init_shell_script_for_shell;
+use crate::terminal::local_tty::docker_sandbox::DockerSandboxShellStarter;
+use crate::terminal::shell::{ShellName, ShellType};
+use crate::terminal::ShellLaunchData;
+use crate::util::path::resolve_executable;
 
 pub const ZSH_SHELL_PATH: &str = "/bin/zsh";
 pub const BASH_SHELL_PATH: &str = "/bin/bash";
@@ -112,9 +107,11 @@ impl ShellStarter {
         }
 
         if let Some(zap_ng_shell_env_var) = zap_ng_shell_path() {
-            let (zap_ng_shell_path, shell_type) = supported_shell_path_and_type(&zap_ng_shell_env_var)
-                .unwrap_or_else(|| {
-                    panic!("Cannot spawn shell; $WARP_SHELL_PATH is invalid: {zap_ng_shell_env_var}")
+            let (zap_ng_shell_path, shell_type) =
+                supported_shell_path_and_type(&zap_ng_shell_env_var).unwrap_or_else(|| {
+                    panic!(
+                        "Cannot spawn shell; $WARP_SHELL_PATH is invalid: {zap_ng_shell_env_var}"
+                    )
                 });
             return Some(ShellStarterSource::Environment(DirectShellStarter {
                 args: arguments_for_session_spawning_command(

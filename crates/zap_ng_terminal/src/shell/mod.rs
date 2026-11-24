@@ -22,9 +22,8 @@ use version_compare::{Cmp, Version};
 use zap_ng_completer::completer::{CommandExitStatus, CommandOutput};
 use zap_ng_core::platform::SessionPlatform;
 
-use crate::model::escape_sequences;
-
 use self::unescape::unescape_quotes;
+use crate::model::escape_sequences;
 
 const ZSH_META: u8 = 0x83;
 

@@ -3,21 +3,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added an error message for a search block that matches more than one place; renamed the Warp and Zap names to ZapNG.
 
-use ai::diff_validation::DiffDelta;
-use futures::{future::BoxFuture, FutureExt};
 use std::collections::HashMap;
+
+use ai::diff_validation::DiffDelta;
+use futures::future::BoxFuture;
+use futures::FutureExt;
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
-use crate::ai::{
-    agent::{
-        AIAgentAction, AIAgentActionType, DocumentContext, EditDocumentsRequest,
-        EditDocumentsResult,
-    },
-    document::ai_document_model::{AIDocumentId, AIDocumentModel, AIDocumentUpdateSource},
+use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
+use crate::ai::agent::{
+    AIAgentAction, AIAgentActionType, DocumentContext, EditDocumentsRequest, EditDocumentsResult,
+};
+use crate::ai::document::ai_document_model::{
+    AIDocumentId, AIDocumentModel, AIDocumentUpdateSource,
 };
 use crate::notebooks::post_process_notebook;
-
-use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
 
 pub struct EditDocumentsExecutor;
 

@@ -7,6 +7,8 @@
 //!
 //! Phase 3 (state + message_view) 落地后再补 e2e 集成测试。
 
+use warp_multi_agent_api as api;
+
 use super::algorithm::{prune_decisions, select, turns, MessageRef, Role, ToolOutputRef};
 use super::commit::{commit_summarization, SummarySource};
 use super::config::CompactionConfig;
@@ -15,7 +17,6 @@ use super::overflow::{auto_compaction_threshold, needs_auto_compaction, usable, 
 use super::prompt::{build_continue_message, build_prompt, SUMMARY_TEMPLATE};
 use super::token::estimate;
 use crate::ai::agent::conversation::{AIConversation, AIConversationId};
-use warp_multi_agent_api as api;
 
 // -- token ---------------------------------------------------------------
 

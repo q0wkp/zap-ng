@@ -5,29 +5,27 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::{color::coloru_with_opacity, theme::Fill};
+use zap_ng_core::ui::color::coloru_with_opacity;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_ui::elements::{
+    Align, ChildAnchor, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
+    MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
+    Text,
+};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::keymap::{FixedBinding, Keystroke};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{
-        Align, ChildAnchor, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
-        MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds,
-        Stack, Text,
-    },
-    fonts::Weight,
-    keymap::{FixedBinding, Keystroke},
-    platform::Cursor,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
     AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::{
-    ai::agent::{conversation::AIConversationId, AIAgentExchangeId},
-    appearance::Appearance,
-    ui_components::dialog::{dialog_styles, Dialog},
-    ui_components::icons::Icon,
-};
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::AIAgentExchangeId;
+use crate::appearance::Appearance;
+use crate::ui_components::dialog::{dialog_styles, Dialog};
+use crate::ui_components::icons::Icon;
 
 pub fn init(app: &mut AppContext) {
     use zap_ng_ui::keymap::macros::*;

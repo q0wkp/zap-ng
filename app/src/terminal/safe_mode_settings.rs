@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use settings::{
-    macros::define_settings_group, RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud,
-};
+use settings::macros::define_settings_group;
+use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
 use zap_ng_ui::{AppContext, SingletonEntity};
 
-use crate::{terminal::model::ObfuscateSecrets, workspaces::user_workspaces::UserWorkspaces};
+use crate::terminal::model::ObfuscateSecrets;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 /// How secrets should be displayed in the block list
 #[derive(

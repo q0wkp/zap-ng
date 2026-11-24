@@ -4,21 +4,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::terminal::shared_session::protocol::SessionSourceType;
 use pathfinder_geometry::vector::vec2f;
-
 use zap_ng_ui::App;
 
-use crate::context_chips::prompt_type::PromptType;
-
+use super::*;
 use crate::assert_lines_approx_eq;
+use crate::context_chips::prompt_type::PromptType;
 use crate::terminal::model::blocks::{ToTotalIndex as _, INLINE_BANNER_HEIGHT};
 use crate::terminal::session_settings::SessionSettings;
+use crate::terminal::shared_session::protocol::SessionSourceType;
 use crate::terminal::view::shared_session::test_utils::terminal_view_for_viewer;
 use crate::test_util::add_window_with_terminal;
 use crate::test_util::terminal::initialize_app_for_terminal_view;
-
-use super::*;
 
 #[test]
 fn test_prompt_context_menu_items_shared_session_viewer_no_edit_prompt() {

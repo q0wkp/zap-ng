@@ -12,9 +12,8 @@ use zap_ng_editor::content::selection_model::BufferSelectionModel;
 use zap_ng_editor::content::text::IndentBehavior;
 use zap_ng_ui::App;
 
-use crate::SyntaxTreeState;
-
 use super::*;
+use crate::SyntaxTreeState;
 
 // Simple stub function to allow compilation - can be improved later
 fn mock_buffer_and_tree(text_content: &str, language: Arc<Language>) -> (Buffer, Tree) {

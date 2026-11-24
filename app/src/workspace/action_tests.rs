@@ -4,6 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_ui::EntityId;
+
 use super::WorkspaceAction;
 use crate::pane_group::TerminalPaneId;
 use crate::workspace::tab_settings::{
@@ -11,7 +13,6 @@ use crate::workspace::tab_settings::{
     VerticalTabsViewMode,
 };
 use crate::workspace::PaneViewLocator;
-use zap_ng_ui::EntityId;
 
 #[test]
 fn vertical_tabs_view_mode_change_does_not_save_workspace_state() {

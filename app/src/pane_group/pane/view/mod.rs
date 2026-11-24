@@ -7,35 +7,30 @@
 pub mod header;
 pub mod header_content;
 
-use crate::pane_group::pane::ActionOrigin;
-use crate::{
-    appearance::Appearance,
-    pane_group::{Direction, SplitPaneState, TabBarHoverIndex},
-    settings::{PaneSettings, PaneSettingsChangedEvent},
-};
-
-use super::{
-    BackingView, PaneConfiguration, PaneConfigurationEvent, PaneId, PaneStack, PaneStackEvent,
-};
 use header::PaneHeader;
-
-use zap_ng_ui::{
-    elements::{
-        Border, Container, DropTarget, DropTargetData, Flex, MainAxisSize, ParentElement,
-        SavePosition, Shrinkable,
-    },
-    presenter::ChildView,
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
-};
-
-use crate::pane_group::focus_state::{PaneFocusHandle, PaneGroupFocusEvent};
-
 pub use header::PaneHeaderAction;
 pub use header::PaneHeaderAction::CustomAction as PaneHeaderCustomAction;
 pub use header_content::{
     HeaderContent, HeaderRenderContext, StandardHeader, StandardHeaderOptions,
 };
+use zap_ng_ui::elements::{
+    Border, Container, DropTarget, DropTargetData, Flex, MainAxisSize, ParentElement, SavePosition,
+    Shrinkable,
+};
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
+
+use super::{
+    BackingView, PaneConfiguration, PaneConfigurationEvent, PaneId, PaneStack, PaneStackEvent,
+};
+use crate::appearance::Appearance;
+use crate::pane_group::focus_state::{PaneFocusHandle, PaneGroupFocusEvent};
+use crate::pane_group::pane::ActionOrigin;
+use crate::pane_group::{Direction, SplitPaneState, TabBarHoverIndex};
+use crate::settings::{PaneSettings, PaneSettingsChangedEvent};
 
 pub fn init(_app: &mut AppContext) {
     // ZapNG Phase 2a: pane:share_pane_contents keybinding removed (sharing UI gone).

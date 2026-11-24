@@ -10,8 +10,9 @@ use zap_ng_ui::elements::shimmering_text::{
 };
 use zap_ng_ui::elements::{Align, ConstrainedBox, ParentElement, Rect, Stack};
 use zap_ng_ui::fonts::FamilyId;
-use zap_ng_ui::SingletonEntity as _;
-use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View, ViewContext};
+use zap_ng_ui::{
+    AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
+};
 
 pub struct RootView {
     text: String,

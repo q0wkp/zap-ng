@@ -3,18 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use futures::{future::BoxFuture, FutureExt};
+use futures::future::BoxFuture;
+use futures::FutureExt;
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
-use crate::ai::{
-    agent::{
-        AIAgentAction, AIAgentActionType, DocumentContext, ReadDocumentsRequest,
-        ReadDocumentsResult,
-    },
-    document::ai_document_model::AIDocumentModel,
-};
-
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
+use crate::ai::agent::{
+    AIAgentAction, AIAgentActionType, DocumentContext, ReadDocumentsRequest, ReadDocumentsResult,
+};
+use crate::ai::document::ai_document_model::AIDocumentModel;
 
 pub struct ReadDocumentsExecutor;
 

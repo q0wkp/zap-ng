@@ -5,6 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::time::Duration;
+
 use thiserror::Error;
 use zap_ng_ui::RetryOption;
 

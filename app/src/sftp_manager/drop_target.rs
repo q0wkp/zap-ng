@@ -14,10 +14,10 @@
 use std::any::Any;
 use std::path::PathBuf;
 
+use zap_ng_ui::elements::Point;
+use zap_ng_ui::event::DispatchedEvent;
+use zap_ng_ui::geometry::vector::Vector2F;
 use zap_ng_ui::{
-    elements::Point,
-    event::DispatchedEvent,
-    geometry::vector::Vector2F,
     AfterLayoutContext, AppContext, Element, Event, EventContext, LayoutContext, PaintContext,
     SizeConstraint,
 };
@@ -98,8 +98,7 @@ impl Element for SftpDropTargetElement {
                     }
                     Event::DragAndDropFiles { paths, location } => {
                         if self.mouse_position_is_in_bounds(*location) && !paths.is_empty() {
-                            let paths: Vec<PathBuf> =
-                                paths.iter().map(PathBuf::from).collect();
+                            let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
                             ctx.dispatch_typed_action(SftpBrowserAction::DragAndDropFiles(paths));
                         }
                         return true;

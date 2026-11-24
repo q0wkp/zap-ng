@@ -6,24 +6,19 @@
 
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::{
-    elements::{Align, Container, CrossAxisAlignment, Dismiss, Flex, ParentElement, Stack},
-    keymap::FixedBinding,
-    platform::Cursor,
-    ui_components::{
-        button::ButtonVariant,
-        components::{BorderStyle, Coords, UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+use zap_ng_ui::elements::{
+    Align, Container, CrossAxisAlignment, Dismiss, Flex, ParentElement, Stack,
 };
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{BorderStyle, Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::appearance::Appearance;
-use crate::ui_components::{
-    buttons,
-    dialog::{dialog_styles, Dialog},
-};
-
-use zap_ng_ui::fonts::Weight;
+use crate::ui_components::buttons;
+use crate::ui_components::dialog::{dialog_styles, Dialog};
 
 pub fn init(app: &mut AppContext) {
     use zap_ng_ui::keymap::macros::*;

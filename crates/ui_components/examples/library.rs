@@ -3,27 +3,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows font choice; renamed the Warp and Zap names to ZapNG.
 
-use std::{borrow::Cow, sync::Arc, time::Duration};
+use std::borrow::Cow;
+use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Result, anyhow};
 use pathfinder_geometry::vector::Vector2F;
 use rust_embed::RustEmbed;
-use ui_components::{
-    Component as _, Options, button, dialog,
-    lightbox::{self, LightboxImage, LightboxImageSource, NavigationDirection},
-    switch, tooltip,
-};
-use zap_ng_core::ui::{Icon, appearance::Appearance, theme::color::internal_colors};
-use zap_ng_ui::{
-    AssetProvider, SingletonEntity, Tracked,
-    assets::asset_cache::{AssetCache, AssetSource, AssetState},
-    r#async::Timer,
-    elements::Stack,
-    image_cache::ImageType,
-    keymap::FixedBinding,
-    platform,
-    prelude::*,
-};
+use ui_components::lightbox::{self, LightboxImage, LightboxImageSource, NavigationDirection};
+use ui_components::{Component as _, Options, button, dialog, switch, tooltip};
+use zap_ng_core::ui::Icon;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
+use zap_ng_ui::r#async::Timer;
+use zap_ng_ui::elements::Stack;
+use zap_ng_ui::image_cache::ImageType;
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::prelude::*;
+use zap_ng_ui::{AssetProvider, SingletonEntity, Tracked, platform};
 
 #[derive(Clone, Copy, RustEmbed)]
 #[folder = "../../app/assets"]

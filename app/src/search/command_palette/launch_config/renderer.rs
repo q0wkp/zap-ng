@@ -3,18 +3,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    elements::{
-        Align, Border, ConstrainedBox, Container, CornerRadius, Flex, Highlight, ParentElement,
-        Radius, Shrinkable, Text,
-    },
-    fonts::{Properties, Weight},
-    ui_components::{
-        components::{Coords, UiComponent, UiComponentStyles},
-        text::Span,
-    },
-    Element,
+use zap_ng_ui::elements::{
+    Align, Border, ConstrainedBox, Container, CornerRadius, Flex, Highlight, ParentElement, Radius,
+    Shrinkable, Text,
 };
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::text::Span;
+use zap_ng_ui::Element;
 
 use crate::appearance::Appearance;
 use crate::launch_configs::launch_config::LaunchConfig;

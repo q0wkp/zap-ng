@@ -4,18 +4,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    cloud_object::{
-        model::persistence::ObjectStoreModel, update_manager::UpdateManager, Space,
-        StoredObjectEventEntrypoint, StoredObjectLocation,
-    },
-    network::{NetworkStatus, NetworkStatusKind},
-    server::ids::ClientId,
-    util::bindings::keybinding_name_to_display_string,
-    workflows::workflow::Workflow,
-    workspaces::{team::Team, user_workspaces::UserWorkspaces, workspace::Workspace},
-};
-use zap_ng_ui::{async_assert, async_assert_eq, integration::TestStep, SingletonEntity};
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::{async_assert, async_assert_eq, SingletonEntity};
+
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::update_manager::UpdateManager;
+use crate::cloud_object::{Space, StoredObjectEventEntrypoint, StoredObjectLocation};
+use crate::network::{NetworkStatus, NetworkStatusKind};
+use crate::server::ids::ClientId;
+use crate::util::bindings::keybinding_name_to_display_string;
+use crate::workflows::workflow::Workflow;
+use crate::workspaces::team::Team;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::workspaces::workspace::Workspace;
 
 fn set_and_assert_network_status(status: NetworkStatusKind) -> TestStep {
     TestStep::new("Set and assert network status")

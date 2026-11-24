@@ -4,29 +4,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{CodeEditorEvent, CodeEditorView};
-use crate::code::editor::{
-    find::view::Event as FindViewEvent,
-    model::{CaseTransform, CodeEditorModel, LineBound},
-};
-use crate::{
-    view_components::find::FindDirection,
-    vim_registers::{RegisterContent, VimRegisters},
-};
 use vim::vim::{
     BracketChar, CharacterMotion, Direction, FindCharMotion, FirstNonWhitespaceMotion,
     InsertPosition, LineMotion, ModeTransition, MotionType, TextObjectType, VimHandler, VimMode,
     VimMotion, VimOperand, VimOperator, VimTextObject, WordMotion,
 };
-use zap_ng_editor::{
-    content::buffer::{
-        AutoScrollBehavior, BufferEditAction, EditOrigin, SelectionOffsets,
-        ToBufferCharOffset as _, VimInsertPoint,
-    },
-    model::{CoreEditorModel, PlainTextEditorModel},
-    selection::{TextDirection, TextUnit},
+use zap_ng_editor::content::buffer::{
+    AutoScrollBehavior, BufferEditAction, EditOrigin, SelectionOffsets, ToBufferCharOffset as _,
+    VimInsertPoint,
 };
-use zap_ng_ui::{text::point::Point, units::IntoPixels, SingletonEntity, ViewContext};
+use zap_ng_editor::model::{CoreEditorModel, PlainTextEditorModel};
+use zap_ng_editor::selection::{TextDirection, TextUnit};
+use zap_ng_ui::text::point::Point;
+use zap_ng_ui::units::IntoPixels;
+use zap_ng_ui::{SingletonEntity, ViewContext};
+
+use super::{CodeEditorEvent, CodeEditorView};
+use crate::code::editor::find::view::Event as FindViewEvent;
+use crate::code::editor::model::{CaseTransform, CodeEditorModel, LineBound};
+use crate::view_components::find::FindDirection;
+use crate::vim_registers::{RegisterContent, VimRegisters};
 
 impl VimHandler for CodeEditorView {
     fn insert_char(&mut self, c: char, ctx: &mut ViewContext<Self>) {

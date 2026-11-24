@@ -10,9 +10,10 @@
 // instead for simplicity.
 #![cfg_attr(any(target_os = "macos", target_family = "wasm"), allow(dead_code))]
 
-use owned_ttf_parser::{AsFaceRef, Face, FaceParsingError, OwnedFace};
 use std::fs::File;
 use std::path::PathBuf;
+
+use owned_ttf_parser::{AsFaceRef, Face, FaceParsingError, OwnedFace};
 
 /// A handle that wraps around a font face.
 pub struct FontHandle {

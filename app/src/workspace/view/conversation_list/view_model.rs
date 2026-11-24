@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use fuzzy_match::match_indices_case_insensitive;
+use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
+
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_conversations_model::{
     AgentConversationsModel, AgentConversationsModelEvent, AgentManagementFilters, ArtifactFilter,
@@ -11,8 +14,6 @@ use crate::ai::agent_conversations_model::{
     StatusFilter,
 };
 use crate::ai::ambient_agents::AmbientAgentTaskId;
-use fuzzy_match::match_indices_case_insensitive;
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ConversationOrTaskId {

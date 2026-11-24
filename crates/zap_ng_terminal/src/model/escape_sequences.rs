@@ -10,10 +10,8 @@ use lazy_static::lazy_static;
 use zap_ng_ui::keymap::Keystroke;
 use zap_ng_ui::platform::OperatingSystem;
 
-use super::{
-    mouse::{MouseAction, MouseButton, MouseState},
-    TermMode,
-};
+use super::mouse::{MouseAction, MouseButton, MouseState};
+use super::TermMode;
 
 mod kitty_keyboard_protocol;
 

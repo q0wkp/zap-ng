@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::terminal::HistoryEntry;
 use zap_ng_ui::Entity;
+
+use crate::terminal::HistoryEntry;
 
 /// Responsible for managing the history of a shared session for a viewer.
 #[derive(Default)]

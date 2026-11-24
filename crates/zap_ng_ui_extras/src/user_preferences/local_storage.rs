@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use gloo_storage::errors::StorageError;
+use gloo_storage::{LocalStorage, Storage};
+
 use super::UserPreferences;
-use gloo_storage::{errors::StorageError, LocalStorage, Storage};
 
 /// An implementation of the [`UserPreferences`] trait using the local storage
 /// property of the Web Storage API for persistence.

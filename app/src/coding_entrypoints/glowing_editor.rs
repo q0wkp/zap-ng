@@ -6,14 +6,17 @@
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_core::ui::{appearance::Appearance, Icon};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::Icon;
+use zap_ng_ui::elements::{
+    Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
+    MainAxisAlignment, ParentElement as _, Radius, Shrinkable,
+};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::ui_components::components::{
+    BorderStyle, Coords, UiComponent as _, UiComponentStyles,
+};
 use zap_ng_ui::{
-    elements::{
-        Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
-        MainAxisAlignment, ParentElement as _, Radius, Shrinkable,
-    },
-    fonts::Weight,
-    ui_components::components::{BorderStyle, Coords, UiComponent as _, UiComponentStyles},
     AppContext, Element, Entity, FocusContext, SingletonEntity as _, TypedActionView, View,
     ViewContext, ViewHandle,
 };

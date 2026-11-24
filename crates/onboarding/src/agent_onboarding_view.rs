@@ -4,6 +4,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ai::LLMId;
+use pathfinder_geometry::vector::vec2f;
+use ui_components::{button, Component as _, Options as _};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::send_telemetry_from_ctx;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::theme::ZapNGTheme;
+use zap_ng_ui::assets::asset_cache::AssetSource;
+use zap_ng_ui::elements::{
+    CacheOption, ChildAnchor, Container, Empty, Image, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Rect, Shrinkable, Stack,
+};
+use zap_ng_ui::image_cache::ImageType;
+use zap_ng_ui::keymap::macros::*;
+use zap_ng_ui::keymap::{FixedBinding, Keystroke};
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity as _, TypedActionView, View,
+    ViewContext, ViewHandle,
+};
+
 use crate::localization::localized;
 use crate::model::{OnboardingStateEvent, OnboardingStateModel, OnboardingStep, SelectedSettings};
 use crate::slides::{
@@ -11,27 +32,6 @@ use crate::slides::{
     ProjectSlide, ThemePickerSlide, ThemePickerSlideEvent, ThirdPartySlide,
 };
 use crate::telemetry::OnboardingEvent;
-use ai::LLMId;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::image_cache::ImageType;
-
-use pathfinder_geometry::vector::vec2f;
-use ui_components::{button, Component as _, Options as _};
-use zap_ng_core::ui::{appearance::Appearance, theme::ZapNGTheme};
-use zap_ng_ui::elements::Rect;
-use zap_ng_ui::{
-    elements::{
-        CacheOption, ChildAnchor, Container, Empty, Image, OffsetPositioning, ParentAnchor,
-        ParentElement, ParentOffsetBounds, Shrinkable, Stack,
-    },
-    keymap::Keystroke,
-    keymap::{macros::*, FixedBinding},
-    presenter::ChildView,
-    AppContext, Element, Entity, ModelHandle, SingletonEntity as _, TypedActionView, View,
-    ViewContext, ViewHandle,
-};
 
 #[derive(Clone, Debug)]
 pub enum AgentOnboardingEvent {

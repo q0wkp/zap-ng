@@ -4,20 +4,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::path::Path;
-use std::{collections::HashSet, future::Future, path::PathBuf};
+use std::collections::HashSet;
+use std::future::Future;
+use std::path::{Path, PathBuf};
 
+use futures::future::{ready, Either};
 #[cfg(test)]
 use virtual_fs::{Stub, VirtualFS};
-use zap_ng_util::standardized_path::StandardizedPath;
 #[cfg(test)]
 use zap_ng_ui::r#async::FutureId;
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle};
+use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
+use zap_ng_util::standardized_path::StandardizedPath;
 
-use crate::DirectoryWatcher;
-use crate::Repository;
-use futures::future::{ready, Either};
-use zap_ng_ui::SingletonEntity;
+use crate::{DirectoryWatcher, Repository};
 
 /// Indicates why a repository detection event was emitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

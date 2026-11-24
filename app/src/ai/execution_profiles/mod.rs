@@ -6,29 +6,25 @@
 
 use std::path::PathBuf;
 
-use crate::cloud_object::UniquePer;
-use crate::settings::AISettings;
-use crate::{
-    cloud_object::{
-        model::{
-            generic_string_model::{GenericStringModel, GenericStringObjectId, StringModel},
-            json_model::{JsonModel, JsonSerializer},
-        },
-        GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey,
-        JsonObjectType,
-    },
-    settings::{
-        AgentModeCommandExecutionPredicate, DEFAULT_COMMAND_EXECUTION_ALLOWLIST,
-        DEFAULT_COMMAND_EXECUTION_DENYLIST,
-    },
-};
+use prompt_overrides::PromptOverrides;
 use serde::{Deserialize, Serialize};
 use zap_ng_core::channel::ChannelState;
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_ui::{AppContext, SingletonEntity};
 
 use super::llms::{LLMContextWindow, LLMId, LLMPreferences};
-use prompt_overrides::PromptOverrides;
+use crate::cloud_object::model::generic_string_model::{
+    GenericStringModel, GenericStringObjectId, StringModel,
+};
+use crate::cloud_object::model::json_model::{JsonModel, JsonSerializer};
+use crate::cloud_object::{
+    GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
+    UniquePer,
+};
+use crate::settings::{
+    AISettings, AgentModeCommandExecutionPredicate, DEFAULT_COMMAND_EXECUTION_ALLOWLIST,
+    DEFAULT_COMMAND_EXECUTION_DENYLIST,
+};
 
 pub const PROFILE_NAME_MAX_LENGTH: usize = 50;
 

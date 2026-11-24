@@ -4,23 +4,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use settings::Setting as _;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_ui::elements::{Align, Container, Empty, Flex, MouseStateHandle, ParentElement};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::modals::{AlertDialogWithCallbacks, AppModalCallback};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::text::Span;
+use zap_ng_ui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+};
+
 use crate::appearance::Appearance;
 use crate::terminal::general_settings::{GeneralSettings, GeneralSettingsChangedEvent};
 use crate::ui_components::dialog::{dialog_styles, Dialog};
-use settings::Setting as _;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{Align, Container, Empty, Flex, ParentElement};
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::modals::{AlertDialogWithCallbacks, AppModalCallback};
-use zap_ng_ui::ui_components::components::{Coords, UiComponent};
-use zap_ng_ui::{
-    elements::MouseStateHandle,
-    fonts::Weight,
-    platform::Cursor,
-    ui_components::{button::ButtonVariant, components::UiComponentStyles, text::Span},
-    Element, Entity, TypedActionView, View,
-};
-use zap_ng_ui::{AppContext, ModelHandle, SingletonEntity, ViewContext};
 
 pub(super) fn init(app: &mut AppContext) {
     use zap_ng_ui::keymap::macros::*;

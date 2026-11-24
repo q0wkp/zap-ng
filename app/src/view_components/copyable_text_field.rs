@@ -6,8 +6,10 @@
 //! A reusable component for displaying text with a copy button that shows
 //! checkmark feedback when clicked.
 
-use instant::Instant;
 use std::time::Duration;
+
+use instant::Instant;
+use zap_ng_ui::color::ColorU;
 use zap_ng_ui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, Element, Expanded, Flex, MouseStateHandle,
     ParentElement, Shrinkable, Text,
@@ -18,7 +20,6 @@ use zap_ng_ui::{AppContext, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::ui_components::icons::Icon;
-use zap_ng_ui::color::ColorU;
 
 /// Duration to show the checkmark after copying.
 pub const COPY_FEEDBACK_DURATION: Duration = Duration::from_secs(2);

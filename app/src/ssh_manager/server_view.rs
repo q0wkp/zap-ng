@@ -10,18 +10,15 @@
 //!
 //! Phase 3 起加 "连接" 按钮 → emit OpenSshTerminal → SecretInjector。
 
-use crate::editor::{
-    EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
-};
-use crate::pane_group::focus_state::PaneFocusHandle;
-use crate::pane_group::pane::view;
-use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
-use crate::ssh_manager::{SshTreeChangedEvent, SshTreeChangedNotifier};
-use crate::view_components::dropdown::{Dropdown, DropdownItem};
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_core::ui::theme::Fill as ThemeFill;
+use zap_ng_ssh_manager::{
+    AuthType, ConnectionStatus, KeychainSecretStore, NodeKind, OneKeyCredentialKind, SecretKind,
+    SshEndpointError, SshNode, SshOneKeyCredential, SshRepository, SshSecretStore,
+    SshSecretStoreError, SshServerInfo, UnknownHostKey, ZmxSession, ZmxSessionsError,
+};
 use zap_ng_ui::elements::{
     Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Element, Fill, Flex,
@@ -36,13 +33,16 @@ use zap_ng_ui::{
     AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
-
-use zap_ng_ssh_manager::{
-    AuthType, ConnectionStatus, KeychainSecretStore, NodeKind, OneKeyCredentialKind, SecretKind,
-    SshEndpointError, SshNode, SshOneKeyCredential, SshRepository, SshSecretStore,
-    SshSecretStoreError, SshServerInfo, UnknownHostKey, ZmxSession, ZmxSessionsError,
-};
 use zeroize::Zeroizing;
+
+use crate::editor::{
+    EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
+};
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::view;
+use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+use crate::ssh_manager::{SshTreeChangedEvent, SshTreeChangedNotifier};
+use crate::view_components::dropdown::{Dropdown, DropdownItem};
 
 const FIELD_LABEL_MARGIN_TOP: f32 = 6.0;
 const FIELD_LABEL_MARGIN_BOTTOM: f32 = 4.0;

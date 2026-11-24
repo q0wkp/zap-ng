@@ -5,20 +5,18 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{elements::MouseStateHandle, AppContext, Element};
-
-use crate::{
-    appearance::Appearance,
-    cloud_object::StoredObjectMetadata,
-    drive::{
-        cloud_object_styling::zap_ng_drive_icon_color, folders::FolderObject,
-        index::DriveIndexAction, DriveObjectType, ObjectTypeAndId,
-    },
-    themes::theme::Fill,
-    ui_components::icons::Icon,
-};
+use zap_ng_ui::elements::MouseStateHandle;
+use zap_ng_ui::{AppContext, Element};
 
 use super::{ZapNGDriveItem, ZapNGDriveItemId};
+use crate::appearance::Appearance;
+use crate::cloud_object::StoredObjectMetadata;
+use crate::drive::cloud_object_styling::zap_ng_drive_icon_color;
+use crate::drive::folders::FolderObject;
+use crate::drive::index::DriveIndexAction;
+use crate::drive::{DriveObjectType, ObjectTypeAndId};
+use crate::themes::theme::Fill;
+use crate::ui_components::icons::Icon;
 
 #[derive(Clone)]
 pub struct ZapNGDriveFolder {

@@ -8,7 +8,8 @@ use std::collections::HashMap;
 
 use futures_util::FutureExt as _;
 use itertools::Itertools as _;
-use zap_ng_ui::{r#async::executor::BackgroundTask, AppContext, SingletonEntity};
+use zap_ng_ui::r#async::executor::BackgroundTask;
+use zap_ng_ui::{AppContext, SingletonEntity};
 use zbus::{interface, proxy, zvariant};
 
 use crate::channel::ChannelState;

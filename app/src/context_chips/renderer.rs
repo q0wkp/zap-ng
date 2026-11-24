@@ -6,28 +6,22 @@
 //! The renderer for a single context chip.
 
 use pathfinder_color::ColorU;
+use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::theme::Fill;
 use zap_ng_ui::elements::{
-    ConstrainedBox, DraggableState, Hoverable, MouseStateHandle, OffsetPositioning, ParentElement,
-    ParentOffsetBounds, Stack,
+    ConstrainedBox, Container, CrossAxisAlignment, DraggableState, Flex, Hoverable,
+    MouseStateHandle, OffsetPositioning, ParentElement, ParentOffsetBounds, Stack, Text,
 };
 use zap_ng_ui::fonts::{Properties, Weight};
 use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::Action;
-use zap_ng_ui::{
-    elements::{Container, CrossAxisAlignment, Flex, Text},
-    Element,
-};
-
-use crate::appearance::Appearance;
-use crate::ui_components::icons;
+use zap_ng_ui::{Action, Element};
 
 use super::context_chip::ContextChip;
 use super::display_chip::{chip_container, udi_font_size};
-use super::spacing;
-use super::{ChipAvailability, ChipValue, ContextChipKind};
-use pathfinder_geometry::vector::vec2f;
+use super::{spacing, ChipAvailability, ChipValue, ContextChipKind};
+use crate::appearance::Appearance;
+use crate::ui_components::icons;
 
 /// Styling consts.
 const CORNER_RADIUS_PIXELS: f32 = 4.;

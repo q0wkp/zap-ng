@@ -3,19 +3,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::completer::SessionContext;
-use crate::terminal::model::session::Session;
-use crate::terminal::model::session::{
-    command_executor::testing::TestCommandExecutor, BootstrapSessionType, SessionInfo,
-};
-use crate::terminal::shell::ShellType;
-use crate::test_util::{Stub, VirtualFS};
 use typed_path::TypedPathBuf;
+use zap_ng_completer::meta::SpannedItem;
+use zap_ng_completer::parsers::ParsedToken;
 use zap_ng_completer::signatures::CommandRegistry;
-use zap_ng_completer::{meta::SpannedItem, parsers::ParsedToken};
 use zap_ng_ui::App;
 
 use super::*;
+use crate::completer::SessionContext;
+use crate::terminal::model::session::command_executor::testing::TestCommandExecutor;
+use crate::terminal::model::session::{BootstrapSessionType, Session, SessionInfo};
+use crate::terminal::shell::ShellType;
+use crate::test_util::{Stub, VirtualFS};
 
 #[test]
 fn test_find_autosuggestion_from_history_same_directory() {

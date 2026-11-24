@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::CaptureConfig;
-use image::ImageEncoder;
 use std::sync::{Arc, Mutex};
+
+use image::ImageEncoder;
 use zap_ng_ui::color::ColorU;
 use zap_ng_ui::elements::{
     ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, Empty, Fill, Flex,
@@ -17,10 +17,12 @@ use zap_ng_ui::fonts::FamilyId;
 use zap_ng_ui::keymap::FixedBinding;
 use zap_ng_ui::platform::CapturedFrame;
 use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::SingletonEntity as _;
 use zap_ng_ui::{
-    AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle, WindowId,
+    AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
+    ViewHandle, WindowId,
 };
+
+use crate::CaptureConfig;
 
 const TOTAL_DEMOS: usize = 13;
 
@@ -218,7 +220,8 @@ impl TableSampleView {
             if auto_capture && !is_last_demo {
                 ctx.spawn(
                     async {
-                        zap_ng_ui::r#async::Timer::after(std::time::Duration::from_millis(350)).await;
+                        zap_ng_ui::r#async::Timer::after(std::time::Duration::from_millis(350))
+                            .await;
                     },
                     |_, _, ctx| {
                         ctx.dispatch_typed_action(&SampleAction::NextDemo);

@@ -4,13 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added tests for cutting a long agent answer at the rendered length cap; renamed the Warp and Zap names to ZapNG.
 
-use itertools::Itertools;
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use ai::skills::{ParsedSkill, SkillProvider, SkillScope};
+use itertools::Itertools;
+use ui_components::lightbox::{LightboxImage, LightboxImageSource};
 #[cfg(feature = "local_fs")]
 use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::App;
+use zap_ng_ui::elements::Empty;
+use zap_ng_ui::{App, Element};
 
 #[cfg(feature = "local_fs")]
 use super::{blocklist_image_asset_source, ResolvedBlocklistImageSources};
@@ -22,17 +26,13 @@ use super::{
     should_render_query_and_header, text_sections_with_indices, CollapsibleElementState,
     CollapsibleExpansionState, OutputCut, QueryContextReference, VisualMarkdownLightboxCollection,
 };
-use crate::{
-    ai::agent::{
-        AIAgentAttachment, AIAgentInput, AIAgentTextSection, AgentOutputImage,
-        AgentOutputImageLayout, AgentOutputMermaidDiagram, MessageId, UserQueryMode,
-    },
-    features::FeatureFlag,
-    search::slash_command_menu::static_commands::commands,
-    ui_components::icons::Icon,
+use crate::ai::agent::{
+    AIAgentAttachment, AIAgentInput, AIAgentTextSection, AgentOutputImage, AgentOutputImageLayout,
+    AgentOutputMermaidDiagram, MessageId, UserQueryMode,
 };
-use ui_components::lightbox::{LightboxImage, LightboxImageSource};
-use zap_ng_ui::{elements::Empty, Element};
+use crate::features::FeatureFlag;
+use crate::search::slash_command_menu::static_commands::commands;
+use crate::ui_components::icons::Icon;
 
 #[test]
 fn query_prefix_highlight_len_highlights_invoke_skill_inputs() {

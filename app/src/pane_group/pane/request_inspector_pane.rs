@@ -6,15 +6,15 @@
 
 use zap_ng_ui::{AppContext, ModelHandle, View, ViewContext, ViewHandle};
 
+use super::view::PaneView;
+use super::{
+    DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
+    ShareableLinkError,
+};
 use crate::ai::agent_providers::request_inspector::view::{
     RequestInspectorEvent, RequestInspectorView,
 };
 use crate::app_state::LeafContents;
-
-use super::{
-    view::PaneView, DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
-    ShareableLinkError,
-};
 
 pub struct RequestInspectorPane {
     view: ViewHandle<PaneView<RequestInspectorView>>,

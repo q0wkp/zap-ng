@@ -12,44 +12,39 @@ use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
 
-use crate::ai::agent_sdk::driver::harness::{harness_kind, HarnessKind};
-use crate::ai::agent_sdk::driver::{AgentDriverOptions, AgentRunPrompt, Task};
-use crate::ai::agent_sdk::mcp_config::build_mcp_servers_from_specs;
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::aws_credentials::refresh_aws_credentials;
-use crate::ai::llms::LLMId;
-use crate::auth::OwnerType;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::workflows::workflow::Workflow;
 use ai::api_keys::{ApiKeyManager, AwsCredentialsRefreshStrategy};
 use anyhow::Context;
-use zap_ng_cli::{
-    agent::{AgentCommand, AgentProfileCommand, OutputFormat},
-    mcp::MCPCommand,
-    model::ModelCommand,
-    CliCommand, GlobalOptions,
-};
-use zap_ng_core::features::FeatureFlag;
-#[cfg(not(target_family = "wasm"))]
-use zap_ng_logging::log_file_path;
-use zap_ng_ui::ModelSpawner;
-use zap_ng_ui::{platform::TerminationMode, AppContext, SingletonEntity};
-
-use crate::{
-    ai::ambient_agents::task::HarnessConfig, ai::ambient_agents::AgentConfigSnapshot,
-    auth::AuthStateProvider,
-};
-use driver::AgentDriverError;
-
-use crate::ai::skills::{
-    clone_repo_for_skill, resolve_skill_spec, ResolveSkillError, ResolvedSkill,
-};
-
 pub(crate) use driver::harness::{
     task_env_vars, validate_cli_installed, ClaudeHarness, ThirdPartyHarness,
 };
 pub use driver::AgentDriver;
-use zap_ng_cli::agent::{Harness, Prompt, RunAgentArgs};
+use driver::AgentDriverError;
+use zap_ng_cli::agent::{
+    AgentCommand, AgentProfileCommand, Harness, OutputFormat, Prompt, RunAgentArgs,
+};
+use zap_ng_cli::mcp::MCPCommand;
+use zap_ng_cli::model::ModelCommand;
+use zap_ng_cli::{CliCommand, GlobalOptions};
+use zap_ng_core::features::FeatureFlag;
+#[cfg(not(target_family = "wasm"))]
+use zap_ng_logging::log_file_path;
+use zap_ng_ui::platform::TerminationMode;
+use zap_ng_ui::{AppContext, ModelSpawner, SingletonEntity};
+
+use crate::ai::agent_sdk::driver::harness::{harness_kind, HarnessKind};
+use crate::ai::agent_sdk::driver::{AgentDriverOptions, AgentRunPrompt, Task};
+use crate::ai::agent_sdk::mcp_config::build_mcp_servers_from_specs;
+use crate::ai::ambient_agents::task::HarnessConfig;
+use crate::ai::ambient_agents::AgentConfigSnapshot;
+#[cfg(not(target_family = "wasm"))]
+use crate::ai::aws_credentials::refresh_aws_credentials;
+use crate::ai::llms::LLMId;
+use crate::ai::skills::{
+    clone_repo_for_skill, resolve_skill_spec, ResolveSkillError, ResolvedSkill,
+};
+use crate::auth::{AuthStateProvider, OwnerType};
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::workflows::workflow::Workflow;
 
 mod admin;
 mod common;
@@ -183,9 +178,7 @@ fn run_agent(
             Ok(())
         }
         AgentCommand::Profile(sub) => profiles::run(ctx, global_options, sub),
-        AgentCommand::List(_) => Err(anyhow::anyhow!(
-            "Agent skill listing is disabled in ZapNG"
-        )),
+        AgentCommand::List(_) => Err(anyhow::anyhow!("Agent skill listing is disabled in ZapNG")),
     }
 }
 

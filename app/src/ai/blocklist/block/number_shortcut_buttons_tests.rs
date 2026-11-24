@@ -3,15 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use pathfinder_geometry::vector::{vec2f, Vector2F};
-use std::{cell::RefCell, rc::Rc};
 use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_ui::elements::new_scrollable::SingleAxisConfig;
+use zap_ng_ui::elements::{ChildView, Clipped, ClippedScrollStateHandle, ConstrainedBox, Fill};
+use zap_ng_ui::platform::WindowStyle;
 use zap_ng_ui::{
-    elements::{
-        new_scrollable::SingleAxisConfig, ChildView, Clipped, ClippedScrollStateHandle,
-        ConstrainedBox, Fill,
-    },
-    platform::WindowStyle,
     App, Entity, Event, Presenter, TypedActionView, View, ViewContext, ViewHandle, WindowId,
     WindowInvalidation,
 };

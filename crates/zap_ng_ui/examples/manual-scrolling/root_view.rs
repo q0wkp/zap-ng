@@ -4,33 +4,19 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::vec2f;
-use pathfinder_geometry::vector::Vector2F;
-use zap_ng_ui::elements::new_scrollable::AxisConfiguration;
-use zap_ng_ui::elements::new_scrollable::ClippedAxisConfiguration;
-use zap_ng_ui::elements::new_scrollable::DualAxisConfig;
-use zap_ng_ui::elements::new_scrollable::NewScrollableElement;
-use zap_ng_ui::elements::new_scrollable::ScrollableAppearance;
-use zap_ng_ui::elements::new_scrollable::ScrollableAxis;
-use zap_ng_ui::elements::Axis;
-
-use zap_ng_ui::elements::ChildView;
-use zap_ng_ui::elements::ClippedScrollStateHandle;
-use zap_ng_ui::elements::NewScrollable;
-use zap_ng_ui::elements::Point;
-use zap_ng_ui::elements::ScrollData;
-use zap_ng_ui::elements::ScrollStateHandle;
+use pathfinder_geometry::vector::{vec2f, Vector2F};
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::new_scrollable::{
+    AxisConfiguration, ClippedAxisConfiguration, DualAxisConfig, NewScrollableElement,
+    ScrollableAppearance, ScrollableAxis,
+};
+use zap_ng_ui::elements::{
+    Axis, ChildView, ClippedScrollStateHandle, ConstrainedBox, NewScrollable, ParentElement, Point,
+    Rect, ScrollData, ScrollStateHandle, ScrollbarWidth, Stack,
+};
 use zap_ng_ui::keymap::FixedBinding;
 use zap_ng_ui::units::Pixels;
-use zap_ng_ui::AppContext;
-use zap_ng_ui::TypedActionView;
-use zap_ng_ui::ViewHandle;
-use zap_ng_ui::{
-    elements::{ConstrainedBox, ParentElement, Rect, ScrollbarWidth, Stack},
-    Element, Entity, View, ViewContext,
-};
-
-use zap_ng_ui::color::ColorU;
+use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle};
 
 pub fn init(ctx: &mut AppContext) {
     use zap_ng_ui::keymap::macros::*;
@@ -235,7 +221,12 @@ impl NewScrollableElement for ScrollableElement {
         }
     }
 
-    fn scroll(&mut self, delta: zap_ng_ui::units::Pixels, axis: Axis, ctx: &mut zap_ng_ui::EventContext) {
+    fn scroll(
+        &mut self,
+        delta: zap_ng_ui::units::Pixels,
+        axis: Axis,
+        ctx: &mut zap_ng_ui::EventContext,
+    ) {
         match axis {
             Axis::Horizontal => (),
             Axis::Vertical => {

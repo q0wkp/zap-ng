@@ -96,12 +96,12 @@ mod view_components;
 mod vim_registers;
 mod voice;
 mod voltron;
-mod zap_ng_managed_paths_watcher;
 #[cfg(target_family = "wasm")]
 mod wasm_nux_dialog;
 mod window_settings;
 mod word_block_editor;
 mod workspaces;
+mod zap_ng_managed_paths_watcher;
 
 // PLEASE DO NOT ADD MORE PUBLIC MODULES!
 //
@@ -134,87 +134,130 @@ pub mod settings_view;
 pub mod tab_configs;
 pub mod terminal;
 pub mod themes;
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::aws_credentials::AwsCredentialRefresher as _;
-use crate::ai::mcp::FileBasedMCPManager;
-use crate::ai::mcp::FileMCPWatcher;
-use crate::uri::web_intent_parser::maybe_rewrite_web_url_to_intent;
-
 use ::ai::project_context::model::ProjectContextModel;
-pub use ai::agent::{todos::AIAgentTodoList, AIAgentActionResultType, FileEdit, TodoOperation};
+pub use ai::agent::todos::AIAgentTodoList;
+pub use ai::agent::{AIAgentActionResultType, FileEdit, TodoOperation};
 use ai::agent_conversations_model::AgentConversationsModel;
 use ai::blocklist::{BlocklistAIHistoryModel, BlocklistAIPermissions};
 use ai::execution_profiles::editor::ExecutionProfileEditorManager;
 use ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use auth::AuthStateProvider;
-use auth::{AuthManager, AuthState};
+use auth::{AuthManager, AuthState, AuthStateProvider};
 use code::editor_management::CodeManager;
 use code::opened_files::OpenedFilesModel;
 use code_review::GlobalCodeReviewModel;
 use quit_warning::UnsavedStateSummary;
-// ZapNG(本地化,Phase 4):`ServerVoiceTranscriber` 原用于默认 VoiceTranscriber 注入,现走 `VoiceTranscriber::disabled()`,同名 import 暂收。
-#[cfg(feature = "local_fs")]
-use settings::import::model::ImportedConfigModel;
-use voice::transcriber::VoiceTranscriber;
-use zap_ng_cli::GlobalOptions;
-use zap_ng_cli::{agent::AgentCommand, CliCommand};
-
 #[cfg(feature = "local_fs")]
 use repo_metadata::{
     repositories::DetectedRepositories, watcher::DirectoryWatcher, RepoMetadataModel,
 };
+// ZapNG(本地化,Phase 4):`ServerVoiceTranscriber` 原用于默认 VoiceTranscriber 注入,现走 `VoiceTranscriber::disabled()`,同名 import 暂收。
 #[cfg(feature = "local_fs")]
-use watcher::HomeDirectoryWatcher;
-
+use settings::import::model::ImportedConfigModel;
 use settings_view::pane_manager::SettingsPaneManager;
 use terminal::general_settings::GeneralSettings;
 use terminal::keys_settings::KeysSettings;
 #[cfg(all(not(target_family = "wasm"), feature = "local_tty"))]
 use terminal::local_shell::LocalShellState;
 pub use util::bindings::cmd_or_ctrl_shift;
+use voice::transcriber::VoiceTranscriber;
+#[cfg(feature = "local_fs")]
+use watcher::HomeDirectoryWatcher;
+use zap_ng_cli::agent::AgentCommand;
+use zap_ng_cli::{CliCommand, GlobalOptions};
+
+#[cfg(not(target_family = "wasm"))]
+use crate::ai::aws_credentials::AwsCredentialRefresher as _;
+use crate::ai::mcp::{FileBasedMCPManager, FileMCPWatcher};
+use crate::uri::web_intent_parser::maybe_rewrite_web_url_to_intent;
 pub mod workflows;
 pub mod workspace;
 
-#[cfg(feature = "integration_tests")]
-pub use persistence::testing as sqlite_testing;
+use std::borrow::Cow;
+use std::collections::HashSet;
+use std::ops::Deref;
+use std::sync::Arc;
 
 use ::settings::{Setting, ToggleableSetting};
-pub use zap_ng_core::errors::{report_error, report_if_error};
-
-use zap_ng_core::user_preferences::GetUserPreferences as _;
-use zap_ng_ui::modals::{AlertDialogWithCallbacks, AppModalCallback};
-use zap_ng_ui::platform::app::ApproveTerminateResult;
+#[cfg(feature = "local_tty")]
+use anyhow::Context;
+use anyhow::{anyhow, Result};
+use appearance::{Appearance, AppearanceManager};
+use channel::ChannelState;
+use interval_timer::IntervalTimer;
+use itertools::Itertools;
+#[cfg(feature = "integration_tests")]
+pub use persistence::testing as sqlite_testing;
+use rust_embed::RustEmbed;
+use settings::{ExtraMetaKeys, PrivacySettings};
+use terminal::input;
+use terminal::session_settings::SessionSettings;
+use url::Url;
 use window_settings::WindowSettings;
 use workflows::manager::WorkflowManager;
+use workspace::sync_inputs::SyncedInputState;
+pub use zap_ng_core::errors::{report_error, report_if_error};
+use zap_ng_core::execution_mode::{AppExecutionMode, ExecutionMode};
+// Re-export the send_telemetry_from_ctx macro at the crate root level
+pub use zap_ng_core::send_telemetry_from_app_ctx;
+use zap_ng_core::user_preferences::GetUserPreferences as _;
+// Re-export the safe logging macros at the crate root level for backwards compatibility
+pub use zap_ng_core::{safe_debug, safe_error, safe_info, safe_warn};
+pub use zap_ng_core::{
+    send_telemetry_from_ctx, send_telemetry_on_executor, send_telemetry_sync_from_app_ctx,
+    send_telemetry_sync_from_ctx,
+};
+#[cfg(feature = "local_fs")]
+use zap_ng_files::FileModel;
+use zap_ng_logging::LogDestination;
+use zap_ng_managed_secrets::ManagedSecretManager;
+use zap_ng_ui::integration::TestDriver;
+use zap_ng_ui::modals::{AlertDialogWithCallbacks, AppModalCallback};
+use zap_ng_ui::platform::app::ApproveTerminateResult;
+use zap_ng_ui::platform::TerminationMode;
+use zap_ng_ui::windowing::state::ApplicationStage;
+use zap_ng_ui::{App, AppContext, AssetProvider, Event, SingletonEntity, WindowId};
 
+use self::features::FeatureFlag;
 use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
 use crate::ai::document::ai_document_model::AIDocumentModel;
 use crate::ai::facts::manager::AIFactManager;
 use crate::ai::llms::LLMPreferences;
-use crate::ai::mcp::MCPGalleryManager;
-use crate::ai::mcp::TemplatableMCPServerManager;
+use crate::ai::mcp::{MCPGalleryManager, TemplatableMCPServerManager};
 use crate::ai::restored_conversations::RestoredAgentConversations;
 use crate::ai::skills::SkillManager;
 use crate::ai::AIRequestUsageModel;
+use crate::app_state::AppState;
 use crate::autoupdate::{AutoupdateState, RelaunchModel};
 use crate::changelog_model::ChangelogModel;
 use crate::cloud_object::model::actions::ObjectActions;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::model::view::ObjectStoreViewModel;
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::code::global_buffer_model::GlobalBufferModel;
 use crate::context_chips::prompt::Prompt;
 use crate::default_terminal::DefaultTerminal;
 use crate::drive::export::ExportManager;
+use crate::drive::ObjectTypeAndId;
 use crate::env_vars::manager::EnvVarCollectionManager;
+use crate::experiments::ImprovedPaletteSearch;
+pub use crate::global_resource_handles::{GlobalResourceHandles, GlobalResourceHandlesProvider};
 use crate::gpu_state::GPUState;
 use crate::network::NetworkStatus;
 use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::notebooks::manager::NotebookManager;
 use crate::notebooks::NotebookObject;
+use crate::notification::NotificationContext;
 use crate::palette::PaletteMode;
 use crate::persistence::PersistenceWriter;
 use crate::projects::ProjectManagementModel;
+use crate::root_view::{
+    quake_mode_window_id, quake_mode_window_is_open, OpenFromRestoredArg, OpenPath,
+};
 use crate::server::experiments::ServerExperiments;
+pub use crate::server::telemetry::{
+    AgentModeEntrypoint, AgentModeEntrypointSelectionType, TelemetryEvent,
+};
+use crate::server::telemetry::{AppStartupInfo, CloseTarget, PaletteSource};
 use crate::session_management::{RunningSessionSummary, SessionNavigationData};
 use crate::settings::manager::SettingsManager;
 use crate::settings::{AccessibilitySettings, ScrollSettings, SelectionSettings};
@@ -226,72 +269,21 @@ use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::keys::TerminalKeybindings;
 use crate::terminal::resizable_data::ResizableData;
 use crate::terminal::view::inline_banner::ByoLlmAuthBannerSessionState;
-use crate::terminal::{AudibleBell, History};
+use crate::terminal::{AudibleBell, CustomSecretRegexUpdater, History};
 use crate::undo_close::UndoCloseStack;
 use crate::user_config::ZapNGConfig;
+use crate::util::bindings::is_binding_cross_platform;
 use crate::vim_registers::VimRegisters;
-use crate::zap_ng_managed_paths_watcher::{ensure_zap_ng_watch_roots_exist, ZapNGManagedPathsWatcher};
 use crate::workflows::aliases::WorkflowAliases;
 use crate::workflows::local_workflows::LocalWorkflows;
-use crate::workspace::{ActiveSession, OneTimeModalModel, ToastStack};
+use crate::workspace::{
+    ActiveSession, OneTimeModalModel, PaneViewLocator, ToastStack, Workspace, WorkspaceAction,
+};
 use crate::workspaces::user_profiles::UserProfiles;
-#[cfg(feature = "local_tty")]
-use anyhow::Context;
-use anyhow::{anyhow, Result};
-use appearance::{Appearance, AppearanceManager};
-use channel::ChannelState;
-use interval_timer::IntervalTimer;
-use itertools::Itertools;
-use rust_embed::RustEmbed;
-use settings::{ExtraMetaKeys, PrivacySettings};
-use std::borrow::Cow;
-use std::collections::HashSet;
-use std::ops::Deref;
-use std::sync::Arc;
-use terminal::input;
-use terminal::session_settings::SessionSettings;
-use url::Url;
-use zap_ng_core::execution_mode::{AppExecutionMode, ExecutionMode};
-use zap_ng_managed_secrets::ManagedSecretManager;
-use workspace::sync_inputs::SyncedInputState;
-
-use zap_ng_ui::{integration::TestDriver, App, AssetProvider, Event};
-
-use self::features::FeatureFlag;
-use crate::app_state::AppState;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::drive::ObjectTypeAndId;
-use crate::experiments::ImprovedPaletteSearch;
-pub use crate::global_resource_handles::{GlobalResourceHandles, GlobalResourceHandlesProvider};
-use crate::notification::NotificationContext;
-use crate::root_view::{
-    quake_mode_window_id, quake_mode_window_is_open, OpenFromRestoredArg, OpenPath,
-};
-pub use crate::server::telemetry::{
-    AgentModeEntrypoint, AgentModeEntrypointSelectionType, TelemetryEvent,
-};
-use crate::server::telemetry::{AppStartupInfo, CloseTarget, PaletteSource};
-use crate::terminal::CustomSecretRegexUpdater;
-use crate::util::bindings::is_binding_cross_platform;
-use crate::workspace::{PaneViewLocator, Workspace, WorkspaceAction};
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use zap_ng_logging::LogDestination;
-
-// Re-export the send_telemetry_from_ctx macro at the crate root level
-pub use zap_ng_core::send_telemetry_from_app_ctx;
-pub use zap_ng_core::send_telemetry_from_ctx;
-pub use zap_ng_core::send_telemetry_on_executor;
-pub use zap_ng_core::send_telemetry_sync_from_app_ctx;
-pub use zap_ng_core::send_telemetry_sync_from_ctx;
-
-// Re-export the safe logging macros at the crate root level for backwards compatibility
-pub use zap_ng_core::{safe_debug, safe_error, safe_info, safe_warn};
-
-#[cfg(feature = "local_fs")]
-use zap_ng_files::FileModel;
-use zap_ng_ui::platform::TerminationMode;
-use zap_ng_ui::windowing::state::ApplicationStage;
-use zap_ng_ui::{AppContext, SingletonEntity, WindowId};
+use crate::zap_ng_managed_paths_watcher::{
+    ensure_zap_ng_watch_roots_exist, ZapNGManagedPathsWatcher,
+};
 
 #[derive(Clone, Copy, RustEmbed)]
 #[folder = "assets"]
@@ -571,7 +563,9 @@ pub fn run() -> Result<()> {
                 return Ok(());
             }
             #[cfg(feature = "local_tty")]
-            zap_ng_cli::Command::Worker(zap_ng_cli::WorkerCommand::MinidumpServer { socket_name }) => {
+            zap_ng_cli::Command::Worker(zap_ng_cli::WorkerCommand::MinidumpServer {
+                socket_name,
+            }) => {
                 cfg_if::cfg_if! {
                     if #[cfg(all(target_os = "linux", feature = "crash_reporting"))] {
                         return crate::crash_reporting::run_minidump_server(socket_name);
@@ -623,7 +617,9 @@ pub fn run() -> Result<()> {
             }
             zap_ng_cli::Command::CommandLine(cmd) => {
                 let (is_sandboxed, computer_use_override) = match cmd.as_ref() {
-                    zap_ng_cli::CliCommand::Agent(zap_ng_cli::agent::AgentCommand::Run(run_args)) => (
+                    zap_ng_cli::CliCommand::Agent(zap_ng_cli::agent::AgentCommand::Run(
+                        run_args,
+                    )) => (
                         run_args.sandboxed,
                         run_args.computer_use.computer_use_override(),
                     ),
@@ -870,8 +866,9 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
 
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
-        use crate::settings::ForceX11;
         use zap_ng_ui::platform::linux::{self, AppBuilderExt};
+
+        use crate::settings::ForceX11;
 
         app_builder.set_window_class(ChannelState::app_id().to_string());
 
@@ -1291,8 +1288,10 @@ fn initialize_app(
             });
 
             GPUState::handle(ctx).update(ctx, |gpu_state, ctx| {
-                gpu_state
-                    .set_has_lower_power_gpu(zap_ng_ui::rendering::is_low_power_gpu_available(), ctx);
+                gpu_state.set_has_lower_power_gpu(
+                    zap_ng_ui::rendering::is_low_power_gpu_available(),
+                    ctx,
+                );
             });
 
             for window_id in ctx.window_ids().collect_vec() {

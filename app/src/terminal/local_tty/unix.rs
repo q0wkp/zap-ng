@@ -5,6 +5,33 @@
 // Modified by Tianyu (Sky) Lu in 2026: closed the PTY leader when spawning the shell fails and reported a failed exec by marking fds close-on-exec instead of closing them; renamed the Warp and Zap names to ZapNG.
 
 //! TTY related functionality.
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::fs::{DirBuilder, File};
+use std::mem::MaybeUninit;
+use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::io::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
+use std::path::{Path, PathBuf};
+use std::{io, ptr};
+
+use anyhow::{Context as _, Error, Result};
+use command::blocking::Command;
+use itertools::Itertools;
+use libc::{self, c_int, winsize, TIOCSCTTY};
+use mio::unix::SourceFd;
+use mio::Interest;
+use nix::pty::openpty;
+use nix::sys::termios::{self, InputFlags, SetArg};
+use serde::{Deserialize, Serialize};
+use signal_hook_mio::v1_0::Signals;
+use zap_ng_core::channel::ChannelState;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::safe_error;
+use zap_ng_ui::{AppContext, SingletonEntity};
+
+use super::event_loop::{PTY_TOKEN, SIGNALS_TOKEN};
+use super::spawner::{PtyHandle, PtySpawnInfo, PtySpawner};
+use super::{ChildEvent, EventedPty, EventedReadWrite, PtyOptions, SizeInfo};
 use crate::terminal::bootstrap::raw_init_shell_script_for_shell;
 use crate::terminal::cli_agent_sessions::event::current_protocol_version;
 use crate::terminal::local_tty::docker_sandbox::{
@@ -15,44 +42,7 @@ use crate::terminal::local_tty::shell::{
 };
 use crate::terminal::model::session::command_executor::shell_escape_single_quotes;
 use crate::terminal::shell::ShellType;
-use crate::ASSETS;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::safe_error;
-
-use crate::report_if_error;
-use itertools::Itertools;
-
-use super::event_loop::{PTY_TOKEN, SIGNALS_TOKEN};
-use super::spawner::{PtyHandle, PtySpawnInfo, PtySpawner};
-use super::{ChildEvent, EventedPty, EventedReadWrite, PtyOptions, SizeInfo};
-use anyhow::{Context as _, Error, Result};
-use libc::{self, c_int, winsize, TIOCSCTTY};
-
-use mio::unix::SourceFd;
-use mio::Interest;
-use nix::{
-    pty::openpty,
-    sys::termios::{self, InputFlags, SetArg},
-};
-use serde::{Deserialize, Serialize};
-use signal_hook_mio::v1_0::Signals;
-
-use command::blocking::Command;
-use std::{
-    collections::HashMap,
-    ffi::OsString,
-    fs::{DirBuilder, File},
-    io,
-    mem::MaybeUninit,
-    os::unix::{
-        fs::DirBuilderExt,
-        io::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd},
-    },
-    path::{Path, PathBuf},
-    ptr,
-};
-use zap_ng_core::channel::ChannelState;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use crate::{report_if_error, ASSETS};
 
 const BASH_HISTORY_SIZE_SENTINEL: &str = "57265949261";
 

@@ -3,15 +3,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_ui::elements::{CornerRadius, MouseStateHandle, Radius};
+use zap_ng_ui::ui_components::button::Button;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+
 use super::icons::{Icon, ICON_DIMENSIONS};
 use super::{blended_colors, BORDER_RADIUS};
 use crate::appearance::Appearance;
-use crate::themes::theme::Fill;
-use crate::themes::theme::ZapNGTheme;
-use zap_ng_ui::elements::Radius;
-use zap_ng_ui::elements::{CornerRadius, MouseStateHandle};
-use zap_ng_ui::ui_components::button::Button;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use crate::themes::theme::{Fill, ZapNGTheme};
 
 const ICON_BUTTON_PADDING: f32 = 4.;
 
@@ -43,7 +42,11 @@ fn all_icon_button_styles(zap_ng_theme: &ZapNGTheme, mode: ButtonMode) -> AllBut
         default_styles: icon_button_styles(zap_ng_theme, mode, ButtonState::Default),
         hovered_styles: Some(icon_button_styles(zap_ng_theme, mode, ButtonState::Hover)),
         clicked_styles: Some(icon_button_styles(zap_ng_theme, mode, ButtonState::Pressed)),
-        disabled_styles: Some(icon_button_styles(zap_ng_theme, mode, ButtonState::Disabled)),
+        disabled_styles: Some(icon_button_styles(
+            zap_ng_theme,
+            mode,
+            ButtonState::Disabled,
+        )),
     }
 }
 
@@ -56,12 +59,14 @@ fn icon_button_styles(
 
     let (background_color, border_color): (Option<Fill>, Option<Fill>) = match (mode, state) {
         (ButtonMode::Base, ButtonState::Default) => (None, None),
-        (ButtonMode::Base, ButtonState::Hover) => {
-            (Some(zap_ng_theme.surface_2()), Some(zap_ng_theme.surface_3()))
-        }
-        (ButtonMode::Base, ButtonState::Pressed) | (ButtonMode::Base, ButtonState::Disabled) => {
-            (Some(zap_ng_theme.background()), Some(zap_ng_theme.surface_3()))
-        }
+        (ButtonMode::Base, ButtonState::Hover) => (
+            Some(zap_ng_theme.surface_2()),
+            Some(zap_ng_theme.surface_3()),
+        ),
+        (ButtonMode::Base, ButtonState::Pressed) | (ButtonMode::Base, ButtonState::Disabled) => (
+            Some(zap_ng_theme.background()),
+            Some(zap_ng_theme.surface_3()),
+        ),
         (ButtonMode::Accent, ButtonState::Default) => (None, None),
         (ButtonMode::Accent, ButtonState::Hover) => (
             Some(zap_ng_theme.surface_3()),

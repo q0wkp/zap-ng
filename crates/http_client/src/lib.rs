@@ -15,18 +15,16 @@ use async_stream::stream;
 use bytes::Bytes;
 use futures::{Stream, StreamExt};
 use http::HeaderValue;
+pub use http::header::AUTHORIZATION;
 use http::header::HeaderName;
-pub use http::{HeaderMap, StatusCode, header::AUTHORIZATION};
+pub use http::{HeaderMap, StatusCode};
 use reqwest::IntoUrl;
 use reqwest_eventsource::RequestBuilderExt;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use zap_ng_core::{
-    channel::{Channel, ChannelState},
-    execution_mode,
-    operating_system_info::OperatingSystemInfo,
-    report_error,
-};
+use zap_ng_core::channel::{Channel, ChannelState};
+use zap_ng_core::operating_system_info::OperatingSystemInfo;
+use zap_ng_core::{execution_mode, report_error};
 
 pub mod proxy;
 pub use proxy::{ProxyConfig, ProxyMode, current_proxy_config, set_global_proxy_config};
@@ -676,7 +674,8 @@ impl<'c> oauth2::AsyncHttpClient<'c> for Client {
 
     fn call(&'c self, request: oauth2::HttpRequest) -> Self::Future {
         Box::pin(async move {
-            let include_zap_ng_headers = Self::include_zap_ng_http_headers(request.uri().to_string());
+            let include_zap_ng_headers =
+                Self::include_zap_ng_http_headers(request.uri().to_string());
             let builder = reqwest::RequestBuilder::from_parts(
                 self.wrapped.clone(),
                 request.try_into().map_err(Box::new)?,

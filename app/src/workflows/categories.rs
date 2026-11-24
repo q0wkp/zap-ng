@@ -4,50 +4,47 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use itertools::Itertools;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, DispatchEventResult, Element, Fill, Flex, ParentElement,
-        ScrollStateHandle, Scrollable, ScrollableElement, ScrollbarWidth, Shrinkable, Text,
-        UniformList, UniformListState, LEFT_PADDING as SCROLLABLE_LEFT_PADDING,
-    },
-    fonts::{Properties, Weight},
-    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, WeakViewHandle,
-};
-
-use crate::appearance::Appearance;
-use crate::util::bindings::CustomAction;
-use crate::voltron::{VoltronFeatureViewMeta, VoltronMetadata};
-use crate::workflows::WorkflowType;
-use crate::{
-    cloud_object::model::persistence::ObjectStoreModel, workspaces::user_workspaces::UserWorkspaces,
-};
-use crate::{editor::Event as EditorEvent, send_telemetry_from_ctx};
-use crate::{server::telemetry::TelemetryEvent, user_config::ZapNGConfig};
-use crate::{
-    themes::theme::{self, Blend, ZapNGTheme},
-    user_config::ZapNGConfigUpdateEvent,
-};
-use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
 use std::collections::HashMap;
 use std::ops::Deref;
 #[cfg(feature = "local_fs")]
 use std::path::PathBuf;
 use std::sync::Arc;
+
+use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
+use itertools::Itertools;
+use warp_workflows::workflows as global_workflows;
 use zap_ng_core::ui::builder::UiBuilder;
 use zap_ng_core::ui::theme::color::internal_colors;
-use warp_workflows::workflows as global_workflows;
+use zap_ng_editor::editor::NavigationKey;
 use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
 use zap_ng_ui::color::ColorU;
 use zap_ng_ui::elements::{
-    Align, CrossAxisAlignment, EventHandler, Highlight, Hoverable, MainAxisSize, MouseStateHandle,
+    Align, ConstrainedBox, Container, CrossAxisAlignment, DispatchEventResult, Element,
+    EventHandler, Fill, Flex, Highlight, Hoverable, MainAxisSize, MouseStateHandle, ParentElement,
+    ScrollStateHandle, Scrollable, ScrollableElement, ScrollbarWidth, Shrinkable, Text,
+    UniformList, UniformListState, LEFT_PADDING as SCROLLABLE_LEFT_PADDING,
 };
+use zap_ng_ui::fonts::{Properties, Weight};
 use zap_ng_ui::keymap::FixedBinding;
 use zap_ng_ui::text_layout::TextStyle;
 use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{
+    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, WeakViewHandle,
+};
 
-use super::{workflow::Workflow, WorkflowSource};
+use super::workflow::Workflow;
+use super::WorkflowSource;
+use crate::appearance::Appearance;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::editor::Event as EditorEvent;
+use crate::send_telemetry_from_ctx;
+use crate::server::telemetry::TelemetryEvent;
+use crate::themes::theme::{self, Blend, ZapNGTheme};
+use crate::user_config::{ZapNGConfig, ZapNGConfigUpdateEvent};
+use crate::util::bindings::CustomAction;
+use crate::voltron::{VoltronFeatureViewMeta, VoltronMetadata};
+use crate::workflows::WorkflowType;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const SCROLLBAR_WIDTH: ScrollbarWidth = ScrollbarWidth::Auto;
 const DESCRIPTION_MARGIN: f32 = 24.;
@@ -745,10 +742,7 @@ impl CategoriesView {
                 .ui_builder()
                 .link(
                     "creating your own workflow".into(),
-                    Some(
-                        ""
-                            .into(),
-                    ),
+                    Some("".into()),
                     None,
                     self.link_mouse_state_handles
                         .documentation_link_handle

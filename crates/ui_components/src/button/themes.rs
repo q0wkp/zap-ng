@@ -4,9 +4,10 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_core::ui::{
-    appearance::Appearance, color::coloru_with_opacity, theme::Fill, theme::color::internal_colors,
-};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::color::coloru_with_opacity;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_core::ui::theme::color::internal_colors;
 
 /// Theming delegate for a button.
 pub trait Theme {

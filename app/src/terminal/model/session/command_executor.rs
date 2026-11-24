@@ -16,20 +16,13 @@ mod remote_command_executor;
 pub(crate) mod remote_server_executor;
 mod shared;
 
-use std::{any::Any, fmt::Debug, sync::Arc};
+use std::any::Any;
+use std::fmt::Debug;
+use std::sync::Arc;
 
 use anyhow::Result;
 use async_channel::{Receiver, Sender};
 use async_trait::async_trait;
-use zap_ng_completer::completer::CommandOutput;
-use zap_ng_ui::ModelContext;
-
-use crate::terminal::{
-    event::ExecutedExecutorCommandEvent, model::session::Sessions, shell::Shell,
-};
-
-use super::SessionInfo;
-
 pub use in_band_command_executor::{
     is_in_band_command, InBandCommand, InBandCommandCancelledEvent, InBandCommandExecutor,
     InBandCommandOutputReceiver,
@@ -40,6 +33,13 @@ pub use noop_command_executor::NoOpCommandExecutor;
 #[cfg(feature = "local_tty")]
 pub use remote_command_executor::RemoteCommandExecutor;
 pub use shared::{shell_escape_single_quotes, ExecutorCommandEvent};
+use zap_ng_completer::completer::CommandOutput;
+use zap_ng_ui::ModelContext;
+
+use super::SessionInfo;
+use crate::terminal::event::ExecutedExecutorCommandEvent;
+use crate::terminal::model::session::Sessions;
+use crate::terminal::shell::Shell;
 
 /// Trait to be implemented by structs that execute command in context that emulates or actually is
 /// identical to the active terminal session's context. `CommandExecutor` is commonly used to
@@ -132,14 +132,11 @@ fn new_command_executor_for_local_tty_session(
     use tmux_executor::TmuxCommandExecutor;
     use zap_ng_ui::SingletonEntity as _;
 
-    use crate::{
-        features::FeatureFlag,
-        remote_server::manager::RemoteServerManager,
-        settings::DebugSettings,
-        terminal::model::session::{BootstrapSessionType, ShellLaunchData},
-    };
-
     use super::IsLegacySSHSession;
+    use crate::features::FeatureFlag;
+    use crate::remote_server::manager::RemoteServerManager;
+    use crate::settings::DebugSettings;
+    use crate::terminal::model::session::{BootstrapSessionType, ShellLaunchData};
 
     // When the remote server feature flag is enabled and the session is a
     // legacy SSH session, use the remote server executor *if* the manager
@@ -309,13 +306,12 @@ fn new_command_executor_for_local_tty_session(
 
 #[cfg(test)]
 pub mod testing {
-    use crate::terminal::shell::ShellType;
-
     use anyhow::anyhow;
     use command::r#async::Command;
     use zap_ng_completer::completer::CommandOutput;
 
     use super::*;
+    use crate::terminal::shell::ShellType;
 
     /// Implementation of `CommandExecutor` for use in tests. This implementation simply executes
     /// the given command in a bash subprocess.

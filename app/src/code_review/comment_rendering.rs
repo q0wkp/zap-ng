@@ -13,6 +13,23 @@ use std::path::Path;
 use std::rc::Rc;
 
 use chrono::{Duration, Local};
+use pathfinder_color::ColorU;
+use zap_ng_core::ui::theme::color::internal_colors::{neutral_1, neutral_2, text_sub};
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_editor::content::buffer::InitialBufferState;
+use zap_ng_editor::render::element::VerticalExpansionBehavior;
+use zap_ng_ui::elements::new_scrollable::ScrollableAppearance;
+use zap_ng_ui::elements::{
+    Border, ChildView, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, ScrollbarWidth,
+    Shrinkable, Text,
+};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::text_layout::ClipConfig;
+use zap_ng_ui::units::Pixels;
+use zap_ng_ui::{
+    AppContext, Element, EventContext, SingletonEntity, View, ViewContext, ViewHandle,
+};
 
 use crate::appearance::Appearance;
 use crate::code::editor::comment_editor::create_readonly_comment_markdown_editor;
@@ -23,21 +40,6 @@ use crate::code_review::comments::{
 use crate::editor::InteractionState;
 use crate::notebooks::editor::view::RichTextEditorView;
 use crate::util::time_format::human_readable_approx_duration;
-use pathfinder_color::ColorU;
-use zap_ng_core::ui::theme::color::internal_colors::{neutral_1, neutral_2, text_sub};
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_editor::content::buffer::InitialBufferState;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_ui::elements::new_scrollable::ScrollableAppearance;
-use zap_ng_ui::elements::ScrollbarWidth;
-use zap_ng_ui::elements::{
-    Border, ChildView, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
-    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
-};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::units::Pixels;
-use zap_ng_ui::{AppContext, Element, EventContext, SingletonEntity, View, ViewContext, ViewHandle};
 
 /// Configuration for making the comment header clickable.
 pub(crate) struct HeaderClickHandler {

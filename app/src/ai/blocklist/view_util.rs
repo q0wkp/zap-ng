@@ -10,31 +10,19 @@ use std::sync::LazyLock;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, ParentElement,
-    },
-    fonts::Weight,
-    ui_components::{
-        button::ButtonVariant,
-        components::{UiComponent, UiComponentStyles},
-        text::Span,
-    },
-    AppContext, Element, EntityId, EventContext, SingletonEntity,
+use zap_ng_ui::elements::{
+    ChildAnchor, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
+    ParentOffsetBounds, Stack,
 };
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::text::Span;
+use zap_ng_ui::{AppContext, Element, EntityId, EventContext, SingletonEntity};
 
-use crate::{
-    themes::theme::{AnsiColorIdentifier, Fill, ZapNGTheme},
-    ui_components::icons::Icon,
-};
-
-use zap_ng_ui::elements::ChildAnchor;
-use zap_ng_ui::elements::Hoverable;
-use zap_ng_ui::elements::OffsetPositioning;
-use zap_ng_ui::elements::ParentAnchor;
-use zap_ng_ui::elements::ParentOffsetBounds;
-use zap_ng_ui::elements::Stack;
+use crate::themes::theme::{AnsiColorIdentifier, Fill, ZapNGTheme};
+use crate::ui_components::icons::Icon;
 
 const PROVIDER_BUTTON_ICON_SIZE: f32 = 14.;
 const PROVIDER_BUTTON_ICON_TEXT_GAP: f32 = 8.;

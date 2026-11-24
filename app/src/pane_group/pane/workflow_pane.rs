@@ -4,25 +4,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use anyhow::Context;
+use url::Url;
+use zap_ng_ui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
+
 use super::{
     DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, PaneView, ShareableLink,
     ShareableLinkError,
 };
-use crate::{
-    app_state::{LeafContents, WorkflowPaneSnapshot},
-    drive::{items::ZapNGDriveItemId, ZapNGDriveObjectSettings},
-    server::ids::SyncId,
-    workflows::{
-        manager::{WorkflowManager, WorkflowOpenSource},
-        workflow_view::{WorkflowView, WorkflowViewEvent},
-        WorkflowSelectionSource, WorkflowSource, WorkflowType, WorkflowViewMode,
-    },
-    workspaces::user_workspaces::UserWorkspaces,
-};
-use anyhow::Context;
-use std::{collections::HashMap, sync::Arc};
-use url::Url;
-use zap_ng_ui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
+use crate::app_state::{LeafContents, WorkflowPaneSnapshot};
+use crate::drive::items::ZapNGDriveItemId;
+use crate::drive::ZapNGDriveObjectSettings;
+use crate::server::ids::SyncId;
+use crate::workflows::manager::{WorkflowManager, WorkflowOpenSource};
+use crate::workflows::workflow_view::{WorkflowView, WorkflowViewEvent};
+use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType, WorkflowViewMode};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub struct WorkflowPane {
     view: ViewHandle<PaneView<WorkflowView>>,

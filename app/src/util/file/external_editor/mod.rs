@@ -14,8 +14,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use settings::EditorChoice;
-use zap_ng_util::path::LineAndColumnArg;
 use zap_ng_ui::{AppContext, SingletonEntity};
+use zap_ng_util::path::LineAndColumnArg;
 
 pub use self::settings::{EditorLayout, EditorSettings};
 

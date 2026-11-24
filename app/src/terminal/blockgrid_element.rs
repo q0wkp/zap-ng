@@ -3,13 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::appearance::Appearance;
-use crate::settings::EnforceMinimumContrast;
-use crate::terminal::blockgrid_renderer::BlockGridParams;
-use crate::terminal::model::blockgrid::BlockGrid;
-use crate::terminal::model::grid::Dimensions;
-use crate::terminal::model::ObfuscateSecrets;
-use crate::terminal::{color, SizeInfo};
 use pathfinder_geometry::vector::{vec2f, Vector2F};
 use zap_ng_ui::elements::{
     AfterLayoutContext, AppContext, Element, EventContext, LayoutContext, PaintContext, Point,
@@ -19,6 +12,13 @@ use zap_ng_ui::event::DispatchedEvent;
 use zap_ng_ui::geometry::rect::RectF;
 
 use super::blockgrid_renderer::GridRenderParams;
+use crate::appearance::Appearance;
+use crate::settings::EnforceMinimumContrast;
+use crate::terminal::blockgrid_renderer::BlockGridParams;
+use crate::terminal::model::blockgrid::BlockGrid;
+use crate::terminal::model::grid::Dimensions;
+use crate::terminal::model::ObfuscateSecrets;
+use crate::terminal::{color, SizeInfo};
 
 pub struct BlockGridElement {
     block_grid: BlockGrid,

@@ -4,9 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::*;
-use ai::skills::{ParsedSkill, SkillProvider, SkillScope};
 use std::path::PathBuf;
+
+use ai::skills::{ParsedSkill, SkillProvider, SkillScope};
+
+use super::*;
 
 #[test]
 fn test_skill_path_from_file_path_skill_md() {

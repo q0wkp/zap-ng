@@ -3,43 +3,39 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{
-    BlockLocation, LayOutArgs, LayoutTask, MAX_LAYOUT_CONTENT_CHARS_PER_PARALLEL_CHUNK,
-    MAX_LAYOUT_TASKS_PER_PARALLEL_CHUNK, chunk_layout_tasks, layout_mermaid_diagram_block,
-    layout_table_block, layout_temporary_blocks, layout_text_block,
-};
-use crate::{
-    content::{
-        buffer::{StyledBufferBlock, StyledBufferRun, StyledTextBlock},
-        edit::{
-            EditDelta, ParsedUrl, TemporaryBlock, highlight_urls, resolve_asset_source,
-            resolve_asset_source_relative_to_directory,
-        },
-        mermaid_diagram::{mermaid_asset_source, mermaid_diagram_layout},
-        text::{BufferBlockStyle, CodeBlockType, TextStylesWithMetadata},
-    },
-    render::{
-        layout::{TextLayout, add_link_to_style_and_font, markdown_inline_to_text_and_style_runs},
-        model::{
-            BlockItem, CODE_EDITOR_HIDDEN_SECTION_EXPANSION_LINES, LineCount, RenderLayoutOptions,
-            test_utils::TEST_STYLES,
-        },
-    },
-};
-use rangemap::RangeSet;
 use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use rangemap::RangeSet;
 use string_offset::CharOffset;
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{
-    App, SingletonEntity,
-    assets::asset_cache::{AssetCache, AssetSource, AssetState},
-    fonts::{Properties, Style, Weight},
-    image_cache::ImageType,
-    text_layout::{LayoutCache, StyleAndFont, TextStyle},
+use zap_ng_ui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
+use zap_ng_ui::fonts::{Properties, Style, Weight};
+use zap_ng_ui::image_cache::ImageType;
+use zap_ng_ui::text_layout::{LayoutCache, StyleAndFont, TextStyle};
+use zap_ng_ui::{App, SingletonEntity};
+
+use super::{
+    BlockLocation, LayOutArgs, LayoutTask, MAX_LAYOUT_CONTENT_CHARS_PER_PARALLEL_CHUNK,
+    MAX_LAYOUT_TASKS_PER_PARALLEL_CHUNK, chunk_layout_tasks, layout_mermaid_diagram_block,
+    layout_table_block, layout_temporary_blocks, layout_text_block,
+};
+use crate::content::buffer::{StyledBufferBlock, StyledBufferRun, StyledTextBlock};
+use crate::content::edit::{
+    EditDelta, ParsedUrl, TemporaryBlock, highlight_urls, resolve_asset_source,
+    resolve_asset_source_relative_to_directory,
+};
+use crate::content::mermaid_diagram::{mermaid_asset_source, mermaid_diagram_layout};
+use crate::content::text::{BufferBlockStyle, CodeBlockType, TextStylesWithMetadata};
+use crate::render::layout::{
+    TextLayout, add_link_to_style_and_font, markdown_inline_to_text_and_style_runs,
+};
+use crate::render::model::test_utils::TEST_STYLES;
+use crate::render::model::{
+    BlockItem, CODE_EDITOR_HIDDEN_SECTION_EXPANSION_LINES, LineCount, RenderLayoutOptions,
 };
 
 #[test]

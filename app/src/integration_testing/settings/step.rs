@@ -5,17 +5,16 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::{Setting, ToggleableSetting};
-use zap_ng_ui::{async_assert, integration::TestStep, windowing::WindowManager, SingletonEntity};
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::windowing::WindowManager;
+use zap_ng_ui::{async_assert, SingletonEntity};
 
-use crate::{
-    integration_testing::{
-        step::new_step_with_default_assertions, view_getters::theme_chooser_view,
-    },
-    settings_view::SettingsAction,
-    terminal::safe_mode_settings::SafeModeSettings,
-    window_settings::WindowSettings,
-    workspace::{Workspace, WorkspaceAction},
-};
+use crate::integration_testing::step::new_step_with_default_assertions;
+use crate::integration_testing::view_getters::theme_chooser_view;
+use crate::settings_view::SettingsAction;
+use crate::terminal::safe_mode_settings::SafeModeSettings;
+use crate::window_settings::WindowSettings;
+use crate::workspace::{Workspace, WorkspaceAction};
 
 /// Builds a step that will toggle a setting by [`SettingsAction`]. This can
 /// only update settings with a corresponding action on the settings view.

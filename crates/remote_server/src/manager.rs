@@ -11,20 +11,6 @@ use std::sync::Arc;
 #[cfg(not(target_family = "wasm"))]
 use std::time::Duration;
 
-use crate::auth::RemoteServerAuthContext;
-#[cfg(not(target_family = "wasm"))]
-use crate::client::ClientEvent;
-use crate::client::RemoteServerClient;
-use crate::setup::PreinstallCheckResult;
-#[cfg(not(target_family = "wasm"))]
-use crate::setup::RemoteOs;
-use crate::setup::RemotePlatform;
-use crate::setup::RemoteServerSetupState;
-use crate::setup::UnsupportedReason;
-#[cfg(not(target_family = "wasm"))]
-use crate::transport::Connection;
-use crate::transport::RemoteTransport;
-use crate::HostId;
 use repo_metadata::RepoMetadataUpdate;
 use serde::Serialize;
 #[cfg(not(target_family = "wasm"))]
@@ -33,6 +19,20 @@ use zap_ng_core::SessionId;
 #[cfg(not(target_family = "wasm"))]
 use zap_ng_ui::r#async::FutureExt as _;
 use zap_ng_ui::{Entity, ModelContext, ModelSpawner, SingletonEntity};
+
+use crate::auth::RemoteServerAuthContext;
+#[cfg(not(target_family = "wasm"))]
+use crate::client::ClientEvent;
+use crate::client::RemoteServerClient;
+#[cfg(not(target_family = "wasm"))]
+use crate::setup::RemoteOs;
+use crate::setup::{
+    PreinstallCheckResult, RemotePlatform, RemoteServerSetupState, UnsupportedReason,
+};
+#[cfg(not(target_family = "wasm"))]
+use crate::transport::Connection;
+use crate::transport::RemoteTransport;
+use crate::HostId;
 
 /// Maximum number of reconnection attempts after a spontaneous disconnect.
 #[cfg(not(target_family = "wasm"))]

@@ -3,14 +3,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: made a logger wait for the previous logger on the same path to finish before reusing it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
-use crate::{LogFileWriter, SimpleLogger, WriterFinished};
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
+
 use thiserror::Error;
 use zap_ng_ui::r#async::executor::Background;
 use zap_ng_ui::{Entity, SingletonEntity};
+
+use crate::{LogFileWriter, SimpleLogger, WriterFinished};
 
 #[derive(Error, Debug)]
 pub enum LogManagerError {
@@ -41,7 +43,8 @@ pub fn resolve_log_path(namespace: &str, relative_path: impl AsRef<Path>) -> Pat
 
 /// Returns the base log directory for a given namespace name.
 fn log_directory_path(namespace: &str) -> PathBuf {
-    let base_dir = zap_ng_core::paths::secure_state_dir().unwrap_or_else(zap_ng_core::paths::state_dir);
+    let base_dir =
+        zap_ng_core::paths::secure_state_dir().unwrap_or_else(zap_ng_core::paths::state_dir);
     base_dir.join(namespace)
 }
 

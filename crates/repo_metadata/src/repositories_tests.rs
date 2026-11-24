@@ -5,11 +5,12 @@
 
 use std::fs;
 
-use crate::repositories::{stub_git_repository, RepoDetectionSource};
-use crate::{repositories::DetectedRepositories, watcher::DirectoryWatcher};
 use virtual_fs::{Stub, VirtualFS};
-use zap_ng_util::standardized_path::StandardizedPath;
 use zap_ng_ui::App;
+use zap_ng_util::standardized_path::StandardizedPath;
+
+use crate::repositories::{stub_git_repository, DetectedRepositories, RepoDetectionSource};
+use crate::watcher::DirectoryWatcher;
 
 #[test]
 fn test_detect_possible_git_repo_non_existent_directory() {

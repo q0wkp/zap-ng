@@ -3,16 +3,14 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::{
+    resizable_state_handle, Container, CrossAxisAlignment, DragBarSide, Flex, MainAxisAlignment,
+    MainAxisSize, ParentElement, Rect, Resizable, ResizableStateHandle, Shrinkable, Stack, Text,
+};
 use zap_ng_ui::fonts::FamilyId;
-use zap_ng_ui::SingletonEntity as _;
 use zap_ng_ui::{
-    color::ColorU,
-    elements::{
-        resizable_state_handle, Container, CrossAxisAlignment, DragBarSide, Flex,
-        MainAxisAlignment, MainAxisSize, ParentElement, Rect, Resizable, ResizableStateHandle,
-        Shrinkable, Stack, Text,
-    },
-    AppContext, Element, Entity, TypedActionView, View, ViewContext,
+    AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
 };
 
 pub struct RootView {
@@ -85,7 +83,9 @@ impl View for RootView {
                 ),
             )
             .with_dragbar_side(DragBarSide::Bottom)
-            .with_dragbar_color(zap_ng_ui::elements::Fill::Solid(ColorU::new(0, 255, 255, 200)))
+            .with_dragbar_color(zap_ng_ui::elements::Fill::Solid(ColorU::new(
+                0, 255, 255, 200,
+            )))
             .on_resize(move |ctx, _| {
                 ctx.notify();
             })
@@ -119,7 +119,9 @@ impl View for RootView {
                 ),
             )
             .with_dragbar_side(DragBarSide::Right)
-            .with_dragbar_color(zap_ng_ui::elements::Fill::Solid(ColorU::new(255, 255, 0, 200)))
+            .with_dragbar_color(zap_ng_ui::elements::Fill::Solid(ColorU::new(
+                255, 255, 0, 200,
+            )))
             .on_resize(move |ctx, _| {
                 ctx.notify();
             })

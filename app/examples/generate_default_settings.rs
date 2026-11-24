@@ -22,7 +22,9 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use settings::schema::SettingSchemaEntry;
-use zap_ng_core::features::{FeatureFlag, DEBUG_FLAGS, DOGFOOD_FLAGS, PREVIEW_FLAGS, RELEASE_FLAGS};
+use zap_ng_core::features::{
+    FeatureFlag, DEBUG_FLAGS, DOGFOOD_FLAGS, PREVIEW_FLAGS, RELEASE_FLAGS,
+};
 use zap_ng_ui_extras::user_preferences::toml_backed::TomlBackedUserPreferences;
 use zap_ng_ui_extras::user_preferences::UserPreferences as _;
 

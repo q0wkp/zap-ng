@@ -14,8 +14,8 @@
 use std::path::Path;
 
 use zap_ng_core::HostId;
-use zap_ng_util::standardized_path::StandardizedPath;
 use zap_ng_ui::{AppContext, ModelContext, ModelHandle, SingletonEntity};
+use zap_ng_util::standardized_path::StandardizedPath;
 
 use crate::file_tree_store::FileTreeState;
 use crate::file_tree_update::RepoMetadataUpdate;

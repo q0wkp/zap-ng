@@ -4,7 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_core::ui::theme::{phenomenon::PhenomenonStyle, Fill};
+use zap_ng_core::ui::theme::phenomenon::PhenomenonStyle;
+use zap_ng_core::ui::theme::Fill;
 use zap_ng_ui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisSize,
     MouseStateHandle, ParentElement, Radius, Stack,

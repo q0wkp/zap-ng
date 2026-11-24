@@ -11,15 +11,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use bimap::BiMap;
-
 use futures_util::stream::AbortHandle;
 use string_offset::{ByteOffset, CharOffset};
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_editor::content::buffer::{Buffer, ToBufferCharOffset};
 use zap_ng_editor::content::diff::{text_diff, TextDiff};
+use zap_ng_ui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 use zap_ng_util::content_version::ContentVersion;
 use zap_ng_util::file::{FileId, FileLoadError, FileSaveError};
-use zap_ng_ui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 
 use super::buffer_location::{BufferLocation, SyncClock};
 

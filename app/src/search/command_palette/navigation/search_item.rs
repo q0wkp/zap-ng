@@ -3,6 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ordered_float::OrderedFloat;
+use zap_ng_ui::elements::Container;
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
+
 use crate::appearance::Appearance;
 use crate::pane_group::PaneId;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;
@@ -13,9 +17,6 @@ use crate::search::item::IconLocation;
 use crate::search::result_renderer::ItemHighlightState;
 use crate::session_management::SessionNavigationData;
 use crate::ui_components::icons::Icon;
-use ordered_float::OrderedFloat;
-use zap_ng_ui::elements::Container;
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
 /// Search item to render a session within the command palette.
 pub struct SearchItem {

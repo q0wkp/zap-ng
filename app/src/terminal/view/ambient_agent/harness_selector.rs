@@ -11,19 +11,18 @@
 use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::{
-    elements::{
-        Border, ChildAnchor, ChildView, OffsetPositioning, ParentAnchor, ParentElement as _,
-        ParentOffsetBounds, Stack,
-    },
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
-};
-
 use zap_ng_cli::agent::Harness;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_core::ui::theme::Fill;
+use zap_ng_ui::elements::{
+    Border, ChildAnchor, ChildView, OffsetPositioning, ParentAnchor, ParentElement as _,
+    ParentOffsetBounds, Stack,
+};
+use zap_ng_ui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
 
 use crate::ai::blocklist::agent_view::agent_input_footer::AgentInputButtonTheme;
 use crate::ai::harness_display::{display_name, icon_for};

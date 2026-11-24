@@ -7,9 +7,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use settings::{
-    macros::define_settings_group, RespectUserSyncSetting, SupportedPlatforms, SyncToCloud,
-};
+use settings::macros::define_settings_group;
+use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
 use zap_ng_core::ui::theme::AnsiColorIdentifier;
 
 #[derive(

@@ -6,17 +6,18 @@
 
 use std::sync::Arc;
 
-use zap_ng_ui::{
-    async_assert, integration::TestStep, windowing::WindowManager, SingletonEntity, WindowId,
-};
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::windowing::WindowManager;
+use zap_ng_ui::{async_assert, SingletonEntity, WindowId};
 
-use crate::{
-    ai::facts::{view::AIFactPage, AIMemory},
-    cloud_object::{model::persistence::ObjectStoreModel, update_manager::UpdateManager, Space},
-    integration_testing::view_getters::workspace_view,
-    server::ids::{ClientId, SyncId},
-    workspaces::user_workspaces::UserWorkspaces,
-};
+use crate::ai::facts::view::AIFactPage;
+use crate::ai::facts::AIMemory;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::update_manager::UpdateManager;
+use crate::cloud_object::Space;
+use crate::integration_testing::view_getters::workspace_view;
+use crate::server::ids::{ClientId, SyncId};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 /// Create a personal rule and save its sync ID into the step data.
 pub fn create_a_personal_rule(

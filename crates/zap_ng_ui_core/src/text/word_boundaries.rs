@@ -3,14 +3,14 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::borrow::Cow;
+use std::collections::HashSet;
 use std::iter::Peekable;
-use std::{borrow::Cow, collections::HashSet};
 
 use itertools::Either;
 use string_offset::CharOffset;
 
 use super::point::Point;
-
 use super::words::is_default_word_boundary;
 use super::TextBuffer;
 

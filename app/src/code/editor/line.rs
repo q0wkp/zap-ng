@@ -4,6 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::ops::Range;
+
 use zap_ng_editor::render::model::{LineCount, RenderLineLocation};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::context_chips::ContextChipKind;
-use crate::integration_testing::view_getters::single_terminal_view_for_tab;
 use zap_ng_ui::async_assert;
 use zap_ng_ui::integration::AssertionCallback;
+
+use crate::context_chips::ContextChipKind;
+use crate::integration_testing::view_getters::single_terminal_view_for_tab;
 
 /// Assertion that the working dir chip is present in the current prompt.
 pub fn assert_working_dir_is_present(tab_index: usize) -> AssertionCallback {

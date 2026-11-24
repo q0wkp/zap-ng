@@ -48,4 +48,5 @@ pub use secrets::{
     set_user_and_enterprise_secret_regexes, ObfuscateSecrets, RespectObfuscatedSecrets, Secret,
     SecretHandle,
 };
-pub use zap_ng_terminal::model::{char_or_str, escape_sequences, grid::cell, mouse, BlockId};
+pub use zap_ng_terminal::model::grid::cell;
+pub use zap_ng_terminal::model::{char_or_str, escape_sequences, mouse, BlockId};

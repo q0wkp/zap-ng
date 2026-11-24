@@ -16,8 +16,7 @@ use zap_ng_ui::elements::{
     FormattedTextElement, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
     SelectableArea, SelectionHandle, Text,
 };
-use zap_ng_ui::fonts::Properties;
-use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::fonts::{Properties, Weight};
 use zap_ng_ui::prelude::{CornerRadius, Radius};
 use zap_ng_ui::text_layout::TextAlignment;
 use zap_ng_ui::ui_components::button::ButtonVariant;

@@ -7,25 +7,22 @@ use std::borrow::Cow;
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use ui_components::{
-    button, button::Button as ButtonComponent, Component, MouseEventHandler, Options as _,
+use ui_components::button::Button as ButtonComponent;
+use ui_components::{button, Component, MouseEventHandler, Options as _};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::color::coloru_with_opacity;
+use zap_ng_core::ui::color::contrast::relative_luminance;
+use zap_ng_core::ui::theme::phenomenon::PhenomenonStyle;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_ui::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Rect,
 };
-use zap_ng_core::ui::{
-    appearance::Appearance,
-    color::{coloru_with_opacity, contrast::relative_luminance},
-    theme::{phenomenon::PhenomenonStyle, Fill},
-};
-use zap_ng_ui::{
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Rect,
-    },
-    fonts::Weight,
-    keymap::Keystroke,
-    prelude::*,
-    ui_components::checkbox::Checkbox as ZapNGCheckbox,
-    ui_components::components::{UiComponent as _, UiComponentStyles},
-};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::prelude::*;
+use zap_ng_ui::ui_components::checkbox::Checkbox as ZapNGCheckbox;
+use zap_ng_ui::ui_components::components::{UiComponent as _, UiComponentStyles};
 
 const CALLOUT_WIDTH: f32 = 480.;
 const CALLOUT_BORDER_WIDTH: f32 = 1.;

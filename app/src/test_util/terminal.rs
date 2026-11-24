@@ -4,62 +4,58 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::sync::Arc;
+
 use repo_metadata::repositories::DetectedRepositories;
+use repo_metadata::watcher::DirectoryWatcher;
 #[cfg(feature = "local_fs")]
 use repo_metadata::RepoMetadataModel;
-use std::sync::Arc;
-use zap_ng_core::ui::appearance::Appearance;
-
-use crate::ai::agent_conversations_model::AgentConversationsModel;
-use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
-use crate::ai::document::ai_document_model::AIDocumentModel;
-use crate::ai::mcp::{
-    gallery::MCPGalleryManager, templatable_manager::TemplatableMCPServerManager,
-};
-use crate::ai::skills::SkillManager;
-use crate::code_review::git_status_update::GitStatusUpdateModel;
-use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
-use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
-use zap_ng_ui::{platform::WindowStyle, App, ViewHandle, WindowId};
 use watcher::HomeDirectoryWatcher;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::{App, ViewHandle, WindowId};
 
 use super::settings::initialize_settings_for_tests;
+use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::agent_providers::AgentProviderSecrets;
-use crate::settings::CloudSyncTokenStore;
-use crate::ai::blocklist::BlocklistAIPermissions;
-use crate::ai::blocklist::SerializedBlockListItem;
+use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
+use crate::ai::blocklist::{
+    BlocklistAIHistoryModel, BlocklistAIPermissions, SerializedBlockListItem,
+};
+use crate::ai::document::ai_document_model::AIDocumentModel;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::LLMPreferences;
+use crate::ai::mcp::gallery::MCPGalleryManager;
+use crate::ai::mcp::templatable_manager::TemplatableMCPServerManager;
 use crate::ai::restored_conversations::RestoredAgentConversations;
-use crate::auth::AuthManager;
-use crate::auth::AuthStateProvider;
+use crate::ai::skills::SkillManager;
+use crate::ai::AIRequestUsageModel;
+use crate::auth::{AuthManager, AuthStateProvider};
 use crate::changelog_model::ChangelogModel;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::update_manager::UpdateManager;
+use crate::code_review::git_status_update::GitStatusUpdateModel;
+use crate::context_chips::prompt::Prompt;
+use crate::experiments;
+use crate::network::NetworkStatus;
 use crate::pricing::PricingInfoModel;
+use crate::search::files::model::FileSearchModel;
+use crate::settings::{CloudSyncTokenStore, PrivacySettings};
+use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::suggestions::ignored_suggestions_model::IgnoredSuggestionsModel;
+use crate::system::{SystemInfo, SystemStats};
+use crate::terminal::alt_screen_reporting::AltScreenReporting;
+use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
+use crate::terminal::keys::TerminalKeybindings;
+use crate::terminal::resizable_data::ResizableData;
 use crate::terminal::view::inline_banner::ByoLlmAuthBannerSessionState;
+use crate::terminal::{History, TerminalView};
 use crate::undo_close::UndoCloseStack;
-use crate::workspace::{OneTimeModalModel, WorkspaceRegistry};
-use crate::{
-    ai::{blocklist::BlocklistAIHistoryModel, AIRequestUsageModel},
-    cloud_object::model::persistence::ObjectStoreModel,
-    cloud_object::update_manager::UpdateManager,
-    context_chips::prompt::Prompt,
-    experiments,
-    network::NetworkStatus,
-    search::files::model::FileSearchModel,
-    settings::PrivacySettings,
-    settings_view::keybindings::KeybindingChangedNotifier,
-    system::SystemInfo,
-    system::SystemStats,
-    terminal::{
-        alt_screen_reporting::AltScreenReporting, keys::TerminalKeybindings,
-        resizable_data::ResizableData, History, TerminalView,
-    },
-    workflows::local_workflows::LocalWorkflows,
-    workspace::{sync_inputs::SyncedInputState, ActiveSession},
-    workspaces::user_workspaces::UserWorkspaces,
-};
-use repo_metadata::watcher::DirectoryWatcher;
+use crate::workflows::local_workflows::LocalWorkflows;
+use crate::workspace::sync_inputs::SyncedInputState;
+use crate::workspace::{ActiveSession, OneTimeModalModel, WorkspaceRegistry};
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
 
 /// Initializes all of the necessary models to use a terminal view.
 pub fn initialize_app_for_terminal_view(app: &mut App) {

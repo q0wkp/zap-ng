@@ -4,25 +4,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    elements::{CrossAxisAlignment, Fill, Flex, ParentElement, Shrinkable},
-    presenter::ChildView,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
-};
+use zap_ng_ui::elements::{CrossAxisAlignment, Fill, Flex, ParentElement, Shrinkable};
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::{Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
-use crate::{
-    appearance::Appearance,
-    editor::{EditorView, Event, SingleLineEditorOptions, TextOptions},
-    report_if_error, send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    terminal::{
-        available_shells::{AvailableShell, AvailableShells},
-        local_tty::shell::is_valid_path_or_command_for_supported_shell,
-        session_settings::{SessionSettings, SessionSettingsChangedEvent},
-    },
-    view_components::{Dropdown, DropdownItem},
-};
+use crate::appearance::Appearance;
+use crate::editor::{EditorView, Event, SingleLineEditorOptions, TextOptions};
+use crate::server::telemetry::TelemetryEvent;
+use crate::terminal::available_shells::{AvailableShell, AvailableShells};
+use crate::terminal::local_tty::shell::is_valid_path_or_command_for_supported_shell;
+use crate::terminal::session_settings::{SessionSettings, SessionSettingsChangedEvent};
+use crate::view_components::{Dropdown, DropdownItem};
+use crate::{report_if_error, send_telemetry_from_ctx};
 
 /// A view for configuring the initial shell for new sessions. This can be the
 /// user's login shell, the default installed version of zsh, bash, or fish,

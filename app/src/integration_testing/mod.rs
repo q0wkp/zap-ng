@@ -41,10 +41,10 @@ pub mod terminal;
 pub mod themes;
 pub mod type_getters;
 pub mod view_getters;
-pub mod zap_ng_drive;
 pub mod window;
 pub mod workflow;
 pub mod workspace;
+pub mod zap_ng_drive;
 
 pub fn view_of_type<T: View>(app: &App, window_id: WindowId, tab_index: usize) -> ViewHandle<T> {
     app.views_of_type(window_id)

@@ -4,39 +4,37 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ai::LLMId;
+use pathfinder_color::ColorU;
+use ui_components::{button, Component as _, Options as _};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::icons::Icon;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_ui::elements::{
+    AnchorPair, Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
+    CornerRadius, CrossAxisAlignment, Dismiss, Empty, Flex, FormattedTextElement, Hoverable,
+    Icon as ZapNGUiIcon, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
+    OffsetType, ParentElement, ParentOffsetBounds, PositioningAxis, Radius, SavePosition,
+    ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Stack, Text, XAxisAnchor, YAxisAnchor,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::scene::DropShadow;
+use zap_ng_ui::text_layout::TextAlignment;
+use zap_ng_ui::ui_components::components::{UiComponent as _, UiComponentStyles};
+use zap_ng_ui::{
+    AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
+};
+
 use super::two_line_button::{render_two_line_button, TwoLineButtonSpec};
 use super::OnboardingSlide;
 use crate::localization::localized;
 use crate::model::{OnboardingStateEvent, OnboardingStateModel};
 use crate::slides::{bottom_nav, layout, slide_content};
 use crate::visuals::agent_visual;
-use ui_components::{button, Component as _, Options as _};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::{
-    appearance::Appearance,
-    theme::{color::internal_colors, Fill},
-};
-use zap_ng_ui::{
-    elements::{
-        AnchorPair, Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
-        CornerRadius, CrossAxisAlignment, Dismiss, Empty, Flex, FormattedTextElement, Hoverable,
-        Icon as ZapNGUiIcon, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
-        OffsetType, ParentElement, ParentOffsetBounds, PositioningAxis, Radius, SavePosition,
-        ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Stack, Text, XAxisAnchor, YAxisAnchor,
-    },
-    fonts::Properties,
-    fonts::Weight,
-    keymap::Keystroke,
-    platform::Cursor,
-    scene::DropShadow,
-    text_layout::TextAlignment,
-    ui_components::components::{UiComponent as _, UiComponentStyles},
-    AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
-};
-
-use ai::LLMId;
-use pathfinder_color::ColorU;
-use zap_ng_core::ui::icons::Icon;
 
 /// Information about a model displayed on the onboarding slide.
 #[derive(Clone, Debug)]
@@ -917,8 +915,7 @@ impl AgentSlide {
         );
 
         let step_index = 2;
-        let step_count = if zap_ng_core::features::FeatureFlag::ZapNewSettingsModes.is_enabled()
-        {
+        let step_count = if zap_ng_core::features::FeatureFlag::ZapNewSettingsModes.is_enabled() {
             5
         } else {
             4

@@ -4,35 +4,32 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::{features::FeatureFlag, send_telemetry_from_ctx, ui::appearance::Appearance};
-use zap_ng_ui::{keymap::Keystroke, EntityId, SingletonEntity, ViewContext};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::send_telemetry_from_ctx;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::{EntityId, SingletonEntity, ViewContext};
 
-use crate::{
-    ai::{
-        agent::conversation::AIConversationId,
-        blocklist::{
-            agent_view::{
-                AgentViewEntryBlock, AgentViewEntryBlockEvent, AgentViewEntryBlockParams,
-                AgentViewEntryOrigin, AutoTriggerBehavior, DismissalStrategy, EnterAgentViewError,
-                EphemeralMessage, ENTER_OR_EXIT_CONFIRMATION_WINDOW,
-            },
-            history_model::LoadedConversationData,
-            BlocklistAIHistoryModel,
-        },
-    },
-    global_resource_handles::GlobalResourceHandlesProvider,
-    persistence::ModelEvent,
-    server::telemetry::TelemetryAgentViewEntryOrigin,
-    terminal::{
-        input::message_bar::{Message, MessageItem},
-        model::rich_content::RichContentType,
-        view::{AgentViewEntryMetadata, RichContentInsertionPosition, RichContentMetadata},
-        TerminalView,
-    },
-    view_components::DismissibleToast,
-    workspace::ToastStack,
-    TelemetryEvent,
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::blocklist::agent_view::{
+    AgentViewEntryBlock, AgentViewEntryBlockEvent, AgentViewEntryBlockParams, AgentViewEntryOrigin,
+    AutoTriggerBehavior, DismissalStrategy, EnterAgentViewError, EphemeralMessage,
+    ENTER_OR_EXIT_CONFIRMATION_WINDOW,
 };
+use crate::ai::blocklist::history_model::LoadedConversationData;
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::global_resource_handles::GlobalResourceHandlesProvider;
+use crate::persistence::ModelEvent;
+use crate::server::telemetry::TelemetryAgentViewEntryOrigin;
+use crate::terminal::input::message_bar::{Message, MessageItem};
+use crate::terminal::model::rich_content::RichContentType;
+use crate::terminal::view::{
+    AgentViewEntryMetadata, RichContentInsertionPosition, RichContentMetadata,
+};
+use crate::terminal::TerminalView;
+use crate::view_components::DismissibleToast;
+use crate::workspace::ToastStack;
+use crate::TelemetryEvent;
 
 pub const ENTER_AGAIN_TO_SEND_MESSAGE_ID: &str = "enter_again_to_send";
 

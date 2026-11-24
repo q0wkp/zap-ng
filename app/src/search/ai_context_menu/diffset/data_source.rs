@@ -3,13 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_ui::AppContext;
+
 use super::search_item::DiffSetSearchItem;
 use crate::code_review::diff_state::DiffMode;
-
 use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
 use crate::search::data_source::{Query, QueryResult};
 use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
-use zap_ng_ui::AppContext;
 
 const UNCOMMITTED_CHANGES_NAME: &str = "uncommitted changes";
 const MAIN_BRANCH_CHANGES_NAME: &str = "changes vs. main branch";

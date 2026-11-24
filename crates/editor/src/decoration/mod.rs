@@ -5,7 +5,9 @@
 
 use zap_ng_ui::ModelContext;
 
-use crate::content::{buffer::BufferSnapshot, edit::PreciseDelta, version::BufferVersion};
+use crate::content::buffer::BufferSnapshot;
+use crate::content::edit::PreciseDelta;
+use crate::content::version::BufferVersion;
 
 pub trait DecorationLayer {
     fn update_internal_state_with_delta(

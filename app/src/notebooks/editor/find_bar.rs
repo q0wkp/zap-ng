@@ -3,46 +3,38 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{fmt::Write, time::Duration};
+use std::fmt::Write;
+use std::time::Duration;
 
 use async_channel::Sender;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_editor::{
-    render::model::{AutoScrollMode, Decoration},
-    search::{SearchEvent, Searcher},
+use zap_ng_editor::render::model::{AutoScrollMode, Decoration};
+use zap_ng_editor::search::{SearchEvent, Searcher};
+use zap_ng_ui::accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole};
+use zap_ng_ui::elements::{
+    Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    Empty, Flex, MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
+    PositionedElementOffsetBounds, Radius, Rect, Shrinkable, Stack,
 };
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::toggle_button::ToggleButton;
 use zap_ng_ui::{
-    accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole},
-    elements::{
-        Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        Empty, Flex, MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
-        PositionedElementOffsetBounds, Radius, Rect, Shrinkable, Stack,
-    },
-    platform::Cursor,
-    presenter::ChildView,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-        toggle_button::ToggleButton,
-    },
     AppContext, BlurContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity,
     TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use crate::{
-    appearance::Appearance,
-    debounce::debounce,
-    editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions, TextOptions},
-    ui_components::icons::Icon,
-    view_components::find::{
-        CASE_SENSITIVE_LABEL, CASE_SENSITIVE_TOOLTIP, FIND_BAR_WIDTH, REGEX_TOGGLE_LABEL,
-        REGEX_TOGGLE_TOOLTIP,
-    },
-};
-
-use super::{
-    model::NotebooksEditorModel,
-    view::{EditorViewEvent, RichTextEditorView},
+use super::model::NotebooksEditorModel;
+use super::view::{EditorViewEvent, RichTextEditorView};
+use crate::appearance::Appearance;
+use crate::debounce::debounce;
+use crate::editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions, TextOptions};
+use crate::ui_components::icons::Icon;
+use crate::view_components::find::{
+    CASE_SENSITIVE_LABEL, CASE_SENSITIVE_TOOLTIP, FIND_BAR_WIDTH, REGEX_TOGGLE_LABEL,
+    REGEX_TOGGLE_TOOLTIP,
 };
 
 /// View for the find bar within a notebook.
@@ -369,10 +361,14 @@ impl View for FindBar {
         let has_matches = searcher.match_count() > 0;
 
         let find_icon = Container::new(
-            ConstrainedBox::new(Icon::Find.to_zap_ng_ui_icon(theme.active_ui_detail()).finish())
-                .with_height(editor_height)
-                .with_width(editor_height)
-                .finish(),
+            ConstrainedBox::new(
+                Icon::Find
+                    .to_zap_ng_ui_icon(theme.active_ui_detail())
+                    .finish(),
+            )
+            .with_height(editor_height)
+            .with_width(editor_height)
+            .finish(),
         )
         .with_padding_left(12.)
         .with_padding_top(16.)

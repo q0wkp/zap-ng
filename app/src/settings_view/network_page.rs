@@ -13,16 +13,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use settings::Setting;
+use zap_ng_ui::elements::{
+    Align, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, ParentElement, Text,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{
-        Align, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, MainAxisAlignment,
-        MainAxisSize, MouseStateHandle, ParentElement, Text,
-    },
-    fonts::{Properties, Weight},
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
     AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 

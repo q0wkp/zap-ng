@@ -5,11 +5,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows console-subsystem attribute and GPU-selection statics; renamed the Warp and Zap names to ZapNG.
 
 use anyhow::Result;
-use zap_ng_core::{
-    channel::{Channel, ChannelConfig, ChannelState},
-    features::DEBUG_FLAGS,
-    AppId,
-};
+use zap_ng_core::channel::{Channel, ChannelConfig, ChannelState};
+use zap_ng_core::features::DEBUG_FLAGS;
+use zap_ng_core::AppId;
 
 // ZapNG OSS 构建的入口,简单包一层 zap_ng::run()。
 fn main() -> Result<()> {

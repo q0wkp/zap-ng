@@ -3,14 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
-use crate::ai::conversation_status_ui::{render_status_element, STATUS_ELEMENT_PADDING};
-use crate::appearance::Appearance;
-use crate::search::{ItemHighlightState, SearchItem};
-use crate::terminal::history::LinkedWorkflowData;
-use crate::terminal::input::inline_history::data_source::AcceptHistoryItem;
-use crate::terminal::input::inline_menu::styles as inline_styles;
-use crate::util::time_format::format_approx_duration_from_now_utc;
 use chrono::{DateTime, Local};
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
@@ -23,6 +15,15 @@ use zap_ng_ui::prelude::{Align, CrossAxisAlignment, Flex, MainAxisAlignment, Mai
 use zap_ng_ui::scene::{CornerRadius, Radius};
 use zap_ng_ui::text_layout::ClipConfig;
 use zap_ng_ui::{AppContext, Element, SingletonEntity};
+
+use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
+use crate::ai::conversation_status_ui::{render_status_element, STATUS_ELEMENT_PADDING};
+use crate::appearance::Appearance;
+use crate::search::{ItemHighlightState, SearchItem};
+use crate::terminal::history::LinkedWorkflowData;
+use crate::terminal::input::inline_history::data_source::AcceptHistoryItem;
+use crate::terminal::input::inline_menu::styles as inline_styles;
+use crate::util::time_format::format_approx_duration_from_now_utc;
 
 #[derive(Debug, Clone)]
 pub struct InlineHistoryItem {

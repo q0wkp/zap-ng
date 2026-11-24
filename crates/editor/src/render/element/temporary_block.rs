@@ -5,9 +5,10 @@
 
 use zap_ng_core::ui::theme::Fill;
 
-use crate::render::model::{BlockItem, Decoration, RenderState, viewport::ViewportItem};
-
-use super::{RenderableBlock, paint::RenderContext};
+use super::RenderableBlock;
+use super::paint::RenderContext;
+use crate::render::model::viewport::ViewportItem;
+use crate::render::model::{BlockItem, Decoration, RenderState};
 
 pub struct RenderableTemporaryBlock {
     viewport_item: ViewportItem,
@@ -46,7 +47,12 @@ impl RenderableBlock for RenderableTemporaryBlock {
     ) {
     }
 
-    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, _app: &zap_ng_ui::AppContext) {
+    fn paint(
+        &mut self,
+        model: &RenderState,
+        ctx: &mut RenderContext,
+        _app: &zap_ng_ui::AppContext,
+    ) {
         // We cannot use `extract_block` macro here since we need to locate the viewport item by content height instead of charoffset
         // (temporary block has an offset of zero).
         let content = model.content();

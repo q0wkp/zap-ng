@@ -6,11 +6,8 @@
 
 use std::collections::HashMap;
 
-use zap_ng_ui::elements::resizable_state_handle;
-use zap_ng_ui::elements::ResizableStateHandle;
-use zap_ng_ui::Entity;
-use zap_ng_ui::SingletonEntity;
-use zap_ng_ui::WindowId;
+use zap_ng_ui::elements::{resizable_state_handle, ResizableStateHandle};
+use zap_ng_ui::{Entity, SingletonEntity, WindowId};
 
 use crate::app_state::WindowSnapshot;
 

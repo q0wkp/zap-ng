@@ -3,6 +3,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::sync::Arc;
+
+use fuzzy_match::FuzzyMatchResult;
+use ordered_float::OrderedFloat;
+use pathfinder_color::ColorU;
+use zap_ng_ui::elements::{
+    Align, ConstrainedBox, Container, Flex, Highlight, ParentElement, Shrinkable, Text,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::keymap::{DescriptionContext, Keystroke};
+use zap_ng_ui::ui_components::components::UiComponent;
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
+
 use crate::appearance::Appearance;
 use crate::drive::cloud_object_styling::zap_ng_drive_icon_color;
 use crate::drive::DriveObjectType;
@@ -15,17 +28,6 @@ use crate::search::item::SearchItem;
 use crate::search::result_renderer::ItemHighlightState;
 use crate::ui_components::icons::Icon;
 use crate::util::bindings::{BindingGroup, CommandBinding};
-use fuzzy_match::FuzzyMatchResult;
-use ordered_float::OrderedFloat;
-use pathfinder_color::ColorU;
-use std::sync::Arc;
-use zap_ng_ui::elements::{
-    Align, ConstrainedBox, Container, Flex, Highlight, ParentElement, Shrinkable, Text,
-};
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::{DescriptionContext, Keystroke};
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
 /// A matched binding from a search query.
 #[derive(Debug)]

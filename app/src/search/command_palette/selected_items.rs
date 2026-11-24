@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::search::command_palette::mixer::ItemSummary;
 use bounded_vec_deque::BoundedVecDeque;
 use zap_ng_ui::{Entity, SingletonEntity};
+
+use crate::search::command_palette::mixer::ItemSummary;
 
 /// Maximum number of elements to store. Per the [`BoundedVecDeque`] docs, it is recommended that
 /// this is one less than the power of two to avoid unnecessary allocations.

@@ -4,28 +4,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use parking_lot::FairMutex;
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{
-    r#async::SpawnedFutureHandle, AppContext, EntityId, SingletonEntity as _, ViewContext,
-    ViewHandle,
-};
-
-use crate::terminal::{
-    model::{
-        ansi::SystemDetails,
-        block::BlockId,
-        session::SessionId,
-        terminal_model::{SubshellInitializationInfo, TmuxInstallationState},
-    },
-    settings::TerminalSettings,
-    shell::ShellType,
-    ssh::{error::SshErrorBlock, install_tmux::SshInstallTmuxBlock, zapngify::SshZapNGifyBlock},
-    TerminalModel, TerminalView,
-};
-use std::{collections::HashMap, sync::Arc};
+use zap_ng_ui::r#async::SpawnedFutureHandle;
+use zap_ng_ui::{AppContext, EntityId, SingletonEntity as _, ViewContext, ViewHandle};
 
 use super::success_block::ZapNGifySuccessBlock;
+use crate::terminal::model::ansi::SystemDetails;
+use crate::terminal::model::block::BlockId;
+use crate::terminal::model::session::SessionId;
+use crate::terminal::model::terminal_model::{SubshellInitializationInfo, TmuxInstallationState};
+use crate::terminal::settings::TerminalSettings;
+use crate::terminal::shell::ShellType;
+use crate::terminal::ssh::error::SshErrorBlock;
+use crate::terminal::ssh::install_tmux::SshInstallTmuxBlock;
+use crate::terminal::ssh::zapngify::SshZapNGifyBlock;
+use crate::terminal::{TerminalModel, TerminalView};
 
 /// A unique identifier for a subshell separator.
 pub type SeparatorId = usize;

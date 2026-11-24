@@ -4,7 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{env, fs::read_to_string};
+use std::env;
+use std::fs::read_to_string;
 
 use anyhow::{Context as _, Result};
 use channel_versions::{ChannelChangelogs, ChannelVersion, ChannelVersions, VersionInfo};

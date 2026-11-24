@@ -4,8 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: tested that CLAUDE.md is kept through indexing, file updates and persistence; renamed the Warp and Zap names to ZapNG.
 
-use super::*;
 use std::path::PathBuf;
+
+use super::*;
 
 #[test]
 fn test_find_applicable_rules_empty_rules() {

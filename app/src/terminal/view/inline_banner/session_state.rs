@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::settings::{AISettings, AISettingsChangedEvent};
 use settings::Setting;
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+
+use crate::settings::{AISettings, AISettingsChangedEvent};
 
 /// Tracks whether the BYO LLM auth banner (e.g., AWS Bedrock login) has been dismissed.
 ///

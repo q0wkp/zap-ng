@@ -4,6 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ordered_float::OrderedFloat;
+use zap_ng_ui::elements::{Clipped, Container, Flex, Highlight, ParentElement, Shrinkable, Text};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
+
 use crate::appearance::Appearance;
 use crate::cloud_object::StoredObject;
 use crate::drive::cloud_object_styling::zap_ng_drive_icon_color;
@@ -16,10 +21,6 @@ use crate::search::result_renderer::ItemHighlightState;
 use crate::search::workflows::fuzzy_match::FuzzyMatchWorkflowResult;
 use crate::ui_components::icons::Icon;
 use crate::workflows::WorkflowObject;
-use ordered_float::OrderedFloat;
-use zap_ng_ui::elements::{Clipped, Container, Flex, Highlight, ParentElement, Shrinkable, Text};
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
 /// Search item result for a cloud workflow.
 #[derive(Debug)]

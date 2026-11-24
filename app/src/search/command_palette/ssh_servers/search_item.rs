@@ -6,11 +6,12 @@
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
 use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::{
-    elements::{Align, ConstrainedBox, Flex, Highlight, ParentElement, Shrinkable, Text},
-    fonts::{Properties, Weight},
-    AppContext, Element, SingletonEntity,
+use zap_ng_ssh_manager::{SshNode, SshServerInfo};
+use zap_ng_ui::elements::{
+    Align, ConstrainedBox, Flex, Highlight, ParentElement, Shrinkable, Text,
 };
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::search::action::search_item::styles;
@@ -19,8 +20,6 @@ use crate::search::command_palette::render_util;
 use crate::search::item::SearchItem;
 use crate::search::result_renderer::ItemHighlightState;
 use crate::ui_components::icons::Icon as UiIcon;
-
-use zap_ng_ssh_manager::{SshNode, SshServerInfo};
 
 #[derive(Debug)]
 pub struct SshServerSearchItem {

@@ -57,13 +57,12 @@ fn test_command_at_cursor_has_common_package_installer_prefix_with_alias_expansi
 
     use typed_path::TypedPathBuf;
     use zap_ng_completer::signatures::CommandRegistry;
-    use zap_ng_util::path::ShellFamily;
     use zap_ng_ui::App;
+    use zap_ng_util::path::ShellFamily;
 
     use crate::completer::SessionContext;
-    use crate::terminal::model::session::{
-        command_executor::testing::TestCommandExecutor, Session, SessionInfo,
-    };
+    use crate::terminal::model::session::command_executor::testing::TestCommandExecutor;
+    use crate::terminal::model::session::{Session, SessionInfo};
 
     App::test((), |app| async move {
         // Alias 'ya' expands to 'yarn add'

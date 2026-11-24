@@ -129,23 +129,25 @@ impl SettingsFileError {
     }
 }
 
-use crate::{
-    root_view::QuakeModePinPosition,
-    terminal::{BlockListSettings, BlockPadding},
-    themes::theme::{ThemeKind, ZapNGTheme},
-    user_config::ZapNGConfig,
-};
+use std::collections::HashMap;
+use std::ops::Mul;
+use std::path::PathBuf;
+
 use lazy_static::lazy_static;
-use pathfinder_geometry::{rect::RectF, vector::Vector2F};
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::Vector2F;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use settings::Setting as _;
-use std::{collections::HashMap, ops::Mul, path::PathBuf};
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{
-    elements::DEFAULT_UI_LINE_HEIGHT_RATIO, keymap::Keystroke, AppContext, DisplayIdx,
-    SingletonEntity,
-};
+use zap_ng_ui::elements::DEFAULT_UI_LINE_HEIGHT_RATIO;
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::{AppContext, DisplayIdx, SingletonEntity};
+
+use crate::root_view::QuakeModePinPosition;
+use crate::terminal::{BlockListSettings, BlockPadding};
+use crate::themes::theme::{ThemeKind, ZapNGTheme};
+use crate::user_config::ZapNGConfig;
 
 // The following are user preferences keys.
 pub const CHANGELOG_VERSIONS: &str = "ChangelogVersions";

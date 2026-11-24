@@ -4,6 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: made new sessions launch the CLI agent chosen as the default; renamed the Warp and Zap names to ZapNG.
 
+use onboarding::slides::{AgentAutonomy, AgentDevelopmentSettings};
+use onboarding::{SelectedSettings, SessionDefault, UICustomizationSettings};
+use settings::Setting as _;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_ui::{AppContext, SingletonEntity as _};
+
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::{ActionPermission, WriteToPtyPermission};
 use crate::drive::settings::ZapNGDriveSettings;
@@ -12,11 +18,6 @@ use crate::settings::ai::DefaultSessionMode;
 use crate::settings::{AISettings, CodeSettings};
 use crate::workspace::tab_settings::TabSettings;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use onboarding::slides::{AgentAutonomy, AgentDevelopmentSettings};
-use onboarding::{SelectedSettings, SessionDefault, UICustomizationSettings};
-use settings::Setting as _;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, SingletonEntity as _};
 
 /// Applies onboarding settings based on the user's selected mode.
 pub fn apply_onboarding_settings(selected_settings: &SelectedSettings, app: &mut AppContext) {

@@ -19,50 +19,43 @@ use std::{
     sync::Arc,
 };
 
+use ai::diff_validation::DiffType;
+use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_core::{features::FeatureFlag, ui::appearance::Appearance};
-use zap_ng_editor::{content::buffer::InitialBufferState, render::model::LineCount};
-use zap_ng_util::{
-    content_version::ContentVersion,
-    file::{FileId, FileLoadError, FileSaveError},
-    path::to_relative_path,
+use vim::vim::{MotionType, VimMode};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::icons::Icon;
+use zap_ng_editor::content::buffer::InitialBufferState;
+use zap_ng_editor::render::model::LineCount;
+use zap_ng_ui::elements::{
+    Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    DropShadow, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Rect, Shrinkable,
+    Stack, Text,
 };
+use zap_ng_ui::keymap::macros::*;
+use zap_ng_ui::keymap::FixedBinding;
 use zap_ng_ui::platform::SaveFilePickerConfiguration;
+use zap_ng_ui::text::point::Point;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{
-        Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, DropShadow, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds,
-        Radius, Rect, Shrinkable, Stack, Text,
-    },
-    keymap::{macros::*, FixedBinding},
-    text::point::Point,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
     WindowId,
 };
+use zap_ng_util::content_version::ContentVersion;
+use zap_ng_util::file::{FileId, FileLoadError, FileSaveError};
+use zap_ng_util::path::to_relative_path;
 
-use crate::{
-    code::{editor::EditorReviewComment, global_buffer_model::GlobalBufferModelEvent},
-    code_review::comments::CommentId,
-};
-use crate::{
-    code::{
-        footer::{CodeFooterView, CodeFooterViewEvent},
-        global_buffer_model::{BufferState, GlobalBufferModel},
-        SaveOutcome,
-    },
-    settings::AISettings,
-    terminal::TerminalView,
-    util::sync::Condition,
-};
-use ai::diff_validation::DiffType;
-use pathfinder_color::ColorU;
-use vim::vim::{MotionType, VimMode};
-use zap_ng_core::ui::icons::Icon;
+use crate::code::editor::EditorReviewComment;
+use crate::code::footer::{CodeFooterView, CodeFooterViewEvent};
+use crate::code::global_buffer_model::{BufferState, GlobalBufferModel, GlobalBufferModelEvent};
+use crate::code::SaveOutcome;
+use crate::code_review::comments::CommentId;
+use crate::settings::AISettings;
+use crate::terminal::TerminalView;
+use crate::util::sync::Condition;
 
 const DROP_SHADOW_COLOR: ColorU = ColorU {
     r: 0,
@@ -72,10 +65,8 @@ const DROP_SHADOW_COLOR: ColorU = ColorU {
 };
 
 use super::diff_viewer::DiffViewer;
-use super::editor::{
-    scroll::{ScrollPosition, ScrollTrigger},
-    view::{CodeEditorEvent, CodeEditorView},
-};
+use super::editor::scroll::{ScrollPosition, ScrollTrigger};
+use super::editor::view::{CodeEditorEvent, CodeEditorView};
 use super::ImmediateSaveError;
 
 type SaveCallback =

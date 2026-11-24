@@ -3,25 +3,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: also reloaded user config when the separate ZapNG settings file changes; renamed the Warp and Zap names to ZapNG.
 
-use std::fs;
-use std::io;
 use std::io::Write;
 use std::path::Path;
+use std::{fs, io};
 
 use anyhow::{anyhow, Result};
 use itertools::Itertools;
 use repo_metadata::RepositoryUpdate;
 use zap_ng_ui::{ModelContext, SingletonEntity};
-
-use crate::features::FeatureFlag;
-use crate::launch_configs::launch_config::LaunchConfig;
-use crate::tab_configs::{TabConfig, TabConfigError};
-use crate::themes::theme::ZapNGThemeConfig;
-use crate::zap_ng_managed_paths_watcher::{
-    repository_update_touches_path, repository_update_touches_prefix, ZapNGManagedPathsWatcher,
-    ZapNGManagedPathsWatcherEvent,
-};
-use crate::workflows::workflow::Workflow;
 
 use super::util::{
     for_each_dir_entry, has_name, is_config_file, parse_multi_launch_config_dir_entry,
@@ -30,6 +19,15 @@ use super::util::{
 use super::{
     launch_configs_dir, tab_configs_dir, themes_dir, workflows_dir, ZapNGConfigUpdateEvent,
     LAUNCH_CONFIG_COMMENT,
+};
+use crate::features::FeatureFlag;
+use crate::launch_configs::launch_config::LaunchConfig;
+use crate::tab_configs::{TabConfig, TabConfigError};
+use crate::themes::theme::ZapNGThemeConfig;
+use crate::workflows::workflow::Workflow;
+use crate::zap_ng_managed_paths_watcher::{
+    repository_update_touches_path, repository_update_touches_prefix, ZapNGManagedPathsWatcher,
+    ZapNGManagedPathsWatcherEvent,
 };
 
 impl super::ZapNGConfig {

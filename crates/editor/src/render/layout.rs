@@ -5,23 +5,23 @@
 
 //! Shared text-layout utilities needed throughout the editor implementation.
 
-#[cfg(test)]
-use markdown_parser::FormattedTextInline;
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::content::text::{BufferBlockStyle, TextStylesWithMetadata};
+#[cfg(test)]
+use markdown_parser::FormattedTextInline;
+use zap_ng_ui::color::ColorU;
 use zap_ng_ui::fonts::TextLayoutSystem;
 #[cfg(test)]
 use zap_ng_ui::fonts::{Style, Weight};
 use zap_ng_ui::text_layout::{
-    ClipConfig, LayoutCache, Line, StyleAndFont, TextAlignment, TextBorder, TextStyle,
+    ClipConfig, LayoutCache, Line, StyleAndFont, TextAlignment, TextBorder, TextFrame, TextStyle,
 };
 use zap_ng_ui::units::{IntoPixels, Pixels};
 use zap_ng_ui::{AppContext, LayoutContext};
-use zap_ng_ui::{color::ColorU, text_layout::TextFrame};
 
 use super::model::{BlockSpacing, ParagraphStyles, RenderState, RichTextStyles};
+use crate::content::text::{BufferBlockStyle, TextStylesWithMetadata};
 
 const HYPERLINK_UNDERLINE_COLOR: u32 = 0x7aa6daff;
 

@@ -5,20 +5,17 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use itertools::Itertools as _;
+use zap_ng_ui::elements::ChildView;
 use zap_ng_ui::{
-    elements::ChildView, Element as _, Entity, SingletonEntity as _, TypedActionView, View,
-    ViewAsRef, ViewContext, ViewHandle,
+    Element as _, Entity, SingletonEntity as _, TypedActionView, View, ViewAsRef, ViewContext,
+    ViewHandle,
 };
 
-use crate::{
-    cloud_object::{
-        model::persistence::{ObjectStoreEvent, ObjectStoreModel},
-        GenericStringObjectFormat, JsonObjectType, StoredObject as _,
-    },
-    drive::ObjectTypeAndId,
-    server::ids::SyncId,
-    view_components::{DropdownItem, FilterableDropdown, FilterableDropdownOrientation},
-};
+use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
+use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, StoredObject as _};
+use crate::drive::ObjectTypeAndId;
+use crate::server::ids::SyncId;
+use crate::view_components::{DropdownItem, FilterableDropdown, FilterableDropdownOrientation};
 
 /// A reusable [`View`] for choosing environment variable collections.
 pub struct EnvVarSelector {

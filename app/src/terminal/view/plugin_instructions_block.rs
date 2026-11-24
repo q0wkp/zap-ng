@@ -6,20 +6,18 @@
 
 use std::iter;
 
+use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_ui::clipboard::ClipboardContent;
 use zap_ng_ui::elements::{
     Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-    Empty, Expanded, Flex, HyperlinkLens, MainAxisAlignment, MainAxisSize, OffsetPositioning,
-    ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack, Text,
+    Empty, Expanded, Flex, FormattedTextElement, HyperlinkLens, MainAxisAlignment, MainAxisSize,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack, Text,
 };
 use zap_ng_ui::fonts::{Properties, Weight};
 use zap_ng_ui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
-
-use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
-use zap_ng_ui::elements::FormattedTextElement;
 
 use crate::ai::blocklist::code_block::{
     render_code_block_plain, CodeBlockOptions, CodeSnippetButtonHandles,
@@ -120,7 +118,9 @@ impl PluginInstructionsBlock {
                 theme.nonactive_ui_text_color().into_solid(),
                 Default::default(),
             )
-            .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+            .with_heading_to_font_size_multipliers(
+                appearance.heading_font_size_multipliers().clone(),
+            )
             .with_hyperlink_font_color(theme.accent().into())
             .register_default_click_handlers_with_action_support(|hyperlink, _evt, app| {
                 if let HyperlinkLens::Url(url) = hyperlink {

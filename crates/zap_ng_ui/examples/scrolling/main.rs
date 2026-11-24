@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use anyhow::{anyhow, Result};
 use std::borrow::Cow;
+
+use anyhow::{anyhow, Result};
 pub mod root_view;
 
 extern crate zap_ng_ui;

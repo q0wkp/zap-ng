@@ -4,45 +4,37 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::blocklist::ai_brand_color;
+use lazy_static::lazy_static;
+use markdown_parser::weight::CustomWeight;
+use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex,
+    FormattedTextElement, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
+    ParentElement, Radius, Text, Wrap,
+};
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    WeakViewHandle,
+};
+
 use crate::ai::blocklist::{
-    BlocklistAIActionEvent, BlocklistAIActionModel, BlocklistAIHistoryEvent,
+    ai_brand_color, BlocklistAIActionEvent, BlocklistAIActionModel, BlocklistAIHistoryEvent,
     BlocklistAIHistoryModel,
 };
 use crate::terminal::event::BlockType;
 use crate::terminal::model::session::SessionId;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::shell::ShellType;
-use crate::terminal::History;
-use crate::terminal::TerminalView;
+use crate::terminal::{History, TerminalView};
 use crate::ui_components::icons as UIIcon;
 use crate::user_config::themes_dir;
-use lazy_static::lazy_static;
-use markdown_parser::weight::CustomWeight;
-use markdown_parser::FormattedText;
-use markdown_parser::FormattedTextFragment;
-use markdown_parser::FormattedTextLine;
-use regex::Regex;
-use serde::{Deserialize, Serialize};
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::CornerRadius;
-use zap_ng_ui::elements::CrossAxisAlignment;
-use zap_ng_ui::elements::FormattedTextElement;
-use zap_ng_ui::elements::Radius;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::ui_components::components::UiComponentStyles;
-use zap_ng_ui::TypedActionView;
-use zap_ng_ui::WeakViewHandle;
-use zap_ng_ui::{
-    elements::{
-        Border, ConstrainedBox, Container, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, ParentElement, Text, Wrap,
-    },
-    platform::Cursor,
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, View, ViewContext,
-};
 
 const ONBOARDING_BOX_WIDTH: f32 = 210.;
 const ONBOARDING_BOX_HEIGHT: f32 = 140.;
@@ -623,7 +615,9 @@ impl OnboardingAgenticSuggestionsBlock {
                     font_color.into(),
                     Default::default(),
                 )
-                .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+                .with_heading_to_font_size_multipliers(
+                    appearance.heading_font_size_multipliers().clone(),
+                )
                 .finish(),
             ])
             .finish()

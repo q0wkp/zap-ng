@@ -3,13 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::appearance::Appearance;
-use crate::ui_components::buttons::{icon_button, icon_button_with_color};
-use crate::ui_components::icons::Icon;
-
-use super::super::header_content::HeaderRenderContext;
-use super::{ActionPayload, PaneHeaderAction};
-
 use zap_ng_core::ui::icons::ICON_DIMENSIONS;
 use zap_ng_core::ui::theme::Fill;
 use zap_ng_ui::elements::{
@@ -20,6 +13,12 @@ use zap_ng_ui::elements::{
 use zap_ng_ui::text_layout::ClipConfig;
 use zap_ng_ui::ui_components::components::UiComponent;
 use zap_ng_ui::Element;
+
+use super::super::header_content::HeaderRenderContext;
+use super::{ActionPayload, PaneHeaderAction};
+use crate::appearance::Appearance;
+use crate::ui_components::buttons::{icon_button, icon_button_with_color};
+use crate::ui_components::icons::Icon;
 
 /// Horizontal padding applied inside each edge column of the three-column header.
 pub const HEADER_EDGE_PADDING: f32 = 4.;

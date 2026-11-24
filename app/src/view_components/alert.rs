@@ -6,16 +6,15 @@
 
 use pathfinder_color::ColorU;
 use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::{
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Icon,
-        MainAxisSize, ParentElement, Radius, Shrinkable,
-    },
-    ui_components::components::{UiComponent, UiComponentStyles},
-    Element,
+use zap_ng_ui::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Icon, MainAxisSize,
+    ParentElement, Radius, Shrinkable,
 };
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::Element;
 
-use crate::{appearance::Appearance, themes::theme::Fill};
+use crate::appearance::Appearance;
+use crate::themes::theme::Fill;
 
 const ALERT_CORNER_RADIUS: f32 = 4.;
 const ALERT_VERTICAL_PADDING: f32 = 8.;

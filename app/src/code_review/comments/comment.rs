@@ -4,15 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    ai::agent::{CurrentHead, DiffBase},
-    code::editor::{line::EditorLineLocation, EditorReviewComment},
-};
-use chrono::{DateTime, Local};
 use std::fmt::{Display, Formatter};
 use std::path::PathBuf;
-use zap_ng_editor::render::model::LineCount;
+
+use chrono::{DateTime, Local};
 use warp_multi_agent_api::{self as api};
+use zap_ng_editor::render::model::LineCount;
+
+use crate::ai::agent::{CurrentHead, DiffBase};
+use crate::code::editor::line::EditorLineLocation;
+use crate::code::editor::EditorReviewComment;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum CommentOrigin {

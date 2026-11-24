@@ -4,11 +4,10 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_core::ui::{
-    appearance::Appearance,
-    color::{contrast::MinimumAllowedContrast, ContrastingColor},
-    theme::Fill,
-};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::color::contrast::MinimumAllowedContrast;
+use zap_ng_core::ui::color::ContrastingColor;
+use zap_ng_core::ui::theme::Fill;
 
 use super::DriveObjectType;
 use crate::ui_components::blended_colors;

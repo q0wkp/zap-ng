@@ -8,6 +8,12 @@ use asset_macro::bundled_asset;
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use zap_ng_core::ui::theme::ZapNGTheme;
 use zap_ng_ui::assets::asset_cache::{AssetCache, AssetState};
+use zap_ng_ui::elements::{
+    Border, Container, CrossAxisAlignment, Flex, HighlightedHyperlink, Hoverable, Icon,
+    MouseStateHandle, ParentElement,
+};
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::ai::blocklist::inline_action::requested_action::RenderableAction;
 use crate::appearance::Appearance;
@@ -15,13 +21,6 @@ use crate::terminal::shell::ShellType;
 use crate::terminal::zapngify;
 use crate::terminal::zapngify::render::SSH_DOCS_URL;
 use crate::ui_components::icons::Icon as UiIcon;
-use zap_ng_ui::elements::{HighlightedHyperlink, Hoverable, Icon, MouseStateHandle};
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::AppContext;
-use zap_ng_ui::{
-    elements::{Border, Container, CrossAxisAlignment, Flex, ParentElement},
-    Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-};
 
 #[derive(Debug, Clone)]
 pub enum SshZapNGifyBlockEvent {

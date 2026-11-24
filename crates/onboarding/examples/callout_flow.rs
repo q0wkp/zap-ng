@@ -4,6 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows UI font default; renamed the Warp and Zap names to ZapNG.
 
+use std::borrow::Cow;
+
 use anyhow::Result;
 use onboarding::callout::{
     OnboardingCalloutView, OnboardingCalloutViewEvent, OnboardingKeybindings,
@@ -12,20 +14,18 @@ use onboarding::OnboardingIntention;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use rust_embed::RustEmbed;
-use std::borrow::Cow;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::{AnsiColor, AnsiColors, Details, Fill, TerminalColors, ZapNGTheme};
+use zap_ng_ui::elements::{
+    ChildAnchor, ChildView, ConstrainedBox, Container, Flex, MainAxisAlignment, MainAxisSize,
+    OffsetPositioning, ParentElement, PositionedElementAnchor, PositionedElementOffsetBounds, Rect,
+    SavePosition, Stack,
+};
 use zap_ng_ui::fonts::{Cache, FamilyId, Weight};
-use zap_ng_ui::platform;
 use zap_ng_ui::prelude::CrossAxisAlignment;
+use zap_ng_ui::ui_components::components::UiComponent;
 use zap_ng_ui::{
-    elements::{
-        ChildAnchor, ChildView, ConstrainedBox, Container, Flex, MainAxisAlignment, MainAxisSize,
-        OffsetPositioning, ParentElement, PositionedElementAnchor, PositionedElementOffsetBounds,
-        Rect, SavePosition, Stack,
-    },
-    ui_components::components::UiComponent,
-    AddWindowOptions, AppContext, AssetProvider, Element, Entity, SingletonEntity as _,
+    platform, AddWindowOptions, AppContext, AssetProvider, Element, Entity, SingletonEntity as _,
     TypedActionView, View, ViewContext, ViewHandle,
 };
 

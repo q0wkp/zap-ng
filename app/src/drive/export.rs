@@ -4,15 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::hash_map::{Entry, OccupiedEntry};
+use std::collections::HashMap;
 #[cfg(feature = "local_fs")]
 use std::io::ErrorKind;
-use std::{
-    collections::{
-        hash_map::{Entry, OccupiedEntry},
-        HashMap,
-    },
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 #[cfg(feature = "local_fs")]
 use aho_corasick::{AhoCorasick, MatchKind};
@@ -20,27 +16,24 @@ use aho_corasick::{AhoCorasick, MatchKind};
 use anyhow::{anyhow, Context};
 #[cfg(feature = "local_fs")]
 use futures::AsyncWriteExt;
+use zap_ng_ui::platform::file_picker::FilePickerError;
+use zap_ng_ui::platform::{FilePickerConfiguration, OperatingSystem};
+use zap_ng_ui::r#async::SpawnedFutureHandle;
+use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, WindowId};
 use zap_ng_util::path::ShellFamily;
-use zap_ng_ui::{
-    platform::{file_picker::FilePickerError, FilePickerConfiguration, OperatingSystem},
-    r#async::SpawnedFutureHandle,
-    AppContext, Entity, ModelContext, SingletonEntity, WindowId,
-};
 
+use super::ObjectTypeAndId;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::Space;
+use crate::safe_warn;
+use crate::view_components::DismissibleToast;
+use crate::workspace::{active_terminal_in_window, ToastStack};
 #[cfg(feature = "local_fs")]
 use crate::{
     cloud_object::update_manager::get_duplicate_object_name, notebooks::export_notebook,
     view_components::ToastLink, workflows::export_workflow::export_serialize,
     workspace::WorkspaceAction,
 };
-use crate::{
-    cloud_object::{model::persistence::ObjectStoreModel, Space},
-    safe_warn,
-    view_components::DismissibleToast,
-    workspace::{active_terminal_in_window, ToastStack},
-};
-
-use super::ObjectTypeAndId;
 
 /// Singleton model for exporting from ZapNG Drive.
 pub struct ExportManager {

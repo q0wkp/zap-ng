@@ -3,10 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: made a logger wait for the previous logger's writer task to finish before reusing its path; renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    path::PathBuf,
-    sync::{Arc, Weak},
-};
+use std::path::PathBuf;
+use std::sync::{Arc, Weak};
 
 use async_channel::Sender;
 use async_fs::OpenOptions;

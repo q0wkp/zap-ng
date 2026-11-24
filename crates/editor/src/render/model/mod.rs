@@ -5,85 +5,68 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use core::slice;
-use std::{
-    any::Any,
-    cell::{Cell, Ref, RefCell},
-    collections::HashMap,
-    fmt, mem,
-    ops::{Add, AddAssign, Range, Sub, SubAssign},
-    sync::Arc,
-};
-
-use parking_lot::Mutex;
-use rangemap::RangeSet;
+use std::any::Any;
+use std::cell::{Cell, Ref, RefCell};
+use std::collections::HashMap;
+use std::ops::{Add, AddAssign, Range, Sub, SubAssign};
+use std::sync::Arc;
+use std::{fmt, mem};
 
 use float_cmp::ApproxEq;
 use itertools::Itertools;
 use markdown_parser::TableAlignment;
 use num_traits::SaturatingSub;
 use ordered_float::OrderedFloat;
+use parking_lot::Mutex;
+use rangemap::RangeSet;
 use serde::{Deserialize, Serialize};
 use serde_yaml::Mapping;
+use string_offset::{CharOffset, impl_offset};
 use sum_tree::{SeekBias, SumTree};
 use vec1::Vec1;
 use vim::vim::{MotionType, VimMode};
-use zap_ng_core::{
-    channel::ChannelState,
-    ui::{Icon, theme::Fill as ThemeFill},
+use zap_ng_core::channel::ChannelState;
+use zap_ng_core::ui::Icon;
+use zap_ng_core::ui::theme::Fill as ThemeFill;
+use zap_ng_ui::assets::asset_cache::AssetSource;
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::{
+    Border, Fill, ListIndentLevel, ListNumbering, Margin, MouseStateHandle, Padding, ScrollData,
 };
-use zap_ng_ui::{
-    AppContext, Entity, EntityId, ModelContext, ModelHandle,
-    assets::asset_cache::AssetSource,
-    color::ColorU,
-    elements::{Border, Fill, ListNumbering, Margin, MouseStateHandle, Padding, ScrollData},
-    fonts::{FamilyId, Properties, Weight},
-    geometry::{
-        rect::RectF,
-        vector::{Vector2F, vec2f},
-    },
-    platform::LineStyle,
-    text_layout::CaretPosition,
-    text_layout::{LayoutCache, Line, TextFrame},
-    text_selection_utils::{
-        NewlineTickParams, calculate_tick_width, create_newline_tick_rect,
-        selection_crosses_newline_offset_based,
-    },
-    units::{IntoPixels, Pixels},
+use zap_ng_ui::fonts::{FamilyId, Properties, Weight};
+use zap_ng_ui::geometry::rect::RectF;
+use zap_ng_ui::geometry::vector::{Vector2F, vec2f};
+use zap_ng_ui::platform::LineStyle;
+use zap_ng_ui::text_layout::{CaretPosition, LayoutCache, Line, TextFrame};
+use zap_ng_ui::text_selection_utils::{
+    NewlineTickParams, calculate_tick_width, create_newline_tick_rect,
+    selection_crosses_newline_offset_based,
 };
+use zap_ng_ui::units::{IntoPixels, Pixels};
+use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle};
 
+use self::location::WrapDirection;
 pub use self::location::{HitTestOptions, Location};
 pub use self::offset_map::{OffsetMap, SelectableTextRun};
 pub use self::positioned::Positioned;
-use self::{
-    location::WrapDirection,
-    saved_positions::SavedPositions,
-    viewport::{ScrollPositionSnapshot, SizeInfo},
+use self::positioned::PositionedCursor;
+use self::saved_positions::SavedPositions;
+use self::viewport::{
+    ScrollPositionSnapshot, SizeInfo, ViewportItem, ViewportIterator, ViewportState,
 };
-use self::{
-    positioned::PositionedCursor,
-    viewport::{ViewportItem, ViewportIterator, ViewportState},
+use super::BLOCK_FOOTER_HEIGHT;
+use super::element::broken_embedding::RenderableBrokenEmbedding;
+use super::element::{CursorData, RenderContext, RenderableBlock};
+use super::layout::{TextLayout, line_height};
+use crate::content::edit::{
+    EditDelta, LaidOutRenderDelta, ParsedUrl, TemporaryBlock, layout_temporary_blocks,
 };
-use crate::{
-    content::{
-        edit::{EditDelta, LaidOutRenderDelta, ParsedUrl, TemporaryBlock, layout_temporary_blocks},
-        hidden_lines_model::HiddenLinesModel,
-        markdown::MarkdownStyle,
-        text::{BlockHeaderSize, BufferBlockStyle, CodeBlockType, FormattedTable},
-        version::BufferVersion,
-    },
-    editor::EmbeddedItemModel,
-    render::model::debug::Describe,
-};
-use string_offset::{CharOffset, impl_offset};
-use zap_ng_ui::elements::ListIndentLevel;
-
-use super::{
-    BLOCK_FOOTER_HEIGHT,
-    element::{RenderableBlock, broken_embedding::RenderableBrokenEmbedding},
-    layout::{TextLayout, line_height},
-};
-
-use super::element::{CursorData, RenderContext};
+use crate::content::hidden_lines_model::HiddenLinesModel;
+use crate::content::markdown::MarkdownStyle;
+use crate::content::text::{BlockHeaderSize, BufferBlockStyle, CodeBlockType, FormattedTable};
+use crate::content::version::BufferVersion;
+use crate::editor::EmbeddedItemModel;
+use crate::render::model::debug::Describe;
 
 pub mod bounds;
 pub(crate) mod debug;

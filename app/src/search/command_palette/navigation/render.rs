@@ -4,6 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use pathfinder_geometry::vector::vec2f;
+use zap_ng_ui::elements::{
+    Align, Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Highlight,
+    ParentElement, Radius, Shrinkable, Wrap,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::units::IntoPixels;
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
+
 use crate::appearance::Appearance;
 use crate::context_chips::display_chip::{
     chip_container, render_git_diff_stats_content, render_udi_chip, udi_font_size, GitLineChanges,
@@ -22,15 +32,6 @@ use crate::terminal::model::blockgrid::BlockGrid;
 use crate::terminal::model::grid::Dimensions;
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::terminal::SizeInfo;
-use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::elements::{
-    Align, Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Highlight,
-    ParentElement, Radius, Shrinkable, Wrap,
-};
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::units::IntoPixels;
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
 /// Renders a navigation session.
 pub fn render_navigation_session(

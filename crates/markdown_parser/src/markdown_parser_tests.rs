@@ -4,17 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use nom::{
-    Finish,
-    error::{VerboseError, convert_error},
-};
+use nom::Finish;
+use nom::error::{VerboseError, convert_error};
 use serde_yaml::Mapping;
 
+use super::*;
 use crate::{
     CustomWeight, FormattedTable, FormattedTextStyles, LineCount, compute_formatted_text_delta,
 };
-
-use super::*;
 
 // Simple transformer to make testing easier.
 fn test_parse_markdown(source: &str) -> Vec<FormattedTextLine> {

@@ -3,14 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    async_assert, async_assert_eq, integration::AssertionCallback, App, ViewHandle, WindowId,
-};
+use zap_ng_editor::content::buffer::ToBufferPoint;
+use zap_ng_ui::integration::AssertionCallback;
+use zap_ng_ui::{async_assert, async_assert_eq, App, ViewHandle, WindowId};
 
 use crate::code::editor::goto_line::view::GoToLineView;
 use crate::code::editor::view::CodeEditorView;
-
-use zap_ng_editor::content::buffer::ToBufferPoint;
 
 fn file_code_editor_view(app: &App, window_id: WindowId) -> ViewHandle<CodeEditorView> {
     let views = app

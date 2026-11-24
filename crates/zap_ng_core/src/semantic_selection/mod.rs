@@ -3,18 +3,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashSet, ops::Range};
+use std::collections::HashSet;
+use std::ops::Range;
 
 use lazy_static::lazy_static;
 use regex::Regex;
-use settings::{macros::define_settings_group, Setting, SupportedPlatforms, SyncToCloud};
+use settings::macros::define_settings_group;
+use settings::{Setting, SupportedPlatforms, SyncToCloud};
 use string_offset::ByteOffset;
 use zap_ng_ui::elements::SmartSelectFn;
-
-use zap_ng_ui::text::{
-    word_boundaries::WordBoundariesPolicy,
-    words::{is_default_word_boundary, DEFAULT_WORD_BOUNDARY_CHARS},
-};
+use zap_ng_ui::text::word_boundaries::WordBoundariesPolicy;
+use zap_ng_ui::text::words::{is_default_word_boundary, DEFAULT_WORD_BOUNDARY_CHARS};
 
 /// Upper limit for how many characters in either direction we'll search for patterns. Need to
 /// limit this to avoid running regex on absurdly long words

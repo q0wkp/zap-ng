@@ -6,9 +6,8 @@
 use pathfinder_color::ColorU;
 use zap_ng_ui::fonts::Properties;
 
-use crate::context_chips::{ChipAvailability, ChipDisabledReason, ContextChipKind};
-
 use super::{Renderer, RendererStyles};
+use crate::context_chips::{ChipAvailability, ChipDisabledReason, ContextChipKind};
 
 #[test]
 fn test_constructor_availability_updates_disabled_state_and_tooltip_override() {

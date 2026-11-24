@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{DisplayMap, DisplayPoint};
 use anyhow::Result;
 use zap_ng_ui::AppContext;
+
+use super::{DisplayMap, DisplayPoint};
 
 pub fn left(
     map: &DisplayMap,

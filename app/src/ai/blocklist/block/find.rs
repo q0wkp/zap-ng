@@ -3,13 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashMap, ops::Range};
+use std::collections::HashMap;
+use std::ops::Range;
+
+use itertools::Itertools;
+use regex::RegexBuilder;
 
 use super::{AIBlock, TextLocation};
 use crate::ai::agent::{AIAgentTextSection, MessageId};
 use crate::terminal::find::{FindOptions, FindableRichContentView, RichContentMatchId};
-use itertools::Itertools;
-use regex::RegexBuilder;
 
 /// Represents the location of a find match in an AI block.
 #[derive(Debug, Clone, PartialEq, Eq)]

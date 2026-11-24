@@ -11,17 +11,17 @@ use settings::{
 };
 use settings_value::SettingsValue;
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::settings::{macros::define_settings_group, SupportedPlatforms, SyncToCloud};
+use zap_ng_core::settings::macros::define_settings_group;
+use zap_ng_core::settings::{SupportedPlatforms, SyncToCloud};
 use zap_ng_core::user_preferences::GetUserPreferences as _;
 use zap_ng_ui::SingletonEntity;
 use zap_ng_ui_extras::user_preferences;
-
-use crate::terminal::session_settings::{NotificationsMode, NotificationsSettings};
 
 use super::{
     migrate_native_settings_to_settings_file, needs_settings_file_migration,
     SETTINGS_FILE_MIGRATION_COMPLETE_KEY,
 };
+use crate::terminal::session_settings::{NotificationsMode, NotificationsSettings};
 
 // A minimal settings group with one public and one private setting, used to
 // verify that migration only copies public settings.
@@ -386,7 +386,8 @@ fn test_migration_with_multiple_setting_types() {
 
 mod notifications_migration {
     use settings::{PrivatePreferences, PublicPreferences, SettingsManager};
-    use zap_ng_core::settings::{macros::define_settings_group, SupportedPlatforms, SyncToCloud};
+    use zap_ng_core::settings::macros::define_settings_group;
+    use zap_ng_core::settings::{SupportedPlatforms, SyncToCloud};
     use zap_ng_ui_extras::user_preferences;
 
     use crate::terminal::session_settings::NotificationsSettings;

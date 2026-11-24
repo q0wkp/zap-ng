@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::banner::BannerState;
 use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
 use zap_ng_core::define_settings_group;
+
+use crate::banner::BannerState;
 
 // This isn't exactly a setting, but rather a record of a
 // user action that should be persisted the same way we would a setting.

@@ -13,23 +13,19 @@
 use std::path::Path;
 
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{
-    elements::{
-        ClippedScrollStateHandle, Container, Element, Flex, MouseStateHandle, ParentElement, Text,
-    },
-    SingletonEntity, ViewContext,
+use zap_ng_ui::elements::{
+    ClippedScrollStateHandle, Container, Element, Flex, MouseStateHandle, ParentElement, Text,
 };
+use zap_ng_ui::{SingletonEntity, ViewContext};
 
-use crate::{
-    code_review::git_dialog::{
-        interactive_path_future, render_branch_section, render_file_changes_box, show_toast,
-        user_facing_git_error, GitDialog, GitDialogAction, GitDialogEvent, GitDialogMode,
-    },
-    ui_components::icons::Icon,
-    util::git::{create_pr, get_branch_diff_entries, FileChangeEntry, PrInfo},
-    view_components::{DismissibleToast, ToastLink},
-    workspace::ToastStack,
+use crate::code_review::git_dialog::{
+    interactive_path_future, render_branch_section, render_file_changes_box, show_toast,
+    user_facing_git_error, GitDialog, GitDialogAction, GitDialogEvent, GitDialogMode,
 };
+use crate::ui_components::icons::Icon;
+use crate::util::git::{create_pr, get_branch_diff_entries, FileChangeEntry, PrInfo};
+use crate::view_components::{DismissibleToast, ToastLink};
+use crate::workspace::ToastStack;
 
 /// PR-mode sub-actions, dispatched wrapped in `GitDialogAction::Pr`.
 #[derive(Clone, Debug, PartialEq)]

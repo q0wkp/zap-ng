@@ -7,19 +7,18 @@
 use byte_unit::Byte;
 use instant::Duration;
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::{id, keymap::ContextPredicate, AppContext};
+use zap_ng_ui::keymap::ContextPredicate;
+use zap_ng_ui::{id, AppContext};
 
 use crate::editor::{InteractionState, ReplicaId};
 
 pub mod protocol;
 pub use protocol::ParticipantId;
-
 use protocol::{Role, Scrollback, ScrollbackBlock, SessionSourceType};
 
-use super::{
-    model::{block::SerializedBlock, terminal_model::BlockIndex},
-    GridType, TerminalModel,
-};
+use super::model::block::SerializedBlock;
+use super::model::terminal_model::BlockIndex;
+use super::{GridType, TerminalModel};
 
 pub mod ai_agent;
 pub mod participant_avatar_view;
@@ -246,8 +245,9 @@ impl SharedSessionScrollbackType {
 
 #[cfg(not(test))]
 pub fn max_session_size(ctx: &AppContext) -> Byte {
-    use crate::workspaces::user_workspaces::UserWorkspaces;
     use zap_ng_ui::SingletonEntity;
+
+    use crate::workspaces::user_workspaces::UserWorkspaces;
 
     UserWorkspaces::as_ref(ctx)
         .current_team()

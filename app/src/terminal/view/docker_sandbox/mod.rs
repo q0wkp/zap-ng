@@ -15,18 +15,17 @@ use zap_ng_ui::ViewContext;
 #[cfg(not(target_family = "wasm"))]
 use zap_ng_ui::ViewHandle;
 
+use super::TerminalView;
 #[cfg(feature = "local_tty")]
 use crate::pane_group::TerminalViewResources;
 #[cfg(feature = "local_tty")]
 use crate::persistence::ModelEvent;
 #[cfg(feature = "local_tty")]
 use crate::terminal::local_tty::docker_sandbox::resolve_sbx_path_from_user_shell;
-#[cfg(feature = "local_tty")]
-use crate::terminal::TerminalManager;
-
-use super::TerminalView;
 #[cfg(feature = "remote_tty")]
 use crate::terminal::remote_tty::TerminalManager as RemoteTtyTerminalManager;
+#[cfg(feature = "local_tty")]
+use crate::terminal::TerminalManager;
 
 /// Default base Docker image used for newly created sandbox shells.
 ///

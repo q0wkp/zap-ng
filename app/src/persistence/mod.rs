@@ -23,7 +23,6 @@ pub use persistence::schema;
 #[cfg(feature = "integration_tests")]
 pub mod testing;
 
-use instant::Instant;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::SyncSender;
@@ -32,18 +31,23 @@ use std::thread::JoinHandle;
 
 use ai::project_context::model::ProjectRulePath;
 use chrono::{DateTime, Local, Utc};
+use instant::Instant;
+#[cfg(any(feature = "local_fs", feature = "integration_tests"))]
+pub use sqlite::database_file_path;
+#[cfg(any(feature = "local_fs", feature = "integration_tests"))]
+pub use sqlite::establish_ro_connection;
 use uuid::Uuid;
-use zap_ng_core::command::ExitCode;
 use warp_multi_agent_api as api;
+use zap_ng_core::command::ExitCode;
 use zap_ng_ui::{AppContext, Entity, SingletonEntity};
 
+use self::model::{AgentConversation, AgentConversationData, Project};
 use crate::ai::blocklist::PersistedAIInput;
 use crate::ai::mcp::TemplatableMCPServerInstallation;
 use crate::app_state::AppState;
 use crate::auth::PersistedCurrentUserInformation;
 use crate::cloud_object::model::actions::ObjectAction;
 use crate::cloud_object::model::generic_string_model::StoredStringObject;
-
 use crate::cloud_object::{ObjectIdType, StoredObject, StoredObjectMetadata};
 use crate::drive::folders::FolderObject;
 use crate::notebooks::NotebookObject;
@@ -56,13 +60,6 @@ use crate::terminal::model::session::SessionId;
 use crate::workflows::WorkflowObject;
 use crate::workspaces::user_profiles::UserProfileWithUID;
 use crate::workspaces::workspace::{Workspace as WorkspaceMetadata, WorkspaceUid};
-
-use self::model::{AgentConversation, AgentConversationData, Project};
-
-#[cfg(any(feature = "local_fs", feature = "integration_tests"))]
-pub use sqlite::database_file_path;
-#[cfg(any(feature = "local_fs", feature = "integration_tests"))]
-pub use sqlite::establish_ro_connection;
 
 /// Initializes the persistence "subsystem".
 ///

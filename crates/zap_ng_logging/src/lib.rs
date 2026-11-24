@@ -55,7 +55,6 @@ pub use imp::{
     ExtraFile, InlineFile, LogBundleExtras, create_log_bundle_zip, default_log_bundle_filename,
     log_directory, log_file_path, rotate_log_files, write_log_bundle_zip_to,
 };
-
 #[cfg(not(target_family = "wasm"))]
 pub use imp::{
     init_for_crash_recovery_process, init_logging_for_unit_tests, on_crash_recovery_process_killed,

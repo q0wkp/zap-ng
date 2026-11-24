@@ -3,13 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::mpsc::SyncSender;
-use std::{collections::HashMap, path::PathBuf};
 
 use chrono::Utc;
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
-use crate::persistence::{model::Project, ModelEvent};
+use crate::persistence::model::Project;
+use crate::persistence::ModelEvent;
 
 #[derive(Debug)]
 pub enum ProjectEvent {

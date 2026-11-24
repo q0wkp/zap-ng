@@ -3,22 +3,26 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added removing a raw asset together with the images decoded from it; renamed the Warp and Zap names to ZapNG.
 
-use anyhow::anyhow;
-use anyhow::{Error, Result};
+use std::any::{Any, TypeId};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::hash::Hash;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use anyhow::{anyhow, Error, Result};
 use async_channel::{self, Receiver, Sender};
 use bytes::Bytes;
 use derivative::Derivative;
-use futures::FutureExt as _;
-use futures::{future::BoxFuture, Future};
-use std::any::{Any, TypeId};
-use std::pin::Pin;
-use std::time::SystemTime;
-use std::{cell::RefCell, collections::HashMap, hash::Hash, rc::Rc, sync::Arc};
-
-use crate::image_cache::ImageCache;
-use crate::{r#async::executor, Entity, ModelContext, SingletonEntity};
+use futures::future::BoxFuture;
+use futures::{Future, FutureExt as _};
 
 use super::AssetProvider;
+use crate::image_cache::ImageCache;
+use crate::r#async::executor;
+use crate::{Entity, ModelContext, SingletonEntity};
 
 pub trait FetchAsset: crate::r#async::Spawnable + Future<Output = Result<Bytes>> {}
 impl<T: crate::r#async::Spawnable + Future<Output = Result<Bytes>> + ?Sized> FetchAsset for T {}

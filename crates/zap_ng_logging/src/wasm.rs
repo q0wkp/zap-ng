@@ -7,11 +7,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::LogConfig;
 use anyhow::Result;
 use log::{Level, Log, Metadata, Record};
 use wasm_bindgen::prelude::*;
 use web_sys::console;
+
+use crate::LogConfig;
 
 /// Initializes the global logger for the application.
 /// Note: On WASM, `config` is ignored since we always log to the browser console.
@@ -177,9 +178,9 @@ impl Log for WasmLogger {
                             .map_or_else(|| "[Unknown]".to_string(), |line| line.to_string()),
                     );
                     // 把错误日志发给宿主层做本地处理。
-                    zap_ng_web_event_bus::emit_event(zap_ng_web_event_bus::ZapNGEvent::ErrorLogged {
-                        error,
-                    });
+                    zap_ng_web_event_bus::emit_event(
+                        zap_ng_web_event_bus::ZapNGEvent::ErrorLogged { error },
+                    );
 
                     console::error_4(
                         &s,

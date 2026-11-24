@@ -4,8 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use getset::Getters;
 use std::path::PathBuf;
+
+use getset::Getters;
 use tempfile::{tempdir, TempDir};
 
 /// A virtual filesystem for testing purposes.
@@ -47,7 +48,8 @@ impl VirtualFS {
         let zapngbox_dir = root.path().join(tag);
 
         if PathBuf::from(&zapngbox_dir).exists() {
-            std::fs::remove_dir_all(PathBuf::from(&zapngbox_dir)).expect("can not remove directory");
+            std::fs::remove_dir_all(PathBuf::from(&zapngbox_dir))
+                .expect("can not remove directory");
         }
 
         std::fs::create_dir(PathBuf::from(&zapngbox_dir)).expect("can not create directory");

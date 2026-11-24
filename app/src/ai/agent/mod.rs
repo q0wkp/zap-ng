@@ -19,49 +19,49 @@ pub(super) mod telemetry;
 pub(super) mod util;
 
 // Re-export types that were moved to the ai crate.
-pub use ai::agent::{action::*, action_result::*, AIAgentCitation, FileLocations};
+pub use ai::agent::action::*;
+pub use ai::agent::action_result::*;
+pub use ai::agent::{AIAgentCitation, FileLocations};
 use zap_ng_core::features::FeatureFlag;
 
 #[cfg(test)]
 mod suggestion_tests;
-use crate::ai::api_error::AIApiError;
-use crate::ai::block_context::BlockContext;
-use crate::ai::blocklist::block::view_impl::output::are_all_text_sections_empty;
-use crate::ai::skills::SkillDescriptor;
-use crate::code::editor_management::CodeSource;
-use crate::code_review::comments::{
-    AttachedReviewComment as CodeReviewComment, ReviewCommentBatch,
-};
-use crate::search::slash_command_menu::static_commands::commands;
-use ai::skills::ParsedSkill;
-use chrono::{DateTime, Local, TimeDelta};
-use comment::ReviewComment;
-use task::TaskId;
-pub use telemetry::AIIdentifiers;
-
-use zap_ng_editor::render::model::LineCount;
-
-use parking_lot::RwLock;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 use std::ops::{AddAssign, Deref, DerefMut, Range};
 use std::sync::Arc;
 use std::time::Duration;
+
+use ai::skills::ParsedSkill;
+use chrono::{DateTime, Local, TimeDelta};
+use comment::ReviewComment;
+use derivative::Derivative;
+use markdown_parser::{parse_markdown, FormattedTable, FormattedText, FormattedTextInline};
+use parking_lot::RwLock;
+use serde::{Deserialize, Serialize};
+use task::TaskId;
+pub use telemetry::AIIdentifiers;
 use uuid::Uuid;
 use warp_multi_agent_api::{diff_hunk as diff_hunk_api, AgentEvent, AgentType};
+use zap_ng_editor::render::model::LineCount;
 
 pub use self::api::{MaybeAIAgentOutputMessage, MessageToAIAgentOutputMessageError};
+use super::llms::LLMId;
+use crate::ai::api_error::AIApiError;
+use crate::ai::block_context::BlockContext;
+use crate::ai::blocklist::block::view_impl::output::are_all_text_sections_empty;
+use crate::ai::skills::SkillDescriptor;
 use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
+use crate::code::editor_management::CodeSource;
+use crate::code_review::comments::{
+    AttachedReviewComment as CodeReviewComment, ReviewCommentBatch,
+};
+use crate::search::slash_command_menu::static_commands::commands;
 use crate::terminal::model::block::BlockId;
+use crate::terminal::shared_session::ParticipantId;
 use crate::terminal::shell::ShellType;
 use crate::terminal::view::block_onboarding::onboarding_agentic_suggestions_block::OnboardingChipType;
 use crate::TelemetryEvent;
-use derivative::Derivative;
-use markdown_parser::{parse_markdown, FormattedTable, FormattedText, FormattedTextInline};
-use serde::{Deserialize, Serialize};
-
-use super::llms::LLMId;
-use crate::terminal::shared_session::ParticipantId;
 
 /// A server supplied ID for a specific AI generated output.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]

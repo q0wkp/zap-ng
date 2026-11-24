@@ -4,23 +4,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::context_chips::spacing;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::{
-    elements::{
-        Border, Container, CornerRadius, CrossAxisAlignment, Expanded, Flex, FormattedTextElement,
-        MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
-        DEFAULT_UI_LINE_HEIGHT_RATIO,
-    },
-    ui_components::{
-        button::{Button, ButtonVariant},
-        components::{UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, SingletonEntity, ViewHandle,
+use zap_ng_ui::elements::{
+    Border, Container, CornerRadius, CrossAxisAlignment, Expanded, Flex, FormattedTextElement,
+    MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
+    DEFAULT_UI_LINE_HEIGHT_RATIO,
 };
+use zap_ng_ui::ui_components::button::{Button, ButtonVariant};
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, SingletonEntity, ViewHandle};
 
 use super::compact_agent_input::CompactAgentInput;
+use crate::context_chips::spacing;
 
 fn render_number_badge(
     number: usize,

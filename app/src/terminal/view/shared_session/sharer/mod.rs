@@ -4,15 +4,14 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 pub mod inactivity_modal;
-use inactivity_modal::InactivityModal;
-
 use async_channel::Sender;
-use zap_ng_ui::{
-    elements::MouseStateHandle, r#async::SpawnedFutureHandle, SingletonEntity, ViewContext,
-    ViewHandle,
-};
+use inactivity_modal::InactivityModal;
+use zap_ng_ui::elements::MouseStateHandle;
+use zap_ng_ui::r#async::SpawnedFutureHandle;
+use zap_ng_ui::{SingletonEntity, ViewContext, ViewHandle};
 
-use crate::terminal::{shared_session::settings::SharedSessionSettings, TerminalView};
+use crate::terminal::shared_session::settings::SharedSessionSettings;
+use crate::terminal::TerminalView;
 
 pub struct Sharer {
     pub(super) activity_tx: Sender<()>,

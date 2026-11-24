@@ -4,20 +4,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::test::integration_testing::block_filtering::{
-    open_block_filter_editor, open_block_filter_editor_for_long_running_command,
-    open_block_filter_editor_via_keybinding,
-    open_block_filter_editor_via_keybinding_long_running_command,
-};
-use crate::test::integration_testing::block_filtering::{
-    LongRunningCommandTestCase, SecretTestCase, SimpleTestCase,
-};
-use crate::test::integration_testing::secret_redaction::assert_secret_tooltip_open;
-use crate::test::integration_testing::terminal::{
-    clear_blocklist_to_remove_bootstrapped_blocks, hover_over_block_zero,
-};
-use crate::test::new_step_with_default_assertions;
-use crate::test::TestStep;
 use zap_ng::cmd_or_ctrl_shift;
 use zap_ng::integration_testing::settings::{
     toggle_hide_secrets_in_block_list_setting, toggle_safe_mode_setting,
@@ -28,16 +14,25 @@ use zap_ng::integration_testing::terminal::{
     wait_until_bootstrapped_single_pane_for_tab,
 };
 use zap_ng::integration_testing::view_getters::single_terminal_view_for_tab;
-
 use zap_ng::terminal::model::index::Point;
 use zap_ng::terminal::model::terminal_model::{BlockIndex, WithinBlock, WithinModel};
 use zap_ng::terminal::shell::ShellType;
 use zap_ng::terminal::GridType;
 use zap_ng_ui::{async_assert, async_assert_eq};
 
-use crate::Builder;
-
 use super::new_builder;
+use crate::test::integration_testing::block_filtering::{
+    open_block_filter_editor, open_block_filter_editor_for_long_running_command,
+    open_block_filter_editor_via_keybinding,
+    open_block_filter_editor_via_keybinding_long_running_command, LongRunningCommandTestCase,
+    SecretTestCase, SimpleTestCase,
+};
+use crate::test::integration_testing::secret_redaction::assert_secret_tooltip_open;
+use crate::test::integration_testing::terminal::{
+    clear_blocklist_to_remove_bootstrapped_blocks, hover_over_block_zero,
+};
+use crate::test::{new_step_with_default_assertions, TestStep};
+use crate::Builder;
 
 // TODO(CORE-2721): Block count / index Failed b/c of in-band generators
 pub fn test_block_filtering_keybinding() -> Builder {

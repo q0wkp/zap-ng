@@ -6,9 +6,6 @@
 
 //! This module contains the code for the ignore button shown inline next to autosuggestions.
 
-use crate::appearance::Appearance;
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::theme::Fill;
 use zap_ng_ui::elements::{
@@ -17,10 +14,12 @@ use zap_ng_ui::elements::{
 };
 use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::{Entity, TypedActionView, View};
-use zap_ng_ui::{SingletonEntity, ViewContext};
+use zap_ng_ui::{Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use super::EditorElement;
+use crate::appearance::Appearance;
+use crate::ui_components::blended_colors;
+use crate::ui_components::icons::Icon;
 
 pub const AUTOSUGGESTION_IGNORE_MINIMUM_HEIGHT: f32 = 12.;
 
@@ -128,7 +127,8 @@ impl View for AutosuggestionIgnore {
             let mut ignore_button = Container::new(close_icon)
                 .with_uniform_padding(2.)
                 .with_border(
-                    zap_ng_ui::elements::Border::all(border_width).with_border_color(disabled_color),
+                    zap_ng_ui::elements::Border::all(border_width)
+                        .with_border_color(disabled_color),
                 )
                 .with_corner_radius(CornerRadius::with_all(Radius::Percentage(25.)));
 

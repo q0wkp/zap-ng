@@ -6,11 +6,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use zap_ng_ui::{keymap::EditableBinding, AppContext, Entity, EntityId, SingletonEntity, WindowId};
-
-use crate::util::bindings::{BindingGroup, CustomAction};
+use zap_ng_ui::keymap::EditableBinding;
+use zap_ng_ui::{AppContext, Entity, EntityId, SingletonEntity, WindowId};
 
 use super::WorkspaceAction;
+use crate::util::bindings::{BindingGroup, CustomAction};
 
 pub fn init(app: &mut AppContext) {
     use zap_ng_ui::keymap::macros::*;

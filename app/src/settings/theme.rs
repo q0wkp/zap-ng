@@ -4,12 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: made Adeberry the default theme; renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{platform::SystemTheme, AppContext};
+use settings::macros::define_settings_group;
+use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
+use zap_ng_ui::platform::SystemTheme;
+use zap_ng_ui::AppContext;
 
 use crate::themes::theme::{RespectSystemTheme, SelectedSystemThemes, ThemeKind};
-use settings::{
-    macros::define_settings_group, RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud,
-};
 
 // Settings group for themes related settings.
 // Note that we store just the information needed to derive the current

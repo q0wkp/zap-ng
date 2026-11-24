@@ -15,12 +15,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use zap_ng_ssh_manager::SshRepository;
-use zap_ng_ssh_manager::secrets::SshSecretStore;
-use zap_ng_ssh_manager::types::{AuthType, ResolvedSshAuth, SshServerInfo};
-use zap_ng_sftp::Sftp;
 use zap_ng_sftp::session::{AuthMethod, SftpSession};
 use zap_ng_sftp::types::OpenOptions;
+use zap_ng_sftp::Sftp;
+use zap_ng_ssh_manager::secrets::SshSecretStore;
+use zap_ng_ssh_manager::types::{AuthType, ResolvedSshAuth, SshServerInfo};
+use zap_ng_ssh_manager::SshRepository;
 
 use super::types::{FileEntry, FileEntryType};
 
@@ -506,7 +506,10 @@ fn build_auth_method(
                 .get(&resolved_auth.secret_lookup_id, resolved_auth.secret_kind)
                 .map_err(|e| SftpOpsError::NoCredentials(format!("Failed to read password: {e}")))?
                 .ok_or_else(|| {
-                    SftpOpsError::NoCredentials(format!("No password is stored for server {}", server.host))
+                    SftpOpsError::NoCredentials(format!(
+                        "No password is stored for server {}",
+                        server.host
+                    ))
                 })?;
             Ok(AuthMethod::Password {
                 password: password.to_string(),
@@ -514,7 +517,9 @@ fn build_auth_method(
         }
         AuthType::Key => {
             let key_path = resolved_auth.key_path.as_ref().ok_or_else(|| {
-                SftpOpsError::NoCredentials("Key authentication was selected but no key path was specified".to_string())
+                SftpOpsError::NoCredentials(
+                    "Key authentication was selected but no key path was specified".to_string(),
+                )
             })?;
             let expanded = shellexpand_path(key_path);
             let passphrase = secret_store

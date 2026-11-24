@@ -3,10 +3,8 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    any::{Any, TypeId},
-    fmt::Debug,
-};
+use std::any::{Any, TypeId};
+use std::fmt::Debug;
 
 /// Trait representing a Typed action.
 ///

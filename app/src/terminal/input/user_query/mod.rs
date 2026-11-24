@@ -12,7 +12,6 @@ mod view;
 
 pub use data_source::SelectUserQuery;
 pub use view::{UserQueryMenuEvent, UserQueryMenuView};
-
 use zap_ng_ui::keymap::Keystroke;
 use zap_ng_ui::platform::OperatingSystem;
 

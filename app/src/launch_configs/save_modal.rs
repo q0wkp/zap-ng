@@ -4,20 +4,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::app_state::{get_app_state, AppState};
-use crate::appearance::Appearance;
-use crate::editor::{
-    EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
-};
-use crate::launch_configs::launch_config::LaunchConfig;
-use crate::send_telemetry_from_ctx;
-use crate::server::telemetry::TelemetryEvent;
-use crate::user_config::launch_configs_dir;
-#[cfg(feature = "local_fs")]
-use crate::user_config::{util::file_name_to_human_readable_name, ZapNGConfig};
-use crate::util::bindings::keybinding_name_to_display_string;
-#[cfg(feature = "local_fs")]
-use crate::util::openable_file_type::FileTarget;
 use markdown_parser::{
     FormattedText, FormattedTextFragment, FormattedTextInline, FormattedTextLine,
 };
@@ -38,6 +24,21 @@ use zap_ng_ui::{
     AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
+
+use crate::app_state::{get_app_state, AppState};
+use crate::appearance::Appearance;
+use crate::editor::{
+    EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
+};
+use crate::launch_configs::launch_config::LaunchConfig;
+use crate::send_telemetry_from_ctx;
+use crate::server::telemetry::TelemetryEvent;
+use crate::user_config::launch_configs_dir;
+#[cfg(feature = "local_fs")]
+use crate::user_config::{util::file_name_to_human_readable_name, ZapNGConfig};
+use crate::util::bindings::keybinding_name_to_display_string;
+#[cfg(feature = "local_fs")]
+use crate::util::openable_file_type::FileTarget;
 
 const MODAL_WIDTH: f32 = 660.;
 const SIDE_PADDING: f32 = 16.;
@@ -429,7 +430,9 @@ impl LaunchConfigSaveModal {
                 appearance.theme().active_ui_text_color().into(),
                 Default::default(),
             )
-            .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+            .with_heading_to_font_size_multipliers(
+                appearance.heading_font_size_multipliers().clone(),
+            )
             .finish(),
         )
         .with_padding_left(SIDE_PADDING)
@@ -534,10 +537,7 @@ impl LaunchConfigSaveModal {
                     .ui_builder()
                     .link(
                         crate::t!("launch-config-link-to-documentation"),
-                        Some(
-                            ""
-                                .to_string(),
-                        ),
+                        Some("".to_string()),
                         None,
                         self.mouse_states.documentation_link_state.clone(),
                     )

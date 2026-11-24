@@ -3,14 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::content::{
-    cursor::BufferSumTree,
-    text::{
-        BlockHeaderSize, BufferBlockItem, BufferBlockStyle, BufferText, BufferTextStyle, MarkerDir,
-    },
-};
 use sum_tree::SumTree;
 use zap_ng_ui::elements::ListIndentLevel;
+
+use crate::content::cursor::BufferSumTree;
+use crate::content::text::{
+    BlockHeaderSize, BufferBlockItem, BufferBlockStyle, BufferText, BufferTextStyle, MarkerDir,
+};
 
 #[test]
 #[should_panic(

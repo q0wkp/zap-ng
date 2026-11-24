@@ -4,57 +4,46 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only background blur texture method; renamed the Warp and Zap names to ZapNG.
 
-use super::delegate::DispatchDelegate;
-use super::{
-    app, make_nsstring,
-    rendering::{is_integrated_gpu, Device, RendererManager},
-    RectFExt as _,
-};
-use anyhow::{anyhow, Result};
-use cocoa::appkit::{NSWindowButton, NSWindowStyleMask};
-use cocoa::foundation::{NSArray, NSPoint, NSRange, NSString, NSUInteger};
-use cocoa::{
-    appkit::{NSApp, NSView, NSWindow},
-    base::{id, nil},
-    foundation::{NSAutoreleasePool, NSInteger, NSRect, NSSize},
-};
-use foreign_types::ForeignType;
-use itertools::Itertools;
-use num_traits::FromPrimitive;
-use objc::class;
-use objc::{
-    msg_send,
-    runtime::{Object, BOOL, NO, YES},
-    sel, sel_impl,
-};
-use pathfinder_geometry::{
-    rect::RectF,
-    vector::{vec2f, Vector2F},
-};
-use zap_ng_ui_core::event::ModifiersState;
-use zap_ng_ui_core::platform::{
-    file_picker, FilePickerCallback, FilePickerConfiguration, FullscreenState, GraphicsBackend,
-    TerminationMode, WindowFocusBehavior,
-};
-use zap_ng_ui_core::r#async::Timer;
-use zap_ng_ui_core::rendering::GPUPowerPreference;
-use zap_ng_ui_core::windowing::WindowCallbacks;
-use zap_ng_ui_core::{
-    accessibility::AccessibilityContent,
-    actions::StandardAction,
-    platform::{self, WindowBounds, WindowOptions, WindowStyle},
-    r#async::executor,
-    Event, OptionalPlatformWindow, Scene, WindowId,
-};
-use zap_ng_ui_core::{DisplayId, DisplayIdx};
-
-use instant::Instant;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ffi::c_void;
+use std::os::raw::c_uchar;
+use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
-use std::{cell::Cell, os::raw::c_uchar, panic, path::Path, ptr};
-use std::{cell::RefCell, ffi::c_void, rc::Rc};
-use std::{slice, str};
+use std::{panic, ptr, slice, str};
+
+use anyhow::{anyhow, Result};
+use cocoa::appkit::{NSApp, NSView, NSWindow, NSWindowButton, NSWindowStyleMask};
+use cocoa::base::{id, nil};
+use cocoa::foundation::{
+    NSArray, NSAutoreleasePool, NSInteger, NSPoint, NSRange, NSRect, NSSize, NSString, NSUInteger,
+};
+use foreign_types::ForeignType;
+use instant::Instant;
+use itertools::Itertools;
+use num_traits::FromPrimitive;
+use objc::runtime::{Object, BOOL, NO, YES};
+use objc::{class, msg_send, sel, sel_impl};
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::{vec2f, Vector2F};
+use zap_ng_ui_core::accessibility::AccessibilityContent;
+use zap_ng_ui_core::actions::StandardAction;
+use zap_ng_ui_core::event::ModifiersState;
+use zap_ng_ui_core::platform::{
+    self, file_picker, FilePickerCallback, FilePickerConfiguration, FullscreenState,
+    GraphicsBackend, TerminationMode, WindowBounds, WindowFocusBehavior, WindowOptions,
+    WindowStyle,
+};
+use zap_ng_ui_core::r#async::{executor, Timer};
+use zap_ng_ui_core::rendering::GPUPowerPreference;
+use zap_ng_ui_core::windowing::WindowCallbacks;
+use zap_ng_ui_core::{DisplayId, DisplayIdx, Event, OptionalPlatformWindow, Scene, WindowId};
+
+use super::delegate::DispatchDelegate;
+use super::rendering::{is_integrated_gpu, Device, RendererManager};
+use super::{app, make_nsstring, RectFExt as _};
 
 extern "C" {
     fn screenFrame() -> NSRect;
@@ -443,8 +432,8 @@ extern "C" {
     fn get_frontmost_window() -> id;
     fn set_accessibility_contents(
         window: id,
-        value: id,    /* NSString */
-        help: id,     /* NSString */
+        value: id,      /* NSString */
+        help: id,       /* NSString */
         zap_ngRole: id, /* NSString */
         setFrame: BOOL,
         frame: NSRect,
@@ -1194,7 +1183,10 @@ impl WindowExt for &dyn platform::Window {
 }
 
 #[no_mangle]
-extern "C-unwind" fn zap_ng_view_did_change_backing_properties(this: &Object, async_callback: bool) {
+extern "C-unwind" fn zap_ng_view_did_change_backing_properties(
+    this: &Object,
+    async_callback: bool,
+) {
     let window;
     unsafe {
         window = get_window_state(this);

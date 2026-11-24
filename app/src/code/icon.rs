@@ -6,11 +6,9 @@
 use std::path::Path;
 
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{
-    assets::asset_cache::AssetSource,
-    elements::{CacheOption, Icon, Image},
-    Element,
-};
+use zap_ng_ui::assets::asset_cache::AssetSource;
+use zap_ng_ui::elements::{CacheOption, Icon, Image};
+use zap_ng_ui::Element;
 
 /// Returns a special icon for the given file path, if any.
 pub fn icon_from_file_path(path: &str, appearance: &Appearance) -> Option<Box<dyn Element>> {

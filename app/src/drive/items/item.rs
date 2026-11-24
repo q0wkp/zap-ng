@@ -4,60 +4,48 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use pathfinder_geometry::{rect::RectF, vector::Vector2F};
-use zap_ng_ui::{
-    elements::{
-        AcceptedByDropTarget, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, Draggable, DraggableState, DropShadow, Empty, Flex, Hoverable,
-        MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
-        ParentOffsetBounds, Radius, SavePosition, Shrinkable, SizeConstraintCondition,
-        SizeConstraintSwitch, Stack,
-    },
-    fonts::Weight,
-    platform::Cursor,
-    presenter::PositionCache,
-    ui_components::{
-        components::{UiComponent, UiComponentStyles},
-        text::Span,
-    },
-    AppContext, Element, SingletonEntity, ViewHandle,
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::Vector2F;
+use zap_ng_ui::elements::{
+    AcceptedByDropTarget, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Draggable, DraggableState, DropShadow, Empty, Flex, Hoverable,
+    MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
+    ParentOffsetBounds, Radius, SavePosition, Shrinkable, SizeConstraintCondition,
+    SizeConstraintSwitch, Stack,
 };
-
-use crate::{
-    cloud_object::{
-        model::{persistence::ObjectStoreModel, view::ObjectStoreViewModel},
-        Owner, StoredObject, StoredObjectMetadataExt,
-    },
-    drive::ObjectTypeAndId,
-    workspaces::{user_profiles::UserProfiles, user_workspaces::UserWorkspaces},
-};
-
-use crate::workspace::header_toolbar_item::HeaderToolbarItemKind;
-use crate::workspace::tab_settings::TabSettings;
-use crate::{
-    appearance::Appearance,
-    cloud_object::Space,
-    drive::{
-        index::{
-            DriveIndexAction, AUTOSCROLL_DETECTION_DISTANCE, AUTOSCROLL_SPEED_MULTIPLIER,
-            DRIVE_INDEX_VIEW_POSITION_ID, FOLDER_DEPTH_INDENT, INDEX_CONTENT_MARGIN_LEFT,
-            ITEM_FONT_SIZE, ITEM_MARGIN_BOTTOM, ITEM_PADDING_HORIZONTAL, ITEM_PADDING_VERTICAL,
-        },
-        panel::WARP_DRIVE_POSITION_ID,
-    },
-    menu::Menu,
-    ui_components::{
-        blended_colors,
-        icons::{Icon, ICON_DIMENSIONS},
-        menu_button::{
-            highlight_icon_button_with_context_menu_drive, icon_button_with_context_menu_drive,
-            MenuDirection,
-        },
-    },
-};
-use crate::{cloud_object::StoredObjectLocation, drive::items::ZapNGDriveItem};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::presenter::PositionCache;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::text::Span;
+use zap_ng_ui::{AppContext, Element, SingletonEntity, ViewHandle};
 
 use super::ZapNGDriveItemId;
+use crate::appearance::Appearance;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::view::ObjectStoreViewModel;
+use crate::cloud_object::{
+    Owner, Space, StoredObject, StoredObjectLocation, StoredObjectMetadataExt,
+};
+use crate::drive::index::{
+    DriveIndexAction, AUTOSCROLL_DETECTION_DISTANCE, AUTOSCROLL_SPEED_MULTIPLIER,
+    DRIVE_INDEX_VIEW_POSITION_ID, FOLDER_DEPTH_INDENT, INDEX_CONTENT_MARGIN_LEFT, ITEM_FONT_SIZE,
+    ITEM_MARGIN_BOTTOM, ITEM_PADDING_HORIZONTAL, ITEM_PADDING_VERTICAL,
+};
+use crate::drive::items::ZapNGDriveItem;
+use crate::drive::panel::WARP_DRIVE_POSITION_ID;
+use crate::drive::ObjectTypeAndId;
+use crate::menu::Menu;
+use crate::ui_components::blended_colors;
+use crate::ui_components::icons::{Icon, ICON_DIMENSIONS};
+use crate::ui_components::menu_button::{
+    highlight_icon_button_with_context_menu_drive, icon_button_with_context_menu_drive,
+    MenuDirection,
+};
+use crate::workspace::header_toolbar_item::HeaderToolbarItemKind;
+use crate::workspace::tab_settings::TabSettings;
+use crate::workspaces::user_profiles::UserProfiles;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub(crate) fn tools_panel_menu_direction(app: &AppContext) -> MenuDirection {
     let config = TabSettings::as_ref(app)
@@ -617,7 +605,9 @@ impl<'a> ZapNGDriveRow<'a> {
     fn render_icon(&self, style: UiComponentStyles) -> Box<dyn Element> {
         let icon_to_render = match self.item.zap_ng_drive_id() {
             // This sets the icon color of folders correctly in color contrast cases, e.g. being dragged or focused
-            ZapNGDriveItemId::Object(ObjectTypeAndId::Folder(_)) if style == self.styles.dragged => {
+            ZapNGDriveItemId::Object(ObjectTypeAndId::Folder(_))
+                if style == self.styles.dragged =>
+            {
                 self.item
                     .icon(self.appearance, Some(style.font_color.unwrap().into()))
             }

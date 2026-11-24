@@ -3,19 +3,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::sync::Arc;
+
+use itertools::Itertools;
+use zap_ng_core::ui::Icon;
+use zap_ng_ui::elements::{
+    ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, ParentElement, SavePosition,
+    Shrinkable, Text,
+};
+use zap_ng_ui::fonts::{Properties, Style};
+use zap_ng_ui::{Action, AppContext, Element};
+
 use crate::ai::llms::{is_using_api_key_for_provider, DisableReason, LLMId, LLMInfo};
 use crate::menu::{MenuItem, MenuItemFields, MenuTooltipPosition};
-use itertools::Itertools;
-use std::sync::Arc;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, ParentElement, SavePosition,
-        Shrinkable, Text,
-    },
-    fonts::{Properties, Style},
-    Action, AppContext, Element,
-};
 
 pub fn is_auto(llm: &LLMInfo) -> bool {
     llm.display_name.to_lowercase().contains("auto")

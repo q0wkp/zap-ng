@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::on_cancel::OnCancelFutureExt;
-use futures_util::future::{AbortHandle, Abortable, Aborted};
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use futures_util::future::{AbortHandle, Abortable, Aborted};
+
+use crate::on_cancel::OnCancelFutureExt;
 
 #[test]
 fn test_ready_future_doesnt_call_callback() {

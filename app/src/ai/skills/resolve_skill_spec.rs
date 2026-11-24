@@ -25,8 +25,7 @@ use ai::skills::{
 use command::blocking::Command;
 use command::r#async::Command as AsyncCommand;
 use zap_ng_cli::skill::SkillSpec;
-use zap_ng_ui::AppContext;
-use zap_ng_ui::SingletonEntity as _;
+use zap_ng_ui::{AppContext, SingletonEntity as _};
 
 use super::SkillManager;
 use crate::zap_ng_managed_paths_watcher::zap_ng_managed_skill_dirs;

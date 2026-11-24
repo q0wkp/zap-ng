@@ -19,6 +19,11 @@ pub(super) mod shell_command;
 pub(super) mod suggest_new_conversation;
 pub(super) mod suggest_prompt;
 
+use std::any::Any;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::Arc;
+
 use ai::agent::action_result::{InsertReviewCommentsResult, RequestCommandOutputResult};
 pub use ask_user_question::AskUserQuestionExecutor;
 pub(crate) use call_mcp_tool::coerce_integer_args;
@@ -26,16 +31,19 @@ use call_mcp_tool::CallMCPToolExecutor;
 use create_documents::CreateDocumentsExecutor;
 use edit_documents::EditDocumentsExecutor;
 use file_glob::FileGlobExecutor;
-use futures::{future::BoxFuture, FutureExt};
+use futures::future::BoxFuture;
+#[cfg(feature = "local_fs")]
+use futures::AsyncReadExt;
+use futures::FutureExt;
 use grep::GrepExecutor;
+#[cfg(feature = "local_fs")]
+use mime_guess::from_path;
 use parking_lot::FairMutex;
 use read_documents::ReadDocumentsExecutor;
 pub(super) use read_files::ReadFilesExecutor;
 use read_mcp_resource::ReadMCPResourceExecutor;
 use read_skill::ReadSkillExecutor;
-pub(crate) use request_file_edits::apply_edits;
-pub(crate) use request_file_edits::FileReadResult;
-pub(crate) use request_file_edits::MalformedFinalLineProxyEvent;
+pub(crate) use request_file_edits::{apply_edits, FileReadResult, MalformedFinalLineProxyEvent};
 pub use request_file_edits::{
     EditAcceptAndContinueClickedEvent, EditAcceptClickedEvent, EditResolvedEvent, EditStats,
     RequestFileEditsExecutor, RequestFileEditsFormatKind, RequestFileEditsTelemetryEvent,
@@ -45,50 +53,37 @@ pub use shell_command::{ShellCommandExecutor, ShellCommandExecutorEvent};
 pub use suggest_new_conversation::NewConversationDecision;
 use suggest_new_conversation::SuggestNewConversationExecutor;
 pub use suggest_prompt::{PromptSuggestionExecutor, PromptSuggestionExecutorEvent};
-use zap_ng_core::{execution_mode::AppExecutionMode, features::FeatureFlag};
-
-#[cfg(feature = "local_fs")]
-use crate::util::openable_file_type::is_binary_file;
-#[cfg(feature = "local_fs")]
-use futures::AsyncReadExt;
-use std::{any::Any, path::PathBuf, pin::Pin, sync::Arc};
+use zap_ng_core::execution_mode::AppExecutionMode;
+use zap_ng_core::features::FeatureFlag;
 #[cfg(feature = "local_fs")]
 use zap_ng_files::{FileModel, TextFileReadResult};
+use zap_ng_ui::r#async::{Spawnable, SpawnableOutput};
+use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 #[cfg(feature = "local_fs")]
 use zap_ng_util::file::FileLoadError;
 #[cfg(feature = "local_fs")]
 use zap_ng_util::file_type::is_buffer_binary;
-use zap_ng_ui::{
-    r#async::{Spawnable, SpawnableOutput},
-    AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity,
-};
 
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::{
+    AIAgentAction, AIAgentActionId, AIAgentActionResult, AIAgentActionResultType,
+    AIAgentActionType, CancellationReason, FileContext, FileLocations, ServerOutputId,
+};
+use crate::ai::ambient_agents::AmbientAgentTaskId;
+#[cfg(feature = "local_fs")]
+use crate::ai::{agent::AnyFileContent, paths::host_native_absolute_path};
+use crate::terminal::model::session::active_session::ActiveSession;
+use crate::terminal::model::session::Session;
+use crate::terminal::model_events::ModelEventDispatcher;
+use crate::terminal::shell::ShellType;
+use crate::terminal::TerminalModel;
 #[cfg(feature = "local_fs")]
 use crate::util::image::{
     is_supported_image_mime_type, process_image_for_agent, ProcessImageResult,
 };
 #[cfg(feature = "local_fs")]
-use mime_guess::from_path;
-
-#[cfg(feature = "local_fs")]
-use crate::ai::{agent::AnyFileContent, paths::host_native_absolute_path};
-use crate::{
-    ai::{
-        agent::{
-            conversation::AIConversationId, AIAgentAction, AIAgentActionId, AIAgentActionResult,
-            AIAgentActionResultType, AIAgentActionType, CancellationReason, FileContext,
-            FileLocations, ServerOutputId,
-        },
-        ambient_agents::AmbientAgentTaskId,
-    },
-    terminal::{
-        model::session::{active_session::ActiveSession, Session},
-        model_events::ModelEventDispatcher,
-        shell::ShellType,
-        TerminalModel,
-    },
-    BlocklistAIHistoryModel,
-};
+use crate::util::openable_file_type::is_binary_file;
+use crate::BlocklistAIHistoryModel;
 
 /// Types of actions that can be executed in parallel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

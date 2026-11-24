@@ -3,13 +3,14 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::platform::mac::rendering::is_integrated_gpu;
-use crate::platform::mac::window::WindowState;
 use cocoa::base::id;
 use zap_ng_ui_core::rendering::{
     GPUBackend, GPUDeviceInfo, GPUDeviceType, GPUPowerPreference, OnGPUDeviceSelected,
 };
 use zap_ng_ui_core::{fonts, Scene};
+
+use crate::platform::mac::rendering::is_integrated_gpu;
+use crate::platform::mac::window::WindowState;
 
 /// Trait to render the [`Scene`] onto the screen using the provided [`WindowState`].
 pub trait Renderer {

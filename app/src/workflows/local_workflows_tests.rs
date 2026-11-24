@@ -4,6 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::sync::Arc;
+
 use zap_ng_ui::App;
 
 use super::*;

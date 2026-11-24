@@ -8,19 +8,15 @@ use std::collections::HashMap;
 use lazy_static::lazy_static;
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::Wrap;
-use zap_ng_ui::{
-    elements::{
-        Container, CornerRadius, Flex, Hoverable, MouseStateHandle, ParentElement, Radius, Text,
-    },
-    platform::Cursor,
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+use zap_ng_ui::elements::{
+    Container, CornerRadius, Flex, Hoverable, MouseStateHandle, ParentElement, Radius, Text, Wrap,
 };
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::appearance::Appearance;
 use crate::drive::settings::{ZapNGDriveSettings, ZapNGDriveSettingsChangedEvent};
-use crate::search::FilterChipRenderer;
-use crate::search::QueryFilter;
+use crate::search::{FilterChipRenderer, QueryFilter};
 use crate::settings::{AISettings, AISettingsChangedEvent};
 
 lazy_static! {

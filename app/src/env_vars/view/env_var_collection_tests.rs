@@ -5,25 +5,23 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{platform::WindowStyle, App, ViewHandle};
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::{App, ViewHandle};
 
 use crate::auth::AuthStateProvider;
-use crate::{
-    cloud_object::model::{
-        actions::ObjectActions, persistence::ObjectStoreModel, view::ObjectStoreViewModel,
-    },
-    cloud_object::update_manager::UpdateManager,
-    env_vars::{
-        active_env_var_collection_data::SavingStatus,
-        view::env_var_collection::EnvVarCollectionView,
-    },
-    network::NetworkStatus,
-    settings_view::keybindings::KeybindingChangedNotifier,
-    test_util::settings::initialize_settings_for_tests,
-    workspace::ActiveSession,
-    workspaces::{user_profiles::UserProfiles, user_workspaces::UserWorkspaces},
-    GlobalResourceHandles, GlobalResourceHandlesProvider,
-};
+use crate::cloud_object::model::actions::ObjectActions;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::view::ObjectStoreViewModel;
+use crate::cloud_object::update_manager::UpdateManager;
+use crate::env_vars::active_env_var_collection_data::SavingStatus;
+use crate::env_vars::view::env_var_collection::EnvVarCollectionView;
+use crate::network::NetworkStatus;
+use crate::settings_view::keybindings::KeybindingChangedNotifier;
+use crate::test_util::settings::initialize_settings_for_tests;
+use crate::workspace::ActiveSession;
+use crate::workspaces::user_profiles::UserProfiles;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider};
 
 fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);

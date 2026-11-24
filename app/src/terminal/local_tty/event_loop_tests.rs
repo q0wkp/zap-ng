@@ -7,8 +7,7 @@ use mio::unix::SourceFd;
 use parking_lot::Mutex;
 
 use super::*;
-use crate::terminal::local_tty::mio_channel;
-use crate::terminal::local_tty::{ChildEvent, EventedPty, EventedReadWrite};
+use crate::terminal::local_tty::{mio_channel, ChildEvent, EventedPty, EventedReadWrite};
 use crate::terminal::SizeInfo;
 
 /// How long a test waits for the event loop before calling it stuck.

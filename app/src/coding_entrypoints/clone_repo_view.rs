@@ -3,13 +3,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::coding_entrypoints::glowing_editor::{GlowingEditor, GlowingEditorEvent};
-use crate::TelemetryEvent;
 use zap_ng_core::send_telemetry_from_ctx;
+use zap_ng_ui::elements::{ChildView, Flex, ParentElement as _};
 use zap_ng_ui::{
-    elements::{ChildView, Flex, ParentElement as _},
     AppContext, Element, Entity, FocusContext, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+use crate::coding_entrypoints::glowing_editor::{GlowingEditor, GlowingEditorEvent};
+use crate::TelemetryEvent;
 
 pub struct CloneRepoView {
     editor: ViewHandle<GlowingEditor>,

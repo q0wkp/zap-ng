@@ -5,11 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
-use zap_ng_ui::{
-    async_assert,
-    integration::{AssertionCallback, AssertionOutcome, TestStep},
-    App, ViewHandle, WindowId,
-};
+use zap_ng_ui::integration::{AssertionCallback, AssertionOutcome, TestStep};
+use zap_ng_ui::{async_assert, App, ViewHandle, WindowId};
 
 use crate::code_review::code_review_view::{CodeReviewView, CodeReviewVisibleAnchorForTest};
 

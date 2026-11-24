@@ -6,14 +6,13 @@
 
 //! This module defines CellGlyphCache, a struct which manages the caching of glyph values for cells
 //! when rendering Grids within ZapNG.
-use zap_ng_ui::elements::DEFAULT_LINE_HEIGHT_RATIO;
+use std::collections::HashMap;
 
+use zap_ng_ui::elements::DEFAULT_LINE_HEIGHT_RATIO;
 use zap_ng_ui::fonts::{Cache as FontCache, FamilyId, FontId, GlyphId, Properties};
 use zap_ng_ui::platform::LineStyle;
 use zap_ng_ui::text_layout::{StyleAndFont, DEFAULT_TOP_BOTTOM_RATIO};
 use zap_ng_ui::PaintContext;
-
-use std::collections::HashMap;
 
 /// Stores cached glyph values for characters/strings. Note that we normally only need to look up
 /// characters - we only look up strings in the case of zerowidth characters (which act as modifiers

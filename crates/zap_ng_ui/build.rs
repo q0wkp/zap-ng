@@ -8,7 +8,9 @@
 // _not_ within the ZapNG binary.
 #![allow(clippy::disallowed_types)]
 
-use std::{env, path::PathBuf, process::Command};
+use std::env;
+use std::path::PathBuf;
+use std::process::Command;
 
 use cfg_aliases::cfg_aliases;
 

@@ -7,47 +7,41 @@
 use std::borrow::Cow;
 use std::rc::Rc;
 
-use super::color::{blend::Blend, contrast::MinimumAllowedContrast, ContrastingColor};
-use super::theme::color::internal_colors::{self, text_main};
-use super::theme::{Fill, ZapNGTheme};
 use zap_ng_ui::color::ColorU;
 use zap_ng_ui::elements::{
     ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
-    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack, Text,
+    Icon, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds,
+    Radius, Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::fonts::{FamilyId, Properties, Weight};
 use zap_ng_ui::geometry::vector::{vec2f, Vector2F};
+use zap_ng_ui::keymap::Keystroke;
 use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::UiComponent;
+use zap_ng_ui::ui_components::button::{Button, ButtonVariant};
+use zap_ng_ui::ui_components::checkbox::Checkbox;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::ui_components::keyboard_shortcut::KeyboardShortcut;
-use zap_ng_ui::ui_components::link::{LinkStyles, OnClickFn};
+use zap_ng_ui::ui_components::link::{Link, LinkStyles, OnClickFn};
 use zap_ng_ui::ui_components::list::{List, ListStyle};
+use zap_ng_ui::ui_components::progress_bar::ProgressBar;
 use zap_ng_ui::ui_components::radio_buttons::{
     RadioButtonItem, RadioButtonLayout, RadioButtonStateHandle, RadioButtons,
 };
 use zap_ng_ui::ui_components::slider::{Slider, SliderStateHandle};
 use zap_ng_ui::ui_components::switch::{Switch, SwitchStateHandle, TRACK_COLOR};
-use zap_ng_ui::ui_components::text::WrappableText;
+use zap_ng_ui::ui_components::text::{Paragraph, Span, WrappableText};
+use zap_ng_ui::ui_components::text_input::TextInput;
 use zap_ng_ui::ui_components::toggle_menu::{
     ToggleMenu, ToggleMenuCallback, ToggleMenuItem, ToggleMenuStateHandle,
 };
 use zap_ng_ui::ui_components::tool_tip::{Tooltip, TooltipWithSublabel};
-use zap_ng_ui::View;
-use zap_ng_ui::{
-    elements::{Icon, MouseStateHandle},
-    fonts::FamilyId,
-    keymap::Keystroke,
-    ui_components::{
-        button::{Button, ButtonVariant},
-        checkbox::Checkbox,
-        components::{Coords, UiComponentStyles},
-        link::Link,
-        progress_bar::ProgressBar,
-        text::{Paragraph, Span},
-        text_input::TextInput,
-    },
-    Element, ViewHandle,
-};
+use zap_ng_ui::{Element, View, ViewHandle};
+
+use super::color::blend::Blend;
+use super::color::contrast::MinimumAllowedContrast;
+use super::color::ContrastingColor;
+use super::theme::color::internal_colors::{self, text_main};
+use super::theme::{Fill, ZapNGTheme};
 
 const CLOSE_SVG_PATH: &str = "bundled/svg/close.svg";
 const COPY_SVG_PATH: &str = "bundled/svg/copy.svg";
@@ -220,17 +214,22 @@ impl UiBuilder {
                 )
             }
             ButtonVariant::Warn => (Fill::warn(), self.zap_ng_theme.foreground().with_opacity(0)),
-            ButtonVariant::Error => (Fill::error(), self.zap_ng_theme.foreground().with_opacity(0)),
+            ButtonVariant::Error => (
+                Fill::error(),
+                self.zap_ng_theme.foreground().with_opacity(0),
+            ),
             ButtonVariant::Outlined => {
                 return self.base_styles(
                     None,
                     self.zap_ng_theme.foreground().with_opacity(20),
-                    self.zap_ng_theme.sub_text_color(self.zap_ng_theme.background()),
+                    self.zap_ng_theme
+                        .sub_text_color(self.zap_ng_theme.background()),
                 );
             }
             ButtonVariant::Text => {
                 return self.text_button_styles(
-                    self.zap_ng_theme.sub_text_color(self.zap_ng_theme.background()),
+                    self.zap_ng_theme
+                        .sub_text_color(self.zap_ng_theme.background()),
                 );
             }
             ButtonVariant::Link => {
@@ -278,7 +277,9 @@ impl UiBuilder {
                     )),
                 self.zap_ng_theme.foreground().with_opacity(20),
             ),
-            ButtonVariant::Secondary => (self.zap_ng_theme.surface_3(), self.zap_ng_theme.outline()),
+            ButtonVariant::Secondary => {
+                (self.zap_ng_theme.surface_3(), self.zap_ng_theme.outline())
+            }
             ButtonVariant::Warn => (
                 Fill::warn().with_opacity(80),
                 self.zap_ng_theme.foreground().with_opacity(20),
@@ -291,7 +292,8 @@ impl UiBuilder {
                 return self.base_styles(
                     None,
                     self.zap_ng_theme.accent(),
-                    self.zap_ng_theme.sub_text_color(self.zap_ng_theme.background()),
+                    self.zap_ng_theme
+                        .sub_text_color(self.zap_ng_theme.background()),
                 );
             }
             ButtonVariant::Text => {
@@ -328,7 +330,9 @@ impl UiBuilder {
                     .blend(&Fill::black().with_opacity(*details.button_click_opacity())),
                 Fill::black().with_opacity(30),
             ),
-            ButtonVariant::Secondary => (self.zap_ng_theme.surface_3(), self.zap_ng_theme.outline()),
+            ButtonVariant::Secondary => {
+                (self.zap_ng_theme.surface_3(), self.zap_ng_theme.outline())
+            }
             ButtonVariant::Warn => (Fill::warn(), Fill::black().with_opacity(30)),
             ButtonVariant::Error => (Fill::error(), Fill::black().with_opacity(30)),
             ButtonVariant::Outlined => (
@@ -660,22 +664,35 @@ impl UiBuilder {
 
         Switch::new(
             mouse_state,
-            switch_margin_styles.merge(self.base_styles(
-                Some(Fill::Solid(*TRACK_COLOR)),
-                Fill::white(),
-                self.zap_ng_theme.main_text_color(self.zap_ng_theme.surface_2()),
-            )),
+            switch_margin_styles.merge(
+                self.base_styles(
+                    Some(Fill::Solid(*TRACK_COLOR)),
+                    Fill::white(),
+                    self.zap_ng_theme
+                        .main_text_color(self.zap_ng_theme.surface_2()),
+                ),
+            ),
             None,
-            Some(switch_margin_styles.merge(self.base_styles(
-                Some(self.zap_ng_theme.accent()),
-                Fill::white(),
-                self.zap_ng_theme.main_text_color(self.zap_ng_theme.surface_2()),
-            ))),
-            Some(switch_margin_styles.merge(self.base_styles(
-                Some(self.zap_ng_theme.disabled_ui_text_color()),
-                Fill::white(),
-                self.zap_ng_theme.main_text_color(self.zap_ng_theme.surface_2()),
-            ))),
+            Some(
+                switch_margin_styles.merge(
+                    self.base_styles(
+                        Some(self.zap_ng_theme.accent()),
+                        Fill::white(),
+                        self.zap_ng_theme
+                            .main_text_color(self.zap_ng_theme.surface_2()),
+                    ),
+                ),
+            ),
+            Some(
+                switch_margin_styles.merge(
+                    self.base_styles(
+                        Some(self.zap_ng_theme.disabled_ui_text_color()),
+                        Fill::white(),
+                        self.zap_ng_theme
+                            .main_text_color(self.zap_ng_theme.surface_2()),
+                    ),
+                ),
+            ),
         )
         .with_thumb_hover_border(10.)
     }
@@ -803,7 +820,8 @@ impl UiBuilder {
             self.base_styles(
                 Some(self.zap_ng_theme.surface_2()),
                 self.zap_ng_theme.outline(),
-                self.zap_ng_theme.main_text_color(self.zap_ng_theme.surface_2()),
+                self.zap_ng_theme
+                    .main_text_color(self.zap_ng_theme.surface_2()),
             ),
         )
     }
@@ -814,7 +832,8 @@ impl UiBuilder {
             self.base_styles(
                 Some(self.zap_ng_theme.surface_2()),
                 self.zap_ng_theme.outline(),
-                self.zap_ng_theme.main_text_color(self.zap_ng_theme.surface_2()),
+                self.zap_ng_theme
+                    .main_text_color(self.zap_ng_theme.surface_2()),
             ),
             items,
         )
@@ -826,7 +845,8 @@ impl UiBuilder {
             self.base_styles(
                 Some(self.zap_ng_theme.surface_2()),
                 self.zap_ng_theme.outline(),
-                self.zap_ng_theme.main_text_color(self.zap_ng_theme.surface_2()),
+                self.zap_ng_theme
+                    .main_text_color(self.zap_ng_theme.surface_2()),
             ),
         )
     }
@@ -842,7 +862,8 @@ impl UiBuilder {
             self.base_styles(
                 Some(self.zap_ng_theme.surface_2()),
                 self.zap_ng_theme.outline(),
-                self.zap_ng_theme.main_text_color(self.zap_ng_theme.surface_2()),
+                self.zap_ng_theme
+                    .main_text_color(self.zap_ng_theme.surface_2()),
             ),
         )
     }
@@ -865,9 +886,10 @@ impl UiBuilder {
         options: AnimatedButtonOptions,
     ) -> Button {
         let color = options.color.unwrap_or_else(|| {
-            self.zap_ng_theme
-                .foreground()
-                .on_background(self.zap_ng_theme.surface_2(), MinimumAllowedContrast::NonText)
+            self.zap_ng_theme.foreground().on_background(
+                self.zap_ng_theme.surface_2(),
+                MinimumAllowedContrast::NonText,
+            )
         });
 
         let border_color = if options.with_accent_animations {
@@ -993,7 +1015,9 @@ impl UiBuilder {
     }
 
     pub fn copy_button(&self, size: f32, mouse_state: MouseStateHandle) -> Button {
-        let color = self.zap_ng_theme.main_text_color(self.zap_ng_theme.surface_2());
+        let color = self
+            .zap_ng_theme
+            .main_text_color(self.zap_ng_theme.surface_2());
         let icon = Icon::new(COPY_SVG_PATH, color);
         let base_styles = UiComponentStyles {
             height: Some(size),
@@ -1160,7 +1184,10 @@ impl UiBuilder {
         };
 
         let text = Text::new_inline(text, self.ui_font_family(), self.ui_font_size() + 2.)
-            .with_color(text_main(&self.zap_ng_theme, self.zap_ng_theme.background()))
+            .with_color(text_main(
+                &self.zap_ng_theme,
+                self.zap_ng_theme.background(),
+            ))
             .with_style(Properties {
                 weight: Weight::Bold,
                 ..Default::default()
@@ -1168,7 +1195,10 @@ impl UiBuilder {
 
         let keystroke_styles = self
             .default_keyboard_shortcut_styles()
-            .set_font_color(text_main(&self.zap_ng_theme, self.zap_ng_theme.background()));
+            .set_font_color(text_main(
+                &self.zap_ng_theme,
+                self.zap_ng_theme.background(),
+            ));
         let keystrokes = KeyboardShortcut::new(keystroke, keystroke_styles);
 
         self.button_with_custom_styles(

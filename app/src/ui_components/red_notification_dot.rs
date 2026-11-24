@@ -3,17 +3,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::appearance::Appearance;
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::theme::AnsiColorIdentifier;
-use zap_ng_ui::{
-    elements::{
-        ChildAnchor, ConstrainedBox, Container, CornerRadius, Empty, Fill, OffsetPositioning,
-        ParentAnchor, ParentElement as _, ParentOffsetBounds, Radius, Stack,
-    },
-    ui_components::components::UiComponentStyles,
-    Element,
+use zap_ng_ui::elements::{
+    ChildAnchor, ConstrainedBox, Container, CornerRadius, Empty, Fill, OffsetPositioning,
+    ParentAnchor, ParentElement as _, ParentOffsetBounds, Radius, Stack,
 };
+use zap_ng_ui::ui_components::components::UiComponentStyles;
+use zap_ng_ui::Element;
+
+use crate::appearance::Appearance;
 
 pub struct RedNotificationDot {}
 

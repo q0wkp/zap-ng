@@ -4,71 +4,60 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use std::{cmp, mem};
+
+use instant::Instant;
+use itertools::Itertools;
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::{vec2f, Vector2F};
+use smallvec::SmallVec;
+use vim::vim::{MotionType, VimMode};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::ui::appearance::DEFAULT_UI_FONT_SIZE;
+use zap_ng_ui::elements::{
+    AfterLayoutContext, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    Element, Event, EventContext, Flex, LayoutContext, PaintContext, ParentElement, Point, Radius,
+    SizeConstraint, Text, DEFAULT_UI_LINE_HEIGHT_RATIO,
+};
+use zap_ng_ui::event::{DispatchedEvent, KeyState, ModifiersState};
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::platform::keyboard::KeyCode;
+use zap_ng_ui::text_layout::{
+    self, ComputeBaselinePositionArgs, LayoutCache, DEFAULT_TOP_BOTTOM_RATIO,
+};
+use zap_ng_ui::text_selection_utils::{
+    calculate_tick_width, create_newline_tick_rect, selection_crosses_newline_row_based,
+    NewlineTickParams,
+};
+use zap_ng_ui::ui_components::components::UiComponent;
+use zap_ng_ui::{AppContext, SingletonEntity, TaskId, ViewHandle};
+use zap_ng_util::user_input::UserInput;
+
 use super::super::soft_wrap::{
     ClampDirection, DisplayPointAndClampDirection, FrameLayouts, SoftWrapPoint, SoftWrapState,
 };
 use super::model::MarkedTextState;
-use super::snapshot::VOICE_INPUT_ICON_CURSOR_GAP;
+use super::snapshot::{ViewSnapshot, VOICE_INPUT_ICON_CURSOR_GAP};
 use super::{
-    position_id_for_cached_point, snapshot::ViewSnapshot, CursorColors, DisplayPoint,
-    DrawableSelection, EditorAction, ScrollState, SelectAction,
+    position_id_for_cached_point, position_id_for_cursor, CursorColors, DisplayPoint,
+    DrawableSelection, EditorAction, LocalDrawableSelectionData, ReplicaId, ScrollState,
+    SelectAction,
 };
-use super::{position_id_for_cursor, LocalDrawableSelectionData, ReplicaId};
 use crate::appearance::Appearance;
 use crate::editor::accept_autosuggestion_keybinding_view::{
     AcceptAutosuggestionKeybinding, AUTOSUGGESTION_HINT_MINIMUM_HEIGHT,
 };
 use crate::editor::autosuggestion_ignore_view::AutosuggestionIgnore;
 use crate::editor::position_id_for_first_cursor;
+use crate::editor::view::AutosuggestionLocation;
 use crate::settings::CursorDisplayType;
+use crate::themes::theme::Fill;
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
-use itertools::Itertools;
-use pathfinder_geometry::{
-    rect::RectF,
-    vector::{vec2f, Vector2F},
-};
-use vim::vim::{MotionType, VimMode};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::appearance::DEFAULT_UI_FONT_SIZE;
-use zap_ng_util::user_input::UserInput;
-use zap_ng_ui::event::KeyState;
-use zap_ng_ui::text_selection_utils::{
-    calculate_tick_width, create_newline_tick_rect, selection_crosses_newline_row_based,
-    NewlineTickParams,
-};
-use zap_ng_ui::ViewHandle;
-use zap_ng_ui::{event::ModifiersState, text_layout::ComputeBaselinePositionArgs};
-
-use crate::editor::view::AutosuggestionLocation;
-use crate::themes::theme::Fill;
-use smallvec::SmallVec;
-use std::collections::HashMap;
-use std::{
-    cmp, mem,
-    ops::Range,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
-use zap_ng_ui::{
-    elements::{
-        AfterLayoutContext, CornerRadius, Element, Event, EventContext, LayoutContext,
-        PaintContext, Point, SizeConstraint,
-    },
-    event::DispatchedEvent,
-    keymap::Keystroke,
-    text_layout::{self, LayoutCache, DEFAULT_TOP_BOTTOM_RATIO},
-    ui_components::components::UiComponent,
-    AppContext, SingletonEntity, TaskId,
-};
-
-use zap_ng_ui::elements::{
-    ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, ParentElement, Text,
-};
-use zap_ng_ui::platform::keyboard::KeyCode;
-
-use instant::Instant;
-use zap_ng_ui::elements::{Radius, DEFAULT_UI_LINE_HEIGHT_RATIO};
 
 // Similar to the terminal::model::ansi::CursorShape, this Editor Element has different cursor
 // shapes. However, this element doesn't implement all the same variants, so we don't share that

@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only tests and ignores.
 
-use super::path_passes_filters;
 use ignore::gitignore::Gitignore;
 use virtual_fs::{Stub, VirtualFS};
+
+use super::path_passes_filters;
 
 #[cfg(unix)]
 #[test]
@@ -126,8 +127,9 @@ fn test_path_passes_filters_unix() {
 
 #[test]
 fn test_git_path_filtering_allowlist() {
-    use super::{is_commit_related_git_file, is_index_lock_file, should_ignore_git_path};
     use std::path::Path;
+
+    use super::{is_commit_related_git_file, is_index_lock_file, should_ignore_git_path};
 
     // Non-git paths should not be ignored
     assert!(!should_ignore_git_path(Path::new(
@@ -236,8 +238,9 @@ fn test_git_path_filtering_allowlist() {
 
 #[test]
 fn test_is_shared_git_ref() {
-    use super::is_shared_git_ref;
     use std::path::Path;
+
+    use super::is_shared_git_ref;
 
     // Shared refs — broadcast to all repos
     assert!(is_shared_git_ref(Path::new("/repo/.git/refs/heads/main")));
@@ -270,8 +273,9 @@ fn test_is_shared_git_ref() {
 
 #[test]
 fn test_extract_worktree_git_dir() {
-    use super::extract_worktree_git_dir;
     use std::path::{Path, PathBuf};
+
+    use super::extract_worktree_git_dir;
 
     // Standard worktree path extracts the per-worktree gitdir
     assert_eq!(

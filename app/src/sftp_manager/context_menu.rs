@@ -206,9 +206,10 @@ pub fn render_context_menu(state: &ContextMenuState, appearance: &Appearance) ->
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use pathfinder_geometry::vector::Vector2F;
     use zap_ng_ui::TypedActionView;
+
+    use super::*;
 
     // ============================================================
     // ContextMenuState 测试
@@ -286,10 +287,22 @@ mod tests {
         let items = build_file_menu_items(index);
 
         assert!(matches!(&items[0].action, SftpBrowserAction::OpenEntry(7)));
-        assert!(matches!(&items[1].action, SftpBrowserAction::DownloadEntry(7)));
-        assert!(matches!(&items[2].action, SftpBrowserAction::RenameEntry(7)));
-        assert!(matches!(&items[3].action, SftpBrowserAction::DeleteEntry(7)));
-        assert!(matches!(&items[4].action, SftpBrowserAction::DetailsEntry(7)));
+        assert!(matches!(
+            &items[1].action,
+            SftpBrowserAction::DownloadEntry(7)
+        ));
+        assert!(matches!(
+            &items[2].action,
+            SftpBrowserAction::RenameEntry(7)
+        ));
+        assert!(matches!(
+            &items[3].action,
+            SftpBrowserAction::DeleteEntry(7)
+        ));
+        assert!(matches!(
+            &items[4].action,
+            SftpBrowserAction::DetailsEntry(7)
+        ));
     }
 
     /// 测试 index=0 时菜单项动作正确
@@ -297,8 +310,14 @@ mod tests {
     fn test_build_file_menu_items_zero_index() {
         let items = build_file_menu_items(0);
         assert!(matches!(&items[0].action, SftpBrowserAction::OpenEntry(0)));
-        assert!(matches!(&items[3].action, SftpBrowserAction::DeleteEntry(0)));
-        assert!(matches!(&items[4].action, SftpBrowserAction::DetailsEntry(0)));
+        assert!(matches!(
+            &items[3].action,
+            SftpBrowserAction::DeleteEntry(0)
+        ));
+        assert!(matches!(
+            &items[4].action,
+            SftpBrowserAction::DetailsEntry(0)
+        ));
     }
 
     // ============================================================
@@ -308,9 +327,10 @@ mod tests {
     /// 通过 browser 视图触发 ContextMenu 后渲染不 panic
     #[test]
     fn test_render_context_menu_via_browser() {
+        use zap_ng_core::ui::appearance::Appearance;
+
         use crate::settings_view::keybindings::KeybindingChangedNotifier;
         use crate::test_util::settings::initialize_settings_for_tests;
-        use zap_ng_core::ui::appearance::Appearance;
 
         zap_ng_ui::App::test((), |mut app| async move {
             initialize_settings_for_tests(&mut app);
@@ -321,10 +341,10 @@ mod tests {
             let temp_db = std::env::temp_dir().join("warp_sftp_ctx_test.sqlite");
             let _ = zap_ng_ssh_manager::set_database_path(temp_db);
 
-            let (_, view) = app.add_window(
-                zap_ng_ui::platform::WindowStyle::NotStealFocus,
-                |ctx| crate::sftp_manager::browser::SftpBrowserView::new("test-node".to_string(), ctx),
-            );
+            let (_, view) =
+                app.add_window(zap_ng_ui::platform::WindowStyle::NotStealFocus, |ctx| {
+                    crate::sftp_manager::browser::SftpBrowserView::new("test-node".to_string(), ctx)
+                });
 
             // 触发右键菜单
             view.update(&mut app, |view, ctx| {

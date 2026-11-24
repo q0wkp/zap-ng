@@ -5,11 +5,12 @@
 
 use vim::vim::VimMode;
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{keymap::Keystroke, platform::WindowStyle, App};
-
-use crate::editor::{DisplayPoint, EditorOptions, EditorView};
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::App;
 
 use super::initialize_app;
+use crate::editor::{DisplayPoint, EditorOptions, EditorView};
 
 #[test]
 fn test_set_marked_text() {

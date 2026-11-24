@@ -4,6 +4,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use pathfinder_color::ColorU;
+use ui_components::{button, Component as _, Options as _};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::send_telemetry_from_ctx;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_core::ui::theme::ZapNGTheme;
+use zap_ng_ui::elements::{
+    Border, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    Empty, Flex, FormattedTextElement, Hoverable, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, Text,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::text_layout::TextAlignment;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+};
+
 use super::OnboardingSlide;
 use crate::localization::localized;
 use crate::model::{OnboardingStateEvent, OnboardingStateModel};
@@ -11,24 +32,6 @@ use crate::slides::{bottom_nav, layout, slide_content};
 use crate::telemetry::OnboardingEvent;
 use crate::visuals::theme_picker_visual;
 use crate::OnboardingIntention;
-use pathfinder_color::ColorU;
-use ui_components::{button, Component as _, Options as _};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_core::ui::{appearance::Appearance, theme::color::internal_colors, theme::ZapNGTheme};
-use zap_ng_ui::{
-    elements::{
-        Border, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, Empty, Flex, FormattedTextElement, Hoverable, MainAxisAlignment,
-        MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
-    },
-    fonts::{Properties, Weight},
-    keymap::Keystroke,
-    platform::Cursor,
-    text_layout::TextAlignment,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-};
 
 #[derive(Debug, Clone)]
 pub enum ThemePickerSlideEvent {
@@ -157,8 +160,7 @@ impl ThemePickerSlide {
         let state = self.onboarding_state.as_ref(app);
         let is_terminal = matches!(state.intention(), OnboardingIntention::Terminal);
         let zap_ng_drive_enabled = state.ui_customization().show_zap_ng_drive;
-        if is_terminal && !zap_ng_drive_enabled && FeatureFlag::ZapNewSettingsModes.is_enabled()
-        {
+        if is_terminal && !zap_ng_drive_enabled && FeatureFlag::ZapNewSettingsModes.is_enabled() {
             content.push(self.render_disclaimer_section(appearance));
         }
 

@@ -9,12 +9,9 @@
 use chrono::Local;
 use zap_ng_util::path::user_friendly_path;
 
+use super::context_chip::{GeneratorContext, ShellCommand, ShellCommandGenerator};
+use super::ChipValue;
 use crate::terminal::shell::ShellType;
-
-use super::{
-    context_chip::{GeneratorContext, ShellCommand, ShellCommandGenerator},
-    ChipValue,
-};
 
 #[cfg(test)]
 #[path = "builtins_tests.rs"]

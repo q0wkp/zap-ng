@@ -7,9 +7,8 @@ use pathfinder_color::ColorU;
 use zap_ng_ui::elements::Align;
 use zap_ng_ui::Element;
 
-use crate::visuals::onboarding_visual::Rect;
-
 use super::onboarding_visual::{OnboardingVisual, Pill, RectPct};
+use crate::visuals::onboarding_visual::Rect;
 
 pub(crate) fn intention_terminal_visual(
     panel_background: ColorU,

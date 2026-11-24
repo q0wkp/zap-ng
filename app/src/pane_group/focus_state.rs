@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle};
+
 use super::pane::{PaneId, TerminalPaneId};
 use super::{PaneState, SplitPaneState};
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle};
 
 /// Centralized focus state for a pane group.
 /// This model tracks which pane is focused, which session is active,

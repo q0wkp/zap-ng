@@ -10,10 +10,8 @@
 //! This module provides a singleton model that manages repository metadata across
 //! all repositories tracked by ZapNG.
 
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use zap_ng_core::{safe_warn, send_telemetry_from_ctx};
 use zap_ng_ui::ModelHandle;
@@ -25,16 +23,14 @@ pub enum RepoContent<'a> {
     Directory(&'a FileTreeDirectoryEntryState),
 }
 
+use std::sync::Arc;
+
 use zap_ng_util::standardized_path::StandardizedPath;
 
-use crate::{
-    entry::{Entry, FileId, IgnoredPathStrategy},
-    gitignores_for_directory, matches_gitignores,
-    repository::Repository,
-    telemetry::RepoMetadataTelemetryEvent,
-    RepoMetadataError,
-};
-use std::sync::Arc;
+use crate::entry::{Entry, FileId, IgnoredPathStrategy};
+use crate::repository::Repository;
+use crate::telemetry::RepoMetadataTelemetryEvent;
+use crate::{gitignores_for_directory, matches_gitignores, RepoMetadataError};
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
         use notify_debouncer_full::notify::{RecursiveMode, WatchFilter};
@@ -47,6 +43,9 @@ cfg_if::cfg_if! {
     }
 }
 
+use ignore::gitignore::Gitignore;
+use zap_ng_ui::ModelContext;
+
 use crate::file_tree_store::{
     FileTreeDirectoryEntryState, FileTreeEntry, FileTreeEntryState, FileTreeFileMetadata,
     FileTreeState,
@@ -55,8 +54,6 @@ use crate::file_tree_update::{
     flatten_entry_metadata, DirectoryNodeMetadata, FileNodeMetadata, FileTreeEntryUpdate,
     RepoMetadataUpdate, RepoNodeMetadata,
 };
-use ignore::gitignore::Gitignore;
-use zap_ng_ui::ModelContext;
 
 /// Maximum depth to traverse when building file trees
 const MAX_TREE_DEPTH: usize = 200;
@@ -1087,8 +1084,9 @@ mod tests;
 
 #[cfg(all(test, feature = "local_fs"))]
 mod is_unsafe_watch_root_tests {
-    use super::is_unsafe_watch_root;
     use std::path::Path;
+
+    use super::is_unsafe_watch_root;
 
     #[test]
     fn rejects_home_and_its_ancestors() {

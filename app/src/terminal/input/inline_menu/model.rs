@@ -5,6 +5,7 @@
 
 //! Generic model for tracking the selected item in an inline menu.
 use std::collections::HashSet;
+
 use zap_ng_ui::elements::MouseStateHandle;
 use zap_ng_ui::{Entity, ModelContext};
 

@@ -3,9 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::completer::matchers::match_type_for_case_insensitive;
-
 use super::{Match, MatchStrategy};
+use crate::completer::matchers::match_type_for_case_insensitive;
 
 #[test]
 fn test_match_type_for_case_insensitive() {

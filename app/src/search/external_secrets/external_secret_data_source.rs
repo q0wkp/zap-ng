@@ -3,15 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::external_secrets::ExternalSecret;
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use itertools::Itertools;
 use zap_ng_ui::AppContext;
 
 use super::external_secret_fuzzy_match::FuzzyMatchExternalSecretResult;
 use super::external_secret_search_item::ExternalSecretSearchItem;
 use super::searcher::ExternalSecretSearchItemAction;
+use crate::external_secrets::ExternalSecret;
+use crate::search::data_source::{Query, QueryResult};
+use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 
 pub struct ExternalSecretDataSource {
     secrets: Vec<ExternalSecret>,

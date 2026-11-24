@@ -6,26 +6,28 @@
 
 #![allow(dead_code)]
 
+use std::borrow::Cow;
+
 use ai::LLMId;
 use anyhow::Result;
 use onboarding::slides::OnboardingModelInfo;
 use onboarding::{AgentOnboardingEvent, AgentOnboardingView, SelectedSettings};
 use pathfinder_color::ColorU;
 use rust_embed::RustEmbed;
-use std::borrow::Cow;
+use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::ui::theme::{AnsiColor, AnsiColors, Details, Fill, Image, TerminalColors};
-use zap_ng_core::ui::{appearance::Appearance, theme::ZapNGTheme};
+use zap_ng_core::ui::theme::{
+    AnsiColor, AnsiColors, Details, Fill, Image, TerminalColors, ZapNGTheme,
+};
 use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::platform;
+use zap_ng_ui::elements::{
+    Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize, ParentElement,
+};
+use zap_ng_ui::fonts::{Cache, FamilyId, Weight};
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::components::{UiComponent as _, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{
-        Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize, ParentElement,
-    },
-    fonts::{Cache, FamilyId, Weight},
-    presenter::ChildView,
-    ui_components::components::{UiComponent as _, UiComponentStyles},
-    AddWindowOptions, AppContext, AssetProvider, Element, Entity, SingletonEntity as _,
+    platform, AddWindowOptions, AppContext, AssetProvider, Element, Entity, SingletonEntity as _,
     TypedActionView, View, ViewContext, ViewHandle,
 };
 

@@ -3,16 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{appearance::Appearance, editor::EditorView};
-use zap_ng_ui::SingletonEntity;
-use zap_ng_ui::{
-    elements::{
-        Border, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        DispatchEventResult, EventHandler, Flex, Icon, ParentElement, Radius, Shrinkable,
-    },
-    ui_components::components::{Coords, UiComponentStyles},
-    Element, Entity, TypedActionView, View, ViewContext, ViewHandle,
+use zap_ng_ui::elements::{
+    Border, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    DispatchEventResult, EventHandler, Flex, Icon, ParentElement, Radius, Shrinkable,
 };
+use zap_ng_ui::ui_components::components::{Coords, UiComponentStyles};
+use zap_ng_ui::{Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
+
+use crate::appearance::Appearance;
+use crate::editor::EditorView;
 
 const SEARCH_ICON_PATH: &str = "bundled/svg/search.svg";
 const ICON_SIZE: f32 = 12.;

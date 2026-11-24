@@ -4,7 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only home directory check and one Windows-only test; renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashMap, env};
+use std::collections::HashMap;
+use std::env;
 
 use anyhow::Result;
 use clap::Parser;

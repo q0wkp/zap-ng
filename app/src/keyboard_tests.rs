@@ -3,11 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::keyboard::{PersistedTrigger, UserDefinedKeybinding, REMOVED_KEYBINDING_SERIALIZATION};
 use anyhow::{Ok, Result};
 use vec1::vec1;
-
 use zap_ng_ui::keymap::Keystroke;
+
+use crate::keyboard::{PersistedTrigger, UserDefinedKeybinding, REMOVED_KEYBINDING_SERIALIZATION};
 
 #[test]
 fn test_short_user_defined_keybinding_to_persisted_trigger() {

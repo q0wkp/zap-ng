@@ -6,23 +6,21 @@
 
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::theme::Fill;
+use zap_ng_ui::elements::{
+    Align, ChildAnchor, ChildView, Container, OffsetPositioning, ParentAnchor, ParentOffsetBounds,
+    Stack,
+};
+use zap_ng_ui::keymap::{FixedBinding, Keystroke};
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{
-        Align, ChildAnchor, ChildView, Container, OffsetPositioning, ParentAnchor,
-        ParentOffsetBounds, Stack,
-    },
-    keymap::{FixedBinding, Keystroke},
-    ui_components::components::{UiComponent, UiComponentStyles},
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use crate::{
-    ai::agent::conversation::AIConversationId,
-    appearance::Appearance,
-    ui_components::dialog::{dialog_styles, Dialog},
-    view_components::action_button::{
-        ActionButton, DangerPrimaryTheme, KeystrokeSource, NakedTheme,
-    },
+use crate::ai::agent::conversation::AIConversationId;
+use crate::appearance::Appearance;
+use crate::ui_components::dialog::{dialog_styles, Dialog};
+use crate::view_components::action_button::{
+    ActionButton, DangerPrimaryTheme, KeystrokeSource, NakedTheme,
 };
 
 pub fn init(app: &mut AppContext) {

@@ -7,22 +7,19 @@
 use std::sync::Arc;
 
 use parking_lot::FairMutex;
+use zap_ng_ui::elements::{
+    ChildView, Container, CrossAxisAlignment, Expanded, Flex, MainAxisSize, ParentElement,
+};
 use zap_ng_ui::prelude::Empty;
-use zap_ng_ui::{
-    elements::{
-        ChildView, Container, CrossAxisAlignment, Expanded, Flex, MainAxisSize, ParentElement,
-    },
-    AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle,
-};
-
-use crate::{
-    terminal::view::{TerminalModel, PADDING_LEFT},
-    ui_components::icons::Icon,
-    view_components::action_button::{ActionButton, ButtonSize, KeystrokeSource, TooltipAlignment},
-};
+use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle};
 
 use super::{AgentFooterButtonTheme, USE_AGENT_KEYSTROKE};
 use crate::terminal::view::block_banner::ZapNGificationMode;
+use crate::terminal::view::{TerminalModel, PADDING_LEFT};
+use crate::ui_components::icons::Icon;
+use crate::view_components::action_button::{
+    ActionButton, ButtonSize, KeystrokeSource, TooltipAlignment,
+};
 
 /// Footer view rendered for detected subshell/SSH commands, offering both
 /// "ZapNGify" and "Use agent" buttons in a horizontal row.
@@ -93,7 +90,9 @@ impl ZapNGifyFooterView {
             ZapNGificationMode::Ssh { .. } => {
                 ("Warpify SSH session", "terminal:warpify_ssh_session")
             }
-            ZapNGificationMode::Subshell { .. } => ("Warpify subshell", "terminal:warpify_subshell"),
+            ZapNGificationMode::Subshell { .. } => {
+                ("Warpify subshell", "terminal:warpify_subshell")
+            }
         };
         self.zapngify_button.update(ctx, |button, ctx| {
             button.set_label(label, ctx);

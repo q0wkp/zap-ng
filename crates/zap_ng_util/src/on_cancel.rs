@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use pin_project::{pin_project, pinned_drop};
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
+
+use pin_project::{pin_project, pinned_drop};
 
 /// Trait allowing you to attach a function to a [`Future`] that will be called if the future is
 /// cancelled.  

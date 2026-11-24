@@ -5,6 +5,11 @@
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
+    use serde_json;
+    use zap_ng_managed_secrets::ManagedSecretValue;
+
     #[cfg(not(target_family = "wasm"))]
     use crate::ai::mcp::parsing::normalize_codex_toml_to_json;
     use crate::ai::mcp::parsing::resolve_json;
@@ -13,9 +18,6 @@ mod tests {
         StaticEnvVar, StaticHeader, TemplatableMCPServer, TemplatableMCPServerInstallation,
         TemplateVariable, TransportType, VariableType, VariableValue,
     };
-    use serde_json;
-    use std::collections::HashMap;
-    use zap_ng_managed_secrets::ManagedSecretValue;
 
     #[test]
     fn test_mcp_server_config_serialization_excludes_secret_env_values() {

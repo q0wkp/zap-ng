@@ -7,40 +7,35 @@
 //! like formatting and changing block types.
 
 use itertools::Itertools;
-use pathfinder_geometry::{rect::RectF, vector::Vector2F};
-use zap_ng_editor::{
-    content::text::{
-        BlockType as ContentBlockType, BufferBlockStyle, BufferTextStyle, TextStyles,
-        TextStylesWithMetadata,
-    },
-    model::RichTextEditorModel,
-    render::model::RenderState,
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::Vector2F;
+use zap_ng_editor::content::text::{
+    BlockType as ContentBlockType, BufferBlockStyle, BufferTextStyle, TextStyles,
+    TextStylesWithMetadata,
 };
+use zap_ng_editor::model::RichTextEditorModel;
+use zap_ng_editor::render::model::RenderState;
+use zap_ng_ui::accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole};
+use zap_ng_ui::elements::{
+    AnchorPair, Border, ConstrainedBox, Container, CornerRadius, DropShadow, Flex, MainAxisSize,
+    MouseStateHandle, OffsetPositioning, OffsetType, ParentElement, Point,
+    PositionedElementOffsetBounds, PositioningAxis, Radius, Rect, XAxisAnchor, YAxisAnchor,
+};
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole},
-    elements::{
-        AnchorPair, Border, ConstrainedBox, Container, CornerRadius, DropShadow, Flex,
-        MainAxisSize, MouseStateHandle, OffsetPositioning, OffsetType, ParentElement, Point,
-        PositionedElementOffsetBounds, PositioningAxis, Radius, Rect, XAxisAnchor, YAxisAnchor,
-    },
-    presenter::ChildView,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
     AppContext, Element, Entity, ModelHandle, SingletonEntity, SizeConstraint, TypedActionView,
     View, ViewContext, ViewHandle,
 };
 
-use crate::{
-    appearance::Appearance,
-    menu::MenuVariant,
-    ui_components::{buttons::icon_button, icons::Icon},
-    view_components::{CompactDropdown, CompactDropdownEvent, CompactDropdownItem},
-};
-
-use super::{
-    model::{NotebooksEditorModel, RichTextEditorModelEvent},
-    view::EditorViewAction,
-    BlockType,
-};
+use super::model::{NotebooksEditorModel, RichTextEditorModelEvent};
+use super::view::EditorViewAction;
+use super::BlockType;
+use crate::appearance::Appearance;
+use crate::menu::MenuVariant;
+use crate::ui_components::buttons::icon_button;
+use crate::ui_components::icons::Icon;
+use crate::view_components::{CompactDropdown, CompactDropdownEvent, CompactDropdownItem};
 
 const OMNIBAR_HEIGHT: f32 = 32.;
 const OMNIBAR_PADDING: f32 = 4.;

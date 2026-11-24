@@ -6,25 +6,19 @@
 
 use itertools::Itertools;
 use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_ui::{
-    elements::{Clipped, Container, Flex, MouseStateHandle, ParentElement},
-    fonts::Weight,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element, SingletonEntity,
-};
-
-use crate::{
-    appearance::Appearance,
-    cloud_object::{
-        model::actions::{ObjectActionType, ObjectActions},
-        StoredObjectMetadata,
-    },
-    drive::{index::DriveIndexAction, DriveObjectType, ObjectTypeAndId},
-    env_vars::{EnvVarCollectionObject, EnvVarValue},
-    themes::theme::Fill,
-};
+use zap_ng_ui::elements::{Clipped, Container, Flex, MouseStateHandle, ParentElement};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
 use super::{ZapNGDriveItem, ZapNGDriveItemId};
+use crate::appearance::Appearance;
+use crate::cloud_object::model::actions::{ObjectActionType, ObjectActions};
+use crate::cloud_object::StoredObjectMetadata;
+use crate::drive::index::DriveIndexAction;
+use crate::drive::{DriveObjectType, ObjectTypeAndId};
+use crate::env_vars::{EnvVarCollectionObject, EnvVarValue};
+use crate::themes::theme::Fill;
 
 #[derive(Clone)]
 pub struct ZapNGDriveEnvVarCollection {

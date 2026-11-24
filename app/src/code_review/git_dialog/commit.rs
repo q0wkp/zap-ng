@@ -11,34 +11,28 @@
 use std::path::Path;
 
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{
-    elements::{
-        ChildView, ClippedScrollStateHandle, Container, CornerRadius, CrossAxisAlignment, Element,
-        Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
-    },
-    ui_components::{
-        components::{UiComponent, UiComponentStyles},
-        switch::SwitchStateHandle,
-    },
-    AppContext, SingletonEntity, ViewContext, ViewHandle,
+use zap_ng_ui::elements::{
+    ChildView, ClippedScrollStateHandle, Container, CornerRadius, CrossAxisAlignment, Element,
+    Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
 };
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::switch::SwitchStateHandle;
+use zap_ng_ui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
 
-use crate::{
-    code_review::git_dialog::{
-        interactive_path_future, pr::show_pr_created_toast, render_branch_section,
-        render_file_changes_box, show_toast, user_facing_git_error, GitDialog, GitDialogAction,
-        GitDialogEvent, GitDialogMode,
-    },
-    editor::{
-        EditorOptions, EditorView, Event as EditorEvent, InteractionState,
-        PropagateAndNoOpNavigationKeys, TextOptions,
-    },
-    ui_components::icons::Icon,
-    util::git::{
-        create_pr, get_file_change_entries, run_commit, run_push, FileChangeEntry, PrInfo,
-    },
-    view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme},
+use crate::code_review::git_dialog::pr::show_pr_created_toast;
+use crate::code_review::git_dialog::{
+    interactive_path_future, render_branch_section, render_file_changes_box, show_toast,
+    user_facing_git_error, GitDialog, GitDialogAction, GitDialogEvent, GitDialogMode,
 };
+use crate::editor::{
+    EditorOptions, EditorView, Event as EditorEvent, InteractionState,
+    PropagateAndNoOpNavigationKeys, TextOptions,
+};
+use crate::ui_components::icons::Icon;
+use crate::util::git::{
+    create_pr, get_file_change_entries, run_commit, run_push, FileChangeEntry, PrInfo,
+};
+use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
 
 /// What should happen after a successful commit.
 #[allow(clippy::enum_variant_names)] // `Commit` prefix is intentional: describes the always-present first stage.

@@ -4,32 +4,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: dropped the Windows PowerShell profile paths; renamed the Warp and Zap names to ZapNG.
 
-use itertools::Itertools as _;
-use std::fs::OpenOptions;
+use std::fs::{create_dir_all, write, OpenOptions};
 use std::io::Write;
-use std::path::PathBuf;
-use std::{
-    fs::{create_dir_all, write},
-    path::Path,
-};
+use std::path::{Path, PathBuf};
+
+use itertools::Itertools as _;
 use strum::IntoEnumIterator;
 use strum_macros::EnumIter;
-
 use version_compare::Version;
-
-use crate::builder::cargo_target_tmpdir;
-use zap_ng::{
-    integration_testing::{
-        terminal::util::{
-            current_shell_starter_and_version, default_histfile_directory, ExpectedOutput,
-        },
-        view_getters,
-    },
-    terminal::shell::ShellType,
+use zap_ng::integration_testing::terminal::util::{
+    current_shell_starter_and_version, default_histfile_directory, ExpectedOutput,
 };
+use zap_ng::integration_testing::view_getters;
+use zap_ng::terminal::shell;
+use zap_ng::terminal::shell::ShellType;
 use zap_ng_ui::{App, WindowId};
 
-use zap_ng::terminal::shell;
+use crate::builder::cargo_target_tmpdir;
 
 pub fn get_input_buffer(
     app: &App,

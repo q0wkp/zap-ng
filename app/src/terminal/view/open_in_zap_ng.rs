@@ -4,51 +4,37 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use itertools::Itertools;
 use lazy_static::lazy_static;
-use zap_ng_util::path::EscapeChar;
-use zap_ng_ui::{
-    accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole},
-    SingletonEntity, ViewContext,
-};
-
-#[cfg(feature = "local_fs")]
-use crate::code::editor_management::CodeSource;
-use crate::{
-    report_if_error,
-    terminal::{
-        event::UserBlockCompleted,
-        general_settings::GeneralSettings,
-        model::session::Session,
-        view::inline_banner::{OpenInZapNGBannerAction, OpenInZapNGBannerState},
-    },
-    util::openable_file_type::{is_file_openable_in_zap_ng, OpenableFileType},
-};
 use settings::Setting as _;
-use zap_ng_completer::{
-    completer::TopLevelCommandCaseSensitivity,
-    parsers::{
-        classify_command,
-        hir::{Command, Expression},
-        simple::all_parsed_commands,
-    },
-    signatures::CommandRegistry,
-};
+use zap_ng_completer::completer::TopLevelCommandCaseSensitivity;
+use zap_ng_completer::parsers::classify_command;
+use zap_ng_completer::parsers::hir::{Command, Expression};
+use zap_ng_completer::parsers::simple::all_parsed_commands;
+use zap_ng_completer::signatures::CommandRegistry;
+use zap_ng_ui::accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole};
+use zap_ng_ui::{SingletonEntity, ViewContext};
+use zap_ng_util::path::EscapeChar;
 
 use super::{Event, InlineBannerItem, InlineBannerType, TerminalView};
+#[cfg(feature = "local_fs")]
+use crate::code::editor_management::CodeSource;
+use crate::report_if_error;
+use crate::terminal::event::UserBlockCompleted;
+use crate::terminal::general_settings::GeneralSettings;
+use crate::terminal::model::session::Session;
+use crate::terminal::view::inline_banner::{OpenInZapNGBannerAction, OpenInZapNGBannerState};
+use crate::util::openable_file_type::{is_file_openable_in_zap_ng, OpenableFileType};
 
 #[cfg(test)]
 #[path = "open_in_zap_ng_tests.rs"]
 mod tests;
 
-const LEARN_MORE_MARKDOWN_URL: &str =
-    "";
+const LEARN_MORE_MARKDOWN_URL: &str = "";
 const LEARN_MORE_CODE_URL: &str = "";
 
 /// A path to a file that can be opened in ZapNG, along with its type.

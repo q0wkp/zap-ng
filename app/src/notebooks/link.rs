@@ -5,35 +5,28 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 //! Link-opening behavior for notebooks.
-use std::{
-    borrow::Cow,
-    fmt,
-    future::{self, Future},
-    net::IpAddr,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::borrow::Cow;
+use std::fmt;
+use std::future::{self, Future};
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use futures_util::future::Either;
 use url::Url;
+use zap_ng_ui::r#async::SpawnedFutureHandle;
+use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity, WindowId};
 use zap_ng_util::path::{CleanPathResult, LineAndColumnArg};
-use zap_ng_ui::{
-    r#async::SpawnedFutureHandle, AppContext, Entity, ModelContext, ModelHandle, SingletonEntity,
-    WindowId,
-};
 
+use super::file::is_markdown_file;
+use crate::drive::ZapNGDriveObjectArgs;
+use crate::terminal::model::session::Session;
+use crate::uri::parse_url_paths::{get_item_data_from_zap_ng_link, ZapNGWebLink};
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::EditorSettings;
 #[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::{is_supported_image_file, resolve_file_target, FileTarget};
-use crate::{
-    drive::ZapNGDriveObjectArgs,
-    terminal::model::session::Session,
-    uri::parse_url_paths::{get_item_data_from_zap_ng_link, ZapNGWebLink},
-    workspace::ActiveSession,
-};
-
-use super::file::is_markdown_file;
+use crate::workspace::ActiveSession;
 
 #[cfg(test)]
 #[path = "link_tests.rs"]
@@ -272,7 +265,8 @@ impl NotebookLinks {
     pub fn open(&self, link: LinkTarget, ctx: &mut ModelContext<Self>) {
         match link {
             LinkTarget::Url(url) => {
-                if let Some(ZapNGWebLink::DriveObject(args)) = get_item_data_from_zap_ng_link(&url) {
+                if let Some(ZapNGWebLink::DriveObject(args)) = get_item_data_from_zap_ng_link(&url)
+                {
                     return ctx.emit(LinkEvent::ZapNGDriveLink {
                         open_zap_ng_drive_args: *args,
                     });

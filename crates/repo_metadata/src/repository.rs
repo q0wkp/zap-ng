@@ -6,30 +6,30 @@
 
 use std::collections::HashMap;
 use std::future::Future;
+#[cfg(feature = "local_fs")]
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-#[cfg(feature = "local_fs")]
-use std::path::Path;
-
 use futures::future::ready;
 #[cfg(feature = "local_fs")]
 use ignore::gitignore::Gitignore;
-use zap_ng_util::standardized_path::StandardizedPath;
 use zap_ng_ui::r#async::{BoxFuture, SpawnedFutureHandle};
 #[cfg(feature = "local_fs")]
 use zap_ng_ui::SingletonEntity;
 use zap_ng_ui::{Entity, ModelContext, ModelHandle};
+use zap_ng_util::standardized_path::StandardizedPath;
 
 #[cfg(feature = "local_fs")]
 use crate::watcher::DirectoryWatcher;
+use crate::watcher::TaskQueue;
 #[cfg(feature = "local_fs")]
 use crate::{
     entry::{matches_gitignores, should_ignore_git_path},
     gitignores_for_directory,
 };
-use crate::{watcher::TaskQueue, RepoMetadataError, RepositoryUpdate};
+use crate::{RepoMetadataError, RepositoryUpdate};
 
 /// Trait for entities that want to subscribe to repository file changes.
 pub trait RepositorySubscriber: Send + Sync {

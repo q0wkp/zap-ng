@@ -4,37 +4,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{cmp::max, fmt::Debug, mem, ops::RangeInclusive};
+use std::cmp::max;
+use std::fmt::Debug;
+use std::mem;
+use std::ops::RangeInclusive;
 
 use sum_tree::SeekBias;
 use vec1::{vec1, Vec1};
 use zap_ng_core::semantic_selection::SemanticSelection;
 use zap_ng_terminal::model::grid::CellType;
-use zap_ng_ui::{
-    text::{IsRect, SelectionType},
-    units::{IntoLines as _, Lines},
-    AppContext, EntityId, ViewAsRef as _,
-};
-
-use crate::{
-    ai::blocklist::AIBlock,
-    env_vars::env_var_collection_block::EnvVarCollectionBlock,
-    terminal::{
-        event::Event as TerminalEvent,
-        model::{
-            block::BlockSection,
-            index::{Direction, Point, Side},
-            selection::{ExpandedSelectionRange, Selection, SelectionDirection},
-            terminal_model::{BlockIndex, WithinBlock},
-        },
-        zapngify::success_block::ZapNGifySuccessBlock,
-        GridType,
-    },
-};
+use zap_ng_ui::text::{IsRect, SelectionType};
+use zap_ng_ui::units::{IntoLines as _, Lines};
+use zap_ng_ui::{AppContext, EntityId, ViewAsRef as _};
 
 use super::{
     BlockHeight, BlockHeightItem, BlockHeightSummary, BlockList, BlockListPoint, RichContentItem,
 };
+use crate::ai::blocklist::AIBlock;
+use crate::env_vars::env_var_collection_block::EnvVarCollectionBlock;
+use crate::terminal::event::Event as TerminalEvent;
+use crate::terminal::model::block::BlockSection;
+use crate::terminal::model::index::{Direction, Point, Side};
+use crate::terminal::model::selection::{ExpandedSelectionRange, Selection, SelectionDirection};
+use crate::terminal::model::terminal_model::{BlockIndex, WithinBlock};
+use crate::terminal::zapngify::success_block::ZapNGifySuccessBlock;
+use crate::terminal::GridType;
 
 /// A selection that can span multiple blocks (and thus grids). Here row is the number of lines from
 /// the top of all blocks.
@@ -960,9 +954,10 @@ impl BlockList {
                             }
 
                             if let Some(active_window_id) = app.windows().active_window() {
-                                if let Some(ssh_block) = app
-                                    .view_with_id::<ZapNGifySuccessBlock>(active_window_id, *view_id)
-                                {
+                                if let Some(ssh_block) = app.view_with_id::<ZapNGifySuccessBlock>(
+                                    active_window_id,
+                                    *view_id,
+                                ) {
                                     let zapngify_success_block = app.view(&ssh_block);
                                     if let Some(selected_text) =
                                         zapngify_success_block.selected_text()

@@ -3,25 +3,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng::{
-    cmd_or_ctrl_shift,
-    integration_testing::{
-        step::new_step_with_default_assertions,
-        terminal::{
-            assert_active_block_output, assert_command_executed,
-            assert_long_running_block_executing, assert_no_block_executing, execute_command,
-            run_alt_grid_program, util::ExpectedExitStatus, wait_until_bootstrapped_pane,
-            wait_until_bootstrapped_single_pane_for_tab,
-        },
-        view_getters::{terminal_view, workspace_view},
-    },
-    workspace::WorkspaceAction,
+use zap_ng::cmd_or_ctrl_shift;
+use zap_ng::integration_testing::step::new_step_with_default_assertions;
+use zap_ng::integration_testing::terminal::util::ExpectedExitStatus;
+use zap_ng::integration_testing::terminal::{
+    assert_active_block_output, assert_command_executed, assert_long_running_block_executing,
+    assert_no_block_executing, execute_command, run_alt_grid_program, wait_until_bootstrapped_pane,
+    wait_until_bootstrapped_single_pane_for_tab,
 };
-use zap_ng_ui::{async_assert, async_assert_eq, integration::TestStep};
-
-use crate::util::{get_input_buffer, skip_if_powershell_core_2303};
+use zap_ng::integration_testing::view_getters::{terminal_view, workspace_view};
+use zap_ng::workspace::WorkspaceAction;
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::{async_assert, async_assert_eq};
 
 use super::{new_builder, Builder};
+use crate::util::{get_input_buffer, skip_if_powershell_core_2303};
 
 pub fn test_input_syncing_is_off_by_default() -> Builder {
     new_builder()

@@ -4,16 +4,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{elements::MouseStateHandle, Element};
-
-use crate::{
-    appearance::Appearance,
-    cloud_object::{Space, StoredObjectMetadata},
-    drive::{index::DriveIndexAction, DriveObjectType},
-    themes::theme::Fill,
-};
+use zap_ng_ui::elements::MouseStateHandle;
+use zap_ng_ui::Element;
 
 use super::{ZapNGDriveItem, ZapNGDriveItemId};
+use crate::appearance::Appearance;
+use crate::cloud_object::{Space, StoredObjectMetadata};
+use crate::drive::index::DriveIndexAction;
+use crate::drive::DriveObjectType;
+use crate::themes::theme::Fill;
 
 #[derive(Clone)]
 pub struct ZapNGDriveSpace {

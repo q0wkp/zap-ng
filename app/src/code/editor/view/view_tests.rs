@@ -6,26 +6,23 @@
 
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_ui::{
-    elements::{new_scrollable::ScrollableAppearance, ScrollbarWidth},
-    platform::WindowStyle,
-    App, TypedActionView, ViewHandle, WindowId,
-};
-
-use crate::{
-    cloud_object::model::persistence::ObjectStoreModel,
-    editor::InteractionState,
-    notebooks::editor::keys::NotebookKeybindings,
-    settings_view::keybindings::KeybindingChangedNotifier,
-    test_util::settings::initialize_settings_for_tests,
-    vim_registers::VimRegisters,
-    workspace::{sync_inputs::SyncedInputState, ActiveSession},
-    workspaces::user_workspaces::UserWorkspaces,
-    AuthStateProvider,
-};
+use zap_ng_ui::elements::new_scrollable::ScrollableAppearance;
+use zap_ng_ui::elements::ScrollbarWidth;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::{App, TypedActionView, ViewHandle, WindowId};
+use zap_ng_util::user_input::UserInput;
 
 use super::{CodeEditorRenderOptions, CodeEditorView, CodeEditorViewAction};
-use zap_ng_util::user_input::UserInput;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::editor::InteractionState;
+use crate::notebooks::editor::keys::NotebookKeybindings;
+use crate::settings_view::keybindings::KeybindingChangedNotifier;
+use crate::test_util::settings::initialize_settings_for_tests;
+use crate::vim_registers::VimRegisters;
+use crate::workspace::sync_inputs::SyncedInputState;
+use crate::workspace::ActiveSession;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::AuthStateProvider;
 
 fn initialize_editor(app: &mut App) -> (WindowId, ViewHandle<CodeEditorView>) {
     initialize_settings_for_tests(app);

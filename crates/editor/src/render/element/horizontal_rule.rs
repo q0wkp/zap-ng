@@ -3,23 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    elements::{CornerRadius, Radius},
-    geometry::{
-        rect::RectF,
-        vector::{Vector2F, vec2f},
-    },
-};
-
-use crate::{
-    extract_block,
-    render::{
-        element::paint::{CursorData, CursorDisplayType},
-        model::{BlockItem, RenderState, RichTextStyles, viewport::ViewportItem},
-    },
-};
+use zap_ng_ui::elements::{CornerRadius, Radius};
+use zap_ng_ui::geometry::rect::RectF;
+use zap_ng_ui::geometry::vector::{Vector2F, vec2f};
 
 use super::{RenderContext, RenderableBlock};
+use crate::extract_block;
+use crate::render::element::paint::{CursorData, CursorDisplayType};
+use crate::render::model::viewport::ViewportItem;
+use crate::render::model::{BlockItem, RenderState, RichTextStyles};
 
 /// Renderable representation of a single horizontal rule separator.
 pub struct HorizontalRule {
@@ -87,7 +79,12 @@ impl RenderableBlock for HorizontalRule {
     ) {
     }
 
-    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, _app: &zap_ng_ui::AppContext) {
+    fn paint(
+        &mut self,
+        model: &RenderState,
+        ctx: &mut RenderContext,
+        _app: &zap_ng_ui::AppContext,
+    ) {
         let content = model.content();
         let horizontal_rule = extract_block!(self.viewport_item, content, (block, BlockItem::HorizontalRule(rule)) => block.horizontal_rule(rule));
 

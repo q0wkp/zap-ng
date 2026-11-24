@@ -27,8 +27,8 @@ use super::oneshot::{
     byop_oneshot_completion, resolve_active_ai_oneshot, resolve_next_command_oneshot,
     OneshotConfig, OneshotOptions,
 };
-use super::request_inspector::CallKind;
 use super::prompt_renderer;
+use super::request_inspector::CallKind;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::prompt_overrides::{PromptChoice, PromptSlot};
 use crate::ai::predict::generate_am_query_suggestions::GenerateAMQuerySuggestionsResponse;
@@ -338,9 +338,9 @@ pub mod relevant_files {
 // ---------------------------------------------------------------------------
 
 pub mod workflow_metadata {
-    use super::*;
-
     pub use parsing::WorkflowMetadataDto;
+
+    use super::*;
 
     pub struct Input {
         pub command: String,

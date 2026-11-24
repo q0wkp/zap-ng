@@ -4,32 +4,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: kept file-based MCP servers when their config can't be read or parsed instead of dropping them; renamed the Warp and Zap names to ZapNG.
 
-use async_channel::Sender;
-use futures::Future;
-use regex::Regex;
-use repo_metadata::{
-    repositories::{DetectedRepositories, DetectedRepositoriesEvent, RepoDetectionSource},
-    repository::{Repository, RepositorySubscriber, SubscriberId},
-    watcher::{DirectoryWatcher, RepositoryUpdate},
-};
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::LazyLock;
+
+use async_channel::Sender;
+use futures::Future;
+use regex::Regex;
+use repo_metadata::repositories::{
+    DetectedRepositories, DetectedRepositoriesEvent, RepoDetectionSource,
+};
+use repo_metadata::repository::{Repository, RepositorySubscriber, SubscriberId};
+use repo_metadata::watcher::{DirectoryWatcher, RepositoryUpdate};
+use strum::IntoEnumIterator;
+use watcher::HomeDirectoryWatcherEvent;
 use zap_ng_core::safe_warn;
 use zap_ng_ui::{Entity, ModelContext, ModelHandle, SingletonEntity};
-use watcher::HomeDirectoryWatcherEvent;
 
-use crate::ai::mcp::{
-    home_config_file_path, parsing::normalize_codex_toml_to_json, MCPProvider,
-    ParsedTemplatableMCPServerResult,
-};
+use crate::ai::mcp::parsing::normalize_codex_toml_to_json;
+use crate::ai::mcp::{home_config_file_path, MCPProvider, ParsedTemplatableMCPServerResult};
 use crate::zap_ng_managed_paths_watcher::{
     zap_ng_managed_mcp_config_path, ZapNGManagedPathsWatcher, ZapNGManagedPathsWatcherEvent,
 };
 use crate::HomeDirectoryWatcher;
-use strum::IntoEnumIterator;
 
 static ENV_VAR_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\$\{([^}]+)\}").expect("Regex is valid"));

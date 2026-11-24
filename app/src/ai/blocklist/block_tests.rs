@@ -3,11 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use settings::Setting;
+use zap_ng_ui::{App, SingletonEntity};
+
 use super::{CollapsibleElementState, CollapsibleExpansionState};
 use crate::settings::AISettings;
 use crate::test_util::settings::initialize_settings_for_tests;
-use settings::Setting;
-use zap_ng_ui::{App, SingletonEntity};
 
 #[test]
 fn reasoning_auto_collapses_when_user_has_not_manually_toggled() {

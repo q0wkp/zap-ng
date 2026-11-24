@@ -6,11 +6,13 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+
 use string_offset::ByteOffset;
 use urlocator::{UrlLocation, UrlLocator};
-use zap_ng_ui::elements::PartialClickableElement;
-
+use zap_ng_ui::elements::{MouseStateHandle, PartialClickableElement};
 use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::text::char_slice;
+use zap_ng_ui::Action;
 
 use crate::ai::agent::{AIAgentActionType, AIAgentOutput, AIAgentTextSection, ReadFilesRequest};
 use crate::ai::blocklist::block::view_impl::output::LinkActionConstructors;
@@ -18,9 +20,6 @@ use crate::ai::blocklist::block::TextLocation;
 use crate::terminal::links::should_directly_open_link;
 use crate::terminal::model::grid::grid_handler::is_file_link_separator;
 use crate::terminal::ShellLaunchData;
-use zap_ng_ui::elements::MouseStateHandle;
-use zap_ng_ui::text::char_slice;
-use zap_ng_ui::Action;
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {

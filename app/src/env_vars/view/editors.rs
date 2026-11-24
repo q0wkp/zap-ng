@@ -5,29 +5,23 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::{
-    elements::{
-        Align, ConstrainedBox, Container, Flex, ParentElement, SavePosition, Shrinkable, Stack,
-    },
-    fonts::FamilyId,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Element, ViewContext, ViewHandle,
+use zap_ng_ui::elements::{
+    Align, ConstrainedBox, Container, Flex, ParentElement, SavePosition, Shrinkable, Stack,
 };
+use zap_ng_ui::fonts::FamilyId;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, ViewContext, ViewHandle};
 
-use crate::{
-    editor::{
-        EditOrigin, EditorOptions, EditorView, Event as EditorEvent, InteractionState,
-        PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
-    },
-    env_vars::{
-        active_env_var_collection_data::SavingStatus,
-        view::env_var_collection::{
-            EditorType, EnvVarCollectionView, DESCRIPTION_EDITOR_POSITION, ROW_SPACING,
-        },
-        EnvVarValue,
-    },
-    Appearance,
+use crate::editor::{
+    EditOrigin, EditorOptions, EditorView, Event as EditorEvent, InteractionState,
+    PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
 };
+use crate::env_vars::active_env_var_collection_data::SavingStatus;
+use crate::env_vars::view::env_var_collection::{
+    EditorType, EnvVarCollectionView, DESCRIPTION_EDITOR_POSITION, ROW_SPACING,
+};
+use crate::env_vars::EnvVarValue;
+use crate::Appearance;
 
 // Metadata labels (name and description)
 const METADATA_SPACING: f32 = 8.;

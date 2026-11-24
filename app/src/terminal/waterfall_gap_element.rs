@@ -4,18 +4,14 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::{vec2f, Vector2F};
-use zap_ng_ui::elements::ZIndex;
+use zap_ng_ui::elements::{ScrollData, ScrollableElement, ZIndex};
 use zap_ng_ui::event::ModifiersState;
 use zap_ng_ui::units::{IntoLines, IntoPixels, Pixels};
-use zap_ng_ui::ModelHandle;
-use zap_ng_ui::{
-    elements::{ScrollData, ScrollableElement},
-    AppContext, Element, EventContext, SizeConstraint,
-};
+use zap_ng_ui::{AppContext, Element, EventContext, ModelHandle, SizeConstraint};
 
+use super::block_list_element::BlockListMenuSource;
+use super::view::TerminalAction;
 use crate::terminal::input::inline_menu::InlineMenuPositioner;
-
-use super::{block_list_element::BlockListMenuSource, view::TerminalAction};
 
 /// An element that renders the input, block_list and "gap" created after a
 /// clear or ctrl-l when in waterfall input mode.

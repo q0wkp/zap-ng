@@ -3,14 +3,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ordered_float::OrderedFloat;
+use zap_ng_ui::elements::{Empty, Text};
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
+
+use crate::appearance::Appearance;
+use crate::search::command_palette::mixer::CommandPaletteItemAction;
 use crate::search::item::SearchItem;
 use crate::search::result_renderer::ItemHighlightState;
-use crate::{appearance::Appearance, search::command_palette::mixer::CommandPaletteItemAction};
-use ordered_float::OrderedFloat;
-use zap_ng_ui::{
-    elements::{Empty, Text},
-    AppContext, Element, SingletonEntity,
-};
 
 /// A simple separator item that displays a title to visually separate sections in search results.
 #[derive(Debug)]

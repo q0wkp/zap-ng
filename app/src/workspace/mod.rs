@@ -29,35 +29,6 @@ mod toast_stack;
 pub mod util;
 pub mod view;
 
-use crate::ai::skills::SkillManager;
-use crate::ai::AIRequestUsageModel;
-use crate::channel::Channel;
-use crate::code;
-use crate::features::FeatureFlag;
-use crate::modal;
-use crate::notebooks;
-use crate::pane_group::TabBarHoverIndex;
-use crate::server::telemetry::AgentModeEntrypoint;
-use crate::server::telemetry::PaletteSource;
-use crate::settings::AISettings;
-use crate::settings_view::{self, flags, SettingsSection};
-use crate::tab::uses_vertical_tabs;
-use crate::tab_configs;
-use zap_ng_ui::SingletonEntity;
-
-use crate::channel::ChannelState;
-
-use crate::util::bindings::{self, cmd_or_ctrl_shift, is_binding_pty_compliant, CustomAction};
-
-use crate::palette::PaletteMode;
-use serde::{Deserialize, Serialize};
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_ui::accessibility::AccessibilityVerbosity;
-use zap_ng_ui::elements::DropTargetData;
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::keymap::{BindingDescription, EditableBinding};
-use zap_ng_ui::AppContext;
-
 pub use action::{
     CommandSearchOptions, InitContent, RestoreConversationLayout, TabContextMenuAnchor,
     VerticalTabsPaneContextMenuTarget, WorkspaceAction,
@@ -66,11 +37,30 @@ pub use active_session::ActiveSession;
 pub use global_actions::{
     ForkAIConversationParams, ForkFromExchange, ForkedConversationDestination,
 };
+use serde::{Deserialize, Serialize};
 pub use util::{active_terminal_in_window, PaneViewLocator, TabMovement};
 pub use view::{
     Workspace, NEW_SESSION_MENU_BUTTON_POSITION_ID, NEW_TAB_BUTTON_POSITION_ID,
     PANEL_HEADER_HEIGHT, TAB_BAR_HEIGHT, TOTAL_TAB_BAR_HEIGHT, WORKSPACE_PADDING,
 };
+use zap_ng_core::context_flag::ContextFlag;
+use zap_ng_ui::accessibility::AccessibilityVerbosity;
+use zap_ng_ui::elements::DropTargetData;
+use zap_ng_ui::keymap::{BindingDescription, EditableBinding, FixedBinding};
+use zap_ng_ui::{AppContext, SingletonEntity};
+
+use crate::ai::skills::SkillManager;
+use crate::ai::AIRequestUsageModel;
+use crate::channel::{Channel, ChannelState};
+use crate::features::FeatureFlag;
+use crate::palette::PaletteMode;
+use crate::pane_group::TabBarHoverIndex;
+use crate::server::telemetry::{AgentModeEntrypoint, PaletteSource};
+use crate::settings::AISettings;
+use crate::settings_view::{self, flags, SettingsSection};
+use crate::tab::uses_vertical_tabs;
+use crate::util::bindings::{self, cmd_or_ctrl_shift, is_binding_pty_compliant, CustomAction};
+use crate::{code, modal, notebooks, tab_configs};
 
 // Helper function to access panel header corner radius from other modules
 pub fn panel_header_corner_radius() -> zap_ng_ui::elements::CornerRadius {
@@ -91,20 +81,21 @@ pub fn is_feedback_skill_available(ctx: &AppContext) -> bool {
             .is_some()
 }
 
+pub use one_time_modal_model::OneTimeModalModel;
+pub use registry::WorkspaceRegistry;
+pub use toast_stack::ToastStack;
+
 use crate::workspace::view::{
     LEFT_PANEL_AGENT_CONVERSATIONS_BINDING_NAME, LEFT_PANEL_GLOBAL_SEARCH_BINDING_NAME,
     LEFT_PANEL_PROJECT_EXPLORER_BINDING_NAME, LEFT_PANEL_SKILL_MANAGER_BINDING_NAME,
     LEFT_PANEL_SSH_MANAGER_BINDING_NAME, LEFT_PANEL_WARP_DRIVE_BINDING_NAME,
     NEW_AGENT_TAB_BINDING_NAME, NEW_TAB_BINDING_NAME, NEW_TERMINAL_TAB_BINDING_NAME,
     OPEN_GLOBAL_SEARCH_BINDING_NAME, TOGGLE_CONVERSATION_LIST_VIEW_BINDING_NAME,
-    TOGGLE_NOTIFICATION_MAILBOX_BINDING_NAME, TOGGLE_PROJECT_EXPLORER_BINDING_NAME,
-    TOGGLE_RIGHT_PANEL_BINDING_NAME, TOGGLE_TAB_CONFIGS_MENU_BINDING_NAME,
-    TOGGLE_VERTICAL_TABS_PANEL_BINDING_NAME, TOGGLE_WARP_DRIVE_BINDING_NAME,
-    TOGGLE_HIDDEN_FILES_BINDING_NAME,
+    TOGGLE_HIDDEN_FILES_BINDING_NAME, TOGGLE_NOTIFICATION_MAILBOX_BINDING_NAME,
+    TOGGLE_PROJECT_EXPLORER_BINDING_NAME, TOGGLE_RIGHT_PANEL_BINDING_NAME,
+    TOGGLE_TAB_CONFIGS_MENU_BINDING_NAME, TOGGLE_VERTICAL_TABS_PANEL_BINDING_NAME,
+    TOGGLE_WARP_DRIVE_BINDING_NAME,
 };
-pub use one_time_modal_model::OneTimeModalModel;
-pub use registry::WorkspaceRegistry;
-pub use toast_stack::ToastStack;
 
 pub fn init(app: &mut AppContext) {
     app.add_singleton_model(|_| WorkspaceRegistry::new());

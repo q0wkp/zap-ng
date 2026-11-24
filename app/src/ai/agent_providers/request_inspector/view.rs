@@ -17,8 +17,10 @@ use zap_ng_ui::elements::{
     DispatchEventResult, EventHandler, Fill, Flex, Hoverable, MainAxisSize, MouseStateHandle,
     ParentElement, ScrollbarWidth, Shrinkable, Text, Wrap,
 };
-use zap_ng_ui::{AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View};
-use zap_ng_ui::{ViewContext, ViewHandle};
+use zap_ng_ui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
 
 use super::store::{
     conversation_short_label, record_text, request_text, response_text, summary_line, CallFilter,

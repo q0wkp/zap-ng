@@ -4,21 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use dirs::home_dir;
 use std::path::{Path, PathBuf};
 #[cfg(not(target_family = "wasm"))]
 use std::{fs, sync::Arc, time::Duration};
 
+use dirs::home_dir;
 #[cfg(not(target_family = "wasm"))]
 use notify_debouncer_full::notify::{RecursiveMode, WatchFilter};
 use repo_metadata::RepositoryUpdate;
 #[cfg(any(not(target_family = "wasm"), test))]
 use repo_metadata::TargetFile;
 #[cfg(not(target_family = "wasm"))]
+use watcher::{BulkFilesystemWatcher, BulkFilesystemWatcherEvent};
+#[cfg(not(target_family = "wasm"))]
 use zap_ng_ui::ModelHandle;
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
-#[cfg(not(target_family = "wasm"))]
-use watcher::{BulkFilesystemWatcher, BulkFilesystemWatcherEvent};
 
 /// Duration between filesystem watch events for the ZapNG managed paths watcher, in milliseconds.
 #[cfg(not(target_family = "wasm"))]
@@ -364,15 +364,15 @@ impl SingletonEntity for ZapNGManagedPathsWatcher {}
 
 #[cfg(test)]
 mod tests {
-    use dirs::home_dir;
     use std::collections::{HashMap, HashSet};
     use std::path::PathBuf;
 
+    use dirs::home_dir;
     use repo_metadata::{RepositoryUpdate, TargetFile};
 
     use super::{
-        filter_repository_update_by_prefix, zap_ng_home_mcp_config_file_path, zap_ng_home_skills_dir,
-        zap_ng_managed_mcp_config_path, zap_ng_managed_skill_dirs,
+        filter_repository_update_by_prefix, zap_ng_home_mcp_config_file_path,
+        zap_ng_home_skills_dir, zap_ng_managed_mcp_config_path, zap_ng_managed_skill_dirs,
     };
 
     #[test]

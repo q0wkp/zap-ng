@@ -3,22 +3,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added kitty unicode-placeholder images with virtual placements and the delete specifiers, and made graphics replies use the protocol's error codes and id rules; renamed the Warp and Zap names to ZapNG.
 
-use anyhow::Result;
-use base64::Engine;
-use flate2::read::ZlibDecoder;
-use pathfinder_geometry::vector::Vector2F;
-use rand::Rng;
 use std::cmp::min;
 use std::collections::BTreeMap;
 use std::io::Read;
 #[cfg(feature = "local_fs")]
 use std::{env, fs, str};
-use zap_ng_ui::image_cache::{resize_dimensions, FitType};
-use zap_ng_ui::{
-    assets::asset_cache::Asset,
-    image_cache::{CustomHeaderCreationError, CustomImageFormat, CustomImageHeader, ImageType},
-    util::{parse_i32, parse_u32},
+
+use anyhow::Result;
+use base64::Engine;
+use flate2::read::ZlibDecoder;
+use pathfinder_geometry::vector::Vector2F;
+use rand::Rng;
+use zap_ng_ui::assets::asset_cache::Asset;
+use zap_ng_ui::image_cache::{
+    resize_dimensions, CustomHeaderCreationError, CustomImageFormat, CustomImageHeader, FitType,
+    ImageType,
 };
+use zap_ng_ui::util::{parse_i32, parse_u32};
 
 use super::escape_sequences::C1;
 
@@ -942,11 +943,10 @@ fn read_from_shared_memory_fd(
     fd: i32,
     size: Option<usize>,
 ) -> Result<Vec<u8>, InvalidKittyPayload> {
-    use nix::sys::{
-        mman::{mmap, MapFlags, ProtFlags},
-        stat::fstat,
-    };
     use std::num::NonZero;
+
+    use nix::sys::mman::{mmap, MapFlags, ProtFlags};
+    use nix::sys::stat::fstat;
 
     let file_size = match fstat(fd) {
         Ok(stat) => stat.st_size,

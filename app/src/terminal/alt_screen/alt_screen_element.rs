@@ -4,6 +4,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::ops::{Deref as _, Range};
+use std::sync::Arc;
+
+use num_traits::Float as _;
+use parking_lot::FairMutex;
+use pathfinder_geometry::vector::vec2f;
+use vec1::Vec1;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_ui::elements::new_scrollable::{NewScrollableElement, ScrollableAxis};
+use zap_ng_ui::elements::{Axis, Point as UiPoint, ScrollData, ScrollableElement};
+use zap_ng_ui::event::{DispatchedEvent, InBoundsExt, KeyState, ModifiersState};
+use zap_ng_ui::fonts::Properties;
+use zap_ng_ui::geometry::rect::RectF;
+use zap_ng_ui::geometry::vector::Vector2F;
+use zap_ng_ui::platform::keyboard::KeyCode;
+use zap_ng_ui::text::SelectionType;
+use zap_ng_ui::units::{IntoLines, IntoPixels, Lines, Pixels};
+use zap_ng_ui::{
+    end_trace, record_trace_event, start_trace, AfterLayoutContext, AppContext, ClipBounds,
+    Element, EntityId, Event, EventContext, LayoutContext, ModelHandle, PaintContext,
+    SizeConstraint,
+};
+use zap_ng_util::user_input::UserInput;
+
+use super::{should_intercept_mouse, should_intercept_scroll};
 use crate::appearance::Appearance;
 use crate::pane_group::SplitPaneState;
 use crate::settings::EnforceMinimumContrast;
@@ -28,34 +53,7 @@ use crate::terminal::shared_session::presence_manager::{
 use crate::terminal::view::{
     ActiveSessionState, TerminalAction, TerminalEditor, TerminalViewRenderContext,
 };
-use crate::terminal::{grid_renderer, SizeInfo};
-use crate::terminal::{heights_approx_eq, TerminalModel};
-use num_traits::Float as _;
-use parking_lot::FairMutex;
-use pathfinder_geometry::vector::vec2f;
-use vec1::Vec1;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_util::user_input::UserInput;
-use zap_ng_ui::elements::new_scrollable::{NewScrollableElement, ScrollableAxis};
-use zap_ng_ui::event::{KeyState, ModifiersState};
-use zap_ng_ui::platform::keyboard::KeyCode;
-use zap_ng_ui::text::SelectionType;
-
-use super::{should_intercept_mouse, should_intercept_scroll};
-use std::ops::{Deref as _, Range};
-use std::sync::Arc;
-use zap_ng_ui::elements::{Axis, Point as UiPoint, ScrollData, ScrollableElement};
-use zap_ng_ui::fonts::Properties;
-use zap_ng_ui::geometry::rect::RectF;
-use zap_ng_ui::geometry::vector::Vector2F;
-use zap_ng_ui::units::{IntoLines, IntoPixels, Lines, Pixels};
-use zap_ng_ui::{
-    end_trace,
-    event::{DispatchedEvent, InBoundsExt},
-    record_trace_event, start_trace, AfterLayoutContext, AppContext, Element, Event, EventContext,
-    LayoutContext, PaintContext, SizeConstraint,
-};
-use zap_ng_ui::{ClipBounds, EntityId, ModelHandle};
+use crate::terminal::{grid_renderer, heights_approx_eq, SizeInfo, TerminalModel};
 
 const CLI_SUBAGENT_HORIZONTAL_MARGIN: f32 = 8.;
 const CLI_SUBAGENT_VERTICAL_MARGIN: f32 = 8.;

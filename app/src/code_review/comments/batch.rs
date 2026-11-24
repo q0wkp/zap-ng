@@ -3,14 +3,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{
-    AttachedReviewComment, AttachedReviewCommentTarget, CommentId, PendingImportedReviewComment,
-};
-use crate::{code::editor::EditorReviewComment, code_review::diff_state::DiffMode};
-use std::{collections::HashMap, path::Path};
+use std::collections::HashMap;
+use std::path::Path;
+
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_editor::render::model::LineCount;
 use zap_ng_ui::{Entity, ModelContext};
+
+use super::{
+    AttachedReviewComment, AttachedReviewCommentTarget, CommentId, PendingImportedReviewComment,
+};
+use crate::code::editor::EditorReviewComment;
+use crate::code_review::diff_state::DiffMode;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReviewCommentBatchEvent {

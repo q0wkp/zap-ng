@@ -4,26 +4,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{borrow::Cow, str::FromStr};
+use std::borrow::Cow;
+use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{
-    color::ColorU,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, SingletonEntity,
-};
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, SingletonEntity};
 
-use crate::{
-    auth::UserUid,
-    cloud_object::{model::persistence::ObjectStoreModel, Owner},
-    server::ids::ServerId,
-    ui_components::{
-        avatar::{Avatar, AvatarContent},
-        icons::Icon,
-    },
-    workspaces::{user_profiles::UserProfiles, user_workspaces::UserWorkspaces},
-};
+use crate::auth::UserUid;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::Owner;
+use crate::server::ids::ServerId;
+use crate::ui_components::avatar::{Avatar, AvatarContent};
+use crate::ui_components::icons::Icon;
+use crate::workspaces::user_profiles::UserProfiles;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 // ZapNG Phase 2a: `dialog/` (cloud sharing modal UI) deleted along with
 // all consumer triggers. `style.rs` is retained because the Subject /

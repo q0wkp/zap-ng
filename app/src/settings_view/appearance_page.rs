@@ -4,45 +4,74 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the window blur texture toggle and its settings widget; renamed the Warp and Zap names to ZapNG.
 
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use ::settings::{Setting, SettingSection, ToggleableSetting};
+use enum_iterator::all;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::elements::{
+    Align, Border, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    Dismiss, Element, Empty, Fill, Flex, FormattedTextElement, Hoverable, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text, Wrap,
+    DEFAULT_UI_LINE_HEIGHT_RATIO,
+};
+use zap_ng_ui::fonts::{FamilyId, FontInfo, Weight};
+use zap_ng_ui::keymap::{ContextPredicate, FixedBinding};
+use zap_ng_ui::platform::{Cursor, FilePickerConfiguration, GraphicsBackend, SystemTheme};
+use zap_ng_ui::rendering::ThinStrokes;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::radio_buttons::{
+    RadioButtonItem, RadioButtonLayout, RadioButtonStateHandle,
+};
+use zap_ng_ui::ui_components::slider::SliderStateHandle;
+use zap_ng_ui::ui_components::switch::SwitchStateHandle;
+use zap_ng_ui::units::IntoPixels;
+use zap_ng_ui::{
+    id, Action, AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, UpdateModel,
+    View, ViewContext, ViewHandle, WindowId,
+};
+use zap_ng_util::path::user_friendly_path;
+
 use super::directory_color_add_picker::{DirectoryColorAddPicker, DirectoryColorAddPickerEvent};
 use super::settings_page::{
-    AdditionalInfo, Category, LocalOnlyIconState, MatchData, PageType, SettingsWidget,
+    build_reset_button, render_body_item, render_body_item_label, render_dropdown_item,
+    AdditionalInfo, Category, LocalOnlyIconState, MatchData, PageType, SettingsPageEvent,
+    SettingsPageMeta, SettingsPageViewHandle, SettingsWidget, ToggleState, HEADER_PADDING,
 };
-use super::{flags, SettingsSection};
 use super::{
-    settings_page::{
-        build_reset_button, render_body_item, render_body_item_label, render_dropdown_item,
-        SettingsPageEvent, SettingsPageMeta, SettingsPageViewHandle, ToggleState, HEADER_PADDING,
-    },
-    SettingsAction,
+    flags, SettingActionPairContexts, SettingActionPairDescriptions, SettingsAction,
+    SettingsSection, ToggleSettingActionPair,
 };
-use super::{SettingActionPairContexts, SettingActionPairDescriptions, ToggleSettingActionPair};
 use crate::appearance::{Appearance, AppearanceEvent};
 use crate::channel::{Channel, ChannelState};
-use crate::context_chips::prompt::PromptEvent;
-use crate::context_chips::renderer::ChipDragState;
-use crate::context_chips::{
-    prompt::Prompt, renderer::Renderer as ContextChipRenderer, ChipAvailability,
-};
+use crate::context_chips::prompt::{Prompt, PromptEvent};
+use crate::context_chips::renderer::{ChipDragState, Renderer as ContextChipRenderer};
+use crate::context_chips::ChipAvailability;
 use crate::editor::{
-    EditOrigin, Event as EditorEvent, InteractionState, SingleLineEditorOptions, TextOptions,
+    EditOrigin, EditorView, Event as EditorEvent, InteractionState, SingleLineEditorOptions,
+    TextOptions,
 };
+use crate::features::FeatureFlag;
 use crate::gpu_state::{GPUState, GPUStateEvent};
 use crate::prompt::editor_modal::OpenSource as PromptEditorOpenSource;
-use crate::server::telemetry::InputUXChangeOrigin;
+use crate::server::telemetry::{InputUXChangeOrigin, TelemetryEvent};
+use crate::settings::app_icon::{AppIcon, AppIconSettings};
+use crate::settings::language::{Language, LanguageSettings};
 use crate::settings::{
-    active_theme_kind,
-    app_icon::{AppIcon, AppIconSettings},
-    language::{Language, LanguageSettings},
-    respect_system_theme, AIFontName, AppEditorSettings, CursorBlink, CursorBlinkEnabled,
-    EnforceMinimumContrast, FocusPaneOnHover, FontSettings, FontSettingsChangedEvent, InputBoxType,
-    InputModeSettings, InputModeState, MarkdownHeadingH1Scale, MarkdownHeadingH2Scale,
+    active_theme_kind, respect_system_theme, AIFontName, AppEditorSettings, CursorBlink,
+    CursorBlinkEnabled, CursorDisplayType, EnforceMinimumContrast, FocusPaneOnHover, FontSettings,
+    FontSettingsChangedEvent, GPUSettings, InputBoxType, InputModeSettings, InputModeState,
+    InputSettings, InputSettingsChangedEvent, MarkdownHeadingH1Scale, MarkdownHeadingH2Scale,
     MarkdownHeadingH3Scale, MarkdownHeadingH4Scale, MarkdownHeadingH5Scale, MarkdownHeadingH6Scale,
     MonospaceFallbackFontName, MonospaceFontName, PaneSettings, ShouldDimInactivePanes,
-    ThemeSettings, UiFontName, UseSystemTheme, DEFAULT_MONOSPACE_FONT_NAME,
+    ThemeSettings, UiFontName, UseSystemTheme, UseThinStrokes, DEFAULT_MONOSPACE_FONT_NAME,
     MARKDOWN_HEADING_SCALE_MAX, MARKDOWN_HEADING_SCALE_MIN, UI_FONT_SIZE_MAX, UI_FONT_SIZE_MIN,
 };
-use crate::settings::{CursorDisplayType, GPUSettings, InputSettings, InputSettingsChangedEvent};
 use crate::terminal::block_list_viewport::InputMode;
 use crate::terminal::blockgrid_element::BlockGridElement;
 use crate::terminal::ligature_settings::{LigatureRenderingEnabled, LigatureSettings};
@@ -52,11 +81,17 @@ use crate::terminal::session_settings::SessionSettings;
 use crate::terminal::settings::{
     AltScreenPadding, AltScreenPaddingMode, Spacing, SpacingMode, TerminalSettings,
 };
-use crate::terminal::{BlockListSettings, ShowBlockDividers};
-use crate::terminal::{ShowJumpToBottomOfBlockButton, SizeInfo};
+use crate::terminal::{
+    BlockListSettings, ShowBlockDividers, ShowJumpToBottomOfBlockButton, SizeInfo,
+};
 use crate::themes::theme::{self, RespectSystemTheme, SelectedSystemThemes, ThemeKind, ZapNGTheme};
+use crate::themes::theme_chooser::ThemeChooserMode;
+use crate::ui_components::color_dot::{render_color_dot, TAB_COLOR_OPTIONS};
+use crate::ui_components::icons::Icon;
 use crate::user_config::ZapNGConfig;
 use crate::util::bindings;
+use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme};
+use crate::view_components::{Dropdown, DropdownItem, FilterableDropdown};
 use crate::window_settings::{
     BackgroundBlurRadius, BackgroundOpacity, LeftPanelVisibilityAcrossTabs,
     OpenWindowsAtCustomSize, WindowSettings, WindowSettingsChangedEvent, ZoomLevel,
@@ -69,56 +104,7 @@ use crate::workspace::tab_settings::{
     UseVerticalTabs, WorkspaceDecorationVisibility,
 };
 use crate::workspace::WorkspaceAction;
-use crate::{editor::EditorView, themes::theme_chooser::ThemeChooserMode};
-use crate::{
-    features::FeatureFlag,
-    view_components::{Dropdown, DropdownItem, FilterableDropdown},
-};
-use crate::{report_error, report_if_error, themes};
-use crate::{send_telemetry_from_ctx, server::telemetry::TelemetryEvent};
-use ::settings::{Setting, SettingSection, ToggleableSetting};
-use enum_iterator::all;
-use std::borrow::Cow;
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::rc::Rc;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_util::path::user_friendly_path;
-use zap_ng_ui::elements::{
-    Clipped, Empty, FormattedTextElement, MainAxisAlignment, MainAxisSize, Text, Wrap,
-};
-use zap_ng_ui::fonts::{FamilyId, FontInfo, Weight};
-use zap_ng_ui::keymap::{ContextPredicate, FixedBinding};
-use zap_ng_ui::platform::{Cursor, FilePickerConfiguration, GraphicsBackend};
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::ui_components::radio_buttons::{
-    RadioButtonItem, RadioButtonLayout, RadioButtonStateHandle,
-};
-use zap_ng_ui::ui_components::slider::SliderStateHandle;
-use zap_ng_ui::ui_components::switch::SwitchStateHandle;
-use zap_ng_ui::units::IntoPixels;
-
-use zap_ng_ui::id;
-use zap_ng_ui::{
-    elements::{
-        Align, Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        Dismiss, Element, Fill, Flex, Hoverable, MouseStateHandle, ParentElement, Radius,
-        Shrinkable, DEFAULT_UI_LINE_HEIGHT_RATIO,
-    },
-    rendering::ThinStrokes,
-};
-use zap_ng_ui::{platform::SystemTheme, Action};
-use zap_ng_ui::{
-    AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, UpdateModel, View,
-    ViewContext, ViewHandle, WindowId,
-};
-
-use crate::settings::UseThinStrokes;
-use crate::ui_components::color_dot::{render_color_dot, TAB_COLOR_OPTIONS};
-use crate::ui_components::icons::Icon;
-use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme};
+use crate::{report_error, report_if_error, send_telemetry_from_ctx, themes};
 
 const FONT_SIZE_INPUT_BOX_WIDTH: f32 = 80.;
 const NOTEBOOK_FONT_SIZE_INPUT_BOX_WIDTH: f32 = 50.;
@@ -2080,33 +2066,39 @@ impl AppearanceSettingsPageView {
     fn set_markdown_heading_scale(&mut self, ctx: &mut ViewContext<Self>) {
         let parsed: [Option<f32>; 6] = {
             let editors = self.markdown_heading_scale_editors();
-            std::array::from_fn(|i| {
-                editors[i]
-                    .as_ref(ctx)
-                    .buffer_text(ctx)
-                    .parse::<f32>()
-                    .ok()
-            })
+            std::array::from_fn(|i| editors[i].as_ref(ctx).buffer_text(ctx).parse::<f32>().ok())
         };
         FontSettings::handle(ctx).update(ctx, |font_settings, ctx| {
             let clamp = |v: f32| v.clamp(MARKDOWN_HEADING_SCALE_MIN, MARKDOWN_HEADING_SCALE_MAX);
             if let Some(v) = parsed[0] {
-                report_if_error!(font_settings.markdown_heading_h1_scale.set_value(clamp(v), ctx));
+                report_if_error!(font_settings
+                    .markdown_heading_h1_scale
+                    .set_value(clamp(v), ctx));
             }
             if let Some(v) = parsed[1] {
-                report_if_error!(font_settings.markdown_heading_h2_scale.set_value(clamp(v), ctx));
+                report_if_error!(font_settings
+                    .markdown_heading_h2_scale
+                    .set_value(clamp(v), ctx));
             }
             if let Some(v) = parsed[2] {
-                report_if_error!(font_settings.markdown_heading_h3_scale.set_value(clamp(v), ctx));
+                report_if_error!(font_settings
+                    .markdown_heading_h3_scale
+                    .set_value(clamp(v), ctx));
             }
             if let Some(v) = parsed[3] {
-                report_if_error!(font_settings.markdown_heading_h4_scale.set_value(clamp(v), ctx));
+                report_if_error!(font_settings
+                    .markdown_heading_h4_scale
+                    .set_value(clamp(v), ctx));
             }
             if let Some(v) = parsed[4] {
-                report_if_error!(font_settings.markdown_heading_h5_scale.set_value(clamp(v), ctx));
+                report_if_error!(font_settings
+                    .markdown_heading_h5_scale
+                    .set_value(clamp(v), ctx));
             }
             if let Some(v) = parsed[5] {
-                report_if_error!(font_settings.markdown_heading_h6_scale.set_value(clamp(v), ctx));
+                report_if_error!(font_settings
+                    .markdown_heading_h6_scale
+                    .set_value(clamp(v), ctx));
             }
         });
         // 兜底:对任何 parse 失败、或 parse 成功但 clamp 后等于当前值(set_value 不发事件)的格子,
@@ -3705,9 +3697,7 @@ impl SettingsWidget for WindowBlurWidget {
         let blur_value = *window_settings.background_blur_radius;
         let label_info = AdditionalInfo {
             mouse_state: self.info_button.clone(),
-            on_click_action: Some(AppearancePageAction::OpenUrl(
-                "".into(),
-            )),
+            on_click_action: Some(AppearancePageAction::OpenUrl("".into())),
             secondary_text: None,
             tooltip_override_text: None,
         };
@@ -4831,7 +4821,9 @@ impl SettingsWidget for MarkdownHeadingScaleWidget {
         // 标题行：标题 + 重置按钮同行
         let title_label = appearance
             .ui_builder()
-            .span(crate::t!("settings-appearance-markdown-heading-scale-label"))
+            .span(crate::t!(
+                "settings-appearance-markdown-heading-scale-label"
+            ))
             .build()
             .finish();
 
@@ -4875,7 +4867,9 @@ impl SettingsWidget for MarkdownHeadingScaleWidget {
         rows.add_child(
             appearance
                 .ui_builder()
-                .span(crate::t!("settings-appearance-markdown-heading-scale-description"))
+                .span(crate::t!(
+                    "settings-appearance-markdown-heading-scale-description"
+                ))
                 .with_style(UiComponentStyles {
                     font_size: Some(appearance.ui_font_overline()),
                     font_color: Some(
@@ -5838,9 +5832,7 @@ impl SettingsWidget for AltScreenPaddingWidget {
             crate::t!("settings-appearance-alt-screen-padding-label"),
             Some(AdditionalInfo {
                 mouse_state: self.additional_info_mouse_state.clone(),
-                on_click_action: Some(AppearancePageAction::OpenUrl(
-                    "".into(),
-                )),
+                on_click_action: Some(AppearancePageAction::OpenUrl("".into())),
                 secondary_text: None,
                 tooltip_override_text: None,
             }),

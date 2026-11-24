@@ -7,8 +7,9 @@
 //! This module is similar to `requested_actions.rs` but specifically for scripts instead of commands.
 //! Eventually, we'll probably want to refactor the functions here to lean on Views instead.
 
-use pathfinder_geometry::vector::Vector2F;
 use std::rc::Rc;
+
+use pathfinder_geometry::vector::Vector2F;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_ui::elements::{
     Align, Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,

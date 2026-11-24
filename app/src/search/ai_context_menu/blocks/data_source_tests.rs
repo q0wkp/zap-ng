@@ -4,6 +4,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use chrono::{Duration, Local};
+use fuzzy_match::FuzzyMatchResult;
+use zap_ng_core::command::ExitCode;
+use zap_ng_ui::{App, SingletonEntity};
 
 use crate::search::ai_context_menu::blocks::data_source::BlockDataSource;
 use crate::search::ai_context_menu::blocks::search_item::BlockSearchItem;
@@ -15,10 +18,6 @@ use crate::test_util::terminal::{
     add_window_with_id_and_terminal, add_window_with_terminal, initialize_app_for_terminal_view,
 };
 use crate::workspace::ActiveSession;
-
-use fuzzy_match::FuzzyMatchResult;
-use zap_ng_core::command::ExitCode;
-use zap_ng_ui::{App, SingletonEntity};
 
 /// Helper to create a `BlockSearchItem` with the given parameters.
 fn make_block_search_item(

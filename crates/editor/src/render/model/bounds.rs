@@ -14,13 +14,9 @@
 //! * The **reserved box** is the rectangle containing a block's content, padding, borders, and
 //!   margin - all space reserved for the block.
 
-use zap_ng_ui::{
-    geometry::{
-        rect::RectF,
-        vector::{Vector2F, vec2f},
-    },
-    units::Pixels,
-};
+use zap_ng_ui::geometry::rect::RectF;
+use zap_ng_ui::geometry::vector::{Vector2F, vec2f};
+use zap_ng_ui::units::Pixels;
 
 use super::BlockSpacing;
 

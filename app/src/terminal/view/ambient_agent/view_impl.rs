@@ -7,19 +7,9 @@
 //! [`TerminalView`]-specific implementation for ambient agent functionality.
 
 use zap_ng_cli::agent::Harness;
-
-use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
-use crate::ai::AIRequestUsageModel;
-use zap_ng_ui::prelude::Empty;
-
-use crate::ai::blocklist::{agent_view::AgentViewEntryOrigin, BlocklistAIHistoryModel};
-use crate::terminal::view::ambient_agent::AmbientAgentInitialUserQuery;
-use crate::terminal::view::rich_content::RichContentInsertionPosition;
-use crate::terminal::view::TerminalView;
-use crate::terminal::CLIAgent;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_ui::elements::Align;
+use zap_ng_ui::prelude::Empty;
 use zap_ng_ui::{AppContext, Element, EntityId, SingletonEntity, ViewContext};
 
 use super::loading_screen::{
@@ -27,6 +17,15 @@ use super::loading_screen::{
     render_ambient_agent_github_auth_required_screen, render_ambient_agent_loading_screen,
 };
 use super::AmbientAgentViewModelEvent;
+use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::ai::AIRequestUsageModel;
+use crate::terminal::view::ambient_agent::AmbientAgentInitialUserQuery;
+use crate::terminal::view::rich_content::RichContentInsertionPosition;
+use crate::terminal::view::TerminalView;
+use crate::terminal::CLIAgent;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 const CHILD_AGENT_GITHUB_AUTH_REQUIRED_BLOCKED_ACTION: &str =
     "GitHub authentication required before starting the child agent.";
 

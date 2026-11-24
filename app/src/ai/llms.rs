@@ -4,28 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, OnceLock};
+
+pub use ai::LLMId;
 use parking_lot::FairMutex;
 use serde::{de, Deserialize, Serialize};
 use settings::Setting as _;
-use std::{
-    collections::{HashMap, HashSet},
-    sync::{Arc, OnceLock},
-};
 use zap_ng_core::ui::icons::Icon;
 use zap_ng_core::user_preferences::GetUserPreferences;
 use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
-use crate::{
-    auth::{
-        AuthStateProvider, {AuthManager, AuthManagerEvent},
-    },
-    network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind},
-    workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent},
-};
-
 use super::execution_profiles::profiles::AIExecutionProfilesModel;
-
-pub use ai::LLMId;
+use crate::auth::{AuthManager, AuthManagerEvent, AuthStateProvider};
+use crate::network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 /// Checks if a user's' API key is being used for the given provider.
 /// Returns `true` if BYO API key is enabled and a key exists for the provider.

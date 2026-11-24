@@ -7,16 +7,14 @@
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_ui::{SingletonEntity, ViewContext};
 
-use crate::{
-    ai::{
-        agent::{conversation::AIConversationId, CancellationReason},
-        blocklist::block::{FinishReason, PendingUserQueryBlock, PendingUserQueryBlockEvent},
-    },
-    auth::AuthStateProvider,
-    terminal::TerminalView,
-};
-
 use super::rich_content::RichContentMetadata;
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::CancellationReason;
+use crate::ai::blocklist::block::{
+    FinishReason, PendingUserQueryBlock, PendingUserQueryBlockEvent,
+};
+use crate::auth::AuthStateProvider;
+use crate::terminal::TerminalView;
 
 impl TerminalView {
     pub(super) fn pending_user_query_conversation_id(&self) -> Option<AIConversationId> {

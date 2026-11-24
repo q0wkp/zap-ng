@@ -9,13 +9,11 @@ use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::icons::Icon as ZapNGIcon;
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_core::ui::theme::{Fill as ZapNGThemeFill, ZapNGTheme};
-use zap_ng_ui::{
-    assets::asset_cache::AssetSource,
-    elements::{
-        CacheOption, ChildAnchor, ConstrainedBox, Container, CornerRadius, Element,
-        Fill as ElementFill, Image, OffsetPositioning, ParentAnchor, ParentElement,
-        ParentOffsetBounds, Radius, Stack,
-    },
+use zap_ng_ui::assets::asset_cache::AssetSource;
+use zap_ng_ui::elements::{
+    CacheOption, ChildAnchor, ConstrainedBox, Container, CornerRadius, Element,
+    Fill as ElementFill, Image, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds,
+    Radius, Stack,
 };
 
 use crate::ai::agent::conversation::ConversationStatus;
@@ -52,11 +50,7 @@ pub(crate) fn render_cli_agent_logo(
         _ => None,
     };
     if let Some(path) = multi_color_logo_path {
-        Image::new(
-            AssetSource::Bundled { path },
-            CacheOption::BySize,
-        )
-        .finish()
+        Image::new(AssetSource::Bundled { path }, CacheOption::BySize).finish()
     } else {
         agent
             .icon()
@@ -165,12 +159,14 @@ pub(crate) fn render_icon_with_status(
                 .with_width(sizing.icon_size)
                 .with_height(sizing.icon_size)
                 .finish();
-            let background: ElementFill =
-                if matches!(agent, CLIAgent::DeepSeek | CLIAgent::Antigravity | CLIAgent::Omp) {
-                    theme.background().into()
-                } else {
-                    ThemeFill::Solid(brand_color).into()
-                };
+            let background: ElementFill = if matches!(
+                agent,
+                CLIAgent::DeepSeek | CLIAgent::Antigravity | CLIAgent::Omp
+            ) {
+                theme.background().into()
+            } else {
+                ThemeFill::Solid(brand_color).into()
+            };
             let circle = Container::new(inner)
                 .with_uniform_padding(sizing.padding)
                 .with_background(background)
@@ -201,10 +197,13 @@ fn render_with_optional_status_badge(
         return circle;
     };
     let (icon, color) = status.status_icon_and_color(theme);
-    let badge_icon = ConstrainedBox::new(icon.to_zap_ng_ui_icon(ZapNGThemeFill::Solid(color)).finish())
-        .with_width(sizing.badge_icon_size)
-        .with_height(sizing.badge_icon_size)
-        .finish();
+    let badge_icon = ConstrainedBox::new(
+        icon.to_zap_ng_ui_icon(ZapNGThemeFill::Solid(color))
+            .finish(),
+    )
+    .with_width(sizing.badge_icon_size)
+    .with_height(sizing.badge_icon_size)
+    .finish();
     let badge = Container::new(badge_icon)
         .with_uniform_padding(sizing.badge_padding)
         .with_corner_radius(CornerRadius::with_all(Radius::Percentage(50.)))

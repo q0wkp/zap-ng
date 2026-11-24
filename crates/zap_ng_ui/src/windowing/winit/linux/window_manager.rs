@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use command::blocking::Command;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::process::Stdio;
 use std::{env, fs, path};
+
+use command::blocking::Command;
 
 /// Attempt to find a running process that we believe is the window compositor.
 ///

@@ -3,29 +3,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{borrow::Cow, fmt, str::FromStr};
+use std::borrow::Cow;
+use std::fmt;
+use std::str::FromStr;
 
 use anyhow::{anyhow, Result};
 use chrono::{DateTime, Utc};
 use derivative::Derivative;
 use pathfinder_geometry::vector::vec2f;
 use serde::{Deserialize, Serialize};
-use zap_ng_core::ui::{appearance::Appearance, theme::Fill, Icon};
-use zap_ng_ui::{
-    elements::{
-        Align, ChildAnchor, ConstrainedBox, Hoverable, MouseStateHandle, OffsetPositioning,
-        ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
-    },
-    ui_components::components::UiComponent,
-    Element,
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_core::ui::Icon;
+use zap_ng_ui::elements::{
+    Align, ChildAnchor, ConstrainedBox, Hoverable, MouseStateHandle, OffsetPositioning,
+    ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
 };
+use zap_ng_ui::ui_components::components::UiComponent;
+use zap_ng_ui::Element;
 
-use crate::{
-    auth::UserUid,
-    drive::sharing::{SharingAccessLevel, Subject},
-    server::ids::{ServerId, SyncId},
-    server_time::ServerTimestamp,
-};
+use crate::auth::UserUid;
+use crate::drive::sharing::{SharingAccessLevel, Subject};
+use crate::server::ids::{ServerId, SyncId};
+use crate::server_time::ServerTimestamp;
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum ObjectIdType {

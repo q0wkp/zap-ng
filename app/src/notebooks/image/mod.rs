@@ -7,25 +7,25 @@
 //! `Image` element. Mirrors the markdown `FileNotebookView`, but without the rich-text editor,
 //! workflow, or link machinery — an image emits nothing and only needs to be displayed.
 
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
+use zap_ng_ui::assets::asset_cache::{AssetCache, AssetSource};
+use zap_ng_ui::elements::{
+    Align, CacheOption, DispatchEventResult, Empty, EventHandler, Image, Text,
+};
+use zap_ng_ui::image_cache::ImageType;
 use zap_ng_ui::{
-    accessibility::{AccessibilityContent, ZapNGA11yRole},
-    assets::asset_cache::{AssetCache, AssetSource},
-    elements::{Align, CacheOption, DispatchEventResult, Empty, EventHandler, Image, Text},
-    image_cache::ImageType,
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::{
-    appearance::Appearance,
-    code::buffer_location::RemotePath,
-    pane_group::{focus_state::PaneFocusHandle, pane::view, BackingView, PaneConfiguration, PaneEvent},
-    terminal::model::session::Session,
-};
+use crate::appearance::Appearance;
+use crate::code::buffer_location::RemotePath;
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::view;
+use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+use crate::terminal::model::session::Session;
 
 /// View for a read-only image backed by a file.
 pub struct ImageViewerView {

@@ -3,14 +3,16 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::any::Any;
+
 use pathfinder_geometry::vector::Vector2F;
 
 use super::Point;
+use crate::event::DispatchedEvent;
 use crate::{
-    event::DispatchedEvent, AfterLayoutContext, AppContext, ClipBounds, Element, EventContext,
-    LayoutContext, PaintContext, SizeConstraint,
+    AfterLayoutContext, AppContext, ClipBounds, Element, EventContext, LayoutContext, PaintContext,
+    SizeConstraint,
 };
-use std::any::Any;
 
 /// Element that clips a child to its bounds
 pub struct Clipped {

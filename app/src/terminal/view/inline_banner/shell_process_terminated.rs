@@ -4,13 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{elements::Text, Element};
-
-use crate::appearance::Appearance;
+use zap_ng_ui::elements::Text;
+use zap_ng_ui::Element;
 
 use super::{
     render_inline_block_list_banner, InlineBannerContent, InlineBannerIcon, InlineBannerStyle,
 };
+use crate::appearance::Appearance;
 
 pub fn render_shell_process_terminated_banner(
     appearance: &Appearance,

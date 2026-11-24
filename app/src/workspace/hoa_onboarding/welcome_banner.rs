@@ -5,7 +5,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::theme::{phenomenon::PhenomenonStyle, Fill};
+use zap_ng_core::ui::theme::phenomenon::PhenomenonStyle;
+use zap_ng_core::ui::theme::Fill;
 use zap_ng_ui::assets::asset_cache::AssetSource;
 use zap_ng_ui::elements::{
     CacheOption, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius,
@@ -13,13 +14,11 @@ use zap_ng_ui::elements::{
     ParentElement, ParentOffsetBounds, Radius, Stack, Text,
 };
 use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::Element;
+use zap_ng_ui::{Element, ViewHandle};
 
 use crate::appearance::Appearance;
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::ActionButton;
-
-use zap_ng_ui::ViewHandle;
 
 const BANNER_WIDTH: f32 = 420.;
 const HERO_HEIGHT: f32 = 92.;

@@ -8,34 +8,33 @@ pub(crate) mod convert_conversation;
 mod convert_from;
 mod convert_to;
 
+use std::path::Path;
+use std::pin::Pin;
+use std::sync::Arc;
+
 pub use ai::agent::convert::ConvertToAPITypeError;
 use ai::api_keys::ApiKeyManager;
 pub use convert_from::{
     user_inputs_from_messages, ConversionParams, ConvertAPIMessageToClientOutputMessage,
     MaybeAIAgentOutputMessage, MessageToAIAgentOutputMessageError,
 };
-
 use futures_lite::Stream;
 use serde::Serialize;
-use std::path::Path;
-use std::pin::Pin;
-use std::sync::Arc;
 use zap_ng_core::channel::ChannelState;
 use zap_ng_core::execution_mode::AppExecutionMode;
 use zap_ng_core::features::FeatureFlag;
-
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::{
-    ai::api_error::AIApiError,
-    ai::{blocklist::SessionContext, llms::LLMId},
-};
+use zap_ng_core::user_preferences::GetUserPreferences;
+use zap_ng_ui::{AppContext, EntityId, SingletonEntity as _};
 
 use super::{AIAgentInput, MCPContext, MCPServer, RequestMetadata, RunningCommand, Suggestions};
-use crate::ai::blocklist::{BlocklistAIPermissions, RequestInput};
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::ambient_agents::AmbientAgentTaskId;
+use crate::ai::api_error::AIApiError;
+use crate::ai::blocklist::{BlocklistAIPermissions, RequestInput, SessionContext};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::prompt_overrides::PromptOverrides;
 use crate::ai::facts::{AIFact, AIFactObjectModel};
+use crate::ai::llms::LLMId;
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerInfo;
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
@@ -44,8 +43,6 @@ use crate::cloud_object::StoredObject;
 use crate::settings::AISettings;
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use zap_ng_core::user_preferences::GetUserPreferences;
-use zap_ng_ui::{AppContext, EntityId, SingletonEntity as _};
 
 /// Unique, server-generated conversation-scoped token to be roundtripped to the API when sending
 /// requests that follow-up within a given conversation.
@@ -62,7 +59,11 @@ impl ServerConversationToken {
     }
 
     pub fn debug_link(&self) -> String {
-        format!("{}://debug/maa/{}", ChannelState::url_scheme(), self.as_str())
+        format!(
+            "{}://debug/maa/{}",
+            ChannelState::url_scheme(),
+            self.as_str()
+        )
     }
 
     pub fn conversation_link(&self) -> String {

@@ -6,22 +6,20 @@
 
 use std::sync::Arc;
 
-use zap_ng_ui::{elements::MouseStateHandle, fonts::Weight, Element, EntityId};
-
-use crate::{
-    appearance::Appearance,
-    terminal::{
-        model::session::Session,
-        view::{open_in_zap_ng::OpenablePath, InlineBannerId, TerminalAction},
-    },
-    util::openable_file_type::OpenableFileType,
-};
+use zap_ng_ui::elements::MouseStateHandle;
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::{Element, EntityId};
 
 use super::{
     render_inline_block_list_banner, InlineBannerButtonState, InlineBannerCloseButton,
     InlineBannerContent, InlineBannerStyle, InlineBannerTextButton, InlineBannerTextButtonFont,
     InlineBannerTextButtonVariant,
 };
+use crate::appearance::Appearance;
+use crate::terminal::model::session::Session;
+use crate::terminal::view::open_in_zap_ng::OpenablePath;
+use crate::terminal::view::{InlineBannerId, TerminalAction};
+use crate::util::openable_file_type::OpenableFileType;
 
 #[derive(Clone, Copy, Debug)]
 pub enum OpenInZapNGBannerAction {

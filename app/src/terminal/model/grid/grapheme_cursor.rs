@@ -5,15 +5,13 @@
 
 use std::borrow::Cow;
 
-use zap_ng_terminal::model::grid::{
-    cell::{self, Cell},
-    row::Row,
-    CellType,
-};
+use zap_ng_terminal::model::grid::cell::{self, Cell};
+use zap_ng_terminal::model::grid::row::Row;
+use zap_ng_terminal::model::grid::CellType;
 
+use super::grid_handler::GridHandler;
+use super::{CursorDirection, CursorState, Dimensions as _};
 use crate::terminal::model::index::Point;
-
-use super::{grid_handler::GridHandler, CursorDirection, CursorState, Dimensions as _};
 
 /// The set of possible grapheme cursor wrapping behaviors.
 #[derive(PartialEq)]

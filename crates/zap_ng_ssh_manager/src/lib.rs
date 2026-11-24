@@ -32,9 +32,8 @@ pub use ssh_config_parser::{
 pub use sync_provider::{
     DbVersionStore, SshSyncData, SshSyncProvider, SyncNode, SyncOneKeyCredential, SyncServer,
 };
-pub use types::ConnectionStatus;
 pub use types::{
-    AuthType, NodeKind, OneKeyCredentialKind, ResolvedSshAuth, SshNode, SshOneKeyCredential,
-    SshServerInfo,
+    AuthType, ConnectionStatus, NodeKind, OneKeyCredentialKind, ResolvedSshAuth, SshNode,
+    SshOneKeyCredential, SshServerInfo,
 };
 pub use zmx_sessions::{ZmxSession, ZmxSessionsError, list_zmx_sessions};

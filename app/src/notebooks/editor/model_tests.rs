@@ -7,6 +7,32 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
+use futures::prelude::*;
+use itertools::Itertools;
+use markdown_parser::markdown_parser::RUNNABLE_BLOCK_MARKDOWN_LANG;
+use markdown_parser::{
+    parse_markdown, CodeBlockText, FormattedText, FormattedTextFragment, FormattedTextLine,
+};
+use pathfinder_geometry::vector::Vector2F;
+use string_offset::CharOffset;
+use vec1::vec1;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_editor::content::buffer::{AutoScrollBehavior, BufferSelectAction, SelectionOffsets};
+use zap_ng_editor::content::text::{BlockType, BufferBlockStyle, CodeBlockType, TextStyles};
+use zap_ng_editor::model::{CoreEditorModel, RichTextEditorModel};
+use zap_ng_editor::render::model::viewport::SizeInfo;
+use zap_ng_editor::render::model::{BlockItem, RenderEvent};
+use zap_ng_editor::selection::{TextDirection, TextUnit};
+use zap_ng_ui::elements::ListIndentLevel;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::r#async::{block_on, FutureId, Timer};
+use zap_ng_ui::text::word_boundaries::WordBoundariesPolicy;
+use zap_ng_ui::{
+    AddSingletonModel, App, AppContext, Element, Entity, ModelHandle, SingletonEntity,
+    TypedActionView, View, ViewHandle,
+};
+
 use super::super::rich_text_styles;
 use super::NotebooksEditorModel;
 use crate::appearance::Appearance;
@@ -28,32 +54,7 @@ use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workflows::workflow::Workflow;
 use crate::workflows::{WorkflowId, WorkflowObject, WorkflowObjectModel};
 use crate::workspace::ActiveSession;
-use crate::UserWorkspaces;
-use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider};
-use futures::prelude::*;
-use itertools::Itertools;
-use markdown_parser::markdown_parser::RUNNABLE_BLOCK_MARKDOWN_LANG;
-use markdown_parser::{
-    parse_markdown, CodeBlockText, FormattedText, FormattedTextFragment, FormattedTextLine,
-};
-use pathfinder_geometry::vector::Vector2F;
-use string_offset::CharOffset;
-use vec1::vec1;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_editor::content::buffer::{AutoScrollBehavior, BufferSelectAction, SelectionOffsets};
-use zap_ng_editor::content::text::{BlockType, BufferBlockStyle, CodeBlockType, TextStyles};
-use zap_ng_editor::model::{CoreEditorModel, RichTextEditorModel};
-use zap_ng_editor::render::model::viewport::SizeInfo;
-use zap_ng_editor::render::model::BlockItem;
-use zap_ng_editor::render::model::RenderEvent;
-use zap_ng_editor::selection::{TextDirection, TextUnit};
-use zap_ng_ui::elements::ListIndentLevel;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::r#async::{block_on, FutureId};
-use zap_ng_ui::text::word_boundaries::WordBoundariesPolicy;
-use zap_ng_ui::{r#async::Timer, App, Entity, ModelHandle, SingletonEntity, TypedActionView};
-use zap_ng_ui::{AddSingletonModel, AppContext, Element, View, ViewHandle};
+use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider, UserWorkspaces};
 
 /// Container for a [`RichTextEditorView`] in unit tests.
 struct TestView {

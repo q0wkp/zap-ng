@@ -7,9 +7,8 @@
 use zap_ng_cli::RecoveryMechanism;
 use zap_ng_ui::{AppContext, SingletonEntity as _, ViewContext};
 
-use crate::crash_recovery::CrashRecovery;
-
 use super::{Workspace, WorkspaceBannerFields};
+use crate::crash_recovery::CrashRecovery;
 
 pub fn banner_metadata(ctx: &AppContext) -> Option<WorkspaceBannerFields> {
     let crash_recovery = CrashRecovery::as_ref(ctx);

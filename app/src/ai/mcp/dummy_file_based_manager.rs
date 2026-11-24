@@ -3,12 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::mcp::templatable_installation::TemplatableMCPServerInstallation;
 use std::path::{Path, PathBuf};
+
 use uuid::Uuid;
+use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use super::MCPProvider;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use crate::ai::mcp::templatable_installation::TemplatableMCPServerInstallation;
 
 pub struct FileBasedMCPManager {}
 

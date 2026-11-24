@@ -4,13 +4,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
+use zap_ng_ui::elements::{Align, ConstrainedBox, ParentElement, Rect, Stack, Text};
 use zap_ng_ui::fonts::FamilyId;
-use zap_ng_ui::SingletonEntity as _;
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::presenter::ChildView;
 use zap_ng_ui::{
-    elements::{Align, ConstrainedBox, ParentElement, Rect, Stack, Text},
-    keymap::FixedBinding,
-    presenter::ChildView,
-    AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle,
+    AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
+    ViewHandle,
 };
 
 // We could initiate global action and bindings here.

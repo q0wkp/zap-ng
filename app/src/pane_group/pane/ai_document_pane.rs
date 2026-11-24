@@ -5,16 +5,14 @@
 
 use zap_ng_ui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
 
-use crate::{
-    ai::ai_document_view::{AIDocumentEvent, AIDocumentView},
-    ai::document::ai_document_model::AIDocumentModel,
-    app_state::{AIDocumentPaneSnapshot, LeafContents},
-};
-
+use super::view::PaneView;
 use super::{
-    view::PaneView, DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
+    DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
     ShareableLinkError,
 };
+use crate::ai::ai_document_view::{AIDocumentEvent, AIDocumentView};
+use crate::ai::document::ai_document_model::AIDocumentModel;
+use crate::app_state::{AIDocumentPaneSnapshot, LeafContents};
 
 pub struct AIDocumentPane {
     view: ViewHandle<PaneView<AIDocumentView>>,

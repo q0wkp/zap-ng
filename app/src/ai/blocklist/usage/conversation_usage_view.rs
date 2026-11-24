@@ -4,6 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::cmp::Ordering;
+use std::collections::HashMap;
+
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_core::ui::Icon;
+use zap_ng_ui::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, Text,
+};
+use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+
 use crate::ai::blocklist::usage::render_context_window_usage_icon;
 use crate::ai::blocklist::view_util::format_credits;
 use crate::appearance::Appearance;
@@ -12,18 +23,6 @@ use crate::persistence::model::{
     PRIMARY_AGENT_CATEGORY,
 };
 use crate::ui_components::blended_colors;
-use std::cmp::Ordering;
-use std::collections::HashMap;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::ConstrainedBox;
-use zap_ng_ui::{
-    elements::{
-        Border, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, MainAxisSize,
-        MouseStateHandle, ParentElement, Radius, Text,
-    },
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisplayMode {
@@ -238,10 +237,12 @@ impl ConversationUsageView {
 
                 if *is_byok {
                     model_elements.push(
-                        ConstrainedBox::new(Icon::Key.to_zap_ng_ui_icon(text_color.into()).finish())
-                            .with_width(font_size)
-                            .with_height(font_size)
-                            .finish(),
+                        ConstrainedBox::new(
+                            Icon::Key.to_zap_ng_ui_icon(text_color.into()).finish(),
+                        )
+                        .with_width(font_size)
+                        .with_height(font_size)
+                        .finish(),
                     );
                     model_elements.push(
                         Container::new(

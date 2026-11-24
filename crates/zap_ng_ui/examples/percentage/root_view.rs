@@ -3,15 +3,14 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::{
+    Align, Border, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
+    MainAxisSize, ParentElement, Percentage, Rect, Shrinkable, Text,
+};
 use zap_ng_ui::fonts::FamilyId;
-use zap_ng_ui::SingletonEntity as _;
 use zap_ng_ui::{
-    color::ColorU,
-    elements::{
-        Align, Border, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
-        MainAxisSize, ParentElement, Percentage, Rect, Shrinkable, Text,
-    },
-    AppContext, Element, Entity, TypedActionView, View, ViewContext,
+    AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
 };
 
 pub struct RootView {

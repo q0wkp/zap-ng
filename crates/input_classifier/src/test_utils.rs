@@ -3,13 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashSet, sync::Arc};
+use std::collections::HashSet;
+use std::sync::Arc;
 
 use smol_str::SmolStr;
-use zap_ng_completer::{
-    completer::{GeneratorContext, PathCompletionContext},
-    signatures::CommandRegistry,
-};
+use zap_ng_completer::completer::{GeneratorContext, PathCompletionContext};
+use zap_ng_completer::signatures::CommandRegistry;
 
 /// An implementation of `CompletionContext` for testing purposes.
 pub struct CompletionContext {

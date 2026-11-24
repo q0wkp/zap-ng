@@ -12,25 +12,25 @@
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod linux_only {
-    pub(super) use crate::workspace::TOTAL_TAB_BAR_HEIGHT;
+    pub(super) use std::sync::Arc;
+
     pub(super) use pathfinder_color::ColorU;
     pub(super) use pathfinder_geometry::vector::vec2f;
-    pub(super) use std::sync::Arc;
     pub(super) use zap_ng_ui::elements::{
         Align, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, Flex, Hoverable, Icon,
         OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Rect, Stack,
     };
+
+    pub(super) use crate::workspace::TOTAL_TAB_BAR_HEIGHT;
 }
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use linux_only::*;
-
-use zap_ng_ui::elements::Empty;
-
-use crate::themes::theme::ZapNGTheme;
-use zap_ng_ui::elements::MouseStateHandle;
+use zap_ng_ui::elements::{Empty, MouseStateHandle};
 use zap_ng_ui::platform::FullscreenState;
 use zap_ng_ui::{AppContext, Element, WindowId};
+
+use crate::themes::theme::ZapNGTheme;
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 const BUTTON_ICON_SIZE: f32 = 22.;

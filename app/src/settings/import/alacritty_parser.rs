@@ -4,22 +4,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows config path lookup; renamed the Warp and Zap names to ZapNG.
 
-use crate::settings::import::config::ThemeError;
+use std::env;
+use std::io::ErrorKind;
+use std::path::PathBuf;
+
 use async_recursion::async_recursion;
 use async_trait::async_trait;
+use pathfinder_color::ColorU;
 use serde::Deserialize;
-use std::{env, io::ErrorKind, path::PathBuf};
-use zap_ng_core::ui::{
-    color::hex_color::coloru_from_hex_string,
-    theme::{AnsiColor, AnsiColors, TerminalColors, ZapNGTheme},
-};
+use zap_ng_core::ui::color::hex_color::coloru_from_hex_string;
+use zap_ng_core::ui::theme::{AnsiColor, AnsiColors, TerminalColors, ZapNGTheme};
 use zap_ng_ui::fonts::FontInfo;
 
 use super::config::{
     calculate_accent_color, Config, ConfigError, ImportableSetting, ParseableConfig, SettingType,
     ThemeType,
 };
-use pathfinder_color::ColorU;
+use crate::settings::import::config::ThemeError;
 
 type AlacrittyColor = String;
 const CONFIG_DEPTH_LIMIT: u8 = 5;

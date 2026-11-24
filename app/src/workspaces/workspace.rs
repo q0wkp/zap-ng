@@ -4,20 +4,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::cmp::Ordering;
+use std::path::PathBuf;
+
+use chrono::Utc;
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+
+use super::team::{MembershipRole, Team};
 use crate::ai::execution_profiles::{
     ActionPermission, ComputerUsePermission, WriteToPtyPermission,
 };
 use crate::ai::llms::LLMModelHost;
-use crate::{
-    auth::UserUid, pricing::StripeSubscriptionPlan, server::ids::ServerId,
-    settings::AgentModeCommandExecutionPredicate,
-};
-use chrono::Utc;
-use regex::Regex;
-use serde::{Deserialize, Serialize};
-use std::{cmp::Ordering, path::PathBuf};
-
-use super::team::{MembershipRole, Team};
+use crate::auth::UserUid;
+use crate::pricing::StripeSubscriptionPlan;
+use crate::server::ids::ServerId;
+use crate::settings::AgentModeCommandExecutionPredicate;
 
 #[derive(Clone, Copy, Hash, Debug, PartialEq, Eq)]
 pub struct WorkspaceUid(ServerId);

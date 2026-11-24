@@ -3,14 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
-use super::super::search_item::{FileSearchItem, FileSearchResult};
-use super::FileSearchModel;
 use fuzzy_match::FuzzyMatchResult;
 #[cfg(feature = "local_fs")]
 use repo_metadata::local_model::GetContentsArgs;
 use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::RepoMetadataModel;
 use zap_ng_ui::{App, SingletonEntity};
+
+use super::super::search_item::{FileSearchItem, FileSearchResult};
+use super::FileSearchModel;
 
 #[cfg(test)]
 mod file_search_model_tests {
@@ -274,8 +275,9 @@ mod file_search_item_tests {
 
 #[cfg(test)]
 mod strip_absolute_path_prefix_tests {
-    use super::*;
     use std::path::{Path, PathBuf};
+
+    use super::*;
 
     /// Builds an absolute path from the given components, rooted at `/`.
     fn abs_path(components: &[&str]) -> String {

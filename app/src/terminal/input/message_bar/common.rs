@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::blocklist::agent_view::agent_view_bg_color;
 use pathfinder_color::ColorU;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::Fill;
@@ -17,6 +16,7 @@ use zap_ng_ui::prelude::{Align, ConstrainedBox, CrossAxisAlignment, Flex, Text};
 use zap_ng_ui::ui_components::keyboard_shortcut::keystroke_to_keys;
 use zap_ng_ui::{AppContext, SingletonEntity};
 
+use crate::ai::blocklist::agent_view::agent_view_bg_color;
 use crate::ai::blocklist::agent_view::shortcuts::render_keystroke_with_color_overrides;
 use crate::terminal;
 use crate::terminal::input::message_bar::{ChipHorizontalAlignment, Message, MessageItem};

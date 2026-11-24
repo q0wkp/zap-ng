@@ -7,13 +7,13 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::remote_server::client::RemoteServerClient;
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use zap_ng_completer::completer::{CommandExitStatus, CommandOutput};
 use zap_ng_core::command::ExitCode;
 use zap_ng_core::SessionId;
 
+use crate::remote_server::client::RemoteServerClient;
 use crate::remote_server::proto::run_command_response;
 use crate::terminal::model::session::command_executor::CommandExecutor;
 use crate::terminal::shell::Shell;

@@ -5,22 +5,18 @@
 
 use std::sync::Arc;
 
-use crate::{
-    content::text::BufferBlockStyle,
-    extract_block,
-    render::{
-        layout::TextLayout,
-        model::{BlockItem, RenderState, viewport::ViewportItem},
-    },
-};
 use zap_ng_ui::elements::ListIndentLevel;
-use zap_ng_ui::{geometry::vector::vec2f, text_layout::TextFrame};
+use zap_ng_ui::geometry::vector::vec2f;
+use zap_ng_ui::text_layout::TextFrame;
 
-use super::{
-    RenderableBlock,
-    paint::RenderContext,
-    placeholder::{self, BlockPlaceholder},
-};
+use super::RenderableBlock;
+use super::paint::RenderContext;
+use super::placeholder::{self, BlockPlaceholder};
+use crate::content::text::BufferBlockStyle;
+use crate::extract_block;
+use crate::render::layout::TextLayout;
+use crate::render::model::viewport::ViewportItem;
+use crate::render::model::{BlockItem, RenderState};
 
 pub struct RenderableOrderedListItem {
     viewport_item: ViewportItem,
@@ -80,7 +76,12 @@ impl RenderableBlock for RenderableOrderedListItem {
             });
     }
 
-    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, _app: &zap_ng_ui::AppContext) {
+    fn paint(
+        &mut self,
+        model: &RenderState,
+        ctx: &mut RenderContext,
+        _app: &zap_ng_ui::AppContext,
+    ) {
         let content = model.content();
         let paragraph = extract_block!(self.viewport_item, content, (block, BlockItem::OrderedList{ paragraph: inner, ..}) => block.ordered_list(inner));
 

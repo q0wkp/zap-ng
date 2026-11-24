@@ -4,10 +4,10 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::rect::RectF;
-use zap_ng_ui::{
-    async_assert_eq, integration::TestStep, platform::TerminationMode, windowing::WindowManager,
-    SingletonEntity,
-};
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::platform::TerminationMode;
+use zap_ng_ui::windowing::WindowManager;
+use zap_ng_ui::{async_assert_eq, SingletonEntity};
 
 use crate::integration_testing::step::new_step_with_default_assertions;
 

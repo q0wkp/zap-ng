@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::*;
 use itertools::Itertools;
 use zap_ng_ui::keymap::BindingId;
+
+use super::*;
 
 #[test]
 fn test_enqueue_new_item() {

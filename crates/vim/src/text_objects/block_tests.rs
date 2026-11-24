@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added a test that the inner block range stays ordered when a block holds only padding.
 
-use super::*;
 use unindent::Unindent;
+
+use super::*;
 
 const BLOCK: &str = "match BracketChar::try_from(c) {
         Ok(bracket) => todo!(),

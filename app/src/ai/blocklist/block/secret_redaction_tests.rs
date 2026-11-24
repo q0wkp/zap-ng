@@ -9,10 +9,9 @@ use serial_test::serial;
 use zap_ng_ui::elements::Text;
 use zap_ng_ui::fonts::FamilyId;
 
+use super::*;
 use crate::ai::agent::{AIAgentOutputMessage, AIAgentText, MessageId};
 use crate::terminal::model::secrets::{self, SecretLevel};
-
-use super::*;
 
 fn text_output(message_id: &str, sections: Vec<&str>) -> AIAgentOutput {
     AIAgentOutput {

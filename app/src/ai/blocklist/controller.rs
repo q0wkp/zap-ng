@@ -14,28 +14,40 @@ mod pending_response_streams;
 pub mod response_stream;
 pub(super) mod shared_session;
 mod slash_command;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use anyhow::anyhow;
+use chrono::{DateTime, Local};
 use input_context::{input_context_for_request, parse_context_attachments};
+use itertools::Itertools;
+use parking_lot::FairMutex;
+use pending_response_streams::PendingResponseStreams;
 pub use slash_command::*;
+use warp_multi_agent_api::client_action::{Action, UpdateTaskDescription};
+use warp_multi_agent_api::{message, ClientAction, Task, ToolType};
+use zap_ng_core::assertions::safe_assert;
+use zap_ng_ui::r#async::SpawnedFutureHandle;
+use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use self::response_stream::{PendingTitleGeneration, ResponseStream, ResponseStreamEvent};
-use super::agent_view::AgentViewEntryOrigin;
-use super::ResponseStreamId;
-use super::{
-    action_model::{BlocklistAIActionEvent, BlocklistAIActionModel},
-    agent_view::{AgentViewController, AgentViewControllerEvent},
-    context_model::BlocklistAIContextModel,
-    history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel},
-    input_model::InputConfig,
-    BlocklistAIInputModel, InputType,
-};
+use super::action_model::{BlocklistAIActionEvent, BlocklistAIActionModel};
+use super::agent_view::{AgentViewController, AgentViewControllerEvent, AgentViewEntryOrigin};
+use super::context_model::BlocklistAIContextModel;
+use super::history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
+use super::input_model::InputConfig;
+use super::{BlocklistAIInputModel, InputType, ResponseStreamId};
 use crate::ai::agent::api::{self, ServerConversationToken};
-use crate::ai::agent::conversation::{AIConversation, ConversationStatus};
+use crate::ai::agent::conversation::{AIConversation, AIConversationId, ConversationStatus};
 use crate::ai::agent::task::TaskId;
 use crate::ai::agent::{
-    AIAgentActionResult, CancellationReason, PassiveSuggestionResultType, PassiveSuggestionTrigger,
-    PassiveSuggestionTriggerType, RunningCommand,
+    AIAgentActionResult, AIAgentActionResultType, AIAgentAttachment, AIAgentContext,
+    AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus, AIIdentifiers, CancellationReason,
+    DocumentContentAttachmentSource, EntrypointType, FileContext, FinishedAIAgentOutput, MessageId,
+    PassiveSuggestionResultType, PassiveSuggestionTrigger, PassiveSuggestionTriggerType,
+    RenderableAIError, RequestCost, RequestMetadata, RunningCommand, StaticQueryType,
+    UserQueryMode,
 };
-use crate::ai::agent::{DocumentContentAttachmentSource, FileContext};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::api_error::AIApiError;
 use crate::ai::byop_readiness::{
@@ -46,49 +58,25 @@ use crate::ai::byop_readiness::{
 use crate::ai::document::ai_document_model::{
     AIDocumentId, AIDocumentModel, AIDocumentUserEditStatus,
 };
-use crate::ai::llms::LLMId;
-use crate::ai::{
-    agent::{
-        conversation::AIConversationId, AIAgentActionResultType, AIAgentAttachment, AIAgentContext,
-        AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus, AIIdentifiers, EntrypointType,
-        FinishedAIAgentOutput, MessageId, RenderableAIError, RequestCost, RequestMetadata,
-        StaticQueryType, UserQueryMode,
-    },
-    llms::LLMPreferences,
-};
+use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::features::FeatureFlag;
 use crate::global_resource_handles::GlobalResourceHandlesProvider;
 use crate::network::NetworkStatus;
 use crate::notebooks::editor::model::FileLinkResolutionContext;
 use crate::persistence::ModelEvent;
 use crate::search::slash_command_menu::static_commands::commands;
+use crate::send_telemetry_from_ctx;
+use crate::server::telemetry::TelemetryEvent;
 use crate::terminal::model::block::{
     formatted_terminal_contents_for_input, BlockId, CURSOR_MARKER,
 };
+use crate::terminal::model::session::active_session::ActiveSession;
+use crate::terminal::model::session::SessionType;
+use crate::terminal::model::terminal_model::TerminalModel;
+use crate::terminal::shared_session::ParticipantId;
 use crate::terminal::ssh::util::InteractiveSshCommand;
 use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
-use crate::terminal::{
-    model::session::{active_session::ActiveSession, SessionType},
-    model::terminal_model::TerminalModel,
-    shared_session::ParticipantId,
-    ShellLaunchData,
-};
-use crate::{send_telemetry_from_ctx, server::telemetry::TelemetryEvent};
-use anyhow::anyhow;
-use chrono::{DateTime, Local};
-use itertools::Itertools;
-use parking_lot::FairMutex;
-use pending_response_streams::PendingResponseStreams;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-use zap_ng_core::assertions::safe_assert;
-use warp_multi_agent_api::{
-    client_action::{Action, UpdateTaskDescription},
-    message, ClientAction, Task, ToolType,
-};
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
+use crate::terminal::ShellLaunchData;
 
 #[derive(Debug, Clone)]
 pub struct SessionContext {
@@ -147,7 +135,10 @@ impl SessionContext {
     /// Returns `true` if this is a remote session (regardless of whether
     /// the remote server client is connected).
     pub fn is_remote(&self) -> bool {
-        matches!(self.session_type, Some(SessionType::ZapNGifiedRemote { .. }))
+        matches!(
+            self.session_type,
+            Some(SessionType::ZapNGifiedRemote { .. })
+        )
     }
 
     /// ZapNG:legacy SSH 连接信息(host/port),仅在 `is_legacy_ssh()` 为 true 时有意义。

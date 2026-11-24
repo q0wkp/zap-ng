@@ -4,18 +4,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::workspace::view::global_search::view::GlobalSearchEvent;
-use crate::workspace::view::global_search::SearchConfig;
+use std::path::PathBuf;
+
 use anyhow::Result;
 use futures::StreamExt as _;
 use instant::Instant;
 use num_traits::SaturatingSub;
 use regex::escape;
-use std::path::PathBuf;
 use string_offset::ByteOffset;
 use zap_ng_ripgrep::search::{Match as RipgrepMatch, Submatch};
 use zap_ng_ui::r#async::SpawnedFutureHandle;
 use zap_ng_ui::{Entity, ModelContext, ModelSpawner};
+
+use crate::workspace::view::global_search::view::GlobalSearchEvent;
+use crate::workspace::view::global_search::SearchConfig;
 
 const START_BATCH_AFTER_COUNT: usize = 50;
 const MAX_BATCH_SIZE: usize = 512;

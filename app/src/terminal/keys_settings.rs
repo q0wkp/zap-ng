@@ -3,18 +3,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use settings::{
-    macros::define_settings_group, RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud,
-};
-use zap_ng_ui::{keymap::Keystroke, AppContext, DisplayIdx, ModelContext};
+use settings::macros::define_settings_group;
+use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::{AppContext, DisplayIdx, ModelContext};
 
-use crate::{
-    report_if_error,
-    root_view::{update_quake_window_bounds, QuakeModePinPosition},
-    settings::{
-        CtrlTabBehavior, ExtraMetaKeys as ExtraMetaKeysEnum, GlobalHotkeyMode, SizePercentages,
-        DEFAULT_QUAKE_MODE_SIZE_PERCENTAGES,
-    },
+use crate::report_if_error;
+use crate::root_view::{update_quake_window_bounds, QuakeModePinPosition};
+use crate::settings::{
+    CtrlTabBehavior, ExtraMetaKeys as ExtraMetaKeysEnum, GlobalHotkeyMode, SizePercentages,
+    DEFAULT_QUAKE_MODE_SIZE_PERCENTAGES,
 };
 
 define_settings_group!(KeysSettings, settings: [

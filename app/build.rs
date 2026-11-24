@@ -8,12 +8,13 @@
 // _not_ within the ZapNG binary.
 #![allow(clippy::disallowed_types)]
 
-use cfg_aliases::cfg_aliases;
+use std::path::Path;
+use std::process::Command;
+use std::{env, fs};
 
 use anyhow::Result;
+use cfg_aliases::cfg_aliases;
 use sha2::Digest;
-use std::path::Path;
-use std::{env, fs, process::Command};
 use walkdir::WalkDir;
 use zap_ng_util::assets::{ASSETS_DIR, ASYNC_ASSETS_DIR, REMOTE_ASSETS_DIR};
 use zap_ng_util::path::app_target_dir;

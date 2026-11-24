@@ -3,17 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::integration::AssertionCallback;
-use zap_ng_ui::{async_assert, integration::AssertionOutcome, App, ViewHandle, WindowId};
+use zap_ng_ui::integration::{AssertionCallback, AssertionOutcome};
+use zap_ng_ui::{async_assert, App, ViewHandle, WindowId};
 
-use crate::integration_testing::view_getters::workspace_view;
+use crate::integration_testing::view_getters::{command_palette_view, workspace_view};
 use crate::palette::PaletteMode;
 use crate::pane_group::{PaneId, PaneView};
-use crate::{
-    integration_testing::view_getters::command_palette_view,
-    search::{command_palette::ItemSummary, QueryFilter},
-    terminal::TerminalView,
-};
+use crate::search::command_palette::ItemSummary;
+use crate::search::QueryFilter;
+use crate::terminal::TerminalView;
 
 /// Used to determine which session should be the most recent in Navigation Palette integration tests.
 pub enum RecentSession {

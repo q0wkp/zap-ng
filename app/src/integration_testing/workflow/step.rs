@@ -4,23 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    async_assert, integration::TestStep, windowing::WindowManager, SingletonEntity, WindowId,
-};
-
-use crate::{
-    cloud_object::{
-        model::persistence::ObjectStoreModel, update_manager::UpdateManager, Space,
-        StoredObjectEventEntrypoint,
-    },
-    drive::ZapNGDriveObjectSettings,
-    integration_testing::view_getters::workspace_view,
-    server::ids::{ClientId, SyncId},
-    workflows::{manager::WorkflowOpenSource, workflow::Workflow, WorkflowViewMode},
-    workspaces::user_workspaces::UserWorkspaces,
-};
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::windowing::WindowManager;
+use zap_ng_ui::{async_assert, SingletonEntity, WindowId};
 
 use super::open_workflow_count;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::update_manager::UpdateManager;
+use crate::cloud_object::{Space, StoredObjectEventEntrypoint};
+use crate::drive::ZapNGDriveObjectSettings;
+use crate::integration_testing::view_getters::workspace_view;
+use crate::server::ids::{ClientId, SyncId};
+use crate::workflows::manager::WorkflowOpenSource;
+use crate::workflows::workflow::Workflow;
+use crate::workflows::WorkflowViewMode;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 /// Create a personal workflow and save its sync ID into the step data.
 pub fn create_a_personal_workflow(key: impl Into<String>) -> TestStep {

@@ -4,20 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::agent_conversations_model::ConversationOrTask;
-use crate::ai::conversation_status_ui::{render_status_element, STATUS_ELEMENT_PADDING};
-use crate::appearance::Appearance;
-use crate::menu::Menu;
-use crate::ui_components::icons::Icon;
-use crate::ui_components::menu_button::{icon_button_with_context_menu, MenuDirection};
-use crate::util::time_format::format_approx_duration_from_now_utc;
-use crate::util::truncation::truncate_from_end;
-use crate::workspace::view::conversation_list::view::ConversationListViewAction;
-use crate::workspace::view::conversation_list::view_model::ConversationOrTaskId;
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::color::coloru_with_opacity;
 use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_util::path::user_friendly_path;
 use zap_ng_ui::elements::{
     ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult,
     Element, EventHandler, Flex, Highlight, Hoverable, MainAxisAlignment, MainAxisSize,
@@ -29,6 +18,18 @@ use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::text_layout::TextStyle;
 use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
 use zap_ng_ui::{AppContext, SingletonEntity, ViewHandle};
+use zap_ng_util::path::user_friendly_path;
+
+use crate::ai::agent_conversations_model::ConversationOrTask;
+use crate::ai::conversation_status_ui::{render_status_element, STATUS_ELEMENT_PADDING};
+use crate::appearance::Appearance;
+use crate::menu::Menu;
+use crate::ui_components::icons::Icon;
+use crate::ui_components::menu_button::{icon_button_with_context_menu, MenuDirection};
+use crate::util::time_format::format_approx_duration_from_now_utc;
+use crate::util::truncation::truncate_from_end;
+use crate::workspace::view::conversation_list::view::ConversationListViewAction;
+use crate::workspace::view::conversation_list::view_model::ConversationOrTaskId;
 
 /// Maximum length for tooltip text before truncation
 const MAX_TOOLTIP_LENGTH: usize = 80;

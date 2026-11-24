@@ -6,18 +6,17 @@
 //! A UI sample demonstrating how the SelectableArea element can be used.
 
 use markdown_parser::{parse_markdown, FormattedTextFragment, FormattedTextLine};
-use zap_ng_ui::fonts::FamilyId;
-use zap_ng_ui::SingletonEntity as _;
-use zap_ng_ui::{
-    elements::{
-        ChildView, ConstrainedBox, Flex, FormattedTextElement, HeadingFontSizeMultipliers,
-        ParentElement, Rect, SelectableArea, SelectionHandle, Stack, Text,
-    },
-    AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle,
-};
-
 use zap_ng_ui::color::ColorU;
-use zap_ng_ui::elements::{Align, HighlightedHyperlink, HyperlinkLens};
+use zap_ng_ui::elements::{
+    Align, ChildView, ConstrainedBox, Flex, FormattedTextElement, HeadingFontSizeMultipliers,
+    HighlightedHyperlink, HyperlinkLens, ParentElement, Rect, SelectableArea, SelectionHandle,
+    Stack, Text,
+};
+use zap_ng_ui::fonts::FamilyId;
+use zap_ng_ui::{
+    AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
 
 pub struct RootView {
     sub_view: ViewHandle<FormattedTextView>,

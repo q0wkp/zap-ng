@@ -4,71 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: passed the SSH keepalive default to the SSH wrapper and removed the Windows, WSL and MSYS2 code paths; renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::aws_credentials::AwsCredentialRefresher as _;
-use crate::auth::AuthState;
-use crate::auth::AuthStateProvider;
-use crate::terminal::model::terminal_model::ExitReason;
-use crate::terminal::shell::ShellName;
-use crate::terminal::zapngify::settings::ZapNGifySettings;
-use crate::terminal::TerminalManager as _;
+use std::any::Any;
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::mpsc::{SendError, SyncSender};
+use std::sync::Arc;
+use std::thread::JoinHandle;
+
 use anyhow::Context as _;
 use async_broadcast::InactiveReceiver;
-use std::any::Any;
-use std::sync::mpsc::{SendError, SyncSender};
-use std::{collections::HashMap, ffi::OsString, path::PathBuf, sync::Arc, thread::JoinHandle};
-
-use crate::terminal::available_shells::{AvailableShell, AvailableShells};
-use crate::terminal::ShellLaunchData;
-use crate::terminal::ShellLaunchState;
-
 use parking_lot::{FairMutex, Mutex};
 use pathfinder_geometry::vector::Vector2F;
-
 use settings::Setting as _;
 use zap_ng_ui::r#async::executor::Background;
 use zap_ng_ui::{AppContext, ModelContext, ModelHandle, SingletonEntity, ViewHandle, WindowId};
-
-use crate::ai::blocklist::{InputConfig, SerializedBlockListItem};
-use crate::terminal::view::ConversationRestorationInNewPaneType;
-
-use crate::banner::BannerState;
-use crate::context_chips::current_prompt::CurrentPrompt;
-use crate::context_chips::prompt_type::PromptType;
-use crate::features::FeatureFlag;
-use crate::pane_group::TerminalViewResources;
-use crate::persistence::ModelEvent;
-
-use crate::send_telemetry_on_executor;
-use crate::server::telemetry::TelemetryEvent;
-use crate::settings::DebugSettings;
-use crate::settings::{PrivacySettings, SshSettings};
-
-use crate::terminal::model::session::Sessions;
-
-use crate::terminal::model_events::ModelEventDispatcher;
-use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
-use crate::terminal::session_settings::SessionSettings;
-use crate::terminal::shared_session::SharedSessionStatus;
-#[cfg(unix)]
-use crate::terminal::view::Event as TerminalViewEvent;
-use crate::terminal::writeable_pty::pty_controller::{EventLoopSendError, EventLoopSender};
-use crate::terminal::writeable_pty::terminal_manager_util::{
-    init_pty_controller_model, init_remote_server_controller, wire_up_pty_controller_with_view,
-    wire_up_remote_server_controller_with_view,
-};
-use crate::terminal::writeable_pty::{self, Message};
-use crate::terminal::{
-    event_listener::ChannelEventListener,
-    local_tty::{Pty, PtyOptions},
-    TerminalModel,
-};
-use crate::terminal::{terminal_manager, TerminalView, PTY_READS_BROADCAST_CHANNEL_SIZE};
-
-use super::mio_channel;
-use super::recorder;
-use super::shell::ShellStarter;
-use super::{event_loop::EventLoop, shell::ShellStarterSource};
-
 #[cfg(unix)]
 use {
     super::terminal_attributes::TerminalAttributesPoller,
@@ -77,6 +27,46 @@ use {
     crate::terminal::session_settings::NotificationsMode,
     nix::sys::termios::LocalFlags,
     std::{cell::RefCell, rc::Rc},
+};
+
+use super::event_loop::EventLoop;
+use super::shell::{ShellStarter, ShellStarterSource};
+use super::{mio_channel, recorder};
+use crate::ai::aws_credentials::AwsCredentialRefresher as _;
+use crate::ai::blocklist::{InputConfig, SerializedBlockListItem};
+use crate::auth::{AuthState, AuthStateProvider};
+use crate::banner::BannerState;
+use crate::context_chips::current_prompt::CurrentPrompt;
+use crate::context_chips::prompt_type::PromptType;
+use crate::features::FeatureFlag;
+use crate::pane_group::TerminalViewResources;
+use crate::persistence::ModelEvent;
+use crate::send_telemetry_on_executor;
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::{DebugSettings, PrivacySettings, SshSettings};
+use crate::terminal::available_shells::{AvailableShell, AvailableShells};
+use crate::terminal::event_listener::ChannelEventListener;
+use crate::terminal::local_tty::{Pty, PtyOptions};
+use crate::terminal::model::session::Sessions;
+use crate::terminal::model::terminal_model::ExitReason;
+use crate::terminal::model_events::ModelEventDispatcher;
+use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
+use crate::terminal::session_settings::SessionSettings;
+use crate::terminal::shared_session::SharedSessionStatus;
+use crate::terminal::shell::ShellName;
+use crate::terminal::view::ConversationRestorationInNewPaneType;
+#[cfg(unix)]
+use crate::terminal::view::Event as TerminalViewEvent;
+use crate::terminal::writeable_pty::pty_controller::{EventLoopSendError, EventLoopSender};
+use crate::terminal::writeable_pty::terminal_manager_util::{
+    init_pty_controller_model, init_remote_server_controller, wire_up_pty_controller_with_view,
+    wire_up_remote_server_controller_with_view,
+};
+use crate::terminal::writeable_pty::{self, Message};
+use crate::terminal::zapngify::settings::ZapNGifySettings;
+use crate::terminal::{
+    terminal_manager, ShellLaunchData, ShellLaunchState, TerminalManager as _, TerminalModel,
+    TerminalView, PTY_READS_BROADCAST_CHANNEL_SIZE,
 };
 
 type PtyController = writeable_pty::PtyController<mio_channel::Sender<Message>>;

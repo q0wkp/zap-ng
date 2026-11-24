@@ -16,19 +16,18 @@
 
 use std::path::{Path, PathBuf};
 
+use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_core::ui::theme::ZapNGTheme;
-use zap_ng_core::ui::{appearance::Appearance, Icon};
+use zap_ng_core::ui::Icon;
 use zap_ng_ui::elements::{
-    ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
-    MainAxisSize, ParentElement, Shrinkable,
+    Border, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Fill, Flex,
+    MainAxisAlignment, MainAxisSize, ParentElement, Shrinkable,
 };
 use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{Border, Fill},
-    AppContext, Element, Entity, SingletonEntity, View,
+    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
-use zap_ng_ui::{TypedActionView, ViewContext, ViewHandle};
 
 use crate::settings::AISettings;
 #[cfg(feature = "local_fs")]

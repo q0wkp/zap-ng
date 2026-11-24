@@ -8,20 +8,22 @@ use std::borrow::Cow;
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_core::{
-    features::FeatureFlag,
-    ui::{appearance::Appearance, color::blend::Blend as _, theme::color::internal_colors, Icon},
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::color::blend::Blend as _;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_core::ui::Icon;
+use zap_ng_ui::elements::{
+    ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Expanded,
+    Flex, Hoverable, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement as _,
+    ParentOffsetBounds, Radius, Stack,
 };
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::keymap::EditableBinding;
+use zap_ng_ui::platform::file_picker::FilePickerError;
+use zap_ng_ui::platform::{Cursor, FilePickerConfiguration};
+use zap_ng_ui::ui_components::components::{UiComponent as _, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{
-        ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow,
-        Expanded, Flex, Hoverable, MouseStateHandle, OffsetPositioning, ParentAnchor,
-        ParentElement as _, ParentOffsetBounds, Radius, Stack,
-    },
-    fonts::Weight,
-    keymap::EditableBinding,
-    platform::{file_picker::FilePickerError, Cursor, FilePickerConfiguration},
-    ui_components::components::{UiComponent as _, UiComponentStyles},
     AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
 };
 

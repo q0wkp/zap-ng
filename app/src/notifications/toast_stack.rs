@@ -20,7 +20,9 @@ use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::r#async::{SpawnedFutureHandle, Timer};
 use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::ui_components::keyboard_shortcut::KeyboardShortcut;
-use zap_ng_ui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
+use zap_ng_ui::{
+    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+};
 
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
 use crate::appearance::Appearance;

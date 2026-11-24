@@ -8,10 +8,9 @@ pub(crate) mod glyph_cache;
 #[cfg(wgpu)]
 pub mod wgpu;
 
+pub(crate) use glyph_cache::{GlyphCache, GlyphRasterBoundsFn, RasterizeGlyphFn};
 pub use zap_ng_ui_core::rendering::*;
 use zap_ng_ui_core::scene::Dash;
-
-pub(crate) use glyph_cache::{GlyphCache, GlyphRasterBoundsFn, RasterizeGlyphFn};
 
 /// Cache for the result of calling [`is_low_power_gpu_available`], as the
 /// check can be expensive.

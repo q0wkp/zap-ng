@@ -4,17 +4,15 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 //! Compact free-form text input used by inline AI block actions.
+use zap_ng_ui::presenter::ChildView;
 use zap_ng_ui::{
-    presenter::ChildView, AppContext, Element, Entity, FocusContext, SingletonEntity, View,
-    ViewContext, ViewHandle,
+    AppContext, Element, Entity, FocusContext, SingletonEntity, View, ViewContext, ViewHandle,
 };
 
-use crate::{
-    appearance::Appearance,
-    editor::{
-        EditorOptions, EditorView, Event as EditorEvent, PropagateAndNoOpEscapeKey,
-        PropagateAndNoOpNavigationKeys, PropagateHorizontalNavigationKeys, TextOptions,
-    },
+use crate::appearance::Appearance;
+use crate::editor::{
+    EditorOptions, EditorView, Event as EditorEvent, PropagateAndNoOpEscapeKey,
+    PropagateAndNoOpNavigationKeys, PropagateHorizontalNavigationKeys, TextOptions,
 };
 
 /// Wraps an [`EditorView`] for inline prompts that need a lightweight text input.

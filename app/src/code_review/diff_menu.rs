@@ -11,31 +11,28 @@ use std::cmp;
 use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
 use zap_ng_core::ui::theme::Fill;
 use zap_ng_editor::editor::NavigationKey;
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss,
+    DispatchEventResult, DropShadow, Element, Empty, EventHandler, Flex, Highlight, MainAxisSize,
+    MouseInBehavior, ParentElement, Radius, ScrollStateHandle, Scrollable, ScrollableElement,
+    ScrollbarWidth, Text, UniformList, UniformListState,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    color::ColorU,
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss,
-        DispatchEventResult, DropShadow, Element, Empty, EventHandler, Flex, Highlight,
-        MainAxisSize, MouseInBehavior, ParentElement, Radius, ScrollStateHandle, Scrollable,
-        ScrollableElement, ScrollbarWidth, Text, UniformList, UniformListState,
-    },
-    fonts::{Properties, Weight},
-    id,
-    keymap::FixedBinding,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Entity, FocusContext, SingletonEntity as _, TypedActionView, View, ViewContext,
+    id, AppContext, Entity, FocusContext, SingletonEntity as _, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use crate::{
-    appearance::Appearance,
-    code_review::{diff_selector::DiffTarget, diff_state::DiffMode},
-    editor::{
-        EditorOptions, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
-        TextOptions,
-    },
-    ui_components::icons::Icon,
+use crate::appearance::Appearance;
+use crate::code_review::diff_selector::DiffTarget;
+use crate::code_review::diff_state::DiffMode;
+use crate::editor::{
+    EditorOptions, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, TextOptions,
 };
+use crate::ui_components::icons::Icon;
 
 const MENU_WIDTH: f32 = 280.;
 const MENU_MAX_LIST_HEIGHT: f32 = 200.;
@@ -340,7 +337,9 @@ impl CodeReviewDiffMenu {
 
                         let check_slot: Box<dyn Element> = if target.is_selected {
                             ConstrainedBox::new(
-                                Icon::Check.to_zap_ng_ui_icon(Fill::Solid(text_color)).finish(),
+                                Icon::Check
+                                    .to_zap_ng_ui_icon(Fill::Solid(text_color))
+                                    .finish(),
                             )
                             .with_width(CHECK_SLOT_SIZE)
                             .with_height(CHECK_SLOT_SIZE)

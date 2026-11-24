@@ -4,8 +4,11 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use crate::elements::Point;
+use crate::event::DispatchedEvent;
+use crate::geometry::vector::Vector2F;
+use crate::scene::ZIndex;
 use crate::{
-    elements::Point, event::DispatchedEvent, geometry::vector::Vector2F, scene::ZIndex,
     AfterLayoutContext, AppContext, ClipBounds, Element, EventContext, LayoutContext, PaintContext,
     SizeConstraint,
 };

@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::borrow::Cow;
+
 use anyhow::{anyhow, Result};
 use root_view::RootView;
-use std::borrow::Cow;
 pub mod root_view;
 
 extern crate zap_ng_ui;

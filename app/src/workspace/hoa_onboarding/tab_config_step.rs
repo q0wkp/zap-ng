@@ -10,8 +10,7 @@ use zap_ng_ui::elements::{
 };
 use zap_ng_ui::fonts::{Properties, Weight};
 use zap_ng_ui::geometry::vector::Vector2F;
-use zap_ng_ui::Element;
-use zap_ng_ui::EventContext;
+use zap_ng_ui::{Element, EventContext};
 
 use crate::appearance::Appearance;
 use crate::tab_configs::session_config::SessionType;

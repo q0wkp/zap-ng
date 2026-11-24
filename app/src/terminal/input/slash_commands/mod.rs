@@ -8,27 +8,28 @@ mod data_source;
 mod search_item;
 mod view;
 
-pub use data_source::*;
-pub use view::*;
-
 #[cfg(feature = "local_fs")]
 use std::path::PathBuf;
 
 use ai::skills::SkillReference;
+pub use data_source::*;
+pub use view::*;
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_core::send_telemetry_from_ctx;
 use zap_ng_core::ui::appearance::Appearance;
-#[cfg(feature = "local_fs")]
-use zap_ng_util::path::{expand_session_home, CleanPathResult, LineAndColumnArg};
 use zap_ng_ui::clipboard::ClipboardContent;
 use zap_ng_ui::{SingletonEntity, ViewContext};
+#[cfg(feature = "local_fs")]
+use zap_ng_util::path::{expand_session_home, CleanPathResult, LineAndColumnArg};
 
 use crate::ai::blocklist::agent_view::{
     AgentViewEntryOrigin, DismissalStrategy, EphemeralMessage, ENTER_OR_EXIT_CONFIRMATION_WINDOW,
 };
-use crate::ai::blocklist::drive_object_attachment_for_reference;
-use crate::ai::blocklist::{BlocklistAIHistoryModel, SlashCommandRequest};
-use crate::cloud_object::{model::persistence::ObjectStoreModel, ObjectType};
+use crate::ai::blocklist::{
+    drive_object_attachment_for_reference, BlocklistAIHistoryModel, SlashCommandRequest,
+};
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::ObjectType;
 use crate::code_review::telemetry_event::CodeReviewPaneEntrypoint;
 use crate::search::slash_command_menu::static_commands::commands::{self, COMMAND_REGISTRY};
 use crate::search::slash_command_menu::static_commands::Availability;

@@ -5,37 +5,27 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 mod queries;
-use languages::Language;
-pub use queries::highlight_query::{ColorMap, TextSlice};
-
-use std::{
-    cell::{Ref, RefCell},
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
-
-use parking_lot::Mutex;
+use std::cell::{Ref, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use arborium::tree_sitter::{InputEdit, Parser, Tree};
 use futures::stream::AbortHandle;
-use queries::{
-    highlight_query::{HighlightQuery, InjectionHighlightQuery},
-    indent_query::{indentation_delta, IndentDelta},
-};
+use languages::Language;
+use parking_lot::Mutex;
+pub use queries::highlight_query::{ColorMap, TextSlice};
+use queries::highlight_query::{HighlightQuery, InjectionHighlightQuery};
+use queries::indent_query::{indentation_delta, IndentDelta};
 use rangemap::{RangeMap, RangeSet};
 use string_offset::{ByteOffset, CharOffset};
-use zap_ng_ui::{color::ColorU, AppContext, Entity, ModelContext, WeakModelHandle};
-
-use zap_ng_editor::{
-    content::{
-        buffer::{Buffer, BufferSnapshot},
-        edit::PreciseDelta,
-        text::IndentUnit,
-        version::BufferVersion,
-    },
-    decoration::DecorationLayer,
-};
+use zap_ng_editor::content::buffer::{Buffer, BufferSnapshot};
+use zap_ng_editor::content::edit::PreciseDelta;
+use zap_ng_editor::content::text::IndentUnit;
+use zap_ng_editor::content::version::BufferVersion;
+use zap_ng_editor::decoration::DecorationLayer;
+use zap_ng_ui::color::ColorU;
 use zap_ng_ui::text::point::Point;
+use zap_ng_ui::{AppContext, Entity, ModelContext, WeakModelHandle};
 
 const MAX_SYNTAX_TREES: usize = 3;
 

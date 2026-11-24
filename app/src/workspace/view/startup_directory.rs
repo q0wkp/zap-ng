@@ -5,11 +5,12 @@
 
 //! Logic to determine the working directory for new terminal sessions.
 
+use std::path::PathBuf;
+
+use zap_ng_ui::{AppContext, SingletonEntity, ViewContext, WindowId};
+
 use super::Workspace;
 use crate::terminal::session_settings::{NewSessionSource, SessionSettings};
-use std::path::PathBuf;
-use zap_ng_ui::SingletonEntity;
-use zap_ng_ui::{AppContext, ViewContext, WindowId};
 
 impl Workspace {
     /// Helper function to compute the initial directory for a new session

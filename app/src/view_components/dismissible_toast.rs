@@ -13,27 +13,25 @@ use uuid::Uuid;
 use zap_ng_core::ui::builder::UiBuilder;
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_ui::accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::elements::ChildView;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::r#async::Timer;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::{
-    elements::{
-        Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        DispatchEventResult, EventHandler, Flex, Hoverable, Icon, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
-        PositionedElementOffsetBounds, Radius, SavePosition, Shrinkable, Stack,
-    },
-    fonts::Weight,
-    r#async::SpawnedFutureHandle,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+use zap_ng_ui::elements::{
+    Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    DispatchEventResult, EventHandler, Flex, Hoverable, Icon, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
+    PositionedElementOffsetBounds, Radius, SavePosition, Shrinkable, Stack,
 };
-use zap_ng_ui::{Action, ViewHandle};
-
-use crate::{appearance::Appearance, themes::theme::Fill};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::r#async::{SpawnedFutureHandle, Timer};
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::{
+    Action, AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
 
 use super::action_button::ActionButton;
+use crate::appearance::Appearance;
+use crate::themes::theme::Fill;
 
 const TOAST_WIDTH: f32 = 464.;
 const TOAST_CORNER_RADIUS: f32 = 4.;

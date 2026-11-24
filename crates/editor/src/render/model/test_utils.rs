@@ -5,27 +5,25 @@
 
 //! Test helpers for all render model tests.
 
-use parking_lot::Once;
-use std::{mem, sync::Arc};
-use vec1::{Vec1, vec1};
+use std::mem;
+use std::sync::Arc;
 
-use crate::content::text::BufferBlockStyle;
 use ordered_float::OrderedFloat;
-use zap_ng_ui::elements::ListIndentLevel;
-use zap_ng_ui::{
-    color::ColorU,
-    elements::{Border, Fill},
-    fonts::{FamilyId, Weight},
-    geometry::vector::vec2f,
-    text_layout::{CaretPosition, Glyph, Line, Run, TextFrame},
-    units::{IntoPixels, Pixels},
-};
+use parking_lot::Once;
+use vec1::{Vec1, vec1};
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::{Border, Fill, ListIndentLevel};
+use zap_ng_ui::fonts::{FamilyId, Weight};
+use zap_ng_ui::geometry::vector::vec2f;
+use zap_ng_ui::text_layout::{CaretPosition, Glyph, Line, Run, TextFrame};
+use zap_ng_ui::units::{IntoPixels, Pixels};
 
 use super::{
     BlockItem, BrokenLinkStyle, CheckBoxStyle, DEFAULT_BLOCK_SPACINGS, HorizontalRuleStyle,
     InlineCodeStyle, OffsetMap, PARAGRAPH_MIN_HEIGHT, Paragraph, ParagraphStyles, RichTextStyles,
     TEXT_SPACING, TableStyle,
 };
+use crate::content::text::BufferBlockStyle;
 
 pub const TEST_BASELINE_OFFSET: f32 = 0.7;
 

@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::*;
 use std::path::PathBuf;
+
 use winit::window::WindowId as WinitWindowId;
+
+use super::*;
 
 #[test]
 fn test_drag_drop_debouncing_single_file() {

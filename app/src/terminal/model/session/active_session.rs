@@ -4,19 +4,15 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::sync::Arc;
+
 use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle};
 
-use crate::{
-    ai_assistant::execution_context::ZapNGAiExecutionContext,
-    terminal::{
-        model::session::SessionsEvent,
-        model_events::{ModelEvent, ModelEventDispatcher},
-        shell::ShellType,
-        ShellLaunchData,
-    },
-};
-
 use super::{Session, SessionType, Sessions};
+use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
+use crate::terminal::model::session::SessionsEvent;
+use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
+use crate::terminal::shell::ShellType;
+use crate::terminal::ShellLaunchData;
 
 pub struct ActiveSession {
     model_event_dispatcher: ModelHandle<ModelEventDispatcher>,

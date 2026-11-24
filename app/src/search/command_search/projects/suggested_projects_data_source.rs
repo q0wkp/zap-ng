@@ -3,11 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
 use chrono::{Duration, NaiveDateTime, Utc};
 use fuzzy_match::match_indices_case_insensitive;
 use itertools::Itertools;
-use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::search::command_palette::mixer::CommandPaletteItemAction;

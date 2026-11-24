@@ -12,7 +12,8 @@
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_ui::elements::{
     Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
-    MainAxisSize, MainAxisAlignment, MouseStateHandle, ParentElement, Radius, SavePosition, Shrinkable, Text,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, SavePosition,
+    Shrinkable, Text,
 };
 use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::Element;
@@ -57,8 +58,14 @@ fn render_state_label(state: &TransferState, appearance: &Appearance) -> Box<dyn
             theme.sub_text_color(theme.background()),
         ),
         TransferState::InProgress => (crate::t!("sftp-transfer-status-active"), theme.accent()),
-        TransferState::Completed => (crate::t!("sftp-transfer-status-done"), theme.ui_green_color().into()),
-        TransferState::Failed(_) => (crate::t!("sftp-transfer-status-failed"), theme.ui_error_color().into()),
+        TransferState::Completed => (
+            crate::t!("sftp-transfer-status-done"),
+            theme.ui_green_color().into(),
+        ),
+        TransferState::Failed(_) => (
+            crate::t!("sftp-transfer-status-failed"),
+            theme.ui_error_color().into(),
+        ),
         TransferState::Cancelled => (
             crate::t!("sftp-transfer-status-cancelled"),
             theme.sub_text_color(theme.background()),
@@ -268,8 +275,6 @@ pub fn render_transfer_panel(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     use std::cell::RefCell;
     use std::collections::HashSet;
     use std::path::PathBuf;
@@ -281,6 +286,8 @@ mod tests {
         App, AppContext, Entity, Event, Presenter, SingletonEntity, TypedActionView, View,
         ViewContext, WindowInvalidation,
     };
+
+    use super::*;
 
     struct TransferPanelTestView {
         transfers: Vec<TransferTask>,

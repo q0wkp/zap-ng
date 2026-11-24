@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{env, path::PathBuf};
+use std::env;
+use std::path::PathBuf;
+
 use tini::Ini;
 
 static CURSOR_DIR_NAME: &'static &str = &"cursors";

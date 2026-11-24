@@ -11,13 +11,12 @@ use zap_ng_ui::fonts::{Properties, Weight};
 use zap_ng_ui::prelude::{ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, Text};
 use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
+use super::{AcceptSlashCommandOrSavedPrompt, InlineItem};
 use crate::ai::blocklist::agent_view::shortcuts::render_keystroke_with_color_overrides;
 use crate::search::slash_command_menu::static_commands::commands::COMMAND_REGISTRY;
 use crate::search::{ItemHighlightState, SearchItem};
 use crate::terminal::input::inline_menu::styles as inline_styles;
 use crate::util::bindings::keybinding_name_to_keystroke;
-
-use super::{AcceptSlashCommandOrSavedPrompt, InlineItem};
 
 fn inline_width_for_name_column(app: &AppContext) -> f32 {
     let appearance = Appearance::as_ref(app);

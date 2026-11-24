@@ -9,16 +9,13 @@ use std::sync::Arc;
 
 use itertools::Itertools;
 use typed_path::TypedPathBuf;
-use zap_ng_completer::completer::PathCompletionContext;
-use zap_ng_completer::completer::{CompletionContext, EngineDirEntry};
+use zap_ng_completer::completer::{CompletionContext, EngineDirEntry, PathCompletionContext};
 use zap_ng_completer::signatures::CommandRegistry;
 use zap_ng_ui::App;
 
 use crate::completer::SessionContext;
-use crate::terminal::model::session::Session;
-use crate::terminal::model::session::{
-    command_executor::testing::TestCommandExecutor, SessionInfo,
-};
+use crate::terminal::model::session::command_executor::testing::TestCommandExecutor;
+use crate::terminal::model::session::{Session, SessionInfo};
 use crate::test_util::{Stub, VirtualFS};
 
 fn test_session_context(session: Session, cwd: TypedPathBuf, app: &App) -> SessionContext {

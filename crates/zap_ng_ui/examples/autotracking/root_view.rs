@@ -4,13 +4,12 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_ui::elements::DispatchEventResult;
+use zap_ng_ui::elements::{
+    Align, Border, ChildView, Container, CornerRadius, DispatchEventResult, EventHandler, Flex,
+    ParentElement, Radius, Rect, Stack, Text,
+};
 use zap_ng_ui::fonts::FamilyId;
 use zap_ng_ui::{
-    elements::{
-        Align, Border, ChildView, Container, CornerRadius, EventHandler, Flex, ParentElement,
-        Radius, Rect, Stack, Text,
-    },
     AppContext, Element, Entity, ModelHandle, SingletonEntity, Tracked, TypedActionView, View,
     ViewContext, ViewHandle,
 };

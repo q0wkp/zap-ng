@@ -3,14 +3,16 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::borrow::Cow;
+
 use anyhow::{anyhow, Result};
 use pathfinder_geometry::vector::vec2f;
-use std::borrow::Cow;
 pub mod root_view;
 
 extern crate zap_ng_ui;
 use rust_embed::RustEmbed;
-use zap_ng_ui::{platform, platform::WindowBounds, AssetProvider};
+use zap_ng_ui::platform::WindowBounds;
+use zap_ng_ui::{platform, AssetProvider};
 
 #[derive(Clone, Copy, RustEmbed)]
 #[folder = "examples/assets"]

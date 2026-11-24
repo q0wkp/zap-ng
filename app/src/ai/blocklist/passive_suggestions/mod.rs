@@ -7,8 +7,6 @@ mod legacy;
 mod maa;
 mod static_prompt_suggestions;
 
-use zap_ng_ui::ModelHandle;
-
 pub use legacy::{
     PassiveSuggestionsEvent as LegacyPassiveSuggestionsEvent,
     PassiveSuggestionsModel as LegacyPassiveSuggestionsModel,
@@ -17,6 +15,7 @@ pub use maa::{
     PassiveSuggestionsEvent as MaaPassiveSuggestionsEvent,
     PassiveSuggestionsModel as MaaPassiveSuggestionsModel,
 };
+use zap_ng_ui::ModelHandle;
 
 #[derive(Clone)]
 pub struct PassiveSuggestionsModels {

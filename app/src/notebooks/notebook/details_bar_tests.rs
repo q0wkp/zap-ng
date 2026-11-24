@@ -6,12 +6,9 @@
 
 use zap_ng_ui::{App, SingletonEntity};
 
-use crate::{
-    auth::UserUid,
-    workspaces::user_profiles::{UserProfileWithUID, UserProfiles},
-};
-
 use super::editor_display_name;
+use crate::auth::UserUid;
+use crate::workspaces::user_profiles::{UserProfileWithUID, UserProfiles};
 
 fn initialize_app(app: &mut App) {
     app.update(crate::settings::init_and_register_user_preferences);

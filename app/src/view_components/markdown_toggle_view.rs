@@ -4,8 +4,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::appearance::Appearance;
-use crate::notebooks::file::MarkdownDisplayMode;
 use zap_ng_ui::elements::{CornerRadius, Fill as UiFill, Radius};
 use zap_ng_ui::presenter::ChildView;
 use zap_ng_ui::ui_components::components::UiComponentStyles;
@@ -15,6 +13,9 @@ use zap_ng_ui::ui_components::segmented_control::{
 use zap_ng_ui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+use crate::appearance::Appearance;
+use crate::notebooks::file::MarkdownDisplayMode;
 
 #[derive(Debug, Clone)]
 pub enum MarkdownToggleEvent {

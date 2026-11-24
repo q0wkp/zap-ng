@@ -16,6 +16,7 @@ use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_ui::platform::WindowStyle;
 use zap_ng_ui::{App, ModelHandle, SingletonEntity};
 
+use super::FileTreeView;
 use crate::auth::AuthStateProvider;
 use crate::settings::CodeSettings;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
@@ -24,8 +25,6 @@ use crate::vim_registers::VimRegisters;
 use crate::workspace::sync_inputs::SyncedInputState;
 use crate::workspace::ToastStack;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-
-use super::FileTreeView;
 
 fn std_path(path: &std::path::Path) -> zap_ng_util::standardized_path::StandardizedPath {
     zap_ng_util::standardized_path::StandardizedPath::try_from_local(path).unwrap()
@@ -294,8 +293,10 @@ fn repo_transition_unregisters_lazy_loaded_path() {
                     .unwrap()
                 ));
                 let displayed_std =
-                    zap_ng_util::standardized_path::StandardizedPath::try_from_local(&displayed_root)
-                        .unwrap();
+                    zap_ng_util::standardized_path::StandardizedPath::try_from_local(
+                        &displayed_root,
+                    )
+                    .unwrap();
                 assert_eq!(
                     view.root_directories
                         .get(&displayed_std)
@@ -323,8 +324,10 @@ fn repo_transition_unregisters_lazy_loaded_path() {
 
             file_tree_view.read(&app, |view, _ctx| {
                 let displayed_std =
-                    zap_ng_util::standardized_path::StandardizedPath::try_from_local(&displayed_root)
-                        .unwrap();
+                    zap_ng_util::standardized_path::StandardizedPath::try_from_local(
+                        &displayed_root,
+                    )
+                    .unwrap();
                 let repo_std =
                     zap_ng_util::standardized_path::StandardizedPath::try_from_local(&repo_root)
                         .unwrap();
@@ -402,8 +405,10 @@ fn repo_backed_unloaded_directory_loads_through_model() {
                 assert!(!view
                     .root_directories
                     .get(
-                        &zap_ng_util::standardized_path::StandardizedPath::try_from_local(&repo_root)
-                            .unwrap()
+                        &zap_ng_util::standardized_path::StandardizedPath::try_from_local(
+                            &repo_root
+                        )
+                        .unwrap()
                     )
                     .is_some_and(|root_dir| root_dir.entry.contains(
                         &zap_ng_util::standardized_path::StandardizedPath::try_from_local(
@@ -427,8 +432,10 @@ fn repo_backed_unloaded_directory_loads_through_model() {
                 assert!(view
                     .root_directories
                     .get(
-                        &zap_ng_util::standardized_path::StandardizedPath::try_from_local(&repo_root)
-                            .unwrap()
+                        &zap_ng_util::standardized_path::StandardizedPath::try_from_local(
+                            &repo_root
+                        )
+                        .unwrap()
                     )
                     .is_some_and(|root_dir| root_dir.entry.contains(
                         &zap_ng_util::standardized_path::StandardizedPath::try_from_local(
@@ -452,8 +459,10 @@ fn repo_backed_unloaded_directory_loads_through_model() {
                 assert!(view
                     .root_directories
                     .get(
-                        &zap_ng_util::standardized_path::StandardizedPath::try_from_local(&repo_root)
-                            .unwrap()
+                        &zap_ng_util::standardized_path::StandardizedPath::try_from_local(
+                            &repo_root
+                        )
+                        .unwrap()
                     )
                     .is_some_and(|root_dir| root_dir.entry.contains(
                         &zap_ng_util::standardized_path::StandardizedPath::try_from_local(

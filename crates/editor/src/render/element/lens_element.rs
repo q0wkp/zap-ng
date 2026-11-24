@@ -5,25 +5,21 @@
 
 use std::ops::Range;
 
+use zap_ng_ui::elements::Point;
+use zap_ng_ui::event::DispatchedEvent;
+use zap_ng_ui::geometry::rect::RectF;
+use zap_ng_ui::geometry::vector::Vector2F;
+use zap_ng_ui::units::IntoPixels;
 use zap_ng_ui::{
     AfterLayoutContext, AppContext, Element, EventContext, LayoutContext, ModelHandle,
     PaintContext, SizeConstraint, WeakViewHandle,
-    elements::Point,
-    event::DispatchedEvent,
-    geometry::{rect::RectF, vector::Vector2F},
-    units::IntoPixels,
 };
 
-use crate::{
-    editor::EditorView,
-    render::{
-        element::{
-            DisplayOptions, RenderContext, RenderableBlock, paragraph::RenderableParagraph,
-            temporary_block::RenderableTemporaryBlock,
-        },
-        model::{BlockItem, RenderLineLocation, RenderState},
-    },
-};
+use crate::editor::EditorView;
+use crate::render::element::paragraph::RenderableParagraph;
+use crate::render::element::temporary_block::RenderableTemporaryBlock;
+use crate::render::element::{DisplayOptions, RenderContext, RenderableBlock};
+use crate::render::model::{BlockItem, RenderLineLocation, RenderState};
 
 pub struct RichTextElementLens<V: EditorView> {
     blocks: Option<Vec<Box<dyn RenderableBlock>>>,

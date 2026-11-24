@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{async_assert, integration::AssertionCallback};
+use zap_ng_ui::async_assert;
+use zap_ng_ui::integration::AssertionCallback;
 
-use crate::integration_testing::{terminal::util::ExpectedOutput, view_getters::pane_group_view};
+use crate::integration_testing::terminal::util::ExpectedOutput;
+use crate::integration_testing::view_getters::pane_group_view;
 
 /// Asserts that the tab has a pane at the given index with the expected title.
 pub fn assert_pane_title(

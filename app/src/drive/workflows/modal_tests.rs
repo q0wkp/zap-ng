@@ -5,18 +5,17 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{platform::WindowStyle, App, ViewHandle};
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::{App, ViewHandle};
 
 use super::WorkflowModal;
 use crate::auth::AuthStateProvider;
-use crate::{
-    cloud_object::model::persistence::ObjectStoreModel,
-    editor::PlainTextEditorViewAction as EditorAction,
-    settings_view::keybindings::KeybindingChangedNotifier,
-    test_util::settings::initialize_settings_for_tests,
-    workflows::workflow::{Argument, Workflow},
-    UserWorkspaces,
-};
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::editor::PlainTextEditorViewAction as EditorAction;
+use crate::settings_view::keybindings::KeybindingChangedNotifier;
+use crate::test_util::settings::initialize_settings_for_tests;
+use crate::workflows::workflow::{Argument, Workflow};
+use crate::UserWorkspaces;
 
 fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);

@@ -4,22 +4,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{borrow::Cow, cell::RefCell};
+use std::borrow::Cow;
+use std::cell::RefCell;
 
-use zap_ng_core::ui::{
-    appearance::Appearance,
-    builder::UiBuilder,
-    theme::{color::internal_colors, ZapNGTheme},
-};
-use zap_ng_ui::{
-    clipboard::ClipboardContent,
-    elements::*,
-    text_layout::ClipConfig,
-    ui_components::{button::ButtonVariant, components::UiComponent as _},
-    Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
-};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::builder::UiBuilder;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_core::ui::theme::ZapNGTheme;
+use zap_ng_ui::clipboard::ClipboardContent;
+use zap_ng_ui::elements::*;
+use zap_ng_ui::text_layout::ClipConfig;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::UiComponent as _;
+use zap_ng_ui::{Entity, SingletonEntity as _, TypedActionView, View, ViewContext};
 
-use crate::{terminal::model::terminal_model::ExitReason, ui_components};
+use crate::terminal::model::terminal_model::ExitReason;
+use crate::ui_components;
 
 /// A banner to display when the shell process terminates.
 ///
@@ -231,9 +231,7 @@ impl TerminationType {
                         .with_text_label(crate::t!("terminal-more-info"))
                         .build()
                         .on_click(|ctx, _, _| {
-                            ctx.dispatch_typed_action(Action::OpenUrl(
-                                "".to_string(),
-                            ));
+                            ctx.dispatch_typed_action(Action::OpenUrl("".to_string()));
                         })
                         .finish(),
                 ]
@@ -269,9 +267,7 @@ impl TerminationType {
                         .with_text_label(crate::t!("terminal-more-info"))
                         .build()
                         .on_click(|ctx, _, _| {
-                            ctx.dispatch_typed_action(Action::OpenUrl(
-                                "".to_string(),
-                            ));
+                            ctx.dispatch_typed_action(Action::OpenUrl("".to_string()));
                         })
                         .finish(),
                 ]

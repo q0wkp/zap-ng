@@ -9,49 +9,42 @@ use std::collections::HashMap;
 use std::fmt::Debug;
 use std::sync::Arc;
 
+use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
 use instant::Instant;
 use pathfinder_geometry::vector::vec2f;
-
-use crate::{
-    editor::{
-        EditorOptions, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
-        TextOptions,
-    },
-    ui_components::icons::Icon,
-    view_components::copyable_text_field::{
-        render_copyable_text_field, CopyButtonPlacement, CopyableTextFieldConfig,
-        COPY_FEEDBACK_DURATION,
-    },
-};
-use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::builder::MIN_FONT_SIZE;
 use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::{appearance::Appearance, builder::MIN_FONT_SIZE, theme::Fill};
+use zap_ng_core::ui::theme::Fill;
 use zap_ng_editor::editor::NavigationKey;
+use zap_ng_ui::clipboard::ClipboardContent;
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::{
+    Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
+    Container, CornerRadius, CrossAxisAlignment, Dismiss, DispatchEventResult, DropShadow, Empty,
+    EventHandler, Flex, Highlight, Hoverable, MainAxisAlignment, MainAxisSize, MouseInBehavior,
+    MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
+    PositionedElementOffsetBounds, Radius, SavePosition, ScrollStateHandle, Scrollable,
+    ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text, UniformList, UniformListState,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::r#async::Timer;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::units::Pixels;
 use zap_ng_ui::{
-    color::ColorU,
-    elements::Highlight,
-    fonts::{Properties, Weight},
-    ui_components::components::{Coords, UiComponentStyles},
-};
-use zap_ng_ui::{
-    elements::{
-        Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, DispatchEventResult,
-        DropShadow, Empty, EventHandler, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
-        MouseInBehavior, MouseStateHandle, OffsetPositioning, ParentElement,
-        PositionedElementAnchor, PositionedElementOffsetBounds, Radius, SavePosition,
-        ScrollStateHandle, Scrollable, ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text,
-        UniformList, UniformListState,
-    },
-    keymap::FixedBinding,
-    ui_components::components::UiComponent,
     AppContext, Element, Entity, FocusContext, SingletonEntity as _, TypedActionView, View,
     ViewContext, ViewHandle, WindowId,
 };
 
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::r#async::Timer;
+use crate::editor::{
+    EditorOptions, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, TextOptions,
+};
+use crate::ui_components::icons::Icon;
+use crate::view_components::copyable_text_field::{
+    render_copyable_text_field, CopyButtonPlacement, CopyableTextFieldConfig,
+    COPY_FEEDBACK_DURATION,
+};
 
 /// Trait for items that can be displayed in a generic menu
 pub trait GenericMenuItem: Debug + 'static {
@@ -672,10 +665,13 @@ impl DisplayChipMenu {
         let image_key = format!("env-sidecar:{}:image", data.id);
 
         let icon = |icon: Icon| {
-            ConstrainedBox::new(icon.to_zap_ng_ui_icon(Fill::Solid(label_text_color)).finish())
-                .with_width(ENV_SIDE_CAR_ICON_SIZE)
-                .with_height(ENV_SIDE_CAR_ICON_SIZE)
-                .finish()
+            ConstrainedBox::new(
+                icon.to_zap_ng_ui_icon(Fill::Solid(label_text_color))
+                    .finish(),
+            )
+            .with_width(ENV_SIDE_CAR_ICON_SIZE)
+            .with_height(ENV_SIDE_CAR_ICON_SIZE)
+            .finish()
         };
 
         let label_text = |text: &str| {

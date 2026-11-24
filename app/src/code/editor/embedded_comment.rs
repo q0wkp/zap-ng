@@ -15,10 +15,10 @@ use zap_ng_editor::content::markdown::MarkdownStyle;
 use zap_ng_editor::editor::EmbeddedItemModel;
 use zap_ng_editor::render::element::{RenderContext, RenderableBlock};
 use zap_ng_editor::render::layout::TextLayout;
-
+use zap_ng_editor::render::model::viewport::ViewportItem;
 use zap_ng_editor::render::model::{
-    viewport::ViewportItem, BlockSpacing, EmbeddedItem, EmbeddedItemHTMLRepresentation,
-    EmbeddedItemRichFormat, LaidOutEmbeddedItem, RenderState,
+    BlockSpacing, EmbeddedItem, EmbeddedItemHTMLRepresentation, EmbeddedItemRichFormat,
+    LaidOutEmbeddedItem, RenderState,
 };
 use zap_ng_ui::event::DispatchedEvent;
 use zap_ng_ui::units::Pixels;

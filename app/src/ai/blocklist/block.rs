@@ -19,214 +19,173 @@ pub mod status_bar;
 pub mod toggleable_items;
 pub mod view_impl;
 
-pub use pending_user_query_block::{PendingUserQueryBlock, PendingUserQueryBlockEvent};
+use std::cell::OnceCell;
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
 
-#[cfg(feature = "agent_mode_debug")]
-use crate::ai::blocklist::diff_types::FileDiff;
-use crate::ai::agent::redaction::redact_secrets;
-use crate::ai::agent::telemetry::ForTelemetry as _;
-use crate::ai::agent::CancellationReason;
-use crate::ai::agent::PassiveSuggestionTrigger;
-use crate::ai::agent::SuggestPromptRequest;
-use crate::ai::agent::SuggestPromptResult;
-use crate::ai::agent::TodoOperation;
-use crate::ai::ai_document_view::DEFAULT_PLANNING_DOCUMENT_TITLE;
-use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewEntryOrigin};
-use crate::ai::blocklist::context_model::AttachmentType;
-use crate::ai::blocklist::inline_action::code_diff_view::convert_file_edits_to_file_diffs;
-use crate::ai::blocklist::inline_action::suggested_unit_tests::SuggestedUnitTestsEvent;
-use crate::ai::blocklist::inline_action::suggested_unit_tests::SuggestedUnitTestsView;
-use crate::ai::blocklist::BlocklistAIContextEvent;
-use crate::ai::blocklist::BlocklistAIContextModel;
-use crate::ai::blocklist::SuggestionDismissButtonTheme;
+use ai::agent::action::{AskUserQuestionItem, InsertReviewComment};
+use chrono::Duration;
+use cli_controller::{CLISubagentController, CLISubagentEvent};
+use find::FindState;
+use indexmap::IndexMap;
+use itertools::Itertools;
+use model::AIBlockOutputStatus;
+use parking_lot::{FairMutex, Mutex, RwLock};
+use pathfinder_color::ColorU;
+use pathfinder_geometry::vector::vec2f;
+pub use pending_user_query_block::{PendingUserQueryBlock, PendingUserQueryBlockEvent};
 #[cfg(not(target_family = "wasm"))]
 use repo_metadata::repositories::DetectedRepositories;
-
-#[cfg(feature = "local_fs")]
-use crate::ai::skills::SkillOpenOrigin;
-use crate::ai::skills::{SkillManager, SkillTelemetryEvent};
-use crate::code::editor::comment_editor::create_readonly_comment_markdown_editor;
-use crate::code::editor::view::CodeEditorRenderOptions;
-use crate::code::editor_management::CodeSource;
-use crate::code_review::comment_rendering::{CommentViewCard, HeaderClickHandler};
-use crate::terminal::model::BlockId;
-use crate::terminal::model_events::ModelEvent;
-use crate::terminal::model_events::ModelEventDispatcher;
-use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
-use crate::terminal::TerminalModel;
-use crate::view_components::action_button::{
-    ActionButtonTheme, NakedTheme, PrimaryTheme, SecondaryTheme,
-};
-use crate::view_components::compactible_action_button::CompactibleActionButton;
-use crate::AIAgentTodoList;
-use crate::FileEdit;
-use pathfinder_color::ColorU;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::Fill;
-
-use cli_controller::CLISubagentController;
-use cli_controller::CLISubagentEvent;
-use find::FindState;
-use model::AIBlockOutputStatus;
-use parking_lot::FairMutex;
+use secret_redaction::*;
+use serde::Serialize;
 use settings::Setting as _;
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::elements::get_rich_content_position_id;
-use zap_ng_ui::elements::ClippedScrollStateHandle;
-use zap_ng_ui::elements::TableStateHandle;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_editor::content::buffer::InitialBufferState;
+#[cfg(feature = "local_fs")]
+use zap_ng_editor::content::edit::resolve_asset_source_relative_to_directory;
+use zap_ng_editor::render::element::VerticalExpansionBehavior;
+use zap_ng_ui::clipboard::ClipboardContent;
+use zap_ng_ui::elements::{
+    get_rich_content_position_id, ClippedScrollStateHandle, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, SecretRange, SelectionBound, SelectionHandle, TableStateHandle,
+};
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::r#async::{SpawnedFutureHandle, Timer};
+use zap_ng_ui::text::SelectionType;
+use zap_ng_ui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
 use zap_ng_ui::ui_components::radio_buttons::RadioButtonStateHandle;
+use zap_ng_ui::{
+    AppContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle, WeakViewHandle, WindowId,
+};
+use zap_ng_util::path::ShellFamily;
 
+use self::model::{AIBlockModel, AIBlockModelHelper};
+use super::action_model::{AIActionStatus, BlocklistAIActionEvent, RequestFileEditsFormatKind};
+use super::code_block::CodeSnippetButtonHandles;
+use super::controller::ClientIdentifiers;
+use super::inline_action::code_diff_view::{CodeDiffState, CodeDiffView, CodeDiffViewEvent};
+use super::inline_action::requested_action::{CTRL_C_KEYSTROKE, ENTER_KEYSTROKE};
+use super::inline_action::requested_command_attribution::is_command_copied_from_document;
+use super::permissions::is_agent_mode_autonomy_allowed;
+use super::suggested_agent_mode_workflow_modal::SuggestedAgentModeWorkflowAndId;
+use super::suggested_rule_modal::SuggestedRuleAndId;
+use super::telemetry_banner::should_collect_ai_ugc_telemetry;
+use super::{
+    BlocklistAIActionModel, BlocklistAIController, BlocklistAIHistoryEvent,
+    BlocklistAIHistoryModel, BlocklistAIPermissions, ResponseStreamId,
+};
 use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::AIAgentActionResultType;
-use crate::ai::agent::AIAgentOutput;
-use crate::ai::agent::AIAgentTextSection;
-use crate::ai::agent::AIIdentifiers;
-use crate::ai::agent::MessageId;
-use crate::ai::agent::RequestFileEditsResult;
+use crate::ai::agent::redaction::redact_secrets;
+use crate::ai::agent::telemetry::ForTelemetry as _;
+use crate::ai::agent::{
+    AIAgentAction, AIAgentActionId, AIAgentActionResultType, AIAgentActionType, AIAgentAttachment,
+    AIAgentCitation, AIAgentContext, AIAgentInput, AIAgentOutput, AIAgentOutputMessage,
+    AIAgentOutputMessageType, AIAgentTextSection, AIIdentifiers, CancellationReason,
+    CreateDocumentsRequest, CreateDocumentsResult, DocumentToCreate, EditDocumentsResult,
+    MessageId, PassiveSuggestionTrigger, ProgrammingLanguage, RenderableAIError,
+    RequestCommandOutputResult, RequestFileEditsResult, ServerOutputId, SuggestPromptRequest,
+    SuggestPromptResult, SuggestedLoggingId, SummarizationType, TodoOperation,
+};
+use crate::ai::ai_document_view::DEFAULT_PLANNING_DOCUMENT_TITLE;
 use crate::ai::blocklist::action_model::NewConversationDecision;
-use crate::ai::blocklist::block::keyboard_navigable_buttons::KeyboardNavigableButtonBuilder;
-use crate::ai::blocklist::block::keyboard_navigable_buttons::KeyboardNavigableButtons;
+use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewEntryOrigin};
+use crate::ai::blocklist::block::keyboard_navigable_buttons::{
+    KeyboardNavigableButtonBuilder, KeyboardNavigableButtons,
+};
+use crate::ai::blocklist::context_model::AttachmentType;
+#[cfg(feature = "agent_mode_debug")]
+use crate::ai::blocklist::diff_types::FileDiff;
 use crate::ai::blocklist::inline_action::ask_user_question_view::{
     self, AskUserQuestionView, AskUserQuestionViewEvent,
 };
 use crate::ai::blocklist::inline_action::aws_bedrock_credentials_error::{
     AwsBedrockCredentialsErrorEvent, AwsBedrockCredentialsErrorView,
 };
-use crate::ai::blocklist::inline_action::web_fetch::WebFetchView;
-use crate::ai::blocklist::inline_action::web_search::WebSearchView;
-use crate::ai::facts::{AIFact, AIFactObjectModel, AIMemory};
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::code_review::telemetry_event::CodeReviewPaneEntrypoint;
-use crate::server::ids::SyncId;
-use crate::server::telemetry::AgentModeRewindEntrypoint;
-use crate::settings::{InputSettings, SelectionSettings};
-use crate::terminal::view::{CodeDiffAction, TerminalAction};
-use crate::ui_components::icons::Icon;
-#[cfg(feature = "local_fs")]
-use crate::util::openable_file_type::{is_supported_image_file, FileTarget};
-use crate::view_components::action_button::ActionButton;
-use crate::view_components::action_button::ButtonSize;
-use crate::view_components::action_button::KeystrokeSource;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::Appearance;
-use crate::LLMPreferences;
-use indexmap::IndexMap;
-use parking_lot::{Mutex, RwLock};
-use pathfinder_geometry::vector::vec2f;
-use serde::Serialize;
-use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
-use std::ops::Range;
-use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::{cell::OnceCell, sync::Arc};
-use zap_ng_util::path::ShellFamily;
-use zap_ng_ui::elements::MainAxisAlignment;
-use zap_ng_ui::elements::MainAxisSize;
-use zap_ng_ui::elements::SecretRange;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::button::TextAndIcon;
-use zap_ng_ui::ui_components::button::TextAndIconAlignment;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::ui_components::components::UiComponentStyles;
-
-use crate::util::link_detection::*;
-use chrono::Duration;
-use itertools::Itertools;
-use secret_redaction::*;
-#[cfg(feature = "local_fs")]
-use zap_ng_editor::content::edit::resolve_asset_source_relative_to_directory;
-use zap_ng_editor::{
-    content::buffer::InitialBufferState, render::element::VerticalExpansionBehavior,
-};
-use zap_ng_ui::{
-    clipboard::ClipboardContent,
-    elements::{MouseStateHandle, SelectionBound, SelectionHandle},
-    keymap::FixedBinding,
-    r#async::{SpawnedFutureHandle, Timer},
-    text::SelectionType,
-    AppContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle, WeakViewHandle, WindowId,
-};
-
-use crate::ai::agent::{
-    AIAgentAction, AIAgentActionId, AIAgentActionType, AIAgentAttachment, AIAgentCitation,
-    AIAgentContext, AIAgentOutputMessage, AIAgentOutputMessageType, CreateDocumentsRequest,
-    CreateDocumentsResult, DocumentToCreate, EditDocumentsResult, ProgrammingLanguage,
-    RenderableAIError, RequestCommandOutputResult, SuggestedLoggingId, SummarizationType,
-};
 use crate::ai::blocklist::inline_action::code_diff_view;
+use crate::ai::blocklist::inline_action::code_diff_view::convert_file_edits_to_file_diffs;
 use crate::ai::blocklist::inline_action::requested_command::{
     self, RequestedActionViewType, RequestedCommand, RequestedCommandView,
     RequestedCommandViewEvent,
 };
+use crate::ai::blocklist::inline_action::suggested_unit_tests::{
+    SuggestedUnitTestsEvent, SuggestedUnitTestsView,
+};
+use crate::ai::blocklist::inline_action::web_fetch::WebFetchView;
+use crate::ai::blocklist::inline_action::web_search::WebSearchView;
 use crate::ai::blocklist::permissions::{
     CommandExecutionPermission, CommandExecutionPermissionDeniedReason,
 };
 use crate::ai::blocklist::suggestion_chip_view::{SuggestedChipViewEvent, SuggestionChipView};
+use crate::ai::blocklist::{
+    BlocklistAIContextEvent, BlocklistAIContextModel, SuggestionDismissButtonTheme,
+};
 use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel, AIDocumentVersion};
+use crate::ai::facts::{AIFact, AIFactObjectModel, AIMemory};
+#[cfg(feature = "local_fs")]
+use crate::ai::skills::SkillOpenOrigin;
+use crate::ai::skills::{SkillManager, SkillTelemetryEvent};
 use crate::auth::AuthStateProvider;
-use crate::code::editor::view::{CodeEditorEvent, CodeEditorView};
-use crate::notebooks::editor::model::FileLinkResolutionContext;
-use crate::notebooks::editor::view::{EditorViewEvent, RichTextEditorView};
-use crate::settings_view::SettingsSection;
-use crate::terminal::model::session::active_session::{ActiveSession, ActiveSessionEvent};
-use crate::terminal::{ShellLaunchData, TerminalView};
-use crate::view_components::DismissibleToast;
-use crate::workspace::{ForkAIConversationParams, ForkedConversationDestination, WorkspaceAction};
-use crate::{report_error, report_if_error, ToastStack};
-use ai::agent::action::{AskUserQuestionItem, InsertReviewComment};
-
-use crate::editor::InteractionState;
-use crate::server::telemetry::{AutonomySettingToggleSource, InteractionSource};
-use crate::settings::{
-    AISettingsChangedEvent, AgentModeCodingPermissionsType, FontSettings, InputModeSettings,
-    InputModeSettingsChangedEvent,
-};
-use crate::view_components::find::FindEvent;
-
-use crate::terminal::{
-    find::TerminalFindModel,
-    model::secrets::RichContentSecretTooltipInfo,
-    safe_mode_settings::{
-        get_secret_obfuscation_mode, SafeModeSettings, SafeModeSettingsChangedEvent,
-    },
-    view::{RichContentLink, RichContentLinkTooltipInfo},
-};
-
-use self::model::AIBlockModel;
-use self::model::AIBlockModelHelper;
-use super::inline_action::requested_action::CTRL_C_KEYSTROKE;
-use super::inline_action::requested_action::ENTER_KEYSTROKE;
-use super::suggested_agent_mode_workflow_modal::SuggestedAgentModeWorkflowAndId;
-use super::suggested_rule_modal::SuggestedRuleAndId;
+use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::code::editor::comment_editor::create_readonly_comment_markdown_editor;
+use crate::code::editor::view::{CodeEditorEvent, CodeEditorRenderOptions, CodeEditorView};
+use crate::code::editor_management::CodeSource;
+use crate::code_review::comment_rendering::{CommentViewCard, HeaderClickHandler};
 use crate::code_review::comments::{
     attach_pending_imported_comments, convert_insert_review_comments, AttachedReviewComment,
     CommentId, CommentOrigin,
 };
+use crate::code_review::telemetry_event::CodeReviewPaneEntrypoint;
 use crate::code_review::CodeReviewTelemetryEvent;
-use crate::PrivacySettings;
-use crate::{
-    ai::agent::{AIAgentInput, ServerOutputId},
-    send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    settings::AISettings,
+use crate::editor::InteractionState;
+use crate::notebooks::editor::model::FileLinkResolutionContext;
+use crate::notebooks::editor::view::{EditorViewEvent, RichTextEditorView};
+use crate::server::ids::SyncId;
+use crate::server::telemetry::{
+    AgentModeRewindEntrypoint, AutonomySettingToggleSource, InteractionSource, TelemetryEvent,
 };
-
-use super::controller::ClientIdentifiers;
-use super::ResponseStreamId;
-use super::{
-    action_model::{AIActionStatus, BlocklistAIActionEvent, RequestFileEditsFormatKind},
-    code_block::CodeSnippetButtonHandles,
-    inline_action::code_diff_view::{
-        CodeDiffState, CodeDiffView, CodeDiffViewEvent,
-    },
-    inline_action::requested_command_attribution::is_command_copied_from_document,
-    permissions::is_agent_mode_autonomy_allowed,
-    telemetry_banner::should_collect_ai_ugc_telemetry,
-    BlocklistAIActionModel, BlocklistAIController, BlocklistAIHistoryEvent,
-    BlocklistAIHistoryModel, BlocklistAIPermissions,
+use crate::settings::{
+    AISettings, AISettingsChangedEvent, AgentModeCodingPermissionsType, FontSettings,
+    InputModeSettings, InputModeSettingsChangedEvent, InputSettings, SelectionSettings,
+};
+use crate::settings_view::SettingsSection;
+use crate::terminal::find::TerminalFindModel;
+use crate::terminal::model::secrets::RichContentSecretTooltipInfo;
+use crate::terminal::model::session::active_session::{ActiveSession, ActiveSessionEvent};
+use crate::terminal::model::BlockId;
+use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
+use crate::terminal::safe_mode_settings::{
+    get_secret_obfuscation_mode, SafeModeSettings, SafeModeSettingsChangedEvent,
+};
+use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
+use crate::terminal::view::{
+    CodeDiffAction, RichContentLink, RichContentLinkTooltipInfo, TerminalAction,
+};
+use crate::terminal::{ShellLaunchData, TerminalModel, TerminalView};
+use crate::ui_components::icons::Icon;
+use crate::util::link_detection::*;
+#[cfg(feature = "local_fs")]
+use crate::util::openable_file_type::{is_supported_image_file, FileTarget};
+use crate::view_components::action_button::{
+    ActionButton, ActionButtonTheme, ButtonSize, KeystrokeSource, NakedTheme, PrimaryTheme,
+    SecondaryTheme,
+};
+use crate::view_components::compactible_action_button::CompactibleActionButton;
+use crate::view_components::find::FindEvent;
+use crate::view_components::DismissibleToast;
+use crate::workspace::{ForkAIConversationParams, ForkedConversationDestination, WorkspaceAction};
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::{
+    report_error, report_if_error, send_telemetry_from_ctx, AIAgentTodoList, Appearance, FileEdit,
+    LLMPreferences, PrivacySettings, ToastStack,
 };
 
 /// The default display name used for the user if they have no associated display name.

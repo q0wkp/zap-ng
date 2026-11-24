@@ -6,21 +6,13 @@
 use itertools::Itertools;
 use zap_ng_util::path::EscapeChar;
 
-use crate::{
-    parsers::{
-        classify_command,
-        hir::{CommandCallInfo, Flags, ShellCommand},
-        simple::parse_for_completions,
-        ClassifiedCommand,
-    },
-    signatures::testing::{
-        add_content_signature, create_test_command_registry, git_signature, test_signature,
-    },
-};
-
-use crate::parsers::hir::{Flag, FlagType};
-
 use super::*;
+use crate::parsers::hir::{CommandCallInfo, Flag, FlagType, Flags, ShellCommand};
+use crate::parsers::simple::parse_for_completions;
+use crate::parsers::{classify_command, ClassifiedCommand};
+use crate::signatures::testing::{
+    add_content_signature, create_test_command_registry, git_signature, test_signature,
+};
 
 #[test]
 pub fn test_classify_command_classifies_known_command() {

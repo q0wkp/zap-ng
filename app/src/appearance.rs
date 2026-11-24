@@ -5,9 +5,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
+use zap_ng_ui::fonts::FamilyId;
 use zap_ng_ui::{
-    fonts::FamilyId, AddSingletonModel, AppContext, AssetProvider, Entity, ModelContext,
-    SingletonEntity, WindowId,
+    AddSingletonModel, AppContext, AssetProvider, Entity, ModelContext, SingletonEntity, WindowId,
 };
 
 #[cfg(target_os = "macos")]
@@ -23,22 +23,18 @@ mod macos_app_icon {
 
     pub use crate::settings::app_icon::{AppIcon, AppIconSettings, AppIconSettingsChangedEvent};
 }
+use anyhow::anyhow;
 #[cfg(target_os = "macos")]
 use macos_app_icon::*;
-
-use crate::{
-    settings::{
-        active_theme_kind, font::heading_font_size_multipliers_from_settings, FontSettings,
-        FontSettingsChangedEvent, MonospaceFontSize, Settings, ThemeSettings, UI_FONT_SIZE_MIN,
-        UI_FONT_SIZE_MAX,
-    },
-    themes::theme::{ThemeKind, ZapNGTheme},
-    ASSETS,
-};
-
-use anyhow::anyhow;
-
 pub use zap_ng_core::ui::appearance::{Appearance, AppearanceEvent};
+
+use crate::settings::font::heading_font_size_multipliers_from_settings;
+use crate::settings::{
+    active_theme_kind, FontSettings, FontSettingsChangedEvent, MonospaceFontSize, Settings,
+    ThemeSettings, UI_FONT_SIZE_MAX, UI_FONT_SIZE_MIN,
+};
+use crate::themes::theme::{ThemeKind, ZapNGTheme};
+use crate::ASSETS;
 
 /// Manages the state of the app-wide Appearance settings, it is responsible
 /// for 1) listening to settings changes and update the underlying Appearance
@@ -423,7 +419,8 @@ fn get_or_load_font_family(font_name: &str, ctx: &mut AppContext) -> Option<Fami
     zap_ng_ui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
         match font_cache.get_or_load_system_font(font_name) {
             Ok(family) => {
-                let font_id = font_cache.select_font(family, zap_ng_ui::fonts::Properties::default());
+                let font_id =
+                    font_cache.select_font(family, zap_ng_ui::fonts::Properties::default());
 
                 // Validate that the font contains the `m` glyph since this is assumed in
                 // various parts of the code. We already do this when surfacing fonts in the font
@@ -480,8 +477,9 @@ fn build_appearance(ctx: &mut AppContext) -> Appearance {
     let ui_font_family = if ui_font_name.is_empty() {
         load_default_ui_font_family(ctx).expect("unable to load default ui font family")
     } else {
-        get_or_load_font_family(&ui_font_name, ctx)
-            .unwrap_or_else(|| load_default_ui_font_family(ctx).expect("unable to load default ui font family"))
+        get_or_load_font_family(&ui_font_name, ctx).unwrap_or_else(|| {
+            load_default_ui_font_family(ctx).expect("unable to load default ui font family")
+        })
     };
 
     let am_font_family_from_settings = get_or_load_font_family(&am_font_name, ctx);

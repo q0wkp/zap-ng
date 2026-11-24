@@ -4,21 +4,20 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::sync::Arc;
-use zap_ng_ui::elements::{Border, DispatchEventResult, DropShadow, Fill as ElementFill};
-use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, EventHandler, Flex,
-        Hoverable, MainAxisSize, MouseState, MouseStateHandle, ParentElement, Radius, Shrinkable,
-        SizeConstraintCondition, SizeConstraintSwitch,
-    },
-    platform::Cursor,
-    Action, AppContext, Element, EventContext, SingletonEntity,
-};
 
-use crate::search::item::IconLocation;
-use crate::{appearance::Appearance, themes::theme::Fill};
+use zap_ng_ui::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult,
+    DropShadow, Empty, EventHandler, Fill as ElementFill, Flex, Hoverable, MainAxisSize,
+    MouseState, MouseStateHandle, ParentElement, Radius, Shrinkable, SizeConstraintCondition,
+    SizeConstraintSwitch,
+};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::{Action, AppContext, Element, EventContext, SingletonEntity};
 
 use super::data_source::QueryResult;
+use crate::appearance::Appearance;
+use crate::search::item::IconLocation;
+use crate::themes::theme::Fill;
 
 const DETAILS_MIN_WIDTH: f32 = 180.;
 const DETAILS_MAX_WIDTH: f32 = 480.;

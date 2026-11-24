@@ -14,12 +14,13 @@ use zap_ng_core::ui::color::blend::Blend;
 use zap_ng_core::ui::theme::Fill;
 use zap_ng_core::ui::Icon;
 use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::drag_resize::drag_resize_handle;
 use zap_ng_ui::elements::{
-    drag_resize::drag_resize_handle, ChildAnchor, Clipped, DispatchEventResult, DragResizeElement,
-    DragResizeHandle, EventHandler, Expanded, Hoverable, MainAxisAlignment, MainAxisSize,
-    MouseInBehavior, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
-    ParentOffsetBounds, ResizeEndFn, Scrollable, ScrollableElement, ScrollbarWidth,
-    SizeConstraintCondition, SizeConstraintSwitch, Stack, UniformList, UniformListState,
+    ChildAnchor, Clipped, DispatchEventResult, DragResizeElement, DragResizeHandle, EventHandler,
+    Expanded, Hoverable, MainAxisAlignment, MainAxisSize, MouseInBehavior, MouseStateHandle,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, ResizeEndFn,
+    ScrollStateHandle, Scrollable, ScrollableElement, ScrollbarWidth, SizeConstraintCondition,
+    SizeConstraintSwitch, Stack, UniformList, UniformListState,
 };
 use zap_ng_ui::fonts::Weight;
 use zap_ng_ui::platform::Cursor;
@@ -30,10 +31,9 @@ use zap_ng_ui::prelude::{
 use zap_ng_ui::scene::{Border, CornerRadius, Radius};
 use zap_ng_ui::ui_components::button::ButtonVariant;
 use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{elements::ScrollStateHandle, ModelHandle, View};
 use zap_ng_ui::{
-    Action, AppContext, Element, Entity, SingletonEntity, TypedActionView, ViewContext, ViewHandle,
-    WeakViewHandle,
+    Action, AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle, WeakViewHandle,
 };
 
 use crate::ai::blocklist::agent_view::{
@@ -48,10 +48,10 @@ use crate::terminal::input::inline_menu::message_bar::{
     InlineMenuMessageBar, InlineMenuMessageBarArgs,
 };
 use crate::terminal::input::inline_menu::model::{InlineMenuModel, InlineMenuTabConfig};
-use crate::terminal::input::inline_menu::styles as inline_styles;
+use crate::terminal::input::inline_menu::positioning::Updated as PositionerUpdated;
 use crate::terminal::input::inline_menu::{
-    default_navigation_message_items, positioning::Updated as PositionerUpdated,
-    InlineMenuMessageArgs, InlineMenuPositioner, InlineMenuType,
+    default_navigation_message_items, styles as inline_styles, InlineMenuMessageArgs,
+    InlineMenuPositioner, InlineMenuType,
 };
 use crate::terminal::input::message_bar::Message;
 use crate::terminal::input::suggestions_mode_model::{

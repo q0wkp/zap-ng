@@ -6,47 +6,45 @@
 
 use settings::{Setting as _, SettingsManager};
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{rendering::GPUPowerPreference, AppContext, SingletonEntity};
+use zap_ng_core::semantic_selection::SemanticSelection;
+use zap_ng_ui::rendering::GPUPowerPreference;
+use zap_ng_ui::{AppContext, SingletonEntity};
 use zap_ng_ui_extras::user_preferences;
 
-use crate::{
-    appearance,
-    banner::BannerState,
-    drive::settings::ZapNGDriveSettings,
-    report_if_error,
-    resource_center::TipsCompleted,
-    search::command_search::settings::CommandSearchSettings,
-    terminal::{
-        alt_screen_reporting::AltScreenReporting,
-        general_settings::GeneralSettings,
-        keys_settings::KeysSettings,
-        ligature_settings::LigatureSettings,
-        safe_mode_settings::SafeModeSettings,
-        session_settings::{SessionSettings, SessionSettingsChangedEvent},
-        settings::TerminalSettings,
-        shared_session::settings::SharedSessionSettings,
-        zapngify::settings::ZapNGifySettings,
-        BlockListSettings,
-    },
-    undo_close::UndoCloseSettings,
-    window_settings::WindowSettings,
-    workflows::aliases::WorkflowAliases,
-    workspace::tab_settings::TabSettings,
-};
-
-use zap_ng_core::semantic_selection::SemanticSelection;
-
+use super::app_icon::AppIconSettings;
+use super::app_installation_detection::UserAppInstallDetectionSettings;
+use super::cloud_preferences::PreferencesSettings;
+use super::cloud_sync::CloudSyncSettings;
+use super::initializer::SettingsInitializer;
+use super::language::LanguageSettings;
+use super::native_preference::NativePreferenceSettings;
+use super::network::NetworkSettings;
 use super::{
-    app_icon::AppIconSettings, app_installation_detection::UserAppInstallDetectionSettings,
-    cloud_preferences::PreferencesSettings, cloud_sync::CloudSyncSettings,
-    initializer::SettingsInitializer,
-    language::LanguageSettings, native_preference::NativePreferenceSettings,
-    network::NetworkSettings, AISettings, AccessibilitySettings, AliasExpansionSettings,
-    AppEditorSettings, AutoupdateSettings, BlockVisibilitySettings, CodeSettings, DebugSettings,
+    AISettings, AccessibilitySettings, AliasExpansionSettings, AppEditorSettings,
+    AutoupdateSettings, BlockVisibilitySettings, CodeSettings, DebugSettings,
     EmacsBindingsSettings, FontSettings, FontSettingsChangedEvent, GPUSettings, InputBoxType,
     InputModeSettings, InputSettings, PaneSettings, SameLinePromptBlockSettings, ScrollSettings,
     SelectionSettings, SshSettings, ThemeSettings, VimBannerSettings, ZapNGDrivePrivacySettings,
 };
+use crate::banner::BannerState;
+use crate::drive::settings::ZapNGDriveSettings;
+use crate::resource_center::TipsCompleted;
+use crate::search::command_search::settings::CommandSearchSettings;
+use crate::terminal::alt_screen_reporting::AltScreenReporting;
+use crate::terminal::general_settings::GeneralSettings;
+use crate::terminal::keys_settings::KeysSettings;
+use crate::terminal::ligature_settings::LigatureSettings;
+use crate::terminal::safe_mode_settings::SafeModeSettings;
+use crate::terminal::session_settings::{SessionSettings, SessionSettingsChangedEvent};
+use crate::terminal::settings::TerminalSettings;
+use crate::terminal::shared_session::settings::SharedSessionSettings;
+use crate::terminal::zapngify::settings::ZapNGifySettings;
+use crate::terminal::BlockListSettings;
+use crate::undo_close::UndoCloseSettings;
+use crate::window_settings::WindowSettings;
+use crate::workflows::aliases::WorkflowAliases;
+use crate::workspace::tab_settings::TabSettings;
+use crate::{appearance, report_if_error};
 
 pub struct UserDefaultsOnStartup {
     pub should_restore_session: bool,

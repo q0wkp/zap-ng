@@ -4,10 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::terminal::model::session::Session;
-use smol_str::SmolStr;
 use std::sync::Arc;
+
+use smol_str::SmolStr;
 use zap_ng_completer::parsers::simple::all_parsed_commands;
+
+use crate::terminal::model::session::Session;
 
 /// Contains information about an aliased command.
 #[derive(Clone, Debug, Eq, PartialEq)]

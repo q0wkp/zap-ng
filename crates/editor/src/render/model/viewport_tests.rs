@@ -5,19 +5,13 @@
 
 use itertools::Itertools;
 use sum_tree::SumTree;
-
-use zap_ng_ui::{
-    SizeConstraint,
-    geometry::vector::vec2f,
-    units::{IntoPixels, Pixels},
-};
-
-use crate::render::model::{
-    RenderState,
-    test_utils::{TEST_STYLES, mock_paragraph},
-};
+use zap_ng_ui::SizeConstraint;
+use zap_ng_ui::geometry::vector::vec2f;
+use zap_ng_ui::units::{IntoPixels, Pixels};
 
 use super::ViewportState;
+use crate::render::model::RenderState;
+use crate::render::model::test_utils::{TEST_STYLES, mock_paragraph};
 
 #[test]
 fn test_viewport_offsets() {

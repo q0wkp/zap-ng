@@ -7,13 +7,10 @@
 // Specific slide implementations
 pub mod cta_button;
 
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
-use crate::view_components::action_button::{ActionButton, PrimaryTheme, SecondaryTheme};
-use crate::workspace::view::launch_modal::cta_button::{CTAButton, CTAButtonAction};
+use std::collections::HashMap;
+
 use markdown_parser::{parse_markdown, FormattedText, FormattedTextLine};
 use pathfinder_color::ColorU;
-use std::collections::HashMap;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::Fill;
 use zap_ng_ui::assets::asset_cache::AssetSource;
@@ -32,6 +29,11 @@ use zap_ng_ui::ui_components::components::UiComponent;
 use zap_ng_ui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+use crate::ui_components::blended_colors;
+use crate::ui_components::icons::Icon;
+use crate::view_components::action_button::{ActionButton, PrimaryTheme, SecondaryTheme};
+use crate::workspace::view::launch_modal::cta_button::{CTAButton, CTAButtonAction};
 
 pub fn init<S: Slide>(app: &mut AppContext) {
     use zap_ng_ui::keymap::macros::*;
@@ -361,7 +363,9 @@ impl<S: Slide> LaunchModal<S> {
                                             .content_hyperlink
                                             .clone(),
                                     )
-                                    .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+                                    .with_heading_to_font_size_multipliers(
+                                        appearance.heading_font_size_multipliers().clone(),
+                                    )
                                     .with_hyperlink_font_color(theme.accent().into_solid())
                                     .register_default_click_handlers_with_action_support(
                                         |hyperlink_lens, _event, ctx| {
@@ -533,7 +537,9 @@ impl<S: Slide> View for LaunchModal<S> {
                                 blended_colors::text_main(theme, blended_colors::neutral_1(theme)),
                                 Default::default(), // no hyperlink highlighting needed
                             )
-                            .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+                            .with_heading_to_font_size_multipliers(
+                                appearance.heading_font_size_multipliers().clone(),
+                            )
                             .disable_mouse_interaction()
                             .finish();
 

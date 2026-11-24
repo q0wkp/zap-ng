@@ -3,11 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::experiments::{BucketRange, Experiment, Layer};
-use lazy_static::lazy_static;
 use std::collections::HashMap;
 use std::str::FromStr;
+
+use lazy_static::lazy_static;
 use zap_ng_ui::AppContext;
+
+use crate::experiments::{BucketRange, Experiment, Layer};
 
 lazy_static! {
     pub static ref IMPROVED_PALETTE_SEARCH_LAYER: Layer = Layer {

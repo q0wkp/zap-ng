@@ -3,18 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    async_assert_eq,
-    integration::{AssertionCallback, AssertionOutcome},
-};
+use zap_ng_ui::async_assert_eq;
+use zap_ng_ui::integration::{AssertionCallback, AssertionOutcome};
 
-use crate::{
-    ai::{
-        agent::redaction::redact_secrets, blocklist::block::secret_redaction::find_secrets_in_text,
-    },
-    integration_testing::view_getters::single_terminal_view,
-    terminal::safe_mode_settings::get_secret_obfuscation_mode,
-};
+use crate::ai::agent::redaction::redact_secrets;
+use crate::ai::blocklist::block::secret_redaction::find_secrets_in_text;
+use crate::integration_testing::view_getters::single_terminal_view;
+use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 
 pub fn assert_secret_tooltip_open(open: bool) -> AssertionCallback {
     Box::new(move |app, window_id| {

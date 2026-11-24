@@ -4,21 +4,20 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{Point, SelectableElement, Selection, SelectionFragment, ZIndex};
-use crate::platform::Cursor;
-use crate::text::word_boundaries::WordBoundariesPolicy;
-use crate::text::{IsRect, SelectionDirection, SelectionType};
-use crate::TaskId;
-use crate::{
-    event::DispatchedEvent, AfterLayoutContext, AppContext, Element, Event, EventContext,
-    PaintContext,
-};
-use instant::Instant;
-use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::Vector2F;
 use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+
+use instant::Instant;
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::Vector2F;
+
+use super::{Point, SelectableElement, Selection, SelectionFragment, ZIndex};
+use crate::event::DispatchedEvent;
+use crate::platform::Cursor;
+use crate::text::word_boundaries::WordBoundariesPolicy;
+use crate::text::{IsRect, SelectionDirection, SelectionType};
+use crate::{AfterLayoutContext, AppContext, Element, Event, EventContext, PaintContext, TaskId};
 
 /// First arg is is_hovered. True when hovering in, false when hovering out.
 type HoverHandler = Box<dyn FnMut(bool, &mut EventContext, &AppContext, Vector2F)>;
@@ -365,9 +364,15 @@ impl Hoverable {
     /// If there is another element above this one at the cursor position, then we treat that as
     /// outside the element for purposes of [`MouseState`].
     fn is_mouse_over_element(&self, ctx: &EventContext, position: Vector2F) -> bool {
-        let Some(origin) = self.origin else { return false; };
-        let Some(size) = self.size() else { return false; };
-        let Some(z_index) = self.child_max_z_index else { return false; };
+        let Some(origin) = self.origin else {
+            return false;
+        };
+        let Some(size) = self.size() else {
+            return false;
+        };
+        let Some(z_index) = self.child_max_z_index else {
+            return false;
+        };
 
         let is_hovering = ctx
             .visible_rect(origin, size)

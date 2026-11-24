@@ -4,15 +4,12 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::elements::{
-    Align, ConstrainedBox, Container, CornerRadius, DropShadow, Radius, Shrinkable,
-};
-use zap_ng_ui::{
-    elements::{Flex, ParentElement, Rect},
-    AppContext, Element, Entity, TypedActionView, View,
-};
-
 use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::{
+    Align, ConstrainedBox, Container, CornerRadius, DropShadow, Flex, ParentElement, Radius, Rect,
+    Shrinkable,
+};
+use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View};
 
 pub struct RootView;
 

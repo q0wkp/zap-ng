@@ -5,16 +5,15 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 //! Provider command for linking third-party services.
-use crate::workspaces::user_workspaces::UserWorkspaces;
 use comfy_table::Cell;
 use serde::Serialize;
-use zap_ng_cli::{
-    provider::{ProviderCommand, ProviderType},
-    GlobalOptions,
-};
-use zap_ng_ui::{platform::TerminationMode, AppContext, ModelContext, SingletonEntity};
+use zap_ng_cli::provider::{ProviderCommand, ProviderType};
+use zap_ng_cli::GlobalOptions;
+use zap_ng_ui::platform::TerminationMode;
+use zap_ng_ui::{AppContext, ModelContext, SingletonEntity};
 
 use crate::ai::agent_sdk::output::{self, TableFormat};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 /// Handle provider-related CLI commands.
 pub fn run(

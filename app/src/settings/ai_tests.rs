@@ -4,14 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added tests that models and providers without an enabled field stay enabled, and that the default CLI agent follows the default session mode; renamed the Warp and Zap names to ZapNG.
 
-use super::*;
-use crate::{
-    ai::request_usage_model::{RequestLimitInfo, RequestLimitRefreshDuration},
-    server_time::ServerTimestamp,
-    test_util::settings::initialize_settings_for_tests,
-};
 use chrono::Utc;
 use zap_ng_ui::{App, SingletonEntity};
+
+use super::*;
+use crate::ai::request_usage_model::{RequestLimitInfo, RequestLimitRefreshDuration};
+use crate::server_time::ServerTimestamp;
+use crate::test_util::settings::initialize_settings_for_tests;
 
 fn create_test_request_limit_info(
     limit: usize,

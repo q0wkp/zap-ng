@@ -1,34 +1,32 @@
-﻿// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::auth::AuthStateProvider;
-use crate::remote_server::auth_context::server_api_auth_context;
-use instant::Instant;
-use remote_server::auth::RemoteServerAuthContext;
-use settings::Setting;
 use std::path::PathBuf;
 use std::sync::Arc;
+
+use instant::Instant;
+use remote_server::auth::RemoteServerAuthContext;
+use remote_server::setup::{
+    PreinstallCheckResult, PreinstallStatus, RemoteLibc, RemotePlatform, UnsupportedReason,
+};
+use settings::Setting;
 use zap_ng_core::SessionId;
 use zap_ng_ui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 
-use crate::terminal::zapngify::settings::SshExtensionInstallMode;
-
+use super::pty_controller::{EventLoopSender, PtyController};
+use crate::auth::AuthStateProvider;
+use crate::remote_server::auth_context::server_api_auth_context;
 use crate::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
 use crate::remote_server::ssh_transport::SshTransport;
 // ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用 — `auth_client`
 // 调用点随 AuthClient 一同物理删。
 use crate::terminal::model::session::{IsLegacySSHSession, SessionInfo};
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
-use crate::terminal::zapngify::settings::ZapNGifySettings;
+use crate::terminal::zapngify::settings::{SshExtensionInstallMode, ZapNGifySettings};
 use crate::{send_telemetry_from_ctx, TelemetryEvent};
-use remote_server::setup::{
-    PreinstallCheckResult, PreinstallStatus, RemoteLibc, RemotePlatform, UnsupportedReason,
-};
-
-use super::pty_controller::{EventLoopSender, PtyController};
 
 /// Per-SSH-init state machine. Encoding the state as an enum makes invalid
 /// transitions unrepresentable and ensures the `SessionInfo` stash cannot be

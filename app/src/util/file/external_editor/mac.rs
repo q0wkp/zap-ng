@@ -6,17 +6,18 @@
 
 #![allow(deprecated)]
 
-use instant::Instant;
+use std::fmt::Write;
+use std::path::Path;
 use std::slice;
-use std::{fmt::Write, path::Path};
 
-use cocoa::{
-    base::{id, nil},
-    foundation::{NSAutoreleasePool, NSString},
-};
+use cocoa::base::{id, nil};
+use cocoa::foundation::{NSAutoreleasePool, NSString};
 use command::r#async::Command;
-use zap_ng_core::{channel::ChannelState, AppId};
-use zap_ng_ui::{platform::mac::make_nsstring, ApplicationBundleInfo};
+use instant::Instant;
+use zap_ng_core::channel::ChannelState;
+use zap_ng_core::AppId;
+use zap_ng_ui::platform::mac::make_nsstring;
+use zap_ng_ui::ApplicationBundleInfo;
 
 use super::*;
 

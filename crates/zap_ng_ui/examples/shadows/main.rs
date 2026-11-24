@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use anyhow::{anyhow, Result};
 use std::borrow::Cow;
+
+use anyhow::{anyhow, Result};
 pub mod root_view;
 
 extern crate zap_ng_ui;
@@ -31,7 +32,9 @@ fn main() -> Result<()> {
     let app_builder =
         platform::AppBuilder::new(platform::AppCallbacks::default(), Box::new(ASSETS), None);
     let _ = app_builder.run(move |ctx| {
-        ctx.add_window(zap_ng_ui::AddWindowOptions::default(), |_| root_view::RootView);
+        ctx.add_window(zap_ng_ui::AddWindowOptions::default(), |_| {
+            root_view::RootView
+        });
     });
 
     Ok(())

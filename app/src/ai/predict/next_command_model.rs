@@ -4,26 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: made next-command prediction use the profile's overridable prompt templates; renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::api_error::AIApiError;
-use crate::ai::block_context::BlockContext;
-use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
-use crate::completer::SessionContext;
-use crate::report_error;
-use crate::settings::AISettings;
-use crate::terminal::event::UserBlockCompleted;
-use crate::terminal::input::{CompleterData, IntelligentAutosuggestionResult};
-use crate::terminal::model::session::Sessions;
-use crate::terminal::{History, HistoryEntry, TerminalModel};
-use crate::workspaces::user_workspaces::UserWorkspaces;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+#[cfg(feature = "local_fs")]
+use std::time::Duration;
+
 use chrono::Utc;
 use futures::stream::AbortHandle;
 use itertools::Itertools;
 #[cfg_attr(not(feature = "local_fs"), allow(unused_imports))]
 use parking_lot::{FairMutex, Mutex};
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-#[cfg(feature = "local_fs")]
-use std::time::Duration;
 use zap_ng_completer::completer::{
     self, expand_command_aliases, AliasExpansionResult, CompleterOptions,
     CompletionsFallbackStrategy, MatchStrategy,
@@ -40,10 +30,20 @@ use super::generate_ai_input_suggestions::{
     create_generate_ai_input_suggestions_request, get_context_messages,
     GenerateAIInputSuggestionsRequest, GenerateAIInputSuggestionsResponseV2, NextCommandContext,
 };
-
 use crate::ai::agent::api::collect_user_rules;
 use crate::ai::agent_providers::active_ai::next_command as byop_next_command;
+use crate::ai::api_error::AIApiError;
+use crate::ai::block_context::BlockContext;
+use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::completer::SessionContext;
+use crate::report_error;
+use crate::settings::AISettings;
+use crate::terminal::event::UserBlockCompleted;
+use crate::terminal::input::{CompleterData, IntelligentAutosuggestionResult};
+use crate::terminal::model::session::Sessions;
+use crate::terminal::{History, HistoryEntry, TerminalModel};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {

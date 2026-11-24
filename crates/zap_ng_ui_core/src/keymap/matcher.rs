@@ -3,13 +3,17 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use itertools::Either;
+
 use super::{
     BindingLens, Context, CustomTag, EditableBinding, EditableBindingLens, FixedBinding, Keymap,
     Keystroke, Trigger,
 };
-use crate::{actions::StandardAction, Action, EntityId};
-use itertools::Either;
-use std::{collections::HashMap, sync::Arc};
+use crate::actions::StandardAction;
+use crate::{Action, EntityId};
 
 #[derive(Default)]
 pub struct Matcher {

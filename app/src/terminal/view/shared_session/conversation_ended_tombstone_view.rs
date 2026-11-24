@@ -4,7 +4,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::path::Path;
+
+#[cfg(not(target_family = "wasm"))]
+use zap_ng_cli::agent::Harness;
+use zap_ng_core::paths::home_relative_path;
+use zap_ng_core::ui::icons::Icon;
+use zap_ng_core::ui::theme::{AnsiColorIdentifier, Fill};
+use zap_ng_ui::elements::{
+    Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
+    MainAxisSize, Padding, ParentElement, Radius, Shrinkable, Text,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::{
+    AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
+
 use crate::ai::agent::conversation::AIConversationId;
+#[cfg(not(target_family = "wasm"))]
+use crate::ai::ambient_agents::AmbientAgentTask;
 use crate::ai::ambient_agents::{
     conversation_output_status_from_conversation, AmbientAgentTaskId, AmbientConversationStatus,
 };
@@ -17,24 +36,6 @@ use crate::util::time_format::human_readable_precise_duration;
 use crate::view_components::action_button::{ActionButton, PrimaryTheme};
 use crate::workspace::WorkspaceAction;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use std::path::Path;
-#[cfg(not(target_family = "wasm"))]
-use zap_ng_cli::agent::Harness;
-use zap_ng_core::paths::home_relative_path;
-
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::ambient_agents::AmbientAgentTask;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::ui::theme::{AnsiColorIdentifier, Fill};
-use zap_ng_ui::elements::{
-    Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
-    MainAxisSize, Padding, ParentElement, Radius, Shrinkable, Text,
-};
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::{
-    AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
-};
 
 /// Metadata collected for display in the tombstone.
 #[derive(Default)]

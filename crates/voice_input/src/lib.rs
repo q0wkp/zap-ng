@@ -3,23 +3,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: made cancelling a voice session abort the pending WAV conversion before its result is delivered; renamed the Warp and Zap names to ZapNG.
 
-use std::{io::Cursor, sync::Arc, time::Duration};
+use std::io::Cursor;
+use std::sync::Arc;
+use std::time::Duration;
 
 use base64::Engine;
-use cpal::{
-    Sample, StreamConfig,
-    traits::{DeviceTrait, HostTrait},
-};
+use cpal::traits::{DeviceTrait, HostTrait};
+use cpal::{Sample, StreamConfig};
 use futures::channel::oneshot;
 use parking_lot::Mutex;
 use rubato::{
     Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction,
 };
 use thiserror::Error;
-
 use zap_ng_ui::r#async::SpawnedFutureHandle;
 use zap_ng_ui::event::KeyState;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity, platform::MicrophoneAccessState};
+use zap_ng_ui::platform::MicrophoneAccessState;
+use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
 const DEFAULT_CHUNK_SIZE: u32 = 512;
 // We only support mono for now.

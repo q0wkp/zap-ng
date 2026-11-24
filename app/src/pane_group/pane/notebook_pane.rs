@@ -4,32 +4,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use anyhow::Context;
 use std::sync::Arc;
-use url::Url;
 
+use anyhow::Context;
+use url::Url;
 use zap_ng_ui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
 
-use crate::{
-    app_state::{LeafContents, NotebookPaneSnapshot},
-    cloud_object::Space,
-    drive::{items::ZapNGDriveItemId, ObjectTypeAndId, ZapNGDriveObjectSettings},
-    notebooks::{
-        link::{LinkEvent, NotebookLinks},
-        manager::{NotebookManager, NotebookSource},
-        notebook::{NotebookEvent, NotebookView},
-    },
-    server::ids::SyncId,
-    workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType},
-    workspaces::user_workspaces::UserWorkspaces,
-};
-
+use super::super::{DefaultSessionModeBehavior, Direction};
+use super::view::PaneView;
 use super::{
-    super::{DefaultSessionModeBehavior, Direction},
-    view::PaneView,
     DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
     ShareableLinkError,
 };
+use crate::app_state::{LeafContents, NotebookPaneSnapshot};
+use crate::cloud_object::Space;
+use crate::drive::items::ZapNGDriveItemId;
+use crate::drive::{ObjectTypeAndId, ZapNGDriveObjectSettings};
+use crate::notebooks::link::{LinkEvent, NotebookLinks};
+use crate::notebooks::manager::{NotebookManager, NotebookSource};
+use crate::notebooks::notebook::{NotebookEvent, NotebookView};
+use crate::server::ids::SyncId;
+use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub struct NotebookPane {
     view: ViewHandle<PaneView<NotebookView>>,

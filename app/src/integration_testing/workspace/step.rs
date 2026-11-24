@@ -4,12 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{async_assert, integration::TestStep, SingletonEntity};
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::{async_assert, SingletonEntity};
 
-use crate::{
-    integration_testing::view_getters::workspace_view, undo_close::UndoCloseStack,
-    workspace::Workspace,
-};
+use crate::integration_testing::view_getters::workspace_view;
+use crate::undo_close::UndoCloseStack;
+use crate::workspace::Workspace;
 
 /// Mock pressing a button on the ZapNG-native quit modal. Note that this modal is currently only
 /// used on Linux, not macOS.

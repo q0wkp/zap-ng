@@ -4,20 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{elements::MouseStateHandle, AppContext, Element};
+use zap_ng_ui::elements::MouseStateHandle;
+use zap_ng_ui::{AppContext, Element};
 
-use crate::{
-    appearance::Appearance,
-    cloud_object::{Space, StoredObjectMetadata},
-    themes::theme::Fill,
-    ui_components::icons::Icon,
-};
-
-use super::{
-    cloud_object_styling::zap_ng_drive_icon_color,
-    index::{zap_ng_drive_section_header_position_id, DriveIndexAction, DriveIndexSection},
-    DriveObjectType, ObjectTypeAndId,
-};
+use super::cloud_object_styling::zap_ng_drive_icon_color;
+use super::index::{zap_ng_drive_section_header_position_id, DriveIndexAction, DriveIndexSection};
+use super::{DriveObjectType, ObjectTypeAndId};
+use crate::appearance::Appearance;
+use crate::cloud_object::{Space, StoredObjectMetadata};
+use crate::themes::theme::Fill;
+use crate::ui_components::icons::Icon;
 
 pub mod ai_fact;
 pub mod ai_fact_collection;
@@ -50,7 +46,11 @@ pub trait ZapNGDriveItem {
     fn icon(&self, appearance: &Appearance, color: Option<Fill>) -> Option<Box<dyn Element>> {
         let object_type = self.object_type()?;
         let icon_fill = color.unwrap_or(zap_ng_drive_icon_color(appearance, object_type).into());
-        Some(Icon::from(object_type).to_zap_ng_ui_icon(icon_fill).finish())
+        Some(
+            Icon::from(object_type)
+                .to_zap_ng_ui_icon(icon_fill)
+                .finish(),
+        )
     }
 
     /// If implemented, returns a string that summarizes the primary action history. For example, "Run 2 times in the last week"

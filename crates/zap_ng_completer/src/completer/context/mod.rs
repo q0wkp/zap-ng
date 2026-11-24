@@ -11,12 +11,12 @@ use async_trait::async_trait;
 use smol_str::SmolStr;
 use typed_path::{TypedPath, TypedPathBuf};
 use zap_ng_core::command::ExitCode;
-use zap_ng_util::path::{EscapeChar, ShellFamily};
 use zap_ng_ui::platform::OperatingSystem;
-
-use crate::{completer::TopLevelCommandCaseSensitivity, signatures::CommandRegistry};
+use zap_ng_util::path::{EscapeChar, ShellFamily};
 
 use super::engine::EngineDirEntry;
+use crate::completer::TopLevelCommandCaseSensitivity;
+use crate::signatures::CommandRegistry;
 
 /// This trait may be implemented to configure behavior of the completions engine.
 pub trait CompletionContext: Send + Sync {

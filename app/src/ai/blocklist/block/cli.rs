@@ -4,53 +4,64 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: passed the new length cap of the rendered answer, and dropped the Windows Ctrl-C handling; renamed the Warp and Zap names to ZapNG.
 
-use parking_lot::{FairMutex, RwLock};
-use pathfinder_color::ColorU;
-use settings::Setting as _;
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
-use std::{cell::RefCell, cmp::Ordering, rc::Rc, sync::Arc};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::report_error;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::new_scrollable::SingleAxisConfig;
-use zap_ng_ui::elements::{
-    resizable_state_handle, ClippedScrollStateHandle, ConstrainedBox, DispatchEventResult,
-    DragBarSide, Empty, EventHandler, Fill, FormattedTextElement, Highlight, HighlightedHyperlink,
-    Hoverable, MainAxisAlignment, MainAxisSize, NewScrollable, Resizable, ResizableStateHandle,
-    SavePosition, ScrollTarget, ScrollToPositionMode, SelectableArea, SizeConstraintCondition,
-    SizeConstraintSwitch,
-};
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::platform::{Cursor, OperatingSystem};
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::units::IntoPixels;
 
 use lazy_static::lazy_static;
-use pathfinder_geometry::vector::vec2f;
-
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
+use parking_lot::{FairMutex, RwLock};
+use pathfinder_color::ColorU;
+use pathfinder_geometry::vector::vec2f;
+use settings::Setting as _;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::report_error;
 use zap_ng_core::semantic_selection::SemanticSelection;
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_editor::{
-    content::buffer::InitialBufferState, render::element::VerticalExpansionBehavior,
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_editor::content::buffer::InitialBufferState;
+use zap_ng_editor::render::element::VerticalExpansionBehavior;
+use zap_ng_ui::clipboard::ClipboardContent;
+use zap_ng_ui::elements::new_scrollable::SingleAxisConfig;
+use zap_ng_ui::elements::{
+    resizable_state_handle, Border, ChildAnchor, ChildView, ClippedScrollStateHandle,
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, DragBarSide,
+    DropShadow, Empty, EventHandler, Expanded, Fill, Flex, FormattedTextElement, Highlight,
+    HighlightedHyperlink, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
+    NewScrollable, OffsetPositioning, ParentElement, PositionedElementAnchor,
+    PositionedElementOffsetBounds, Radius, Resizable, ResizableStateHandle, SavePosition,
+    ScrollTarget, ScrollToPositionMode, SelectableArea, SelectionHandle, Shrinkable,
+    SizeConstraintCondition, SizeConstraintSwitch, Stack, Text,
 };
-use zap_ng_ui::r#async::Timer;
+use zap_ng_ui::fonts::{Properties, Style, Weight};
+use zap_ng_ui::keymap::{EditableBinding, Keystroke};
+use zap_ng_ui::platform::{Cursor, OperatingSystem};
+use zap_ng_ui::r#async::{SpawnedFutureHandle, Timer};
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::units::IntoPixels;
 use zap_ng_ui::{
-    clipboard::ClipboardContent,
-    elements::{
-        Border, ChildAnchor, ChildView, Container, CornerRadius, CrossAxisAlignment, DropShadow,
-        Expanded, Flex, MouseStateHandle, OffsetPositioning, ParentElement,
-        PositionedElementAnchor, PositionedElementOffsetBounds, Radius, SelectionHandle,
-        Shrinkable, Stack, Text,
-    },
-    fonts::{Properties, Style},
-    keymap::{EditableBinding, Keystroke},
-    r#async::SpawnedFutureHandle,
     AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
 
-use crate::ai::agent::{AIAgentPtyWriteMode, CancellationReason};
+use super::cli_controller::{CLISubagentController, CLISubagentEvent, UserTakeOverReason};
+use super::model::{AIBlockModel, AIBlockModelHelper, AIBlockModelImpl, AIBlockOutputStatus};
+use super::view_impl::common::{
+    render_debug_footer, render_failed_output, render_informational_footer, render_text_sections,
+    DebugFooterProps, FailedOutputProps, TextSectionsProps,
+};
+use super::view_impl::output::are_all_text_sections_empty;
+use super::{EmbeddedCodeEditorView, SecretRedactionState, TableSectionHandles};
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::icons::yellow_stop_icon;
+use crate::ai::agent::task::TaskId;
+use crate::ai::agent::{
+    AIAgentActionType, AIAgentExchangeId, AIAgentInput, AIAgentOutput, AIAgentOutputMessageType,
+    AIAgentPtyWriteMode, AIAgentText, AIAgentTextSection, CancellationReason, ProgrammingLanguage,
+    WebSearchStatus,
+};
 use crate::ai::blocklist::block::view_impl::common::{
     render_query_text, UserQueryProps, BLOCKED_ACTION_MESSAGE_FOR_GREP_OR_FILE_GLOB,
     BLOCKED_ACTION_MESSAGE_FOR_READING_FILES,
@@ -58,71 +69,42 @@ use crate::ai::blocklist::block::view_impl::common::{
     LOAD_OUTPUT_MESSAGE_FOR_FILE_GLOB, LOAD_OUTPUT_MESSAGE_FOR_GREP,
     LOAD_OUTPUT_MESSAGE_FOR_READING_FILES, LOAD_OUTPUT_MESSAGE_FOR_WEB_SEARCH,
 };
+use crate::ai::blocklist::block::TextLocation;
+use crate::ai::blocklist::code_block::CodeSnippetButtonHandles;
+use crate::ai::blocklist::inline_action::inline_action_icons::icon_size;
 use crate::ai::blocklist::permissions::is_agent_mode_autonomy_allowed;
+use crate::ai::blocklist::{
+    BlocklistAIActionModel, BlocklistAIHistoryEvent, BlocklistAIPermissions,
+};
 use crate::ai::control_code_parser::{parse_control_codes_from_bytes, ParsedControlCodeOutput};
-use crate::code::editor::view::{CodeEditorEvent, CodeEditorRenderOptions};
-use crate::menu::MenuItemFields;
-use crate::send_telemetry_from_ctx;
+use crate::ai::execution_profiles::profiles::{
+    AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
+};
+use crate::code::editor::view::{CodeEditorEvent, CodeEditorRenderOptions, CodeEditorView};
+use crate::code::editor_management::CodeSource;
+use crate::editor::InteractionState;
+use crate::menu::{Event as MenuEvent, Menu, MenuItemFields, MenuVariant};
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{AISettings, SelectionSettings};
+use crate::settings_view::SettingsSection;
 use crate::terminal::input::SET_INPUT_MODE_TERMINAL_ACTION_NAME;
 use crate::terminal::model::block::{AgentInteractionMetadata, BlockId};
 use crate::terminal::resizable_data::{ModalType, ResizableData};
+use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::terminal::{ShellLaunchData, TerminalModel};
+use crate::ui_components::blended_colors;
+use crate::ui_components::icons::Icon;
+use crate::util::link_detection::{detect_links, DetectedLinksState};
+use crate::view_components::action_button::{
+    ButtonSize, KeystrokeSource, NakedTheme, PrimaryTheme,
+};
+use crate::view_components::compactible_action_button::{
+    render_compact_and_regular_button_rows, CompactibleActionButton, RenderCompactibleActionButton,
+};
+use crate::view_components::compactible_split_action_button::CompactibleSplitActionButton;
 use crate::view_components::DismissibleToast;
 use crate::workspace::WorkspaceAction;
-use crate::ToastStack;
-use crate::{
-    ai::{
-        agent::{
-            conversation::AIConversationId, task::TaskId, AIAgentActionType, AIAgentExchangeId,
-            AIAgentOutput, AIAgentOutputMessageType, AIAgentText, AIAgentTextSection,
-            ProgrammingLanguage, WebSearchStatus,
-        },
-        blocklist::{
-            code_block::CodeSnippetButtonHandles, BlocklistAIActionModel, BlocklistAIHistoryEvent,
-            BlocklistAIPermissions,
-        },
-        execution_profiles::profiles::{AIExecutionProfilesModel, AIExecutionProfilesModelEvent},
-    },
-    code::{editor::view::CodeEditorView, editor_management::CodeSource},
-    editor::InteractionState,
-    menu::{Event as MenuEvent, Menu, MenuVariant},
-    settings_view::SettingsSection,
-    terminal::safe_mode_settings::get_secret_obfuscation_mode,
-    ui_components::{blended_colors, icons::Icon},
-    view_components::{
-        action_button::{ButtonSize, KeystrokeSource, NakedTheme, PrimaryTheme},
-        compactible_action_button::{
-            render_compact_and_regular_button_rows, CompactibleActionButton,
-            RenderCompactibleActionButton,
-        },
-        compactible_split_action_button::CompactibleSplitActionButton,
-    },
-    BlocklistAIHistoryModel,
-};
-
-use crate::ai::agent::AIAgentInput;
-use crate::ai::blocklist::block::TextLocation;
-use crate::util::link_detection::{detect_links, DetectedLinksState};
-
-use crate::ai::agent::icons::yellow_stop_icon;
-use crate::ai::blocklist::inline_action::inline_action_icons::icon_size;
-
-use super::cli_controller::{CLISubagentController, CLISubagentEvent, UserTakeOverReason};
-use super::model::AIBlockModelHelper;
-use super::TableSectionHandles;
-use super::{
-    model::{AIBlockModel, AIBlockModelImpl, AIBlockOutputStatus},
-    view_impl::{
-        common::{
-            render_debug_footer, render_failed_output, render_informational_footer,
-            render_text_sections, DebugFooterProps, FailedOutputProps, TextSectionsProps,
-        },
-        output::are_all_text_sections_empty,
-    },
-    EmbeddedCodeEditorView, SecretRedactionState,
-};
+use crate::{send_telemetry_from_ctx, BlocklistAIHistoryModel, ToastStack};
 const MENU_WIDTH: f32 = 200.0;
 const MAX_HEIGHT: f32 = 320.0;
 // CLI agent 浮窗的最小宽度，避免内容被拖到不可读；外层布局也复用该值保持约束一致。
@@ -309,7 +291,8 @@ const HAS_PENDING_NON_TRANSFER_CONTROL_ACTION_CONTEXT_KEY: &str =
 const BLOCKED_ACTION_MESSAGE_FOR_TRANSFER_CONTROL: &str = "Agent is asking you to take control.";
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::{macros::*, FixedBinding};
+    use zap_ng_ui::keymap::macros::*;
+    use zap_ng_ui::keymap::FixedBinding;
 
     app.register_fixed_bindings([
         FixedBinding::new(
@@ -2815,9 +2798,11 @@ fn render_blocked_action(props: BlockedActionProps<'_>, app: &AppContext) -> Box
 
 #[cfg(test)]
 mod tests {
+    use zap_ng_ui::elements::SelectionBound;
+    use zap_ng_ui::text::SelectionType;
+
     use super::*;
     use crate::ai::agent::{AIAgentOutputMessage, AgentOutputText, MessageId};
-    use zap_ng_ui::{elements::SelectionBound, text::SelectionType};
 
     fn cli_subagent_test_text_output(
         message_id: &str,

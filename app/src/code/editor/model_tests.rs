@@ -4,20 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use futures::channel::oneshot;
 use std::path::Path;
+
+use futures::channel::oneshot;
 use vec1::vec1;
 use zap_ng_editor::content::buffer::{InitialBufferState, SelectionOffsets};
 use zap_ng_editor::multiline::MultilineString;
+use zap_ng_ui::text::point::Point;
+use zap_ng_ui::App;
 use zap_ng_util::content_version::ContentVersion;
-use zap_ng_ui::{text::point::Point, App};
-
-use crate::{
-    code::editor::line::EditorLineLocation, code::editor::view::code_text_styles,
-    settings::FontSettings, test_util::settings::initialize_settings_for_tests,
-};
 
 use super::*;
+use crate::code::editor::line::EditorLineLocation;
+use crate::code::editor::view::code_text_styles;
+use crate::settings::FontSettings;
+use crate::test_util::settings::initialize_settings_for_tests;
 
 fn initialize_deps(app: &mut App) {
     app.add_singleton_model(|_| Appearance::mock());

@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added tests that an unparsable file config is not taken for an empty one and that a missing one is reported as missing.
 
-use super::{parse_mcp_config_file, substitute_env_vars, FileMCPConfigParseOutcome, MCPProvider};
 use std::env;
+
+use super::{parse_mcp_config_file, substitute_env_vars, FileMCPConfigParseOutcome, MCPProvider};
 
 fn cleanup_env_vars(vars: &[&str]) {
     for var in vars {

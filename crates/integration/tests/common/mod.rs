@@ -6,9 +6,9 @@
 
 use std::env;
 use std::process::Stdio;
-use zap_ng_ui::integration::RERUN_EXIT_CODE;
 
 use command::blocking::Command;
+use zap_ng_ui::integration::RERUN_EXIT_CODE;
 
 const MAX_TEST_RUNS: usize = 10;
 

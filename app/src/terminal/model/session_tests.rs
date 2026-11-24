@@ -5,9 +5,10 @@
 
 use std::collections::HashMap;
 
+use zap_ng_ui::elements::Empty;
+use zap_ng_ui::platform::WindowStyle;
 use zap_ng_ui::{
-    elements::Empty, platform::WindowStyle, App, AppContext, Element, Entity, ModelHandle,
-    TypedActionView, View, ViewContext,
+    App, AppContext, Element, Entity, ModelHandle, TypedActionView, View, ViewContext,
 };
 
 use super::{BootstrapSessionType, SessionId, SessionInfo, Sessions, SessionsEvent};

@@ -4,12 +4,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::appearance::Appearance;
-use crate::drive::cloud_object_styling::zap_ng_drive_icon_color;
-use crate::drive::DriveObjectType;
-use crate::search::FilterChipRenderer as CommonFilterChipRenderer;
-use crate::search::QueryFilter;
-use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
 use pathfinder_color::ColorU;
 use zap_ng_ui::elements::{
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable, Icon,
@@ -17,6 +11,12 @@ use zap_ng_ui::elements::{
 };
 use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::{Element, EventContext};
+
+use crate::appearance::Appearance;
+use crate::drive::cloud_object_styling::zap_ng_drive_icon_color;
+use crate::drive::DriveObjectType;
+use crate::search::{FilterChipRenderer as CommonFilterChipRenderer, QueryFilter};
+use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
 
 /// Trait to render filter chips for the command palette.
 pub trait FilterChipRenderer: crate::search::FilterChipRenderer {
@@ -129,7 +129,9 @@ impl FilterChipRenderer for QueryFilter {
                 .theme()
                 .main_text_color(appearance.theme().surface_2())
                 .into_solid(),
-            QueryFilter::Workflows => zap_ng_drive_icon_color(appearance, DriveObjectType::Workflow),
+            QueryFilter::Workflows => {
+                zap_ng_drive_icon_color(appearance, DriveObjectType::Workflow)
+            }
             QueryFilter::Notebooks => zap_ng_drive_icon_color(
                 appearance,
                 DriveObjectType::Notebook {
@@ -153,8 +155,9 @@ impl FilterChipRenderer for QueryFilter {
 }
 
 mod styles {
-    use crate::themes::theme::{Blend, Fill, ZapNGTheme};
     use zap_ng_ui::elements::{Border, MouseState};
+
+    use crate::themes::theme::{Blend, Fill, ZapNGTheme};
 
     /// Size of the border when the query filter is hovered.
     const HOVERED_BORDER_SIZE: f32 = 2.;

@@ -5,10 +5,6 @@
 
 use std::time::{Duration, SystemTime};
 
-use crate::settings::{AISettings, AISettingsChangedEvent};
-use crate::terminal::event::{AfterBlockCompletedEvent, BlockType, UserBlockCompleted};
-use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
-use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 pub use ai::api_keys::AwsCredentials;
 use ai::api_keys::{ApiKeyManager, AwsCredentialsRefreshStrategy, AwsCredentialsState};
 use anyhow::Context;
@@ -18,8 +14,14 @@ use futures::channel::oneshot::channel;
 use futures::future::BoxFuture;
 use tokio::sync::OnceCell;
 use vec1::vec1;
-use zap_ng_managed_secrets::{client::IdentityTokenOptions, ManagedSecretManager};
+use zap_ng_managed_secrets::client::IdentityTokenOptions;
+use zap_ng_managed_secrets::ManagedSecretManager;
 use zap_ng_ui::{ModelContext, ModelHandle, SingletonEntity};
+
+use crate::settings::{AISettings, AISettingsChangedEvent};
+use crate::terminal::event::{AfterBlockCompletedEvent, BlockType, UserBlockCompleted};
+use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 /// Errors that can occur when loading AWS credentials.
 #[derive(Debug, Clone)]

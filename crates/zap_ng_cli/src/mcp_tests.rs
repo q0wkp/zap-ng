@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::*;
-use clap::builder::TypedValueParser;
 use std::ffi::OsStr;
+
+use clap::builder::TypedValueParser;
+
+use super::*;
 
 fn parse_mcp_spec(value: &str) -> Result<MCPSpec, clap::Error> {
     let cmd = clap::Command::new("test");

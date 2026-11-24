@@ -12,6 +12,7 @@ use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_ui::fonts::FamilyId;
 use zap_ng_ui::{AppContext, SingletonEntity};
 
+use super::{AcceptSlashCommandOrSavedPrompt, InlineItem};
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::StoredObject;
 use crate::search::async_snapshot_data_source::AsyncSnapshotDataSource;
@@ -21,8 +22,6 @@ use crate::search::FuzzyMatchWorkflowResult;
 use crate::server::ids::SyncId;
 use crate::settings::AISettings;
 use crate::workflows::WorkflowObjectModel;
-
-use super::{AcceptSlashCommandOrSavedPrompt, InlineItem};
 
 pub(super) struct SavedPromptCandidate {
     pub(super) id: SyncId,

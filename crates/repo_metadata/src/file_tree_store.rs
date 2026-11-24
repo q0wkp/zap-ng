@@ -5,12 +5,14 @@
 
 mod file_tree_state;
 
+use std::sync::Arc;
+
+use ignore::gitignore::Gitignore;
+use zap_ng_ui::ModelHandle;
+use zap_ng_util::standardized_path::StandardizedPath;
+
 use crate::file_tree_store::file_tree_state::FileTreeMapStore;
 use crate::{BuildTreeError, Entry, FileId, FileMetadata, Repository};
-use ignore::gitignore::Gitignore;
-use std::sync::Arc;
-use zap_ng_util::standardized_path::StandardizedPath;
-use zap_ng_ui::ModelHandle;
 
 #[derive(Debug, Clone)]
 pub struct FileTreeEntry {

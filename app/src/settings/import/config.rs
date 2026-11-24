@@ -4,34 +4,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{path::PathBuf, sync::Arc};
+use std::path::PathBuf;
+use std::sync::Arc;
 
+use async_trait::async_trait;
 use pathfinder_color::ColorU;
 use serde::Serialize;
 use strum_macros::EnumIter;
-use zap_ng_core::ui::{
-    color::hex_color::HexColorError as UiHexColorError,
-    theme::{AnsiColors, ZapNGTheme},
-};
-
-use async_trait::async_trait;
 use thiserror::Error;
-use zap_ng_ui::{fonts::FontInfo, keymap::Keystroke, DisplayIdx};
+use zap_ng_core::ui::color::hex_color::HexColorError as UiHexColorError;
+use zap_ng_core::ui::theme::{AnsiColors, ZapNGTheme};
+use zap_ng_ui::fonts::FontInfo;
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::DisplayIdx;
 
-use crate::{
-    interval_timer::IntervalTimer,
-    root_view::QuakeModePinPosition,
-    settings::ExtraMetaKeys,
-    terminal::session_settings::{StartupShell, WorkingDirectoryConfig},
-    themes::theme_creator::pick_accent_color_from_options,
-};
-#[cfg(feature = "local_fs")]
-use crate::{themes::theme_creator_body::ThemeCreatorBody, user_config};
-
-use super::{alacritty_parser::AlacrittyConfig, model::TerminalType};
-
+use super::alacritty_parser::AlacrittyConfig;
 #[cfg(target_os = "macos")]
 use super::iterm_parser::ITermProfile;
+use super::model::TerminalType;
+use crate::interval_timer::IntervalTimer;
+use crate::root_view::QuakeModePinPosition;
+use crate::settings::ExtraMetaKeys;
+use crate::terminal::session_settings::{StartupShell, WorkingDirectoryConfig};
+use crate::themes::theme_creator::pick_accent_color_from_options;
+#[cfg(feature = "local_fs")]
+use crate::{themes::theme_creator_body::ThemeCreatorBody, user_config};
 
 #[derive(Debug)]
 pub enum ThemeType {

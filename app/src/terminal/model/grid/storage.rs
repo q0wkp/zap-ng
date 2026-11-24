@@ -1,7 +1,8 @@
-use serde::{Deserialize, Serialize};
 use std::cmp::{max, PartialEq};
 use std::mem;
 use std::ops::{Index, IndexMut};
+
+use serde::{Deserialize, Serialize};
 
 use crate::terminal::model::grid::row::Row;
 use crate::terminal::model::index::VisibleRow;

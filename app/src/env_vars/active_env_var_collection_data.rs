@@ -4,21 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    cloud_object::{
-        breadcrumbs::ContainingObject,
-        model::{persistence::ObjectStoreEvent, view::ObjectStoreViewModel},
-        Owner, Revision, Space, StoredObject,
-    },
-    drive::sharing::{ContentEditability, SharingAccessLevel},
-    env_vars::EnvVarCollectionObject,
-    server::ids::{ClientId, SyncId},
-    AppContext, ObjectStoreModel,
-};
-
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
 use super::EnvVarCollectionObjectModel;
+use crate::cloud_object::breadcrumbs::ContainingObject;
+use crate::cloud_object::model::persistence::ObjectStoreEvent;
+use crate::cloud_object::model::view::ObjectStoreViewModel;
+use crate::cloud_object::{Owner, Revision, Space, StoredObject};
+use crate::drive::sharing::{ContentEditability, SharingAccessLevel};
+use crate::env_vars::EnvVarCollectionObject;
+use crate::server::ids::{ClientId, SyncId};
+use crate::{AppContext, ObjectStoreModel};
 
 #[derive(Default, Clone)]
 pub enum ActiveEnvVarCollection {

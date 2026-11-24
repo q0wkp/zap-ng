@@ -5,17 +5,18 @@
 
 #![cfg(not(target_family = "wasm"))] // Tantivy is not supported for wasm target as of now.
 
+use std::collections::{HashMap, HashSet};
+use std::iter::Peekable;
+use std::sync::Arc;
+use std::thread::available_parallelism;
+use std::time::Duration;
+
 use anyhow::Context;
 use futures::FutureExt as _;
 use instant::Instant;
 use itertools::Itertools;
 use parking_lot::{Mutex, RwLock};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
-use std::iter::Peekable;
-use std::sync::Arc;
-use std::thread::available_parallelism;
-use std::time::Duration;
 use string_offset::ByteOffset;
 use strum_macros::Display;
 use tantivy::collector::TopDocs;
@@ -26,11 +27,11 @@ use tantivy::schema::{
     BytesOptions, Field, FieldEntry, IndexRecordOption, OwnedValue, Schema, TextFieldIndexing,
     STORED, TEXT,
 };
+use tantivy::snippet::SnippetGenerator;
 use tantivy::tokenizer::{Token, TokenStream, Tokenizer};
-use tantivy::{
-    snippet::SnippetGenerator, Index, IndexReader, IndexWriter, ReloadPolicy, TantivyDocument, Term,
-};
-use zap_ng_ui::r#async::{block_on, executor::Background, Timer};
+use tantivy::{Index, IndexReader, IndexWriter, ReloadPolicy, TantivyDocument, Term};
+use zap_ng_ui::r#async::executor::Background;
+use zap_ng_ui::r#async::{block_on, Timer};
 
 pub type FullTextSearchDocumentEntry = HashMap<String, FullTextSearchFieldValue>;
 

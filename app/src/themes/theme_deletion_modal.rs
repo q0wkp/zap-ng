@@ -3,17 +3,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::modal::Modal;
-use crate::themes::theme::ThemeKind;
-use crate::themes::theme_deletion_body::{ThemeDeletionBody, ThemeDeletionBodyEvent};
 use std::default::Default;
+
 use zap_ng_ui::fonts::Weight;
 use zap_ng_ui::keymap::FixedBinding;
 use zap_ng_ui::presenter::ChildView;
 use zap_ng_ui::ui_components::components::{Coords, UiComponentStyles};
-use zap_ng_ui::AppContext;
-use zap_ng_ui::ViewHandle;
-use zap_ng_ui::{Element, Entity, TypedActionView, View, ViewContext};
+use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle};
+
+use crate::modal::Modal;
+use crate::themes::theme::ThemeKind;
+use crate::themes::theme_deletion_body::{ThemeDeletionBody, ThemeDeletionBodyEvent};
 
 const THEME_DELETION_MODAL_HEADER: &str = "Are you sure you want to delete this theme?";
 

@@ -8,17 +8,18 @@
 // author: logic
 // date: 2026-05-26
 
+use std::collections::{HashSet, VecDeque};
+
+use diesel::connection::{Connection, SimpleConnection};
+use diesel::{QueryDsl, RunQueryDsl};
+use serde::{Deserialize, Serialize};
+use zap_ng_sync::{SyncDataProvider, SyncEngineError, SyncVersionStore, crypto};
+use zeroize::Zeroizing;
+
 use crate::db::with_conn;
 use crate::repository::{SshRepository, SyncMetaRepository};
 use crate::secrets::{KeychainSecretStore, SecretKind, SshSecretStore};
 use crate::types::{NodeKind, OneKeyCredentialKind};
-use diesel::connection::{Connection, SimpleConnection};
-use diesel::{QueryDsl, RunQueryDsl};
-use serde::{Deserialize, Serialize};
-use std::collections::{HashSet, VecDeque};
-use zap_ng_sync::crypto;
-use zap_ng_sync::{SyncDataProvider, SyncEngineError, SyncVersionStore};
-use zeroize::Zeroizing;
 
 /// keychain 三种凭据 kind,用于 collect/apply/orphan-cleanup 时统一遍历
 const ALL_SECRET_KINDS: [SecretKind; 4] = [

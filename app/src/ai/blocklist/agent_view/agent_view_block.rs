@@ -6,30 +6,27 @@
 
 use pathfinder_color::ColorU;
 use settings::Setting;
-use zap_ng_core::ui::{appearance::Appearance, Icon};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::Icon;
+use zap_ng_ui::elements::{
+    ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, Hoverable, MainAxisSize,
+    MouseStateHandle, ParentElement, Shrinkable, Text,
+};
+use zap_ng_ui::fonts::Weight::Bold;
+use zap_ng_ui::fonts::{Properties, Style};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::prelude::{Border, CornerRadius, Radius};
+use zap_ng_ui::text_layout::ClipConfig;
 use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, Hoverable, MainAxisSize,
-        MouseStateHandle, ParentElement, Shrinkable, Text,
-    },
-    fonts::{Properties, Style, Weight::Bold},
-    platform::Cursor,
-    prelude::{Border, CornerRadius, Radius},
-    text_layout::ClipConfig,
     Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::{
-    ai::{
-        agent::conversation::{AIConversationId, ConversationStatus},
-        blocklist::BlocklistAIHistoryEvent,
-    },
-    terminal::BlockListSettings,
-    ui_components::blended_colors,
-    BlocklistAIHistoryModel,
-};
-
 use super::{AgentViewController, AgentViewEntryOrigin};
+use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
+use crate::ai::blocklist::BlocklistAIHistoryEvent;
+use crate::terminal::BlockListSettings;
+use crate::ui_components::blended_colors;
+use crate::BlocklistAIHistoryModel;
 
 #[derive(Default)]
 struct StateHandles {

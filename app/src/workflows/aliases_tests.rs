@@ -3,10 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::settings::init_and_register_user_preferences;
+use settings::manager::SettingsManager;
 
 use super::*;
-use settings::manager::SettingsManager;
+use crate::settings::init_and_register_user_preferences;
 
 #[test]
 fn test_set_aliases() {

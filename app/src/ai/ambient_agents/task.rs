@@ -14,10 +14,9 @@ use zap_ng_core::report_error;
 use zap_ng_core::ui::theme::ZapNGTheme;
 use zap_ng_ui::color::ColorU;
 
+use super::AmbientAgentTaskId;
 use crate::ai::artifacts::{deserialize_artifacts, Artifact};
 use crate::ui_components::icons::Icon;
-
-use super::AmbientAgentTaskId;
 
 /// Runtime configuration snapshot for agent execution.
 ///

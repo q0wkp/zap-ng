@@ -9,10 +9,10 @@
 use anyhow::{Context, Result};
 use serde::Serialize;
 use zap_ng_cli::agent::OutputFormat;
-use zap_ng_ui::{platform::TerminationMode, AppContext, SingletonEntity};
+use zap_ng_ui::platform::TerminationMode;
+use zap_ng_ui::{AppContext, SingletonEntity};
 
-use crate::auth::AuthStateProvider;
-use crate::auth::PrincipalType;
+use crate::auth::{AuthStateProvider, PrincipalType};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 #[derive(Serialize)]

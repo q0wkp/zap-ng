@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::*;
 use clap::Parser;
 
+use super::*;
 use crate::agent::{AgentCommand, Harness};
 // ZapNG Wave 7-2:`environment` CLI 随 cloud ambient agent 主体物理删。
 

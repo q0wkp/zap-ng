@@ -11,7 +11,6 @@ pub mod switch;
 pub mod tooltip;
 
 pub use keyboard_shortcut::KeyboardShortcut;
-
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_ui::Element;
 

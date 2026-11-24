@@ -5,26 +5,23 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{platform::WindowStyle, App};
-
-use crate::{
-    ai::blocklist::BlocklistAIHistoryModel,
-    auth::{AuthManager, AuthStateProvider},
-    cloud_object::update_manager::UpdateManager,
-    cloud_object::{
-        model::{persistence::ObjectStoreModel, view::ObjectStoreViewModel},
-        Space,
-    },
-    drive::index::DriveIndexSection,
-    network::NetworkStatus,
-    settings_view::keybindings::KeybindingChangedNotifier,
-    terminal::resizable_data::ResizableData,
-    test_util::settings::initialize_settings_for_tests,
-    workspaces::user_workspaces::UserWorkspaces,
-    Assets, ObjectActions,
-};
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::App;
 
 use super::DrivePanel;
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::auth::{AuthManager, AuthStateProvider};
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::view::ObjectStoreViewModel;
+use crate::cloud_object::update_manager::UpdateManager;
+use crate::cloud_object::Space;
+use crate::drive::index::DriveIndexSection;
+use crate::network::NetworkStatus;
+use crate::settings_view::keybindings::KeybindingChangedNotifier;
+use crate::terminal::resizable_data::ResizableData;
+use crate::test_util::settings::initialize_settings_for_tests;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::{Assets, ObjectActions};
 
 fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);

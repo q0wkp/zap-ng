@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -14,24 +14,24 @@
 mod block_onboarding_layer;
 mod login_layer;
 mod rendering;
-pub use block_onboarding_layer::{BlockOnboarding, BLOCK_ONBOARDING_LAYER};
-pub use improved_palette_search_layer::{ImprovedPaletteSearch, IMPROVED_PALETTE_SEARCH_LAYER};
-pub use login_layer::LOGIN_LAYER;
-use zap_ng_core::user_preferences::GetUserPreferences as _;
-
-use crate::auth::AuthStateProvider;
-use crate::channel::{Channel, ChannelState};
-use anyhow::Result;
-use dashmap::DashMap;
-use lazy_static::lazy_static;
+use std::collections::HashMap;
 use std::fmt;
+use std::hash::Hasher;
 use std::marker::Copy;
 use std::ops::Range;
 use std::str::FromStr;
-use std::{collections::HashMap, hash::Hasher};
 
+use anyhow::Result;
+pub use block_onboarding_layer::{BlockOnboarding, BLOCK_ONBOARDING_LAYER};
+use dashmap::DashMap;
+pub use improved_palette_search_layer::{ImprovedPaletteSearch, IMPROVED_PALETTE_SEARCH_LAYER};
+use lazy_static::lazy_static;
+pub use login_layer::LOGIN_LAYER;
+use zap_ng_core::user_preferences::GetUserPreferences as _;
 use zap_ng_ui::{AppContext, SingletonEntity};
 
+use crate::auth::AuthStateProvider;
+use crate::channel::{Channel, ChannelState};
 use crate::send_telemetry_sync_from_app_ctx;
 
 /// Number of buckets we are using to partition user traffic. The largest valid

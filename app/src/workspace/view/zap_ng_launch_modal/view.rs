@@ -9,7 +9,8 @@ use markdown_parser::{
 };
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::theme::{phenomenon::PhenomenonStyle, Fill};
+use zap_ng_core::ui::theme::phenomenon::PhenomenonStyle;
+use zap_ng_core::ui::theme::Fill;
 use zap_ng_ui::assets::asset_cache::AssetSource;
 use zap_ng_ui::elements::{
     Align, CacheOption, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius,

@@ -5,7 +5,7 @@
 
 use ai::skills::SkillReference;
 use zap_ng_ui::elements::ChildView;
-use zap_ng_ui::{Element, Entity, ModelHandle, View, ViewContext, ViewHandle};
+use zap_ng_ui::{Element, Entity, EntityId, ModelHandle, View, ViewContext, ViewHandle};
 
 use crate::ai::blocklist::agent_view::AgentViewController;
 use crate::search::data_source::Query;
@@ -19,7 +19,6 @@ use crate::terminal::input::suggestions_mode_model::{
     InputSuggestionsModeEvent, InputSuggestionsModeModel,
 };
 use crate::terminal::model::session::active_session::ActiveSession;
-use zap_ng_ui::EntityId;
 
 #[derive(Debug, Clone)]
 pub enum InlineSkillSelectorEvent {

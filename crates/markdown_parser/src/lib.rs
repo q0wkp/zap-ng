@@ -4,9 +4,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::any::Any;
+use std::collections::VecDeque;
+use std::fmt;
+use std::fmt::Debug;
 use std::ops::Range;
 use std::sync::Arc;
-use std::{collections::VecDeque, fmt, fmt::Debug};
 
 pub mod html_parser;
 pub mod markdown_parser;

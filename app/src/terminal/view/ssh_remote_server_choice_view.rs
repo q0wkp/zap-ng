@@ -24,29 +24,28 @@
 //! deregistered) is the parent's responsibility.
 use settings::Setting;
 use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::elements::{
+    Border, ChildView, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
+};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{
-        Border, ChildView, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
-    },
-    platform::Cursor,
-    ui_components::components::{UiComponent, UiComponentStyles},
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use crate::{
-    ai::blocklist::{
-        block::keyboard_navigable_buttons::{rich_navigation_button, KeyboardNavigableButtons},
-        inline_action::inline_action_header::{HeaderConfig, INLINE_ACTION_HORIZONTAL_PADDING},
-    },
-    send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    terminal::model::session::SessionId,
-    terminal::zapngify::settings::{SshExtensionInstallMode, ZapNGifySettings},
-    ui_components::blended_colors,
-    Appearance,
+use crate::ai::blocklist::block::keyboard_navigable_buttons::{
+    rich_navigation_button, KeyboardNavigableButtons,
 };
+use crate::ai::blocklist::inline_action::inline_action_header::{
+    HeaderConfig, INLINE_ACTION_HORIZONTAL_PADDING,
+};
+use crate::server::telemetry::TelemetryEvent;
+use crate::terminal::model::session::SessionId;
+use crate::terminal::zapngify::settings::{SshExtensionInstallMode, ZapNGifySettings};
+use crate::ui_components::blended_colors;
+use crate::{send_telemetry_from_ctx, Appearance};
 
 const PROMPT_BORDER_RADIUS: f32 = 8.;
 

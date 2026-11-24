@@ -3,19 +3,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    elements::{
-        self, Align, Border, CacheOption, ConstrainedBox, Container, Element, Image, ParentElement,
-        Text,
-    },
-    ui_components::components::{UiComponent, UiComponentStyles},
+use pathfinder_geometry::vector::vec2f;
+use zap_ng_core::ui::external_product_icon::ExternalProductIcon;
+use zap_ng_core::ui::icons::Icon;
+use zap_ng_ui::elements::{
+    self, Align, Border, CacheOption, ChildAnchor, ConstrainedBox, Container, Element, Image,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack, Text,
 };
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
 
 use super::red_notification_dot::RedNotificationDot;
-use zap_ng_core::ui::{external_product_icon::ExternalProductIcon, icons::Icon};
-
-use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::elements::{ChildAnchor, OffsetPositioning, ParentAnchor, ParentOffsetBounds, Stack};
 
 pub enum AvatarContent {
     /// Rendered as capital initial of the given display name.

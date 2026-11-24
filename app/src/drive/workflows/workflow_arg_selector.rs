@@ -4,52 +4,41 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use itertools::Itertools;
-use std::{collections::HashMap, rc::Rc};
 use strum::IntoEnumIterator;
-use zap_ng_core::ui::{appearance::Appearance, theme::Fill};
+use strum_macros::{EnumIter, IntoStaticStr};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::theme::Fill;
 use zap_ng_editor::editor::NavigationKey;
+use zap_ng_ui::elements::{
+    Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Empty, EventHandler,
+    Flex, Hoverable, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth, Shrinkable, Stack, Text,
+};
+use zap_ng_ui::fonts::FamilyId;
+use zap_ng_ui::geometry::vector::vec2f;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::text::Span;
+use zap_ng_ui::ui_components::toggle_menu::{ToggleMenuItem, ToggleMenuStateHandle};
 use zap_ng_ui::{
-    elements::{
-        Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Empty, EventHandler,
-        Flex, Hoverable, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentElement, Radius,
-        ScrollbarWidth, Shrinkable, Stack, Text,
-    },
-    geometry::vector::vec2f,
-    ui_components::{
-        components::{Coords, UiComponent, UiComponentStyles},
-        text::Span,
-        toggle_menu::{ToggleMenuItem, ToggleMenuStateHandle},
-    },
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use crate::{
-    editor::{
-        EditorOptions, EditorView, EnterSettings, Event as EditorEvent, InteractionState,
-        PropagateAndNoOpNavigationKeys, TextOptions,
-    },
-    server::ids::SyncId,
-    ui_components::{
-        buttons::{highlight, icon_button},
-        icons::{self, Icon},
-    },
-    workflows::workflow::ArgumentType,
-};
-
-use zap_ng_ui::platform::Cursor;
-
-use zap_ng_ui::{
-    elements::{ParentAnchor, ParentOffsetBounds},
-    fonts::FamilyId,
-};
-
-use crate::editor::EnterAction;
-use strum_macros::{EnumIter, IntoStaticStr};
-
 use super::enum_creation_dialog::WorkflowEnumData;
+use crate::editor::{
+    EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent, InteractionState,
+    PropagateAndNoOpNavigationKeys, TextOptions,
+};
+use crate::server::ids::SyncId;
+use crate::ui_components::buttons::{highlight, icon_button};
+use crate::ui_components::icons::{self, Icon};
+use crate::workflows::workflow::ArgumentType;
 
 const ARGUMENT_EDITOR_FONT_SIZE: f32 = 14.;
 const DROPDOWN_PADDING: f32 = 8.;

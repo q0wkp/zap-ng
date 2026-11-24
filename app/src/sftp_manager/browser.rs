@@ -27,20 +27,11 @@ use zap_ng_ui::elements::{
     ScrollbarWidth, Shrinkable, Stack, Text,
 };
 use zap_ng_ui::platform::{Cursor, FilePickerConfiguration, SaveFilePickerConfiguration};
+use zap_ng_ui::r#async::SpawnedFutureHandle;
 use zap_ng_ui::{
     AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-
-use crate::editor::{
-    EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
-};
-use crate::pane_group::focus_state::PaneFocusHandle;
-use crate::pane_group::pane::view;
-use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
-use crate::view_components::DismissibleToast;
-use crate::workspace::ToastStack;
 
 use super::context_menu::ContextMenuState;
 use super::sftp_backend::{LiveSftpBackend, SftpBackend};
@@ -50,6 +41,14 @@ use super::types::{
     ConnectionState, Dialog, FileEntry, FileEntryType, TransferDirection, TransferState,
     TransferTask,
 };
+use crate::editor::{
+    EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
+};
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::view;
+use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+use crate::view_components::DismissibleToast;
+use crate::workspace::ToastStack;
 
 /// 工具栏按钮尺寸
 const TOOLBAR_BTN_SIZE: f32 = 28.0;
@@ -98,10 +97,7 @@ pub enum SftpBrowserAction {
     /// 确认覆盖
     ConfirmOverwrite,
     /// 弹出右键菜单
-    ContextMenu {
-        index: usize,
-        position: Vector2F,
-    },
+    ContextMenu { index: usize, position: Vector2F },
     /// 关闭右键菜单
     CloseContextMenu,
     /// 关闭对话框
@@ -236,7 +232,8 @@ pub struct SftpBrowserView {
 impl SftpBrowserView {
     /// 创建新的 SFTP 浏览器视图
     pub fn new(node_id: String, ctx: &mut ViewContext<Self>) -> Self {
-        let pane_configuration = ctx.add_model(|_ctx| PaneConfiguration::new(crate::t!("sftp-pane-title")));
+        let pane_configuration =
+            ctx.add_model(|_ctx| PaneConfiguration::new(crate::t!("sftp-pane-title")));
         let rename_editor = make_editor("Enter new name", ctx);
         let new_folder_editor = make_editor("Folder name", ctx);
         let search_editor = make_editor("Search files...", ctx);
@@ -493,9 +490,12 @@ impl SftpBrowserView {
                             Ok(Ok(session)) => {
                                 match session.sftp() {
                                     Ok(sftp) => {
-                                        let backend = Arc::new(LiveSftpBackend::new(sftp)) as Arc<dyn SftpBackend>;
+                                        let backend = Arc::new(LiveSftpBackend::new(sftp))
+                                            as Arc<dyn SftpBackend>;
                                         // 解析用户 home 目录
-                                        if let Ok(home) = backend.realpath(std::path::Path::new(".")) {
+                                        if let Ok(home) =
+                                            backend.realpath(std::path::Path::new("."))
+                                        {
                                             me.set_current_path(normalize_remote_path(&home));
                                         } else {
                                             me.set_current_path(PathBuf::from("/"));
@@ -508,9 +508,17 @@ impl SftpBrowserView {
                                         me.refresh_dir(ctx);
                                     }
                                     Err(e) => {
-                                        me.connection =
-                                            ConnectionState::Failed(crate::t!("sftp-error-channel-failed", error = e.to_string()));
-                                        me.show_error_toast(crate::t!("sftp-error-channel-failed", error = e.to_string()), ctx);
+                                        me.connection = ConnectionState::Failed(crate::t!(
+                                            "sftp-error-channel-failed",
+                                            error = e.to_string()
+                                        ));
+                                        me.show_error_toast(
+                                            crate::t!(
+                                                "sftp-error-channel-failed",
+                                                error = e.to_string()
+                                            ),
+                                            ctx,
+                                        );
                                     }
                                 }
                             }
@@ -520,7 +528,9 @@ impl SftpBrowserView {
                             }
                             Err(_) => {
                                 // JoinError（被 abort 或 panic）
-                                me.connection = ConnectionState::Failed(crate::t!("sftp-error-connection-cancelled"));
+                                me.connection = ConnectionState::Failed(crate::t!(
+                                    "sftp-error-connection-cancelled"
+                                ));
                             }
                         }
                         ctx.notify();
@@ -528,13 +538,20 @@ impl SftpBrowserView {
                 );
             }
             Ok(None) => {
-                self.connection = ConnectionState::Failed(crate::t!("sftp-error-server-config-missing"));
+                self.connection =
+                    ConnectionState::Failed(crate::t!("sftp-error-server-config-missing"));
                 self.show_error_toast(crate::t!("sftp-error-server-config-missing"), ctx);
                 ctx.notify();
             }
             Err(e) => {
-                self.connection = ConnectionState::Failed(crate::t!("sftp-error-server-config-read", error = e.to_string()));
-                self.show_error_toast(crate::t!("sftp-error-server-config-read", error = e.to_string()), ctx);
+                self.connection = ConnectionState::Failed(crate::t!(
+                    "sftp-error-server-config-read",
+                    error = e.to_string()
+                ));
+                self.show_error_toast(
+                    crate::t!("sftp-error-server-config-read", error = e.to_string()),
+                    ctx,
+                );
                 ctx.notify();
             }
         }
@@ -548,7 +565,8 @@ impl SftpBrowserView {
         &mut self,
         ctx: &mut ViewContext<Self>,
         op: impl FnOnce() -> T + Send + 'static,
-        callback: impl FnOnce(&mut Self, Result<T, tokio::task::JoinError>, &mut ViewContext<Self>) + 'static,
+        callback: impl FnOnce(&mut Self, Result<T, tokio::task::JoinError>, &mut ViewContext<Self>)
+            + 'static,
     ) -> Option<SpawnedFutureHandle> {
         #[cfg(any(test, feature = "integration_tests"))]
         {
@@ -611,7 +629,10 @@ impl SftpBrowserView {
                         me.sync_row_mouse_handles();
                     }
                     Ok(Err(e)) => {
-                        me.show_error_toast(crate::t!("sftp-error-list-dir", error = e.localized()), ctx);
+                        me.show_error_toast(
+                            crate::t!("sftp-error-list-dir", error = e.localized()),
+                            ctx,
+                        );
                     }
                     Err(_) => {}
                 }
@@ -649,8 +670,7 @@ impl SftpBrowserView {
     fn show_error_toast(&self, message: String, ctx: &mut ViewContext<Self>) {
         let window_id = ctx.window_id();
         ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-            let toast = DismissibleToast::error(message)
-                .with_object_id("sftp_error".to_string());
+            let toast = DismissibleToast::error(message).with_object_id("sftp_error".to_string());
             toast_stack.add_ephemeral_toast(toast, window_id, ctx);
         });
     }
@@ -720,7 +740,10 @@ impl SftpBrowserView {
                     .iter()
                     .filter_map(|&i| {
                         self.entries.get(i).map(|e| {
-                            (e.path.clone(), matches!(e.file_type, FileEntryType::Directory))
+                            (
+                                e.path.clone(),
+                                matches!(e.file_type, FileEntryType::Directory),
+                            )
                         })
                     })
                     .unzip()
@@ -791,7 +814,10 @@ impl SftpBrowserView {
                         me.refresh_dir(ctx);
                     }
                     Ok(Err(e)) => {
-                        me.show_error_toast(crate::t!("sftp-error-delete", error = e.localized()), ctx);
+                        me.show_error_toast(
+                            crate::t!("sftp-error-delete", error = e.localized()),
+                            ctx,
+                        );
                         me.refresh_dir(ctx);
                     }
                     Err(_) => {
@@ -1094,9 +1120,10 @@ impl SftpBrowserView {
         };
 
         // 检查远程目录中是否已存在同名文件
-        let existing = self.entries.iter().find(|e| {
-            e.name == file_name && matches!(e.file_type, FileEntryType::File)
-        });
+        let existing = self
+            .entries
+            .iter()
+            .find(|e| e.name == file_name && matches!(e.file_type, FileEntryType::File));
 
         if existing.is_some() {
             let local_size = std::fs::metadata(local_path).map(|m| m.len()).unwrap_or(0);
@@ -1163,17 +1190,21 @@ impl SftpBrowserView {
             let transferred = Arc::new(AtomicU64::new(0));
             let transferred_clone = transferred.clone();
 
-            let progress_cb: sftp_ops::ProgressCallback =
-                Box::new(move |bytes, _total| {
-                    transferred_clone.store(bytes, Ordering::SeqCst);
-                });
+            let progress_cb: sftp_ops::ProgressCallback = Box::new(move |bytes, _total| {
+                transferred_clone.store(bytes, Ordering::SeqCst);
+            });
 
             let local_path = local_path.to_path_buf();
             let remote_path = remote_path.to_path_buf();
             if let Some(handle) = self.run_blocking(
                 ctx,
                 move || {
-                    sftp.upload_file(&local_path, &remote_path, Some(&progress_cb), Some(&cancel_flag))
+                    sftp.upload_file(
+                        &local_path,
+                        &remote_path,
+                        Some(&progress_cb),
+                        Some(&cancel_flag),
+                    )
                 },
                 move |me, result, ctx| {
                     if let Some(t) = me.transfers.iter_mut().find(|t| t.id == task_id) {
@@ -1207,7 +1238,10 @@ impl SftpBrowserView {
                         }
                         Ok(Err(e)) => {
                             log::error!("sftp: 上传失败: {e}");
-                            me.show_error_toast(crate::t!("sftp-error-upload", error = e.localized()), ctx);
+                            me.show_error_toast(
+                                crate::t!("sftp-error-upload", error = e.localized()),
+                                ctx,
+                            );
                             ctx.notify();
                         }
                         Err(_) => {
@@ -1259,17 +1293,21 @@ impl SftpBrowserView {
             let transferred = Arc::new(AtomicU64::new(0));
             let transferred_clone = transferred.clone();
 
-            let progress_cb: sftp_ops::ProgressCallback =
-                Box::new(move |bytes, _total| {
-                    transferred_clone.store(bytes, Ordering::SeqCst);
-                });
+            let progress_cb: sftp_ops::ProgressCallback = Box::new(move |bytes, _total| {
+                transferred_clone.store(bytes, Ordering::SeqCst);
+            });
 
             let remote_path = remote_path.to_path_buf();
             let local_path = local_path.to_path_buf();
             if let Some(handle) = self.run_blocking(
                 ctx,
                 move || {
-                    sftp.download_file(&remote_path, &local_path, Some(&progress_cb), Some(&cancel_flag))
+                    sftp.download_file(
+                        &remote_path,
+                        &local_path,
+                        Some(&progress_cb),
+                        Some(&cancel_flag),
+                    )
                 },
                 move |me, result, ctx| {
                     if let Some(t) = me.transfers.iter_mut().find(|t| t.id == task_id) {
@@ -1298,7 +1336,10 @@ impl SftpBrowserView {
 
                     if let Ok(Err(e)) = &result {
                         log::error!("sftp: 下载失败: {e}");
-                        me.show_error_toast(crate::t!("sftp-error-download", error = e.localized()), ctx);
+                        me.show_error_toast(
+                            crate::t!("sftp-error-download", error = e.localized()),
+                            ctx,
+                        );
                     }
                     ctx.notify();
                 },
@@ -1522,7 +1563,10 @@ impl TypedActionView for SftpBrowserView {
                                         me.refresh_dir(ctx);
                                     }
                                     Ok(Err(e)) => {
-                                        me.show_error_toast(crate::t!("sftp-error-rename", error = e.localized()), ctx);
+                                        me.show_error_toast(
+                                            crate::t!("sftp-error-rename", error = e.localized()),
+                                            ctx,
+                                        );
                                     }
                                     Err(_) => {}
                                 }
@@ -1564,7 +1608,13 @@ impl TypedActionView for SftpBrowserView {
                                         me.refresh_dir(ctx);
                                     }
                                     Ok(Err(e)) => {
-                                        me.show_error_toast(crate::t!("sftp-error-create-folder", error = e.localized()), ctx);
+                                        me.show_error_toast(
+                                            crate::t!(
+                                                "sftp-error-create-folder",
+                                                error = e.localized()
+                                            ),
+                                            ctx,
+                                        );
                                     }
                                     Err(_) => {}
                                 }
@@ -1580,9 +1630,12 @@ impl TypedActionView for SftpBrowserView {
             SftpBrowserAction::ConfirmOverwrite => {
                 // 从对话框中提取路径和传输方向
                 let (source, target, file_size, direction) = match &self.dialog {
-                    Some(Dialog::OverwriteConfirm { source, target, file_size, direction }) => {
-                        (source.clone(), target.clone(), *file_size, *direction)
-                    }
+                    Some(Dialog::OverwriteConfirm {
+                        source,
+                        target,
+                        file_size,
+                        direction,
+                    }) => (source.clone(), target.clone(), *file_size, *direction),
                     Some(Dialog::DeleteConfirm { .. })
                     | Some(Dialog::Rename { .. })
                     | Some(Dialog::CreateFolder { .. })
@@ -1625,7 +1678,10 @@ impl TypedActionView for SftpBrowserView {
                 // 用户取消覆盖确认时，清空剩余的批量上传队列
                 let was_upload_overwrite = matches!(
                     self.dialog,
-                    Some(Dialog::OverwriteConfirm { direction: TransferDirection::Upload, .. })
+                    Some(Dialog::OverwriteConfirm {
+                        direction: TransferDirection::Upload,
+                        ..
+                    })
                 );
                 self.dialog = None;
                 if was_upload_overwrite {
@@ -1686,7 +1742,10 @@ impl TypedActionView for SftpBrowserView {
                                         me.refresh_dir(ctx);
                                     }
                                     Ok(Err(e)) => {
-                                        me.show_error_toast(crate::t!("sftp-error-move", error = e.localized()), ctx);
+                                        me.show_error_toast(
+                                            crate::t!("sftp-error-move", error = e.localized()),
+                                            ctx,
+                                        );
                                     }
                                     Err(_) => {}
                                 }
@@ -1712,9 +1771,10 @@ impl TypedActionView for SftpBrowserView {
                 ctx.notify();
             }
             SftpBrowserAction::ToggleTransferPanel => {
-                let has_active = self.transfers.iter().any(|t| {
-                    matches!(t.state, TransferState::Pending | TransferState::InProgress)
-                });
+                let has_active = self
+                    .transfers
+                    .iter()
+                    .any(|t| matches!(t.state, TransferState::Pending | TransferState::InProgress));
                 if has_active {
                     self.dialog = Some(Dialog::CloseTransferPanelConfirm);
                 } else {
@@ -1921,12 +1981,11 @@ impl View for SftpBrowserView {
         }
 
         // 11. 保存面板位置（用于右键菜单位置计算）
-        let positioned_content =
-            SavePosition::new(main_content, SFTP_PANEL_POSITION_ID).finish();
+        let positioned_content = SavePosition::new(main_content, SFTP_PANEL_POSITION_ID).finish();
 
         // 12. 键盘事件拦截
-        let key_handler = EventHandler::new(positioned_content).on_keydown(
-            move |ctx, _app, keystroke| {
+        let key_handler =
+            EventHandler::new(positioned_content).on_keydown(move |ctx, _app, keystroke| {
                 match keystroke.key.as_str() {
                     "delete" => {
                         ctx.dispatch_typed_action(SftpBrowserAction::DeleteSelected);
@@ -1942,8 +2001,7 @@ impl View for SftpBrowserView {
                     }
                     _ => DispatchEventResult::PropagateToParent,
                 }
-            },
-        );
+            });
 
         // 13. 拖拽事件拦截
         super::drop_target::SftpDropTargetElement::new(key_handler.finish()).finish()
@@ -2037,8 +2095,9 @@ fn make_editor(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::path::PathBuf;
+
+    use super::*;
 
     /// The breadcrumb's segments keep their mouse states from one render to the next: a change
     /// of path only adds or drops the states at the end.
@@ -2054,9 +2113,10 @@ mod tests {
             let temp_db = std::env::temp_dir().join("warp_sftp_test.sqlite");
             let _ = zap_ng_ssh_manager::set_database_path(temp_db);
 
-            let (_, view) = app.add_window(zap_ng_ui::platform::WindowStyle::NotStealFocus, |ctx| {
-                SftpBrowserView::new("test-node".to_string(), ctx)
-            });
+            let (_, view) = app
+                .add_window(zap_ng_ui::platform::WindowStyle::NotStealFocus, |ctx| {
+                    SftpBrowserView::new("test-node".to_string(), ctx)
+                });
             view.update(&mut app, |view, _| {
                 assert!(view.breadcrumb_segment_states.is_empty());
 

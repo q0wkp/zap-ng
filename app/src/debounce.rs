@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{pin, task, time::Duration};
+use std::time::Duration;
+use std::{pin, task};
 
 use futures_lite::{ready, Stream};
 use pin::Pin;

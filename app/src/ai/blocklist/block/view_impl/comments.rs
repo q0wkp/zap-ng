@@ -3,10 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::agent::comment::ReviewComment;
-use crate::ai::agent::icons::addressed_comment_icon;
-use crate::ai::blocklist::block::CommentElementState;
-use crate::code_review::comments::ReviewCommentBatch;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_core::ui::Icon;
@@ -15,6 +11,11 @@ use zap_ng_ui::elements::{
     Expanded, Flex, Hoverable, MouseState, ParentElement, Radius, Text, Wrap, WrapFillEntireRun,
 };
 use zap_ng_ui::{AppContext, Element, SingletonEntity};
+
+use crate::ai::agent::comment::ReviewComment;
+use crate::ai::agent::icons::addressed_comment_icon;
+use crate::ai::blocklist::block::CommentElementState;
+use crate::code_review::comments::ReviewCommentBatch;
 
 const COMMENT_CHIP_MAX_HEIGHT: f32 = 200.;
 

@@ -3,10 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use futures_lite::future::yield_now;
 use std::sync::Arc;
+
+use futures_lite::future::yield_now;
 use zap_ng_ui::{AppContext, SingletonEntity};
 
+use super::HistorySearchItem;
 use crate::search::async_snapshot_data_source::AsyncSnapshotDataSource;
 use crate::search::command_search::searcher::CommandSearchItemAction;
 use crate::search::data_source::{Query, QueryResult};
@@ -15,8 +17,6 @@ use crate::settings::AISettings;
 use crate::terminal;
 use crate::terminal::model::session::SessionId;
 use crate::terminal::HistoryEntry;
-
-use super::HistorySearchItem;
 
 pub(crate) struct HistorySnapshot {
     commands: Arc<[Arc<HistoryEntry>]>,

@@ -4,16 +4,14 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{borrow::Cow, rc::Rc};
+use std::borrow::Cow;
+use std::rc::Rc;
 
 use rust_embed::RustEmbed;
 
-use crate::{
-    r#async::executor::{Background, Foreground},
-    AssetProvider,
-};
-
 use super::*;
+use crate::r#async::executor::{Background, Foreground};
+use crate::AssetProvider;
 
 #[derive(Clone, Copy, RustEmbed)]
 #[folder = "test_data"]

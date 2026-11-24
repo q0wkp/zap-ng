@@ -3,18 +3,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the WSL distro handling, so SSH commands always run with the local ssh.
 
+use std::any::Any;
 use std::collections::HashMap;
-use std::{any::Any, path::PathBuf};
+use std::path::PathBuf;
 
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use command::r#async::Command;
 use itertools::Itertools as _;
 
+use super::{CommandExecutor, CommandOutput};
 use crate::env_vars::{serialize_variables_for_shell, EnvVarValue};
 use crate::terminal::shell::Shell;
-
-use super::{CommandExecutor, CommandOutput};
 
 /// `CommandExecutor` implementation that executes the given `command` in a forked process
 /// that establishes a one-off SSH session with the same remote host as the active SSH session

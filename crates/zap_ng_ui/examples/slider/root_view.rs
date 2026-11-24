@@ -4,15 +4,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_ui::{
-    elements::{Align, Container},
-    presenter::ChildView,
-    ui_components::{
-        components::{UiComponent, UiComponentStyles},
-        slider::{Slider, SliderStateHandle},
-    },
-    AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle,
-};
+use zap_ng_ui::elements::{Align, Container};
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::slider::{Slider, SliderStateHandle};
+use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle};
 
 /// Renders a center-aligned slider component against a black background. When the slider is
 /// dragged, the updated value is printed to stdout.

@@ -6,18 +6,18 @@
 
 use std::sync::Arc;
 
-use zap_ng_core::{features::FeatureFlag, settings::Setting};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::settings::Setting;
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
-use crate::settings::{AISettings, ThinkingDisplayMode};
-use crate::{
-    auth::AuthState,
-    report_if_error,
-    settings::input::InputBoxType,
-    settings::{InputSettings, PrivacySettings, ThemeSettings},
-    terminal::session_settings::SessionSettings,
-    themes::theme::ThemeKind,
+use crate::auth::AuthState;
+use crate::report_if_error;
+use crate::settings::input::InputBoxType;
+use crate::settings::{
+    AISettings, InputSettings, PrivacySettings, ThemeSettings, ThinkingDisplayMode,
 };
+use crate::terminal::session_settings::SessionSettings;
+use crate::themes::theme::ThemeKind;
 
 pub struct SettingsInitializer;
 

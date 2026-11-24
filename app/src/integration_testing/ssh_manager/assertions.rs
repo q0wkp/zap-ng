@@ -8,7 +8,8 @@
 use std::sync::{Arc, Mutex};
 
 use zap_ng_ssh_manager::SshRepository;
-use zap_ng_ui::{async_assert, integration::AssertionCallback, App, ViewHandle, WindowId};
+use zap_ng_ui::integration::AssertionCallback;
+use zap_ng_ui::{async_assert, App, ViewHandle, WindowId};
 
 use crate::integration_testing::view_getters::workspace_view;
 use crate::ssh_manager::server_view::SshServerView;

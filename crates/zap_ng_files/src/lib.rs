@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 /// A model for operating on files.
 ///
 /// Allows opening and saving files in a single, central model.  Subscribers can watch for content
@@ -11,38 +11,30 @@ use std::collections::HashSet;
 use std::future::Future;
 use std::io;
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-};
 
-use remote_server::client::RemoteServerClient;
-use remote_server::manager::RemoteServerManager;
-use zap_ng_core::HostId;
-use zap_ng_util::standardized_path::StandardizedPath;
-
+use async_channel::Sender;
 use futures::channel::oneshot;
 use futures::future::BoxFuture;
 use futures::io::{AsyncBufReadExt, BufReader};
 use futures::{FutureExt, StreamExt};
-
-use async_channel::Sender;
 use notify_debouncer_full::notify::{RecursiveMode, WatchFilter};
-use repo_metadata::{
-    repositories::DetectedRepositories,
-    repository::{RepositorySubscriber, SubscriberId},
-    CanonicalizedPath, Repository, RepositoryUpdate,
-};
-use zap_ng_util::content_version::ContentVersion;
-use zap_ng_util::file::FileSaveError;
-use zap_ng_util::file::{FileId, FileLoadError};
-use zap_ng_ui::ModelHandle;
-use zap_ng_ui::{r#async::SpawnedFutureHandle, AppContext, Entity, ModelContext, SingletonEntity};
+use remote_server::client::RemoteServerClient;
+use remote_server::manager::RemoteServerManager;
+use repo_metadata::repositories::DetectedRepositories;
+use repo_metadata::repository::{RepositorySubscriber, SubscriberId};
+use repo_metadata::{CanonicalizedPath, Repository, RepositoryUpdate};
 use watcher::{BulkFilesystemWatcher, BulkFilesystemWatcherEvent};
+use zap_ng_core::HostId;
+use zap_ng_ui::r#async::SpawnedFutureHandle;
+use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
+use zap_ng_util::content_version::ContentVersion;
+use zap_ng_util::file::{FileId, FileLoadError, FileSaveError};
+use zap_ng_util::standardized_path::StandardizedPath;
 
 pub mod text_file_reader;
 pub use text_file_reader::{TextFileReadResult, TextFileSegment};
@@ -818,29 +810,25 @@ impl FileModel {
                         .await
                         .map_err(|e| e.to_string())
                 };
-                ctx.spawn(
-                    future,
-                    move |me, result: Result<(), String>, ctx| {
-                        let result =
-                            result.map_err(|e| Arc::new(FileSaveError::RemoteError(e)));
-                        match &result {
-                            Ok(()) => {
-                                me.set_version(file_id, version);
-                                ctx.emit(FileModelEvent::FileSaved {
-                                    id: file_id,
-                                    version,
-                                });
-                            }
-                            Err(err) => {
-                                ctx.emit(FileModelEvent::FailedToSave {
-                                    id: file_id,
-                                    error: err.clone(),
-                                });
-                            }
+                ctx.spawn(future, move |me, result: Result<(), String>, ctx| {
+                    let result = result.map_err(|e| Arc::new(FileSaveError::RemoteError(e)));
+                    match &result {
+                        Ok(()) => {
+                            me.set_version(file_id, version);
+                            ctx.emit(FileModelEvent::FileSaved {
+                                id: file_id,
+                                version,
+                            });
                         }
-                        let _ = tx.send(result);
-                    },
-                );
+                        Err(err) => {
+                            ctx.emit(FileModelEvent::FailedToSave {
+                                id: file_id,
+                                error: err.clone(),
+                            });
+                        }
+                    }
+                    let _ = tx.send(result);
+                });
             }
         }
 
@@ -1033,29 +1021,25 @@ impl FileModel {
                 let path = path.as_str().to_string();
                 let future =
                     async move { client.delete_file(path).await.map_err(|e| e.to_string()) };
-                ctx.spawn(
-                    future,
-                    move |me, result: Result<(), String>, ctx| {
-                        let result =
-                            result.map_err(|e| Arc::new(FileSaveError::RemoteError(e)));
-                        match &result {
-                            Ok(()) => {
-                                me.set_version(file_id, version);
-                                ctx.emit(FileModelEvent::FileSaved {
-                                    id: file_id,
-                                    version,
-                                });
-                            }
-                            Err(err) => {
-                                ctx.emit(FileModelEvent::FailedToSave {
-                                    id: file_id,
-                                    error: err.clone(),
-                                });
-                            }
+                ctx.spawn(future, move |me, result: Result<(), String>, ctx| {
+                    let result = result.map_err(|e| Arc::new(FileSaveError::RemoteError(e)));
+                    match &result {
+                        Ok(()) => {
+                            me.set_version(file_id, version);
+                            ctx.emit(FileModelEvent::FileSaved {
+                                id: file_id,
+                                version,
+                            });
                         }
-                        let _ = tx.send(result);
-                    },
-                );
+                        Err(err) => {
+                            ctx.emit(FileModelEvent::FailedToSave {
+                                id: file_id,
+                                error: err.clone(),
+                            });
+                        }
+                    }
+                    let _ = tx.send(result);
+                });
             }
         }
 

@@ -4,12 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    banner::BannerState, persistence::ModelEvent, resource_center::TipsCompleted,
-    settings::SettingsFileError,
-};
 use std::sync::mpsc::SyncSender;
+
 use zap_ng_ui::{Entity, ModelHandle, SingletonEntity};
+
+use crate::banner::BannerState;
+use crate::persistence::ModelEvent;
+use crate::resource_center::TipsCompleted;
+use crate::settings::SettingsFileError;
 
 /// Interfaces that allow us to interact with global resources owned by the main
 /// thread that exist throughout the app including Model handles, channel senders,

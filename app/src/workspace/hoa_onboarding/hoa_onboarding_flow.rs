@@ -9,6 +9,10 @@ use std::path::PathBuf;
 use markdown_parser::{
     FormattedText, FormattedTextFragment, FormattedTextLine, FormattedTextStyles, Hyperlink,
 };
+use pathfinder_color::ColorU;
+use settings::Setting;
+use zap_ng_core::ui::theme::phenomenon::PhenomenonStyle;
+use zap_ng_core::ui::theme::Fill;
 use zap_ng_ui::elements::{
     Align, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
     FormattedTextElement, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius,
@@ -25,9 +29,7 @@ use zap_ng_ui::{
     ViewHandle,
 };
 
-use pathfinder_color::ColorU;
-use zap_ng_core::ui::theme::{phenomenon::PhenomenonStyle, Fill};
-
+use super::{tab_config_step, welcome_banner};
 use crate::appearance::Appearance;
 use crate::settings::AISettings;
 use crate::tab_configs::session_config::{is_git_repo, SessionConfigSelection, SessionType};
@@ -41,11 +43,6 @@ use crate::view_components::callout_bubble::{
     render_callout_bubble, CalloutArrowDirection, CalloutArrowPosition, CalloutBubbleConfig,
 };
 use crate::workspace::tab_settings::TabSettings;
-
-use settings::Setting;
-
-use super::tab_config_step;
-use super::welcome_banner;
 
 const CALLOUT_WIDTH: f32 = 480.;
 
@@ -477,9 +474,7 @@ impl HoaOnboardingFlow {
             text: crate::t!("common-learn-more"),
             styles: FormattedTextStyles {
                 underline: true,
-                hyperlink: Some(Hyperlink::Url(
-                    "".into(),
-                )),
+                hyperlink: Some(Hyperlink::Url("".into())),
                 ..Default::default()
             },
         };

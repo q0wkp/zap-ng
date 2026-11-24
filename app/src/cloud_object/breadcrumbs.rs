@@ -4,12 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{Space, StoredObject};
-use crate::{
-    drive::{folders::FolderObject, items::ZapNGDriveItemId, ObjectTypeAndId},
-    ui_components::breadcrumb::Breadcrumb,
-};
 use zap_ng_ui::AppContext;
+
+use super::{Space, StoredObject};
+use crate::drive::folders::FolderObject;
+use crate::drive::items::ZapNGDriveItemId;
+use crate::drive::ObjectTypeAndId;
+use crate::ui_components::breadcrumb::Breadcrumb;
 
 // Encapsulates an object that can contain other objects, and keeps
 // information necessary to show breadcrumbs.

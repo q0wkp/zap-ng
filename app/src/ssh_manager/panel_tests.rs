@@ -7,7 +7,6 @@
 //!
 //! 作者：logic
 
-use super::*;
 use chrono::NaiveDateTime;
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::appearance::Appearance;
@@ -16,6 +15,7 @@ use zap_ng_ui::platform::WindowStyle;
 use zap_ng_ui::units::IntoPixels;
 use zap_ng_ui::{App, Presenter, WindowInvalidation};
 
+use super::*;
 use crate::test_util::settings::initialize_settings_for_tests;
 
 // --- 测试辅助 --------------------------------------------------------------

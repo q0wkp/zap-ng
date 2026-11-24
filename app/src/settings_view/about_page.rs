@@ -4,33 +4,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: showed an install action for package-manager updates, pointed the release link at this repository, and removed the Windows install hint; renamed the Warp and Zap names to ZapNG.
 
-use super::{
-    settings_page::{
-        render_body_item, MatchData, PageType, SettingsPageEvent, SettingsPageMeta,
-        SettingsPageViewHandle, SettingsWidget,
-    },
-    LocalOnlyIconState, SettingsSection, ToggleState,
-};
-use crate::{
-    appearance::Appearance,
-    autoupdate::{self, github, AutoupdateStage, AutoupdateState},
-    channel::ChannelState,
-    report_if_error,
-    settings::AutoupdateSettings,
-    workspace::WorkspaceAction,
-};
 use settings::Setting as _;
-use zap_ng_core::{execution_mode::AppExecutionMode, settings::ToggleableSetting as _};
+use zap_ng_core::execution_mode::AppExecutionMode;
+use zap_ng_core::settings::ToggleableSetting as _;
+use zap_ng_ui::assets::asset_cache::AssetSource;
+use zap_ng_ui::elements::{
+    Align, CacheOption, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Image,
+    MainAxisAlignment, MouseStateHandle, ParentElement, Wrap,
+};
+use zap_ng_ui::ui_components::components::UiComponent;
 use zap_ng_ui::ui_components::switch::SwitchStateHandle;
 use zap_ng_ui::{
-    assets::asset_cache::AssetSource,
-    elements::{
-        Align, CacheOption, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Image,
-        MainAxisAlignment, MouseStateHandle, ParentElement, Wrap,
-    },
-    ui_components::components::UiComponent,
     AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+use super::settings_page::{
+    render_body_item, MatchData, PageType, SettingsPageEvent, SettingsPageMeta,
+    SettingsPageViewHandle, SettingsWidget,
+};
+use super::{LocalOnlyIconState, SettingsSection, ToggleState};
+use crate::appearance::Appearance;
+use crate::autoupdate::{self, github, AutoupdateStage, AutoupdateState};
+use crate::channel::ChannelState;
+use crate::report_if_error;
+use crate::settings::AutoupdateSettings;
+use crate::workspace::WorkspaceAction;
 
 #[derive(Debug, Clone)]
 pub enum AboutPageAction {
@@ -301,7 +299,9 @@ impl AboutPageWidget {
         // - UpdateReady / UpdatedPendingRestart:可以安装 + "立即安装"按钮
         // - UnableTo*: 自动安装失败 + "前往 GitHub 下载"兜底链接
         let stage = autoupdate::get_update_state(app);
-        let progress = autoupdate::AutoupdateState::as_ref(app).download_progress().cloned();
+        let progress = autoupdate::AutoupdateState::as_ref(app)
+            .download_progress()
+            .cloned();
 
         let (status_text, action) = match &stage {
             AutoupdateStage::CheckingForUpdate => (

@@ -5,9 +5,10 @@
 
 use std::path::PathBuf;
 
+use zap_ng_ui::{Entity, ModelContext};
+
 use crate::workspace::view::global_search::view::GlobalSearchEvent;
 use crate::workspace::view::global_search::SearchConfig;
-use zap_ng_ui::{Entity, ModelContext};
 
 pub struct GlobalSearch {}
 

@@ -4,10 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the ignore-custom-directory parameter from the new-session directory lookup; renamed the Warp and Zap names to ZapNG.
 
-use std::{path::PathBuf, str::FromStr};
+use std::path::PathBuf;
+use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
-
 use settings::Setting;
 
 /// The source for a newly-created session.

@@ -4,8 +4,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::blocklist::inline_action::inline_action_icons;
-use crate::ui_components::blended_colors;
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
@@ -18,12 +16,13 @@ use zap_ng_ui::elements::{
     Text,
 };
 use zap_ng_ui::fonts::{FamilyId, Properties, Weight};
-use zap_ng_ui::ui_components::components::UiComponent as _;
-use zap_ng_ui::ui_components::components::UiComponentStyles;
+use zap_ng_ui::ui_components::components::{UiComponent as _, UiComponentStyles};
 use zap_ng_ui::{AppContext, Element, EventContext, PaintContext, SingletonEntity as _};
 
 use super::settings::ZapNGifySettings;
 use super::SubshellSource;
+use crate::ai::blocklist::inline_action::inline_action_icons;
+use crate::ui_components::blended_colors;
 
 /// The flag font size varies with the monospace font width, but if it gets too big it will start
 /// to overlap with the prompt grid. This should eventually be fixed by growing the block height to
@@ -157,7 +156,11 @@ pub fn build_description_row(
     .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
 }
 
-pub fn description_row(text: &str, theme: &ZapNGTheme, appearance: &Appearance) -> Box<dyn Element> {
+pub fn description_row(
+    text: &str,
+    theme: &ZapNGTheme,
+    appearance: &Appearance,
+) -> Box<dyn Element> {
     let text = FormattedText::new(vec![FormattedTextLine::Line(vec![
         FormattedTextFragment::plain_text(text),
     ])]);

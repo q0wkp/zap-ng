@@ -19,20 +19,17 @@ use uuid::Uuid;
 use zap_ng_cli::agent::Harness;
 use zap_ng_ui::{ModelHandle, ModelSpawner};
 
+use super::super::terminal::{CommandHandle, TerminalDriver};
+use super::super::{AgentDriver, AgentDriverError};
+use super::json_utils::{read_json_file_or_default, write_json_file};
+use super::{write_temp_file, HarnessRunner, ManagedSecretValue, SavePoint, ThirdPartyHarness};
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_events::AgentEventStreamClient;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::terminal::model::block::BlockId;
 use crate::terminal::CLIAgent;
-
-use super::super::terminal::{CommandHandle, TerminalDriver};
-use super::super::{AgentDriver, AgentDriverError};
-use super::json_utils::{read_json_file_or_default, write_json_file};
-use super::{write_temp_file, HarnessRunner, ManagedSecretValue, SavePoint, ThirdPartyHarness};
 mod parent_bridge;
 
-#[cfg(test)]
-use super::super::OZ_MESSAGE_LISTENER_STATE_ROOT_ENV;
 use parent_bridge::MessageBridge;
 #[cfg(test)]
 use parent_bridge::{
@@ -43,6 +40,9 @@ use parent_bridge::{
     stage_parent_bridge_message, MessageBridgeHookOutput, MessageBridgeMessageRecord,
     MESSAGE_BRIDGE_CONTEXT_PREAMBLE,
 };
+
+#[cfg(test)]
+use super::super::OZ_MESSAGE_LISTENER_STATE_ROOT_ENV;
 
 pub(crate) struct ClaudeHarness;
 

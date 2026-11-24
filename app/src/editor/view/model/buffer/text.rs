@@ -3,14 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::cmp;
+use std::fmt::{self, Debug};
+use std::ops::{Bound, Index, Range, RangeBounds};
+use std::rc::Rc;
+
 use arrayvec::ArrayVec;
 use num_traits::SaturatingSub;
-use std::{
-    cmp,
-    fmt::{self, Debug},
-    ops::{Bound, Index, Range, RangeBounds},
-    rc::Rc,
-};
 use string_offset::{ByteOffset, CharOffset};
 use sum_tree::{self, SeekBias, SumTree};
 use zap_ng_ui::text::point::Point;

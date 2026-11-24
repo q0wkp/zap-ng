@@ -3,30 +3,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::app_state;
-use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::Vector2F;
 use std::collections::HashSet;
 use std::{fmt, iter, mem};
+
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::Vector2F;
+use zap_ng_core::features::FeatureFlag;
 use zap_ng_ui::elements::{
-    ChildAnchor, Container, DispatchEventResult, Empty, OffsetPositioning, ParentAnchor,
-    ParentOffsetBounds, PositionedElementAnchor, PositionedElementOffsetBounds, SavePosition,
-    Stack,
+    ChildAnchor, ConstrainedBox, Container, DispatchEventResult, Element, Empty, EventHandler,
+    Flex, Hoverable, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
+    ParentOffsetBounds, PositionedElementAnchor, PositionedElementOffsetBounds, Rect, SavePosition,
+    Shrinkable, Stack,
 };
-use zap_ng_ui::AppContext;
-use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Element, EventHandler, Flex, Hoverable, MouseStateHandle, ParentElement,
-        Rect, Shrinkable,
-    },
-    platform::Cursor,
-    EntityId, ViewContext,
-};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::{AppContext, EntityId, ViewContext};
 
 use super::{ActivationReason, PaneGroup, PaneId};
+use crate::app_state;
 use crate::pane_group::{get_minimum_pane_size, DraggedBorder, PaneGroupAction};
 use crate::themes::theme::ZapNGTheme;
-use zap_ng_core::features::FeatureFlag;
 
 #[cfg(test)]
 #[path = "tree_tests.rs"]

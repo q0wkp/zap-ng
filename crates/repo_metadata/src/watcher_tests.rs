@@ -10,16 +10,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use futures::channel::mpsc;
+use futures::StreamExt as _;
+use virtual_fs::{Stub, VirtualFS};
+use zap_ng_ui::r#async::Timer;
+use zap_ng_ui::{App, ModelContext, ModelHandle};
+use zap_ng_util::standardized_path::StandardizedPath;
+
 use crate::repositories::stub_git_repository;
 use crate::repository::RepositorySubscriber;
 use crate::watcher::{DirectoryWatcher, TaskQueue};
 use crate::{CanonicalizedPath, RepoMetadataError, Repository, RepositoryUpdate};
-use futures::channel::mpsc;
-use futures::StreamExt as _;
-use virtual_fs::{Stub, VirtualFS};
-use zap_ng_util::standardized_path::StandardizedPath;
-use zap_ng_ui::r#async::Timer;
-use zap_ng_ui::{App, ModelContext, ModelHandle};
 
 #[test]
 fn test_add_repository_success() {
@@ -380,8 +381,9 @@ async fn wait_for_queue_complete(queue: ModelHandle<TaskQueue>, app: &mut App) {
 
 #[test]
 fn test_is_git_internal_path() {
-    use crate::entry::is_git_internal_path;
     use std::path::Path;
+
+    use crate::entry::is_git_internal_path;
 
     // .git/ internal paths should be detected
     assert!(is_git_internal_path(Path::new("/repo/.git/HEAD")));

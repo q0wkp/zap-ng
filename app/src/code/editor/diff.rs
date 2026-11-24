@@ -6,7 +6,10 @@
 #![cfg_attr(target_family = "wasm", allow(dead_code, unused_imports))]
 // Adding this file level gate as some of the code around editability is not used in WASM yet.
 
-use std::{collections::HashMap, ops::Range, rc::Rc, sync::Arc};
+use std::collections::HashMap;
+use std::ops::Range;
+use std::rc::Rc;
+use std::sync::Arc;
 
 use futures::stream::AbortHandle;
 use itertools::Itertools;
@@ -14,21 +17,17 @@ use pathfinder_color::ColorU;
 use rangemap::RangeMap;
 use similar::{ChangeTag, DiffOp, TextDiff};
 use string_offset::CharOffset;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_editor::{
-    content::{edit::TemporaryBlock, version::BufferVersion},
-    multiline::{AnyMultilineString, MultilineStr, MultilineString, LF},
-    render::model::{Decoration, LineCount, LineDecoration},
-};
+use zap_ng_core::ui::theme::{AnsiColorIdentifier, Fill};
+use zap_ng_editor::content::edit::TemporaryBlock;
+use zap_ng_editor::content::version::BufferVersion;
+use zap_ng_editor::multiline::{AnyMultilineString, MultilineStr, MultilineString, LF};
+use zap_ng_editor::render::model::{Decoration, LineCount, LineDecoration};
 use zap_ng_ui::{Entity, ModelContext};
 
 use super::super::DiffResult;
-
-use crate::{
-    appearance::Appearance,
-    code::editor::{line::EditorLineLocation, line_iterator::LineIterator},
-};
-use zap_ng_core::ui::theme::AnsiColorIdentifier;
+use crate::appearance::Appearance;
+use crate::code::editor::line::EditorLineLocation;
+use crate::code::editor::line_iterator::LineIterator;
 
 const OVERLAY_ALPHA: u8 = 56;
 const INLINE_OVERLAY_ALPHA: u8 = 71;

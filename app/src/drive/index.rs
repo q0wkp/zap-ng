@@ -4,101 +4,94 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-#[cfg(target_family = "wasm")]
-use crate::uri::web_intent_parser::open_url_on_desktop;
-use crate::{
-    ai::{
-        document::ai_document_model::AIDocumentId,
-        facts::{AIFact, AIMemory},
-    },
-    appearance::Appearance,
-    auth::{
-        AuthState, AuthStateProvider, AuthViewVariant, {AuthManager, LoginGatedFeature},
-    },
-    cloud_object::{
-        model::{
-            persistence::{ObjectStoreEvent, ObjectStoreModel},
-            view::{ObjectStoreViewModel, ObjectStoreViewModelEvent, UpdateTimestamp},
-        },
-        update_manager::{FetchSingleObjectOption, UpdateManager},
-        GenericStoredObject, GenericStringObjectFormat, JsonObjectType, ObjectType, Space,
-        StoredObject, StoredObjectLocation,
-    },
-    editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions},
-    env_vars::EnvVarCollectionObject,
-    features::FeatureFlag,
-    menu::{Event, Menu, MenuItem, MenuItemFields},
-    network::NetworkStatus,
-    notebooks::NotebookObjectModel,
-    report_if_error, send_telemetry_from_ctx,
-    server::{
-        ids::{ClientId, ObjectUid, ServerId, SyncId},
-        telemetry::TelemetryEvent,
-    },
-    settings::app_installation_detection::{UserAppInstallDetectionSettings, UserAppInstallStatus},
-    ui_components::{
-        blended_colors,
-        buttons::{highlight, icon_button},
-        icons::{Icon, ICON_DIMENSIONS},
-        menu_button::{icon_button_with_context_menu, MenuDirection},
-    },
-    util::{color::coloru_with_opacity, sync::Condition},
-    view_components::{Dropdown, DropdownItem},
-    workflows::{WorkflowObject, WorkflowViewMode},
-    workspace::active_terminal_in_window,
-    workspaces::{user_workspaces::UserWorkspaces, workspace::WorkspaceUid},
-    ObjectActions,
-};
+use std::any::Any;
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use super::{
-    cloud_object_naming_dialog::ObjectNamingDialog,
-    drive_helpers::{
-        has_feature_gated_anonymous_user_reached_env_var_limit,
-        has_feature_gated_anonymous_user_reached_notebook_limit,
-        has_feature_gated_anonymous_user_reached_workflow_limit,
-    },
-    empty_trash_confirmation_dialog::{EmptyTrashConfirmationDialog, EmptyTrashConfirmationEvent},
-    folders::FolderObject,
-    items::{
-        ai_fact_collection::ZapNGDriveAIFactCollection,
-        item::{tools_panel_menu_direction, ItemStates, ZapNGDriveRow},
-        mcp_server_collection::ZapNGDriveMCPServerCollection,
-        ZapNGDriveItemId,
-    },
-    settings::ZapNGDriveSettings,
-    sharing::ContentEditability,
-    DriveObjectType, DriveSortOrder, ObjectTypeAndId,
-};
-use crate::drive::panel::DrivePanelAction;
 use futures::Future;
 use itertools::Itertools;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::{vec2f, Vector2F};
-use std::{any::Any, collections::HashMap, sync::Arc};
 use url::Url;
-use zap_ng_core::{context_flag::ContextFlag, settings::Setting};
+use zap_ng_core::context_flag::ContextFlag;
+use zap_ng_core::settings::Setting;
+use zap_ng_ui::clipboard::ClipboardContent;
+use zap_ng_ui::elements::{
+    Align, AnchorPair, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dash, DropTarget, DropTargetData,
+    Empty, Flex, Highlight, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
+    OffsetPositioning, OffsetType, ParentAnchor, ParentElement, ParentOffsetBounds,
+    PositionedElementAnchor, PositionedElementOffsetBounds, PositioningAxis, Radius, SavePosition,
+    ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Shrinkable, Stack, Text, XAxisAnchor,
+    YAxisAnchor,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::platform::{Cursor, OperatingSystem};
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::units::IntoPixels;
 use zap_ng_ui::{
-    clipboard::ClipboardContent,
-    elements::{
-        Align, AnchorPair, Border, ChildAnchor, ChildView, ClippedScrollStateHandle,
-        ClippedScrollable, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dash,
-        DropTarget, DropTargetData, Empty, Flex, Highlight, Hoverable, MainAxisAlignment,
-        MainAxisSize, MouseStateHandle, OffsetPositioning, OffsetType, ParentAnchor, ParentElement,
-        ParentOffsetBounds, PositionedElementAnchor, PositionedElementOffsetBounds,
-        PositioningAxis, Radius, SavePosition, ScrollTarget, ScrollToPositionMode, ScrollbarWidth,
-        Shrinkable, Stack, Text, XAxisAnchor, YAxisAnchor,
-    },
-    fonts::{Properties, Weight},
-    keymap::FixedBinding,
-    platform::{Cursor, OperatingSystem},
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    units::IntoPixels,
     AppContext, BlurContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView,
     UpdateView, View, ViewContext, ViewHandle, WindowId,
 };
+
+use super::cloud_object_naming_dialog::ObjectNamingDialog;
+use super::drive_helpers::{
+    has_feature_gated_anonymous_user_reached_env_var_limit,
+    has_feature_gated_anonymous_user_reached_notebook_limit,
+    has_feature_gated_anonymous_user_reached_workflow_limit,
+};
+use super::empty_trash_confirmation_dialog::{
+    EmptyTrashConfirmationDialog, EmptyTrashConfirmationEvent,
+};
+use super::folders::FolderObject;
+use super::items::ai_fact_collection::ZapNGDriveAIFactCollection;
+use super::items::item::{tools_panel_menu_direction, ItemStates, ZapNGDriveRow};
+use super::items::mcp_server_collection::ZapNGDriveMCPServerCollection;
+use super::items::ZapNGDriveItemId;
+use super::settings::ZapNGDriveSettings;
+use super::sharing::ContentEditability;
+use super::{DriveObjectType, DriveSortOrder, ObjectTypeAndId};
+use crate::ai::document::ai_document_model::AIDocumentId;
+use crate::ai::facts::{AIFact, AIMemory};
+use crate::appearance::Appearance;
+use crate::auth::{AuthManager, AuthState, AuthStateProvider, AuthViewVariant, LoginGatedFeature};
+use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
+use crate::cloud_object::model::view::{
+    ObjectStoreViewModel, ObjectStoreViewModelEvent, UpdateTimestamp,
+};
+use crate::cloud_object::update_manager::{FetchSingleObjectOption, UpdateManager};
+use crate::cloud_object::{
+    GenericStoredObject, GenericStringObjectFormat, JsonObjectType, ObjectType, Space,
+    StoredObject, StoredObjectLocation,
+};
+use crate::drive::panel::DrivePanelAction;
+use crate::editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions};
+use crate::env_vars::EnvVarCollectionObject;
+use crate::features::FeatureFlag;
+use crate::menu::{Event, Menu, MenuItem, MenuItemFields};
+use crate::network::NetworkStatus;
+use crate::notebooks::NotebookObjectModel;
+use crate::server::ids::{ClientId, ObjectUid, ServerId, SyncId};
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::app_installation_detection::{
+    UserAppInstallDetectionSettings, UserAppInstallStatus,
+};
+use crate::ui_components::blended_colors;
+use crate::ui_components::buttons::{highlight, icon_button};
+use crate::ui_components::icons::{Icon, ICON_DIMENSIONS};
+use crate::ui_components::menu_button::{icon_button_with_context_menu, MenuDirection};
+#[cfg(target_family = "wasm")]
+use crate::uri::web_intent_parser::open_url_on_desktop;
+use crate::util::color::coloru_with_opacity;
+use crate::util::sync::Condition;
+use crate::view_components::{Dropdown, DropdownItem};
+use crate::workflows::{WorkflowObject, WorkflowViewMode};
+use crate::workspace::active_terminal_in_window;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::workspaces::workspace::WorkspaceUid;
+use crate::{report_if_error, send_telemetry_from_ctx, ObjectActions};
 
 // Team zero state consts
 const HINT_HORIZONTAL_PADDING: f32 = 18.;
@@ -964,7 +957,11 @@ impl DriveIndex {
         NetworkStatus::as_ref(app).is_online()
     }
 
-    pub fn scroll_item_into_view(&mut self, item_id: ZapNGDriveItemId, ctx: &mut ViewContext<Self>) {
+    pub fn scroll_item_into_view(
+        &mut self,
+        item_id: ZapNGDriveItemId,
+        ctx: &mut ViewContext<Self>,
+    ) {
         self.clipped_scroll_state.scroll_to_position(ScrollTarget {
             position_id: item_id.drive_row_position_id(),
             mode: ScrollToPositionMode::FullyIntoView,
@@ -1281,10 +1278,13 @@ impl DriveIndex {
         // If the space is focused, set background
         let mut is_focused = false;
         if let Some(focused_index) = self.focused_index {
-            if Some(&ZapNGDriveItemId::Space(section_space)) == self.ordered_items.get(focused_index)
+            if Some(&ZapNGDriveItemId::Space(section_space))
+                == self.ordered_items.get(focused_index)
             {
                 container = container.with_background(
-                    zap_ng_core::ui::theme::color::internal_colors::fg_overlay_4(appearance.theme()),
+                    zap_ng_core::ui::theme::color::internal_colors::fg_overlay_4(
+                        appearance.theme(),
+                    ),
                 );
                 is_focused = true;
             }
@@ -1484,7 +1484,9 @@ impl DriveIndex {
         if let Some(focused_index) = self.focused_index {
             if Some(&ZapNGDriveItemId::Space(space)) == self.ordered_items.get(focused_index) {
                 container = container.with_background(
-                    zap_ng_core::ui::theme::color::internal_colors::fg_overlay_4(appearance.theme()),
+                    zap_ng_core::ui::theme::color::internal_colors::fg_overlay_4(
+                        appearance.theme(),
+                    ),
                 );
                 is_focused = true;
             }
@@ -1594,7 +1596,8 @@ impl DriveIndex {
     }
 
     fn render_trash_row(&self, appearance: &Appearance, _: &AppContext) -> Box<dyn Element> {
-        let font_color = self.font_color_based_on_focused_state(appearance, ZapNGDriveItemId::Trash);
+        let font_color =
+            self.font_color_based_on_focused_state(appearance, ZapNGDriveItemId::Trash);
         let icon = Container::new(
             ConstrainedBox::new(Icon::Trash.to_zap_ng_ui_icon(font_color.into()).finish())
                 .with_width(SECTION_HEADER_FONT_SIZE)
@@ -1645,7 +1648,9 @@ impl DriveIndex {
         if let Some(focused_index) = self.focused_index {
             if Some(&ZapNGDriveItemId::Trash) == self.ordered_items.get(focused_index) {
                 container = container.with_background(
-                    zap_ng_core::ui::theme::color::internal_colors::fg_overlay_4(appearance.theme()),
+                    zap_ng_core::ui::theme::color::internal_colors::fg_overlay_4(
+                        appearance.theme(),
+                    ),
                 );
                 is_focused = true;
             }
@@ -1706,7 +1711,9 @@ impl DriveIndex {
             0,
             self.menu.clone(),
             false, /* can_move */
-            !self.menu_items(&space, &zap_ng_drive_item_id, app).is_empty(),
+            !self
+                .menu_items(&space, &zap_ng_drive_item_id, app)
+                .is_empty(),
             false,
             false, /* share_dialog_open */
             is_selected,
@@ -1743,7 +1750,9 @@ impl DriveIndex {
             0,
             self.menu.clone(),
             false, /* can_move */
-            !self.menu_items(&space, &zap_ng_drive_item_id, app).is_empty(),
+            !self
+                .menu_items(&space, &zap_ng_drive_item_id, app)
+                .is_empty(),
             false,
             false, /* share_dialog_open */
             is_selected,
@@ -2341,7 +2350,9 @@ impl DriveIndex {
             folder_depth,
             self.menu.clone(),
             can_move,
-            !self.menu_items(&space, &zap_ng_drive_item_id, app).is_empty(),
+            !self
+                .menu_items(&space, &zap_ng_drive_item_id, app)
+                .is_empty(),
             menu_open,
             share_dialog_open,
             is_selected,

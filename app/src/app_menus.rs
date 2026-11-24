@@ -7,6 +7,19 @@
 use std::borrow::Cow;
 use std::fs::File;
 
+use csv::Writer;
+use enclose::enclose;
+use settings::manager::SettingsManager;
+use settings::Setting as _;
+use zap_ng_core::context_flag::ContextFlag;
+use zap_ng_ui::actions::StandardAction;
+use zap_ng_ui::keymap::{Keystroke, Trigger};
+use zap_ng_ui::platform::menu::{
+    CustomMenuItem, Menu, MenuBar, MenuItem, MenuItemProperties, MenuItemPropertyChanges,
+};
+use zap_ng_ui::windowing::WindowManager;
+use zap_ng_ui::{AppContext, SingletonEntity};
+
 use crate::default_terminal::DefaultTerminal;
 use crate::features::{runtime_flags_menu_items, FeatureFlag};
 use crate::report_if_error;
@@ -23,18 +36,6 @@ use crate::user_config::ZapNGConfig;
 use crate::util::bindings::{self, trigger_to_keystroke, CustomAction};
 use crate::util::links;
 use crate::workspace::sync_inputs::SyncedInputState;
-use csv::Writer;
-use enclose::enclose;
-use settings::manager::SettingsManager;
-use settings::Setting as _;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_ui::actions::StandardAction;
-use zap_ng_ui::keymap::{Keystroke, Trigger};
-use zap_ng_ui::platform::menu::{
-    CustomMenuItem, Menu, MenuBar, MenuItem, MenuItemProperties, MenuItemPropertyChanges,
-};
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{AppContext, SingletonEntity};
 
 type CheckmarkStatusGetter = dyn 'static + Fn(&mut AppContext) -> bool;
 

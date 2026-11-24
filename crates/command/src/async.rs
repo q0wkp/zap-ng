@@ -8,13 +8,13 @@
 // wrapper implementation that allows us to not import the above type elsewhere in this workspace.
 #![allow(clippy::disallowed_types)]
 
-use async_process::Child;
 use std::ffi::OsStr;
-use std::fmt;
 use std::future::Future;
-use std::io;
 use std::path::Path;
 use std::process::{ExitStatus, Output, Stdio};
+use std::{fmt, io};
+
+use async_process::Child;
 
 /// Wrapper around a [`async_process::Command`], used in its place throughout this workspace.
 pub struct Command {

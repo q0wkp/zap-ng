@@ -8,8 +8,9 @@
 //! 这个模块只处理已经投影出来的安全元数据,不读取原始 prompt、工具参数或工具输出,
 //! 也不修改 controller、serializer 或 conversation 状态。
 
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
 
 pub const REPAIR_STATE_VERSION: u32 = 1;
 pub const BLOCKED_BYOP_REQUEST_MESSAGE: &str =

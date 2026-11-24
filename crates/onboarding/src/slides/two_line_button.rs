@@ -3,23 +3,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::agent_slide::AgentSlideAction;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::{
-    appearance::Appearance,
-    icons::Icon,
-    theme::{color::internal_colors, Fill},
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::icons::Icon;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_ui::elements::{
+    Align, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex,
+    Hoverable, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
+    ParentOffsetBounds, Radius, Stack, Text,
 };
-use zap_ng_ui::{
-    elements::{
-        Align, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        Flex, Hoverable, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
-        ParentElement, ParentOffsetBounds, Radius, Stack, Text,
-    },
-    fonts::{Properties, Weight},
-    platform::Cursor,
-    Element,
-};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::Element;
+
+use super::agent_slide::AgentSlideAction;
 
 pub(super) struct TwoLineButtonSpec {
     pub(super) is_selected: bool,

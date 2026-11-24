@@ -20,8 +20,8 @@ use zap_ng_completer::completer::{
 };
 use zap_ng_completer::signatures::CommandRegistry;
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_util::path::{EscapeChar, ShellFamily};
 use zap_ng_ui::{AppContext, SingletonEntity};
+use zap_ng_util::path::{EscapeChar, ShellFamily};
 
 use crate::safe_warn;
 use crate::terminal::model::session::{Session, SessionType};
@@ -210,9 +210,7 @@ impl PathCompletionContext for SessionContext {
         // sends escape sequences to a raw remote shell. Return empty without
         // caching so we retry after the remote server handshake finishes.
         if let SessionType::ZapNGifiedRemote { host_id: None } = self.session.session_type() {
-            if FeatureFlag::SshRemoteServer.is_enabled()
-                && !self.session.is_legacy_ssh_session()
-            {
+            if FeatureFlag::SshRemoteServer.is_enabled() && !self.session.is_legacy_ssh_session() {
                 return Arc::new(vec![]);
             }
         }

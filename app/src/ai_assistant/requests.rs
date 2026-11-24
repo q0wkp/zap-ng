@@ -4,24 +4,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use anyhow::Result;
 use chrono::{OutOfRangeError, Utc};
 use futures::stream::AbortHandle;
-
 use zap_ng_core::user_preferences::GetUserPreferences as _;
 use zap_ng_ui::{AppContext, Entity, ModelContext};
 
-use crate::{
-    ai::{RequestLimitInfo, RequestUsageInfo},
-    ai_assistant::utils::{AssistantTranscriptPart, TranscriptPartSubType},
-    send_telemetry_from_ctx,
-    server::telemetry::{TelemetryEvent, ZapNGAIRequestResult},
-};
-
-use super::{
-    execution_context::ZapNGAiExecutionContext,
-    utils::{markdown_segments_from_text, FormattedTranscriptMessage, TranscriptPart},
-};
-use anyhow::Result;
+use super::execution_context::ZapNGAiExecutionContext;
+use super::utils::{markdown_segments_from_text, FormattedTranscriptMessage, TranscriptPart};
+use crate::ai::{RequestLimitInfo, RequestUsageInfo};
+use crate::ai_assistant::utils::{AssistantTranscriptPart, TranscriptPartSubType};
+use crate::send_telemetry_from_ctx;
+use crate::server::telemetry::{TelemetryEvent, ZapNGAIRequestResult};
 
 /// The key for the corresponding entry in UserDefaults.
 /// Not wiring through Settings for now since this data is only needed by the panel view.

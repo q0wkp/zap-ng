@@ -4,20 +4,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use fuzzy_match::FuzzyMatchResult;
-use ordered_float::OrderedFloat;
 use std::fmt::Debug;
 use std::path::PathBuf;
+
+use fuzzy_match::FuzzyMatchResult;
+use ordered_float::OrderedFloat;
+use zap_ng_ui::elements::{ConstrainedBox, Container, Icon};
+use zap_ng_ui::{AppContext, Element};
 
 use crate::appearance::Appearance;
 use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
 use crate::search::ai_context_menu::styles;
+use crate::search::files::icon::icon_from_file_path;
 use crate::search::item::SearchItem;
 use crate::search::result_renderer::ItemHighlightState;
-use zap_ng_ui::elements::{ConstrainedBox, Container, Icon};
-use zap_ng_ui::{AppContext, Element};
-
-use crate::search::files::icon::icon_from_file_path;
 use crate::ui_components::render_file_search_row::{render_file_search_row, FileSearchRowOptions};
 
 #[derive(Debug)]

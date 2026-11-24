@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use fuzzy_match::FuzzyMatchResult;
+use zap_ng_ui::{AppContext, SingletonEntity};
+
 use super::search_item::NotebookSearchItem;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::StoredObjectModel;
@@ -12,8 +15,6 @@ use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
 use crate::search::data_source::{Query, QueryResult};
 use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use fuzzy_match::FuzzyMatchResult;
-use zap_ng_ui::{AppContext, SingletonEntity};
 
 const MAX_RESULTS: usize = 50;
 /// Base score for zero-state results. Each item gets an additional bonus based on

@@ -6,14 +6,12 @@
 
 use pathfinder_color::ColorU;
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{
-    elements::{
-        Border, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
-        MainAxisSize, ParentElement, Text,
-    },
-    fonts::{Properties, Weight},
-    Element,
+use zap_ng_ui::elements::{
+    Border, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
+    ParentElement, Text,
 };
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::Element;
 
 use crate::ui_components::blended_colors;
 

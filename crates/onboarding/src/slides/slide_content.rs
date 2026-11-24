@@ -4,13 +4,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{
-    elements::{
-        Align, ClippedScrollStateHandle, ClippedScrollable, Container, CrossAxisAlignment, Flex,
-        MainAxisSize, ParentElement, ScrollbarWidth, Shrinkable,
-    },
-    Element,
+use zap_ng_ui::elements::{
+    Align, ClippedScrollStateHandle, ClippedScrollable, Container, CrossAxisAlignment, Flex,
+    MainAxisSize, ParentElement, ScrollbarWidth, Shrinkable,
 };
+use zap_ng_ui::Element;
 
 pub fn onboarding_slide_content(
     children: Vec<Box<dyn Element>>,

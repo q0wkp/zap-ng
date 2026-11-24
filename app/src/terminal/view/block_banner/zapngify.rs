@@ -5,31 +5,22 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_ui::{
-    elements::{
-        Align, ConstrainedBox, Container, CrossAxisAlignment, Flex, HighlightedHyperlink,
-        MouseStateHandle, ParentElement, Shrinkable,
-    },
-    fonts::Weight,
-    keymap::Keystroke,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    AppContext, Element,
+use zap_ng_ui::elements::{
+    Align, ConstrainedBox, Container, CrossAxisAlignment, Flex, HighlightedHyperlink,
+    MouseStateHandle, ParentElement, Shrinkable,
 };
-
-use crate::{
-    appearance::Appearance,
-    terminal::{
-        ssh::zapngify::zapngify_description,
-        view::{RememberForZapNGification, TerminalAction},
-    },
-    themes::theme::Fill,
-    ui_components::blended_colors,
-};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element};
 
 use super::{render_block_banner, BLOCK_BANNER_DESCRIPTION_MAX_HEIGHT};
+use crate::appearance::Appearance;
+use crate::terminal::ssh::zapngify::zapngify_description;
+use crate::terminal::view::{RememberForZapNGification, TerminalAction};
+use crate::themes::theme::Fill;
+use crate::ui_components::blended_colors;
 
 const CLOSE_BUTTON_DIAMETER: f32 = 20.0;
 const STANDARD_PADDING: f32 = 8.0;
@@ -85,7 +76,10 @@ pub struct ZapNGifyBannerState {
 }
 
 impl ZapNGifyBannerState {
-    pub fn new(mode: ZapNGificationMode, initialize_zapngify_keybinding: Option<Keystroke>) -> Self {
+    pub fn new(
+        mode: ZapNGificationMode,
+        initialize_zapngify_keybinding: Option<Keystroke>,
+    ) -> Self {
         Self {
             mode,
             height: 0.0,

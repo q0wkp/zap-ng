@@ -4,18 +4,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: dropped the WSL and MSYS2 shell starters, which were Windows-only; renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::process::Stdio;
+
 use anyhow::{anyhow, Result};
 #[cfg(feature = "local_tty")]
+use command::r#async::Command;
+#[cfg(feature = "local_tty")]
 use futures::future::{BoxFuture, FutureExt};
-use std::{collections::HashMap, path::PathBuf, process::Stdio};
+use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
+use super::local_tty::shell::ShellStarter;
 #[cfg(feature = "local_tty")]
 use super::model::session::LocalCommandExecutor;
-use super::{local_tty::shell::ShellStarter, shell::ShellType};
+use super::shell::ShellType;
 use crate::terminal::available_shells::AvailableShells;
-#[cfg(feature = "local_tty")]
-use command::r#async::Command;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
 #[derive(Debug)]
 pub enum LocalShellState {

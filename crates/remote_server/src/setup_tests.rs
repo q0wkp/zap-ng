@@ -265,8 +265,9 @@ fn install_script_uses_zap_ng_asset_and_staging_placeholder() {
         None,
     );
 
-    assert!(script
-        .contains("staging_tarball_path=\"~/.zap-ng/remote-server/zap-ng-upload.tar.gz\""));
+    assert!(
+        script.contains("staging_tarball_path=\"~/.zap-ng/remote-server/zap-ng-upload.tar.gz\"")
+    );
     assert!(script.contains(&format!("release_tag=\"{RELEASE_TAG}\"")));
     assert!(script.contains(
         "url=\"https://github.com/q0wkp/zap-ng/releases/download/v$release_version/zap-ng-$release_version-$os_name-$arch_name.tar.gz\""
@@ -787,7 +788,10 @@ fn verify_sha256_accepts_only_the_published_sha256() {
     )
     .unwrap_err()
     .to_string();
-    assert!(error.contains("SHA-256 mismatch for zap-ng.tar.gz"), "{error}");
+    assert!(
+        error.contains("SHA-256 mismatch for zap-ng.tar.gz"),
+        "{error}"
+    );
     assert!(error.contains(&sha256_hex(b"tarball")), "{error}");
 
     let error = verify_sha256(&tarball, "Not Found", "zap-ng.tar.gz")
@@ -944,8 +948,8 @@ fn sha256_file_changed_after_signing_is_refused() {
         (truncated.as_str(), "can't be read"),
         (altered.as_str(), "does not carry"),
     ] {
-        let error = sha256_signed_with(TEST_PUBLIC_KEY, SIGNED_CHECKSUM_FILE, signature, &url)
-            .unwrap_err();
+        let error =
+            sha256_signed_with(TEST_PUBLIC_KEY, SIGNED_CHECKSUM_FILE, signature, &url).unwrap_err();
         assert!(error.to_string().contains(expected), "{error}");
     }
 }

@@ -3,12 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{fmt::Debug, iter::zip};
+use std::fmt::Debug;
+use std::iter::zip;
 
-use crate::workflows::workflow::Argument;
 use zap_ng_ui::App;
 
 use super::ArgumentsState;
+use crate::workflows::workflow::Argument;
 
 fn assert_vector_eq<T>(vector: Vec<T>, expected_vector: &Vec<T>)
 where

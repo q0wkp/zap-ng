@@ -4,18 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::Builder;
-use zap_ng::integration_testing::{
-    step::new_step_with_default_assertions,
-    terminal::{
-        assert_selected_block_index_is_last_renderable, execute_command_for_single_terminal_in_tab,
-        util::ExpectedExitStatus, wait_until_bootstrapped_single_pane_for_tab,
-    },
-    view_getters::ai_assistant_panel_view,
+use zap_ng::integration_testing::step::new_step_with_default_assertions;
+use zap_ng::integration_testing::terminal::util::ExpectedExitStatus;
+use zap_ng::integration_testing::terminal::{
+    assert_selected_block_index_is_last_renderable, execute_command_for_single_terminal_in_tab,
+    wait_until_bootstrapped_single_pane_for_tab,
 };
+use zap_ng::integration_testing::view_getters::ai_assistant_panel_view;
 use zap_ng_ui::async_assert;
 
 use super::new_builder;
+use crate::Builder;
 
 /// Checks if the Ask ZapNG AI keybinding works correctly when a block is selected.
 /// This is a regression test: https://linear.app/warpdotdev/issue/WAR-6758/warp-ai-ask-from-block-keybinding-doesnt-work-as-expected.

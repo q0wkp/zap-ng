@@ -3,19 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::SingletonEntity;
-use zap_ng_ui::{
-    elements::{
-        Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Expanded, Flex,
-        Hoverable, Icon, MouseStateHandle, ParentElement, Radius, Text,
-    },
-    platform::Cursor,
-    AppContext, Element,
-};
-
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::icons::Icon as CoreIcon;
 use zap_ng_core::ui::theme::color::internal_colors::neutral_2;
+use zap_ng_ui::elements::{
+    Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Expanded, Flex,
+    Hoverable, Icon, MouseStateHandle, ParentElement, Radius, Text,
+};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
 use crate::ai::blocklist::block::view_impl::WithContentItemSpacing;
 use crate::ai::blocklist::inline_action::inline_action_header::{

@@ -4,17 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_ui::elements::{Container, Element, MouseStateHandle, Text};
 use zap_ng_ui::fonts::{Properties, Style, Weight};
 use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::{elements::Element, AppContext, View};
-use zap_ng_ui::{Entity, SingletonEntity, TypedActionView, ViewContext};
+use zap_ng_ui::ui_components::components::UiComponent;
+use zap_ng_ui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::appearance::Appearance;
 use crate::ui_components::buttons::close_button;
 use crate::ui_components::dialog::{dialog_styles, Dialog};
-use zap_ng_ui::elements::{Container, MouseStateHandle, Text};
-use zap_ng_ui::ui_components::components::UiComponent;
 
 const EDIT_ANYWAY_CTA_LABEL: &str = "Edit anyway";
 const EDIT_ANYWAY_TEXT: &str =

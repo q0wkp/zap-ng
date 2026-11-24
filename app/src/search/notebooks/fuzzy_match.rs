@@ -4,17 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use fuzzy_match::FuzzyMatchResult;
+use ordered_float::OrderedFloat;
+use zap_ng_ui::elements::{Highlight, Text};
+use zap_ng_ui::{AppContext, SingletonEntity};
+
+use crate::appearance::Appearance;
+use crate::cloud_object::StoredObject;
 use crate::notebooks::manager::NotebookManager;
 use crate::notebooks::NotebookObject;
 use crate::search::result_renderer::ItemHighlightState;
 use crate::server::ids::SyncId;
-use crate::{appearance::Appearance, cloud_object::StoredObject};
-use fuzzy_match::FuzzyMatchResult;
-use ordered_float::OrderedFloat;
-use zap_ng_ui::{
-    elements::{Highlight, Text},
-    AppContext, SingletonEntity,
-};
 
 #[derive(Clone, Debug)]
 /// Result of fuzzy matching a [`Notebook`].

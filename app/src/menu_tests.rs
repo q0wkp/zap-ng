@@ -4,10 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{Menu, MenuAction, MenuItem, MenuItemFields, SelectAction, SubMenu};
-
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{platform::WindowStyle, App, TypedActionView};
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::{App, TypedActionView};
+
+use super::{Menu, MenuAction, MenuItem, MenuItemFields, SelectAction, SubMenu};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum TestAction {
@@ -489,8 +490,7 @@ fn test_nested_submenu_leaf_hover_is_handled_at_child_depth() {
 
             assert_eq!(menu.selected_index(), Some(0));
             assert_eq!(
-                menu
-                    .menu
+                menu.menu
                     .selected_submenu()
                     .and_then(|submenu| submenu.selected_index()),
                 Some(0)

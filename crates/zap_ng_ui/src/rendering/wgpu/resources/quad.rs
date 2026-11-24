@@ -3,10 +3,8 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use wgpu::{
-    util::{BufferInitDescriptor, DeviceExt},
-    Buffer, RenderPass,
-};
+use wgpu::util::{BufferInitDescriptor, DeviceExt};
+use wgpu::{Buffer, RenderPass};
 
 use crate::rendering::wgpu::shader_types;
 

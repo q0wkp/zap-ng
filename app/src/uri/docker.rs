@@ -3,19 +3,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashMap, fmt::Display};
-
-use crate::{
-    send_telemetry_from_app_ctx, server::telemetry::TelemetryEvent, terminal::shell::ShellType,
-};
-use regex::Regex;
-use url::Url;
-use zap_ng_util::path::{is_posix_portable_pathname, ShellFamily};
-use zap_ng_ui::AppContext;
-
-use crate::root_view::SubshellCommandArg;
+use std::collections::HashMap;
+use std::fmt::Display;
 
 use anyhow::{anyhow, Result};
+use regex::Regex;
+use url::Url;
+use zap_ng_ui::AppContext;
+use zap_ng_util::path::{is_posix_portable_pathname, ShellFamily};
+
+use crate::root_view::SubshellCommandArg;
+use crate::send_telemetry_from_app_ctx;
+use crate::server::telemetry::TelemetryEvent;
+use crate::terminal::shell::ShellType;
 
 /// String of hex digits meant to represent a Docker container ID.
 #[derive(Debug)]

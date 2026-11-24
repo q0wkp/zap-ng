@@ -4,27 +4,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: let an Agent item carry the CLI agent made the default, so new sessions launch it; renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_ui::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, Text,
+};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::button::{ButtonTooltipPosition, ButtonVariant};
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
 use zap_ng_util::path::user_friendly_path;
-use zap_ng_ui::{
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisSize,
-        MouseStateHandle, ParentElement, Radius, Text,
-    },
-    platform::Cursor,
-    ui_components::{
-        button::{ButtonTooltipPosition, ButtonVariant},
-        components::{UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, SingletonEntity,
-};
 
-use crate::{
-    appearance::Appearance,
-    settings::ai::DefaultSessionMode,
-    tab_configs::TabConfig,
-    terminal::{available_shells::AvailableShell, CLIAgent},
-    workspace::WorkspaceAction,
-};
+use crate::appearance::Appearance;
+use crate::settings::ai::DefaultSessionMode;
+use crate::tab_configs::TabConfig;
+use crate::terminal::available_shells::AvailableShell;
+use crate::terminal::CLIAgent;
+use crate::workspace::WorkspaceAction;
 
 pub(crate) const SIDECAR_WIDTH: f32 = 260.;
 const SIDECAR_PADDING: f32 = 12.;

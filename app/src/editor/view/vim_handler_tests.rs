@@ -3,13 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::*;
-use crate::editor::EditorView;
-use itertools::Itertools;
 use std::collections::HashSet;
+
+use itertools::Itertools;
 use unindent::Unindent;
 use zap_ng_ui::platform::WindowStyle;
 use zap_ng_ui::{App, ViewHandle};
+
+use super::*;
+use crate::editor::EditorView;
 
 /// Helper function for testing vim mode commands.
 /// This creates an editor with the given content and enters Vim Normal mode,

@@ -4,33 +4,32 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::app::create_native_platform_modal;
-use super::keycode::{modifier_code, Keycode};
-use super::utils::nsstring_as_str;
-use super::{app, make_nsstring, Clipboard, Window};
-use anyhow::Result;
-use cocoa::base::{BOOL, NO, YES};
-use cocoa::foundation::NSUInteger;
-use cocoa::{
-    appkit::{NSApp, NSRequestUserAttentionType},
-    base::{id, nil},
-};
-use objc::{class, msg_send, sel, sel_impl};
 use std::ffi::c_void;
 use std::path::Path;
 use std::sync::Arc;
+
+use anyhow::Result;
+use cocoa::appkit::{NSApp, NSRequestUserAttentionType};
+use cocoa::base::{id, nil, BOOL, NO, YES};
+use cocoa::foundation::NSUInteger;
+use objc::{class, msg_send, sel, sel_impl};
+use zap_ng_ui_core::accessibility::AccessibilityContent;
 use zap_ng_ui_core::clipboard::InMemoryClipboard;
 use zap_ng_ui_core::keymap::Keystroke;
 use zap_ng_ui_core::modals::{AlertDialog, ModalId};
-use zap_ng_ui_core::notification::{NotificationSendError, RequestPermissionsOutcome};
+use zap_ng_ui_core::notification::{
+    NotificationSendError, RequestPermissionsOutcome, UserNotification,
+};
 use zap_ng_ui_core::platform::{
     Cursor, FilePickerCallback, FilePickerConfiguration, MicrophoneAccessState,
     SendNotificationErrorCallback, TerminationMode,
 };
-use zap_ng_ui_core::ApplicationBundleInfo;
-use zap_ng_ui_core::{
-    accessibility::AccessibilityContent, notification::UserNotification, platform, WindowId,
-};
+use zap_ng_ui_core::{platform, ApplicationBundleInfo, WindowId};
+
+use super::app::create_native_platform_modal;
+use super::keycode::{modifier_code, Keycode};
+use super::utils::nsstring_as_str;
+use super::{app, make_nsstring, Clipboard, Window};
 
 // Functions implemented in objC files.
 extern "C" {

@@ -8,14 +8,18 @@
 
 use std::fs;
 
-use pathfinder_geometry::{
-    rect::RectF,
-    vector::{vec2f, Vector2F},
-};
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::{vec2f, Vector2F};
 use settings::Setting as _;
+use zap_ng::cmd_or_ctrl_shift;
+use zap_ng::integration_testing::pane_group::assert_focused_pane_index;
+use zap_ng::integration_testing::step::new_step_with_default_assertions;
+use zap_ng::integration_testing::terminal::util::ExpectedExitStatus;
 use zap_ng::integration_testing::terminal::{
-    assert_command_executed_for_single_terminal_in_tab, assert_focused_editor_in_tab,
-    assert_long_running_block_executing_for_single_terminal_in_tab,
+    assert_active_session_local_path, assert_command_executed_for_single_terminal_in_tab,
+    assert_focused_editor_in_tab, assert_long_running_block_executing_for_single_terminal_in_tab,
+    execute_command, execute_command_for_single_terminal_in_tab, wait_until_bootstrapped_pane,
+    wait_until_bootstrapped_single_pane_for_tab,
 };
 use zap_ng::integration_testing::view_getters::{terminal_view, workspace_view};
 use zap_ng::integration_testing::window::{
@@ -24,31 +28,16 @@ use zap_ng::integration_testing::window::{
 use zap_ng::integration_testing::workspace::{
     assert_focused_tab_index, assert_tab_count, press_native_modal_button,
 };
-use zap_ng::{
-    cmd_or_ctrl_shift,
-    integration_testing::{
-        pane_group::assert_focused_pane_index,
-        step::new_step_with_default_assertions,
-        terminal::{
-            assert_active_session_local_path, execute_command,
-            execute_command_for_single_terminal_in_tab, util::ExpectedExitStatus,
-            wait_until_bootstrapped_pane, wait_until_bootstrapped_single_pane_for_tab,
-        },
-    },
-    settings::PaneSettings,
-    workspace::NEW_TAB_BUTTON_POSITION_ID,
-};
-use zap_ng_ui::{
-    async_assert, async_assert_eq,
-    event::{Event, ModifiersState},
-    integration::{AssertionOutcome, TestStep},
-    windowing::WindowManager,
-    SingletonEntity, WindowId,
-};
-
-use crate::{util::skip_if_powershell_core_2303, Builder};
+use zap_ng::settings::PaneSettings;
+use zap_ng::workspace::NEW_TAB_BUTTON_POSITION_ID;
+use zap_ng_ui::event::{Event, ModifiersState};
+use zap_ng_ui::integration::{AssertionOutcome, TestStep};
+use zap_ng_ui::windowing::WindowManager;
+use zap_ng_ui::{async_assert, async_assert_eq, SingletonEntity, WindowId};
 
 use super::new_builder;
+use crate::util::skip_if_powershell_core_2303;
+use crate::Builder;
 
 const SOURCE_WINDOW_KEY: &str = "source window";
 const TARGET_WINDOW_KEY: &str = "target window";

@@ -22,7 +22,10 @@ fn candidate_for(token: &str) -> WithinModel<PossiblePath> {
             path: token.into(),
             line_and_column_num: None,
         },
-        range: Point { row: 0, col: 0 }..=Point { row: 0, col: end_col },
+        range: Point { row: 0, col: 0 }..=Point {
+            row: 0,
+            col: end_col,
+        },
     })
 }
 

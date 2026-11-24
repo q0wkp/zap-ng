@@ -6,22 +6,20 @@
 use std::time::Duration;
 
 use zap_ng::features::FeatureFlag;
-use zap_ng::integration_testing::{
-    step::new_step_with_default_assertions,
-    terminal::{
-        assert_long_running_block_executing_for_single_terminal_in_tab,
-        wait_until_bootstrapped_single_pane_for_tab,
-    },
-    view_getters::single_terminal_view_for_tab,
+use zap_ng::integration_testing::step::new_step_with_default_assertions;
+use zap_ng::integration_testing::terminal::{
+    assert_long_running_block_executing_for_single_terminal_in_tab,
+    wait_until_bootstrapped_single_pane_for_tab,
 };
+use zap_ng::integration_testing::view_getters::single_terminal_view_for_tab;
 use zap_ng_ui::event::{KeyEventDetails, KeyState};
+use zap_ng_ui::integration::TestStep;
 use zap_ng_ui::keymap::Keystroke;
 use zap_ng_ui::platform::keyboard::KeyCode;
-use zap_ng_ui::{async_assert, integration::TestStep, Event};
-
-use crate::Builder;
+use zap_ng_ui::{async_assert, Event};
 
 use super::new_builder;
+use crate::Builder;
 
 /// Helper: creates a setup closure that writes a Python script asset to the test directory.
 macro_rules! setup_python_script {
@@ -55,7 +53,8 @@ fn wait_for_protocol_enabled() -> TestStep {
 fn assert_output_contains(
     expected: &'static str,
     description: &'static str,
-) -> impl FnMut(&mut zap_ng_ui::App, zap_ng_ui::WindowId) -> zap_ng_ui::integration::AssertionOutcome {
+) -> impl FnMut(&mut zap_ng_ui::App, zap_ng_ui::WindowId) -> zap_ng_ui::integration::AssertionOutcome
+{
     move |app, window_id| {
         let terminal_view = single_terminal_view_for_tab(app, window_id, 0);
         terminal_view.read(app, |view, _ctx| {

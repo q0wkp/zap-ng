@@ -4,16 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashMap, sync::LazyLock};
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zap_ng_core::features::FeatureFlag;
 
-use crate::search::slash_command_menu::{static_commands::Argument, StaticCommand};
-use crate::t_static;
-
 use super::Availability;
+use crate::search::slash_command_menu::static_commands::Argument;
+use crate::search::slash_command_menu::StaticCommand;
+use crate::t_static;
 
 pub static AGENT: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
     name: "/agent",

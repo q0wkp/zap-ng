@@ -8,7 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{in_memory::InMemoryPreferences, write_file_atomically, Error};
+use super::in_memory::InMemoryPreferences;
+use super::{write_file_atomically, Error};
 
 /// An implementation of the [`UserPreferences`] trait using a file for
 /// persistence.

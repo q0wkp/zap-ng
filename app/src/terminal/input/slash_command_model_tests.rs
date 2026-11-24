@@ -4,13 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use settings::Setting as _;
+use zap_ng_ui::{App, SingletonEntity as _};
+
 use super::SlashCommandEntryState;
 use crate::report_if_error;
 use crate::search::slash_command_menu::static_commands::commands;
 use crate::settings::AISettings;
 use crate::terminal::input::tests::{add_window_with_bootstrapped_terminal, initialize_app};
-use settings::Setting as _;
-use zap_ng_ui::{App, SingletonEntity as _};
 
 #[test]
 fn test_parse_slash_command_handles_argument_rules() {

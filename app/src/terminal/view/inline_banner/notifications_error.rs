@@ -5,19 +5,16 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use serde::Serialize;
-use zap_ng_ui::{elements::MouseStateHandle, Element};
-
-use crate::{
-    appearance::Appearance,
-    terminal::view::{InlineBannerId, TerminalAction},
-};
+use zap_ng_ui::elements::MouseStateHandle;
+use zap_ng_ui::notification::NotificationSendError;
+use zap_ng_ui::Element;
 
 use super::{
     render_inline_block_list_banner, InlineBannerButtonState, InlineBannerCloseButton,
     InlineBannerContent, InlineBannerStyle, InlineBannerTextButton, InlineBannerTextButtonVariant,
 };
-
-use zap_ng_ui::notification::NotificationSendError;
+use crate::appearance::Appearance;
+use crate::terminal::view::{InlineBannerId, TerminalAction};
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub enum NotificationsErrorBannerAction {

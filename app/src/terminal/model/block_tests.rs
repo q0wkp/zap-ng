@@ -4,22 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashMap, pin::pin, time::Duration};
+use std::collections::HashMap;
+use std::pin::pin;
+use std::time::Duration;
 
-use super::*;
-use crate::{
-    ai::blocklist::agent_view::AgentViewState,
-    terminal::model::{
-        ansi::{Attr, Handler},
-        cell::Flags,
-        header_grid::PromptEndPoint,
-        session::SessionInfo,
-        test_utils::{create_test_block_with_grids, TestBlockBuilder},
-    },
-    test_util::mock_blockgrid,
-};
 use float_cmp::assert_approx_eq;
 use futures_lite::stream::StreamExt;
+
+use super::*;
+use crate::ai::blocklist::agent_view::AgentViewState;
+use crate::terminal::model::ansi::{Attr, Handler};
+use crate::terminal::model::cell::Flags;
+use crate::terminal::model::header_grid::PromptEndPoint;
+use crate::terminal::model::session::SessionInfo;
+use crate::terminal::model::test_utils::{create_test_block_with_grids, TestBlockBuilder};
+use crate::test_util::mock_blockgrid;
 
 impl float_cmp::ApproxEq for BlockSection {
     type Margin = float_cmp::F64Margin;
@@ -1514,9 +1513,8 @@ fn test_rprompt_render_offset_uses_shell_default_indent() {
         // width the rprompt itself occupies. The builder's rprompt grid is not
         // necessarily empty, so read its width rather than assuming zero.
         let rprompt_width_cells = block.rprompt_grid.grid_storage().max_cursor_point.col;
-        let expected_x =
-            (block.prompt_grid_columns() - indent) as f32 * cell_width
-                - rprompt_width_cells as f32 * cell_width;
+        let expected_x = (block.prompt_grid_columns() - indent) as f32 * cell_width
+            - rprompt_width_cells as f32 * cell_width;
         let offset = block.rprompt_render_offset(&size);
         assert_eq!(
             offset.x(),

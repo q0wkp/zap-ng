@@ -4,15 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::*;
-use crate::auth::AuthManager;
-use crate::auth::AuthStateProvider;
-use crate::search::item::SearchItem;
-use ordered_float::OrderedFloat;
 use std::collections::HashSet;
 use std::time::Duration;
+
+use ordered_float::OrderedFloat;
 use zap_ng_ui::r#async::Timer;
 use zap_ng_ui::{App, AppContext, Element};
+
+use super::*;
+use crate::auth::{AuthManager, AuthStateProvider};
+use crate::search::item::SearchItem;
 
 #[derive(Clone, Debug, PartialEq)]
 struct TestAction {

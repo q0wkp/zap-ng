@@ -4,11 +4,12 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cosmic_text::LayoutGlyph;
+use pathfinder_geometry::vector::vec2f;
+
 use super::str_index_map::StrIndexMap;
 use crate::fonts::FontId;
 use crate::text_layout::{Glyph, Run, TextStyle};
-use cosmic_text::LayoutGlyph;
-use pathfinder_geometry::vector::vec2f;
 
 /// Helper struct to construct [`Run`]s from a series of shaped glyphs.
 pub(super) struct RunBuilder<'a> {

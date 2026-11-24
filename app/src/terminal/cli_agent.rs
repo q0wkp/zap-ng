@@ -9,12 +9,6 @@
 //! This module provides types for detecting and working with CLI-based AI agents
 //! like Claude Code, Gemini CLI, Codex, Amp, and Droid.
 
-use ai::skills::SkillProvider;
-use enum_iterator::Sequence;
-use markdown_parser::parse_markdown;
-use pathfinder_color::ColorU;
-use serde::{Deserialize, Serialize};
-use smol_str::SmolStr;
 use std::borrow::Cow;
 use std::collections::HashMap;
 #[cfg(unix)]
@@ -22,9 +16,18 @@ use std::collections::HashSet;
 use std::path::Path;
 #[cfg(unix)]
 use std::path::PathBuf;
-use zap_ng_editor::content::{buffer::Buffer, markdown::MarkdownStyle};
 
+use ai::skills::SkillProvider;
+use enum_iterator::Sequence;
+use markdown_parser::parse_markdown;
+use pathfinder_color::ColorU;
+use serde::{Deserialize, Serialize};
+use smol_str::SmolStr;
+use zap_ng_completer::parsers::simple::top_level_command;
+use zap_ng_editor::content::buffer::Buffer;
+use zap_ng_editor::content::markdown::MarkdownStyle;
 use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use zap_ng_util::path::EscapeChar;
 
 use crate::ai::agent::{AgentReviewCommentBatch, DiffSetHunk};
 use crate::ai::blocklist::CLAUDE_ORANGE;
@@ -33,8 +36,6 @@ use crate::code_review::comments::AttachedReviewCommentTarget;
 use crate::server::telemetry::CLIAgentType;
 use crate::ui_components::icons::Icon;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use zap_ng_completer::parsers::simple::top_level_command;
-use zap_ng_util::path::EscapeChar;
 
 /// UID for the Uber team.
 /// See https://warp.metabaseapp.com/dashboard/1454?team_id=46347

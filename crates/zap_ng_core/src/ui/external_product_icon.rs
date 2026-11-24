@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ui::theme::Fill;
 use zap_ng_ui::elements::Icon as ZapNGUiIcon;
+
+use crate::ui::theme::Fill;
 
 pub enum ExternalProductIcon {
     Heroku,

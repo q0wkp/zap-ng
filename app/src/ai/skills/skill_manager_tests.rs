@@ -4,20 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::*;
-use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
-use ai::skills::{ParsedSkill, SkillProvider, SkillScope};
-use repo_metadata::{repositories::DetectedRepositories, DirectoryWatcher, RepoMetadataModel};
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc,
-};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use ai::skills::{ParsedSkill, SkillProvider, SkillScope};
+use repo_metadata::repositories::DetectedRepositories;
+use repo_metadata::{DirectoryWatcher, RepoMetadataModel};
 use tempfile::TempDir;
+use watcher::HomeDirectoryWatcher;
 use zap_ng_core::channel::ChannelState;
 use zap_ng_ui::App;
-use watcher::HomeDirectoryWatcher;
+
+use super::*;
+use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
 
 // ============================================================================
 // Tests for get_skills_for_working_directory subdirectory scoping

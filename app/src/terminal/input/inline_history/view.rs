@@ -12,7 +12,9 @@ use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_core::ui::theme::Fill;
 use zap_ng_ui::elements::ChildView;
-use zap_ng_ui::{AppContext, Element, Entity, EntityId, ModelHandle, View, ViewContext, ViewHandle};
+use zap_ng_ui::{
+    AppContext, Element, Entity, EntityId, ModelHandle, View, ViewContext, ViewHandle,
+};
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewControllerEvent};

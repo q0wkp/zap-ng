@@ -3,13 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{Entity, SingletonEntity};
-
 #[cfg(feature = "local_fs")]
 use std::path::{Path, PathBuf};
+
 #[cfg(feature = "local_fs")]
 use zap_ng_ui::ModelContext;
-
+use zap_ng_ui::{Entity, SingletonEntity};
 #[cfg(feature = "local_fs")]
 use {
     crate::throttle::throttle,

@@ -5,7 +5,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use zap_ng_core::safe_info;
-use zap_ng_ui::{keymap::Keystroke, Entity, ModelContext, ModelHandle, ViewContext};
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::{Entity, ModelContext, ModelHandle, ViewContext};
 
 use crate::register::{valid_register_name, BLACK_HOLE_REGISTER};
 

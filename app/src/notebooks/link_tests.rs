@@ -3,27 +3,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed a Windows-only test ignore; renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    io::ErrorKind,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use lazy_static::lazy_static;
 use parking_lot::Mutex;
 use tempfile::tempdir;
 use url::Url;
-use zap_ng_util::path::LineAndColumnArg;
 use zap_ng_ui::{App, ModelHandle, WindowId};
-
-use crate::{
-    notebooks::{file::is_markdown_file, link::LinkEvent},
-    terminal::{model::session::Session, shell::ShellType},
-    util::openable_file_type::FileTarget,
-    workspace::ActiveSession,
-};
+use zap_ng_util::path::LineAndColumnArg;
 
 use super::{LinkTarget, NotebookLinks, ResolveError, SessionSource};
+use crate::notebooks::file::is_markdown_file;
+use crate::notebooks::link::LinkEvent;
+use crate::terminal::model::session::Session;
+use crate::terminal::shell::ShellType;
+use crate::util::openable_file_type::FileTarget;
+use crate::workspace::ActiveSession;
 
 fn url(s: &str) -> LinkTarget {
     LinkTarget::Url(Url::parse(s).expect("Invalid URL"))

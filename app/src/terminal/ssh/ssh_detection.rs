@@ -4,7 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use serde::{Deserialize, Serialize};
-use zap_ng_core::{features::FeatureFlag, settings::Setting};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::settings::Setting;
 use zap_ng_util::path::ShellFamily;
 
 use crate::terminal::zapngify::settings::ZapNGifySettings;

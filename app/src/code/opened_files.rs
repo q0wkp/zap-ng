@@ -6,7 +6,8 @@
 //! Module containing the definition of [`OpenedFilesModel`],
 //! which tracks files that have been opened, organized by repository.
 
-use std::{collections::HashMap, path::PathBuf};
+use std::collections::HashMap;
+use std::path::PathBuf;
 
 use instant::Instant;
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};

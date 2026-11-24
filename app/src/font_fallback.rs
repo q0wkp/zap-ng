@@ -4,12 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ChannelState;
-use zap_ng_ui::fonts::ExternalFontFamily;
-
 use std::sync::Arc;
 
 use lazy_static::lazy_static;
+use zap_ng_ui::fonts::ExternalFontFamily;
+
+use crate::ChannelState;
 
 fn url_for_font(family_name: &str, font_file: &str) -> String {
     format!(

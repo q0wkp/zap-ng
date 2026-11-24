@@ -4,20 +4,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::borrow::Cow;
+use std::collections::HashSet;
+
 use lazy_static::lazy_static;
 use parking_lot::Mutex;
-use std::{borrow::Cow, collections::HashSet};
 use url::{Origin, Url};
 
+use super::Channel;
 #[cfg(not(feature = "test-util"))]
 use crate::channel::config::DISABLED_HTTP_SENTINEL;
+use crate::channel::config::{ChannelConfig, McpOAuthProviderConfig};
+use crate::features::FeatureFlag;
 use crate::AppId;
-use crate::{
-    channel::config::{ChannelConfig, McpOAuthProviderConfig},
-    features::FeatureFlag,
-};
-
-use super::Channel;
 
 lazy_static! {
     static ref CHANNEL_STATE: Mutex<ChannelState> = Mutex::new(ChannelState::init());
@@ -285,10 +284,8 @@ fn app_id_from_bundle() -> Option<AppId> {
     #[cfg(all(target_os = "macos", not(feature = "test-util")))]
     #[allow(deprecated)]
     unsafe {
-        use cocoa::{
-            base::{id, nil},
-            foundation::NSBundle,
-        };
+        use cocoa::base::{id, nil};
+        use cocoa::foundation::NSBundle;
         use objc::{msg_send, sel, sel_impl};
         use zap_ng_ui::platform::mac::utils::nsstring_as_str;
 

@@ -6,11 +6,11 @@
 use std::any::Any;
 
 use async_channel::Sender;
-
+use zap_ng_ui::elements::Point;
+use zap_ng_ui::event::DispatchedEvent;
+use zap_ng_ui::geometry::rect::RectF;
+use zap_ng_ui::geometry::vector::Vector2F;
 use zap_ng_ui::{
-    elements::Point,
-    event::DispatchedEvent,
-    geometry::{rect::RectF, vector::Vector2F},
     AfterLayoutContext, AppContext, Element, Event, EventContext, LayoutContext, PaintContext,
     SizeConstraint,
 };

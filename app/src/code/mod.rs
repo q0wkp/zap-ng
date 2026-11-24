@@ -4,13 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use pathfinder_geometry::rect::RectF;
 use std::any::Any;
 use std::fmt::Debug;
 use std::ops::AddAssign;
-use zap_ng_util::file::FileSaveError;
+
+use pathfinder_geometry::rect::RectF;
 use zap_ng_ui::elements::DropTargetData;
 use zap_ng_ui::AppContext;
+use zap_ng_util::file::FileSaveError;
 
 pub mod buffer_location;
 pub mod diff_viewer;

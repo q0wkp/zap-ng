@@ -4,20 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::appearance::{Appearance, AppearanceManager};
-use crate::editor::{EditorView, Event as EditorEvent};
-use crate::themes::theme::{InMemoryThemeOptions, ThemeKind};
-use crate::user_config;
-#[cfg(feature = "local_fs")]
-use crate::{
-    send_telemetry_from_ctx, server::telemetry::TelemetryEvent, themes::theme::CustomTheme,
-};
-use pathfinder_color::ColorU;
-use pathfinder_geometry::vector::vec2f;
 use std::default::Default;
 use std::path::PathBuf;
 #[cfg(feature = "local_fs")]
 use std::{fs::copy, io::Write};
+
+use pathfinder_color::ColorU;
+use pathfinder_geometry::vector::vec2f;
 #[cfg(feature = "local_fs")]
 use zap_ng_core::ui::theme::ZapNGTheme;
 use zap_ng_ui::elements::{
@@ -26,13 +19,21 @@ use zap_ng_ui::elements::{
     ParentElement, Radius, Rect, SavePosition, Shrinkable, Text,
 };
 use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
 use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::ui_components::text_input::TextInput;
-use zap_ng_ui::ViewHandle;
 use zap_ng_ui::{
-    platform::Cursor, AppContext, Element, Entity, SingletonEntity, TypedActionView, View,
-    ViewContext,
+    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+};
+
+use crate::appearance::{Appearance, AppearanceManager};
+use crate::editor::{EditorView, Event as EditorEvent};
+use crate::themes::theme::{InMemoryThemeOptions, ThemeKind};
+use crate::user_config;
+#[cfg(feature = "local_fs")]
+use crate::{
+    send_telemetry_from_ctx, server::telemetry::TelemetryEvent, themes::theme::CustomTheme,
 };
 
 const BUTTON_PADDING: f32 = 12.;

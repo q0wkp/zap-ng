@@ -4,79 +4,73 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only renderer setup; renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use ai::project_context::model::ProjectContextModel;
+use pane_group::{NotebookPane, PaneState, SplitPaneState, TerminalPaneId};
+use repo_metadata::repositories::DetectedRepositories;
+use repo_metadata::watcher::DirectoryWatcher;
+#[cfg(feature = "local_fs")]
+use repo_metadata::RepoMetadataModel;
+use terminal::view::ActiveSessionState;
+use watcher::HomeDirectoryWatcher;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::{AddSingletonModel, App, ViewHandle};
+
 use super::*;
+use crate::ai::agent_conversations_model::AgentConversationsModel;
+use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
 use crate::ai::blocklist::{BlocklistAIHistoryModel, BlocklistAIPermissions};
 use crate::ai::document::ai_document_model::AIDocumentModel;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::facts::manager::AIFactManager;
 use crate::ai::llms::LLMPreferences;
+use crate::ai::mcp::gallery::MCPGalleryManager;
+use crate::ai::mcp::templatable_manager::TemplatableMCPServerManager;
+use crate::ai::mcp::{FileBasedMCPManager, FileMCPWatcher};
 use crate::ai::restored_conversations::RestoredAgentConversations;
 use crate::ai::skills::SkillManager;
 use crate::ai::AIRequestUsageModel;
 use crate::auth::UserUid;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::model::view::ObjectStoreViewModel;
+use crate::cloud_object::update_manager::UpdateManager;
 use crate::context_chips::prompt::Prompt;
-use crate::editor::Event;
-use crate::editor::ReplicaId;
+use crate::editor::{Event, ReplicaId};
 use crate::gpu_state::GPUState;
 use crate::network::NetworkStatus;
 use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::notebooks::notebook::NotebookView;
 use crate::pane_group::{Direction, PaneGroupAction, PaneId};
 use crate::pricing::PricingInfoModel;
-use crate::suggestions::ignored_suggestions_model::IgnoredSuggestionsModel;
-use crate::terminal::shared_session::protocol::SessionSourceType;
-use crate::terminal::shared_session::protocol::{ParticipantId, ParticipantList};
-#[cfg(feature = "local_fs")]
-use crate::user_config::tab_configs_dir;
-use repo_metadata::repositories::DetectedRepositories;
-use repo_metadata::watcher::DirectoryWatcher;
-#[cfg(feature = "local_fs")]
-use repo_metadata::RepoMetadataModel;
-use std::collections::HashMap;
-use std::sync::Arc;
-use watcher::HomeDirectoryWatcher;
-
-use crate::cloud_object::update_manager::UpdateManager;
+use crate::resource_center::Tip;
 use crate::server::experiments::ServerExperiments;
-
 use crate::settings::PrivacySettings;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::settings_view::DisplayCount;
+use crate::suggestions::ignored_suggestions_model::IgnoredSuggestionsModel;
 use crate::system::SystemStats;
 use crate::tab_configs::tab_config::{TabConfigPaneNode, TabConfigPaneType};
+use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::history::History;
 use crate::terminal::keys::TerminalKeybindings;
-use crate::workspaces::user_profiles::UserProfiles;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-
 use crate::terminal::local_tty::spawner::PtySpawner;
-use crate::terminal::shared_session::{SharedSessionScrollbackType, SharedSessionStatus};
-
-use crate::ai::agent_conversations_model::AgentConversationsModel;
-use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
-use crate::ai::mcp::{
-    gallery::MCPGalleryManager, templatable_manager::TemplatableMCPServerManager,
-    FileBasedMCPManager, FileMCPWatcher,
+// ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除。
+use crate::terminal::shared_session::protocol::SessionId;
+use crate::terminal::shared_session::protocol::{
+    ParticipantId, ParticipantList, SessionSourceType,
 };
-use crate::resource_center::Tip;
-use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
+use crate::terminal::shared_session::{SharedSessionScrollbackType, SharedSessionStatus};
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::undo_close::UndoCloseSettings;
-use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
+#[cfg(feature = "local_fs")]
+use crate::user_config::tab_configs_dir;
 use crate::workflows::local_workflows::LocalWorkflows;
-use crate::ObjectActions;
-use crate::{experiments, workspace, GlobalResourceHandlesProvider};
-
-// ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除。
-
-use crate::terminal::shared_session::protocol::SessionId;
-use ai::project_context::model::ProjectContextModel;
-use pane_group::{NotebookPane, PaneState, SplitPaneState, TerminalPaneId};
-use terminal::view::ActiveSessionState;
-use zap_ng_ui::AddSingletonModel;
-use zap_ng_ui::{platform::WindowStyle, App, ViewHandle};
+use crate::workspaces::user_profiles::UserProfiles;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
+use crate::{experiments, workspace, GlobalResourceHandlesProvider, ObjectActions};
 
 fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);

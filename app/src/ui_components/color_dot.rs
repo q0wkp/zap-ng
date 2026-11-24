@@ -45,7 +45,11 @@ pub(crate) fn render_color_dot(
 ) -> Hoverable {
     Hoverable::new(mouse_state, move |state| {
         let overlay: Option<Box<dyn Element>> = if is_no_color {
-            Some(Icon::SlashCircle.to_zap_ng_ui_icon(foreground_color).finish())
+            Some(
+                Icon::SlashCircle
+                    .to_zap_ng_ui_icon(foreground_color)
+                    .finish(),
+            )
         } else {
             None
         };

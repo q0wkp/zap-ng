@@ -4,38 +4,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: followed the removal of the command execution options after dropping Windows support; renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    collections::HashMap,
-    ffi::OsString,
-    future::Future,
-    path::PathBuf,
-    pin::Pin,
-    task::{Context, Poll},
-    time::Duration,
-};
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use std::time::Duration;
 
 use futures::channel::oneshot;
 use zap_ng_completer::completer::CommandOutput;
 use zap_ng_core::command::ExitCode;
+use zap_ng_ui::r#async::FutureExt;
+use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, ViewHandle};
 use zap_ng_util::path::ShellFamily;
-use zap_ng_ui::{r#async::FutureExt, AppContext, Entity, ModelContext, ModelHandle, ViewHandle};
-
-use crate::{
-    ai::ambient_agents::AmbientAgentTaskId,
-    pane_group::NewTerminalOptions,
-    root_view::{open_new_with_workspace_source, NewWorkspaceSource},
-    terminal::{
-        model::block::{BlockId, SerializedBlock},
-        shared_session::IsSharedSessionCreator,
-        shell::ShellType,
-        TerminalView,
-    },
-    util::sync::Condition,
-};
-
-use crate::ai::attachment_utils::attachments_download_dir;
 
 use super::AgentDriverError;
+use crate::ai::ambient_agents::AmbientAgentTaskId;
+use crate::ai::attachment_utils::attachments_download_dir;
+use crate::pane_group::NewTerminalOptions;
+use crate::root_view::{open_new_with_workspace_source, NewWorkspaceSource};
+use crate::terminal::model::block::{BlockId, SerializedBlock};
+use crate::terminal::shared_session::IsSharedSessionCreator;
+use crate::terminal::shell::ShellType;
+use crate::terminal::TerminalView;
+use crate::util::sync::Condition;
 
 const TERMINAL_SESSION_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(60);
 

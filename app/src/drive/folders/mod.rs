@@ -7,14 +7,13 @@
 use super::items::folder::ZapNGDriveFolder;
 use super::items::ZapNGDriveItem;
 use super::ObjectTypeAndId;
-use crate::{
-    appearance::Appearance,
-    cloud_object::{GenericStoredObject, ObjectType, SerializedModel, Space, StoredObjectModel},
-    persistence::ModelEvent,
-    server::ids::SyncId,
+use crate::appearance::Appearance;
+use crate::cloud_object::{
+    GenericStoredObject, ObjectType, SerializedModel, Space, StoredObjectModel,
 };
-
+use crate::persistence::ModelEvent;
 pub use crate::server::ids::FolderId;
+use crate::server::ids::SyncId;
 
 /// The model for a `FolderObject`.
 #[derive(Clone, Debug, PartialEq)]

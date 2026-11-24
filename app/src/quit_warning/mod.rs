@@ -4,24 +4,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed Windows from the platform condition; renamed the Warp and Zap names to ZapNG.
 
+use std::fmt::Write;
+
 use itertools::Itertools;
 use settings::ToggleableSetting as _;
-use std::fmt::Write;
-use zap_ng_ui::{
-    modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton},
-    AppContext, EntityId, SingletonEntity, ViewContext, WeakViewHandle, WindowId,
-};
+use zap_ng_ui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
+use zap_ng_ui::{AppContext, EntityId, SingletonEntity, ViewContext, WeakViewHandle, WindowId};
 
-use crate::{
-    code::editor_management::{CodeEditorStatus, CodeEditorSummary},
-    pane_group::{CodePane, PaneGroup, PaneId, TerminalPane},
-    report_if_error, send_telemetry_from_app_ctx,
-    server::telemetry::CloseTarget,
-    session_management::{RunningSessionSummary, SessionNavigationData},
-    terminal::general_settings::GeneralSettings,
-    workspace::Workspace,
-    TelemetryEvent,
-};
+use crate::code::editor_management::{CodeEditorStatus, CodeEditorSummary};
+use crate::pane_group::{CodePane, PaneGroup, PaneId, TerminalPane};
+use crate::server::telemetry::CloseTarget;
+use crate::session_management::{RunningSessionSummary, SessionNavigationData};
+use crate::terminal::general_settings::GeneralSettings;
+use crate::workspace::Workspace;
+use crate::{report_if_error, send_telemetry_from_app_ctx, TelemetryEvent};
 
 /// Scope of what's being quit/closed.
 #[derive(Clone)]

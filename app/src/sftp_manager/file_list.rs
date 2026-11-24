@@ -14,8 +14,8 @@ use std::collections::HashSet;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_ui::elements::{
-    ConstrainedBox, Container, CrossAxisAlignment, Fill, Flex, Hoverable,
-    MouseStateHandle, ParentElement, SavePosition, Shrinkable, Text,
+    ConstrainedBox, Container, CrossAxisAlignment, Fill, Flex, Hoverable, MouseStateHandle,
+    ParentElement, SavePosition, Shrinkable, Text,
 };
 use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::Element;
@@ -51,7 +51,10 @@ pub fn render_file_row(
     } else {
         theme.background().into_solid()
     };
-    let icon_color = if matches!(entry.file_type, FileEntryType::Directory | FileEntryType::Symlink) {
+    let icon_color = if matches!(
+        entry.file_type,
+        FileEntryType::Directory | FileEntryType::Symlink
+    ) {
         theme.accent().into_solid()
     } else {
         theme.sub_text_color(theme.background()).into_solid()
@@ -70,7 +73,9 @@ pub fn render_file_row(
     Hoverable::new(mouse_handle, move |_| {
         // 图标
         let icon_el = ConstrainedBox::new(
-            file_icon(&file_type).to_zap_ng_ui_icon(icon_color.into()).finish(),
+            file_icon(&file_type)
+                .to_zap_ng_ui_icon(icon_color.into())
+                .finish(),
         )
         .with_width(16.0)
         .with_height(16.0)
@@ -213,8 +218,7 @@ pub fn render_file_rows(
     mouse_handles: &[MouseStateHandle],
     appearance: &Appearance,
 ) -> Box<dyn Element> {
-    let mut col = Flex::column()
-        .with_cross_axis_alignment(CrossAxisAlignment::Stretch);
+    let mut col = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
 
     for &index in filtered_indices {
         let entry = &entries[index];

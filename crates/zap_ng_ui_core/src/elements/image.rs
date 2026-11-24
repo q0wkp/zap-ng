@@ -3,21 +3,22 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{CornerRadius, Element, Point};
-use crate::{
-    assets::asset_cache::{AssetCache, AssetSource, AssetState},
-    event::DispatchedEvent,
-    image_cache::{AnimatedImage, AnimatedImageBehavior, FitType, ImageCache, StaticImage},
-    AfterLayoutContext, AppContext, EventContext, LayoutContext, PaintContext, SingletonEntity,
-    SizeConstraint,
-};
+use std::sync::Arc;
+use std::time::Duration;
 
-pub use crate::image_cache::CacheOption;
 use instant::Instant;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::{vec2f, Vector2F, Vector2I};
-use std::sync::Arc;
-use std::time::Duration;
+
+use super::{CornerRadius, Element, Point};
+use crate::assets::asset_cache::{AssetCache, AssetSource, AssetState};
+use crate::event::DispatchedEvent;
+pub use crate::image_cache::CacheOption;
+use crate::image_cache::{AnimatedImage, AnimatedImageBehavior, FitType, ImageCache, StaticImage};
+use crate::{
+    AfterLayoutContext, AppContext, EventContext, LayoutContext, PaintContext, SingletonEntity,
+    SizeConstraint,
+};
 
 pub struct Image {
     source: AssetSource,

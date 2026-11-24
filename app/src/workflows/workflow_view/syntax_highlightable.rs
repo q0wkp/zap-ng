@@ -13,8 +13,7 @@ use zap_ng_completer::completer::SuggestionTypeName;
 use zap_ng_completer::signatures::CommandRegistry;
 use zap_ng_core::ui::theme::AnsiColorIdentifier;
 use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::ViewHandle;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+use zap_ng_ui::{Entity, ModelContext, SingletonEntity, ViewHandle};
 
 use crate::appearance::Appearance;
 use crate::completer::SessionAgnosticContext;

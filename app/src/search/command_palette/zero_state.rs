@@ -4,23 +4,23 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 mod items;
+use std::collections::HashMap;
+
 pub use items::Items;
 use zap_ng_core::context_flag::ContextFlag;
 use zap_ng_core::features::FeatureFlag;
-
-use crate::appearance::Appearance;
-use crate::search::command_palette::FilterChipRenderer;
-
-use crate::drive::settings::ZapNGDriveSettings;
-use crate::search::QueryFilter;
-use crate::settings::AISettings;
-use crate::workspace::Workspace;
-use std::collections::HashMap;
 use zap_ng_ui::elements::{Container, Flex, MouseStateHandle, ParentElement, Shrinkable, Wrap};
 use zap_ng_ui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     WindowId,
 };
+
+use crate::appearance::Appearance;
+use crate::drive::settings::ZapNGDriveSettings;
+use crate::search::command_palette::FilterChipRenderer;
+use crate::search::QueryFilter;
+use crate::settings::AISettings;
+use crate::workspace::Workspace;
 
 /// A zero-state view for the command palette.
 pub struct ZeroState {

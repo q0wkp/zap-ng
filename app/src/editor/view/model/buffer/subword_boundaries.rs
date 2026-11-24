@@ -4,12 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{CharOffset, Point};
-use itertools::Either;
 use std::iter::Peekable;
-use zap_ng_ui::text::{
-    word_boundaries::WordBoundariesApproach, words::is_subword_boundary_char, TextBuffer,
-};
+
+use itertools::Either;
+use zap_ng_ui::text::word_boundaries::WordBoundariesApproach;
+use zap_ng_ui::text::words::is_subword_boundary_char;
+use zap_ng_ui::text::TextBuffer;
+
+use super::{CharOffset, Point};
 
 pub struct SubwordBoundaries<'a, T: TextBuffer + ?Sized> {
     offset: CharOffset,

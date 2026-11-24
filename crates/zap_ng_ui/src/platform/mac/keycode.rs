@@ -5,10 +5,8 @@
 
 use std::slice;
 
-use cocoa::{
-    base::{id, nil, BOOL},
-    foundation::{NSArray, NSString, NSUInteger},
-};
+use cocoa::base::{id, nil, BOOL};
+use cocoa::foundation::{NSArray, NSString, NSUInteger};
 use objc::{msg_send, sel, sel_impl};
 use zap_ng_ui_core::keymap::Keystroke;
 use zap_ng_ui_core::platform::keyboard::{KeyCode, NativeKeyCode, PhysicalKey};

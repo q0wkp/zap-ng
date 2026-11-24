@@ -4,6 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-path drag-and-drop test; renamed the Warp and Zap names to ZapNG.
 
+use anyhow::Error;
+use itertools::Itertools;
+use pathfinder_geometry::vector::vec2f;
+use settings::ToggleableSetting;
+use unindent::Unindent;
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::text_layout::TextFrame;
+use zap_ng_ui::windowing::WindowManager;
+use zap_ng_ui::{AddSingletonModel, App, UpdateModel, UpdateView};
+
 use super::*;
 use crate::auth::AuthStateProvider;
 use crate::editor::soft_wrap::FrameLayouts;
@@ -15,16 +26,6 @@ use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspace::sync_inputs::SyncedInputState;
 use crate::workspace::ToastStack;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use anyhow::Error;
-use itertools::Itertools;
-use pathfinder_geometry::vector::vec2f;
-use settings::ToggleableSetting;
-use unindent::Unindent;
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::text_layout::TextFrame;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{AddSingletonModel, App, UpdateModel, UpdateView};
 
 impl EditorView {
     fn selected_ranges(&self, app: &AppContext) -> Vec<Range<DisplayPoint>> {

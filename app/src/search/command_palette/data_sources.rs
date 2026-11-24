@@ -7,28 +7,25 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use zap_ng_core::context_flag::ContextFlag;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_ui::keymap::BindingId;
+use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
+
+use super::{conversations, zap_ng_drive};
 use crate::drive::settings::ZapNGDriveSettings;
 use crate::search::action::CommandBindingDataSource;
 use crate::search::binding_source::BindingSource;
-use crate::search::command_palette::files;
-use crate::search::command_palette::launch_config;
 use crate::search::command_palette::mixer::{CommandPaletteItemAction, ItemSummary};
 use crate::search::command_palette::new_session::NewSessionDataSource;
 use crate::search::command_palette::ssh_servers::SshServersDataSource;
-use crate::search::command_palette::{navigation, CommandPaletteMixer};
+use crate::search::command_palette::{files, launch_config, navigation, CommandPaletteMixer};
 use crate::search::data_source::QueryResult;
 use crate::search::files::model::FileSearchModel;
 use crate::search::mixer::AddAsyncSourceOptions;
 use crate::search::QueryFilter;
 use crate::session_management::SessionSource;
 use crate::settings::AISettings;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::keymap::BindingId;
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
-
-use super::conversations;
-use super::zap_ng_drive;
 
 /// Store of all of the [`crate::search::DataSource`]s for the command palette.
 pub struct DataSourceStore {
@@ -225,8 +222,9 @@ impl DataSourceStore {
                 line_and_column_arg,
             } => {
                 // Create a file search item from the summary
-                use crate::search::command_palette::files::search_item::FileSearchItem;
                 use fuzzy_match::FuzzyMatchResult;
+
+                use crate::search::command_palette::files::search_item::FileSearchItem;
 
                 let search_item = FileSearchItem {
                     path: PathBuf::from(path),
@@ -242,8 +240,9 @@ impl DataSourceStore {
                 project_directory,
             } => {
                 // Create a directory search item from the summary
-                use crate::search::command_palette::files::search_item::FileSearchItem;
                 use fuzzy_match::FuzzyMatchResult;
+
+                use crate::search::command_palette::files::search_item::FileSearchItem;
 
                 let search_item = FileSearchItem {
                     path: PathBuf::from(path),

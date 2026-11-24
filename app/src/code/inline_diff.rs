@@ -15,17 +15,16 @@ use futures::FutureExt;
 use futures::{channel::oneshot, future::Shared};
 #[cfg(not(target_family = "wasm"))]
 use zap_ng_files::FileModel;
-use zap_ng_util::file::FileId;
-#[cfg(not(target_family = "wasm"))]
-use zap_ng_util::file::FileSaveError;
-use zap_ng_util::standardized_path::StandardizedPath;
 use zap_ng_ui::elements::ChildView;
 #[cfg(not(target_family = "wasm"))]
 use zap_ng_ui::SingletonEntity;
 use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle};
+use zap_ng_util::file::FileId;
+#[cfg(not(target_family = "wasm"))]
+use zap_ng_util::file::FileSaveError;
+use zap_ng_util::standardized_path::StandardizedPath;
 
-use super::diff_viewer::DiffViewer;
-use super::diff_viewer::DisplayMode;
+use super::diff_viewer::{DiffViewer, DisplayMode};
 use super::editor::scroll::{ScrollPosition, ScrollTrigger};
 use super::editor::view::{CodeEditorEvent, CodeEditorView};
 use super::editor::NavBarBehavior;

@@ -3,8 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::appearance::Appearance;
-use crate::search::QueryFilter;
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_ui::elements::{
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable, Icon,
@@ -12,6 +10,9 @@ use zap_ng_ui::elements::{
 };
 use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::{Element, EventContext};
+
+use crate::appearance::Appearance;
+use crate::search::QueryFilter;
 
 /// Trait to render a filter chip.
 pub trait FilterChipRenderer {

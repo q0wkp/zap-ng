@@ -4,38 +4,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{
-    team::{MembershipRole, Team},
-    workspace::{
-        AdminEnablementSetting, CustomerType, EnterpriseSecretRegex, HostEnablementSetting,
-        UgcCollectionEnablementSetting, Workspace, WorkspaceUid,
-    },
-};
-use crate::{
-    ai::llms::LLMModelHost,
-    auth::{UserUid, TEST_USER_UID},
-    channel::ChannelState,
-    cloud_object::{
-        model::persistence::ObjectStoreModel, ObjectType, Owner, Space, StoredObjectEventEntrypoint,
-    },
-    server::ids::ServerId,
-    settings::{AISettings, PrivacySettings},
-    workspaces::workspace::{AiAutonomySettings, SandboxedAgentSettings},
-};
 use regex::Regex;
-use zap_ng_core::{
-    features::FeatureFlag,
-    settings::{ChangeEventReason, Setting},
-};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::settings::{ChangeEventReason, Setting};
 use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, Tracked};
 
+use super::team::{MembershipRole, Team};
+#[cfg(test)]
+use super::workspace::WorkspaceMemberUsageInfo;
+use super::workspace::{
+    AdminEnablementSetting, CustomerType, EnterpriseSecretRegex, HostEnablementSetting,
+    UgcCollectionEnablementSetting, Workspace, WorkspaceUid,
+};
+use crate::ai::llms::LLMModelHost;
+use crate::auth::{UserUid, TEST_USER_UID};
+use crate::channel::ChannelState;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::{ObjectType, Owner, Space, StoredObjectEventEntrypoint};
+use crate::server::ids::ServerId;
+use crate::settings::{AISettings, PrivacySettings};
 #[cfg(test)]
 use crate::workspaces::workspace::{
     AIAutonomyPolicy, BillingMetadata, WorkspaceMember, WorkspaceSettings,
 };
-
-#[cfg(test)]
-use super::workspace::WorkspaceMemberUsageInfo;
+use crate::workspaces::workspace::{AiAutonomySettings, SandboxedAgentSettings};
 
 #[derive(Debug)]
 pub enum UserWorkspacesEvent {

@@ -4,40 +4,33 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added events reporting a zmx session's name and its foreground process; renamed the Warp and Zap names to ZapNG.
 
-use crate::server::telemetry::ImageProtocol;
-use crate::terminal::model::session::Sessions;
+use std::sync::Arc;
 
+use async_channel::Receiver;
+use instant::Instant;
+use zap_ng_ui::{Entity, ModelContext, ModelHandle, SingletonEntity};
+
+use super::event::{BootstrappedEvent, SshLoginStatus};
+use super::model::ansi;
+use super::model::ansi::{FinishUpdateValue, ZapNGificationUnavailableReason};
+use super::model::block::BlockId;
+use super::model::completions::ShellCompletion;
+use super::model::session::{IsLegacySSHSession, SessionId, SessionInfo};
+use super::model::terminal_model::{
+    CommandType, ExitReason, HandlerEvent, TmuxControlModeContext, TmuxInstallationState,
+};
+use super::model::tmux::commands::TmuxCommand;
+use crate::features::FeatureFlag;
+use crate::remote_server::manager::RemoteServerManager;
+use crate::server::telemetry::ImageProtocol;
 use crate::terminal::event::{
     AfterBlockCompletedEvent, BlockCompletedEvent, BlockMetadataReceivedEvent, Event,
     ExecutedExecutorCommandEvent, InitSshEvent, InitSubshellEvent, SourcedRcFileInSubshellEvent,
     TerminalMode,
 };
-
-use crate::terminal::ClipboardType;
-use async_channel::Receiver;
-use instant::Instant;
-use std::sync::Arc;
-
-use crate::remote_server::manager::RemoteServerManager;
-use zap_ng_ui::SingletonEntity;
-use zap_ng_ui::{Entity, ModelContext, ModelHandle};
-
-use super::event::SshLoginStatus;
-use super::model::ansi::{FinishUpdateValue, ZapNGificationUnavailableReason};
-use super::model::block::BlockId;
-use super::model::completions::ShellCompletion;
-use super::model::terminal_model::{ExitReason, TmuxControlModeContext, TmuxInstallationState};
-use super::model::tmux::commands::TmuxCommand;
-use super::{
-    event::BootstrappedEvent,
-    model::{
-        ansi,
-        session::{IsLegacySSHSession, SessionId, SessionInfo},
-        terminal_model::{CommandType, HandlerEvent},
-    },
-};
-use crate::features::FeatureFlag;
+use crate::terminal::model::session::Sessions;
 use crate::terminal::shell::ShellType;
+use crate::terminal::ClipboardType;
 use crate::{send_telemetry_from_ctx, TelemetryEvent};
 
 /// Model that dispatches events that have been emitted by the [`crate::terminal::TerminalModel`],
@@ -195,7 +188,8 @@ impl ModelEventDispatcher {
                 context,
             }) => {
                 {
-                    if let Some(TmuxControlModeContext::ZapNGInitiatedForSsh(control_mode)) = context
+                    if let Some(TmuxControlModeContext::ZapNGInitiatedForSsh(control_mode)) =
+                        context
                     {
                         let duration_ms = Instant::now()
                             .duration_since(control_mode.start_time)

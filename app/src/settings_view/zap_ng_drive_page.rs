@@ -4,20 +4,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{
-    settings_page::{
-        render_body_item, AdditionalInfo, MatchData, PageType, SettingsPageMeta,
-        SettingsPageViewHandle, SettingsWidget,
-    },
-    LocalOnlyIconState, SettingsSection, ToggleState,
-};
-use crate::{appearance::Appearance, drive::settings::ZapNGDriveSettings};
-use zap_ng_core::{features::FeatureFlag, report_if_error, settings::ToggleableSetting as _};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::report_if_error;
+use zap_ng_core::settings::ToggleableSetting as _;
+use zap_ng_ui::elements::{Element, MouseStateHandle};
+use zap_ng_ui::ui_components::components::UiComponent;
+use zap_ng_ui::ui_components::switch::SwitchStateHandle;
 use zap_ng_ui::{
-    elements::{Element, MouseStateHandle},
-    ui_components::{components::UiComponent, switch::SwitchStateHandle},
     AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+use super::settings_page::{
+    render_body_item, AdditionalInfo, MatchData, PageType, SettingsPageMeta,
+    SettingsPageViewHandle, SettingsWidget,
+};
+use super::{LocalOnlyIconState, SettingsSection, ToggleState};
+use crate::appearance::Appearance;
+use crate::drive::settings::ZapNGDriveSettings;
 
 #[derive(Debug, Clone)]
 pub enum ZapNGDriveSettingsPageAction {

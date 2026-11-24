@@ -2,13 +2,9 @@ use std::collections::{HashMap, HashSet};
 
 use warp_multi_agent_api as api;
 
-use super::{
-    task::{
-        helper::{MessageExt, ToolCallExt},
-        Task, TaskId,
-    },
-    AIAgentExchange, AIAgentExchangeId, AIAgentOutputMessageType, MessageId,
-};
+use super::task::helper::{MessageExt, ToolCallExt};
+use super::task::{Task, TaskId};
+use super::{AIAgentExchange, AIAgentExchangeId, AIAgentOutputMessageType, MessageId};
 
 #[derive(Debug, Clone)]
 struct ExchangeRef {
@@ -362,9 +358,8 @@ impl TaskStore {
 
 #[cfg(test)]
 mod testing {
-    use crate::ai::agent::task::TaskId;
-
     use super::TaskStore;
+    use crate::ai::agent::task::TaskId;
 
     impl TaskStore {
         pub fn contains(&self, task_id: &TaskId) -> bool {

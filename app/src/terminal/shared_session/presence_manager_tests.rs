@@ -4,21 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::{HashMap, HashSet};
+use std::iter;
+
+use itertools::Itertools;
+use zap_ng_core::command::ExitCode;
+use zap_ng_ui::App;
+
 use crate::auth::UserUid;
 use crate::terminal::model::ansi::{CommandFinishedValue, Handler};
 use crate::terminal::model::blocks::BlockList;
 use crate::terminal::model::test_utils::TestBlockListBuilder;
 use crate::terminal::shared_session::presence_manager::{PresenceManager, PRESET_COLORS};
-
-use std::collections::{HashMap, HashSet};
-use std::iter;
-
 use crate::terminal::shared_session::protocol::{
     ParticipantId, ParticipantInfo, ParticipantList, ProfileData, Role, Selection, Sharer, Viewer,
 };
-use itertools::Itertools;
-use zap_ng_core::command::ExitCode;
-use zap_ng_ui::App;
 
 #[test]
 fn test_choosing_preset_colors() {

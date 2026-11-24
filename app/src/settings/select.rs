@@ -6,11 +6,10 @@
 
 use std::ops::Not;
 
-use zap_ng_ui::{clipboard::ClipboardContent, AppContext};
-
-use settings::{
-    macros::define_settings_group, RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud,
-};
+use settings::macros::define_settings_group;
+use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
+use zap_ng_ui::clipboard::ClipboardContent;
+use zap_ng_ui::AppContext;
 
 define_settings_group!(SelectionSettings, settings: [
     copy_on_select: CopyOnSelect {

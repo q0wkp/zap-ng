@@ -3,28 +3,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::dropdown::DropdownAction;
-use crate::{
-    appearance::Appearance,
-    menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant},
-    themes::theme::Fill,
-    ui_components::icons::Icon,
-};
 use pathfinder_geometry::vector::vec2f;
+use zap_ng_ui::elements::{
+    Border, ChildAnchor, ConstrainedBox, CornerRadius, CrossAxisAlignment, Flex,
+    Icon as ZapNGUiIcon, MainAxisAlignment, MouseStateHandle, OffsetPositioning, ParentElement,
+    PositionedElementAnchor, PositionedElementOffsetBounds, Radius, SavePosition, Stack,
+};
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{
-        Border, ChildAnchor, ConstrainedBox, CornerRadius, CrossAxisAlignment, Flex,
-        Icon as ZapNGUiIcon, MainAxisAlignment, MouseStateHandle, OffsetPositioning, ParentElement,
-        PositionedElementAnchor, PositionedElementOffsetBounds, Radius, SavePosition, Stack,
-    },
-    presenter::ChildView,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
     Action, AppContext, BlurContext, Element, Entity, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
+
+use super::dropdown::DropdownAction;
+use crate::appearance::Appearance;
+use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant};
+use crate::themes::theme::Fill;
+use crate::ui_components::icons::Icon;
 
 #[cfg(test)]
 #[path = "compact_dropdown_tests.rs"]
@@ -134,8 +131,9 @@ impl<A: Action + Clone> CompactDropdown<A> {
                 let icon_color = fields
                     .override_icon_color()
                     .unwrap_or_else(|| appearance.theme().active_ui_text_color());
-                button_label
-                    .add_child(self.render_sized_icon(appearance, icon.to_zap_ng_ui_icon(icon_color)));
+                button_label.add_child(
+                    self.render_sized_icon(appearance, icon.to_zap_ng_ui_icon(icon_color)),
+                );
             }
         }
 

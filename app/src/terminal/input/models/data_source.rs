@@ -17,12 +17,17 @@ use zap_ng_ui::elements::{
     MouseStateHandle, Radius, Text,
 };
 use zap_ng_ui::fonts::{Properties, Style, Weight};
-use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::platform::{Cursor, OperatingSystem};
 use zap_ng_ui::text_layout::ClipConfig;
 use zap_ng_ui::ui_components::button::ButtonVariant;
 use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::{AppContext, Element, Entity, EntityId, SingletonEntity as _};
 
+use super::model_spec_scores::{
+    render_byop_spec_scores, render_model_spec_header, render_model_spec_scores, CostRow,
+    ModelSpecScoresLayout,
+};
 use crate::ai::agent_providers::{llm_id as byop_llm_id, lookup_byop};
 use crate::ai::llms::{
     is_using_api_key_for_provider, DisableReason, LLMId, LLMInfo, LLMPreferences, LLMProvider,
@@ -35,19 +40,12 @@ use crate::search::result_renderer::ItemHighlightState;
 use crate::search::{SearchItem, SyncDataSource};
 use crate::settings_view::SettingsSection;
 use crate::terminal::input::inline_menu::{
-    default_navigation_message_items, InlineMenuAction, InlineMenuMessageArgs, InlineMenuType,
+    default_navigation_message_items, styles as inline_styles, DetailsRenderConfig,
+    InlineMenuAction, InlineMenuMessageArgs, InlineMenuType,
 };
-use crate::terminal::input::inline_menu::{styles as inline_styles, DetailsRenderConfig};
 use crate::terminal::input::message_bar::{Message, MessageItem};
 use crate::workspace::WorkspaceAction;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::platform::OperatingSystem;
-
-use super::model_spec_scores::{
-    render_byop_spec_scores, render_model_spec_header, render_model_spec_scores, CostRow,
-    ModelSpecScoresLayout,
-};
 
 #[derive(Clone, Debug)]
 pub struct AcceptModel {
@@ -587,7 +585,9 @@ impl SearchItem for ModelSearchItem {
                 theme.disabled_ui_text_color().into_solid(),
                 HighlightedHyperlink::default(),
             )
-            .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+            .with_heading_to_font_size_multipliers(
+                appearance.heading_font_size_multipliers().clone(),
+            )
             .with_hyperlink_font_color(theme.accent().into_solid())
             .register_default_click_handlers_with_action_support(|hyperlink_lens, event, ctx| {
                 match hyperlink_lens {

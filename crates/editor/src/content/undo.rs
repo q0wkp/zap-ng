@@ -3,14 +3,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::VecDeque, time::Duration};
+use std::collections::VecDeque;
+use std::time::Duration;
 
 use instant::Instant;
 use zap_ng_util::content_version::ContentVersion;
 
-use crate::render::model::RenderedSelectionSet;
-
 use super::core::{CoreEditorAction, ReplacementRange};
+use crate::render::model::RenderedSelectionSet;
 
 /// Threshold to separate two non-atomic undo items.
 const UNDO_REDO_TIMER: Duration = Duration::from_millis(500);

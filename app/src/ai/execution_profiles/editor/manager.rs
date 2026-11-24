@@ -4,13 +4,12 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
+
 use zap_ng_ui::{Entity, EntityId, ModelContext, SingletonEntity, WindowId};
 
-use crate::{
-    ai::execution_profiles::profiles::ClientProfileId,
-    pane_group::{ExecutionProfileEditorPane, PaneContent},
-    PaneViewLocator,
-};
+use crate::ai::execution_profiles::profiles::ClientProfileId;
+use crate::pane_group::{ExecutionProfileEditorPane, PaneContent};
+use crate::PaneViewLocator;
 
 /// Manages execution profile editor panes across different windows and profiles.
 ///

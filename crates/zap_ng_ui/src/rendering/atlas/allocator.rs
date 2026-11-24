@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::rendering::atlas::{AllocatedRegion, AllocationError};
 use pathfinder_geometry::rect::{RectF, RectI};
 use pathfinder_geometry::vector::{vec2f, vec2i, Vector2I};
+
+use crate::rendering::atlas::{AllocatedRegion, AllocationError};
 
 /// The number of pixels of padding that should be applied between elements
 /// in an atlas row.

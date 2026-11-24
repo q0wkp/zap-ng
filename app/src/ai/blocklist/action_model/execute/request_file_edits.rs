@@ -11,16 +11,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use ai::diff_validation::AIRequestedCodeDiff;
-use futures::{channel::oneshot, future::BoxFuture, FutureExt};
-use itertools::Itertools;
-use vec1::{vec1, Vec1};
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_ui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity as _};
-
 use apply_diff_model::ApplyDiffModel;
-pub(crate) use diff_application::apply_edits;
-pub(crate) use diff_application::FileReadResult;
+pub(crate) use diff_application::{apply_edits, FileReadResult};
 use diff_application::{match_notes, DiffApplicationError};
+use futures::channel::oneshot;
+use futures::future::BoxFuture;
+use futures::FutureExt;
+use itertools::Itertools;
 pub(crate) use telemetry::MalformedFinalLineProxyEvent;
 #[allow(unused_imports)]
 pub use telemetry::{EditAcceptAndContinueClickedEvent, EditAcceptClickedEvent};
@@ -28,27 +25,23 @@ pub use telemetry::{
     EditReceivedEvent, EditResolvedEvent, EditStats, RequestFileEditsFormatKind,
     RequestFileEditsTelemetryEvent,
 };
-
-use crate::{
-    ai::{
-        agent::{
-            conversation::AIConversationId, AIAgentAction, AIAgentActionId,
-            AIAgentActionResultType, AIAgentActionType, AIAgentOutputMessage,
-            AIAgentOutputMessageType, AIIdentifiers, RequestFileEditsResult,
-        },
-        blocklist::{
-            diff_storage::RegisteredDiffStorage,
-            diff_types::{DiffSessionType, FileDiff},
-            BlocklistAIPermissions, RequestedEditResolution,
-        },
-        paths::host_native_absolute_path,
-    },
-    safe_warn,
-    terminal::model::session::{active_session::ActiveSession, SessionType},
-    BlocklistAIHistoryModel,
-};
+use vec1::{vec1, Vec1};
+use zap_ng_core::send_telemetry_from_ctx;
+use zap_ng_ui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity as _};
 
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::{
+    AIAgentAction, AIAgentActionId, AIAgentActionResultType, AIAgentActionType,
+    AIAgentOutputMessage, AIAgentOutputMessageType, AIIdentifiers, RequestFileEditsResult,
+};
+use crate::ai::blocklist::diff_storage::RegisteredDiffStorage;
+use crate::ai::blocklist::diff_types::{DiffSessionType, FileDiff};
+use crate::ai::blocklist::{BlocklistAIPermissions, RequestedEditResolution};
+use crate::ai::paths::host_native_absolute_path;
+use crate::terminal::model::session::active_session::ActiveSession;
+use crate::terminal::model::session::SessionType;
+use crate::{safe_warn, BlocklistAIHistoryModel};
 
 pub struct RequestFileEditsExecutor {
     active_session: ModelHandle<ActiveSession>,

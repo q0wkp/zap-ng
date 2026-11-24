@@ -10,12 +10,11 @@
 
 use warp_multi_agent_api as api;
 
-use crate::ai::agent::conversation::AIConversation;
-
 use super::algorithm::prune_decisions;
 use super::config::CompactionConfig;
 use super::message_view::{build_tool_name_lookup, project};
 use super::state::CompletedCompaction;
+use crate::ai::agent::conversation::AIConversation;
 
 /// A summary stream that ended without a usable summary: it was cut off, called a tool or wrote
 /// nothing. Final, never retried, and its history is left as it was.

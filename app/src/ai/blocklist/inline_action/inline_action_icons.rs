@@ -3,11 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::AnsiColorIdentifier;
 use zap_ng_ui::{AppContext, SingletonEntity};
+
+use crate::ui_components::blended_colors;
+use crate::ui_components::icons::Icon;
 
 /// Returns the size for icons in the AI block, scaled to the user's current font size.
 pub fn icon_size(app: &AppContext) -> f32 {

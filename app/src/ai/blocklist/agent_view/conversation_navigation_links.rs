@@ -8,18 +8,18 @@ use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Expanded, Flex,
-        Hoverable, MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
-    },
-    fonts::{Properties, Weight::Bold},
-    platform::Cursor,
-    text_layout::ClipConfig,
-    AppContext, Element, EventContext, SingletonEntity,
+use zap_ng_ui::elements::{
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Expanded, Flex, Hoverable,
+    MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
 };
+use zap_ng_ui::fonts::Properties;
+use zap_ng_ui::fonts::Weight::Bold;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::text_layout::ClipConfig;
+use zap_ng_ui::{AppContext, Element, EventContext, SingletonEntity};
 
-use crate::ui_components::{blended_colors, icons::Icon};
+use crate::ui_components::blended_colors;
+use crate::ui_components::icons::Icon;
 
 /// Renders a clickable card with an optional leading icon, title/subtitle,
 /// a trailing chevron, and an optional extra trailing element (e.g. a dismiss
@@ -108,7 +108,9 @@ pub(crate) fn conversation_navigation_card_with_icon(
             Container::new(
                 ConstrainedBox::new(
                     Icon::ChevronRight
-                        .to_zap_ng_ui_icon(blended_colors::text_sub(theme, theme.background()).into())
+                        .to_zap_ng_ui_icon(
+                            blended_colors::text_sub(theme, theme.background()).into(),
+                        )
                         .finish(),
                 )
                 .with_height(20.)

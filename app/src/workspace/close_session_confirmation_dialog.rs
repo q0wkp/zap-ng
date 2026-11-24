@@ -6,27 +6,23 @@
 
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::theme::Fill;
+use zap_ng_ui::elements::{
+    Align, ChildAnchor, Container, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentOffsetBounds, Stack,
+};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::text::Span;
 use zap_ng_ui::{
-    elements::{
-        Align, ChildAnchor, Container, MouseStateHandle, OffsetPositioning, ParentAnchor,
-        ParentOffsetBounds, Stack,
-    },
-    fonts::Weight,
-    platform::Cursor,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-        text::Span,
-    },
     AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::{
-    appearance::Appearance,
-    pane_group::PaneId,
-    ui_components::dialog::{dialog_styles, Dialog},
-    workspace::TabMovement,
-};
+use crate::appearance::Appearance;
+use crate::pane_group::PaneId;
+use crate::ui_components::dialog::{dialog_styles, Dialog};
+use crate::workspace::TabMovement;
 
 #[allow(clippy::enum_variant_names)]
 #[derive(Copy, Clone)]

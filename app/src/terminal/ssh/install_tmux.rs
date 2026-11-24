@@ -6,9 +6,23 @@
 
 use std::rc::Rc;
 
+use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
+use zap_ng_core::ui::theme::ZapNGTheme;
+use zap_ng_ui::elements::{
+    Border, Container, CrossAxisAlignment, Flex, FormattedTextElement, HighlightedHyperlink,
+    Hoverable, Icon, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
+};
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::ui_components::toggle_menu::ToggleMenuStateHandle;
+use zap_ng_ui::{
+    AppContext, BlurContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View,
+    ViewContext,
+};
+
 use crate::ai::blocklist::inline_action::requested_action::{ENTER_KEYSTROKE, ESCAPE_KEYSTROKE};
-use crate::ai::blocklist::inline_action::requested_script::{self, RequestedScriptMouseStates};
-use crate::ai::blocklist::inline_action::requested_script::{RequestedScriptStatus, TitledScript};
+use crate::ai::blocklist::inline_action::requested_script::{
+    self, RequestedScriptMouseStates, RequestedScriptStatus, TitledScript,
+};
 use crate::appearance::Appearance;
 use crate::terminal::model::ansi::SystemDetails;
 use crate::terminal::model::escape_sequences;
@@ -16,22 +30,8 @@ use crate::terminal::zapngify::render;
 use crate::terminal::zapngify::settings::ZapNGifySettings;
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon as UiIcon;
-use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
-use zap_ng_core::ui::theme::ZapNGTheme;
-use zap_ng_ui::elements::{
-    FormattedTextElement, HighlightedHyperlink, Hoverable, Icon, MainAxisAlignment, MainAxisSize,
-    MouseStateHandle,
-};
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::ui_components::toggle_menu::ToggleMenuStateHandle;
-use zap_ng_ui::{
-    elements::{Border, Container, CrossAxisAlignment, Flex, ParentElement},
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-};
-use zap_ng_ui::{BlurContext, FocusContext};
 
-pub const WHY_INSTALL_TMUX_URL: &str =
-    "";
+pub const WHY_INSTALL_TMUX_URL: &str = "";
 
 #[derive(Debug, Clone)]
 pub struct TmuxInstallMethod {

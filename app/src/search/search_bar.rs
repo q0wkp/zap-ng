@@ -3,42 +3,34 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: limited the Shift+Enter handling to Linux after Windows support was dropped; renamed the Warp and Zap names to ZapNG.
 
-use itertools::{Either, Itertools};
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::elements::ConstrainedBox;
-use zap_ng_ui::FocusContext;
-
 use std::collections::HashSet;
 
-use zap_ng_ui::fonts::FamilyId;
+use itertools::{Either, Itertools};
+use zap_ng_editor::editor::NavigationKey;
+use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
+use zap_ng_ui::elements::{
+    Clipped, ConstrainedBox, Container, CrossAxisAlignment, Flex, ParentElement, Shrinkable, Text,
+};
+use zap_ng_ui::fonts::{FamilyId, Properties, Style, Weight};
+use zap_ng_ui::presenter::ChildView;
 use zap_ng_ui::{
-    accessibility::{AccessibilityContent, ZapNGA11yRole},
-    elements::{Clipped, Container, CrossAxisAlignment, Flex, ParentElement, Shrinkable, Text},
-    fonts::{Properties, Style, Weight},
-    presenter::ChildView,
-    Action, AppContext, Element, Entity, ModelContext, ModelHandle, SingletonEntity,
+    Action, AppContext, Element, Entity, FocusContext, ModelContext, ModelHandle, SingletonEntity,
     TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use crate::editor::AutosuggestionType;
+use super::mixer::SearchMixerEvent;
+use crate::appearance::Appearance;
+use crate::editor::{
+    AutosuggestionLocation, AutosuggestionType, EditorView, Event as EditorEvent,
+    PlainTextEditorViewAction as EditorAction, PropagateAndNoOpNavigationKeys,
+    SingleLineEditorOptions,
+};
 use crate::search::data_source::{Query, QueryResult};
 use crate::search::mixer::SearchMixer;
-use crate::search::result_renderer::QueryResultIndex;
-use crate::search::result_renderer::QueryResultRenderer;
+use crate::search::result_renderer::{QueryResultIndex, QueryResultRenderer};
 use crate::search::QueryFilter;
-
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
-use crate::{
-    appearance::Appearance,
-    editor::{
-        AutosuggestionLocation, EditorView, Event as EditorEvent,
-        PlainTextEditorViewAction as EditorAction, PropagateAndNoOpNavigationKeys,
-        SingleLineEditorOptions,
-    },
-};
-
-use super::mixer::SearchMixerEvent;
 
 /// Function to create a [`QueryResultRenderer`] from a [`QueryResult`]. Used to specify the styles
 /// and click-action of a a rendered query result.
@@ -1019,7 +1011,9 @@ impl<T: Action + Clone> View for SearchBar<T> {
             let magnifying_glass = Container::new(
                 ConstrainedBox::new(
                     Icon::Search
-                        .to_zap_ng_ui_icon(blended_colors::text_sub(theme, theme.surface_2()).into())
+                        .to_zap_ng_ui_icon(
+                            blended_colors::text_sub(theme, theme.surface_2()).into(),
+                        )
                         .finish(),
                 )
                 .with_height(size)

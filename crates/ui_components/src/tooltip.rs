@@ -5,8 +5,10 @@
 
 use std::borrow::Cow;
 
-use zap_ng_core::ui::{appearance::Appearance, theme::color::internal_colors};
-use zap_ng_ui::{keymap::Keystroke, prelude::*};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::prelude::*;
 
 use crate::{Component, keyboard_shortcut};
 

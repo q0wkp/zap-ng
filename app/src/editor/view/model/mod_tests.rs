@@ -4,12 +4,12 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use string_offset::{ByteOffset, CharOffset};
-use zap_ng_ui::{text_layout::TextStyle, App};
-
-use crate::editor::{EditorSnapshot, PlainTextEditorViewAction, TextRun, ValidInputType};
+use vec1::vec1;
+use zap_ng_ui::text_layout::TextStyle;
+use zap_ng_ui::App;
 
 use super::{EditOrigin, EditorModel, Edits, InteractionState, UpdateBufferOption};
-use vec1::vec1;
+use crate::editor::{EditorSnapshot, PlainTextEditorViewAction, TextRun, ValidInputType};
 
 #[test]
 #[should_panic]

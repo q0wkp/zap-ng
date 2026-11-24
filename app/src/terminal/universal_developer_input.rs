@@ -4,87 +4,72 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::borrow::Cow;
+use std::boxed::Box;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use pathfinder_color::ColorU;
+#[cfg(not(target_family = "wasm"))]
+use settings::Setting as _;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::color::contrast::{
+    foreground_color_with_minimum_contrast, MinimumAllowedContrast,
+};
+use zap_ng_core::ui::color::{coloru_with_opacity, Opacity, Rgb};
+use zap_ng_core::ui::theme;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::elements::{
+    ChildView, Clipped, Container, CornerRadius, CrossAxisAlignment, Fill, Flex, MainAxisAlignment,
+    MainAxisSize, ParentElement, Radius, Rect, Shrinkable, SizeConstraintCondition,
+    SizeConstraintSwitch,
+};
+use zap_ng_ui::ui_components::components::UiComponentStyles;
+use zap_ng_ui::ui_components::segmented_control::{
+    LabelConfig, RenderableOptionConfig, SegmentedControl, SegmentedControlEvent, TooltipConfig,
+};
+use zap_ng_ui::{
+    AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity as _, TypedActionView,
+    View, ViewAsRef, ViewContext, ViewHandle,
+};
+
+use crate::ai::blocklist::block::cli_controller::CLISubagentController;
+use crate::ai::blocklist::prompt::prompt_alert::PromptAlertView;
+use crate::ai::blocklist::prompt::PromptIconButtonTheme;
+use crate::ai::blocklist::{
+    BlocklistAIHistoryEvent, BlocklistAIInputModel, InputConfig, InputType,
+};
+use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
+use crate::ai::llms::LLMPreferences;
+use crate::ai::AIRequestUsageModel;
+use crate::cloud_object::model::generic_string_model::StringModel;
+use crate::network::NetworkStatus;
 #[cfg(not(target_family = "wasm"))]
 use crate::search::ai_context_menu::view::AIContextMenu;
 #[cfg(not(target_family = "wasm"))]
 use crate::settings::InputSettings;
-use crate::{
-    ai::{blocklist::block::cli_controller::CLISubagentController, llms::LLMPreferences},
-    cloud_object::model::generic_string_model::StringModel,
-    settings::AISettingsChangedEvent,
-    terminal::profile_model_selector::{
-        calculate_max_profile_name_width, calculate_scaled_font_size,
-    },
-    terminal::view::ambient_agent::AmbientAgentViewModel,
-};
-use pathfinder_color::ColorU;
-#[cfg(not(target_family = "wasm"))]
-use settings::Setting as _;
-use std::borrow::Cow;
-use std::cell::RefCell;
-use std::rc::Rc;
-use std::sync::Arc;
-use zap_ng_ui::{
-    elements::{
-        ChildView, Clipped, Container, CornerRadius, CrossAxisAlignment, Fill, Flex,
-        MainAxisAlignment, MainAxisSize, ParentElement, Radius, Rect, Shrinkable,
-        SizeConstraintCondition, SizeConstraintSwitch,
-    },
-    ui_components::{components::UiComponentStyles, segmented_control::RenderableOptionConfig},
-    AppContext, Element, Entity, EntityId, SingletonEntity as _, TypedActionView, View, ViewAsRef,
-    ViewContext, ViewHandle,
-};
-
-use zap_ng_core::ui::{
-    color::{
-        coloru_with_opacity,
-        contrast::{foreground_color_with_minimum_contrast, MinimumAllowedContrast},
-        Opacity, Rgb,
-    },
-    theme,
-};
-
-use std::boxed::Box;
-use zap_ng_ui::{
-    ui_components::segmented_control::{SegmentedControl, SegmentedControlEvent},
-    ModelHandle,
-};
-
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-
-use crate::ai::blocklist::prompt::PromptIconButtonTheme;
-use crate::ai::blocklist::BlocklistAIHistoryEvent;
-
+use crate::settings::{AISettings, AISettingsChangedEvent};
+use crate::settings_view::SettingsSection;
+use crate::terminal::input::MenuPositioningProvider;
+use crate::terminal::keys::TerminalKeybindings;
+use crate::terminal::model::block::BlockMetadata;
 #[cfg(not(target_family = "wasm"))]
 use crate::terminal::model::session::SessionType;
-use crate::{
-    ai::{
-        blocklist::{
-            prompt::prompt_alert::PromptAlertView, BlocklistAIInputModel, InputConfig, InputType,
-        },
-        execution_profiles::profiles::AIExecutionProfilesModel,
-        AIRequestUsageModel,
-    },
-    network::NetworkStatus,
-    settings::AISettings,
-    settings_view::SettingsSection,
-    terminal::{
-        input::MenuPositioningProvider,
-        keys::TerminalKeybindings,
-        model::{block::BlockMetadata, session::Sessions},
-        profile_model_selector::{ProfileModelSelector, ProfileModelSelectorEvent},
-        session_settings::{SessionSettings, SessionSettingsChangedEvent},
-    },
-    ui_components::icons::Icon,
-    view_components::action_button::{
-        ActionButton, ActionButtonTheme, ButtonSize, NakedTheme, TooltipAlignment,
-    },
-    workspaces::user_workspaces::UserWorkspaces,
-    BlocklistAIHistoryModel,
+use crate::terminal::model::session::Sessions;
+use crate::terminal::profile_model_selector::{
+    calculate_max_profile_name_width, calculate_scaled_font_size, ProfileModelSelector,
+    ProfileModelSelectorEvent,
 };
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::ui_components::segmented_control::{LabelConfig, TooltipConfig};
+use crate::terminal::session_settings::{SessionSettings, SessionSettingsChangedEvent};
+use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
+use crate::ui_components::icons::Icon;
+use crate::view_components::action_button::{
+    ActionButton, ActionButtonTheme, ButtonSize, NakedTheme, TooltipAlignment,
+};
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::BlocklistAIHistoryModel;
 
 pub enum AtContextMenuDisabledReason {
     #[cfg(target_family = "wasm")]

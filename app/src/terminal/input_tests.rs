@@ -6,6 +6,28 @@
 
 use std::collections::HashSet;
 
+use chrono::Local;
+use fuzzy_match::FuzzyMatchResult;
+use repo_metadata::repositories::DetectedRepositories;
+use repo_metadata::watcher::DirectoryWatcher;
+use repo_metadata::RepoMetadataModel;
+use smol_str::SmolStr;
+use unindent::Unindent;
+#[cfg(feature = "voice_input")]
+use voice_input::VoiceInputToggledFrom;
+use watcher::HomeDirectoryWatcher;
+use workflows::workflow::{Argument, ArgumentType, Workflow};
+use workflows::{WorkflowObject, WorkflowObjectModel};
+use zap_ng_completer::completer::{
+    EngineFileType, Match, MatchStrategy, MatchedSuggestion, Priority, Suggestion,
+    SuggestionResults, SuggestionType,
+};
+use zap_ng_completer::meta::Span;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::text::SelectionType;
+use zap_ng_ui::{App, ReadModel, UpdateView, WindowId};
+use zap_ng_util::user_input::UserInput;
+
 use super::*;
 use crate::ai::agent::DriveObjectPayload;
 use crate::ai::agent_conversations_model::AgentConversationsModel;
@@ -18,45 +40,35 @@ use crate::ai::mcp::templatable_manager::TemplatableMCPServerManager;
 use crate::ai::restored_conversations::RestoredAgentConversations;
 use crate::ai::skills::SkillManager;
 use crate::ai::AIRequestUsageModel;
-use crate::auth::AuthManager;
-use crate::auth::AuthStateProvider;
+use crate::auth::{AuthManager, AuthStateProvider};
 use crate::changelog_model::ChangelogModel;
-use crate::cloud_object::{
-    model::persistence::ObjectStoreModel, GenericStringObjectFormat, JsonObjectType, ObjectType,
-    Owner,
-};
-use crate::pricing::PricingInfoModel;
-use crate::search::files::model::FileSearchModel;
-use crate::server::ids::ClientId;
-use crate::terminal::cli_agent_sessions::{
-    CLIAgentInputEntrypoint, CLIAgentInputState, CLIAgentSession, CLIAgentSessionContext,
-    CLIAgentSessionStatus, CLIAgentSessionsModel,
-};
-use crate::terminal::input::slash_command_model::SlashCommandEntryState;
-use crate::terminal::input::slash_commands::SlashCommandsEvent;
-use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
-use repo_metadata::repositories::DetectedRepositories;
-use repo_metadata::watcher::DirectoryWatcher;
-use repo_metadata::RepoMetadataModel;
-use watcher::HomeDirectoryWatcher;
-
+use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::update_manager::UpdateManager;
-use crate::editor::{EditorAction, TextStyleOperation};
+use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType, Owner};
+use crate::context_chips::prompt::Prompt;
+use crate::editor::{DisplayPoint, EditorAction, Point, TextStyleOperation};
 use crate::input_suggestions::{HistoryOrder, Item};
 use crate::network::NetworkStatus;
 use crate::notebooks::{NotebookObject, NotebookObjectModel};
-
+use crate::pricing::PricingInfoModel;
+use crate::search::files::model::FileSearchModel;
+use crate::server::ids::ClientId;
 use crate::settings::import::model::ImportedConfigModel;
 use crate::settings::{AliasExpansionSettings, AppEditorSettings, InputBoxType, PrivacySettings};
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::system::SystemStats;
 use crate::terminal::alt_screen_reporting::AltScreenReporting;
+use crate::terminal::block_list_viewport::ScrollPosition;
+use crate::terminal::cli_agent_sessions::{
+    CLIAgentInputEntrypoint, CLIAgentInputState, CLIAgentSession, CLIAgentSessionContext,
+    CLIAgentSessionStatus, CLIAgentSessionsModel,
+};
 use crate::terminal::event::BootstrappedEvent;
+use crate::terminal::general_settings::UserDefaultShellUnsupportedBannerState;
+use crate::terminal::input::slash_command_model::SlashCommandEntryState;
+use crate::terminal::input::slash_commands::SlashCommandsEvent;
 use crate::terminal::keys::TerminalKeybindings;
 use crate::terminal::local_shell::LocalShellState;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-
-use crate::terminal::block_list_viewport::ScrollPosition;
 use crate::terminal::local_tty::shell::ShellStarter;
 use crate::terminal::model::ansi::{Handler, PrecmdValue};
 use crate::terminal::model::block::SerializedBlock;
@@ -65,50 +77,20 @@ use crate::terminal::model::grid::Dimensions as _;
 use crate::terminal::model::index::Side;
 use crate::terminal::model::session::{BootstrapSessionType, SessionInfo};
 use crate::terminal::model::terminal_model::BlockIndex;
-
-use chrono::Local;
-use zap_ng_ui::text::SelectionType;
-
-use crate::experiments;
+use crate::terminal::resizable_data::ResizableData;
 use crate::terminal::shared_session::protocol::Role;
 use crate::terminal::shell::ShellType;
+use crate::terminal::universal_developer_input::UniversalDeveloperInputButtonBarEvent;
+use crate::terminal::view::inline_banner::ByoLlmAuthBannerSessionState;
+use crate::terminal::writeable_pty::command_history::update_command_history;
+use crate::terminal::TerminalView;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::workspace::{ActiveSession, OneTimeModalModel, ToastStack, WorkspaceRegistry};
-use crate::{
-    editor::{DisplayPoint, Point},
-    terminal::TerminalView,
-};
-use fuzzy_match::FuzzyMatchResult;
-use smol_str::SmolStr;
-use zap_ng_completer::completer::{
-    EngineFileType, Match, MatchStrategy, MatchedSuggestion, Priority, Suggestion,
-    SuggestionResults, SuggestionType,
-};
-use zap_ng_completer::meta::Span;
-
-use unindent::Unindent;
-
-#[cfg(feature = "voice_input")]
-use voice_input::VoiceInputToggledFrom;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, ReadModel, UpdateView, WindowId};
-
-use crate::terminal::universal_developer_input::UniversalDeveloperInputButtonBarEvent;
-
-use zap_ng_util::user_input::UserInput;
-use workflows::{
-    workflow::{Argument, ArgumentType, Workflow},
-    WorkflowObject, WorkflowObjectModel,
-};
-
-use crate::context_chips::prompt::Prompt;
-use crate::terminal::general_settings::UserDefaultShellUnsupportedBannerState;
-use crate::terminal::resizable_data::ResizableData;
-use crate::terminal::view::inline_banner::ByoLlmAuthBannerSessionState;
-use crate::terminal::writeable_pty::command_history::update_command_history;
 use crate::workspaces::user_profiles::UserProfiles;
-use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider};
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
+use crate::{experiments, GlobalResourceHandles, GlobalResourceHandlesProvider};
 
 pub fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);
@@ -7256,9 +7238,9 @@ fn test_custom_terminal_page_scroll_binding_applies_when_prompt_is_focused() {
         app.update(|ctx| {
             ctx.set_custom_trigger(
                 "terminal:scroll_up_one_page".to_owned(),
-                zap_ng_ui::keymap::Trigger::Keystrokes(
-                    vec![Keystroke::parse("shift-pageup").unwrap()],
-                ),
+                zap_ng_ui::keymap::Trigger::Keystrokes(vec![
+                    Keystroke::parse("shift-pageup").unwrap()
+                ]),
             );
         });
 

@@ -3,51 +3,40 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use core::f32;
+use std::borrow::Cow;
+use std::cmp::{self};
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Result;
+use instant::Instant;
+use parking_lot::Mutex;
+use pathfinder_geometry::vector::{vec2f, Vector2F};
+use rayon::prelude::*;
+use string_offset::ByteOffset;
+use zap_ng_completer::completer::Description;
+use zap_ng_ui::fonts::{Cache as FontCache, FamilyId, Properties};
+use zap_ng_ui::platform::LineStyle;
+use zap_ng_ui::text::point::Point;
+use zap_ng_ui::text_layout::{
+    self, default_compute_baseline_position_fn, ClipConfig, ComputeBaselinePositionFn, LayoutCache,
+    StyleAndFont, TextAlignment, TextStyle, DEFAULT_TOP_BOTTOM_RATIO,
+};
+use zap_ng_ui::{AppContext, EntityId, ModelHandle};
+
 use super::model::EditorModel;
 use super::{
     AutosuggestionLocation, AutosuggestionState, AutosuggestionType,
     BaselinePositionComputationMethod, Bias, DisplayPoint, DrawableSelection, ScrollState,
-    ToBufferOffset, ToDisplayPoint,
+    ToBufferOffset, ToCharOffset, ToDisplayPoint, ToPoint,
 };
-use super::{ToCharOffset, ToPoint};
+use crate::editor::soft_wrap::FrameLayouts;
 #[cfg(feature = "voice_input")]
 use crate::editor::view::voice::VoiceInputState;
-
-use crate::editor::soft_wrap::FrameLayouts;
 use crate::terminal::grid_size_util::grid_compute_baseline_position_fn;
-
-use parking_lot::Mutex;
-use pathfinder_geometry::vector::{vec2f, Vector2F};
-
-use anyhow::Result;
-use core::f32;
-use instant::Instant;
-use rayon::prelude::*;
-use std::borrow::Cow;
-use std::collections::HashMap;
-use std::time::Duration;
-use std::{
-    cmp::{self},
-    ops::Range,
-    sync::Arc,
-};
-use zap_ng_completer::completer::Description;
-use zap_ng_ui::text::point::Point;
-
-use string_offset::ByteOffset;
-
-use zap_ng_ui::fonts::{FamilyId, Properties};
-use zap_ng_ui::platform::LineStyle;
-use zap_ng_ui::text_layout::{
-    default_compute_baseline_position_fn, ClipConfig, ComputeBaselinePositionFn, StyleAndFont,
-    TextAlignment, TextStyle, DEFAULT_TOP_BOTTOM_RATIO,
-};
-use zap_ng_ui::EntityId;
-use zap_ng_ui::{
-    fonts::Cache as FontCache,
-    text_layout::{self, LayoutCache},
-    AppContext, ModelHandle,
-};
 
 /// Ratio to calculate font size of cursor avatar.
 /// Found experimentally to scale the best proportionally with

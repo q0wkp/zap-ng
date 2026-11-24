@@ -12,9 +12,8 @@ use zap_ng_core::ui::theme::AnsiColorIdentifier;
 use zap_ng_ui::elements::{ChildView, Element, Empty, ParentElement, Wrap};
 use zap_ng_ui::{AppContext, Entity, TypedActionView, View, ViewContext, ViewHandle};
 
-use crate::terminal::input::MenuPositioning;
-
 use super::Artifact;
+use crate::terminal::input::MenuPositioning;
 use crate::view_components::action_button::{
     ActionButton, ActionButtonTheme, ButtonSize, SecondaryTheme, TooltipAlignment,
 };

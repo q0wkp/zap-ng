@@ -4,31 +4,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
-use crate::keyboard::{remove_custom_keybinding, write_custom_keybinding, UserDefinedKeybinding};
-use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
+use std::borrow::Cow;
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
 use enum_iterator::{all, Sequence};
 use fuzzy_match::match_indices_case_insensitive;
 use itertools::Itertools;
 use lazy_static::lazy_static;
-
 use regex::Regex;
-use std::borrow::Cow;
-use std::{
-    cmp::Ordering,
-    collections::{HashMap, HashSet},
-    sync::Arc,
+use zap_ng_ui::actions::StandardAction;
+use zap_ng_ui::keymap::{
+    BindingDescription, BindingId, BindingLens, CustomTag, DescriptionContext, EditableBindingLens,
+    IsBindingValid, Keystroke, Trigger,
 };
-use zap_ng_ui::keymap::{BindingId, IsBindingValid};
 use zap_ng_ui::platform::OperatingSystem;
-use zap_ng_ui::{
-    actions::StandardAction,
-    keymap::{
-        BindingDescription, BindingLens, CustomTag, DescriptionContext, EditableBindingLens,
-        Keystroke, Trigger,
-    },
-    Action,
-};
-use zap_ng_ui::{AppContext, SingletonEntity};
+use zap_ng_ui::{Action, AppContext, SingletonEntity};
+
+use crate::keyboard::{remove_custom_keybinding, write_custom_keybinding, UserDefinedKeybinding};
+use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
 
 pub const MAC_MENUS_CONTEXT: DescriptionContext = DescriptionContext::Custom("mac_menus");
 

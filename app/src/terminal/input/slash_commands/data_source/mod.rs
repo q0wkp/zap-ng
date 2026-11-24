@@ -7,47 +7,40 @@
 mod saved_prompts;
 mod zero_state;
 
-use ai::skills::SkillProvider;
-pub(crate) use saved_prompts::*;
-use zap_ng_core::features::FeatureFlag;
-pub use zero_state::*;
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use ai::skills::SkillProvider;
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
+pub(crate) use saved_prompts::*;
+use zap_ng_core::features::FeatureFlag;
 use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::Icon as ZapNGIcon;
 use zap_ng_ui::fonts::FamilyId;
 use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
+pub use zero_state::*;
 
+use super::AcceptSlashCommandOrSavedPrompt;
+use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewControllerEvent};
+use crate::ai::blocklist::block::cli_controller::{CLISubagentController, CLISubagentEvent};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::skills::{SkillDescriptor, SkillManager};
 use crate::search::data_source::{Query, QueryResult};
 use crate::search::mixer::DataSourceRunErrorWrapper;
 use crate::search::slash_command_menu::fuzzy_match::SlashCommandFuzzyMatchResult;
+use crate::search::slash_command_menu::static_commands::commands::COMMAND_REGISTRY;
 use crate::search::slash_command_menu::static_commands::Availability;
+use crate::search::slash_command_menu::{SlashCommandId, StaticCommand};
+use crate::search::SyncDataSource;
+use crate::settings::{
+    AISettings, AISettingsChangedEvent, InputSettings, InputSettingsChangedEvent,
+};
 use crate::terminal::cli_agent_sessions::{
     CLIAgentInputState, CLIAgentSessionsModel, CLIAgentSessionsModelEvent,
 };
+use crate::terminal::model::session::active_session::{ActiveSession, ActiveSessionEvent};
 use crate::terminal::model::session::SessionType;
-use zap_ng_core::ui::Icon as ZapNGIcon;
-
-use super::AcceptSlashCommandOrSavedPrompt;
-use crate::{
-    ai::blocklist::{
-        agent_view::{AgentViewController, AgentViewControllerEvent},
-        block::cli_controller::{CLISubagentController, CLISubagentEvent},
-    },
-    search::{
-        slash_command_menu::{
-            static_commands::commands::COMMAND_REGISTRY, SlashCommandId, StaticCommand,
-        },
-        SyncDataSource,
-    },
-    settings::{AISettings, AISettingsChangedEvent, InputSettings, InputSettingsChangedEvent},
-    terminal::model::session::active_session::{ActiveSession, ActiveSessionEvent},
-};
 
 pub struct DataSourceArgs {
     pub active_session: ModelHandle<ActiveSession>,

@@ -3,15 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::pane_group::SettingsPane;
-use crate::{
-    pane_group::{PaneContent, PaneId},
-    PaneViewLocator,
-};
 use std::collections::HashMap;
+
 use zap_ng_ui::{Entity, EntityId, ModelContext, SingletonEntity, ViewHandle, WindowId};
 
 use super::SettingsView;
+use crate::pane_group::{PaneContent, PaneId, SettingsPane};
+use crate::PaneViewLocator;
 struct SettingsPaneData {
     locator: Option<PaneViewLocator>,
     settings_view: ViewHandle<SettingsView>,

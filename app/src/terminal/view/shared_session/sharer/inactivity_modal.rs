@@ -6,8 +6,6 @@
 
 use std::time::Duration;
 
-use crate::modal::Modal;
-use crate::ui_components::blended_colors;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_ui::elements::{
     ChildView, Container, CrossAxisAlignment, Flex, MouseStateHandle, ParentElement, Text,
@@ -20,6 +18,9 @@ use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyle
 use zap_ng_ui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+use crate::modal::Modal;
+use crate::ui_components::blended_colors;
 
 pub const MODAL_WIDTH: f32 = 400.;
 pub const MODAL_PADDING: f32 = 24.;
@@ -158,13 +159,17 @@ impl InactivityModalBody {
         );
 
         Container::new(
-            Text::new_inline(text, appearance.ui_font_family(), appearance.ui_font_subheading())
-                .with_color(blended_colors::text_main(
-                    appearance.theme(),
-                    appearance.theme().background(),
-                ))
-                .with_style(Properties::default().weight(Weight::Normal))
-                .finish(),
+            Text::new_inline(
+                text,
+                appearance.ui_font_family(),
+                appearance.ui_font_subheading(),
+            )
+            .with_color(blended_colors::text_main(
+                appearance.theme(),
+                appearance.theme().background(),
+            ))
+            .with_style(Properties::default().weight(Weight::Normal))
+            .finish(),
         )
         .with_padding_bottom(MODAL_PADDING)
         .finish()

@@ -5,15 +5,19 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use itertools::Itertools;
-use zap_ng_core::ui::theme::Fill;
-
 use pathfinder_geometry::vector::vec2f;
 use serde::Serialize;
+use settings::Setting as _;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_ui::elements::{
+    Align, Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Empty, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack,
+};
 use zap_ng_ui::keymap::FixedBinding;
 use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::ui_components::button::ButtonVariant;
 use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-
 use zap_ng_ui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
@@ -24,24 +28,15 @@ use crate::context_chips::renderer::Renderer as ContextChipRenderer;
 use crate::context_chips::{
     available_chips, ChipAvailability, ChipRuntimeCapabilities, ContextChipKind,
 };
-
 use crate::server::telemetry::{PromptChoice, TelemetryEvent};
 use crate::settings::{FontSettings, WarpPromptSeparator};
 use crate::terminal::blockgrid_element::BlockGridElement;
-use crate::terminal::SizeInfo;
-use settings::Setting as _;
-
 use crate::terminal::model::blockgrid::BlockGrid;
 use crate::terminal::model::ObfuscateSecrets;
 use crate::terminal::session_settings::SessionSettings;
+use crate::terminal::SizeInfo;
 use crate::view_components::{Dropdown, DropdownItem};
-use crate::Appearance;
-use crate::{report_if_error, send_telemetry_from_ctx};
-use zap_ng_ui::elements::{
-    Align, Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
-    CrossAxisAlignment, Empty, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
-    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack,
-};
+use crate::{report_if_error, send_telemetry_from_ctx, Appearance};
 
 const MODAL_WIDTH: f32 = 700.;
 const BORDER_WIDTH: f32 = 1.;
@@ -177,7 +172,8 @@ impl EditorModal {
             // If the "default ZapNG prompt" i.e. no context chips, is selected, then default to no ZapNG prompt separator.
             _ => WarpPromptSeparator::None,
         };
-        let zap_ng_prompt_separator_label = zap_ng_prompt_separator.dropdown_item_label().to_owned();
+        let zap_ng_prompt_separator_label =
+            zap_ng_prompt_separator.dropdown_item_label().to_owned();
 
         let zap_ng_prompt_separator_dropdown = ctx.add_typed_action_view(|ctx| {
             let mut dropdown = Dropdown::new(ctx);
@@ -690,7 +686,10 @@ impl EditorModal {
 
         self.render_prompt_section(
             appearance,
-            matches!(self.prompt_type, PromptType::ZapNG | PromptType::ZapNGDefault),
+            matches!(
+                self.prompt_type,
+                PromptType::ZapNG | PromptType::ZapNGDefault
+            ),
             header_row,
             None,
             body,

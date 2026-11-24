@@ -4,64 +4,58 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use base64::{prelude::BASE64_STANDARD, Engine as _};
-use std::{any::Any, borrow::Cow, collections::HashMap, ops::Range, time::Duration};
+use std::any::Any;
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::ops::Range;
+use std::time::Duration;
 
+use base64::prelude::BASE64_STANDARD;
+use base64::Engine as _;
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use markdown_parser::FormattedText;
 use mermaid_to_svg::MermaidTheme;
 use num_traits::SaturatingSub;
 use regex::Regex;
+use string_offset::CharOffset;
 use url::Url;
 use vec1::{vec1, Vec1};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::semantic_selection::SemanticSelection;
+use zap_ng_editor::content::buffer::{
+    AutoScrollBehavior, Buffer, BufferEditAction, BufferEvent, BufferSelectAction, EditOrigin,
+    SelectionOffsets, ShouldAutoscroll,
+};
+use zap_ng_editor::content::selection_model::BufferSelectionModel;
+use zap_ng_editor::content::text::{
+    BlockHeaderSize, BlockType, BufferBlockItem, BufferBlockStyle, BufferTextStyle, CodeBlockType,
+    IndentBehavior, IndentUnit, TextStyles, TextStylesWithMetadata,
+};
+use zap_ng_editor::model::{BufferUpdateWrapper, CoreEditorModel, RichTextEditorModel};
+use zap_ng_editor::render::model::{
+    AutoScrollMode, BlockItem, RenderEvent, RenderState, RichTextStyles, StyleUpdateAction,
+};
+use zap_ng_editor::search::Searcher;
+use zap_ng_editor::selection::{SelectionMode, SelectionModel, TextDirection, TextUnit};
+use zap_ng_ui::accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole};
+use zap_ng_ui::clipboard::ClipboardContent;
+use zap_ng_ui::elements::ListIndentLevel;
 use zap_ng_ui::{
-    accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole},
-    clipboard::ClipboardContent,
     AppContext, Entity, ModelAsRef, ModelContext, ModelHandle, SingletonEntity, WindowId,
 };
 
-use crate::{
-    cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel},
-    debounce::debounce,
-    editor::InteractionState,
-    notebooks::telemetry::BlockInfo,
-};
-use crate::{
-    notebooks::editor::interaction_state_model::InteractionStateModelEvent,
-    terminal::ShellLaunchData,
-};
-use string_offset::CharOffset;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_editor::{
-    content::{buffer::ShouldAutoscroll, selection_model::BufferSelectionModel},
-    model::BufferUpdateWrapper,
-    render::model::{BlockItem, StyleUpdateAction},
-};
-use zap_ng_editor::{
-    content::{
-        buffer::{
-            AutoScrollBehavior, Buffer, BufferEditAction, BufferEvent, BufferSelectAction,
-            EditOrigin, SelectionOffsets,
-        },
-        text::{
-            BlockHeaderSize, BlockType, BufferBlockItem, BufferBlockStyle, BufferTextStyle,
-            CodeBlockType, IndentBehavior, IndentUnit, TextStyles, TextStylesWithMetadata,
-        },
-    },
-    model::{CoreEditorModel, RichTextEditorModel},
-    render::model::{AutoScrollMode, RenderEvent, RenderState, RichTextStyles},
-    search::Searcher,
-    selection::{SelectionMode, SelectionModel, TextDirection, TextUnit},
-};
-use zap_ng_ui::elements::ListIndentLevel;
-
-use super::{
-    super::telemetry::SelectionMode as TelemetrySelectionMode, embedding_model::NotebookEmbed,
-    interaction_state_model::InteractionStateModel, notebook_command::NotebookCommand,
-    NotebookWorkflow,
-};
+use super::super::telemetry::SelectionMode as TelemetrySelectionMode;
+use super::embedding_model::NotebookEmbed;
+use super::interaction_state_model::InteractionStateModel;
+use super::notebook_command::NotebookCommand;
+use super::NotebookWorkflow;
+use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
+use crate::debounce::debounce;
+use crate::editor::InteractionState;
+use crate::notebooks::editor::interaction_state_model::InteractionStateModelEvent;
+use crate::notebooks::telemetry::BlockInfo;
+use crate::terminal::ShellLaunchData;
 
 const DEBOUNCED_RESIZE_PERIOD: Duration = Duration::from_millis(5);
 

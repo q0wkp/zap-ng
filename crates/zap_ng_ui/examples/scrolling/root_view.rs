@@ -3,15 +3,12 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::ClippedScrollStateHandle;
-use zap_ng_ui::elements::ClippedScrollable;
-
-use zap_ng_ui::{
-    elements::{ConstrainedBox, Container, Flex, ParentElement, Rect, ScrollbarWidth, Stack},
-    AppContext, Element, Entity, TypedActionView, View, ViewContext,
-};
-
 use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::{
+    ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, Flex, ParentElement,
+    Rect, ScrollbarWidth, Stack,
+};
+use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View, ViewContext};
 
 #[derive(Default)]
 pub struct RootView {

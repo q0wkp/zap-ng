@@ -10,17 +10,15 @@
 //! filesystem watcher and pushed into the in-memory setting models, on every
 //! platform where ZapNG watches `config_local_dir()`.
 
-use settings::Setting as _;
 use std::time::Duration;
-use zap_ng::{
-    features::FeatureFlag,
-    integration_testing::{
-        step::new_step_with_default_assertions,
-        terminal::wait_until_bootstrapped_single_pane_for_tab,
-    },
-    settings::FontSettings,
-};
-use zap_ng_ui::{async_assert_eq, integration::TestStep, SingletonEntity};
+
+use settings::Setting as _;
+use zap_ng::features::FeatureFlag;
+use zap_ng::integration_testing::step::new_step_with_default_assertions;
+use zap_ng::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use zap_ng::settings::FontSettings;
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::{async_assert_eq, SingletonEntity};
 
 use super::{new_builder, Builder};
 

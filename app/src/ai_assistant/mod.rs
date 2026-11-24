@@ -5,12 +5,15 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 //! AI Assistant has since been renamed to "ZapNG AI" in the product.
-use std::{collections::HashSet, sync::Arc};
+use std::collections::HashSet;
+use std::sync::Arc;
 
-use crate::{server::telemetry::OpenedZapNGAISource, terminal::model::terminal_model::BlockIndex};
 use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
 use zap_ng_core::command::ExitCode;
+
+use crate::server::telemetry::OpenedZapNGAISource;
+use crate::terminal::model::terminal_model::BlockIndex;
 
 pub mod execution_context;
 pub mod panel;

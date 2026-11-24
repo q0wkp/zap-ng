@@ -4,22 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::agent::SuggestedLoggingId;
-use crate::drive::items::{ai_fact::ZapNGDriveAIFact, ZapNGDriveItem};
-use crate::server::ids::SyncId;
-use crate::{
-    cloud_object::{
-        model::{
-            generic_string_model::{GenericStringModel, GenericStringObjectId, StringModel},
-            json_model::{JsonModel, JsonSerializer},
-        },
-        GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey,
-        JsonObjectType,
-    },
-    drive::ObjectTypeAndId,
-};
 use serde::{Deserialize, Serialize};
 use zap_ng_core::ui::appearance::Appearance;
+
+use crate::ai::agent::SuggestedLoggingId;
+use crate::cloud_object::model::generic_string_model::{
+    GenericStringModel, GenericStringObjectId, StringModel,
+};
+use crate::cloud_object::model::json_model::{JsonModel, JsonSerializer};
+use crate::cloud_object::{
+    GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
+};
+use crate::drive::items::ai_fact::ZapNGDriveAIFact;
+use crate::drive::items::ZapNGDriveItem;
+use crate::drive::ObjectTypeAndId;
+use crate::server::ids::SyncId;
 
 pub mod manager;
 pub mod view;

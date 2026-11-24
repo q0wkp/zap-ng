@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::editor::tests::sample_text;
-
-use super::*;
-use crate::editor::EditOrigin;
 use anyhow::Error;
 use zap_ng_ui::App;
+
+use super::*;
+use crate::editor::tests::sample_text;
+use crate::editor::EditOrigin;
 
 #[test]
 fn test_chars_at() -> Result<()> {

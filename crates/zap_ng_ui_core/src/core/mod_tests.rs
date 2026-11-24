@@ -3,25 +3,22 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: enabled the abortable-spawn test and added one checking an aborted future never resolves after it has finished; renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    cell::RefCell,
-    pin::Pin,
-    rc::Rc,
-    sync::atomic::AtomicBool,
-    sync::Arc,
-    task::{Context, Poll},
-};
+use std::cell::RefCell;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use std::task::{Context, Poll};
 
-use crate::r#async::Timer;
 use anyhow::Result;
 use futures_util::{stream, Stream};
 use parking_lot::Mutex;
 
 use super::*;
-use crate::{
-    elements::*,
-    keymap::{macros::*, Keystroke},
-};
+use crate::elements::*;
+use crate::keymap::macros::*;
+use crate::keymap::Keystroke;
+use crate::r#async::Timer;
 
 #[path = "transfer_view_tests.rs"]
 mod transfer_view_tests;

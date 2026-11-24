@@ -3,6 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added tests for kitty unicode placeholders, delete specifiers and reply format, and zmx session tracking, and dropped Windows tests; renamed the Warp and Zap names to ZapNG.
 
+use chrono::{DateTime, Local};
+use vec1::vec1;
+use zap_ng_core::command::ExitCode;
+use zap_ng_terminal::model::ansi::ClearMode;
+use zap_ng_ui::text::{str_to_byte_vec, SelectionType};
+
 use super::*;
 use crate::terminal::model::ansi::{Handler, Processor};
 use crate::terminal::model::block::BlockId;
@@ -11,12 +17,6 @@ use crate::terminal::model::grid::Dimensions as _;
 use crate::terminal::model::index::Side;
 use crate::terminal::model::kitty::VirtualPlacement;
 use crate::terminal::model::selection::ExpandedSelectionRange;
-use chrono::{DateTime, Local};
-use vec1::vec1;
-use zap_ng_core::command::ExitCode;
-use zap_ng_terminal::model::ansi::ClearMode;
-use zap_ng_ui::text::str_to_byte_vec;
-use zap_ng_ui::text::SelectionType;
 
 /// Helper function to create a SerializedBlock with default values,
 /// including the new is_local field.

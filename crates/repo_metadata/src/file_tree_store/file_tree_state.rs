@@ -3,14 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::file_tree_store::FileTreeEntry;
-use crate::file_tree_store::{FileTreeDirectoryEntryState, FileTreeEntryState};
-use crate::{BuildTreeError, DirectoryEntry, Entry};
-use ignore::gitignore::Gitignore;
 use std::collections::{HashMap, HashSet};
 use std::iter;
 use std::sync::Arc;
+
+use ignore::gitignore::Gitignore;
 use zap_ng_util::standardized_path::StandardizedPath;
+
+use crate::file_tree_store::{FileTreeDirectoryEntryState, FileTreeEntry, FileTreeEntryState};
+use crate::{BuildTreeError, DirectoryEntry, Entry};
 
 #[derive(Debug, Clone)]
 pub(super) struct FileTreeMapStore {

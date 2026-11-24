@@ -4,10 +4,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{elements::ScrollOffset, units::Pixels, ViewContext, ViewHandle};
-
+use zap_ng_ui::elements::ScrollOffset;
+use zap_ng_ui::units::Pixels;
 #[cfg(not(target_family = "wasm"))]
 use zap_ng_ui::{AppContext, WeakViewHandle};
+use zap_ng_ui::{ViewContext, ViewHandle};
 
 #[cfg(not(target_family = "wasm"))]
 use super::FILE_HEADER_HEIGHT;

@@ -5,22 +5,22 @@
 
 use pathfinder_color::ColorU;
 use zap_ng_editor::editor::NavigationKey;
+use zap_ng_ui::elements::{
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, ParentElement, Radius, Wrap, WrapFill,
+};
+use zap_ng_ui::fonts::FamilyId;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisAlignment,
-        MainAxisSize, MouseStateHandle, ParentElement, Radius, Wrap, WrapFill,
-    },
-    fonts::FamilyId,
-    ui_components::components::{UiComponent, UiComponentStyles},
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use crate::{
-    appearance::Appearance,
-    editor::{EditorView, Event, SingleLineEditorOptions, TextOptions},
+use crate::appearance::Appearance;
+use crate::editor::{
+    EditorView, Event, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
 };
-use crate::{editor::PropagateAndNoOpNavigationKeys, themes::theme::Fill};
+use crate::themes::theme::Fill;
 
 pub struct WordBlockEditorView {
     editor_view: ViewHandle<EditorView>,

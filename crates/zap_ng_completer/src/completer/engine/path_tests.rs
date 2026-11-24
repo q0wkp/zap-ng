@@ -6,9 +6,8 @@
 
 use warp_command_signatures::IconType;
 
-use crate::completer::testing::MockPathCompletionContext;
-
 use super::*;
+use crate::completer::testing::MockPathCompletionContext;
 
 #[cfg(unix)]
 mod unix_constants {

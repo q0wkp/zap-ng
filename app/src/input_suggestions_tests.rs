@@ -3,22 +3,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use chrono::Local;
 use std::collections::HashSet;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{platform::WindowStyle, App};
 
-use crate::ai::blocklist::AIQueryHistory;
-use crate::input_suggestions::{filter_tab_suggestions, HistoryOrder};
-use crate::terminal::model::session::SessionId;
-use crate::terminal::HistoryEntry;
+use chrono::Local;
 use zap_ng_completer::completer::{
     EngineFileType, Match, MatchStrategy, MatchedSuggestion, Priority, Suggestion,
     SuggestionResults, SuggestionType, TopLevelCommandCaseSensitivity,
 };
 use zap_ng_completer::meta::Span;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::App;
 
 use super::{HistoryInputSuggestion, InputSuggestions, TabCompletionsPreselectOption};
+use crate::ai::blocklist::AIQueryHistory;
+use crate::input_suggestions::{filter_tab_suggestions, HistoryOrder};
+use crate::terminal::model::session::SessionId;
+use crate::terminal::HistoryEntry;
 
 fn prefix_matched_suggestion(name: &str) -> MatchedSuggestion {
     let suggestion = Suggestion::with_same_display_and_replacement(

@@ -4,6 +4,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: kept each checkbox's hover state in the modal so it survives renders; renamed the Warp and Zap names to ZapNG.
 
+use chrono::{Local, TimeZone};
+use uuid::Uuid;
+use zap_ng_core::ui::color::coloru_with_opacity;
+use zap_ng_core::ui::external_product_icon::ExternalProductIcon;
+use zap_ng_core::ui::icons::Icon;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::elements::{
+    Align, Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
+    Hoverable, MainAxisAlignment, MouseStateHandle, Padding, ParentElement, Radius, Shrinkable,
+    Text,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+
 use crate::ai::mcp::{Author, MCPServerUpdate};
 use crate::appearance::Appearance;
 use crate::settings_view::mcp_servers::style::{
@@ -12,25 +29,6 @@ use crate::settings_view::mcp_servers::style::{
 use crate::ui_components::avatar::{Avatar, AvatarContent};
 use crate::ui_components::blended_colors;
 use crate::util::time_format::format_approx_duration_from_now;
-use chrono::{Local, TimeZone};
-use uuid::Uuid;
-use zap_ng_core::ui::color::coloru_with_opacity;
-use zap_ng_core::ui::external_product_icon::ExternalProductIcon;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{Align, Empty, Padding, Shrinkable};
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::SingletonEntity;
-use zap_ng_ui::{
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
-        MainAxisAlignment, MouseStateHandle, ParentElement, Radius, Text,
-    },
-    platform::Cursor,
-    AppContext, Element, Entity, TypedActionView, View, ViewContext,
-};
 
 pub enum UpdateModalBodyEvent {
     Cancel,

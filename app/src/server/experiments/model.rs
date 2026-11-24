@@ -8,13 +8,14 @@
 
 use std::collections::HashSet;
 
-use super::ServerExperiment;
-use crate::{persistence::ModelEvent, report_if_error, GlobalResourceHandlesProvider};
 use anyhow::Context;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
-
 #[cfg(test)]
 pub use tests::TestModel;
+use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+
+use super::ServerExperiment;
+use crate::persistence::ModelEvent;
+use crate::{report_if_error, GlobalResourceHandlesProvider};
 
 /// A global model for maintaining server-side experiment state.
 pub struct ServerExperiments {

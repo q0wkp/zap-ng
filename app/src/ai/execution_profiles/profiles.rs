@@ -15,27 +15,22 @@ use zap_ng_core::channel::ChannelState;
 use zap_ng_core::user_preferences::GetUserPreferences;
 use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
-use crate::ai::llms::LLMId;
-use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, UpdateSource};
-use crate::{send_telemetry_from_ctx, LaunchMode, TelemetryEvent};
-
-use crate::ai::mcp::TemplatableMCPServerManager;
-use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType};
-use crate::drive::ObjectTypeAndId;
-use crate::server::ids::SyncId;
-use crate::settings::AgentModeCommandExecutionPredicate;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::ObjectStoreModel;
-use crate::{
-    cloud_object::model::generic_string_model::GenericStringObjectId, server::ids::ClientId,
-};
-
 use super::prompt_overrides::{PromptChoice, PromptSlot};
 use super::{
     AIExecutionProfile, AIExecutionProfileObjectModel, ActionPermission, WriteToPtyPermission,
 };
+use crate::ai::llms::LLMId;
+use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
+use crate::ai::mcp::TemplatableMCPServerManager;
+use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
+use crate::cloud_object::model::persistence::{ObjectStoreEvent, UpdateSource};
+use crate::cloud_object::update_manager::UpdateManager;
+use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType};
+use crate::drive::ObjectTypeAndId;
+use crate::server::ids::{ClientId, SyncId};
+use crate::settings::AgentModeCommandExecutionPredicate;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::{send_telemetry_from_ctx, LaunchMode, ObjectStoreModel, TelemetryEvent};
 
 /// ExecutionProfileId is the identifier that users of the AIExecutionProfilesModel use
 /// to refer back to a specific profile. These are unique across the lifespan of the app.

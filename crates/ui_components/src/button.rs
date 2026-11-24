@@ -6,17 +6,13 @@
 mod params;
 pub mod themes;
 
-use zap_ng_core::ui::{
-    appearance::Appearance,
-    color::{ContrastingColor as _, contrast::MinimumAllowedContrast},
-};
-use zap_ng_ui::{
-    elements::{MouseState, MouseStateHandle},
-    prelude::*,
-};
-
 pub use params::*;
 pub use themes::Theme;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::color::ContrastingColor as _;
+use zap_ng_core::ui::color::contrast::MinimumAllowedContrast;
+use zap_ng_ui::elements::{MouseState, MouseStateHandle};
+use zap_ng_ui::prelude::*;
 
 use crate::{keyboard_shortcut, tooltip};
 

@@ -3,22 +3,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::data_source::{Query, QueryResult};
-use crate::debounce::debounce;
-use crate::search::QueryFilter;
-use crate::send_telemetry_from_ctx;
-use crate::server::telemetry::TelemetryEvent;
-use async_channel::Sender;
-use async_trait::async_trait;
-use futures_util::stream::AbortHandle;
-use itertools::Itertools;
 use std::any::Any;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+
+use async_channel::Sender;
+use async_trait::async_trait;
+use futures_util::stream::AbortHandle;
+use itertools::Itertools;
 use zap_ng_ui::r#async::Timer;
 use zap_ng_ui::{Action, AppContext, Entity, ModelContext};
+
+use super::data_source::{Query, QueryResult};
+use crate::debounce::debounce;
+use crate::search::QueryFilter;
+use crate::send_telemetry_from_ctx;
+use crate::server::telemetry::TelemetryEvent;
 
 /// Maximum time to wait for matching data sources to return results before showing
 /// partial results.

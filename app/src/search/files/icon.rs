@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::search::result_renderer::ItemHighlightState;
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{elements::Icon, Element};
+use zap_ng_ui::elements::Icon;
+use zap_ng_ui::Element;
+
+use crate::search::result_renderer::ItemHighlightState;
 
 /// Assumes the path is a file, not a folder
 pub fn icon_from_file_path(

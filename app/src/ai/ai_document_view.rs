@@ -8,72 +8,58 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
-use crate::ai::document::ai_document_model::{AIDocumentSaveStatus, AIDocumentUserEditStatus};
-use crate::appearance::Appearance;
-use crate::drive::items::ZapNGDriveItemId;
-use crate::notebooks::editor::view::RichTextEditorConfig;
-use crate::pane_group::focus_state::PaneFocusHandle;
-use crate::pane_group::pane::view::header::components::{
-    render_pane_header_buttons, render_pane_header_title_text, render_three_column_header,
-    CenteredHeaderEdgeWidth,
-};
-use crate::pane_group::pane::view::header::toolbelt_button_position_id;
-use crate::pane_group::pane::view::header::PaneHeaderAction;
-use crate::send_telemetry_from_ctx;
-use crate::settings::FontSettings;
-use crate::terminal::input::MenuPositioning;
-use crate::terminal::view::TerminalView;
-use crate::util::bindings::keybinding_name_to_keystroke;
-use crate::view_components::action_button::{
-    ButtonSize, NakedTheme, SecondaryTheme, TooltipAlignment,
-};
-use crate::view_components::DismissibleToast;
-use crate::workspace::ToastStack;
-use crate::BlocklistAIHistoryModel;
-use crate::{
-    ai::document::ai_document_model::{
-        AIDocumentId, AIDocumentInstance, AIDocumentModel, AIDocumentModelEvent,
-        AIDocumentUpdateSource, AIDocumentVersion,
-    },
-    editor::InteractionState,
-    menu::{Menu, MenuItem, MenuItemFields},
-    notebooks::{
-        editor::{
-            model::NotebooksEditorModel,
-            rich_text_styles,
-            view::{EditorViewEvent, RichTextEditorView},
-        },
-        link::{NotebookLinks, SessionSource},
-    },
-    pane_group::{pane::view, BackingView, PaneConfiguration, PaneEvent},
-    server::telemetry::TelemetryEvent,
-    ui_components::icons::Icon,
-    view_components::action_button::{ActionButton, PrimaryTheme},
-};
 use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::icons;
 use zap_ng_core::ui::icons::ICON_DIMENSIONS;
 use zap_ng_core::ui::theme::Fill as ThemeFill;
 use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::CrossAxisAlignment;
-use zap_ng_ui::elements::MainAxisAlignment;
-use zap_ng_ui::elements::MainAxisSize;
-use zap_ng_ui::elements::{ChildAnchor, PositionedElementAnchor, PositionedElementOffsetBounds};
-use zap_ng_ui::keymap::EditableBinding;
-use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::elements::{
+    ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentElement,
+    PositionedElementAnchor, PositionedElementOffsetBounds, SavePosition, Stack,
+};
+use zap_ng_ui::keymap::{EditableBinding, FixedBinding};
 use zap_ng_ui::text_layout::ClipConfig;
 use zap_ng_ui::ui_components::components::UiComponent;
 use zap_ng_ui::{
-    elements::{
-        ChildView, ConstrainedBox, Container, Empty, Flex, Hoverable, MouseStateHandle,
-        OffsetPositioning, ParentElement, SavePosition, Stack,
-    },
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
+    id, AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle,
 };
-use zap_ng_ui::{id, EntityId};
+
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::document::ai_document_model::{
+    AIDocumentId, AIDocumentInstance, AIDocumentModel, AIDocumentModelEvent, AIDocumentSaveStatus,
+    AIDocumentUpdateSource, AIDocumentUserEditStatus, AIDocumentVersion,
+};
+use crate::appearance::Appearance;
+use crate::drive::items::ZapNGDriveItemId;
+use crate::editor::InteractionState;
+use crate::menu::{Menu, MenuItem, MenuItemFields};
+use crate::notebooks::editor::model::NotebooksEditorModel;
+use crate::notebooks::editor::rich_text_styles;
+use crate::notebooks::editor::view::{EditorViewEvent, RichTextEditorConfig, RichTextEditorView};
+use crate::notebooks::link::{NotebookLinks, SessionSource};
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::view;
+use crate::pane_group::pane::view::header::components::{
+    render_pane_header_buttons, render_pane_header_title_text, render_three_column_header,
+    CenteredHeaderEdgeWidth,
+};
+use crate::pane_group::pane::view::header::{toolbelt_button_position_id, PaneHeaderAction};
+use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::FontSettings;
+use crate::terminal::input::MenuPositioning;
+use crate::terminal::view::TerminalView;
+use crate::ui_components::icons::Icon;
+use crate::util::bindings::keybinding_name_to_keystroke;
+use crate::view_components::action_button::{
+    ActionButton, ButtonSize, NakedTheme, PrimaryTheme, SecondaryTheme, TooltipAlignment,
+};
+use crate::view_components::DismissibleToast;
+use crate::workspace::ToastStack;
+use crate::{send_telemetry_from_ctx, BlocklistAIHistoryModel};
 
 pub fn init(app: &mut AppContext) {
     app.register_editable_bindings([EditableBinding::new(
@@ -95,16 +81,16 @@ pub fn init(app: &mut AppContext) {
 }
 
 #[cfg(feature = "local_fs")]
+use zap_ng_util::path::LineAndColumnArg;
+
+#[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
+// Import keybinding constants from code view to ensure consistency
+use crate::code::view::SAVE_FILE_BINDING_NAME;
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::settings::EditorLayout;
 #[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::FileTarget;
-#[cfg(feature = "local_fs")]
-use zap_ng_util::path::LineAndColumnArg;
-
-// Import keybinding constants from code view to ensure consistency
-use crate::code::view::SAVE_FILE_BINDING_NAME;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum AIDocumentAction {
@@ -906,8 +892,9 @@ impl AIDocumentView {
     /// Export the current content as a markdown file.
     #[cfg(feature = "local_fs")]
     fn export(&self, ctx: &mut ViewContext<Self>) {
-        use crate::drive::export::safe_filename;
         use zap_ng_ui::platform::SaveFilePickerConfiguration;
+
+        use crate::drive::export::safe_filename;
         let markdown = self.editor.as_ref(ctx).markdown_unescaped(ctx);
 
         // Get the document title from the model

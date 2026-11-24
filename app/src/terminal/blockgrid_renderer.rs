@@ -4,19 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::settings::EnforceMinimumContrast;
-use crate::terminal::color;
-use crate::terminal::grid_renderer::{render_cursor, render_grid, CellGlyphCache};
-use crate::terminal::model::blockgrid::{BlockGrid, CursorDisplayPoint};
-use crate::terminal::model::grid::grid_handler::Link;
-use crate::terminal::model::index::Point;
-use crate::terminal::model::ObfuscateSecrets;
-use crate::terminal::SizeInfo;
-use crate::themes::theme::ZapNGTheme;
-use pathfinder_color::ColorU;
 use std::collections::HashMap;
-use std::ops::Neg;
-use std::ops::RangeInclusive;
+use std::ops::{Neg, RangeInclusive};
+
+use pathfinder_color::ColorU;
 use zap_ng_ui::fonts::{FamilyId, Properties, Weight};
 use zap_ng_ui::geometry::rect::RectF;
 use zap_ng_ui::geometry::vector::{vec2f, Vector2F};
@@ -26,6 +17,14 @@ use super::model::ansi::{CursorShape, CursorStyle};
 use super::model::grid::RespectDisplayedOutput;
 use super::model::image_map::StoredImageMetadata;
 use super::model::SecretHandle;
+use crate::settings::EnforceMinimumContrast;
+use crate::terminal::grid_renderer::{render_cursor, render_grid, CellGlyphCache};
+use crate::terminal::model::blockgrid::{BlockGrid, CursorDisplayPoint};
+use crate::terminal::model::grid::grid_handler::Link;
+use crate::terminal::model::index::Point;
+use crate::terminal::model::ObfuscateSecrets;
+use crate::terminal::{color, SizeInfo};
+use crate::themes::theme::ZapNGTheme;
 
 pub struct GridRenderParams {
     pub zap_ng_theme: ZapNGTheme,

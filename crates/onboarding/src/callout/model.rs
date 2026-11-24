@@ -4,10 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::telemetry::OnboardingEvent;
-use crate::OnboardingIntention;
 use zap_ng_core::send_telemetry_from_ctx;
 use zap_ng_ui::{Entity, ModelContext};
+
+use crate::telemetry::OnboardingEvent;
+use crate::OnboardingIntention;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FinalState {

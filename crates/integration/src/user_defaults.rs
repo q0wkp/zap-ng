@@ -4,6 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
+
 use zap_ng::settings::INPUT_MODE;
 use zap_ng::terminal::block_list_viewport::InputMode;
 

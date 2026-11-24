@@ -8,11 +8,13 @@
 // author: logic
 // date: 2026-05-24
 
-use crate::types::{GistDetail, GistEntry, SyncPlatform};
+use std::time::Duration;
+
 use reqwest::Client;
 use serde_json::json;
-use std::time::Duration;
 use thiserror::Error;
+
+use crate::types::{GistDetail, GistEntry, SyncPlatform};
 
 const GIST_DESCRIPTION: &str = "ZAP_CONFIG";
 const GIST_FILENAME: &str = "zap_config.json";
@@ -39,19 +41,43 @@ pub enum GistClientError {
 /// Gist 操作 trait，支持真实客户端和测试 mock
 pub trait GistOps: Send + Sync {
     /// 验证 Token 是否有效，返回用户名
-    fn validate_token(&self, platform: SyncPlatform, token: String) -> impl std::future::Future<Output = Result<String, GistClientError>> + Send;
+    fn validate_token(
+        &self,
+        platform: SyncPlatform,
+        token: String,
+    ) -> impl std::future::Future<Output = Result<String, GistClientError>> + Send;
 
     /// 查找 description 为 ZAP_CONFIG 的 Gist
-    fn find_gist(&self, platform: SyncPlatform, token: String) -> impl std::future::Future<Output = Result<Option<String>, GistClientError>> + Send;
+    fn find_gist(
+        &self,
+        platform: SyncPlatform,
+        token: String,
+    ) -> impl std::future::Future<Output = Result<Option<String>, GistClientError>> + Send;
 
     /// 创建新 Gist
-    fn create_gist(&self, platform: SyncPlatform, token: String, content: String) -> impl std::future::Future<Output = Result<String, GistClientError>> + Send;
+    fn create_gist(
+        &self,
+        platform: SyncPlatform,
+        token: String,
+        content: String,
+    ) -> impl std::future::Future<Output = Result<String, GistClientError>> + Send;
 
     /// 更新已有 Gist
-    fn update_gist(&self, platform: SyncPlatform, token: String, gist_id: String, content: String) -> impl std::future::Future<Output = Result<(), GistClientError>> + Send;
+    fn update_gist(
+        &self,
+        platform: SyncPlatform,
+        token: String,
+        gist_id: String,
+        content: String,
+    ) -> impl std::future::Future<Output = Result<(), GistClientError>> + Send;
 
     /// 获取 Gist 文件内容
-    fn get_gist_content(&self, platform: SyncPlatform, token: String, gist_id: String) -> impl std::future::Future<Output = Result<String, GistClientError>> + Send;
+    fn get_gist_content(
+        &self,
+        platform: SyncPlatform,
+        token: String,
+        gist_id: String,
+    ) -> impl std::future::Future<Output = Result<String, GistClientError>> + Send;
 }
 
 /// Gist API 客户端，支持 GitHub 和 Gitee
@@ -110,7 +136,8 @@ impl GistClient {
         // /user(可能是 SSO 拦截页 / 代理伪造 200),不能误判为验证通过
         let login = user["login"].as_str().ok_or_else(|| GistClientError::Api {
             status: 200,
-            body: "The response is missing the login field; the token was not actually validated".to_string(),
+            body: "The response is missing the login field; the token was not actually validated"
+                .to_string(),
         })?;
         Ok(login.to_string())
     }
@@ -298,23 +325,47 @@ impl GistClient {
 }
 
 impl GistOps for GistClient {
-    async fn validate_token(&self, platform: SyncPlatform, token: String) -> Result<String, GistClientError> {
+    async fn validate_token(
+        &self,
+        platform: SyncPlatform,
+        token: String,
+    ) -> Result<String, GistClientError> {
         self.validate_token(platform, &token).await
     }
 
-    async fn find_gist(&self, platform: SyncPlatform, token: String) -> Result<Option<String>, GistClientError> {
+    async fn find_gist(
+        &self,
+        platform: SyncPlatform,
+        token: String,
+    ) -> Result<Option<String>, GistClientError> {
         self.find_gist(platform, &token).await
     }
 
-    async fn create_gist(&self, platform: SyncPlatform, token: String, content: String) -> Result<String, GistClientError> {
+    async fn create_gist(
+        &self,
+        platform: SyncPlatform,
+        token: String,
+        content: String,
+    ) -> Result<String, GistClientError> {
         self.create_gist(platform, &token, &content).await
     }
 
-    async fn update_gist(&self, platform: SyncPlatform, token: String, gist_id: String, content: String) -> Result<(), GistClientError> {
+    async fn update_gist(
+        &self,
+        platform: SyncPlatform,
+        token: String,
+        gist_id: String,
+        content: String,
+    ) -> Result<(), GistClientError> {
         self.update_gist(platform, &token, &gist_id, &content).await
     }
 
-    async fn get_gist_content(&self, platform: SyncPlatform, token: String, gist_id: String) -> Result<String, GistClientError> {
+    async fn get_gist_content(
+        &self,
+        platform: SyncPlatform,
+        token: String,
+        gist_id: String,
+    ) -> Result<String, GistClientError> {
         self.get_gist_content(platform, &token, &gist_id).await
     }
 }
@@ -343,15 +394,30 @@ mod tests {
         // validate_token / find_gist / create_gist / update_gist / get_gist_content 应当在 token 为空时立即返回 NoToken,不发起任何 HTTP 请求
         for platform in [SyncPlatform::GitHub, SyncPlatform::Gitee] {
             let r = client.validate_token(platform, "").await;
-            assert!(matches!(r, Err(GistClientError::NoToken)), "validate_token 空 token");
+            assert!(
+                matches!(r, Err(GistClientError::NoToken)),
+                "validate_token 空 token"
+            );
             let r = client.find_gist(platform, "").await;
-            assert!(matches!(r, Err(GistClientError::NoToken)), "find_gist 空 token");
+            assert!(
+                matches!(r, Err(GistClientError::NoToken)),
+                "find_gist 空 token"
+            );
             let r = client.create_gist(platform, "", "{}").await;
-            assert!(matches!(r, Err(GistClientError::NoToken)), "create_gist 空 token");
+            assert!(
+                matches!(r, Err(GistClientError::NoToken)),
+                "create_gist 空 token"
+            );
             let r = client.update_gist(platform, "", "x", "{}").await;
-            assert!(matches!(r, Err(GistClientError::NoToken)), "update_gist 空 token");
+            assert!(
+                matches!(r, Err(GistClientError::NoToken)),
+                "update_gist 空 token"
+            );
             let r = client.get_gist_content(platform, "", "x").await;
-            assert!(matches!(r, Err(GistClientError::NoToken)), "get_gist_content 空 token");
+            assert!(
+                matches!(r, Err(GistClientError::NoToken)),
+                "get_gist_content 空 token"
+            );
         }
     }
 }

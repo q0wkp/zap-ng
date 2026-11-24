@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: fixed the cursor seek so the last leaf item is counted once when seeking past it.
 
-use std::{cmp::Ordering, sync::Arc};
+use std::cmp::Ordering;
+use std::sync::Arc;
 
 use arrayvec::ArrayVec;
 

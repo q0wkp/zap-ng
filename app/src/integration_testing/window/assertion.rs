@@ -3,12 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    async_assert_eq,
-    integration::{AssertionCallback, AssertionOutcome, StepData},
-    windowing::WindowManager,
-    SingletonEntity,
-};
+use zap_ng_ui::integration::{AssertionCallback, AssertionOutcome, StepData};
+use zap_ng_ui::windowing::WindowManager;
+use zap_ng_ui::{async_assert_eq, SingletonEntity};
 
 /// Saves the active window id with the given step data key.
 pub fn save_active_window_id<K>(window_key: K) -> AssertionCallback

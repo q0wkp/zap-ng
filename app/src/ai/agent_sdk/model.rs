@@ -5,12 +5,15 @@
 
 use std::collections::BTreeSet;
 
-use crate::ai::agent_sdk::output::{self, TableFormat};
-use crate::ai::llms::LLMPreferences;
 use comfy_table::Cell;
 use serde::Serialize;
-use zap_ng_cli::{model::ModelCommand, GlobalOptions};
-use zap_ng_ui::{platform::TerminationMode, AppContext, ModelContext, SingletonEntity};
+use zap_ng_cli::model::ModelCommand;
+use zap_ng_cli::GlobalOptions;
+use zap_ng_ui::platform::TerminationMode;
+use zap_ng_ui::{AppContext, ModelContext, SingletonEntity};
+
+use crate::ai::agent_sdk::output::{self, TableFormat};
+use crate::ai::llms::LLMPreferences;
 
 /// Handle model-related CLI commands.
 pub fn run(

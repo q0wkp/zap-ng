@@ -9,10 +9,9 @@ mod data_source;
 mod search_item;
 mod view;
 
-pub use view::{InlineReposMenuEvent, InlineReposMenuView};
-
 use std::path::PathBuf;
 
+pub use view::{InlineReposMenuEvent, InlineReposMenuView};
 use zap_ng_ui::keymap::Keystroke;
 
 use crate::terminal::input::inline_menu::{

@@ -5,12 +5,12 @@
 
 use std::collections::HashSet;
 
+use zap_ng_terminal::model::Point;
+
+use super::{AbsolutePoint, AbsoluteRectangle, GridHandler};
 use crate::terminal::model::grid::Dimensions as _;
 use crate::terminal::model::image_map::{ImagePlacementData, ImageType, PlacedImage};
 use crate::terminal::model::kitty::DeletionType;
-
-use super::{AbsolutePoint, AbsoluteRectangle, GridHandler};
-use zap_ng_terminal::model::Point;
 
 impl GridHandler {
     pub fn get_image_ids_in_range(

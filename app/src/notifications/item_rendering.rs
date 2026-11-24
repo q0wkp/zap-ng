@@ -7,7 +7,9 @@
 use std::sync::Arc;
 
 use pathfinder_color::ColorU;
+use zap_ng_core::ui::appearance::Appearance as CoreAppearance;
 use zap_ng_core::ui::icons::Icon;
+use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_core::ui::theme::{Fill, ZapNGTheme};
 use zap_ng_ui::clipboard::ClipboardContent;
 use zap_ng_ui::elements::{
@@ -18,9 +20,6 @@ use zap_ng_ui::elements::{
 use zap_ng_ui::fonts::Weight;
 use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
 use zap_ng_ui::{SingletonEntity, View, ViewContext, ViewHandle};
-
-use zap_ng_core::ui::appearance::Appearance as CoreAppearance;
-use zap_ng_core::ui::theme::color::internal_colors;
 
 use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};

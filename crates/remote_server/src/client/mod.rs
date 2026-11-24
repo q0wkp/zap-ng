@@ -13,7 +13,8 @@ use std::time::Duration;
 use dashmap::DashMap;
 use futures::channel::oneshot;
 use futures::io::{AsyncRead, AsyncWrite};
-use zap_ng_ui::r#async::{executor, FutureExt as _};
+use zap_ng_core::SessionId;
+use zap_ng_ui::r#async::{executor, FutureExt as _, TransportStream};
 
 use crate::proto::{
     client_message, read_file_chunk_response, server_message, Abort, Authenticate, BufferEdit,
@@ -21,16 +22,12 @@ use crate::proto::{
     ImageFileVersion, Initialize, InitializeResponse, ListDirectory, ListDirectoryResponse,
     LoadRepoMetadataDirectoryResponse, NavigatedToDirectoryResponse, OpenBuffer,
     OpenBufferResponse, ReadFileChunk, ReadFileChunkResponse, ReadFileContextRequest,
-    ReadFileContextResponse, ReadImageThumbnail, ReadImageThumbnailResponse, ResolveConflict,
-    ResolveConflictResponse, ResolvePath, ResolvePathResponse, RunCommandRequest,
+    ReadFileContextResponse, ReadImageThumbnail, ReadImageThumbnailResponse, RenameFile,
+    ResolveConflict, ResolveConflictResponse, ResolvePath, ResolvePathResponse, RunCommandRequest,
     RunCommandResponse, SaveBuffer, SaveBufferResponse, ServerMessage, SessionBootstrapped,
-    RenameFile, TextEdit, WriteFile, WriteFileChunk, WriteFileChunkResponse,
+    TextEdit, WriteFile, WriteFileChunk, WriteFileChunkResponse,
 };
-
 use crate::protocol::{self, ProtocolError, RequestId};
-
-use zap_ng_core::SessionId;
-use zap_ng_ui::r#async::TransportStream;
 
 /// Default request timeout (2 minutes).
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
@@ -544,7 +541,9 @@ impl RemoteServerClient {
         let mut bytes = Vec::new();
         let mut offset = 0u64;
         loop {
-            let response = self.read_file_chunk(path.clone(), offset, CHUNK_SIZE).await?;
+            let response = self
+                .read_file_chunk(path.clone(), offset, CHUNK_SIZE)
+                .await?;
             let success = match response.result {
                 Some(read_file_chunk_response::Result::Success(success)) => success,
                 Some(read_file_chunk_response::Result::Error(err)) => {

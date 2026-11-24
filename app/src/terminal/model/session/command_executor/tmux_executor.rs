@@ -13,16 +13,14 @@ use async_channel::{self, Receiver, Sender};
 use async_trait::async_trait;
 use chrono::DateTime;
 use parking_lot::Mutex;
+use zap_ng_completer::completer::{CommandExitStatus, CommandOutput};
+use zap_ng_core::command::ExitCode;
 
-use super::ExecutorCommandEvent;
+use super::{CommandExecutor, ExecutorCommandEvent};
 use crate::server::datetime_ext::DateTimeExt;
 use crate::terminal::event::ExecutedExecutorCommandEvent;
 use crate::terminal::model::tmux::commands::TmuxCommand;
 use crate::terminal::shell::Shell;
-
-use super::CommandExecutor;
-use zap_ng_completer::completer::{CommandExitStatus, CommandOutput};
-use zap_ng_core::command::ExitCode;
 
 /// A `Session`-scoped executor for commands via tmux.
 pub struct TmuxCommandExecutor {

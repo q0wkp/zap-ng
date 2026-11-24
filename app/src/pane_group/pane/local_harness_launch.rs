@@ -4,20 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashMap, ffi::OsString, path::PathBuf};
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::PathBuf;
 
 use shell_words::quote as shell_quote;
 use uuid::Uuid;
 use zap_ng_cli::agent::Harness;
 use zap_ng_managed_secrets::ManagedSecretValue;
 
-use crate::ai::{
-    agent_sdk::{
-        driver::AgentDriverError, task_env_vars, validate_cli_installed, ClaudeHarness,
-        ThirdPartyHarness,
-    },
-    ambient_agents::{task::HarnessConfig, AgentConfigSnapshot, AmbientAgentTaskId},
+use crate::ai::agent_sdk::driver::AgentDriverError;
+use crate::ai::agent_sdk::{
+    task_env_vars, validate_cli_installed, ClaudeHarness, ThirdPartyHarness,
 };
+use crate::ai::ambient_agents::task::HarnessConfig;
+use crate::ai::ambient_agents::{AgentConfigSnapshot, AmbientAgentTaskId};
 use crate::terminal::cli_agent_sessions::plugin_manager::plugin_manager_for;
 use crate::terminal::shell::ShellType;
 

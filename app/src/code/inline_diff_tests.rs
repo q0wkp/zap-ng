@@ -6,20 +6,20 @@ use line_ending::LineEnding;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_editor::content::buffer::InitialBufferState;
 use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_ui::App;
 use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::App;
 
 use super::*;
-use crate::AuthStateProvider;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::code::editor::view::CodeEditorRenderOptions;
 use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::vim_registers::VimRegisters;
-use crate::workspace::ActiveSession;
 use crate::workspace::sync_inputs::SyncedInputState;
+use crate::workspace::ActiveSession;
 use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::AuthStateProvider;
 
 fn add_diff(app: &mut App, path: &Path, base: &str, diff: DiffType) -> ViewHandle<InlineDiffView> {
     initialize_settings_for_tests(app);

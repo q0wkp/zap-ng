@@ -1,19 +1,21 @@
-﻿// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    auth::AuthState, send_telemetry_on_executor, server::telemetry::TelemetryEvent,
-    terminal::TerminalModel,
-};
+use std::sync::{Arc, Mutex};
+
 use async_broadcast::Receiver;
 use futures_lite::StreamExt;
 use instant::{Duration, Instant};
 use parking_lot::FairMutex;
-use std::sync::{Arc, Mutex};
 use zap_ng_ui::r#async::executor::Background;
+
+use crate::auth::AuthState;
+use crate::send_telemetry_on_executor;
+use crate::server::telemetry::TelemetryEvent;
+use crate::terminal::TerminalModel;
 
 /// We want to measure throughput as bytes / sec.
 const PTY_THROUGHPUT_TIME_INTERVAL: Duration = Duration::from_secs(1);

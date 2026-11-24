@@ -4,16 +4,12 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{
-    elements::{
-        Border, Container, CrossAxisAlignment, Element, Empty, Fill, Flex, MouseStateHandle,
-        ParentElement,
-    },
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
+use zap_ng_ui::elements::{
+    Border, Container, CrossAxisAlignment, Element, Empty, Fill, Flex, MouseStateHandle,
+    ParentElement,
 };
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 
 use crate::ui_components::blended_colors;
 

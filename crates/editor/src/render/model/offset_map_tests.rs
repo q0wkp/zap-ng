@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use string_offset::CharOffset;
+
 use super::{OffsetMap, SelectableTextRun};
 use crate::render::model::FrameOffset;
-use string_offset::CharOffset;
 
 #[test]
 fn test_offset_map_basic() {
@@ -81,24 +82,20 @@ fn test_offset_map_placeholders() {
 fn test_end_to_end() {
     // Group imports here so they don't cause "unused import" warnings on other targets.
 
-    use zap_ng_ui::{
-        App, color::ColorU, elements::Fill, fonts::Cache as FontCache, text_layout::LayoutCache,
-    };
+    use zap_ng_ui::App;
+    use zap_ng_ui::color::ColorU;
+    use zap_ng_ui::elements::Fill;
+    use zap_ng_ui::fonts::Cache as FontCache;
+    use zap_ng_ui::text_layout::LayoutCache;
 
-    use crate::{
-        content::{
-            buffer::{Buffer, BufferEditAction, EditOrigin},
-            selection_model::BufferSelectionModel,
-            text::IndentBehavior,
-        },
-        render::{
-            layout::TextLayout,
-            model::{
-                BlockItem, BrokenLinkStyle, CheckBoxStyle, HorizontalRuleStyle, InlineCodeStyle,
-                PARAGRAPH_MIN_HEIGHT, ParagraphStyles, RenderLayoutOptions, RichTextStyles,
-                TableStyle, test_utils::TEST_BASELINE_OFFSET,
-            },
-        },
+    use crate::content::buffer::{Buffer, BufferEditAction, EditOrigin};
+    use crate::content::selection_model::BufferSelectionModel;
+    use crate::content::text::IndentBehavior;
+    use crate::render::layout::TextLayout;
+    use crate::render::model::test_utils::TEST_BASELINE_OFFSET;
+    use crate::render::model::{
+        BlockItem, BrokenLinkStyle, CheckBoxStyle, HorizontalRuleStyle, InlineCodeStyle,
+        PARAGRAPH_MIN_HEIGHT, ParagraphStyles, RenderLayoutOptions, RichTextStyles, TableStyle,
     };
 
     App::test((), |mut app| async move {

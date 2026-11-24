@@ -28,9 +28,8 @@ pub mod current {
     }
 }
 
-pub use zap_ng_ui_core::platform::*;
-
 pub use app::AppBuilder;
+pub use zap_ng_ui_core::platform::*;
 
 /// Returns whether the current device is a mobile device with touch input.
 ///

@@ -7,29 +7,21 @@
 
 use std::ops::Range;
 
-use zap_ng_core::ui::appearance::DEFAULT_UI_FONT_SIZE;
-use zap_ng_ui::{
-    PaintContext,
-    elements::{CornerRadius, Point, Radius},
-    geometry::{
-        rect::RectF,
-        vector::{Vector2F, vec2f},
-    },
-    text_layout::{Line, PaintStyleOverride, TextFrame},
-};
-
-use crate::{
-    editor::TextDecoration,
-    render::{
-        layout::line_height,
-        model::{
-            Decoration, Paragraph, ParagraphStyles, Positioned, RenderState, RichTextStyles,
-            saved_positions::SavedPositions,
-        },
-    },
-};
 use string_offset::CharOffset;
 use vim::vim::VimMode;
+use zap_ng_core::ui::appearance::DEFAULT_UI_FONT_SIZE;
+use zap_ng_ui::PaintContext;
+use zap_ng_ui::elements::{CornerRadius, Point, Radius};
+use zap_ng_ui::geometry::rect::RectF;
+use zap_ng_ui::geometry::vector::{Vector2F, vec2f};
+use zap_ng_ui::text_layout::{Line, PaintStyleOverride, TextFrame};
+
+use crate::editor::TextDecoration;
+use crate::render::layout::line_height;
+use crate::render::model::saved_positions::SavedPositions;
+use crate::render::model::{
+    Decoration, Paragraph, ParagraphStyles, Positioned, RenderState, RichTextStyles,
+};
 
 const DEFAULT_BLOCK_CURSOR_WIDTH: f32 = 8.;
 

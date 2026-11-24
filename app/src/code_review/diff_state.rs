@@ -9,15 +9,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Seek};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::HashMap,
-    fs::File,
-    io::{BufRead, BufReader, Read, Seek},
-    path::{Path, PathBuf},
-    sync::Arc,
-};
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
@@ -27,11 +26,17 @@ cfg_if::cfg_if! {
         use std::future::Future;
     }
 }
+#[cfg(not(target_family = "wasm"))]
+use zap_ng_core::channel::ChannelState;
+use zap_ng_core::{safe_warn, send_telemetry_from_ctx};
+use zap_ng_ui::r#async::SpawnedFutureHandle;
 #[cfg(not(target_arch = "wasm32"))]
 use zap_ng_ui::AppContext;
-use zap_ng_ui::{r#async::SpawnedFutureHandle, ModelContext};
+use zap_ng_ui::ModelContext;
 
+use super::diff_size_limits::compute_diff_size;
 use crate::code_review::diff_size_limits::DiffSize;
+use crate::code_review::CodeReviewTelemetryEvent;
 use crate::features::FeatureFlag;
 #[cfg(feature = "local_fs")]
 use crate::util::git::get_pr_for_branch;
@@ -39,13 +44,6 @@ use crate::util::git::{
     detect_current_branch, detect_main_branch, get_unpushed_commits, run_git_command, Commit,
     PrInfo,
 };
-
-use super::diff_size_limits::compute_diff_size;
-
-use crate::code_review::CodeReviewTelemetryEvent;
-#[cfg(not(target_family = "wasm"))]
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::{safe_warn, send_telemetry_from_ctx};
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {

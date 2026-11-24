@@ -43,6 +43,8 @@ mod tests;
 #[cfg(test)]
 mod cache_stability_tests;
 
+use std::collections::HashMap;
+
 // 当前外部使用点:
 // - `fetch_openai_compatible_models`: ai_page.rs 中的 FetchAgentProviderModels handler
 // - `AgentProviderSecrets`: ai_page.rs 中的多个 handler 与 lib.rs 注册点
@@ -51,13 +53,6 @@ mod cache_stability_tests;
 // 这里不再 re-export 以避免 `unused_imports` 告警。
 pub use openai_compatible::fetch_openai_compatible_models;
 pub use secrets::AgentProviderSecrets;
-
-// ---------------------------------------------------------------------------
-// LLMInfo 合成:把 settings 中配置的 agent_providers 转成 picker 可用的形态
-// ---------------------------------------------------------------------------
-
-use std::collections::HashMap;
-
 use settings::Setting;
 use zap_ng_ui::{AppContext, SingletonEntity};
 
@@ -66,6 +61,10 @@ use crate::ai::llms::{
     ModelsByFeature,
 };
 use crate::settings::{AISettings, AgentProvider};
+
+// ---------------------------------------------------------------------------
+// LLMInfo 合成:把 settings 中配置的 agent_providers 转成 picker 可用的形态
+// ---------------------------------------------------------------------------
 
 /// 合成给定 provider 的所有合法 (provider, model) 对的 LLMInfo 列表。
 ///

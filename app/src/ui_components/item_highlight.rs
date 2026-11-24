@@ -4,13 +4,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ui_components::blended_colors;
-use crate::{appearance::Appearance, ui_components::icons::Icon};
 use pathfinder_color::ColorU;
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_core::ui::theme::Fill;
 use zap_ng_ui::elements::{CornerRadius, MouseState, Radius};
 use zap_ng_ui::Element;
+
+use crate::appearance::Appearance;
+use crate::ui_components::blended_colors;
+use crate::ui_components::icons::Icon;
 
 /// Shared item highlight state for left-panel style lists (file tree, global search results,
 /// zap-ng drive rows, etc.).

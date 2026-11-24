@@ -4,37 +4,35 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only permanent bootstrap file, WSL bootstrap and carriage-return handling; renamed the Warp and Zap names to ZapNG.
 
-use std::{borrow::Cow, collections::VecDeque, sync::Arc};
+use std::borrow::Cow;
+use std::collections::VecDeque;
+use std::sync::Arc;
 
 use async_channel::{Receiver, Sender};
 use parking_lot::FairMutex;
 use thiserror::Error;
-use zap_ng_util::path::ShellFamily;
 use zap_ng_ui::r#async::block_on;
 use zap_ng_ui::{Entity, ModelContext, ModelHandle, SingletonEntity};
+use zap_ng_util::path::ShellFamily;
 
+use super::Message;
 use crate::ai::agent::AIAgentPtyWriteMode;
 use crate::terminal::input::CommandExecutionSource;
+use crate::terminal::line_editor_status::{LineEditorStatus, LineEditorStatusEvent};
+use crate::terminal::model::ansi::Handler;
 use crate::terminal::model::completions::ShellCompletion;
+use crate::terminal::model::escape_sequences;
 use crate::terminal::model::session::{
-    ExecutorCommandEvent, InBandCommandCancelledEvent, Sessions,
+    ExecutorCommandEvent, InBandCommandCancelledEvent, SessionInfo, Sessions,
 };
 use crate::terminal::model::tmux::commands::TmuxCommand;
-use crate::terminal::model_events::AnsiHandlerEvent;
+use crate::terminal::model_events::{AnsiHandlerEvent, ModelEvent, ModelEventDispatcher};
+use crate::terminal::shell::ShellType;
 use crate::terminal::view::LINEFEED_REGEX;
 #[cfg(not(target_family = "wasm"))]
 use crate::terminal::writeable_pty::bootstrap_file::TempBootstrapFile;
-use crate::terminal::{
-    bootstrap,
-    line_editor_status::{LineEditorStatus, LineEditorStatusEvent},
-    model::{ansi::Handler, escape_sequences, session::SessionInfo},
-    model_events::{ModelEvent, ModelEventDispatcher},
-    shell::ShellType,
-    SizeUpdate, TerminalModel,
-};
+use crate::terminal::{bootstrap, SizeUpdate, TerminalModel};
 use crate::SessionSettings;
-
-use super::Message;
 
 /// Byte sequence to emulate the user pressing ENTER, used to execute a command in the shell.
 const COMMAND_ENTER: &[u8] = &[escape_sequences::C0::CR, escape_sequences::C0::LF];
@@ -459,7 +457,9 @@ impl<T: EventLoopSender> PtyController<T> {
             let chunks: Vec<Vec<u8>> = bytes.chunks(CHUNK_SIZE).map(|c| c.to_vec()).collect();
             for (i, chunk) in chunks.into_iter().enumerate() {
                 ctx.spawn(
-                    zap_ng_ui::r#async::Timer::after(std::time::Duration::from_millis(i as u64 * 50)),
+                    zap_ng_ui::r#async::Timer::after(std::time::Duration::from_millis(
+                        i as u64 * 50,
+                    )),
                     move |me, _, ctx| me.write_bytes(chunk, ctx),
                 );
             }

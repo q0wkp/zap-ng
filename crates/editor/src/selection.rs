@@ -3,25 +3,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use num_traits::SaturatingSub;
 use std::ops::Range;
-use vec1::Vec1;
-use zap_ng_ui::{AppContext, Entity, ModelAsRef, ModelContext, ModelHandle, units::Pixels};
 
-use crate::{
-    content::{
-        buffer::{
-            AutoScrollBehavior, Buffer, BufferEvent, BufferSelectAction, SelectionOffsets,
-            ToBufferCharOffset, ToBufferPoint,
-        },
-        hidden_lines_model::HiddenLinesModel,
-        selection_model::BufferSelectionModel,
-        text::{BlockType, BufferBlockStyle, CodeBlockType},
-    },
-    render::model::{RenderState, SoftWrapPoint},
-};
+use num_traits::SaturatingSub;
 use string_offset::CharOffset;
-use zap_ng_ui::text::{TextBuffer, point::Point, word_boundaries::WordBoundariesPolicy};
+use vec1::Vec1;
+use zap_ng_ui::text::TextBuffer;
+use zap_ng_ui::text::point::Point;
+use zap_ng_ui::text::word_boundaries::WordBoundariesPolicy;
+use zap_ng_ui::units::Pixels;
+use zap_ng_ui::{AppContext, Entity, ModelAsRef, ModelContext, ModelHandle};
+
+use crate::content::buffer::{
+    AutoScrollBehavior, Buffer, BufferEvent, BufferSelectAction, SelectionOffsets,
+    ToBufferCharOffset, ToBufferPoint,
+};
+use crate::content::hidden_lines_model::HiddenLinesModel;
+use crate::content::selection_model::BufferSelectionModel;
+use crate::content::text::{BlockType, BufferBlockStyle, CodeBlockType};
+use crate::render::model::{RenderState, SoftWrapPoint};
 
 #[cfg(test)]
 #[path = "selection_tests.rs"]

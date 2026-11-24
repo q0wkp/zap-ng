@@ -1,9 +1,7 @@
-use std::{
-    borrow::Cow,
-    env,
-    ffi::OsStr,
-    path::{self, Path},
-};
+use std::borrow::Cow;
+use std::env;
+use std::ffi::OsStr;
+use std::path::{self, Path};
 
 use is_executable::IsExecutable as _;
 use itertools::Itertools as _;

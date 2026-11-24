@@ -4,35 +4,33 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added handling of image thumbnail requests from the remote server, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
-use crate::terminal::shell::ShellType;
-use repo_metadata::repositories::{DetectedRepositories, RepoDetectionSource};
-use repo_metadata::{RepoMetadataEvent, RepoMetadataModel, RepositoryIdentifier};
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+use repo_metadata::repositories::{DetectedRepositories, RepoDetectionSource};
+use repo_metadata::{RepoMetadataEvent, RepoMetadataModel, RepositoryIdentifier};
 use zap_ng_core::channel::ChannelState;
 use zap_ng_core::SessionId;
-use zap_ng_util::standardized_path::StandardizedPath;
+use zap_ng_files::{FileModel, FileModelEvent};
 use zap_ng_ui::platform::TerminationMode;
 use zap_ng_ui::r#async::{Spawnable, SpawnableOutput, SpawnedFutureHandle};
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
-
-use zap_ng_files::{FileModel, FileModelEvent};
 use zap_ng_util::content_version::ContentVersion;
 use zap_ng_util::file::FileId;
+use zap_ng_util::standardized_path::StandardizedPath;
 
 use super::proto::{
     client_message, delete_file_response, rename_file_response, run_command_response,
-    server_message, write_file_response, Abort, Authenticate, ClientMessage, DeleteFile, DeleteFileResponse,
-    DeleteFileSuccess, ErrorCode, ErrorResponse, FailedFileRead, FileContextProto,
-    FileOperationError, Initialize, InitializeResponse, NavigatedToDirectory,
-    NavigatedToDirectoryResponse, ReadFileContextResponse, RunCommandError, RunCommandErrorCode,
-    RenameFile, RenameFileResponse, RenameFileSuccess, RunCommandRequest, RunCommandResponse,
+    server_message, write_file_response, Abort, Authenticate, ClientMessage, DeleteFile,
+    DeleteFileResponse, DeleteFileSuccess, ErrorCode, ErrorResponse, FailedFileRead,
+    FileContextProto, FileOperationError, Initialize, InitializeResponse, NavigatedToDirectory,
+    NavigatedToDirectoryResponse, ReadFileContextResponse, RenameFile, RenameFileResponse,
+    RenameFileSuccess, RunCommandError, RunCommandErrorCode, RunCommandRequest, RunCommandResponse,
     RunCommandSuccess, ServerMessage, SessionBootstrapped, WriteFile, WriteFileResponse,
     WriteFileSuccess,
 };
-
 // Buffer-sync 相关:依赖 GlobalBufferModel,后者的 server-local 操作只在
 // `local_fs` 下可用,因此整套服务端 buffer 处理都按 `local_fs` 门控。
 #[cfg(feature = "local_fs")]
@@ -52,6 +50,7 @@ use super::proto::{
 use super::server_buffer_tracker::{PendingBufferRequestKind, ServerBufferTracker};
 #[cfg(feature = "local_fs")]
 use crate::code::global_buffer_model::{GlobalBufferModel, GlobalBufferModelEvent};
+use crate::terminal::shell::ShellType;
 
 /// How long the daemon waits with no connections before exiting.
 pub const GRACE_PERIOD: std::time::Duration = std::time::Duration::from_secs(10 * 60);
@@ -679,7 +678,9 @@ impl ServerModel {
             #[cfg(feature = "local_fs")]
             Some(client_message::Message::ResolvePath(msg)) => self.handle_resolve_path(msg),
             #[cfg(feature = "local_fs")]
-            Some(client_message::Message::CreateDirectory(msg)) => self.handle_create_directory(msg),
+            Some(client_message::Message::CreateDirectory(msg)) => {
+                self.handle_create_directory(msg)
+            }
             #[cfg(feature = "local_fs")]
             Some(client_message::Message::ReadFileChunk(msg)) => self.handle_read_file_chunk(msg),
             #[cfg(feature = "local_fs")]
@@ -1579,8 +1580,7 @@ impl ServerModel {
                     let metadata = entry.metadata().ok();
                     let kind = entry_kind(file_type.as_ref(), metadata.as_ref());
                     let is_dir = kind == FileSystemEntryKind::Directory as i32;
-                    let size_bytes =
-                        metadata.as_ref().filter(|m| m.is_file()).map(|m| m.len());
+                    let size_bytes = metadata.as_ref().filter(|m| m.is_file()).map(|m| m.len());
                     let modified_epoch_millis = metadata
                         .as_ref()
                         .and_then(|m| m.modified().ok())
@@ -1914,10 +1914,7 @@ fn expand_user_path(path: &str) -> PathBuf {
 }
 
 #[cfg(feature = "local_fs")]
-fn entry_kind(
-    file_type: Option<&std::fs::FileType>,
-    metadata: Option<&std::fs::Metadata>,
-) -> i32 {
+fn entry_kind(file_type: Option<&std::fs::FileType>, metadata: Option<&std::fs::Metadata>) -> i32 {
     if file_type.is_some_and(|ft| ft.is_symlink()) {
         return FileSystemEntryKind::Symlink as i32;
     }

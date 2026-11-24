@@ -4,16 +4,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use crate::terminal::shared_session::protocol::SessionSourceType;
-use crate::terminal::shared_session::protocol::{ParticipantId, ParticipantList, SessionId};
 use zap_ng_ui::platform::WindowStyle;
 use zap_ng_ui::{App, ViewHandle};
 
 use crate::auth::UserUid;
 use crate::editor::ReplicaId;
 use crate::pane_group::{NewTerminalOptions, PaneGroup, PanesLayout};
+use crate::terminal::shared_session::protocol::{
+    ParticipantId, ParticipantList, SessionId, SessionSourceType,
+};
 use crate::terminal::TerminalView;
 use crate::test_util::terminal::initialize_app_for_terminal_view;
 use crate::GlobalResourceHandles;

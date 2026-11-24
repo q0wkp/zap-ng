@@ -8,9 +8,8 @@ use std::path::PathBuf;
 
 use zap_ng_ui::integration::{AssertionOutcome, TestStep};
 
-use crate::Builder;
-
 use super::wait_until_bootstrapped_single_pane_for_tab;
+use crate::Builder;
 
 /// Returns the current `$HOME` as a [`PathBuf`].
 /// In integration tests, `HOME` is overridden to a hermetic temp directory.

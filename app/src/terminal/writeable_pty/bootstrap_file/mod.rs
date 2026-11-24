@@ -6,8 +6,9 @@
 #[cfg_attr(unix, path = "unix.rs")]
 mod imp;
 
-use crate::terminal::shell::ShellType;
 pub use imp::TempBootstrapFile;
+
+use crate::terminal::shell::ShellType;
 
 /// Creates a `NamedTempFile` with the given bootstrap contents
 ///

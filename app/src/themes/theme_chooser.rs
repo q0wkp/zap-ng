@@ -7,55 +7,48 @@
 use pathfinder_color::ColorU;
 use settings::Setting as _;
 use zap_ng_editor::editor::NavigationKey;
+use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
+use zap_ng_ui::elements::{
+    Align, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    DispatchEventResult, Element, Empty, EventHandler, Fill, Flex, Hoverable, Icon,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Radius, Rect, SavePosition, ScrollStateHandle, Scrollable,
+    ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text, UniformList, UniformListState,
+};
+use zap_ng_ui::fonts::{FamilyId, Weight};
+use zap_ng_ui::geometry::vector::vec2f;
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::platform::{Cursor, SystemTheme};
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::windowing::{StateEvent, WindowManager};
 use zap_ng_ui::{
-    accessibility::{AccessibilityContent, ZapNGA11yRole},
-    elements::{
-        Align, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        DispatchEventResult, Element, Empty, EventHandler, Fill, Flex, Hoverable, Icon,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
-        ParentElement, ParentOffsetBounds, Radius, Rect, SavePosition, ScrollStateHandle,
-        Scrollable, ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text, UniformList,
-        UniformListState,
-    },
-    fonts::{FamilyId, Weight},
-    geometry::vector::vec2f,
-    keymap::FixedBinding,
-    platform::{Cursor, SystemTheme},
-    ui_components::components::{UiComponent, UiComponentStyles},
-    windowing::{StateEvent, WindowManager},
     AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, Tracked, TypedActionView,
     UpdateModel, View, ViewContext, ViewHandle,
 };
 
-use crate::resource_center::{mark_feature_used_and_write_to_user_defaults, Tip, TipAction};
-use crate::ui_components::tab_selector::{render_tab_selector, SettingsTab};
-use crate::themes::theme::{RespectSystemTheme, ThemeKind, ZapNGTheme};
-use crate::util::traffic_lights::traffic_light_data;
-use crate::workspace::PANEL_HEADER_HEIGHT;
-use crate::{
-    appearance::Appearance,
-    editor::{
-        Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
-    },
-    report_if_error,
-    settings::{respect_system_theme, ThemeSettings},
-    themes::theme::SelectedSystemThemes,
-    user_config::{load_theme_configs, themes_dir, ZapNGConfig, ZapNGConfigUpdateEvent},
-    util::traffic_lights::{TrafficLightData, TrafficLightSide},
-    window_settings::WindowSettings,
-};
-use crate::{appearance::AppearanceManager, send_telemetry_from_ctx};
-use crate::{editor::EditorView, resource_center::TipsCompleted};
-use crate::{
-    server::telemetry::TelemetryEvent, ui_components::window_focus_dimming::WindowFocusDimming,
-};
-use crate::{
-    themes::theme::ZapNGThemeConfig,
-    ui_components::buttons::{close_button, icon_button},
-    ui_components::icons,
-};
-
 use super::theme;
+use crate::appearance::{Appearance, AppearanceManager};
+use crate::editor::{
+    EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
+    TextOptions,
+};
+use crate::resource_center::{
+    mark_feature_used_and_write_to_user_defaults, Tip, TipAction, TipsCompleted,
+};
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::{respect_system_theme, ThemeSettings};
+use crate::themes::theme::{
+    RespectSystemTheme, SelectedSystemThemes, ThemeKind, ZapNGTheme, ZapNGThemeConfig,
+};
+use crate::ui_components::buttons::{close_button, icon_button};
+use crate::ui_components::icons;
+use crate::ui_components::tab_selector::{render_tab_selector, SettingsTab};
+use crate::ui_components::window_focus_dimming::WindowFocusDimming;
+use crate::user_config::{load_theme_configs, themes_dir, ZapNGConfig, ZapNGConfigUpdateEvent};
+use crate::util::traffic_lights::{traffic_light_data, TrafficLightData, TrafficLightSide};
+use crate::window_settings::WindowSettings;
+use crate::workspace::PANEL_HEADER_HEIGHT;
+use crate::{report_if_error, send_telemetry_from_ctx};
 
 // All units in px
 const THEME_CHOOSER_TITLE: &str = "Themes";
@@ -902,7 +895,9 @@ impl ThemeChooser {
                 zap_ng_theme
                     .disabled_text_color(zap_ng_theme.surface_2())
                     .into(),
-                zap_ng_theme.main_text_color(zap_ng_theme.surface_2()).into(),
+                zap_ng_theme
+                    .main_text_color(zap_ng_theme.surface_2())
+                    .into(),
                 Fill::None,
             )
             .finish()

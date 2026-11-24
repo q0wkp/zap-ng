@@ -13,10 +13,6 @@
 //!   `Workspace::render_settings_error_banner`) when the settings file has an
 //!   error *and* the user has dismissed the workspace banner.
 //! * Otherwise, a plain bordered "Open settings file" button.
-use crate::appearance::Appearance;
-use crate::settings::SettingsFileError;
-use crate::ui_components::icons::Icon;
-use crate::WorkspaceAction;
 use pathfinder_color::ColorU;
 use zap_ng_core::ui::color::coloru_with_opacity;
 use zap_ng_core::ui::theme::Fill;
@@ -28,6 +24,11 @@ use zap_ng_ui::elements::{
 };
 use zap_ng_ui::fonts::{FamilyId, Properties, Weight};
 use zap_ng_ui::platform::Cursor;
+
+use crate::appearance::Appearance;
+use crate::settings::SettingsFileError;
+use crate::ui_components::icons::Icon;
+use crate::WorkspaceAction;
 
 /// Horizontal + vertical padding applied to the footer inside the sidebar.
 const FOOTER_PADDING: f32 = 12.;

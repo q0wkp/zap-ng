@@ -3,11 +3,12 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::fmt::{Display, Formatter};
+use std::ops::Neg;
+
 use derive_more::{AddAssign, SubAssign};
 use ordered_float::OrderedFloat;
 use serde::{Deserialize, Serialize};
-use std::fmt::{Display, Formatter};
-use std::ops::Neg;
 
 /// Newtype representing a position in line coordinates. See `to_pixel` to convert to pixel
 /// coordinates.

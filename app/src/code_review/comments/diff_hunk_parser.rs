@@ -9,13 +9,9 @@ use ai::agent::action::CommentSide;
 use num_traits::SaturatingSub;
 use zap_ng_editor::render::model::LineCount;
 
-use crate::{
-    code::editor::line::EditorLineLocation,
-    code_review::{
-        comments::LineDiffContent,
-        diff_state::{DiffLineType, DiffStateModel},
-    },
-};
+use crate::code::editor::line::EditorLineLocation;
+use crate::code_review::comments::LineDiffContent;
+use crate::code_review::diff_state::{DiffLineType, DiffStateModel};
 
 #[derive(Debug)]
 pub(crate) enum DiffHunkParseError {

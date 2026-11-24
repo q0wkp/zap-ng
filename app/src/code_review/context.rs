@@ -3,10 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+
+use zap_ng_editor::render::model::LineCount;
+
 use crate::ai::agent::DiffSetHunk;
 use crate::code_review::diff_state::{DiffLineType, FileDiff};
-use std::collections::HashMap;
-use zap_ng_editor::render::model::LineCount;
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {

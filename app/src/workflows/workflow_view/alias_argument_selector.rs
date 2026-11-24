@@ -8,24 +8,23 @@ use std::collections::HashMap;
 
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_editor::editor::NavigationKey;
+use zap_ng_ui::elements::ChildView;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    elements::ChildView,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use crate::{
-    cloud_object::model::persistence::ObjectStoreModel,
-    drive::workflows::enum_creation_dialog::WorkflowEnumData,
-    editor::{
-        EditOrigin, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
-        SingleLineEditorOptions, TextOptions,
-    },
-    server::ids::SyncId,
-    view_components::{Dropdown, DropdownItem},
-    workflows::{workflow::ArgumentType, workflow_enum::EnumVariants},
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::drive::workflows::enum_creation_dialog::WorkflowEnumData;
+use crate::editor::{
+    EditOrigin, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
+    SingleLineEditorOptions, TextOptions,
 };
+use crate::server::ids::SyncId;
+use crate::view_components::{Dropdown, DropdownItem};
+use crate::workflows::workflow::ArgumentType;
+use crate::workflows::workflow_enum::EnumVariants;
 
 /// Width of the argument editor in alias mode.
 pub const ALIAS_ARGUMENT_EDITOR_WIDTH: f32 = 300.;

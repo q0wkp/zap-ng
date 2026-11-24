@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_ui::clipboard::ClipboardContent;
+use zap_ng_ui::integration::TestStep;
+
 use super::assert_clipboard_contains_string;
-use zap_ng_ui::{clipboard::ClipboardContent, integration::TestStep};
 
 pub fn write_to_clipboard(text: String) -> TestStep {
     let expected = text.clone();

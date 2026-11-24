@@ -8,24 +8,22 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use settings::Setting;
-use zap_ng_util::path::user_friendly_path;
+use zap_ng_ui::elements::{
+    Border, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
+    MainAxisSize, MouseStateHandle, ParentElement, Text,
+};
+use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::{
-    elements::{
-        Border, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
-        MainAxisSize, MouseStateHandle, ParentElement, Text,
-    },
-    platform::Cursor,
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+use zap_ng_util::path::user_friendly_path;
 
-use crate::{
-    appearance::Appearance,
-    ui_components::icons,
-    view_components::action_button::{ActionButton, SecondaryTheme},
-    view_components::{DropdownItem, FilterableDropdown},
-    workspace::tab_settings::{
-        DirectoryTabColor, DirectoryTabColors, TabSettings, TabSettingsChangedEvent,
-    },
+use crate::appearance::Appearance;
+use crate::ui_components::icons;
+use crate::view_components::action_button::{ActionButton, SecondaryTheme};
+use crate::view_components::{DropdownItem, FilterableDropdown};
+use crate::workspace::tab_settings::{
+    DirectoryTabColor, DirectoryTabColors, TabSettings, TabSettingsChangedEvent,
 };
 
 const MENU_WIDTH: f32 = 340.;

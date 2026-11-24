@@ -4,6 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+
+use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+
 use super::env_var_collection_search_item::EnvVarCollectionSearchItem;
 use super::notebook_search_item::NotebookSearchItem;
 use super::workflow_search_item::WorkflowSearchItem;
@@ -24,8 +28,6 @@ use crate::search::QueryFilter;
 use crate::server::ids::{ObjectUid, SyncId};
 use crate::settings::AISettings;
 use crate::workflows::WorkflowObject;
-use std::collections::HashMap;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 /// Datasource that searches against all ZapNG Drive objects
 pub struct DataSource {
@@ -528,6 +530,11 @@ impl ZapNGDriveSearcher for FuzzyZapNGDriveSearcher {
 mod full_text_searcher {
     use std::sync::Arc;
 
+    use fuzzy_match::FuzzyMatchResult;
+    use itertools::Itertools;
+    use zap_ng_ui::r#async::executor::Background;
+    use zap_ng_ui::{AppContext, SingletonEntity};
+
     use crate::cloud_object::model::persistence::ObjectStoreModel;
     use crate::cloud_object::{
         GenericStringObjectFormat, JsonObjectType, ObjectType, StoredObject, StoredObjectLocation,
@@ -549,10 +556,6 @@ mod full_text_searcher {
     use crate::search::workflows::fuzzy_match::FuzzyMatchWorkflowResult;
     use crate::server::ids::ObjectUid;
     use crate::workflows::WorkflowObject;
-    use fuzzy_match::FuzzyMatchResult;
-    use itertools::Itertools;
-    use zap_ng_ui::r#async::executor::Background;
-    use zap_ng_ui::{AppContext, SingletonEntity};
 
     /// Memory budget for the search index of zap-ng drive.
     /// ZapNG could potentially have a lot of objects, so we increase it from the default of 50MB to 100MB

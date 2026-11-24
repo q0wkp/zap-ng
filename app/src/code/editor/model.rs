@@ -7,39 +7,19 @@
 #![cfg_attr(target_family = "wasm", allow(dead_code, unused_imports))]
 // Adding this file level gate as some of the code around editability is not used in WASM yet.
 
-use crate::code::editor::line_iterator::LineIterator;
-use crate::code_review::CodeReviewTelemetryEvent;
-use num_traits::SaturatingSub;
-use rangemap::{RangeMap, RangeSet};
 use std::future::Future;
 use std::ops::Range;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::{cmp, mem};
-use zap_ng_core::platform::SessionPlatform;
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_editor::content::anchor::Anchor;
-use zap_ng_editor::content::edit::EditDelta;
-use zap_ng_editor::content::find::{SearchConfig, SearchResults};
-use zap_ng_editor::content::selection_model::BufferSelectionModel;
-use zap_ng_editor::content::version::BufferVersion;
-use zap_ng_editor::multiline::{AnyMultilineString, MultilineString, LF};
-use zap_ng_editor::render::model::{AutoScrollMode, LineCount, StyleUpdateAction};
-use zap_ng_editor::selection::TextDirection;
-use zap_ng_ui::units::{IntoPixels, Pixels};
-
-use crate::util::link_detection::get_word_range_at_offset;
-use crate::{
-    appearance::Appearance, editor::InteractionState, notebooks::editor::model::word_unit,
-    themes::theme::AnsiColorIdentifier,
-};
 
 use ai::diff_validation::DiffDelta;
 use itertools::Itertools;
 use languages::{language_by_filename, language_by_name, Language};
 use line_ending::LineEnding;
+use num_traits::SaturatingSub;
+use rangemap::{RangeMap, RangeSet};
 use string_offset::CharOffset;
 use syntax_tree::{ColorMap, DecorationStateEvent, SyntaxTreeState};
 use vec1::{vec1, Vec1};
@@ -53,31 +33,39 @@ use vim::{
     vim_a_quote, vim_a_word, vim_find_char_on_line, vim_find_matching_bracket, vim_inner_block,
     vim_inner_paragraph, vim_inner_quote, vim_inner_word, vim_word_iterator_from_offset,
 };
+use zap_ng_core::platform::SessionPlatform;
 use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_editor::content::buffer::{ShouldAutoscroll, VimInsertPoint};
-use zap_ng_editor::{
-    content::{
-        buffer::{
-            AutoScrollBehavior, Buffer, BufferEditAction, BufferEvent, BufferSelectAction,
-            EditOrigin, InitialBufferState, SelectionOffsets, ToBufferCharOffset, ToBufferPoint,
-        },
-        hidden_lines_model::HiddenLinesModel,
-        text::{BufferBlockStyle, IndentBehavior, IndentUnit},
-    },
-    decoration::DecorationLayer,
-    editor::TextDecoration,
-    model::{CoreEditorModel, PlainTextEditorModel},
-    render::model::{
-        BlockItem, Decoration, LineDecoration, RenderEvent, RenderLineLocation, RenderState,
-        RichTextStyles, UpdateDecorationAfterLayout, WidthSetting,
-    },
-    selection::{SelectionMode, SelectionModel, TextUnit},
+use zap_ng_core::send_telemetry_from_ctx;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_editor::content::anchor::Anchor;
+use zap_ng_editor::content::buffer::{
+    AutoScrollBehavior, Buffer, BufferEditAction, BufferEvent, BufferSelectAction, EditOrigin,
+    InitialBufferState, SelectionOffsets, ShouldAutoscroll, ToBufferCharOffset, ToBufferPoint,
+    VimInsertPoint,
 };
+use zap_ng_editor::content::edit::EditDelta;
+use zap_ng_editor::content::find::{SearchConfig, SearchResults};
+use zap_ng_editor::content::hidden_lines_model::HiddenLinesModel;
+use zap_ng_editor::content::selection_model::BufferSelectionModel;
+use zap_ng_editor::content::text::{BufferBlockStyle, IndentBehavior, IndentUnit};
+use zap_ng_editor::content::version::BufferVersion;
+use zap_ng_editor::decoration::DecorationLayer;
+use zap_ng_editor::editor::TextDecoration;
+use zap_ng_editor::model::{CoreEditorModel, PlainTextEditorModel};
+use zap_ng_editor::multiline::{AnyMultilineString, MultilineString, LF};
+use zap_ng_editor::render::model::{
+    AutoScrollMode, BlockItem, Decoration, LineCount, LineDecoration, RenderEvent,
+    RenderLineLocation, RenderState, RichTextStyles, StyleUpdateAction,
+    UpdateDecorationAfterLayout, WidthSetting,
+};
+use zap_ng_editor::selection::{SelectionMode, SelectionModel, TextDirection, TextUnit};
 use zap_ng_ui::elements::{
     AnchorPair, OffsetPositioning, OffsetType, PositionedElementOffsetBounds, PositioningAxis,
     XAxisAnchor, YAxisAnchor,
 };
-use zap_ng_ui::text::{point::Point, TextBuffer};
+use zap_ng_ui::text::point::Point;
+use zap_ng_ui::text::TextBuffer;
+use zap_ng_ui::units::{IntoPixels, Pixels};
 use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::super::DiffResult;
@@ -86,7 +74,14 @@ use super::diff::{
     add_inline_overlay_color, DiffModel, DiffModelEvent, DiffStatus, RenderableDiffHunk,
 };
 use super::line::EditorLineLocation;
+use crate::appearance::Appearance;
+use crate::code::editor::line_iterator::LineIterator;
 use crate::code_review::comments::{CommentId, CommentOrigin, LineDiffContent};
+use crate::code_review::CodeReviewTelemetryEvent;
+use crate::editor::InteractionState;
+use crate::notebooks::editor::model::word_unit;
+use crate::themes::theme::AnsiColorIdentifier;
+use crate::util::link_detection::get_word_range_at_offset;
 
 /// An opaque handle to a stable line in the editor content, suitable for scroll
 /// position preservation. Contains an internal anchor that tracks through

@@ -4,18 +4,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
-use super::{CommandExecutor, CommandOutput};
-use crate::safe_warn;
-use crate::terminal::shell::{Shell, ShellType};
-use anyhow::{anyhow, Result};
-use async_trait::async_trait;
-use command::r#async::Command;
-use parking_lot::Mutex;
 use std::any::Any;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
+
+use anyhow::{anyhow, Result};
+use async_trait::async_trait;
+use command::r#async::Command;
+use parking_lot::Mutex;
+
+use super::{CommandExecutor, CommandOutput};
+use crate::safe_warn;
+use crate::terminal::shell::{Shell, ShellType};
 
 #[cfg(unix)]
 fn kill_all_processes_in_process_group(pid: u32) -> Result<(), nix::Error> {

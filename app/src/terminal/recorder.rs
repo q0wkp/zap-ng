@@ -4,19 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use async_broadcast::InactiveReceiver;
-use zap_ng_ui::{r#async::SpawnedFutureHandle, Entity, ModelContext, SingletonEntity, WindowId};
+use zap_ng_ui::r#async::SpawnedFutureHandle;
+use zap_ng_ui::{Entity, ModelContext, SingletonEntity, WindowId};
 
-use crate::{
-    settings::{DebugSettings, DebugSettingsChangedEvent},
-    view_components::{DismissibleToast, ToastLink},
-    workspace::{ToastStack, WorkspaceAction},
-};
+use crate::settings::{DebugSettings, DebugSettingsChangedEvent};
+use crate::view_components::{DismissibleToast, ToastLink};
+use crate::workspace::{ToastStack, WorkspaceAction};
 
 /// Subdirectory under the application state directory for PTY recordings.
 #[cfg(feature = "local_fs")]

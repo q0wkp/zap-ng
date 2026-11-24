@@ -25,11 +25,10 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Context as _, Result};
 use serde::{Deserialize, Serialize};
+pub use zap_import::offer_zap_import;
 use zap_ng_core::channel::ChannelState;
 use zap_ng_plugin::{discover, load_order, HostDirs, HostServices, Origin, Plugin, PluginHost};
 use zap_ng_ui_extras::secure_storage;
-
-pub use zap_import::offer_zap_import;
 
 /// The file, in the plugins' working directory, of the calls to make on the next start.
 const DEFERRED_CALLS_FILE_NAME: &str = "deferred-calls.json";

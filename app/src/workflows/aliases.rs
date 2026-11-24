@@ -9,20 +9,14 @@ use std::collections::{HashMap, HashSet};
 use anyhow::Error;
 use serde::{Deserialize, Serialize};
 use settings_value::SettingsValue;
-use zap_ng_core::{
-    define_settings_group,
-    settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud},
-};
+use zap_ng_core::define_settings_group;
+use zap_ng_core::settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
 use zap_ng_ui::{AppContext, ModelContext, SingletonEntity};
 
-use crate::{
-    cloud_object::{
-        model::persistence::{ObjectStoreEvent, ObjectStoreModel},
-        StoredObject as _,
-    },
-    drive::ObjectTypeAndId,
-    server::ids::SyncId,
-};
+use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
+use crate::cloud_object::StoredObject as _;
+use crate::drive::ObjectTypeAndId;
+use crate::server::ids::SyncId;
 
 define_settings_group!(WorkflowAliases, settings: [
     aliases: Aliases {

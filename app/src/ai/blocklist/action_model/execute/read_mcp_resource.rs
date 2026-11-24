@@ -3,13 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use futures::future::BoxFuture;
+use futures::FutureExt;
+#[cfg(not(target_family = "wasm"))]
+use zap_ng_ui::SingletonEntity;
+use zap_ng_ui::{Entity, EntityId, ModelContext, ModelHandle};
+
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::mcp::TemplatableMCPServerManager;
-use crate::terminal::model::session::active_session::ActiveSession;
-use futures::{future::BoxFuture, FutureExt};
-use zap_ng_ui::{Entity, EntityId, ModelContext, ModelHandle};
-
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::{
     agent::{AIAgentActionResultType, ReadMCPResourceResult},
@@ -18,8 +20,7 @@ use crate::ai::{
         BlocklistAIPermissions,
     },
 };
-#[cfg(not(target_family = "wasm"))]
-use zap_ng_ui::SingletonEntity;
+use crate::terminal::model::session::active_session::ActiveSession;
 
 pub struct ReadMCPResourceExecutor {
     _active_session: ModelHandle<ActiveSession>,

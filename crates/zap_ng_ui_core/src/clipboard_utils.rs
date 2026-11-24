@@ -4,13 +4,12 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
-#[allow(unused_imports)]
-use crate::clipboard::{Clipboard, ClipboardContent};
-
+use itertools::Itertools;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use {arboard, image::ImageEncoder};
 
-use itertools::Itertools;
+#[allow(unused_imports)]
+use crate::clipboard::{Clipboard, ClipboardContent};
 
 /// Supported image file extensions for clipboard operations.
 pub const IMAGE_EXTENSIONS: &[&str] = &[".png", ".jpg", ".jpeg", ".gif", ".webp"];

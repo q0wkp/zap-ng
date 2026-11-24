@@ -4,6 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::path::PathBuf;
+
+use repo_metadata::repositories::DetectedRepositories;
+use string_offset::CharOffset;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_editor::content::buffer::InitialBufferState;
+use zap_ng_editor::render::element::VerticalExpansionBehavior;
+use zap_ng_ui::elements::Empty;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::{App, Element as _, ModelHandle, ViewHandle};
+
 use super::*;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
@@ -20,15 +31,6 @@ use crate::workspace::sync_inputs::SyncedInputState;
 use crate::workspace::ActiveSession;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::NotebookKeybindings;
-use repo_metadata::repositories::DetectedRepositories;
-use std::path::PathBuf;
-use string_offset::CharOffset;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_editor::content::buffer::InitialBufferState;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_ui::elements::Empty;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, Element as _, ModelHandle, ViewHandle};
 
 #[derive(Default)]
 struct TestView;

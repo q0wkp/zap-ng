@@ -4,23 +4,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::search::item::IconLocation;
-use crate::search::mixer::{DataSourceRunError, SyncDataSource};
-use crate::search::result_renderer::ItemHighlightState;
-use crate::{appearance::Appearance, ui_components::icons::Icon};
+use std::any::Any;
+use std::collections::HashSet;
+use std::sync::Arc;
+
 use enum_iterator::{all, Sequence};
 use lazy_static::lazy_static;
 use ordered_float::OrderedFloat;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::any::Any;
-use std::{collections::HashSet, sync::Arc};
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_core::ui::theme::Fill;
 use zap_ng_ui::{Action, AppContext, Element, Entity, ModelHandle};
 
-use super::mixer::{AsyncDataSource, BoxFuture};
-use super::{item::SearchItem, mixer::DataSourceRunErrorWrapper};
+use super::item::SearchItem;
+use super::mixer::{AsyncDataSource, BoxFuture, DataSourceRunErrorWrapper};
+use crate::appearance::Appearance;
+use crate::search::item::IconLocation;
+use crate::search::mixer::{DataSourceRunError, SyncDataSource};
+use crate::search::result_renderer::ItemHighlightState;
+use crate::ui_components::icons::Icon;
 
 lazy_static! {
     static ref HISTORY_FILTER_ATOM: FilterAtom = FilterAtom {

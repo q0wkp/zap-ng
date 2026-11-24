@@ -3,9 +3,13 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::Event;
+use std::io::Write;
+use std::path::Path;
+use std::time::Duration;
+
 use instant::Instant;
-use std::{io::Write, path::Path, time::Duration};
+
+use crate::Event;
 
 /// Well-known key used to store the `ActionLog` inside `StepDataMap`.
 pub const ACTION_LOG_KEY: &str = "action_log";

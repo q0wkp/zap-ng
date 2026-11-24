@@ -5,23 +5,20 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{
-    elements::Empty, platform::WindowStyle, App, AppContext, Element, Entity, TypedActionView,
-    View, ViewContext,
-};
-
-use crate::{
-    ai::blocklist::BlocklistAIHistoryModel,
-    auth::AuthStateProvider,
-    cloud_object::model::persistence::ObjectStoreModel,
-    menu::MenuItemFields,
-    pane_group::{focus_state::PaneFocusHandle, BackingView, PaneConfiguration, PaneId, PaneView},
-    settings_view::keybindings::KeybindingChangedNotifier,
-    test_util::settings::initialize_settings_for_tests,
-    NetworkStatus, UpdateManager, UserProfiles, UserWorkspaces,
-};
+use zap_ng_ui::elements::Empty;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::{App, AppContext, Element, Entity, TypedActionView, View, ViewContext};
 
 use super::{Event, OpenOverlay};
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::auth::AuthStateProvider;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::menu::MenuItemFields;
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::{BackingView, PaneConfiguration, PaneId, PaneView};
+use crate::settings_view::keybindings::KeybindingChangedNotifier;
+use crate::test_util::settings::initialize_settings_for_tests;
+use crate::{NetworkStatus, UpdateManager, UserProfiles, UserWorkspaces};
 
 /// A dummy view that is also a backing pane view for testing purposes.
 struct TestView {

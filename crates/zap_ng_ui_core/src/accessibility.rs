@@ -51,9 +51,10 @@
 //!   keybinding to access it;
 //! - If there’s a video/GIF in the user docs, make sure that its content is also reflected in text.
 
-use crate::Action;
 use pathfinder_geometry::rect::RectF;
 use serde::{Deserialize, Serialize};
+
+use crate::Action;
 
 #[derive(Debug, Clone)]
 /// Main structure describing the content VoiceOver (or other screen reading software) will receive.
@@ -263,7 +264,10 @@ pub enum ActionAccessibilityContent {
 impl ActionAccessibilityContent {
     pub fn from_debug() -> Self {
         Self::CustomFn(|action| {
-            AccessibilityContent::new_without_help(format!("{action:?}."), ZapNGA11yRole::UserAction)
+            AccessibilityContent::new_without_help(
+                format!("{action:?}."),
+                ZapNGA11yRole::UserAction,
+            )
         })
     }
 }

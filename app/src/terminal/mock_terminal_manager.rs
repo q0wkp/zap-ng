@@ -11,16 +11,14 @@ use parking_lot::FairMutex;
 use pathfinder_geometry::vector::Vector2F;
 use zap_ng_ui::{AppContext, ModelHandle, ViewHandle, WindowId};
 
-use crate::{
-    ai::blocklist::SerializedBlockListItem, context_chips::prompt_type::PromptType,
-    pane_group::TerminalViewResources, terminal::view::ConversationRestorationInNewPaneType,
-};
-
-use super::{
-    event_listener::ChannelEventListener, model::session::Sessions,
-    model_events::ModelEventDispatcher, ShellLaunchState, TerminalManager, TerminalModel,
-    TerminalView,
-};
+use super::event_listener::ChannelEventListener;
+use super::model::session::Sessions;
+use super::model_events::ModelEventDispatcher;
+use super::{ShellLaunchState, TerminalManager, TerminalModel, TerminalView};
+use crate::ai::blocklist::SerializedBlockListItem;
+use crate::context_chips::prompt_type::PromptType;
+use crate::pane_group::TerminalViewResources;
+use crate::terminal::view::ConversationRestorationInNewPaneType;
 
 pub struct MockTerminalManager {
     model: Arc<FairMutex<TerminalModel>>,
@@ -131,14 +129,12 @@ impl TerminalManager for MockTerminalManager {
 
 #[cfg(test)]
 mod testing {
-    use zap_ng_ui::{platform::WindowStyle, App, Element};
-
-    use crate::terminal::{
-        shell::{ShellName, ShellType},
-        ShellLaunchState,
-    };
+    use zap_ng_ui::platform::WindowStyle;
+    use zap_ng_ui::{App, Element};
 
     use super::*;
+    use crate::terminal::shell::{ShellName, ShellType};
+    use crate::terminal::ShellLaunchState;
 
     struct TerminalRootView {
         terminal_view: ViewHandle<TerminalView>,

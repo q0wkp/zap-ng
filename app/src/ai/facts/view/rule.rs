@@ -4,6 +4,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::fmt::Debug;
+use std::path::PathBuf;
+
+use ai::project_context::model::{ProjectContextModel, ProjectContextModelEvent};
+use markdown_parser::weight::CustomWeight;
+use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
+use zap_ng_core::ui::appearance::{Appearance, AppearanceEvent};
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::elements::{
+    Align, Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    Expanded, Flex, FormattedTextElement, HighlightedHyperlink, Hoverable, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, ParentElement, Shrinkable,
+};
+use zap_ng_ui::platform::{Cursor, FilePickerConfiguration};
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{
+    AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
+
+use super::style;
+use crate::ai::facts::{AIFact, AIFactObject, AIFactObjectModel, AIMemory};
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
 use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
 use crate::cloud_object::update_manager::UpdateManager;
@@ -19,39 +42,10 @@ use crate::search_bar::SearchBar;
 use crate::server::ids::{ClientId, SyncId};
 use crate::settings::{AISettings, AISettingsChangedEvent};
 use crate::ui_components::icons::Icon;
-use crate::view_components::{
-    action_button::{ActionButton, NakedTheme},
-    DismissibleToast,
-};
+use crate::view_components::action_button::{ActionButton, NakedTheme};
+use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use ai::project_context::model::{ProjectContextModel, ProjectContextModelEvent};
-use markdown_parser::{
-    weight::CustomWeight, FormattedText, FormattedTextFragment, FormattedTextLine,
-};
-use std::fmt::Debug;
-use std::path::PathBuf;
-use zap_ng_core::ui::{
-    appearance::{Appearance, AppearanceEvent},
-    theme::color::internal_colors,
-};
-use zap_ng_ui::elements::Shrinkable;
-use zap_ng_ui::platform::FilePickerConfiguration;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::{
-    elements::{
-        Align, Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        Expanded, Flex, FormattedTextElement, HighlightedHyperlink, Hoverable, MainAxisAlignment,
-        MainAxisSize, MouseStateHandle, ParentElement,
-    },
-    platform::Cursor,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
-};
-
-use super::style;
-use crate::ai::facts::{AIFact, AIFactObject, AIFactObjectModel, AIMemory};
 
 // 顶部标题保留英文 "Rules"(用户偏好,不译为知识库)。
 pub const HEADER_TEXT: &str = "Rules";
@@ -505,15 +499,15 @@ impl RuleView {
             if is_selected {
                 container = container
                     .with_background(appearance.theme().surface_2())
-                    .with_corner_radius(CornerRadius::with_all(zap_ng_ui::elements::Radius::Pixels(
-                        4.,
-                    )));
+                    .with_corner_radius(CornerRadius::with_all(
+                        zap_ng_ui::elements::Radius::Pixels(4.),
+                    ));
             } else if state.is_hovered() {
                 container = container
                     .with_background(appearance.theme().surface_1())
-                    .with_corner_radius(CornerRadius::with_all(zap_ng_ui::elements::Radius::Pixels(
-                        4.,
-                    )));
+                    .with_corner_radius(CornerRadius::with_all(
+                        zap_ng_ui::elements::Radius::Pixels(4.),
+                    ));
             }
 
             container.finish()
@@ -591,7 +585,9 @@ impl RuleView {
                 .finish(),
         )
         .with_background(appearance.theme().accent_overlay())
-        .with_corner_radius(CornerRadius::with_all(zap_ng_ui::elements::Radius::Pixels(4.)))
+        .with_corner_radius(CornerRadius::with_all(zap_ng_ui::elements::Radius::Pixels(
+            4.,
+        )))
         .with_uniform_padding(style::BANNER_PADDING)
         .with_margin_bottom(style::ITEM_BOTTOM_MARGIN)
         .finish()
@@ -653,7 +649,9 @@ impl RuleView {
         Some(
             Container::new(row.finish())
                 .with_background(internal_colors::neutral_1(appearance.theme()))
-                .with_corner_radius(CornerRadius::with_all(zap_ng_ui::elements::Radius::Pixels(4.)))
+                .with_corner_radius(CornerRadius::with_all(zap_ng_ui::elements::Radius::Pixels(
+                    4.,
+                )))
                 .with_border(
                     Border::all(1.)
                         .with_border_color(internal_colors::neutral_2(appearance.theme())),
@@ -727,7 +725,9 @@ impl RuleView {
 
             Container::new(row.finish())
                 .with_background(bg_color)
-                .with_corner_radius(CornerRadius::with_all(zap_ng_ui::elements::Radius::Pixels(4.)))
+                .with_corner_radius(CornerRadius::with_all(zap_ng_ui::elements::Radius::Pixels(
+                    4.,
+                )))
                 .with_border(
                     Border::all(1.)
                         .with_border_color(internal_colors::neutral_2(appearance.theme())),

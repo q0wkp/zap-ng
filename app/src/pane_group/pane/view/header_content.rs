@@ -9,12 +9,10 @@
 //! specify their header content without worrying about draggable behavior.
 
 use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::{
-    elements::{DraggableState, MouseStateHandle},
-    fonts::Properties,
-    text_layout::ClipConfig,
-    AppContext, Element,
-};
+use zap_ng_ui::elements::{DraggableState, MouseStateHandle};
+use zap_ng_ui::fonts::Properties;
+use zap_ng_ui::text_layout::ClipConfig;
+use zap_ng_ui::{AppContext, Element};
 
 /// Closure that renders sharing controls (share button, view-only indicator) for a pane header.
 /// Accepts optional icon color and button size overrides.

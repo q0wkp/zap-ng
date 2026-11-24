@@ -11,24 +11,24 @@ mod local_minidump;
 mod linux;
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 use lazy_static::lazy_static;
+#[cfg(target_os = "linux")]
+pub use local_minidump::run_server as run_minidump_server;
+use parking_lot::RwLock;
+use regex::Regex;
 use zap_ng_core::channel::Channel;
-use zap_ng_ui::{r#async::block_on, AppContext, SingletonEntity};
+use zap_ng_ui::r#async::block_on;
+use zap_ng_ui::rendering::GPUDeviceInfo;
+use zap_ng_ui::windowing::state::ApplicationStage;
+use zap_ng_ui::windowing::{self, StateEvent, WindowManager};
+use zap_ng_ui::{AppContext, SingletonEntity};
 
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::channel::ChannelState;
 use crate::features::FeatureFlag;
 use crate::settings::{PrivacySettings, PrivacySettingsChangedEvent};
-use parking_lot::RwLock;
-use regex::Regex;
-use std::collections::HashMap;
-use zap_ng_ui::rendering::GPUDeviceInfo;
-use zap_ng_ui::windowing::state::ApplicationStage;
-use zap_ng_ui::windowing::{self, StateEvent, WindowManager};
-
-#[cfg(target_os = "linux")]
-pub use local_minidump::run_server as run_minidump_server;
 
 lazy_static! {
     /// A map from sensitive error messages to "scrubbed" error messages.

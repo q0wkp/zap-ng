@@ -3,23 +3,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::persistence::ModelEvent;
-use crate::terminal::line_editor_status::LineEditorStatus;
-use crate::terminal::model::session::{ExecutorCommandEvent, Sessions};
-
-use crate::terminal::model::terminal_model::ExitReason;
-use crate::terminal::view;
-use crate::terminal::writeable_pty::command_history::update_command_history;
-use crate::terminal::writeable_pty::pty_controller::EventLoopSender;
-use crate::terminal::writeable_pty::{PtyController, PtyControllerEvent};
-use crate::terminal::ModelEventDispatcher;
-use crate::terminal::{TerminalModel, TerminalView};
+use std::sync::mpsc::SyncSender;
+use std::sync::Arc;
 
 use async_channel::Receiver;
 use parking_lot::FairMutex;
-use std::sync::mpsc::SyncSender;
-use std::sync::Arc;
 use zap_ng_ui::{AppContext, ModelHandle, ViewHandle};
+
+use crate::persistence::ModelEvent;
+use crate::terminal::line_editor_status::LineEditorStatus;
+use crate::terminal::model::session::{ExecutorCommandEvent, Sessions};
+use crate::terminal::model::terminal_model::ExitReason;
+use crate::terminal::writeable_pty::command_history::update_command_history;
+use crate::terminal::writeable_pty::pty_controller::EventLoopSender;
+use crate::terminal::writeable_pty::{PtyController, PtyControllerEvent};
+use crate::terminal::{view, ModelEventDispatcher, TerminalModel, TerminalView};
 
 /// Wires up bi-directional communication between the PtyController and the TerminalView.
 /// Note that this interaction can't live in the TerminalView because the view must be manager-agnostic.

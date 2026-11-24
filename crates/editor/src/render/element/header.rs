@@ -3,16 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    content::text::{BlockHeaderSize, BufferBlockStyle},
-    extract_block,
-    render::model::{BlockItem, RenderState, viewport::ViewportItem},
-};
-
-use super::{
-    RenderContext, RenderableBlock,
-    placeholder::{BlockPlaceholder, Options},
-};
+use super::placeholder::{BlockPlaceholder, Options};
+use super::{RenderContext, RenderableBlock};
+use crate::content::text::{BlockHeaderSize, BufferBlockStyle};
+use crate::extract_block;
+use crate::render::model::viewport::ViewportItem;
+use crate::render::model::{BlockItem, RenderState};
 
 pub struct RenderableHeader {
     viewport_item: ViewportItem,
@@ -58,7 +54,12 @@ impl RenderableBlock for RenderableHeader {
             });
     }
 
-    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, _app: &zap_ng_ui::AppContext) {
+    fn paint(
+        &mut self,
+        model: &RenderState,
+        ctx: &mut RenderContext,
+        _app: &zap_ng_ui::AppContext,
+    ) {
         let content = model.content();
         let (paragraph, header_size) = extract_block!(
             self.viewport_item, content,

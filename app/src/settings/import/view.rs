@@ -5,48 +5,38 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use itertools::Itertools;
-use zap_ng_core::{settings::Setting, ui::appearance::Appearance};
-
-use zap_ng_ui::{
-    elements::{
-        Border, Container, CornerRadius, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
-    },
-    fonts::{Properties, Weight},
-    keymap::Keystroke,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-        radio_buttons::{self, RadioButtonItem},
-    },
-    Element, Entity, ModelContext, ModelHandle, SingletonEntity, TypedActionView, View,
-    ViewContext,
+use zap_ng_core::settings::Setting;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_ui::elements::{
+    Border, Container, CornerRadius, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
 };
-
-use zap_ng_ui::ui_components::radio_buttons::RadioButtonStateHandle;
-
-use crate::{
-    report_if_error, send_telemetry_from_ctx,
-    settings::{
-        import::{
-            config::{Config, ParsedTerminalSetting, SettingType},
-            model::{ImportedConfigModel, TerminalTypeAndProfile},
-        },
-        AppEditorSettings, CursorBlink, FontSettings, GlobalHotkeyMode, SelectionSettings,
-        ThemeSettings,
-    },
-    terminal::{
-        alt_screen_reporting::AltScreenReporting, keys_settings::KeysSettings,
-        session_settings::SessionSettings,
-    },
-    themes::theme::{CustomTheme, SelectedSystemThemes, ThemeKind},
-    ui_components::blended_colors,
-    user_config::{self, ZapNGConfig},
-    window_settings::WindowSettings,
-    GlobalResourceHandlesProvider, TelemetryEvent,
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::ui_components::radio_buttons::{self, RadioButtonItem, RadioButtonStateHandle};
+use zap_ng_ui::{
+    Element, Entity, ModelContext, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
 use super::config::{QuakeModeWindow, ThemeType};
+use crate::settings::import::config::{Config, ParsedTerminalSetting, SettingType};
+use crate::settings::import::model::{ImportedConfigModel, TerminalTypeAndProfile};
+use crate::settings::{
+    AppEditorSettings, CursorBlink, FontSettings, GlobalHotkeyMode, SelectionSettings,
+    ThemeSettings,
+};
+use crate::terminal::alt_screen_reporting::AltScreenReporting;
+use crate::terminal::keys_settings::KeysSettings;
+use crate::terminal::session_settings::SessionSettings;
+use crate::themes::theme::{CustomTheme, SelectedSystemThemes, ThemeKind};
+use crate::ui_components::blended_colors;
+use crate::user_config::{self, ZapNGConfig};
+use crate::window_settings::WindowSettings;
+use crate::{
+    report_if_error, send_telemetry_from_ctx, GlobalResourceHandlesProvider, TelemetryEvent,
+};
 
 // UI does not scale, so we set a fixed size for all text.
 const DROPDOWN_BORDER_RADIUS: f32 = 8.;
@@ -322,9 +312,13 @@ impl SettingsImportView {
         let font_family = appearance.monospace_font_family();
         let font_color = blended_colors::text_sub(theme, theme.background());
         let description = Container::new(
-            Text::new_inline(setting.setting_type.get_name(), font_family, appearance.ui_font_subheading())
-                .with_color(font_color)
-                .finish(),
+            Text::new_inline(
+                setting.setting_type.get_name(),
+                font_family,
+                appearance.ui_font_subheading(),
+            )
+            .with_color(font_color)
+            .finish(),
         )
         .with_margin_left(CHECKBOX_SPACING);
         let setting_type = setting.setting_type.to_owned();
@@ -368,9 +362,13 @@ impl SettingsImportView {
         let font_color = theme.main_text_color(theme.background());
 
         let terminal_text = Container::new(
-            Text::new_inline(config_menu_item.config_name.clone(), font_family, appearance.ui_font_subheading())
-                .with_color(font_color.into_solid())
-                .finish(),
+            Text::new_inline(
+                config_menu_item.config_name.clone(),
+                font_family,
+                appearance.ui_font_subheading(),
+            )
+            .with_color(font_color.into_solid())
+            .finish(),
         )
         .with_horizontal_margin(8.)
         .finish();

@@ -113,7 +113,11 @@ fn test_find_pacman_package() {
     );
     // Not without its signature.
     assert_eq!(
-        find_pacman_package(["zap-ng-2026.07.09.2_mod.3-1-x86_64.pkg.tar.zst"], "zap-ng", tag),
+        find_pacman_package(
+            ["zap-ng-2026.07.09.2_mod.3-1-x86_64.pkg.tar.zst"],
+            "zap-ng",
+            tag
+        ),
         None
     );
     // The highest pkgrel that has its signature.

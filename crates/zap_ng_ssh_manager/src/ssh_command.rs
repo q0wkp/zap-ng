@@ -26,15 +26,17 @@
 //! anything is sent to the server. Once the user confirms the fingerprint, the caller runs the
 //! command again with it; ssh then accepts exactly that key and records it in `known_hosts`.
 
-use crate::types::{AuthType, ConnectionStatus, SshServerInfo};
 use std::borrow::Cow;
 use std::io::Write as _;
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
+
 use thiserror::Error;
 use zeroize::Zeroizing;
+
+use crate::types::{AuthType, ConnectionStatus, SshServerInfo};
 
 /// Why a server's host, user name or port can't be handed to `ssh`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Error)]

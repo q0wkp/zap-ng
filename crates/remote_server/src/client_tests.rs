@@ -6,7 +6,10 @@
 
 use futures::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
+use zap_ng_core::SessionId;
+use zap_ng_ui::r#async::executor;
 
+use super::*;
 use crate::proto::{
     client_message, read_file_chunk_response, resolve_path_response, run_command_response,
     server_message, write_file_chunk_response, ClientMessage, ErrorCode, FileSystemEntryKind,
@@ -15,10 +18,6 @@ use crate::proto::{
     WriteFileChunkResponse, WriteFileChunkSuccess,
 };
 use crate::protocol;
-use zap_ng_core::SessionId;
-use zap_ng_ui::r#async::executor;
-
-use super::*;
 
 /// Generic mock server: loops reading ClientMessages and responds using the
 /// provided closure. Exits cleanly on EOF.

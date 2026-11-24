@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only ChildExited message.
 
-use crate::terminal::SizeInfo;
 use std::borrow::Cow;
+
+use crate::terminal::SizeInfo;
 
 /// Messages that may be sent to the `EventLoop`.
 #[derive(Debug)]

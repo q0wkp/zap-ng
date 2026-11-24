@@ -3,15 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::context_chips::display_chip::GitLineChanges;
-use crate::pane_group::pane::IPaneType;
-use crate::pane_group::{PaneId, TerminalPaneId};
-use crate::safe_triangle::SafeTriangle;
-use crate::terminal::CLIAgent;
-use crate::workspace::tab_settings::VerticalTabsDisplayGranularity;
+use std::path::PathBuf;
+
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
-use std::path::PathBuf;
 use zap_ng_ui::elements::PositionedElementOffsetBounds;
 use zap_ng_ui::EntityId;
 
@@ -29,6 +24,12 @@ use super::{
     TerminalAgentText, TerminalPrimaryLineData, TerminalPrimaryLineFont, VerticalTabsDetailTarget,
     VerticalTabsDetailTargetKind, VerticalTabsSummaryBranchEntry, VerticalTabsSummaryData,
 };
+use crate::context_chips::display_chip::GitLineChanges;
+use crate::pane_group::pane::IPaneType;
+use crate::pane_group::{PaneId, TerminalPaneId};
+use crate::safe_triangle::SafeTriangle;
+use crate::terminal::CLIAgent;
+use crate::workspace::tab_settings::VerticalTabsDisplayGranularity;
 
 fn pane_id() -> PaneId {
     TerminalPaneId::dummy_terminal_pane_id().into()

@@ -7,6 +7,20 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use channel_versions::overrides::TargetOS;
+use parking_lot::RwLock;
+use zap_ng_core::semantic_selection::SemanticSelection;
+use zap_ng_core::ui::theme::ZapNGTheme;
+use zap_ng_ui::elements::{
+    Border, Container, CrossAxisAlignment, Flex, Icon, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, SelectableArea, SelectionHandle, Text,
+};
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+
+use super::render::{HORIZONTAL_TEXT_MARGIN, SSH_DOCS_URL, SUBSHELL_DOCS_URL};
+use super::settings::ZapNGifySettings;
+use super::{render, subshell_bootstrap_success_block_bytes, ZapNGificationSource};
 use crate::ai::agent::ProgrammingLanguage;
 use crate::ai::blocklist::code_block::{render_runnable_code_snippet, CodeSnippetButtonHandles};
 use crate::appearance::Appearance;
@@ -15,23 +29,6 @@ use crate::terminal::shell::{Shell, ShellType};
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon as UiIcon;
 use crate::workspace::WorkspaceAction;
-use channel_versions::overrides::TargetOS;
-use parking_lot::RwLock;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_core::ui::theme::ZapNGTheme;
-use zap_ng_ui::elements::{
-    CrossAxisAlignment, Icon, MainAxisAlignment, MainAxisSize, MouseStateHandle, SelectableArea,
-    SelectionHandle, Text,
-};
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
-    elements::{Border, Container, Flex, ParentElement},
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-};
-
-use super::render::{HORIZONTAL_TEXT_MARGIN, SSH_DOCS_URL, SUBSHELL_DOCS_URL};
-use super::settings::ZapNGifySettings;
-use super::{render, subshell_bootstrap_success_block_bytes, ZapNGificationSource};
 
 const VERTICAL_TEXT_MARGIN: f32 = 16.;
 

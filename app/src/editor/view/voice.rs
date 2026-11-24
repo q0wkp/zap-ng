@@ -4,7 +4,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: made cancelling a voice session also abort the recording's pending callback, not only the transcription; renamed the Warp and Zap names to ZapNG.
 
-use super::{EditorAction, EditorView, VoiceTranscriptionOptions};
+use settings::Setting as _;
+use voice_input::{StartListeningError, VoiceInput, VoiceSessionResult};
+use zap_ng_core::send_telemetry_from_ctx;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_core::ui::theme::AnsiColorIdentifier;
+use zap_ng_ui::elements::{Container, CornerRadius, Icon, Radius};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::r#async::SpawnedFutureHandle;
+use zap_ng_ui::ui_components::button::ButtonTooltipPosition;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::{elements, AppContext, Element, SingletonEntity, ViewContext, ViewHandle};
+
+use super::{EditorAction, EditorView, VoiceTranscriber, VoiceTranscriptionOptions};
 use crate::ai::blocklist::InputType;
 use crate::appearance::Appearance;
 use crate::editor::EditorElement;
@@ -17,21 +29,6 @@ use crate::view_components::{FeaturePopup, NewFeaturePopupLabel};
 use crate::voice::transcriber::TranscribeError;
 use crate::workspace::ToastStack;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use settings::Setting as _;
-use voice_input::{StartListeningError, VoiceInput, VoiceSessionResult};
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::AnsiColorIdentifier;
-use zap_ng_ui::elements;
-use zap_ng_ui::elements::{Container, CornerRadius, Icon, Radius};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::ui_components::button::ButtonTooltipPosition;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::ViewHandle;
-use zap_ng_ui::{AppContext, Element, SingletonEntity, ViewContext};
-
-use super::VoiceTranscriber;
 
 const MICROPHONE_ACCESS_ERROR_ID: &str = "MICROPHONE_ACCESS_ERROR";
 const NUM_TIMES_TO_SHOW_VOICE_NEW_FEATURE_POPUP: usize = 4;

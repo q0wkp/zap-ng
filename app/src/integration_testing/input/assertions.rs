@@ -3,12 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{async_assert, async_assert_eq, integration::AssertionCallback};
+use zap_ng_ui::integration::AssertionCallback;
+use zap_ng_ui::{async_assert, async_assert_eq};
 
-use crate::{
-    integration_testing::view_getters::{input_view, single_input_view_for_tab},
-    terminal::input::InputSuggestionsMode,
-};
+use crate::integration_testing::view_getters::{input_view, single_input_view_for_tab};
+use crate::terminal::input::InputSuggestionsMode;
 
 pub fn assert_workflow_info_box_is_open(tab_idx: usize, pane_idx: usize) -> AssertionCallback {
     Box::new(move |app, window_id| {

@@ -6,11 +6,13 @@
 
 //! File type detection utilities for determining if files can be opened in ZapNG.
 
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+pub use zap_ng_util::file_type::{is_binary_file, is_file_content_binary, is_markdown_file};
+
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::{settings::EditorChoice, Editor, EditorSettings};
-use serde::{Deserialize, Serialize};
-use std::path::Path;
-pub use zap_ng_util::file_type::{is_binary_file, is_file_content_binary, is_markdown_file};
 
 #[derive(
     Debug,
@@ -239,10 +241,12 @@ pub fn resolve_file_target_with_editor_choice(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::path::Path;
+
     #[cfg(feature = "local_fs")]
     use settings::Setting as _;
-    use std::path::Path;
+
+    use super::*;
 
     #[test]
     fn test_binary_files_not_openable() {

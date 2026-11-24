@@ -10,24 +10,21 @@ use std::time::Duration;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use itertools::Itertools;
+use zap_ng_core::features::FeatureFlag;
 use zap_ng_ui::r#async::FutureExt as AsyncFutureExt;
 use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
+use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
-    conversation::AIConversationId, AIAgentAction, AIAgentActionType, FileGlobResult,
-    FileGlobV2Match, FileGlobV2Result,
+    AIAgentAction, AIAgentActionResultType, AIAgentActionType, FileGlobResult, FileGlobV2Match,
+    FileGlobV2Result,
 };
 use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::paths::{host_native_absolute_path, join_paths, shell_native_absolute_path};
-use crate::{
-    ai::agent::AIAgentActionResultType,
-    send_telemetry_from_app_ctx,
-    terminal::{
-        model::session::active_session::ActiveSession, model::session::Session, shell::ShellType,
-    },
-    TelemetryEvent,
-};
-use zap_ng_core::features::FeatureFlag;
+use crate::terminal::model::session::active_session::ActiveSession;
+use crate::terminal::model::session::Session;
+use crate::terminal::shell::ShellType;
+use crate::{send_telemetry_from_app_ctx, TelemetryEvent};
 
 const FILE_GLOB_TIMEOUT: Duration = Duration::from_secs(10);
 

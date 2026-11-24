@@ -3,11 +3,12 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::ops::Range;
+
 use crate::fonts::{FontFallbackCache, RequestedFallbackFontSource};
 use crate::platform;
 use crate::platform::LineStyle;
 use crate::text_layout::{ClipConfig, Line, StyleAndFont, TextAlignment, TextFrame};
-use std::ops::Range;
 
 /// Struct to layout text, updating cached font fallback state as needed.
 /// See [fonts::Cache::text_layout_system].

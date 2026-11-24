@@ -3,43 +3,38 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::cell::Cell;
+use std::sync::Arc;
+
+use markdown_parser::{FormattedTextStyles, Hyperlink};
 use rangemap::RangeSet;
-use std::{cell::Cell, sync::Arc};
+use string_offset::CharOffset;
 use sum_tree::SumTree;
 use vec1::{Vec1, vec1};
 use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::{
-    color::ColorU,
-    fonts::FamilyId,
-    geometry::{rect::RectF, vector::vec2f},
-    text_layout::TextFrame,
-    units::{IntoPixels, Pixels},
-};
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::ListIndentLevel;
+use zap_ng_ui::fonts::FamilyId;
+use zap_ng_ui::geometry::rect::RectF;
+use zap_ng_ui::geometry::vector::vec2f;
+use zap_ng_ui::text_layout::TextFrame;
+use zap_ng_ui::units::{IntoPixels, Pixels};
 
+use super::debug::Describe;
+use super::test_utils::{layout_paragraph, layout_paragraphs};
 use super::{
     BlockItem, BlockLocation, COMMAND_SPACING, CellLayout, DEFAULT_BLOCK_SPACINGS,
     HiddenBlockConfig, ImageBlockConfig, LaidOutTable, ParagraphBlock, RenderState,
-    TableBlockConfig, TableStyle,
-    debug::Describe,
-    table_offset_map,
-    test_utils::{layout_paragraph, layout_paragraphs},
+    TableBlockConfig, TableStyle, table_offset_map,
 };
-use crate::{
-    content::{
-        edit::ParsedUrl,
-        text::{
-            BufferBlockStyle, CodeBlockType, FormattedTable, FormattedTextFragment,
-            table_cell_offset_maps,
-        },
-    },
-    render::model::{
-        Height, LayoutSummary, LineCount, RenderedSelection, SoftWrapPoint, TEXT_SPACING,
-        test_utils::{TEST_STYLES, laid_out_paragraph, mock_paragraph},
-    },
+use crate::content::edit::ParsedUrl;
+use crate::content::text::{
+    BufferBlockStyle, CodeBlockType, FormattedTable, FormattedTextFragment, table_cell_offset_maps,
 };
-use markdown_parser::{FormattedTextStyles, Hyperlink};
-use string_offset::CharOffset;
-use zap_ng_ui::elements::ListIndentLevel;
+use crate::render::model::test_utils::{TEST_STYLES, laid_out_paragraph, mock_paragraph};
+use crate::render::model::{
+    Height, LayoutSummary, LineCount, RenderedSelection, SoftWrapPoint, TEXT_SPACING,
+};
 
 #[test]
 fn test_height() {

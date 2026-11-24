@@ -4,11 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-pub use crate::aws_credentials::{AwsCredentials, AwsCredentialsState};
 use serde::{Deserialize, Serialize};
 use warp_multi_agent_api as api;
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 use zap_ng_ui_extras::secure_storage::{self, AppContextExt};
+
+pub use crate::aws_credentials::{AwsCredentials, AwsCredentialsState};
 
 const SECURE_STORAGE_KEY: &str = "AiApiKeys";
 

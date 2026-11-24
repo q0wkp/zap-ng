@@ -4,27 +4,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::*;
-use crate::auth::AuthManager;
-use crate::auth::AuthStateProvider;
-use crate::search::command_search::searcher::CommandSearchMixer;
-use crate::search::data_source::Query;
-use crate::search::data_source::QueryResult;
-use crate::search::item::SearchItem;
-use crate::search::mixer::DataSourceRunErrorWrapper;
-use crate::search::mixer::{AddAsyncSourceOptions, AsyncDataSource, BoxFuture};
-use crate::search::result_renderer::ItemHighlightState;
-use crate::search::{QueryFilter, SyncDataSource};
-
-use crate::terminal::HistoryEntry;
-use crate::{appearance::Appearance, search::command_search::history::history_data_source};
-use itertools::Itertools;
-use ordered_float::OrderedFloat;
 use std::collections::HashSet;
 use std::time::Duration;
+
+use itertools::Itertools;
+use ordered_float::OrderedFloat;
+use zap_ng_ui::elements::Empty;
 use zap_ng_ui::r#async::Timer;
-use zap_ng_ui::AppContext;
-use zap_ng_ui::{elements::Empty, App, Element};
+use zap_ng_ui::{App, AppContext, Element};
+
+use super::*;
+use crate::appearance::Appearance;
+use crate::auth::{AuthManager, AuthStateProvider};
+use crate::search::command_search::history::history_data_source;
+use crate::search::command_search::searcher::CommandSearchMixer;
+use crate::search::data_source::{Query, QueryResult};
+use crate::search::item::SearchItem;
+use crate::search::mixer::{
+    AddAsyncSourceOptions, AsyncDataSource, BoxFuture, DataSourceRunErrorWrapper,
+};
+use crate::search::result_renderer::ItemHighlightState;
+use crate::search::{QueryFilter, SyncDataSource};
+use crate::terminal::HistoryEntry;
 
 #[derive(Clone, Debug)]
 enum TestItemAction {

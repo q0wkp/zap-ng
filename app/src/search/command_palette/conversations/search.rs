@@ -3,14 +3,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use fuzzy_match::match_indices_case_insensitive;
+use zap_ng_ui::AppContext;
+
 use crate::ai::conversation_navigation::ConversationNavigationData;
-use crate::search::command_palette::conversations::search_item::ConversationAction;
-use crate::search::command_palette::conversations::search_item::ConversationSearchItem;
+use crate::search::command_palette::conversations::search_item::{
+    ConversationAction, ConversationSearchItem,
+};
 use crate::search::command_palette::conversations::DataSource;
 use crate::search::data_source::QueryResult;
 use crate::search::SyncDataSource;
-use fuzzy_match::match_indices_case_insensitive;
-use zap_ng_ui::AppContext;
 
 /// A conversation that was fuzzy matched against a search term.
 #[derive(Debug)]

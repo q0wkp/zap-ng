@@ -4,51 +4,42 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    any::Any,
-    collections::{HashMap, VecDeque},
-    sync::Arc,
-    time::Duration,
-};
+use std::any::Any;
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use itertools::Itertools;
 use parking_lot::Mutex;
+#[cfg(feature = "local_fs")]
+use repo_metadata::DirectoryWatcher;
 use settings::Setting as _;
+use zap_ng_completer::completer::{CommandExitStatus, CommandOutput};
 use zap_ng_core::command::ExitCode;
 use zap_ng_ui::{App, SingletonEntity};
 use zap_ng_ui_extras::user_preferences;
 
+use super::{ChipUpdateStatus, CurrentPrompt, PromptContext};
+use crate::auth::{AuthManager, AuthStateProvider};
 #[cfg(feature = "local_fs")]
 use crate::code_review::diff_state::DiffStats;
 #[cfg(feature = "local_fs")]
 use crate::code_review::git_status_update::{GitRepoStatusModel, GitStatusMetadata};
-use crate::{
-    auth::{AuthManager, AuthStateProvider},
-    context_chips::{
-        context_chip::{ChipFingerprintInput, Environment},
-        prompt::Prompt,
-        ChipAvailability, ChipDisabledReason, ChipRuntimeCapabilities, ContextChipKind,
-    },
-    features::FeatureFlag,
-    menu::MenuItem,
-    settings::WarpPromptSeparator,
-    terminal::{
-        model::{
-            block::BlockMetadata,
-            session::{CommandExecutor, SessionId, SessionInfo, Sessions},
-        },
-        session_settings::{GithubPrPromptChipDefaultValidation, SessionSettings},
-        shell::Shell,
-        view::PromptPosition,
-        History,
-    },
+use crate::context_chips::context_chip::{ChipFingerprintInput, Environment};
+use crate::context_chips::prompt::Prompt;
+use crate::context_chips::{
+    ChipAvailability, ChipDisabledReason, ChipRuntimeCapabilities, ContextChipKind,
 };
-#[cfg(feature = "local_fs")]
-use repo_metadata::DirectoryWatcher;
-use zap_ng_completer::completer::{CommandExitStatus, CommandOutput};
-
-use super::{ChipUpdateStatus, CurrentPrompt, PromptContext};
+use crate::features::FeatureFlag;
+use crate::menu::MenuItem;
+use crate::settings::WarpPromptSeparator;
+use crate::terminal::model::block::BlockMetadata;
+use crate::terminal::model::session::{CommandExecutor, SessionId, SessionInfo, Sessions};
+use crate::terminal::session_settings::{GithubPrPromptChipDefaultValidation, SessionSettings};
+use crate::terminal::shell::Shell;
+use crate::terminal::view::PromptPosition;
+use crate::terminal::History;
 
 #[test]
 fn test_context_menu_items() {

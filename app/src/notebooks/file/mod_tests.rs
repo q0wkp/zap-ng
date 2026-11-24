@@ -4,35 +4,34 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{path::Path, sync::Arc};
+use std::path::Path;
+use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
-
+use repo_metadata::repositories::DetectedRepositories;
+use repo_metadata::watcher::DirectoryWatcher;
 #[cfg(feature = "local_fs")]
 use repo_metadata::RepoMetadataModel;
-use repo_metadata::{repositories::DetectedRepositories, watcher::DirectoryWatcher};
 use zap_ng_core::ui::appearance::Appearance;
 #[cfg(feature = "local_fs")]
 use zap_ng_files::FileModel;
-use zap_ng_ui::{platform::WindowStyle, App, SingletonEntity, View};
-
-use crate::terminal::keys::TerminalKeybindings;
-use crate::{
-    auth::{AuthManager, AuthStateProvider},
-    cloud_object::model::persistence::ObjectStoreModel,
-    notebooks::{editor::keys::NotebookKeybindings, file::is_markdown_file},
-    search::files::model::FileSearchModel,
-    settings_view::keybindings::KeybindingChangedNotifier,
-    terminal::model::session::Session,
-    test_util::settings::initialize_settings_for_tests,
-    workspace::ActiveSession,
-    workspaces::user_workspaces::UserWorkspaces,
-    GlobalResourceHandles, GlobalResourceHandlesProvider,
-};
-
-use crate::notebooks::context_menu::MenuSource;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::{App, SingletonEntity, View};
 
 use super::{FileNotebookAction, FileNotebookView, FileState};
+use crate::auth::{AuthManager, AuthStateProvider};
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::notebooks::context_menu::MenuSource;
+use crate::notebooks::editor::keys::NotebookKeybindings;
+use crate::notebooks::file::is_markdown_file;
+use crate::search::files::model::FileSearchModel;
+use crate::settings_view::keybindings::KeybindingChangedNotifier;
+use crate::terminal::keys::TerminalKeybindings;
+use crate::terminal::model::session::Session;
+use crate::test_util::settings::initialize_settings_for_tests;
+use crate::workspace::ActiveSession;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider};
 
 fn init_app(app: &mut App) {
     initialize_settings_for_tests(app);

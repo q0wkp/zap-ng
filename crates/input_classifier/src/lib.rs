@@ -14,7 +14,6 @@ pub mod test_utils;
 pub mod util;
 
 use async_trait::async_trait;
-
 #[cfg(feature = "fasttext")]
 pub use fasttext::FasttextClassifier;
 pub use heuristic_classifier::HeuristicClassifier;

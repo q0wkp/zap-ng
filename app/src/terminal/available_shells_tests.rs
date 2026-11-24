@@ -3,13 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the tests for MSYS2 shells and Windows command-name matching; renamed the Warp and Zap names to ZapNG.
 
-use super::*;
-use crate::terminal::shell::ShellType;
-use crate::test_util::{Stub, VirtualFS};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
 use zap_ng_core::features::FeatureFlag;
+
+use super::*;
+use crate::terminal::shell::ShellType;
+use crate::test_util::{Stub, VirtualFS};
 
 fn make_available_shells(shells: Vec<AvailableShell>) -> AvailableShells {
     AvailableShells {

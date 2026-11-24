@@ -5,19 +5,15 @@
 
 use zap_ng_ui::{AppContext, EntityId, ModelHandle, SingletonEntity};
 
-use crate::{
-    ai::{
-        agent::{
-            conversation::AIConversation, AIAgentAction, AIAgentActionId, AIAgentActionType,
-            AIAgentInput, AIAgentOutputMessageType, MessageId, SummarizationType,
-        },
-        blocklist::BlocklistAIActionModel,
-        byop_compaction::summary_marker::SummaryMarker,
-    },
-    BlocklistAIHistoryModel,
-};
-
 use super::AIBlockModel;
+use crate::ai::agent::conversation::AIConversation;
+use crate::ai::agent::{
+    AIAgentAction, AIAgentActionId, AIAgentActionType, AIAgentInput, AIAgentOutputMessageType,
+    MessageId, SummarizationType,
+};
+use crate::ai::blocklist::BlocklistAIActionModel;
+use crate::ai::byop_compaction::summary_marker::SummaryMarker;
+use crate::BlocklistAIHistoryModel;
 
 // Helper methods for accessing data on an impl of `AIBlockModel`.
 //

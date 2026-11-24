@@ -3,17 +3,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added tests for the unknown host key prompt, SSH endpoint validation, and the zmx session list in the server editor; renamed the Warp and Zap names to ZapNG.
 
-/// resolve_test_password 单元测试
-/// author: logic
-/// date: 2026/06/01
-use super::*;
-use pathfinder_geometry::vector::vec2f;
 use std::collections::HashMap;
 use std::sync::Mutex;
+
+use pathfinder_geometry::vector::vec2f;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_ui::platform::WindowStyle;
 use zap_ng_ui::{App, WindowId, WindowInvalidation};
 
+/// resolve_test_password 单元测试
+/// author: logic
+/// date: 2026/06/01
+use super::*;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::view_components::dropdown::DropdownAction;

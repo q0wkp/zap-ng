@@ -4,6 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::sync::Arc;
+
+use strum_macros::IntoStaticStr;
+use zap_ng_ui::keymap::BindingId;
+use zap_ng_ui::{EntityId, WindowId};
+use zap_ng_util::path::LineAndColumnArg;
+
 use crate::ai::agent::conversation::AIConversationId;
 use crate::drive::ObjectTypeAndId;
 use crate::launch_configs::launch_config::LaunchConfig;
@@ -12,11 +19,6 @@ use crate::search::mixer::SearchMixer;
 use crate::server::ids::SyncId;
 use crate::util::bindings::CommandBinding;
 use crate::workspace::PaneViewLocator;
-use std::sync::Arc;
-use strum_macros::IntoStaticStr;
-use zap_ng_util::path::LineAndColumnArg;
-use zap_ng_ui::keymap::BindingId;
-use zap_ng_ui::{EntityId, WindowId};
 
 pub type CommandPaletteMixer = SearchMixer<CommandPaletteItemAction>;
 

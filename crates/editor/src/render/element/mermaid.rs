@@ -3,21 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    AppContext, Element, SizeConstraint,
-    elements::{Align, CacheOption, CornerRadius, Image, Radius, Text},
-    geometry::vector::vec2f,
-};
-
-use crate::{
-    extract_block,
-    render::{
-        element::paint::CursorData,
-        model::{BlockItem, RenderState, viewport::ViewportItem},
-    },
-};
+use zap_ng_ui::elements::{Align, CacheOption, CornerRadius, Image, Radius, Text};
+use zap_ng_ui::geometry::vector::vec2f;
+use zap_ng_ui::{AppContext, Element, SizeConstraint};
 
 use super::{CursorDisplayType, RenderContext, RenderableBlock};
+use crate::extract_block;
+use crate::render::element::paint::CursorData;
+use crate::render::model::viewport::ViewportItem;
+use crate::render::model::{BlockItem, RenderState};
 
 pub struct RenderableMermaidDiagram {
     viewport_item: ViewportItem,
@@ -38,7 +32,12 @@ impl RenderableBlock for RenderableMermaidDiagram {
         &self.viewport_item
     }
 
-    fn layout(&mut self, model: &RenderState, ctx: &mut zap_ng_ui::LayoutContext, app: &AppContext) {
+    fn layout(
+        &mut self,
+        model: &RenderState,
+        ctx: &mut zap_ng_ui::LayoutContext,
+        app: &AppContext,
+    ) {
         let content = model.content();
         let (asset_source, config) = extract_block!(
             self.viewport_item,
@@ -116,7 +115,11 @@ impl RenderableBlock for RenderableMermaidDiagram {
         }
     }
 
-    fn after_layout(&mut self, ctx: &mut zap_ng_ui::AfterLayoutContext, app: &zap_ng_ui::AppContext) {
+    fn after_layout(
+        &mut self,
+        ctx: &mut zap_ng_ui::AfterLayoutContext,
+        app: &zap_ng_ui::AppContext,
+    ) {
         if let Some(ref mut image_element) = self.image_element {
             image_element.after_layout(ctx, app);
         }

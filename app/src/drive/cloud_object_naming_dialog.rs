@@ -4,27 +4,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    elements::{
-        Border, Clipped, Container, CornerRadius, Dismiss, Empty, Flex, MainAxisSize,
-        MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
-    },
-    fonts::Weight,
-    platform::Cursor,
-    presenter::ChildView,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, ViewHandle,
+use zap_ng_ui::elements::{
+    Border, Clipped, Container, CornerRadius, Dismiss, Empty, Flex, MainAxisSize, MouseStateHandle,
+    ParentElement, Radius, Shrinkable, Text,
 };
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, ViewHandle};
 
+use super::index::DriveIndexAction;
+use super::DriveObjectType;
+use crate::appearance::Appearance;
 use crate::cloud_object::Space;
-use crate::{
-    appearance::Appearance, editor::EditorView, server::ids::SyncId, ui_components::blended_colors,
-};
-
-use super::{index::DriveIndexAction, DriveObjectType};
+use crate::editor::EditorView;
+use crate::server::ids::SyncId;
+use crate::ui_components::blended_colors;
 
 const DIALOG_PADDING: f32 = 24.;
 const INPUT_MARGIN_TOP: f32 = 16.;

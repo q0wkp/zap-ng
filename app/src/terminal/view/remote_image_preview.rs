@@ -8,28 +8,22 @@
 //! is only asked whether the file changed. A thumbnail is dropped a day after it was last
 //! shown, and all of them go with the view.
 
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use remote_server::proto::{read_image_thumbnail_response, ImageFileVersion};
 use zap_ng_core::HostId;
-use zap_ng_ui::{
-    assets::asset_cache::{AssetCache, AssetSource},
-    image_cache::ImageType,
-    r#async::Timer,
-    SingletonEntity, ViewContext,
-};
+use zap_ng_ui::assets::asset_cache::{AssetCache, AssetSource};
+use zap_ng_ui::image_cache::ImageType;
+use zap_ng_ui::r#async::Timer;
+use zap_ng_ui::{SingletonEntity, ViewContext};
 
-use super::{
-    tooltips::{
-        image_preview_size, LinkImagePreview, IMAGE_PREVIEW_MAX_HEIGHT, IMAGE_PREVIEW_MAX_WIDTH,
-    },
-    TerminalView,
+use super::tooltips::{
+    image_preview_size, LinkImagePreview, IMAGE_PREVIEW_MAX_HEIGHT, IMAGE_PREVIEW_MAX_WIDTH,
 };
+use super::TerminalView;
 use crate::remote_server::manager::RemoteServerManager;
 
 /// How long a thumbnail is kept after it was last shown.

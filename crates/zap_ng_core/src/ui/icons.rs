@@ -4,8 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Git Bash icon; renamed the Warp and Zap names to ZapNG.
 
-use crate::ui::theme::Fill;
 use zap_ng_ui::elements::Icon as ZapNGUiIcon;
+
+use crate::ui::theme::Fill;
 
 /// Default icon dimensions that apply to all icons used within the ui system.
 pub const ICON_DIMENSIONS: f32 = 24.;

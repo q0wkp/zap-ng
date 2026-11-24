@@ -4,23 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{text_layout::TextStyle, App};
-
-use crate::{
-    appearance::Appearance,
-    terminal::{
-        input::{
-            decorations::InputBackgroundJobOptions,
-            tests::{
-                add_window_with_bootstrapped_terminal, initialize_app,
-                simulate_directory_for_completion,
-            },
-        },
-        model::session::SessionInfo,
-    },
-    themes::theme::AnsiColorIdentifier,
-};
 use zap_ng_completer::completer::SuggestionTypeName;
+use zap_ng_ui::text_layout::TextStyle;
+use zap_ng_ui::App;
+
+use crate::appearance::Appearance;
+use crate::terminal::input::decorations::InputBackgroundJobOptions;
+use crate::terminal::input::tests::{
+    add_window_with_bootstrapped_terminal, initialize_app, simulate_directory_for_completion,
+};
+use crate::terminal::model::session::SessionInfo;
+use crate::themes::theme::AnsiColorIdentifier;
 
 #[test]
 fn test_decorations_with_multibyte_chars() {

@@ -4,8 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::AppContext;
-use zap_ng_ui::ModelContext;
+use std::collections::{HashMap, HashSet};
+
+use uuid::Uuid;
+use zap_ng_ui::{AppContext, ModelContext};
 
 use super::TemplatableMCPServerManager;
 use crate::ai::mcp::templatable::{TemplatableMCPServer, TemplatableMCPServerObject};
@@ -14,8 +16,6 @@ use crate::ai::mcp::MCPServerUpdate;
 use crate::cloud_object::update_manager::InitiatedBy;
 use crate::cloud_object::Space;
 use crate::server::ids::ServerId;
-use std::collections::{HashMap, HashSet};
-use uuid::Uuid;
 
 impl TemplatableMCPServerManager {
     /// Creates a new [`TemplatableMCPServerManager`] instance.

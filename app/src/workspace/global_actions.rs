@@ -4,32 +4,32 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::network::NetworkStatus;
-use crate::persistence::ModelEvent;
-// ZapNG Wave 3-1:`AuthClient` trait 与 `workspace:debug_create_anonymous_user`
-// debug action 随 auth 子系统下线一同物理删。
-use crate::app_state::get_app_state;
-use crate::terminal::alt_screen_reporting::AltScreenReporting;
-use crate::terminal::general_settings::GeneralSettings;
-use crate::workspace::cross_window_tab_drag::CrossWindowTabDrag;
-// ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用,`debug_create_anonymous_user`
-// debug action 随 AuthClient 一同物理删。
-use ::settings::ToggleableSetting;
-use zap_ng_core::execution_mode::AppExecutionMode;
-
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::AIAgentExchangeId;
-use crate::root_view::OpenPath;
-use crate::undo_close::UndoCloseStack;
-use crate::workspace::{Workspace, WorkspaceAction};
-use crate::GlobalResourceHandlesProvider;
 use std::path::PathBuf;
 use std::time::Duration;
 
+// ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用,`debug_create_anonymous_user`
+// debug action 随 AuthClient 一同物理删。
+use ::settings::ToggleableSetting;
 use futures::stream::AbortHandle;
+use zap_ng_core::execution_mode::AppExecutionMode;
 use zap_ng_ui::r#async::Timer;
 use zap_ng_ui::windowing::WindowManager;
 use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, TypedActionView};
+
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::AIAgentExchangeId;
+// ZapNG Wave 3-1:`AuthClient` trait 与 `workspace:debug_create_anonymous_user`
+// debug action 随 auth 子系统下线一同物理删。
+use crate::app_state::get_app_state;
+use crate::network::NetworkStatus;
+use crate::persistence::ModelEvent;
+use crate::root_view::OpenPath;
+use crate::terminal::alt_screen_reporting::AltScreenReporting;
+use crate::terminal::general_settings::GeneralSettings;
+use crate::undo_close::UndoCloseStack;
+use crate::workspace::cross_window_tab_drag::CrossWindowTabDrag;
+use crate::workspace::{Workspace, WorkspaceAction};
+use crate::GlobalResourceHandlesProvider;
 
 /// Specifies where a forked conversation should be opened.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

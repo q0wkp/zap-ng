@@ -6,10 +6,9 @@
 
 use enum_iterator::Sequence;
 use serde::{Deserialize, Serialize};
-use zap_ng_core::{
-    channel::{Channel, ChannelState},
-    settings::{macros::define_settings_group, SupportedPlatforms, SyncToCloud},
-};
+use zap_ng_core::channel::{Channel, ChannelState};
+use zap_ng_core::settings::macros::define_settings_group;
+use zap_ng_core::settings::{SupportedPlatforms, SyncToCloud};
 
 /// The app icon to use (mac-only).
 ///

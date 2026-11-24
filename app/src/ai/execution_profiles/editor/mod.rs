@@ -4,50 +4,49 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added per-profile prompt overrides to the editor, with built-in or custom templates, and dropped the Windows-only path handling; renamed the Warp and Zap names to ZapNG.
 
+use std::path::{Path, PathBuf};
+
+use ai::api_keys::{ApiKeyManager, ApiKeyManagerEvent};
+use itertools::Itertools;
+use regex::Regex;
+use zap_ng_ui::elements::{
+    Align, ChildView, ClippedScrollStateHandle, ClippedScrollable, Container, Flex,
+    MouseStateHandle, ParentElement, ScrollbarWidth,
+};
+use zap_ng_ui::ui_components::switch::SwitchStateHandle;
+use zap_ng_ui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
+
 use crate::ai::agent_providers::custom_prompts;
 use crate::ai::agent_providers::prompt_renderer::BUILTIN_SYSTEM_TEMPLATES;
 use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::execution_profiles::model_menu_items::available_model_menu_items;
+use crate::ai::execution_profiles::profiles::{
+    AIExecutionProfilesModel, AIExecutionProfilesModelEvent, ClientProfileId,
+};
 use crate::ai::execution_profiles::prompt_overrides::{
     menu_choices, PromptChoice, PromptOverrides, PromptSlot,
 };
-use crate::ai::execution_profiles::{
-    profiles::{AIExecutionProfilesModel, AIExecutionProfilesModelEvent, ClientProfileId},
-    AIExecutionProfile, ActionPermission, WriteToPtyPermission,
-};
+use crate::ai::execution_profiles::{AIExecutionProfile, ActionPermission, WriteToPtyPermission};
 use crate::ai::llms::{LLMId, LLMInfo, LLMPreferences, LLMPreferencesEvent};
 use crate::ai::paths::host_native_absolute_path;
-use crate::editor::InteractionState;
-use crate::editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions};
+use crate::editor::{EditorView, Event as EditorEvent, InteractionState, SingleLineEditorOptions};
 use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::view;
+use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
 use crate::settings::{AISettings, AgentModeCommandExecutionPredicate};
 use crate::ui_components::icons::Icon;
+use crate::view_components::action_button::{
+    ActionButton, ButtonSize, DangerSecondaryTheme, SecondaryTheme,
+};
 use crate::view_components::{
-    action_button::{ActionButton, ButtonSize, DangerSecondaryTheme, SecondaryTheme},
     Dropdown, DropdownItem, FilterableDropdown, FilterableDropdownEvent, SubmittableTextInput,
     SubmittableTextInputEvent,
 };
 use crate::workspaces::user_workspaces::UserWorkspacesEvent;
-use crate::TemplatableMCPServerManager;
-use crate::UserWorkspaces;
-use crate::{
-    pane_group::{pane::view, BackingView, PaneConfiguration, PaneEvent},
-    Appearance,
-};
-use ai::api_keys::{ApiKeyManager, ApiKeyManagerEvent};
-use itertools::Itertools;
-use regex::Regex;
-use zap_ng_ui::ui_components::switch::SwitchStateHandle;
-
-use std::path::{Path, PathBuf};
-use zap_ng_ui::{
-    elements::{
-        Align, ChildView, ClippedScrollStateHandle, ClippedScrollable, Container, Flex,
-        MouseStateHandle, ParentElement, ScrollbarWidth,
-    },
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
-};
+use crate::{Appearance, TemplatableMCPServerManager, UserWorkspaces};
 
 const MODEL_MENU_WIDTH: f32 = 250.;
 

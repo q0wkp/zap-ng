@@ -114,5 +114,8 @@ fn test_upgrade_commands() {
         package_name: "zap-ng-bin".to_owned(),
     };
     assert_eq!(aur.pkgs_target(), None);
-    assert_eq!(aur.upgrade_hint(), "paru -Syu zap-ng-bin / yay -Syu zap-ng-bin");
+    assert_eq!(
+        aur.upgrade_hint(),
+        "paru -Syu zap-ng-bin / yay -Syu zap-ng-bin"
+    );
 }

@@ -4,6 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added the zmx module, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
+use std::cmp::max;
+
 pub use block_list_element::GridType;
 use model::alt_screen::AltScreen;
 use model::blocks::BlockList;
@@ -12,17 +14,14 @@ pub use model::terminal_model::TerminalModel;
 use ordered_float::Float;
 use pathfinder_geometry::vector::vec2f;
 use serde::{Deserialize, Serialize};
-use std::cmp::max;
 mod package_installers;
 pub(crate) use history::UpArrowHistoryConfig;
-pub use view::Event;
-pub use view::TerminalView;
+pub use history::{History, HistoryEntry, HistoryEvent, ShellHost};
+pub use view::{Event, TerminalView};
 pub use zap_ng_terminal::shell::{self, ShellLaunchData};
 use zap_ng_ui::geometry::vector::Vector2F;
 use zap_ng_ui::units::{IntoPixels, Lines, Pixels};
-use zap_ng_ui::AppContext;
-use zap_ng_ui::WindowId;
-pub use {history::History, history::HistoryEntry, history::HistoryEvent, history::ShellHost};
+use zap_ng_ui::{AppContext, WindowId};
 mod block_list_settings;
 
 mod alias;
@@ -83,28 +82,26 @@ pub mod ssh;
 pub mod terminal_manager;
 mod terminal_size_element;
 pub mod view;
-pub mod zapngify;
 mod waterfall_gap_element;
 mod writeable_pty;
+pub mod zapngify;
 pub mod zmx;
 
 pub mod cli_agent;
 pub use cli_agent::CLIAgent;
 pub(crate) mod cli_agent_sessions;
 
+pub use block_list_settings::*;
 pub use mock_terminal_manager::MockTerminalManager;
 use model_events::{ModelEvent, ModelEventDispatcher};
+pub use secret_regex_updater::CustomSecretRegexUpdater;
+pub use shell_launch_state::ShellLaunchState;
 // ZapNG:删除 ShareBlockModal pub use
 pub use terminal_manager::TerminalManager;
-
-pub use block_list_settings::*;
-pub use secret_regex_updater::CustomSecretRegexUpdater;
 pub use view::{
     CANCEL_COMMAND_KEYBINDING, TOGGLE_AUTOEXECUTE_MODE_KEYBINDING,
     TOGGLE_HIDE_CLI_RESPONSES_KEYBINDING, TOGGLE_QUEUE_NEXT_PROMPT_KEYBINDING,
 };
-
-pub use shell_launch_state::ShellLaunchState;
 
 /// Minimum number of visible lines.
 const MIN_ROWS: usize = 1;

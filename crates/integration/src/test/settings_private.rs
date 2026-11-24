@@ -11,15 +11,12 @@
 use std::collections::HashMap;
 
 use settings::Setting as _;
-use zap_ng::{
-    features::FeatureFlag,
-    integration_testing::{
-        step::new_step_with_default_assertions,
-        terminal::wait_until_bootstrapped_single_pane_for_tab,
-    },
-    settings::{CodeSettings, DebugSettings, FontSettings},
-};
-use zap_ng_ui::{async_assert, async_assert_eq, integration::TestStep, SingletonEntity};
+use zap_ng::features::FeatureFlag;
+use zap_ng::integration_testing::step::new_step_with_default_assertions;
+use zap_ng::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use zap_ng::settings::{CodeSettings, DebugSettings, FontSettings};
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::{async_assert, async_assert_eq, SingletonEntity};
 
 use super::{new_builder, Builder};
 

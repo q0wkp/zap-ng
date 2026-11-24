@@ -4,15 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use settings::Setting as _;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_ui::{Entity, ModelContext, SingletonEntity, WindowId};
+
 use super::hoa_onboarding;
 use crate::auth::{AuthManager, AuthManagerEvent};
 use crate::channel::{Channel, ChannelState};
 // ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除。
 use crate::settings::CodeSettings;
 use crate::terminal::general_settings::GeneralSettings;
-use settings::Setting as _;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity, WindowId};
 
 /// A generic model for managing one-time modals that should be shown to users only once.
 ///

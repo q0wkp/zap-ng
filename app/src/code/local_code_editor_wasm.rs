@@ -4,30 +4,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    path::{Path, PathBuf},
-    rc::Rc,
-    sync::Arc,
-};
-
 use std::ops::Range;
-
-use zap_ng_editor::{content::buffer::InitialBufferState, render::model::LineCount};
-use zap_ng_util::file::{FileLoadError, FileSaveError};
-use zap_ng_ui::{
-    elements::MouseStateHandle, AppContext, Element, Entity, TypedActionView, View, ViewContext,
-    ViewHandle, WindowId,
-};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
 
 use ai::diff_validation::DiffType;
-
-use super::editor::view::CodeEditorView;
-use super::ImmediateSaveError;
-use crate::terminal::TerminalView;
-use crate::{code::editor::EditorReviewComment, code_review::comments::CommentId};
 use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_editor::content::buffer::InitialBufferState;
+use zap_ng_editor::render::model::LineCount;
+use zap_ng_ui::elements::MouseStateHandle;
+use zap_ng_ui::{
+    AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle, WindowId,
+};
+use zap_ng_util::file::{FileLoadError, FileSaveError};
 
 pub use super::diff_viewer::DisplayMode;
+use super::editor::view::CodeEditorView;
+use super::ImmediateSaveError;
+use crate::code::editor::EditorReviewComment;
+use crate::code_review::comments::CommentId;
+use crate::terminal::TerminalView;
 
 #[derive(Debug)]
 pub enum LocalCodeEditorEvent {

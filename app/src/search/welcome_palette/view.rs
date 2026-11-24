@@ -22,8 +22,8 @@ use zap_ng_ui::elements::{
 use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
 use zap_ng_ui::ui_components::components::UiComponent as _;
+use zap_ng_ui::units::{IntoPixels, Pixels};
 use zap_ng_ui::{
-    units::{IntoPixels, Pixels},
     AppContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView,
     ViewContext, ViewHandle,
 };
@@ -51,7 +51,8 @@ use crate::search::search_bar::{
 };
 use crate::search::QueryFilter;
 use crate::send_telemetry_from_ctx;
-use crate::server::{ids::SyncId, telemetry::TelemetryEvent};
+use crate::server::ids::SyncId;
+use crate::server::telemetry::TelemetryEvent;
 use crate::settings::AISettings;
 use crate::terminal::History;
 use crate::themes::theme::ZapNGTheme;

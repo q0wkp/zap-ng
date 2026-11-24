@@ -4,41 +4,72 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::SyncSender;
+use std::sync::Arc;
+
+use anyhow::Result;
+use cfg_if::cfg_if;
+use lazy_static::lazy_static;
+use onboarding::{
+    AgentOnboardingEvent, AgentOnboardingView, OnboardingIntention, SelectedSettings,
+};
+use parking_lot::Mutex;
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::{vec2f, Vector2F};
+use serde::{Deserialize, Serialize};
+use settings::Setting as _;
+use zap_ng_core::context_flag::ContextFlag;
+use zap_ng_core::user_preferences::GetUserPreferences as _;
+use zap_ng_ui::elements::{
+    Border, ChildAnchor, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
+};
+use zap_ng_ui::keymap::{EditableBinding, FixedBinding};
+use zap_ng_ui::platform::{WindowBounds, WindowStyle};
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::rendering::OnGPUDeviceSelected;
+use zap_ng_ui::windowing::WindowManager;
+use zap_ng_ui::{
+    id, AddWindowOptions, AppContext, DisplayId, Element, Entity, FocusContext,
+    NextNewWindowsHasThisWindowsBoundsUponClose, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle, WindowId,
+};
+
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::blocklist::SerializedBlockListItem;
+use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
+use crate::ai::onboarding::build_onboarding_models;
+use crate::app_state::{AppState, PaneUuid, WindowSnapshot};
 use crate::appearance::Appearance;
-use crate::auth::AuthOverrideWarningModalVariant;
-use crate::auth::AuthState;
-use crate::auth::AuthStateProvider;
-use crate::auth::NeedsSsoLinkView;
-use crate::auth::{AuthManager, AuthManagerEvent};
-use crate::autoupdate::{AutoupdateState, AutoupdateStateEvent};
+use crate::auth::{
+    AuthManager, AuthManagerEvent, AuthOverrideWarningModal, AuthOverrideWarningModalEvent,
+    AuthOverrideWarningModalVariant, AuthState, AuthStateProvider, AuthView, AuthViewVariant,
+    NeedsSsoLinkView, UserAuthenticationError,
+};
+#[cfg(target_family = "wasm")]
+use crate::auth::{WebHandoffEvent, WebHandoffView};
+use crate::autoupdate::{AutoupdateState, AutoupdateStateEvent, RequestType, UpdateReady};
+use crate::changelog_model::ChangelogRequestType;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType};
 use crate::drive::export::ExportManager;
 use crate::drive::items::ZapNGDriveItemId;
 use crate::drive::{ObjectTypeAndId, ZapNGDriveObjectArgs, ZapNGDriveObjectSettings};
 use crate::experiments::{BlockOnboarding, Experiment};
+use crate::features::FeatureFlag;
 use crate::interval_timer::IntervalTimer;
 use crate::launch_configs::launch_config;
 use crate::linear::LinearIssueWork;
 use crate::notebooks::manager::NotebookSource;
-use crate::settings::apply_onboarding_settings;
-use crate::settings::AISettings;
-use onboarding::{
-    AgentOnboardingEvent, AgentOnboardingView, OnboardingIntention, SelectedSettings,
-};
-
-use crate::auth::UserAuthenticationError;
+use crate::pane_group::{NewTerminalOptions, PanesLayout};
 use crate::persistence::ModelEvent;
-use crate::report_if_error;
 use crate::server::ids::SyncId;
-use crate::server::telemetry::LaunchConfigUiLocation;
-use crate::settings::QuakeModeSettings;
-use crate::settings::ThemeSettings;
-use crate::settings_view::flags;
+use crate::server::telemetry::{LaunchConfigUiLocation, TelemetryEvent};
+use crate::server_time::ServerTime;
+use crate::settings::{apply_onboarding_settings, AISettings, QuakeModeSettings, ThemeSettings};
 use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
-use crate::settings_view::SettingsSection;
+use crate::settings_view::{flags, SettingsSection};
 use crate::terminal::available_shells::AvailableShell;
 use crate::terminal::general_settings::GeneralSettings;
 use crate::terminal::keys_settings::KeysSettings;
@@ -52,59 +83,13 @@ use crate::util::traffic_lights::{traffic_light_data, TrafficLightData, TrafficL
 use crate::view_components::DismissibleToast;
 use crate::window_settings::WindowSettings;
 use crate::workspace::hoa_onboarding::mark_hoa_onboarding_completed;
-use crate::workspace::WorkspaceAction;
+use crate::workspace::view::OnboardingTutorial;
+use crate::workspace::{PaneViewLocator, Workspace, WorkspaceAction, WorkspaceRegistry};
 use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 use crate::{
-    app_state::{AppState, PaneUuid, WindowSnapshot},
-    autoupdate::{RequestType, UpdateReady},
-    changelog_model::ChangelogRequestType,
-    pane_group::{NewTerminalOptions, PanesLayout},
-    send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    server_time::ServerTime,
-    UpdateQuakeModeEventArg,
+    report_if_error, send_telemetry_from_app_ctx, send_telemetry_from_ctx, ChannelState,
+    GlobalResourceHandles, GlobalResourceHandlesProvider, UpdateQuakeModeEventArg,
 };
-use crate::{
-    auth::{AuthOverrideWarningModal, AuthOverrideWarningModalEvent},
-    auth::{AuthView, AuthViewVariant},
-    workspace::{view::OnboardingTutorial, PaneViewLocator, Workspace, WorkspaceRegistry},
-};
-use crate::{features::FeatureFlag, ChannelState};
-use crate::{send_telemetry_from_app_ctx, GlobalResourceHandles, GlobalResourceHandlesProvider};
-use anyhow::Result;
-use cfg_if::cfg_if;
-use lazy_static::lazy_static;
-use parking_lot::Mutex;
-use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::{vec2f, Vector2F};
-use serde::{Deserialize, Serialize};
-use settings::Setting as _;
-use std::path::Path;
-use std::sync::mpsc::SyncSender;
-use std::sync::Arc;
-use std::{collections::HashMap, path::PathBuf};
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::user_preferences::GetUserPreferences as _;
-use zap_ng_ui::keymap::{EditableBinding, FixedBinding};
-use zap_ng_ui::windowing::WindowManager;
-
-use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
-use crate::ai::onboarding::build_onboarding_models;
-
-use zap_ng_ui::elements::{
-    Border, ChildAnchor, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
-};
-use zap_ng_ui::rendering::OnGPUDeviceSelected;
-use zap_ng_ui::{id, AddWindowOptions, DisplayId, SingletonEntity};
-use zap_ng_ui::{
-    platform::{WindowBounds, WindowStyle},
-    presenter::ChildView,
-    AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle, WindowId,
-};
-use zap_ng_ui::{FocusContext, NextNewWindowsHasThisWindowsBoundsUponClose};
-
-#[cfg(target_family = "wasm")]
-use crate::auth::{WebHandoffEvent, WebHandoffView};
 
 /// 返回当前 channel 的产品名,作为窗口标题初始值与 quake/transferred 窗口标题。
 ///
@@ -2376,9 +2361,10 @@ impl RootView {
         key_code: &zap_ng_ui::platform::keyboard::KeyCode,
         ctx: &mut ViewContext<Self>,
     ) -> bool {
-        use crate::settings::AISettings;
         use voice_input::{VoiceInput, VoiceInputState, VoiceInputToggledFrom};
         use zap_ng_ui::event::KeyState;
+
+        use crate::settings::AISettings;
 
         // Check that the released key matches the configured voice input toggle key.
         let ai_settings = AISettings::as_ref(ctx);
@@ -2424,9 +2410,7 @@ impl RootView {
             return;
         };
 
-        if FeatureFlag::ZapNewSettingsModes.is_enabled()
-            && FeatureFlag::TabConfigs.is_enabled()
-        {
+        if FeatureFlag::ZapNewSettingsModes.is_enabled() && FeatureFlag::TabConfigs.is_enabled() {
             let intention = tutorial.intention();
             // Terminal-intent users skip the session config modal.
             if matches!(intention, OnboardingIntention::AgentDrivenDevelopment) {

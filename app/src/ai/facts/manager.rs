@@ -3,13 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::facts::AIFactView;
-use crate::{
-    pane_group::{AIFactPane, PaneContent},
-    PaneViewLocator,
-};
 use std::collections::HashMap;
+
 use zap_ng_ui::{Entity, EntityId, ModelContext, SingletonEntity, ViewHandle, WindowId};
+
+use crate::ai::facts::AIFactView;
+use crate::pane_group::{AIFactPane, PaneContent};
+use crate::PaneViewLocator;
 
 /// Singleton model to manage state of AI fact panes across multiple windows
 /// (where only one AI fact pane can exist per window). Specifically:

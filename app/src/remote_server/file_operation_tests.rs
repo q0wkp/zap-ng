@@ -116,20 +116,13 @@ fn remote_hard_link_collision_fails_before_writing() {
         fs::hard_link(&source, &destination).unwrap();
 
         move_file(&mut app, &server, &source, destination.clone());
-        assert!(
-            rename_file_result(&responses.recv().await.unwrap())
-                .is_err()
-        );
+        assert!(rename_file_result(&responses.recv().await.unwrap()).is_err());
         assert_eq!(fs::read_to_string(&source).unwrap(), "original\n");
         assert_eq!(fs::read_to_string(&destination).unwrap(), "original\n");
     });
 }
 
-fn dispatch(
-    app: &mut App,
-    server: &ModelHandle<ServerModel>,
-    request: client_message::Message,
-) {
+fn dispatch(app: &mut App, server: &ModelHandle<ServerModel>, request: client_message::Message) {
     let message = ClientMessage {
         request_id: RequestId::new().to_string(),
         message: Some(request),
@@ -186,8 +179,7 @@ fn remote_move_destination_setup_failure_leaves_source_unchanged() {
         fs::write(&source, "original\n").unwrap();
         fs::write(&blocker, "blocker").unwrap();
         move_file(&mut app, &server, &source, blocker.join("target.txt"));
-        let result =
-            rename_file_result(&responses.recv().await.unwrap());
+        let result = rename_file_result(&responses.recv().await.unwrap());
 
         assert!(result.is_err());
         assert_eq!(fs::read_to_string(&source).unwrap(), "original\n");
@@ -205,9 +197,7 @@ fn remote_move_native_rename_failure_reports_saved_source() {
         fs::write(&source, "original\n").unwrap();
         fs::create_dir(&target).unwrap();
         move_file(&mut app, &server, &source, target.clone());
-        let error =
-            rename_file_result(&responses.recv().await.unwrap())
-                .unwrap_err();
+        let error = rename_file_result(&responses.recv().await.unwrap()).unwrap_err();
 
         assert!(error.to_string().contains("Saved content at"));
         assert_eq!(fs::read_to_string(&source).unwrap(), "updated\n");

@@ -4,37 +4,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use command::blocking::Command;
-
 use zap_ng::features::FeatureFlag;
-use zap_ng::{
-    integration_testing::{
-        code_review::{
-            assert_code_review_anchor, assert_code_review_line_text, assert_code_review_loaded,
-            assert_code_review_scroll_region, scroll_code_review_to_deleted_range,
-            scroll_code_review_to_footer, scroll_code_review_to_header, scroll_code_review_to_line,
-            ScrollRegion,
-        },
-        terminal::wait_until_bootstrapped_single_pane_for_tab,
-        view_getters::{single_terminal_view_for_tab, workspace_view},
-    },
-    workspace::WorkspaceAction,
+use zap_ng::integration_testing::code_review::{
+    assert_code_review_anchor, assert_code_review_line_text, assert_code_review_loaded,
+    assert_code_review_scroll_region, scroll_code_review_to_deleted_range,
+    scroll_code_review_to_footer, scroll_code_review_to_header, scroll_code_review_to_line,
+    ScrollRegion,
 };
-use zap_ng_ui::{
-    async_assert,
-    integration::{AssertionCallback, TestStep},
-    App, WindowId,
-};
-
-use crate::{util::write_all_rc_files_for_test, Builder};
+use zap_ng::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use zap_ng::integration_testing::view_getters::{single_terminal_view_for_tab, workspace_view};
+use zap_ng::workspace::WorkspaceAction;
+use zap_ng_ui::integration::{AssertionCallback, TestStep};
+use zap_ng_ui::{async_assert, App, WindowId};
 
 use super::new_builder;
+use crate::util::write_all_rc_files_for_test;
+use crate::Builder;
 
 const TEST_FILE_NAME: &str = "scroll_target.txt";
 const TARGET_LINE_NUMBER: usize = 70;
@@ -173,7 +163,10 @@ fn code_review_scroll_anchor_builder(
                 .expect("should write initial committed contents");
             run_git(&repo_dir, &["init", "-b", "main"]);
             run_git(&repo_dir, &["config", "user.email", "test@example.com"]);
-            run_git(&repo_dir, &["config", "user.name", "ZapNG Integration Test"]);
+            run_git(
+                &repo_dir,
+                &["config", "user.name", "ZapNG Integration Test"],
+            );
             run_git(&repo_dir, &["add", TEST_FILE_NAME]);
             run_git(&repo_dir, &["commit", "-m", "Initial commit"]);
 
@@ -331,7 +324,10 @@ pub fn test_code_review_scroll_preserved_deleted_range() -> Builder {
                 .expect("should write initial committed contents");
             run_git(&repo_dir, &["init", "-b", "main"]);
             run_git(&repo_dir, &["config", "user.email", "test@example.com"]);
-            run_git(&repo_dir, &["config", "user.name", "ZapNG Integration Test"]);
+            run_git(
+                &repo_dir,
+                &["config", "user.name", "ZapNG Integration Test"],
+            );
             run_git(&repo_dir, &["add", TEST_FILE_NAME]);
             run_git(&repo_dir, &["commit", "-m", "Initial commit"]);
 
@@ -414,7 +410,10 @@ pub fn test_code_review_scroll_preserved_header_range() -> Builder {
                 .expect("should write initial committed contents");
             run_git(&repo_dir, &["init", "-b", "main"]);
             run_git(&repo_dir, &["config", "user.email", "test@example.com"]);
-            run_git(&repo_dir, &["config", "user.name", "ZapNG Integration Test"]);
+            run_git(
+                &repo_dir,
+                &["config", "user.name", "ZapNG Integration Test"],
+            );
             run_git(&repo_dir, &["add", TEST_FILE_NAME]);
             run_git(&repo_dir, &["commit", "-m", "Initial commit"]);
 
@@ -507,7 +506,10 @@ pub fn test_code_review_scroll_preserved_footer_range() -> Builder {
 
             run_git(&repo_dir, &["init", "-b", "main"]);
             run_git(&repo_dir, &["config", "user.email", "test@example.com"]);
-            run_git(&repo_dir, &["config", "user.name", "ZapNG Integration Test"]);
+            run_git(
+                &repo_dir,
+                &["config", "user.name", "ZapNG Integration Test"],
+            );
             run_git(&repo_dir, &["add", FIRST_FILE_NAME, SECOND_FILE_NAME]);
             run_git(&repo_dir, &["commit", "-m", "Initial commit"]);
 
@@ -601,7 +603,10 @@ pub fn test_code_review_scroll_preserved_second_file() -> Builder {
 
             run_git(&repo_dir, &["init", "-b", "main"]);
             run_git(&repo_dir, &["config", "user.email", "test@example.com"]);
-            run_git(&repo_dir, &["config", "user.name", "ZapNG Integration Test"]);
+            run_git(
+                &repo_dir,
+                &["config", "user.name", "ZapNG Integration Test"],
+            );
             run_git(&repo_dir, &["add", FIRST_FILE_NAME, SECOND_FILE_NAME]);
             run_git(&repo_dir, &["commit", "-m", "Initial commit"]);
 

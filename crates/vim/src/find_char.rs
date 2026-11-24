@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::vim::{Direction, FindCharDestination, FindCharMotion};
 use zap_ng_ui::text::TextBuffer;
+
+use crate::vim::{Direction, FindCharDestination, FindCharMotion};
 
 /// Find the destination column for Vim's f/F/t/T motions on a single line.
 ///

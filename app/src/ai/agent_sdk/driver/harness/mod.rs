@@ -15,16 +15,10 @@ use anyhow::Result;
 use async_trait::async_trait;
 use tempfile::NamedTempFile;
 use zap_ng_cli::agent::Harness;
-use zap_ng_managed_secrets::ManagedSecretValue;
-use zap_ng_ui::{ModelHandle, ModelSpawner, SingletonEntity};
-
-use crate::ai::agent_events::AgentEventStreamClient;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::terminal::cli_agent_sessions::{CLIAgentSessionStatus, CLIAgentSessionsModel};
-use crate::terminal::CLIAgent;
-use crate::util::path::resolve_executable;
 use zap_ng_cli::{OZ_CLI_ENV, OZ_HARNESS_ENV, OZ_PARENT_RUN_ID_ENV, OZ_RUN_ID_ENV};
 use zap_ng_core::channel::ChannelState;
+use zap_ng_managed_secrets::ManagedSecretValue;
+use zap_ng_ui::{ModelHandle, ModelSpawner, SingletonEntity};
 
 use super::terminal::{CommandHandle, TerminalDriver};
 use super::{
@@ -32,6 +26,11 @@ use super::{
     LEGACY_OZ_PARENT_STATE_ROOT_ENV, OZ_MESSAGE_LISTENER_MANAGED_EXTERNALLY_ENV,
     OZ_MESSAGE_LISTENER_STATE_ROOT_ENV,
 };
+use crate::ai::agent_events::AgentEventStreamClient;
+use crate::ai::ambient_agents::AmbientAgentTaskId;
+use crate::terminal::cli_agent_sessions::{CLIAgentSessionStatus, CLIAgentSessionsModel};
+use crate::terminal::CLIAgent;
+use crate::util::path::resolve_executable;
 
 mod claude_code;
 mod gemini;

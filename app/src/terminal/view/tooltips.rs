@@ -9,30 +9,24 @@
 use std::path::PathBuf;
 
 use pathfinder_geometry::vector::vec2f;
-
-use zap_ng_ui::{
-    assets::asset_cache::{AssetCache, AssetSource, LocalFileContentVersion},
-    elements::{
-        Border, CacheOption, ChildAnchor, ConstrainedBox, Container, CornerRadius, Dismiss, Flex,
-        Image, MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
-        PositionedElementOffsetBounds, Radius, Stack,
-    },
-    image_cache::ImageType,
-    AppContext, Element, EventContext, SingletonEntity, ViewContext,
+use zap_ng_ui::assets::asset_cache::{AssetCache, AssetSource, LocalFileContentVersion};
+use zap_ng_ui::elements::{
+    Border, CacheOption, ChildAnchor, ConstrainedBox, Container, CornerRadius, Dismiss, Flex,
+    Image, MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
+    PositionedElementOffsetBounds, Radius, Stack,
 };
+use zap_ng_ui::image_cache::ImageType;
+use zap_ng_ui::{AppContext, Element, EventContext, SingletonEntity, ViewContext};
 
 use super::{TerminalAction, TerminalView};
+use crate::appearance::Appearance;
+use crate::terminal::links::directly_open_link_keybinding_string;
+use crate::terminal::model::session::SessionId;
+use crate::terminal::model::{ObfuscateSecrets, Secret};
+use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
+use crate::terminal::view::SecretTooltip;
+use crate::terminal::TerminalModel;
 use crate::util::tooltips::{TooltipLink, TooltipRedaction};
-use crate::{
-    appearance::Appearance,
-    terminal::{
-        links::directly_open_link_keybinding_string,
-        model::{session::SessionId, ObfuscateSecrets, Secret},
-        safe_mode_settings::get_secret_obfuscation_mode,
-        view::SecretTooltip,
-        TerminalModel,
-    },
-};
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
@@ -93,12 +87,12 @@ fn open_in_zap_ng_tooltip(
     mouse_state: MouseStateHandle,
     app: &AppContext,
 ) -> Option<GridTooltipLink> {
-    use crate::{
-        settings::CodeSettings, util::file::external_editor::EditorSettings,
-        util::tooltips::should_show_open_in_zap_ng_link,
-    };
     use settings::Setting as _;
     use zap_ng_ui::SingletonEntity;
+
+    use crate::settings::CodeSettings;
+    use crate::util::file::external_editor::EditorSettings;
+    use crate::util::tooltips::should_show_open_in_zap_ng_link;
 
     if !should_show_open_in_zap_ng_link(&path, app) {
         return None;

@@ -4,18 +4,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashMap, future::Future, sync::Arc};
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::Arc;
 
 use zap_ng_ui::{Entity, SingletonEntity};
 
-use crate::{
-    ManagedSecret, ManagedSecretValue,
-    client::{
-        IdentityTokenOptions, ManagedSecretConfigs, ManagedSecretsClient, SecretOwner,
-        TaskIdentityToken,
-    },
-    envelope::UploadKey,
+use crate::client::{
+    IdentityTokenOptions, ManagedSecretConfigs, ManagedSecretsClient, SecretOwner,
+    TaskIdentityToken,
 };
+use crate::envelope::UploadKey;
+use crate::{ManagedSecret, ManagedSecretValue};
 
 /// Singleton model for working with ZapNG-managed secrets.
 pub struct ManagedSecretManager {

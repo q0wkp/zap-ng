@@ -3,20 +3,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::super::buffer::{AnchorRangeExt, TextSummary};
-use super::buffer::StylizedChar;
-use super::{buffer, Anchor, Buffer, DisplayPoint, Edit, Point, ToCharOffset};
-use crate::util::extensions::SliceExt as _;
+use std::cmp::{self, Ordering};
+use std::iter::Take;
+use std::ops::Range;
+
 use anyhow::{anyhow, Result};
-use std::{
-    cmp::{self, Ordering},
-    iter::Take,
-    ops::Range,
-};
 use string_offset::CharOffset;
 use sum_tree::{self, Cursor, Dimension, SeekBias, SumTree};
 use zap_ng_ui::text_layout::TextStyle;
 use zap_ng_ui::{AppContext, ModelHandle};
+
+use super::super::buffer::{AnchorRangeExt, TextSummary};
+use super::buffer::StylizedChar;
+use super::{buffer, Anchor, Buffer, DisplayPoint, Edit, Point, ToCharOffset};
+use crate::util::extensions::SliceExt as _;
 
 pub struct FoldMap {
     buffer: ModelHandle<Buffer>,

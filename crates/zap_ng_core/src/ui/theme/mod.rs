@@ -5,28 +5,24 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 pub mod color;
-pub mod ui_colors;
 pub mod phenomenon;
+pub mod ui_colors;
 
 use std::path::PathBuf;
 
-use crate::paths::themes_dir;
-
-use super::color::{
-    blend::Blend,
-    coloru_with_opacity,
-    contrast::{pick_best_foreground_color, MinimumAllowedContrast},
-    hex_color, mid_coloru, ContrastingColor, Opacity, OPAQUE,
-};
-
-// Import relative_luminance from contrast module for brightness calculation
-use crate::ui::color::contrast::relative_luminance;
-
-use self::color::CustomDetails;
-
 use dirs::home_dir;
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::{assets::asset_cache::AssetSource, color::ColorU, geometry::vector::vec2f};
+use zap_ng_ui::assets::asset_cache::AssetSource;
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::geometry::vector::vec2f;
+
+use self::color::CustomDetails;
+use super::color::blend::Blend;
+use super::color::contrast::{pick_best_foreground_color, MinimumAllowedContrast};
+use super::color::{coloru_with_opacity, hex_color, mid_coloru, ContrastingColor, Opacity, OPAQUE};
+use crate::paths::themes_dir;
+// Import relative_luminance from contrast module for brightness calculation
+use crate::ui::color::contrast::relative_luminance;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Image {

@@ -4,10 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: gave each rules file name its own slot, so that CLAUDE.md is kept through indexing, file updates and persistence; renamed the Warp and Zap names to ZapNG.
 
-use anyhow::Result;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+use anyhow::Result;
 use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
 /// 默认规则文件列表。顺序 = 优先级(靠前者优先);同目录多个文件

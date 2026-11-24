@@ -5,9 +5,11 @@
 
 use std::sync::LazyLock;
 
-use zap_ng_ui::{keymap::Keystroke, AppContext};
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::AppContext;
 
-use crate::{terminal::TerminalModel, util::bindings::keybinding_name_to_keystroke};
+use crate::terminal::TerminalModel;
+use crate::util::bindings::keybinding_name_to_keystroke;
 
 pub const ACCEPT_PROMPT_SUGGESTION_KEYBINDING: &str = "terminal:accept_prompt_suggestions";
 

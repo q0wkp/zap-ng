@@ -11,39 +11,41 @@ pub mod web_intent_parser;
 #[cfg(target_family = "wasm")]
 pub mod browser_url_handler;
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+
+use anyhow::{anyhow, ensure, Result};
+use url::Url;
+use zap_ng_ui::notification::UserNotification;
+use zap_ng_ui::platform::TerminationMode;
+use zap_ng_ui::{
+    AppContext, EntityId, SingletonEntity as _, TypedActionView, ViewHandle, WindowId,
+};
+
+use self::docker::open_docker_container;
 use crate::ai::agent::api::ServerConversationToken;
-use crate::drive::ZapNGDriveObjectSettings;
+use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
+use crate::cloud_object::ObjectType;
+use crate::drive::{ZapNGDriveObjectArgs, ZapNGDriveObjectSettings};
 use crate::launch_configs::launch_config::LaunchConfig;
 use crate::linear::{LinearAction, LinearIssueWork};
 use crate::root_view::{open_new_window_get_handles, OpenLaunchConfigArg};
 use crate::server::ids::ServerId;
 use crate::server::telemetry::{LaunchConfigUiLocation, TelemetryEvent};
+use crate::settings_view::SettingsSection;
+use crate::user_config::load_launch_configs;
 use crate::util::openable_file_type::{
     is_file_openable_in_zap_ng, is_markdown_file, is_runnable_shell_script, starts_with_shebang,
 };
-use crate::workspace::active_terminal_in_window;
-use crate::workspace::{Workspace, WorkspaceAction, WorkspaceRegistry};
-use crate::{cloud_object::ObjectType, workspace::ToastStack};
-use crate::{drive::ZapNGDriveObjectArgs, view_components::DismissibleToast};
-
-use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
-use crate::settings_view::SettingsSection;
-use crate::user_config::load_launch_configs;
+use crate::view_components::DismissibleToast;
+use crate::workspace::{
+    active_terminal_in_window, ToastStack, Workspace, WorkspaceAction, WorkspaceRegistry,
+};
 use crate::{
     quake_mode_window_id, quake_mode_window_is_open, safe_info, send_telemetry_from_app_ctx,
     ChannelState, OpenPath,
 };
-use anyhow::{anyhow, ensure, Result};
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::str::FromStr;
-use url::Url;
-use zap_ng_ui::notification::UserNotification;
-use zap_ng_ui::{platform::TerminationMode, SingletonEntity as _, TypedActionView};
-
-use zap_ng_ui::{AppContext, EntityId, ViewHandle, WindowId};
-
-use self::docker::open_docker_container;
 
 const DESKTOP_REDIRECT_URI_PATH: &str = "/desktop_redirect";
 
@@ -287,9 +289,7 @@ impl UriHost {
                         // `SettingsSection::OzCloudAPIKeys`(云端 API key 管理页),
                         // 随 UI 一同物理删。保留 arm 以记录原意图,物理处理为 no-op。
                         "platform" => {
-                            log::warn!(
-                                "warp://settings/platform 路由在 ZapNG 中已下线,忽略该请求"
-                            );
+                            log::warn!("warp://settings/platform 路由在 ZapNG 中已下线,忽略该请求");
                         }
                         "appearance" => {
                             dispatch_action_in_new_or_existing_window(
@@ -807,10 +807,8 @@ fn open_file(window_id: Option<WindowId>, path: PathBuf, ctx: &mut AppContext) {
         {
             use crate::code::editor_management::CodeSource;
             use crate::root_view::{open_new_with_workspace_source, NewWorkspaceSource};
-            use crate::util::{
-                file::external_editor::EditorSettings,
-                openable_file_type::resolve_file_target_to_open_in_zap_ng,
-            };
+            use crate::util::file::external_editor::EditorSettings;
+            use crate::util::openable_file_type::resolve_file_target_to_open_in_zap_ng;
 
             // Open text/code files in ZapNG's code editor, respecting the user's layout preference.
             let editor_settings = EditorSettings::as_ref(ctx);

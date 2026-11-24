@@ -3,12 +3,14 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::Point;
-use crate::{
-    event::DispatchedEvent, AfterLayoutContext, AppContext, Element, EventContext, LayoutContext,
-    PaintContext, SizeConstraint,
-};
 use pathfinder_geometry::vector::Vector2F;
+
+use super::Point;
+use crate::event::DispatchedEvent;
+use crate::{
+    AfterLayoutContext, AppContext, Element, EventContext, LayoutContext, PaintContext,
+    SizeConstraint,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Size {

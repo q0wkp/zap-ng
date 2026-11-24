@@ -3,14 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed a Windows-only test ignore; renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{assets::asset_cache::AssetSource, App};
-
-use crate::{
-    terminal::ssh::util::convert_script_to_one_line,
-    test_util::settings::initialize_settings_for_tests, Assets,
-};
+use zap_ng_ui::assets::asset_cache::AssetSource;
+use zap_ng_ui::App;
 
 use super::*;
+use crate::terminal::ssh::util::convert_script_to_one_line;
+use crate::test_util::settings::initialize_settings_for_tests;
+use crate::Assets;
 
 fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);

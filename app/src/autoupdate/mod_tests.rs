@@ -4,19 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added a test that a package-manager install is updated by running its upgrade command; renamed the Warp and Zap names to ZapNG.
 
-use chrono::{Local, TimeZone};
 use std::sync::Arc;
-use zap_ng_ui::{App, ModelHandle, UpdateModel};
 
-use crate::{
-    auth::{AuthManager, AuthStateProvider},
-    settings::AutoupdateSettings,
-};
-
+use chrono::{Local, TimeZone};
 use settings::{Setting as _, SettingsManager};
 use zap_ng_core::execution_mode::{AppExecutionMode, ExecutionMode};
+use zap_ng_ui::{App, ModelHandle, UpdateModel};
 
 use super::*;
+use crate::auth::{AuthManager, AuthStateProvider};
+use crate::settings::AutoupdateSettings;
 
 fn initialize_app(app: &mut App) -> ModelHandle<AutoupdateState> {
     app.add_singleton_model(|_| SettingsManager::default());
@@ -672,7 +669,9 @@ fn test_package_manager_update_runs_a_command() {
                 RequestType::Poll,
                 make_version_info(v2, false),
                 "id_v2".to_string(),
-                Ok(DownloadReady::RunCommand("pacstall -I zap-ng-deb".to_string())),
+                Ok(DownloadReady::RunCommand(
+                    "pacstall -I zap-ng-deb".to_string(),
+                )),
                 ctx,
             );
             assert_eq!(

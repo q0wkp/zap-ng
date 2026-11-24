@@ -6,32 +6,36 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
-
-use anyhow::anyhow;
-use chrono::{DateTime, Local, NaiveDateTime};
-use itertools::Itertools as _;
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
-use warp_multi_agent_api::response_event::stream_finished::ConversationUsageMetadata;
-use warp_multi_agent_api::{
-    client_action::{Action, StartNewConversation},
-    response_event::stream_finished::TokenUsage,
-};
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
-
 #[cfg(feature = "local_fs")]
 use std::sync::{Arc, Mutex};
 
+use anyhow::anyhow;
+use chrono::{DateTime, Local, NaiveDateTime};
 #[cfg(feature = "local_fs")]
 use diesel::SqliteConnection;
+use itertools::Itertools as _;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+use warp_multi_agent_api::client_action::{Action, StartNewConversation};
+use warp_multi_agent_api::response_event::stream_finished::{
+    ConversationUsageMetadata, TokenUsage,
+};
+use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
+use super::controller::response_stream::ResponseStreamId;
+use super::persistence::{PersistedAIInput, PersistedAIInputType};
+use super::RequestInput;
 use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::agent::conversation::ConversationStatus;
-use crate::ai::agent::conversation::UpdateConversationError;
+use crate::ai::agent::conversation::{
+    AIConversation, AIConversationId, ConversationStatus, UpdateConversationError,
+};
 use crate::ai::agent::task::helper::{MessageExt, ToolCallExt};
 use crate::ai::agent::task::TaskId;
-use crate::ai::agent::AIAgentExchangeId;
-use crate::ai::agent::CancellationReason;
+use crate::ai::agent::{
+    AIAgentActionId, AIAgentExchange, AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus,
+    CancellationReason, FinishedAIAgentOutput, MessageId, RenderableAIError, RequestCost,
+    Suggestions,
+};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::artifacts::Artifact;
 use crate::ai::byop_readiness::{
@@ -39,27 +43,14 @@ use crate::ai::byop_readiness::{
 };
 use crate::ai::document::ai_document_model::AIDocumentModel;
 use crate::input_suggestions::HistoryOrder;
-use crate::persistence::model::AgentConversationData;
+use crate::persistence::model::{AgentConversation, AgentConversationData};
 use crate::persistence::ModelEvent;
-use crate::terminal::model::block::BlockId;
-use crate::terminal::view::blocklist_filter;
-use crate::GlobalResourceHandlesProvider;
-use crate::{
-    ai::agent::{
-        conversation::{AIConversation, AIConversationId},
-        AIAgentActionId, AIAgentExchange, AIAgentInput, AIAgentOutputStatus, FinishedAIAgentOutput,
-        MessageId, RenderableAIError, RequestCost, Suggestions,
-    },
-    persistence::model::AgentConversation,
-    ui_components::icons::Icon,
-};
-
 #[cfg(feature = "local_fs")]
 use crate::persistence::{database_file_path, establish_ro_connection};
-
-use super::controller::response_stream::ResponseStreamId;
-use super::persistence::{PersistedAIInput, PersistedAIInputType};
-use super::RequestInput;
+use crate::terminal::model::block::BlockId;
+use crate::terminal::view::blocklist_filter;
+use crate::ui_components::icons::Icon;
+use crate::GlobalResourceHandlesProvider;
 
 mod conversation_loader;
 pub use conversation_loader::{

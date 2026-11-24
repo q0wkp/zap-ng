@@ -4,17 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    async_assert, async_assert_eq,
-    integration::{AssertionCallback, AssertionWithDataCallback},
-    App, ViewHandle,
-};
+use zap_ng_ui::integration::{AssertionCallback, AssertionWithDataCallback};
+use zap_ng_ui::{async_assert, async_assert_eq, App, ViewHandle};
 
-use crate::{
-    integration_testing::{cloud_object::assert_metadata_revision, view_getters::workflow_view},
-    server::ids::SyncId,
-    workflows::{workflow_view::WorkflowView, WorkflowId, WorkflowObjectModel},
-};
+use crate::integration_testing::cloud_object::assert_metadata_revision;
+use crate::integration_testing::view_getters::workflow_view;
+use crate::server::ids::SyncId;
+use crate::workflows::workflow_view::WorkflowView;
+use crate::workflows::{WorkflowId, WorkflowObjectModel};
 
 /// Asserts metadata exists for the workflow with the given key and that the revision in that
 /// metadata matches the given expected revision.

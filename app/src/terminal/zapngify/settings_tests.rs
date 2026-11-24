@@ -7,9 +7,10 @@
 // program, which would receive that script as input.
 #[test]
 fn test_zmx_attach_is_not_a_subshell_command() {
-    use crate::test_util::settings::initialize_settings_for_tests;
-    use zap_ng_util::path::ShellFamily;
     use zap_ng_ui::{App, SingletonEntity};
+    use zap_ng_util::path::ShellFamily;
+
+    use crate::test_util::settings::initialize_settings_for_tests;
 
     App::test((), |mut app| async move {
         initialize_settings_for_tests(&mut app);

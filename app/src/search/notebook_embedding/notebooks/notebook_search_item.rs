@@ -5,32 +5,26 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use ordered_float::OrderedFloat;
-use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, MainAxisAlignment,
-        MainAxisSize, ParentElement, Text,
-    },
-    fonts::{Properties, Weight},
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Element, SingletonEntity,
+use zap_ng_ui::elements::{
+    ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, MainAxisAlignment,
+    MainAxisSize, ParentElement, Text,
 };
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
+use crate::appearance::Appearance;
+use crate::cloud_object::StoredObject;
+use crate::drive::cloud_object_styling::zap_ng_drive_icon_color;
+use crate::drive::DriveObjectType;
+use crate::notebooks::NotebookObject;
+use crate::search::item::{IconLocation, SearchItem};
+use crate::search::notebook_embedding::embedded_fuzzy_match::FuzzyMatchEmbeddedObjectResult;
+use crate::search::notebook_embedding::searcher::EmbeddingSearchItemAction;
+use crate::search::notebook_embedding::view::styles;
 use crate::search::result_renderer::ItemHighlightState;
-use crate::{
-    appearance::Appearance,
-    cloud_object::StoredObject,
-    drive::{cloud_object_styling::zap_ng_drive_icon_color, DriveObjectType},
-    search::{
-        item::IconLocation,
-        notebook_embedding::{
-            embedded_fuzzy_match::FuzzyMatchEmbeddedObjectResult,
-            searcher::EmbeddingSearchItemAction, view::styles,
-        },
-    },
-    themes::theme::Fill,
-    ui_components::icons::Icon,
-};
-use crate::{notebooks::NotebookObject, search::item::SearchItem};
+use crate::themes::theme::Fill;
+use crate::ui_components::icons::Icon;
 
 /// The size of the object type icons, in pixels.
 const ICON_SIZE: f32 = 16.;

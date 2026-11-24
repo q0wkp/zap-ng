@@ -4,28 +4,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_ui::{AppContext, ModelContext, SingletonEntity};
-
-use crate::{
-    ai::{
-        agent::{
-            conversation::AIConversationId, AIAgentAttachment, AIAgentContext, AIAgentInput,
-            CloneRepositoryURL, EntrypointType, RequestMetadata, UserQueryMode,
-        },
-        blocklist::agent_view::AgentViewEntryOrigin,
-    },
-    search::slash_command_menu::static_commands::commands,
-    terminal::input::slash_commands::SlashCommandTrigger,
-    BlocklistAIHistoryModel,
-};
 
 use super::{
     input_context_for_request, parse_context_attachments, BlocklistAIController,
     BlocklistAIControllerEvent, RequestInput,
 };
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::{
+    AIAgentAttachment, AIAgentContext, AIAgentInput, CloneRepositoryURL, EntrypointType,
+    RequestMetadata, UserQueryMode,
+};
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::search::slash_command_menu::static_commands::commands;
+use crate::terminal::input::slash_commands::SlashCommandTrigger;
+use crate::BlocklistAIHistoryModel;
 
 pub enum SlashCommandRequest {
     CreateNewProject {

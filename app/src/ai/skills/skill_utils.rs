@@ -6,22 +6,21 @@
 
 //! Utility functions for working with skills.
 
-use super::{SkillDescriptor, SkillManager};
-use crate::ai::blocklist::view_util::render_provider_icon_button;
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
 use ai::skills::{
     home_skills_path, provider_rank, ParsedSkill, SkillProvider, SKILL_PROVIDER_DEFINITIONS,
 };
-use std::collections::hash_map::Entry;
-use std::collections::HashMap;
-use std::path::Path;
-use std::path::PathBuf;
 use zap_ng_core::ui::appearance::Appearance;
 use zap_ng_core::ui::theme::color::internal_colors;
 use zap_ng_core::ui::Icon;
 use zap_ng_ui::prelude::MouseStateHandle;
-use zap_ng_ui::EventContext;
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use zap_ng_ui::{AppContext, Element, EventContext, SingletonEntity};
 
+use super::{SkillDescriptor, SkillManager};
+use crate::ai::blocklist::view_util::render_provider_icon_button;
 use crate::zap_ng_managed_paths_watcher::zap_ng_managed_skill_dirs;
 
 /// Deduplicates skills by **name and owning directory**, keeping a single best representative per

@@ -3,14 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_ui::elements::{
+    ClippedScrollStateHandle, Container, CrossAxisAlignment, DispatchEventResult, EventHandler,
+    Flex, Hoverable, MouseInBehavior, MouseStateHandle, ParentElement, SavePosition, ScrollTarget,
+    ScrollToPositionMode,
+};
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::ui_components::button::Button;
+use zap_ng_ui::ui_components::components::UiComponent;
 use zap_ng_ui::{
-    elements::{
-        ClippedScrollStateHandle, Container, CrossAxisAlignment, DispatchEventResult, EventHandler,
-        Flex, Hoverable, MouseInBehavior, MouseStateHandle, ParentElement, SavePosition,
-        ScrollTarget, ScrollToPositionMode,
-    },
-    keymap::FixedBinding,
-    ui_components::{button::Button, components::UiComponent},
     AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle, WeakViewHandle,
 };
 

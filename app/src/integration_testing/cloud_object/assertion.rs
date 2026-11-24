@@ -4,14 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{async_assert, integration::AssertionCallback};
+use zap_ng_ui::async_assert;
+use zap_ng_ui::integration::AssertionCallback;
 
-use crate::{
-    cloud_object::{
-        model::persistence::ObjectStoreModel, GenericStoredObject, Revision, StoredObjectModel,
-    },
-    server::ids::{HashableId, ServerId, SyncId, ToServerId},
-};
+use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::{GenericStoredObject, Revision, StoredObjectModel};
+use crate::server::ids::{HashableId, ServerId, SyncId, ToServerId};
 
 /// Asserts metadata exists for the object with the given key and that the revision in that
 /// metadata matches the given expected revision.

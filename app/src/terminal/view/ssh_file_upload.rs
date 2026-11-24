@@ -4,27 +4,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{collections::HashMap, path::Path};
+use std::collections::HashMap;
+use std::path::Path;
 
 use itertools::Itertools;
 use markdown_parser::{
     FormattedText, FormattedTextFragment, FormattedTextHeader, FormattedTextLine,
 };
 use zap_ng_core::command::ExitCode;
-use zap_ng_core::ui::{appearance::Appearance, color::blend::Blend as _};
-use zap_ng_ui::{
-    elements::{
-        Border, Container, CornerRadius, CrossAxisAlignment, Flex, FormattedTextElement,
-        HighlightedHyperlink, MainAxisSize, MouseStateHandle, ParentElement, Radius,
-    },
-    ui_components::{button::ButtonVariant, components::UiComponent as _},
-    Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::color::blend::Blend as _;
+use zap_ng_ui::elements::{
+    Border, Container, CornerRadius, CrossAxisAlignment, Flex, FormattedTextElement,
+    HighlightedHyperlink, MainAxisSize, MouseStateHandle, ParentElement, Radius,
 };
+use zap_ng_ui::ui_components::button::ButtonVariant;
+use zap_ng_ui::ui_components::components::UiComponent as _;
+use zap_ng_ui::{Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
-use crate::{
-    terminal::ssh::util::InteractiveSshCommand, ui_components::buttons::icon_button,
-    ui_components::icons::Icon,
-};
+use crate::terminal::ssh::util::InteractiveSshCommand;
+use crate::ui_components::buttons::icon_button;
+use crate::ui_components::icons::Icon;
 
 pub type FileUploadId = usize;
 
@@ -482,7 +482,9 @@ impl FileUpload {
                 appearance.theme().active_ui_text_color().into_solid(),
                 HighlightedHyperlink::default(),
             )
-            .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+            .with_heading_to_font_size_multipliers(
+                appearance.heading_font_size_multipliers().clone(),
+            )
             .finish(),
         )
         .with_uniform_margin(4.)

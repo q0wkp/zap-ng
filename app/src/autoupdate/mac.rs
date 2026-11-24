@@ -6,38 +6,34 @@
 
 #![allow(deprecated)]
 
-use command::{blocking, r#async::Command};
-use futures::StreamExt;
-use futures_lite::future;
-use instant::Instant;
-use std::{
-    env,
-    ffi::CString,
-    fs,
-    os::unix::{ffi::OsStrExt as _, fs::MetadataExt, io::AsRawFd as _},
-    path::{Path, PathBuf},
-    str,
-    time::Duration,
-};
-use zap_ng_core::safe_error;
+use std::ffi::CString;
+use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::MetadataExt;
+use std::os::unix::io::AsRawFd as _;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use std::{env, fs, str};
 
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use channel_versions::VersionInfo;
-use nix::unistd::{fchown, getgid};
-use nix::{errno::Errno, unistd::getuid};
+use command::blocking;
+use command::r#async::Command;
+use futures::StreamExt;
+use futures_lite::future;
+use instant::Instant;
+use nix::errno::Errno;
+use nix::unistd::{fchown, getgid, getuid};
 use zap_ng_core::macos::get_bundle_path;
+use zap_ng_core::safe_error;
 use zap_ng_ui::{AppContext, ModelContext, SingletonEntity};
-
-use crate::{
-    appearance::AppearanceManager,
-    autoupdate::{AutoupdateStage, AutoupdateState},
-    channel::{Channel, ChannelState},
-    safe_info,
-};
 
 use super::{
     github, release_assets_directory_url, DownloadProgress, DownloadReady, ProgressCallback,
 };
+use crate::appearance::AppearanceManager;
+use crate::autoupdate::{AutoupdateStage, AutoupdateState};
+use crate::channel::{Channel, ChannelState};
+use crate::safe_info;
 
 // Relative path to the directory containing old executables from before an autoupdate.
 //
@@ -822,18 +818,12 @@ async fn download_dmg(
         if downloaded - last_reported >= REPORT_BYTES_THRESHOLD
             || last_reported_at.elapsed() >= REPORT_TIME_THRESHOLD
         {
-            on_progress(DownloadProgress {
-                downloaded,
-                total,
-            });
+            on_progress(DownloadProgress { downloaded, total });
             last_reported = downloaded;
             last_reported_at = Instant::now();
         }
     }
-    on_progress(DownloadProgress {
-        downloaded,
-        total,
-    });
+    on_progress(DownloadProgress { downloaded, total });
     file.sync_data().await?;
 
     log::info!("Wrote DMG to tempfile at {:?}", &dmg_file);
@@ -893,9 +883,7 @@ fn update_url(channel: Channel, version: &str) -> String {
                 release.tag_name
             );
         }
-        return format!(
-            "https://github.com/q0wkp/zap-ng/releases/download/v{version}/{asset}"
-        );
+        return format!("https://github.com/q0wkp/zap-ng/releases/download/v{version}/{asset}");
     }
     format!(
         "{}/{}",

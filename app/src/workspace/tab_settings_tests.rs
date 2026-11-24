@@ -4,10 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::*;
-use crate::test_util::settings::initialize_settings_for_tests;
 use settings::Setting;
 use zap_ng_ui::{App, SingletonEntity};
+
+use super::*;
+use crate::test_util::settings::initialize_settings_for_tests;
 
 #[test]
 fn use_latest_user_prompt_as_conversation_title_in_tab_names_defaults_to_false() {

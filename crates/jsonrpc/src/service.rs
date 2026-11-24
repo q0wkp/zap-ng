@@ -3,20 +3,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    collections::HashMap,
-    sync::{
-        atomic::{AtomicI32, Ordering},
-        Arc, Mutex,
-    },
-};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::{Arc, Mutex};
+
+use anyhow::{anyhow, Result};
+use futures::channel::oneshot;
+use futures::lock::Mutex as AsyncMutex;
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
+use serde_json::Value;
+use zap_ng_ui::r#async::executor::Background;
 
 use crate::transport::Transport;
-use anyhow::{anyhow, Result};
-use futures::{channel::oneshot, lock::Mutex as AsyncMutex};
-use serde::{Deserialize, Serialize};
-use serde_json::{value::RawValue, Value};
-use zap_ng_ui::r#async::executor::Background;
 
 pub const JSON_RPC_VERSION: &str = "2.0";
 

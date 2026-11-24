@@ -3,6 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashSet;
+
+use pathfinder_geometry::rect::RectF;
+use zap_ng_ui::elements::DraggableState;
+use zap_ng_ui::geometry::vector::{vec2f, Vector2F};
+use zap_ng_ui::platform::TerminationMode;
+use zap_ng_ui::windowing::WindowManager;
+use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, WindowId};
+
 /// Singleton model that owns all cross-window tab drag state.
 ///
 /// # Overview
@@ -80,13 +89,6 @@
 use crate::tab::tab_position_id;
 use crate::workspace::view::{tab_bar_rects_for_window, TransferredTab, TAB_BAR_POSITION_ID};
 use crate::workspace::WorkspaceRegistry;
-use pathfinder_geometry::rect::RectF;
-use std::collections::HashSet;
-use zap_ng_ui::elements::DraggableState;
-use zap_ng_ui::geometry::vector::{vec2f, Vector2F};
-use zap_ng_ui::platform::TerminationMode;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, WindowId};
 
 /// Identifies a window and tab-bar index where a dragged tab can be attached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

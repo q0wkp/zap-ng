@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::CursorThemeCrawler;
 use ::virtual_fs::{Stub, VirtualFS};
+
+use super::CursorThemeCrawler;
 
 #[test]
 fn test_no_themes_found() {

@@ -4,29 +4,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added action buttons before the expansion chevron, used for a Stop button on a running command; renamed the Warp and Zap names to ZapNG.
 
-use pathfinder_color::ColorU;
 use std::borrow::Cow;
 use std::rc::Rc;
-use zap_ng_core::ui::{appearance::Appearance, theme::color::internal_colors};
-use zap_ng_ui::{
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult,
-        EventHandler, Expanded, Flex, FormattedTextElement, Hoverable, MainAxisAlignment,
-        MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, SizeConstraintCondition,
-        SizeConstraintSwitch, Text,
-    },
-    fonts::FamilyId,
-    platform::Cursor,
-    AppContext, Element, EventContext, SingletonEntity,
-};
 
-use crate::{
-    ai::blocklist::inline_action::inline_action_icons::icon_size,
-    ui_components::blended_colors,
-    view_components::compactible_action_button::{
-        render_compact_and_regular_button_rows, render_expansion_icon,
-        RenderCompactibleActionButton,
-    },
+use pathfinder_color::ColorU;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult,
+    EventHandler, Expanded, Flex, FormattedTextElement, Hoverable, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, Shrinkable, SizeConstraintCondition,
+    SizeConstraintSwitch, Text,
+};
+use zap_ng_ui::fonts::FamilyId;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::{AppContext, Element, EventContext, SingletonEntity};
+
+use crate::ai::blocklist::inline_action::inline_action_icons::icon_size;
+use crate::ui_components::blended_colors;
+use crate::view_components::compactible_action_button::{
+    render_compact_and_regular_button_rows, render_expansion_icon, RenderCompactibleActionButton,
 };
 
 /// Same padding constants as the original for consistency
@@ -263,7 +260,9 @@ impl HeaderConfig {
                     text_color,
                     Default::default(),
                 )
-                .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+                .with_heading_to_font_size_multipliers(
+                    appearance.heading_font_size_multipliers().clone(),
+                )
                 .set_selectable(self.is_text_selectable);
                 if !self.soft_wrap_title {
                     element = element.with_no_text_wrapping();

@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::platform::mac::rendering::metal::renderer::Renderer;
 use std::collections::HashMap;
 
 use zap_ng_ui_core::rendering;
+
+use crate::platform::mac::rendering::metal::renderer::Renderer;
 
 pub struct RendererManager {
     /// Maps a device's registry ID to its renderer (collection of state related

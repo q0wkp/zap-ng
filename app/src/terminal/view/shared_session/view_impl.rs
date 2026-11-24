@@ -6,21 +6,41 @@
 
 //! [`TerminalView`]-specific implementation for shared sessions.
 
+use chrono::{DateTime, Local};
+use itertools::Itertools;
+use settings::Setting as _;
+use zap_ng_core::semantic_selection::SemanticSelection;
+use zap_ng_ui::r#async::Timer;
+use zap_ng_ui::units::IntoLines;
+use zap_ng_ui::{AppContext, ModelHandle, SingletonEntity, ViewContext};
+
+use super::adapter::{Adapter, Kind, Participant};
+use super::sharer::inactivity_modal::InactivityModalEvent;
+use super::sharer::Sharer;
+use super::viewer::Viewer;
+use super::ConversationEndedTombstoneView;
 use crate::context_chips::ContextChipKind;
 use crate::editor::{InteractionState, ReplicaId};
+use crate::menu::{MenuItem, MenuItemFields};
 use crate::settings::InputModeSettings;
 use crate::terminal::block_list_viewport::ScrollPositionUpdate;
 use crate::terminal::model::blocks::BlockListPoint;
 use crate::terminal::model::index::Point;
 use crate::terminal::model::terminal_model::WithinBlock;
-use crate::terminal::shared_session::protocol::RoleUpdatedReason;
-use crate::terminal::shared_session::protocol::SessionSourceType;
-use crate::terminal::shared_session::protocol::{ParticipantId, Role, SessionId, WindowSize};
-use crate::terminal::shared_session::protocol::{RoleUpdateReason, SessionEndedReason};
+use crate::terminal::shared_session::participant_avatar_view::{
+    ParticipantAvatarEvent, ParticipantAvatarView,
+};
+use crate::terminal::shared_session::presence_manager::{
+    Event as PresenceManagerEvent, PresenceManager,
+};
+use crate::terminal::shared_session::protocol::{
+    ParticipantId, ParticipantList, ParticipantPresenceUpdate, Role, RoleUpdateReason,
+    RoleUpdatedReason, SessionEndedReason, SessionId, SessionSourceType, WindowSize,
+};
+use crate::terminal::shared_session::selections::point_to_session_sharing;
 use crate::terminal::shared_session::settings::SharedSessionSettings;
 use crate::terminal::shared_session::{
-    selections::point_to_session_sharing, SharedSessionActionSource, SharedSessionScrollbackType,
-    SharedSessionStatus,
+    SharedSessionActionSource, SharedSessionScrollbackType, SharedSessionStatus,
 };
 use crate::terminal::view::{
     ContextMenuAction, Event, InlineBannerItem, InlineBannerType, RichContentInsertionPosition,
@@ -28,33 +48,6 @@ use crate::terminal::view::{
 };
 use crate::terminal::TerminalModel;
 use crate::view_components::ToastFlavor;
-use crate::{
-    menu::{MenuItem, MenuItemFields},
-    terminal::shared_session::presence_manager::{Event as PresenceManagerEvent, PresenceManager},
-};
-use chrono::{DateTime, Local};
-use itertools::Itertools;
-use zap_ng_ui::r#async::Timer;
-
-use settings::Setting as _;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_ui::units::IntoLines;
-use zap_ng_ui::SingletonEntity;
-use zap_ng_ui::{ModelHandle, ViewContext};
-
-use crate::terminal::shared_session::participant_avatar_view::ParticipantAvatarEvent;
-use crate::terminal::shared_session::participant_avatar_view::ParticipantAvatarView;
-
-use crate::terminal::shared_session::protocol::ParticipantList;
-use crate::terminal::shared_session::protocol::ParticipantPresenceUpdate;
-
-use zap_ng_ui::AppContext;
-
-use super::adapter::{Adapter, Kind, Participant};
-use super::sharer::inactivity_modal::InactivityModalEvent;
-use super::sharer::Sharer;
-use super::viewer::Viewer;
-use super::ConversationEndedTombstoneView;
 
 impl TerminalView {
     pub fn sharer_session_kind(&self) -> Option<&Kind> {

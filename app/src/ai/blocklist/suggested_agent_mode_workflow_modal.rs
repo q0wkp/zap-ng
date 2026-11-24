@@ -4,33 +4,33 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    ai::agent::SuggestedAgentModeWorkflow,
-    modal::{Modal, ModalEvent},
-    pane_group::PaneEvent,
-    server::ids::SyncId,
-    ui_components::blended_colors,
-    workflows::{
-        workflow_view::{WorkflowView, WorkflowViewEvent},
-        WorkflowSelectionSource, WorkflowSource, WorkflowType,
-    },
-    workspaces::user_workspaces::UserWorkspaces,
-    TelemetryEvent,
-};
+use std::collections::HashMap;
+use std::default::Default;
+use std::sync::Arc;
+
 use pathfinder_geometry::vector::vec2f;
-use std::{collections::HashMap, default::Default, sync::Arc};
-use zap_ng_core::{send_telemetry_from_ctx, ui::appearance::Appearance};
+use zap_ng_core::send_telemetry_from_ctx;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_ui::elements::{
+    ChildAnchor, Empty, OffsetPositioning, PositionedElementAnchor, PositionedElementOffsetBounds,
+};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::components::{Coords, UiComponentStyles};
 use zap_ng_ui::{
-    elements::{
-        ChildAnchor, Empty, OffsetPositioning, PositionedElementAnchor,
-        PositionedElementOffsetBounds,
-    },
-    fonts::Weight,
-    keymap::FixedBinding,
-    presenter::ChildView,
-    ui_components::components::{Coords, UiComponentStyles},
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+use crate::ai::agent::SuggestedAgentModeWorkflow;
+use crate::modal::{Modal, ModalEvent};
+use crate::pane_group::PaneEvent;
+use crate::server::ids::SyncId;
+use crate::ui_components::blended_colors;
+use crate::workflows::workflow_view::{WorkflowView, WorkflowViewEvent};
+use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::TelemetryEvent;
 
 const SUGGESTED_PROMPT_MODAL_HEADER: &str = "Prompt";
 

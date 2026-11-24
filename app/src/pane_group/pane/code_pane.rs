@@ -4,21 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_util::path::LineAndColumnArg;
 use zap_ng_ui::{AppContext, ModelHandle, SingletonEntity, View, ViewContext, ViewHandle};
-
-use crate::{
-    app_state::{CodePaneSnapShot, CodePaneTabSnapshot, LeafContents},
-    code::{
-        editor_management::{CodeEditorStatus, CodeManager, CodeSource},
-        view::{CodeView, CodeViewEvent},
-    },
-    pane_group::PaneGroup,
-};
+use zap_ng_util::path::LineAndColumnArg;
 
 use super::{
     DetachType, PaneConfiguration, PaneContent, PaneId, PaneView, ShareableLink, ShareableLinkError,
 };
+use crate::app_state::{CodePaneSnapShot, CodePaneTabSnapshot, LeafContents};
+use crate::code::editor_management::{CodeEditorStatus, CodeManager, CodeSource};
+use crate::code::view::{CodeView, CodeViewEvent};
+use crate::pane_group::PaneGroup;
 
 pub struct CodePane {
     view: ViewHandle<PaneView<CodeView>>,
@@ -145,8 +140,9 @@ impl PaneContent for CodePane {
                     // Track the opened file in the OpenedFilesModel
                     #[cfg(feature = "local_fs")]
                     {
-                        use crate::code::opened_files::OpenedFilesModel;
                         use repo_metadata::repositories::DetectedRepositories;
+
+                        use crate::code::opened_files::OpenedFilesModel;
 
                         if let Some(repo_path) =
                             DetectedRepositories::as_ref(ctx).get_root_for_path(file_path)

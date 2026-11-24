@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{completer::TopLevelCommandCaseSensitivity, signatures::CommandRegistry};
+use crate::completer::TopLevelCommandCaseSensitivity;
+use crate::signatures::CommandRegistry;
 
 /// Returns the name of the argument that should be given at `idx` for the given command.
 pub(super) fn argument_name_at_index_for_command(

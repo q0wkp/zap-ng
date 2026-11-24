@@ -4,42 +4,38 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::features::FeatureFlag;
 use async_channel::TryRecvError;
 use string_offset::CharOffset;
-use zap_ng_editor::render::{
-    element::RichTextAction,
-    model::{HitTestBlockType, Location, RenderEvent},
+use zap_ng_editor::render::element::RichTextAction;
+use zap_ng_editor::render::model::{HitTestBlockType, Location, RenderEvent};
+use zap_ng_ui::event::ModifiersState;
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::r#async::block_on;
+use zap_ng_ui::windowing::WindowManager;
+use zap_ng_ui::{
+    App, Element, Entity, SingletonEntity, TypedActionView, View, ViewHandle, WindowId,
 };
 use zap_ng_util::user_input::UserInput;
 
-use zap_ng_ui::event::ModifiersState;
-use zap_ng_ui::r#async::block_on;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{platform::WindowStyle, presenter::ChildView, App, Element, Entity, View, ViewHandle};
-use zap_ng_ui::{SingletonEntity, TypedActionView, WindowId};
-
 use super::{EditorViewAction, RichTextEditorConfig, RichTextEditorView};
 use crate::appearance::Appearance;
+use crate::auth::AuthStateProvider;
+use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::editor::InteractionState;
+use crate::features::FeatureFlag;
 use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::notebooks::editor::link_editor::LinkEditorAction;
 use crate::notebooks::editor::model::NotebooksEditorModel;
 use crate::notebooks::editor::rich_text_styles;
 use crate::notebooks::link::{NotebookLinks, SessionSource};
-
+use crate::search::files::model::FileSearchModel;
 use crate::settings::FontSettings;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
-
-use crate::auth::AuthStateProvider;
 use crate::terminal::keys::TerminalKeybindings;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspace::ActiveSession;
-use crate::UserWorkspaces;
-use crate::{
-    cloud_object::model::persistence::ObjectStoreModel, search::files::model::FileSearchModel,
-    GlobalResourceHandles, GlobalResourceHandlesProvider,
-};
+use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider, UserWorkspaces};
 
 /// Container for a [`RichTextEditorView`] in unit tests.
 struct TestView {

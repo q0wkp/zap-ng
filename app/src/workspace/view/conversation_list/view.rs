@@ -4,11 +4,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use pathfinder_geometry::vector::Vector2F;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
+use pathfinder_geometry::vector::Vector2F;
+use zap_ng_core::ui::Icon;
+use zap_ng_editor::editor::NavigationKey;
+use zap_ng_ui::elements::{
+    Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Element, Fill, Flex, FormattedTextElement, Hoverable, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, OffsetPositioning, Padding, ParentAnchor, ParentElement,
+    ParentOffsetBounds, Radius, SavePosition, ScrollStateHandle, Scrollable, ScrollableElement,
+    ScrollbarWidth, Shrinkable, Stack, Text, UniformList, UniformListState,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::keymap::macros::*;
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::text_layout::TextAlignment;
+use zap_ng_ui::{
+    AppContext, BlurContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle, WindowId,
+};
+
+use super::view_model::{ConversationEntry, ConversationListViewModel};
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
 use crate::appearance::Appearance;
@@ -27,28 +47,7 @@ use crate::workspace::view::conversation_list::item::{
     STATIC_ITEM_MIN_HEIGHT,
 };
 use crate::workspace::view::conversation_list::view_model::ConversationOrTaskId;
-use crate::workspace::ToastStack;
-use crate::workspace::WorkspaceAction;
-use zap_ng_core::ui::Icon;
-
-use super::view_model::{ConversationEntry, ConversationListViewModel};
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::elements::{
-    Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
-    CrossAxisAlignment, Element, Fill, Flex, FormattedTextElement, Hoverable, MainAxisAlignment,
-    MainAxisSize, MouseStateHandle, OffsetPositioning, Padding, ParentAnchor, ParentElement,
-    ParentOffsetBounds, Radius, SavePosition, ScrollStateHandle, Scrollable, ScrollableElement,
-    ScrollbarWidth, Shrinkable, Stack, Text, UniformList, UniformListState,
-};
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::macros::*;
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::text_layout::TextAlignment;
-use zap_ng_ui::{
-    AppContext, BlurContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
-    ViewContext, ViewHandle, WindowId,
-};
+use crate::workspace::{ToastStack, WorkspaceAction};
 
 /// Maximum number of past items to show before the user toggles "view all".
 const INITIAL_MAX_PAST_ITEMS: usize = 10;

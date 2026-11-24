@@ -3,10 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::rc::Rc;
+
+use zap_ng_ui::ViewContext;
+
 use super::Slide;
 use crate::server::telemetry::TelemetryEvent;
-use std::rc::Rc;
-use zap_ng_ui::ViewContext;
 
 /// A callback function for custom CTA button actions.
 type CustomCallback<S> = Rc<dyn Fn(&mut ViewContext<super::LaunchModal<S>>)>;

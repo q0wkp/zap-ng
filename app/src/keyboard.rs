@@ -3,17 +3,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use itertools::Itertools;
-use serde::{Deserialize, Serialize};
 #[cfg(not(test))]
 use std::env::var_os;
+
+use anyhow::Context;
+use itertools::Itertools;
+use serde::{Deserialize, Serialize};
 use vec1::{vec1, Vec1};
 use zap_ng_ui::keymap::Keystroke;
 #[cfg(not(test))]
 use zap_ng_ui::keymap::Trigger;
 use zap_ng_ui::AppContext;
-
-use anyhow::Context;
 
 /// Environment variable to disable saving keybindings to file (used in integration tests)
 pub const DISABLE_SAVE_ENV_VAR: &str = "WARP_TEST_DISABLE_KEYBINDING_SAVE";

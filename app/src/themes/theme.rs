@@ -4,27 +4,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::default_themes::*;
-use anyhow::Result;
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::iter::FromIterator;
 use std::path::PathBuf;
-use zap_ng_core::ui::color::pick_foreground_color;
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::{
-    color::ColorU,
-    elements::{
-        Align, Border, ConstrainedBox, Container, Element, Empty, Flex, ParentElement, Rect,
-        Shrinkable, Stack, Text,
-    },
-    fonts::FamilyId,
-};
 
-use super::theme_creator::{pick_accent_color_from_options, top_colors_for_image};
-
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
 pub use zap_ng_core::ui::color::blend::Blend;
+use zap_ng_core::ui::color::pick_foreground_color;
 pub use zap_ng_core::ui::theme::*;
+use zap_ng_ui::assets::asset_cache::AssetSource;
+use zap_ng_ui::color::ColorU;
+use zap_ng_ui::elements::{
+    Align, Border, ConstrainedBox, Container, Element, Empty, Flex, ParentElement, Rect,
+    Shrinkable, Stack, Text,
+};
+use zap_ng_ui::fonts::FamilyId;
+
+use super::default_themes::*;
+use super::theme_creator::{pick_accent_color_from_options, top_colors_for_image};
 
 const THUMBNAIL_MARGIN: f32 = 10.;
 

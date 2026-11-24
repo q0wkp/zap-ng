@@ -4,8 +4,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 #![allow(dead_code)]
-use crate::meta::{Span, Spanned, SpannedItem};
 use getset::Getters;
+
+use crate::meta::{Span, Spanned, SpannedItem};
 
 #[derive(Getters, Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
 pub struct ParseError {

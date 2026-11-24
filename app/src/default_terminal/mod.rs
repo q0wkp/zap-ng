@@ -4,10 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    windowing::{StateEvent, WindowManager},
-    Entity, ModelContext, SingletonEntity,
-};
+use zap_ng_ui::windowing::{StateEvent, WindowManager};
+use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
 #[cfg(target_os = "macos")]
 mod mac;

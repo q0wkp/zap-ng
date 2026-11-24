@@ -4,16 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use anyhow::Result;
-use lazy_static::lazy_static;
-use regex::Regex;
 use std::fmt::Display;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use anyhow::Result;
+use lazy_static::lazy_static;
+use regex::Regex;
+use thiserror::Error;
+
 use super::parser::parse_markdown_file;
 use super::skill_provider::{get_provider_for_path, SkillProvider, SkillScope};
-use thiserror::Error;
 
 const MAX_SKILL_DESCRIPTION_CHARS: usize = 512;
 

@@ -4,13 +4,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_ui::{
-    elements::{
-        CacheOption, ConstrainedBox, Flex, Icon, Image, MainAxisAlignment, MainAxisSize,
-        ParentElement, Rect, Stack,
-    },
-    AppContext, Element, Entity, TypedActionView, View,
+use zap_ng_ui::elements::{
+    CacheOption, ConstrainedBox, Flex, Icon, Image, MainAxisAlignment, MainAxisSize, ParentElement,
+    Rect, Stack,
 };
+use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View};
 
 pub struct RootView {}
 

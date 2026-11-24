@@ -20,15 +20,18 @@
 use std::collections::HashMap;
 
 use pathfinder_geometry::vector::Vector2F;
+use settings::Setting;
 use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{
-    AcceptedByDropTarget, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
-    CrossAxisAlignment, Dismiss, Draggable, DraggableState, DropTarget, DropTargetData, Element,
-    Empty, Fill as ElementFill, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
-    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, SavePosition,
-    ScrollbarWidth, Stack, Text,
+use zap_ng_ssh_manager::{
+    AuthType, KeychainSecretStore, NodeKind, SshNode, SshRepository, SshServerInfo,
 };
-use zap_ng_ui::elements::{ClippedScrollStateHandle, ClippedScrollable};
+use zap_ng_ui::elements::{
+    AcceptedByDropTarget, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable,
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Draggable,
+    DraggableState, DropTarget, DropTargetData, Element, Empty, Fill as ElementFill, Flex,
+    Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Radius, SavePosition, ScrollbarWidth, Stack, Text,
+};
 use zap_ng_ui::platform::Cursor;
 use zap_ng_ui::ui_components::button::ButtonVariant;
 use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
@@ -36,12 +39,6 @@ use zap_ng_ui::{
     AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
-
-use zap_ng_ssh_manager::{
-    AuthType, KeychainSecretStore, NodeKind, SshNode, SshRepository, SshServerInfo,
-};
-
-use settings::Setting;
 
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
@@ -492,7 +489,9 @@ impl SshManagerPanel {
             let source_node = SshRepository::list_nodes(c)?
                 .into_iter()
                 .find(|n| n.id == source_id)
-                .ok_or_else(|| zap_ng_ssh_manager::SshRepositoryError::NotFound(source_id.clone()))?;
+                .ok_or_else(|| {
+                    zap_ng_ssh_manager::SshRepositoryError::NotFound(source_id.clone())
+                })?;
 
             let parent = source_node.parent_id;
             let name = unique_name(
@@ -1428,7 +1427,10 @@ impl SshManagerPanel {
         .finish()
     }
 
-    fn render_tree(&self, appearance: &zap_ng_core::ui::appearance::Appearance) -> Box<dyn Element> {
+    fn render_tree(
+        &self,
+        appearance: &zap_ng_core::ui::appearance::Appearance,
+    ) -> Box<dyn Element> {
         let mut col = Flex::column();
 
         if self.nodes.is_empty() {

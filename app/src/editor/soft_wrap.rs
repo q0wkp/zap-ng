@@ -4,13 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use anyhow::anyhow;
-use parking_lot::Mutex;
 use std::sync::Arc;
 
+use anyhow::anyhow;
+use parking_lot::Mutex;
 use zap_ng_ui::text_layout;
 
-use crate::editor::{view::DisplayPoint, Point};
+use crate::editor::view::DisplayPoint;
+use crate::editor::Point;
 
 #[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Debug)]
 pub struct SoftWrapPoint(Point);

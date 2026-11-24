@@ -6,18 +6,13 @@
 use std::any::Any;
 
 use pathfinder_color::ColorU;
-use pathfinder_geometry::{
-    rect::RectF,
-    vector::{vec2f, Vector2F},
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::{vec2f, Vector2F};
+use zap_ng_ui::elements::{
+    AcceptedByDropTarget, Align, ConstrainedBox, Container, DragAxis, Draggable, DraggableState,
+    DropTarget, DropTargetData, ParentElement, Rect, Stack,
 };
-use zap_ng_ui::elements::{AcceptedByDropTarget, DropTarget, DropTargetData};
-use zap_ng_ui::{
-    elements::{
-        Align, ConstrainedBox, Container, DragAxis, Draggable, DraggableState, ParentElement, Rect,
-        Stack,
-    },
-    AppContext, Element, Entity, TypedActionView, View,
-};
+use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View};
 
 #[derive(Default)]
 pub struct RootView {

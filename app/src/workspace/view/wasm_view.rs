@@ -9,20 +9,18 @@
 use zap_ng_ui::elements::{ChildView, Element};
 use zap_ng_ui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
 
-use crate::uri::browser_url_handler::parse_current_url;
-
 use super::PanelPosition;
-
 use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::conversation_details_panel::{
     ConversationDetailsData, ConversationDetailsPanel, ConversationDetailsPanelEvent,
 };
 use crate::terminal::TerminalView;
 use crate::ui_components::icons;
+use crate::uri::browser_url_handler::parse_current_url;
 use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme, PrimaryTheme};
 use crate::wasm_nux_dialog::{WasmNUXDialog, WasmNUXDialogEvent};
 use crate::workspace::action::WorkspaceAction;
-use crate::workspace::view::{NotebookSource, ZapNGDriveObjectSettings, Workspace};
+use crate::workspace::view::{NotebookSource, Workspace, ZapNGDriveObjectSettings};
 use crate::BlocklistAIHistoryModel;
 
 const TRANSCRIPT_PANEL_WIDTH: f32 = 280.0;

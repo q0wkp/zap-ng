@@ -4,6 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::sync::LazyLock;
+use std::time::Duration;
+
+use markdown_parser::FormattedTextFragment;
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::r#async::SpawnedFutureHandle;
+use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+
 use crate::palette::PaletteMode;
 use crate::server::telemetry::PaletteSource;
 use crate::settings::AISettings;
@@ -18,14 +26,6 @@ use crate::workspace::view::{
 };
 use crate::workspace::WorkspaceAction;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-
-use markdown_parser::FormattedTextFragment;
-
-use std::sync::LazyLock;
-use std::time::Duration;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 /// Trait for tip implementations that can be displayed to users.
 /// Tips provide helpful information with optional links and keybindings.
@@ -146,7 +146,6 @@ static DEFAULT_TIPS: LazyLock<Vec<AgentTip>> = LazyLock::new(|| {
             action: None,
             kind: AgentTipKind::Context,
         },
-
         AgentTip {
             description: crate::t!("agent-tip-agent-profiles"),
             link: Some("".to_string()),
@@ -417,10 +416,7 @@ pub fn get_agent_tips(ctx: &AppContext) -> Vec<AgentTip> {
     {
         tips.push(AgentTip {
             description: crate::t!("agent-tip-voice-input"),
-            link: Some(
-                ""
-                    .to_string(),
-            ),
+            link: Some("".to_string()),
             binding_name: Some("FN"),
             action: None,
             kind: AgentTipKind::General,

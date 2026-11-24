@@ -6,11 +6,11 @@
 
 #![cfg_attr(target_family = "wasm", allow(dead_code))]
 
-use std::{env, fmt, path::Path};
+use std::path::Path;
+use std::{env, fmt};
 
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use url::Url;
-
 use zap_ng_core::channel::ChannelState;
 use zap_ng_core::features::FeatureFlag;
 

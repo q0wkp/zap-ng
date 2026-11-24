@@ -1,5 +1,6 @@
-use crate::code_review::comments::CommentId;
 use std::path::PathBuf;
+
+use crate::code_review::comments::CommentId;
 
 /// The current state of a code review.
 #[derive(Debug, Clone, Default)]

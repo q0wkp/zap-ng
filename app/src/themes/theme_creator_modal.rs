@@ -3,6 +3,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::default::Default;
+use std::path::PathBuf;
+
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::keymap::FixedBinding;
+use zap_ng_ui::platform::{FilePickerConfiguration, FileType};
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::components::{Coords, UiComponentStyles};
+use zap_ng_ui::{
+    AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
+
 use crate::modal::Modal;
 use crate::themes::theme::ThemeKind;
 use crate::themes::theme_creator_body::{
@@ -10,16 +23,6 @@ use crate::themes::theme_creator_body::{
 };
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
-use std::default::Default;
-use std::path::PathBuf;
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::platform::{FilePickerConfiguration, FileType};
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::components::{Coords, UiComponentStyles};
-use zap_ng_ui::ViewHandle;
-use zap_ng_ui::{AppContext, SingletonEntity as _};
-use zap_ng_ui::{Element, Entity, TypedActionView, View, ViewContext};
 
 const THEME_CREATOR_MODAL_HEADER: &str = "Create new theme from image";
 

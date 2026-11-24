@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::*;
 use lazy_static::lazy_static;
+
+use super::*;
 
 lazy_static! {
     static ref OFFSET: Vector2F = vec2f(5., 10.);

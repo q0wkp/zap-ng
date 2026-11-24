@@ -3,16 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_ui::elements::{Container, Flex, Highlight, ParentElement, Text};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::Element;
+
 use super::new_session_option::NewSessionOption;
-
-use crate::search::command_palette::styles::SEARCH_ITEM_TEXT_PADDING;
-use zap_ng_ui::{
-    elements::{Container, Flex, Highlight, ParentElement, Text},
-    fonts::{Properties, Weight},
-    Element,
-};
-
 use crate::appearance::Appearance;
+use crate::search::command_palette::styles::SEARCH_ITEM_TEXT_PADDING;
 use crate::search::result_renderer::ItemHighlightState;
 
 impl NewSessionOption {

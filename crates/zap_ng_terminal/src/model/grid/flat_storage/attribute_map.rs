@@ -3,10 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    collections::{btree_map, BTreeMap},
-    ops::RangeFrom,
-};
+use std::collections::{btree_map, BTreeMap};
+use std::ops::RangeFrom;
 
 use get_size::GetSize;
 use string_offset::ByteOffset;

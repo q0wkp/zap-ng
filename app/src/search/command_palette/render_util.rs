@@ -3,15 +3,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use pathfinder_color::ColorU;
+use zap_ng_core::ui::theme::Fill;
+use zap_ng_ui::elements::{Align, ConstrainedBox, Container, Empty};
+use zap_ng_ui::Element;
+
 use crate::appearance::Appearance;
 use crate::search::result_renderer::ItemHighlightState;
 use crate::themes::theme::Blend;
 use crate::ui_components::icons::Icon;
 use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
-use pathfinder_color::ColorU;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{Align, ConstrainedBox, Container, Empty};
-use zap_ng_ui::Element;
 
 /// Helper function to render an icon for any search item within the command palette with consistent
 /// styling.

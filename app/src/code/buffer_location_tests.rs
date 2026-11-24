@@ -17,9 +17,9 @@ use repo_metadata::watcher::DirectoryWatcher;
 use repo_metadata::RepoMetadataModel;
 use zap_ng_core::HostId;
 use zap_ng_files::FileModel;
+use zap_ng_ui::{App, ModelHandle, SingletonEntity};
 use zap_ng_util::content_version::ContentVersion;
 use zap_ng_util::standardized_path::StandardizedPath;
-use zap_ng_ui::{App, ModelHandle, SingletonEntity};
 
 use crate::code::global_buffer_model::{CharOffsetEdit, GlobalBufferModel, GlobalBufferModelEvent};
 use crate::test_util::settings::initialize_settings_for_tests;

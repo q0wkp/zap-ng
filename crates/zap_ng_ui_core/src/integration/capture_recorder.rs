@@ -3,13 +3,13 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::platform::CapturedFrame;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
 use image::ImageEncoder;
 use instant::Instant;
-use std::{
-    path::Path,
-    sync::{Arc, Mutex},
-};
+
+use crate::platform::CapturedFrame;
 
 /// The lifecycle state of the capture recorder / capture loop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

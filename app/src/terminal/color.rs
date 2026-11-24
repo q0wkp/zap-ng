@@ -3,11 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::terminal::model::ansi::color_index;
-use crate::themes::theme::{AnsiColors, ZapNGTheme};
 use std::fmt;
 use std::ops::{Index, IndexMut};
+
 use zap_ng_ui::color::ColorU;
+
+use crate::terminal::model::ansi::color_index;
+use crate::themes::theme::{AnsiColors, ZapNGTheme};
 
 pub const COUNT: usize = 269;
 

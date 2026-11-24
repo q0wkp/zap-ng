@@ -11,11 +11,9 @@ use fasttext::FastText;
 use rust_embed::RustEmbed;
 use tempfile::NamedTempFile;
 
-use crate::{
-    ClassificationResult, Context, InputClassifier, InputType,
-    parser::parse_query_into_tokens,
-    util::{is_likely_shell_command, is_one_off_natural_language_word},
-};
+use crate::parser::parse_query_into_tokens;
+use crate::util::{is_likely_shell_command, is_one_off_natural_language_word};
+use crate::{ClassificationResult, Context, InputClassifier, InputType};
 
 #[derive(Clone, Copy, RustEmbed)]
 #[folder = "models/fasttext"]

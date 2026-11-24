@@ -11,15 +11,13 @@
 use std::sync::{Arc, Mutex};
 
 use zap_ng_ssh_manager::{SshRepository, SshServerInfo};
-use zap_ng_ui::SingletonEntity;
-use zap_ng_ui::TypedActionView;
 use zap_ng_ui::integration::TestStep;
 use zap_ng_ui::windowing::WindowManager;
-
-use crate::ssh_manager::server_view::SshServerAction;
-use crate::workspace::{Workspace, WorkspaceAction};
+use zap_ng_ui::{SingletonEntity, TypedActionView};
 
 use super::assertions::ssh_server_view;
+use crate::ssh_manager::server_view::SshServerAction;
+use crate::workspace::{Workspace, WorkspaceAction};
 
 /// 打开 SSH 管理器左侧面板。
 pub fn open_ssh_manager_panel() -> TestStep {

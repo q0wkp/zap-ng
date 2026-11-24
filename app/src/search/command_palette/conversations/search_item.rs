@@ -4,6 +4,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ordered_float::OrderedFloat;
+use pathfinder_color::ColorU;
+use pathfinder_geometry::vector::vec2f;
+use zap_ng_core::ui::color::blend::Blend;
+use zap_ng_core::ui::color::coloru_with_opacity;
+use zap_ng_core::ui::icons::Icon;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::elements::{
+    AnchorPair, Container, CrossAxisAlignment, Expanded, Fill, Flex, Highlight, MainAxisSize,
+    MouseStateHandle, OffsetPositioning, OffsetType, ParentElement, ParentOffsetBounds,
+    PositioningAxis, Stack, Text, XAxisAnchor, YAxisAnchor,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::ui_components::button::ButtonTooltipPosition;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, Gradient, SingletonEntity};
+
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
 use crate::appearance::Appearance;
@@ -16,21 +33,6 @@ use crate::search::result_renderer::ItemHighlightState;
 use crate::search::SearchItem;
 use crate::ui_components::buttons::icon_button;
 use crate::util::time_format::format_approx_duration_from_now;
-use ordered_float::OrderedFloat;
-use pathfinder_color::ColorU;
-use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::color::{blend::Blend, coloru_with_opacity};
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{
-    AnchorPair, Container, CrossAxisAlignment, Expanded, Fill, Flex, Highlight, MainAxisSize,
-    MouseStateHandle, OffsetPositioning, OffsetType, ParentElement, ParentOffsetBounds,
-    PositioningAxis, Stack, Text, XAxisAnchor, YAxisAnchor,
-};
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::ui_components::button::ButtonTooltipPosition;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, Gradient, SingletonEntity};
 
 /// Information about which action to take once the conversation item is accepted.
 #[derive(Debug)]

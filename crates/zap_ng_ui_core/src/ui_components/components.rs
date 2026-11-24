@@ -3,12 +3,10 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    color::ColorU,
-    elements::{Element, Fill},
-    fonts::{FamilyId, Properties, Weight},
-    scene::CornerRadius,
-};
+use crate::color::ColorU;
+use crate::elements::{Element, Fill};
+use crate::fonts::{FamilyId, Properties, Weight};
+use crate::scene::CornerRadius;
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum BorderStyle {

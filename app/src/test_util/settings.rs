@@ -19,31 +19,34 @@ pub fn initialize_settings_for_tests_with_mode(
     mode: zap_ng_core::execution_mode::ExecutionMode,
     is_sandboxed: bool,
 ) {
-    use crate::{
-        drive::settings::ZapNGDriveSettings,
-        search::command_search::settings::CommandSearchSettings,
-        settings::{
-            app_icon::AppIconSettings, init_and_register_user_preferences,
-            manager::SettingsManager, AISettings, AccessibilitySettings, AliasExpansionSettings,
-            AppEditorSettings, BlockVisibilitySettings, CodeSettings, DebugSettings,
-            EmacsBindingsSettings, FontSettings, GPUSettings, InputModeSettings, InputSettings,
-            NativePreferenceSettings, PaneSettings, PreferencesSettings,
-            SameLinePromptBlockSettings, ScrollSettings, SelectionSettings, SshSettings,
-            ThemeSettings, VimBannerSettings,
-        },
-        terminal::{
-            general_settings::GeneralSettings, keys_settings::KeysSettings,
-            ligature_settings::LigatureSettings, safe_mode_settings::SafeModeSettings,
-            session_settings::SessionSettings, settings::TerminalSettings,
-            shared_session::settings::SharedSessionSettings, zapngify::settings::ZapNGifySettings,
-            BlockListSettings,
-        },
-        undo_close::UndoCloseSettings,
-        user_config::ZapNGConfig,
-        window_settings::WindowSettings,
-        workspace::tab_settings::TabSettings,
+    use zap_ng_core::execution_mode::AppExecutionMode;
+    use zap_ng_core::semantic_selection::SemanticSelection;
+
+    use crate::drive::settings::ZapNGDriveSettings;
+    use crate::search::command_search::settings::CommandSearchSettings;
+    use crate::settings::app_icon::AppIconSettings;
+    use crate::settings::manager::SettingsManager;
+    use crate::settings::{
+        init_and_register_user_preferences, AISettings, AccessibilitySettings,
+        AliasExpansionSettings, AppEditorSettings, BlockVisibilitySettings, CodeSettings,
+        DebugSettings, EmacsBindingsSettings, FontSettings, GPUSettings, InputModeSettings,
+        InputSettings, NativePreferenceSettings, PaneSettings, PreferencesSettings,
+        SameLinePromptBlockSettings, ScrollSettings, SelectionSettings, SshSettings, ThemeSettings,
+        VimBannerSettings,
     };
-    use zap_ng_core::{execution_mode::AppExecutionMode, semantic_selection::SemanticSelection};
+    use crate::terminal::general_settings::GeneralSettings;
+    use crate::terminal::keys_settings::KeysSettings;
+    use crate::terminal::ligature_settings::LigatureSettings;
+    use crate::terminal::safe_mode_settings::SafeModeSettings;
+    use crate::terminal::session_settings::SessionSettings;
+    use crate::terminal::settings::TerminalSettings;
+    use crate::terminal::shared_session::settings::SharedSessionSettings;
+    use crate::terminal::zapngify::settings::ZapNGifySettings;
+    use crate::terminal::BlockListSettings;
+    use crate::undo_close::UndoCloseSettings;
+    use crate::user_config::ZapNGConfig;
+    use crate::window_settings::WindowSettings;
+    use crate::workspace::tab_settings::TabSettings;
     app.add_singleton_model(|ctx| AppExecutionMode::new(mode, is_sandboxed, ctx));
 
     app.update(init_and_register_user_preferences);

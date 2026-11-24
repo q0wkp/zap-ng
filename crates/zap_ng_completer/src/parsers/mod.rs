@@ -13,18 +13,15 @@ pub mod hir;
 pub mod simple;
 
 use derive_new::new;
+use hir::{ArgType, Command, Expression, ExternalCommand};
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use regex::Regex;
 use warp_command_signatures::Argument;
 
+use crate::completer::TopLevelCommandCaseSensitivity;
+use crate::meta::{HasSpan, Span, Spanned, SpannedItem};
 use crate::signatures::CommandRegistry;
-use crate::{
-    completer::TopLevelCommandCaseSensitivity,
-    meta::{HasSpan, Span, Spanned, SpannedItem},
-};
-
-use hir::{ArgType, Command, Expression, ExternalCommand};
 
 lazy_static! {
     // Regex to test for a valid environment variable name, Environment variable names used by the

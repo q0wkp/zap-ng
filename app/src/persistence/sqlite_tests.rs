@@ -11,26 +11,24 @@ use std::sync::{Arc, Mutex};
 
 use zap_ng_core::features::FeatureFlag;
 
-use crate::{
-    app_state::{
-        AppState, CodePaneSnapShot, CodePaneTabSnapshot, LeafContents, LeafSnapshot,
-        PaneNodeSnapshot, TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
-    },
-    cloud_object::{Owner, StoredObjectPermissions},
-    code::editor_management::CodeSource,
-    notebooks::{NotebookObject, NotebookObjectModel},
-    persistence::{model::ObjectPermissions, BlockCompleted, ModelEvent},
-    server::ids::ClientId,
-    server_time::ServerTimestamp,
-    tab::SelectedTabColor,
-    terminal::model::block::SerializedBlock,
-    terminal::ShellLaunchData,
-};
-
 use super::{
     decode_path, deduplicate_events, encode_path, read_sqlite_data, save_app_state, setup_database,
     take_prewarm_result, PrewarmState,
 };
+use crate::app_state::{
+    AppState, CodePaneSnapShot, CodePaneTabSnapshot, LeafContents, LeafSnapshot, PaneNodeSnapshot,
+    TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
+};
+use crate::cloud_object::{Owner, StoredObjectPermissions};
+use crate::code::editor_management::CodeSource;
+use crate::notebooks::{NotebookObject, NotebookObjectModel};
+use crate::persistence::model::ObjectPermissions;
+use crate::persistence::{BlockCompleted, ModelEvent};
+use crate::server::ids::ClientId;
+use crate::server_time::ServerTimestamp;
+use crate::tab::SelectedTabColor;
+use crate::terminal::model::block::SerializedBlock;
+use crate::terminal::ShellLaunchData;
 
 #[test]
 fn test_deduplicate_snapshots() {
@@ -432,9 +430,7 @@ fn test_migrate_zap_ng_app_group_sqlite_copies_newer_legacy_files() {
         fs::read_to_string(target_db.with_extension("sqlite-shm")).unwrap(),
         "legacy-shm"
     );
-    assert!(state_dir
-        .join(".zap-ng-app-group-sqlite-migrated")
-        .exists());
+    assert!(state_dir.join(".zap-ng-app-group-sqlite-migrated").exists());
 }
 
 #[cfg(target_os = "macos")]

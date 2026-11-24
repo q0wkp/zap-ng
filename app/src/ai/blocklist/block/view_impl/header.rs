@@ -6,18 +6,14 @@
 //! Renders the AI block "header", which includes a version of the AI "prompt" as it was rendered
 //! when the query was submitted.
 use zap_ng_core::features::FeatureFlag;
-use zap_ng_util::path::user_friendly_path;
-use zap_ng_ui::elements::MouseStateHandle;
-use zap_ng_ui::elements::{ChildView, Hoverable, SavePosition};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::EntityId;
-use zap_ng_ui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisAlignment,
-        MainAxisSize, ParentElement, Radius, Text,
-    },
-    AppContext, Element, SingletonEntity, ViewHandle,
+use zap_ng_ui::elements::{
+    ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
+    Icon as ElementIcon, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius,
+    SavePosition, Text,
 };
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::{AppContext, Element, EntityId, SingletonEntity, ViewHandle};
+use zap_ng_util::path::user_friendly_path;
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::AIAgentExchangeId;
@@ -31,7 +27,6 @@ use crate::terminal::view::{TerminalAction, WARP_PROMPT_HEIGHT_LINES};
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::ActionButton;
-use zap_ng_ui::elements::Icon as ElementIcon;
 
 /// Data required to render the AI block header.
 pub(super) struct Props<'a> {

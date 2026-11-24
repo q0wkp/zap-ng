@@ -4,6 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use ai::agent::action::InsertReviewComment;
+use chrono::Local;
+use repo_metadata::repositories::DetectedRepositories;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_editor::content::buffer::InitialBufferState;
+use zap_ng_editor::render::element::VerticalExpansionBehavior;
+use zap_ng_editor::render::model::LineCount;
+use zap_ng_ui::elements::{Empty, MouseStateHandle};
+use zap_ng_ui::platform::WindowStyle;
+use zap_ng_ui::{App, ViewHandle};
+
 use super::*;
 use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::auth::AuthStateProvider;
@@ -28,19 +43,6 @@ use crate::workspace::sync_inputs::SyncedInputState;
 use crate::workspace::ActiveSession;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::NotebookKeybindings;
-use ai::agent::action::InsertReviewComment;
-use chrono::Local;
-use repo_metadata::repositories::DetectedRepositories;
-use std::path::PathBuf;
-use std::sync::Arc;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_editor::content::buffer::InitialBufferState;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_editor::render::model::LineCount;
-use zap_ng_ui::elements::{Empty, MouseStateHandle};
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, ViewHandle};
 
 #[derive(Default)]
 struct TestView;
@@ -817,7 +819,11 @@ fn test_imported_context_line_comment_relocates_and_not_outdated() {
     App::test((), |mut app| async move {
         let _flag_override = FeatureFlag::PRCommentsSlashCommand.override_enabled(true);
 
-        let ctx = TestContext::new(&mut app, PathBuf::from("test.txt"), "line 1\nline 2\nline 3");
+        let ctx = TestContext::new(
+            &mut app,
+            PathBuf::from("test.txt"),
+            "line 1\nline 2\nline 3",
+        );
 
         // Imported comment on line 2 as a CONTEXT line (leading-space marker).
         let comment = create_imported_line_comment(
@@ -900,7 +906,11 @@ fn test_native_indented_context_comment_not_outdated() {
     App::test((), |mut app| async move {
         let _flag_override = FeatureFlag::PRCommentsSlashCommand.override_enabled(true);
 
-        let ctx = TestContext::new(&mut app, PathBuf::from("test.txt"), "fn f() {\n    let x = 1;\n}");
+        let ctx = TestContext::new(
+            &mut app,
+            PathBuf::from("test.txt"),
+            "fn f() {\n    let x = 1;\n}",
+        );
 
         // Native comment on the indented line; content is the raw line (no marker).
         let line_count = LineCount::from(1);

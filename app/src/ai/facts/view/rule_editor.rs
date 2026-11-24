@@ -4,6 +4,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_editor::editor::NavigationKey;
+use zap_ng_ui::elements::{
+    Border, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
+    Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, ScrollbarWidth,
+};
+use zap_ng_ui::platform::Cursor;
+use zap_ng_ui::ui_components::components::UiComponent;
+use zap_ng_ui::{
+    AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
+
+use super::style;
+use crate::ai::facts::{AIFact, AIFactObject, AIFactObjectModel, AIMemory};
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::{Revision, StoredObject};
@@ -13,25 +30,8 @@ use crate::editor::{
 };
 use crate::server::ids::SyncId;
 use crate::ui_components::buttons::icon_button;
-use crate::view_components::action_button::{ActionButton, DangerSecondaryTheme, PrimaryTheme};
-use zap_ng_core::ui::{appearance::Appearance, theme::color::internal_colors};
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::elements::{Clipped, ConstrainedBox};
-use zap_ng_ui::{
-    elements::{
-        Border, ChildView, ClippedScrollStateHandle, ClippedScrollable, Container, CornerRadius,
-        CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
-        Radius, ScrollbarWidth,
-    },
-    platform::Cursor,
-    ui_components::components::UiComponent,
-    AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
-};
-
-use super::style;
-use crate::ai::facts::{AIFact, AIFactObject, AIFactObjectModel, AIMemory};
 use crate::ui_components::icons::Icon;
+use crate::view_components::action_button::{ActionButton, DangerSecondaryTheme, PrimaryTheme};
 
 #[derive(Debug, Clone, Copy)]
 enum EditorType {

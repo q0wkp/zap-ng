@@ -8,16 +8,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Local;
-
 use pathfinder_geometry::vector::{vec2f, Vector2F};
 use zap_ng_editor::editor::NavigationKey;
 use zap_ng_ui::clipboard::ClipboardContent;
 use zap_ng_ui::elements::{
     resizable_state_handle, Align, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
-    CrossAxisAlignment, DispatchEventResult, DragBarSide, Empty, EventHandler, Fill, Flex,
-    HyperlinkUrl, Icon, MainAxisAlignment, MainAxisSize, OffsetPositioning, ParentAnchor,
-    PositionedElementAnchor, PositionedElementOffsetBounds, Radius, SavePosition, Shrinkable,
-    Stack, Text,
+    CrossAxisAlignment, DispatchEventResult, DragBarSide, Element, Empty, EventHandler, Fill, Flex,
+    HyperlinkUrl, Icon, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
+    ParentAnchor, ParentElement, PositionedElementAnchor, PositionedElementOffsetBounds, Radius,
+    Resizable, ResizableStateHandle, SavePosition, Shrinkable, Stack, Text,
 };
 use zap_ng_ui::fonts::Properties;
 use zap_ng_ui::keymap::{EditableBinding, FixedBinding};
@@ -26,29 +25,10 @@ use zap_ng_ui::presenter::ChildView;
 use zap_ng_ui::r#async::Timer;
 use zap_ng_ui::ui_components::button::ButtonVariant;
 use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{elements::Element, AppContext, Entity, TypedActionView, View, ViewContext};
-use zap_ng_ui::{FocusContext, ModelHandle, SingletonEntity, ViewHandle};
-
-use crate::appearance::Appearance;
-use crate::editor::{
-    EditorOptions, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, TextOptions,
+use zap_ng_ui::{
+    AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle,
 };
-use crate::input_suggestions::{Event as InputSuggestionsEvent, InputSuggestions};
-
-use crate::send_telemetry_from_ctx;
-use crate::server::telemetry::{TelemetryEvent, ZapNGAIActionType};
-use crate::terminal::resizable_data::{ModalType, ResizableData, DEFAULT_WARP_AI_WIDTH};
-use crate::ui_components::blended_colors;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-
-use crate::ui_components::buttons::icon_button;
-use crate::workspace::{ActiveSession, TAB_BAR_HEIGHT};
-
-use crate::util::bindings::{cmd_or_ctrl_shift, CustomAction};
-use zap_ng_ui::elements::MouseStateHandle;
-use zap_ng_ui::elements::ParentElement;
-use zap_ng_ui::elements::Resizable;
-use zap_ng_ui::elements::ResizableStateHandle;
 
 use super::execution_context::ZapNGAiExecutionContext;
 use super::requests::{Event as RequestsEvent, RequestStatus, Requests};
@@ -58,6 +38,19 @@ use super::{
     AskAIType, AI_ASSISTANT_FEATURE_NAME, AI_ASSISTANT_LOGO_COLOR, AI_ASSISTANT_SVG_PATH,
     ASK_AI_ASSISTANT_TEXT, PROMPT_CHARACTER_LIMIT,
 };
+use crate::appearance::Appearance;
+use crate::editor::{
+    EditorOptions, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, TextOptions,
+};
+use crate::input_suggestions::{Event as InputSuggestionsEvent, InputSuggestions};
+use crate::send_telemetry_from_ctx;
+use crate::server::telemetry::{TelemetryEvent, ZapNGAIActionType};
+use crate::terminal::resizable_data::{ModalType, ResizableData, DEFAULT_WARP_AI_WIDTH};
+use crate::ui_components::blended_colors;
+use crate::ui_components::buttons::icon_button;
+use crate::util::bindings::{cmd_or_ctrl_shift, CustomAction};
+use crate::workspace::{ActiveSession, TAB_BAR_HEIGHT};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const INFO_ICON_SVG_PATH: &str = "bundled/svg/info.svg";
 pub const HEXAGON_ALERT_SVG_PATH: &str = "bundled/svg/alert-hexagon.svg";
@@ -75,8 +68,8 @@ const PANEL_HORIZONTAL_PADDING: f32 = 6.;
 const EDITOR_MARGIN: f32 = 16.;
 const LOGO_SIZE: f32 = 20.;
 
-
-const ZERO_STATE_HELP_TEXT: &str = "Shift + ctrl + space a block or text selection to ask ZapNG AI.";
+const ZERO_STATE_HELP_TEXT: &str =
+    "Shift + ctrl + space a block or text selection to ask ZapNG AI.";
 const SCRIPT_ZERO_STATE_PROMPT: &str = "Write a script to connect to an AWS EC2 instance.";
 const GIT_ZERO_STATE_PROMPT: &str = "How do I undo the most recent commits in git?";
 const FILES_ZERO_STATE_PROMPT: &str = "How do I find all files containing specific text?";

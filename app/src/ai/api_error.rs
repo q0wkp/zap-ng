@@ -3,13 +3,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: made a rejected BYOP summary and a BYOP context-window overflow final rather than retried; renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::agent_providers::context_overflow::ByopContextOverflowError;
-use crate::ai::byop_compaction::commit::IncompleteSummaryError;
-use crate::ai::byop_readiness::BlockedByopReadinessError;
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
 use zap_ng_core::errors::{AnyhowErrorExt, ErrorExt};
 use zap_ng_core::register_error;
+
+use crate::ai::agent_providers::context_overflow::ByopContextOverflowError;
+use crate::ai::byop_compaction::commit::IncompleteSummaryError;
+use crate::ai::byop_readiness::BlockedByopReadinessError;
 
 const WARP_ERROR_CODE_HEADER: &str = "X-ZapNG-Error-Code";
 const WARP_ERROR_CODE_OUT_OF_CREDITS: &str = "OUT_OF_CREDITS";

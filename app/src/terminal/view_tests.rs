@@ -10,38 +10,33 @@ use std::pin::pin;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::ai::agent::conversation::ConversationStatus;
 use parking_lot::FairMutex;
 use warp_multi_agent_api as api;
 use zap_ng_terminal::model::escape_sequences::{BRACKETED_PASTE_END, BRACKETED_PASTE_START};
-use zap_ng_ui::{notification::UserNotification, Presenter, WindowInvalidation};
+use zap_ng_ui::notification::UserNotification;
+use zap_ng_ui::{App, Presenter, WindowInvalidation};
 
-use crate::ai::agent::conversation::{AIConversation, AIConversationId};
+use super::*;
+use crate::ai::agent::conversation::{AIConversation, AIConversationId, ConversationStatus};
 use crate::ai::agent::task::TaskId;
+use crate::ai::blocklist::agent_view::toolbar_item::AgentToolbarItemKind;
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::block::cli_controller::{
     CLISubagentEvent, LongRunningCommandControlState, UserTakeOverReason,
 };
-use crate::ai::blocklist::SerializedBlockListItem;
-use zap_ng_ui::App;
-
-use crate::pane_group::focus_state::PaneGroupFocusState;
-use crate::pane_group::{BackingView, TerminalPaneId};
-use crate::terminal::model::grid::Dimensions as _;
-use crate::{
-    terminal::alt_screen::should_intercept_mouse,
-    test_util::terminal::add_window_with_id_and_terminal,
+use crate::ai::blocklist::{
+    BlocklistAIHistoryModel, InputConfig, InputType, SerializedBlockListItem,
 };
-
 use crate::context_chips::prompt::Prompt;
 use crate::editor::{AutosuggestionLocation, AutosuggestionType};
-
-use crate::settings::{AISettings, AppEditorSettings, WarpPromptSeparator};
-
-use crate::ai::blocklist::agent_view::toolbar_item::AgentToolbarItemKind;
-use crate::ai::blocklist::{
-    agent_view::AgentViewEntryOrigin, BlocklistAIHistoryModel, InputConfig, InputType,
-};
 use crate::features::FeatureFlag;
+use crate::pane_group::focus_state::PaneGroupFocusState;
+use crate::pane_group::{BackingView, TerminalPaneId};
+use crate::persistence::model::AgentConversationData;
+use crate::settings::{AISettings, AppEditorSettings, WarpPromptSeparator};
+use crate::terminal::alt_screen::should_intercept_mouse;
+use crate::terminal::block_list_element::{SnackbarPoint, SnackbarTranslationMode};
+use crate::terminal::block_list_viewport::{ClampingMode, ScrollLines};
 use crate::terminal::cli_agent_sessions::event::{
     CLIAgentEvent, CLIAgentEventPayload, CLIAgentEventType,
 };
@@ -50,31 +45,24 @@ use crate::terminal::cli_agent_sessions::{
     CLIAgentInputEntrypoint, CLIAgentInputState, CLIAgentRichInputCloseReason, CLIAgentSession,
     CLIAgentSessionContext, CLIAgentSessionStatus, CLIAgentSessionsModel,
 };
-use crate::terminal::CLIAgent;
-
-use crate::terminal::block_list_element::{SnackbarPoint, SnackbarTranslationMode};
-use crate::terminal::block_list_viewport::{ClampingMode, ScrollLines};
-use crate::terminal::session_settings::AgentToolbarChipSelection;
-use crate::view_components::find::FindWithinBlockState;
-
-use crate::persistence::model::AgentConversationData;
-use crate::terminal::model::ansi::{self, InitShellValue};
-use crate::terminal::model::ansi::{BootstrappedValue, PreexecValue};
+use crate::terminal::model::ansi::{self, BootstrappedValue, InitShellValue, PreexecValue};
 use crate::terminal::model::block::{
     AgentInteractionMetadata, AgentViewVisibility, BlockId, SerializedAIMetadata, SerializedBlock,
 };
 use crate::terminal::model::blocks::{insert_block, TotalIndex};
+use crate::terminal::model::grid::Dimensions as _;
 use crate::terminal::model::terminal_model::WithinBlock;
+use crate::terminal::session_settings::AgentToolbarChipSelection;
 use crate::terminal::view::load_ai_conversation::RestoredAIConversation;
+use crate::terminal::{CLIAgent, MockTerminalManager, TerminalManager, TerminalModel};
 use crate::test_util::ai_agent_tasks::{
     create_api_subtask, create_api_task, create_message, create_subagent_tool_call_message,
 };
-
-use crate::terminal::{MockTerminalManager, TerminalManager, TerminalModel};
-use crate::test_util::terminal::initialize_app_for_terminal_view;
+use crate::test_util::terminal::{
+    add_window_with_id_and_terminal, initialize_app_for_terminal_view,
+};
 use crate::test_util::{add_window_with_terminal, assert_eventually};
-
-use super::*;
+use crate::view_components::find::FindWithinBlockState;
 
 struct TestTerminalManager {
     model: Arc<FairMutex<TerminalModel>>,
@@ -552,9 +540,7 @@ fn exiting_restored_cli_subagent_agent_view_inserts_entry_card() {
     });
 }
 
-fn assert_exiting_restored_ordinary_agent_view_inserts_entry_card(
-    origin: AgentViewEntryOrigin,
-) {
+fn assert_exiting_restored_ordinary_agent_view_inserts_entry_card(origin: AgentViewEntryOrigin) {
     App::test((), move |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
         FeatureFlag::AgentView.set_enabled(true);
@@ -608,10 +594,8 @@ fn skips_cli_subagent_view_restore_without_matching_ai_metadata() {
 
         let block_id = BlockId::from("cli-block-1".to_string());
         let task_id = TaskId::new("cli-task-1".to_string());
-        let conversation = build_restored_conversation_with_cli_subagent_for_test(
-            block_id.clone(),
-            task_id,
-        );
+        let conversation =
+            build_restored_conversation_with_cli_subagent_for_test(block_id.clone(), task_id);
         let mut serialized_blocks =
             serialized_blocks_for_restored_cli_subagent_for_test(&conversation);
         clear_ai_metadata_for_serialized_blocks_for_test(&mut serialized_blocks);
@@ -672,7 +656,9 @@ fn finished_cli_subagent_keeps_read_only_card_when_metadata_matches() {
         initialize_app_for_terminal_view(&mut app);
         // FinishedSubagent 会触发 sidecar 持久化，需要 GlobalResourceHandlesProvider。
         let global_resource_handles = crate::GlobalResourceHandles::mock(&mut app);
-        app.add_singleton_model(|_| crate::GlobalResourceHandlesProvider::new(global_resource_handles));
+        app.add_singleton_model(|_| {
+            crate::GlobalResourceHandlesProvider::new(global_resource_handles)
+        });
 
         // 先恢复一个带 CLI subagent 的历史会话，建立带匹配 metadata 的 command block
         // 和一个 RestoredReadOnly 视图，模拟 SSH 会话在 agent view 里展开后的状态。
@@ -5476,8 +5462,7 @@ fn linear_deeplink_via_default_entrypoint_does_not_auto_submit_in_fullscreen() {
 // 不需要构造 TerminalView / ctx。skim 算法的 Unicode 处理由 fuzzy_match
 // crate 负责,这里只验证我们在 view.rs 中对它的使用是否符合预期。
 
-use super::filter_and_sort_onekey_candidates;
-use super::OnekeyMenuRows;
+use super::{filter_and_sort_onekey_candidates, OnekeyMenuRows};
 
 fn rows_indices(rows: OnekeyMenuRows) -> Vec<usize> {
     match rows {

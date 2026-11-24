@@ -11,30 +11,31 @@
 //! `Code` 在侧边栏不再是 umbrella(没有第二个子页可挂),改为单层 Page。
 //! 页面渲染的就是这一组开关本身。
 
-#[cfg(feature = "local_fs")]
-use super::features::external_editor::ExternalEditorView;
-use super::{
-    settings_page::{
-        render_body_item, MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle,
-        SettingsWidget,
-    },
-    LocalOnlyIconState, SettingsAction, SettingsSection, ToggleState,
-};
-use crate::{
-    appearance::Appearance, send_telemetry_from_ctx, settings::CodeSettings,
-    terminal::general_settings::GeneralSettings, workspace::tab_settings::TabSettings,
-    TelemetryEvent,
-};
-use ai::project_context::model::{ProjectContextModel, ProjectContextModelEvent};
-
 use std::path::PathBuf;
-use zap_ng_core::{features::FeatureFlag, report_if_error, settings::ToggleableSetting as _};
+
+use ai::project_context::model::{ProjectContextModel, ProjectContextModelEvent};
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::report_if_error;
+use zap_ng_core::settings::ToggleableSetting as _;
+use zap_ng_ui::elements::{ChildView, Element, Empty};
+use zap_ng_ui::keymap::ContextPredicate;
+use zap_ng_ui::ui_components::components::UiComponent;
+use zap_ng_ui::ui_components::switch::SwitchStateHandle;
 use zap_ng_ui::{
-    elements::{ChildView, Element, Empty},
-    keymap::ContextPredicate,
-    ui_components::{components::UiComponent, switch::SwitchStateHandle},
     Action, AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+#[cfg(feature = "local_fs")]
+use super::features::external_editor::ExternalEditorView;
+use super::settings_page::{
+    render_body_item, MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget,
+};
+use super::{LocalOnlyIconState, SettingsAction, SettingsSection, ToggleState};
+use crate::appearance::Appearance;
+use crate::settings::CodeSettings;
+use crate::terminal::general_settings::GeneralSettings;
+use crate::workspace::tab_settings::TabSettings;
+use crate::{send_telemetry_from_ctx, TelemetryEvent};
 
 pub struct CodeSettingsPageView {
     page: PageType<Self>,
@@ -67,8 +68,7 @@ impl CodeSettingsPageView {
     fn build_page(
         ctx: &mut ViewContext<Self>,
     ) -> (PageType<Self>, Option<ViewHandle<ExternalEditorView>>) {
-        let (widgets, external_editor_view) = if FeatureFlag::ZapNewSettingsModes.is_enabled()
-        {
+        let (widgets, external_editor_view) = if FeatureFlag::ZapNewSettingsModes.is_enabled() {
             let editor_view = ctx.add_typed_action_view(ExternalEditorView::new);
             let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
                 Box::new(ExternalEditorCodeWidget),

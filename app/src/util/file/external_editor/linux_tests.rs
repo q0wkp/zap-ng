@@ -4,10 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::path::PathBuf;
+
 use zap_ng_util::path::LineAndColumnArg;
 
 use super::{DesktopExecError, EditorMetadata};
-use std::path::PathBuf;
 
 #[cfg(test)]
 fn with_files(tag: &str, contents: &str, cb: impl FnOnce(PathBuf, PathBuf) -> anyhow::Result<()>) {

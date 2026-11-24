@@ -5,29 +5,28 @@
 
 use std::time::Duration;
 
-use zap_ng::integration_testing::terminal::util::current_shell_starter_and_version;
-use zap_ng::terminal::shell::ShellType;
-use zap_ng::{
-    features::FeatureFlag,
-    integration_testing::{
-        clipboard::write_to_clipboard,
-        input::{
-            assert_autosuggestion_state, input_contains_string, input_is_empty,
-            latest_buffer_operations_are_empty, tab_completions_menu_is_open, AutosuggestionState,
-        },
-        step::new_step_with_default_assertions,
-        terminal::{
-            execute_command_for_single_terminal_in_tab, util::ExpectedExitStatus,
-            wait_until_bootstrapped_single_pane_for_tab,
-        },
-        view_getters::{single_input_view_for_tab, single_terminal_view_for_tab},
-    },
+use zap_ng::features::FeatureFlag;
+use zap_ng::integration_testing::clipboard::write_to_clipboard;
+use zap_ng::integration_testing::input::{
+    assert_autosuggestion_state, input_contains_string, input_is_empty,
+    latest_buffer_operations_are_empty, tab_completions_menu_is_open, AutosuggestionState,
 };
-use zap_ng_ui::{async_assert_eq, integration::TestStep, Event};
-
-use crate::Builder;
+use zap_ng::integration_testing::step::new_step_with_default_assertions;
+use zap_ng::integration_testing::terminal::util::{
+    current_shell_starter_and_version, ExpectedExitStatus,
+};
+use zap_ng::integration_testing::terminal::{
+    execute_command_for_single_terminal_in_tab, wait_until_bootstrapped_single_pane_for_tab,
+};
+use zap_ng::integration_testing::view_getters::{
+    single_input_view_for_tab, single_terminal_view_for_tab,
+};
+use zap_ng::terminal::shell::ShellType;
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::{async_assert_eq, Event};
 
 use super::new_builder;
+use crate::Builder;
 
 /// Ensures that tab completions are hidden when the completions menu is opened
 /// but re-appear when the menu is closed.

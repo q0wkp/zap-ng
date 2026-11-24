@@ -4,23 +4,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{
-    collections::{HashMap, HashSet},
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use zap_ng_util::path::ShellFamily;
 use warp_workflows::workflows as global_workflows;
 #[cfg(not(target_family = "wasm"))]
 use zap_ng_ui::platform::OperatingSystem;
 use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use zap_ng_util::path::ShellFamily;
 
+use super::workflow::Workflow;
+use super::WorkflowSource;
+use crate::terminal::model::session::Session;
 #[cfg(feature = "local_fs")]
 use crate::user_config::load_workflows;
-use crate::{terminal::model::session::Session, user_config::ZapNGConfig};
-
-use super::{workflow::Workflow, WorkflowSource};
+use crate::user_config::ZapNGConfig;
 
 pub fn workflows_dir(base_dir: impl AsRef<Path>) -> PathBuf {
     base_dir.as_ref().join("workflows")

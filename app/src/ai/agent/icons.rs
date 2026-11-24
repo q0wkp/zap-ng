@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::{appearance::Appearance, theme::AnsiColorIdentifier};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::theme::AnsiColorIdentifier;
 
-use crate::ui_components::{blended_colors, icons::Icon};
+use crate::ui_components::blended_colors;
+use crate::ui_components::icons::Icon;
 
 pub fn todo_list_icon(appearance: &Appearance) -> zap_ng_ui::elements::Icon {
     zap_ng_ui::elements::Icon::new(

@@ -6,10 +6,11 @@
 
 #![cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 
-use ignore::gitignore::Gitignore;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+use ignore::gitignore::Gitignore;
 use thiserror::Error;
 use zap_ng_util::standardized_path::StandardizedPath;
 

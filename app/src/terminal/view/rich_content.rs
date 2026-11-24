@@ -4,30 +4,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{prelude::ChildView, Element, EntityId, View, ViewContext, ViewHandle};
+use zap_ng_ui::prelude::ChildView;
+use zap_ng_ui::{Element, EntityId, View, ViewContext, ViewHandle};
 
-use crate::{
-    ai::{
-        agent::{conversation::AIConversationId, AIAgentExchangeId},
-        blocklist::{agent_view::AgentViewEntryOrigin, AIBlock},
-    },
-    env_vars::env_var_collection_block::EnvVarCollectionBlock,
-    terminal::{
-        block_list_viewport::ScrollPositionUpdate,
-        model::{
-            blocks::RichContentItem, rich_content::RichContentType, terminal_model::BlockIndex,
-        },
-        ssh::{error::SshErrorBlock, install_tmux::SshInstallTmuxBlock, zapngify::SshZapNGifyBlock},
-        view::{
-            ambient_agent::AmbientAgentEntryBlock,
-            block_onboarding::onboarding_agentic_suggestions_block::OnboardingAgenticSuggestionsBlock,
-            ssh_remote_server_choice_view::SshRemoteServerChoiceView,
-            ssh_remote_server_failed_banner::SshRemoteServerFailedBanner,
-        },
-        zapngify::success_block::ZapNGifySuccessBlock,
-        TerminalView,
-    },
-};
+use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::agent::AIAgentExchangeId;
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::blocklist::AIBlock;
+use crate::env_vars::env_var_collection_block::EnvVarCollectionBlock;
+use crate::terminal::block_list_viewport::ScrollPositionUpdate;
+use crate::terminal::model::blocks::RichContentItem;
+use crate::terminal::model::rich_content::RichContentType;
+use crate::terminal::model::terminal_model::BlockIndex;
+use crate::terminal::ssh::error::SshErrorBlock;
+use crate::terminal::ssh::install_tmux::SshInstallTmuxBlock;
+use crate::terminal::ssh::zapngify::SshZapNGifyBlock;
+use crate::terminal::view::ambient_agent::AmbientAgentEntryBlock;
+use crate::terminal::view::block_onboarding::onboarding_agentic_suggestions_block::OnboardingAgenticSuggestionsBlock;
+use crate::terminal::view::ssh_remote_server_choice_view::SshRemoteServerChoiceView;
+use crate::terminal::view::ssh_remote_server_failed_banner::SshRemoteServerFailedBanner;
+use crate::terminal::zapngify::success_block::ZapNGifySuccessBlock;
+use crate::terminal::TerminalView;
 
 /// Specifies where to insert rich content in the blocklist.
 #[derive(Clone, Copy, Debug)]

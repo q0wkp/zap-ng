@@ -4,23 +4,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{FileBasedMCPManager, FileBasedMCPManagerEvent, MCPProvider};
-use crate::ai::mcp::FileMCPWatcher;
-use crate::ai::mcp::ParsedTemplatableMCPServerResult;
-use crate::auth::AuthStateProvider;
-use crate::settings::{AISettings, FocusedTerminalInfo};
-use crate::zap_ng_managed_paths_watcher::{zap_ng_managed_mcp_config_path, ZapNGManagedPathsWatcher};
-use crate::workspaces::user_workspaces::UserWorkspaces;
-use repo_metadata::{
-    repositories::DetectedRepositories, watcher::DirectoryWatcher, RepoMetadataModel,
-};
-use settings::Setting as _;
 use std::collections::HashSet;
 use std::path::PathBuf;
+
+use repo_metadata::repositories::DetectedRepositories;
+use repo_metadata::watcher::DirectoryWatcher;
+use repo_metadata::RepoMetadataModel;
+use settings::Setting as _;
 use uuid::Uuid;
+use watcher::HomeDirectoryWatcher;
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_ui::{App, Entity, ModelHandle, SingletonEntity as _};
-use watcher::HomeDirectoryWatcher;
+
+use super::{FileBasedMCPManager, FileBasedMCPManagerEvent, MCPProvider};
+use crate::ai::mcp::{FileMCPWatcher, ParsedTemplatableMCPServerResult};
+use crate::auth::AuthStateProvider;
+use crate::settings::{AISettings, FocusedTerminalInfo};
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::zap_ng_managed_paths_watcher::{
+    zap_ng_managed_mcp_config_path, ZapNGManagedPathsWatcher,
+};
 
 // Helper to initialize dependencies and return FileBasedMCPManager handle
 fn setup_app(app: &mut App) -> zap_ng_ui::ModelHandle<FileBasedMCPManager> {
@@ -370,7 +373,8 @@ fn test_project_scoped_servers_never_auto_spawn() {
     let repo_path = PathBuf::from("/tmp/warp-test-repo");
     let claude_parsed =
         parse_mcp_json(r#"{"proj-claude": {"command": "npx", "args": ["proj-claude"]}}"#);
-    let zap_ng_parsed = parse_mcp_json(r#"{"proj-warp": {"command": "npx", "args": ["proj-warp"]}}"#);
+    let zap_ng_parsed =
+        parse_mcp_json(r#"{"proj-warp": {"command": "npx", "args": ["proj-warp"]}}"#);
 
     App::test((), |mut app| async move {
         let manager = setup_app(&mut app);

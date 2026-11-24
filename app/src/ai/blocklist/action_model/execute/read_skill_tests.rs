@@ -4,25 +4,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::fs;
+use std::io::Write;
+
+use ai::agent::action_result::AnyFileContent;
+use ai::skills::{parse_skill, SkillReference};
+use repo_metadata::repositories::DetectedRepositories;
+use repo_metadata::watcher::DirectoryWatcher;
+use repo_metadata::RepoMetadataModel;
+use tempfile::TempDir;
+use watcher::HomeDirectoryWatcher;
+use zap_ng_ui::App;
+
 use super::*;
 use crate::ai::agent::task::TaskId;
-use crate::ai::agent::AIAgentActionResultType;
-use crate::ai::agent::ReadSkillRequest;
-use crate::ai::agent::ReadSkillResult;
-use crate::ai::agent::{AIAgentAction, AIAgentActionId, AIAgentActionType};
+use crate::ai::agent::{
+    AIAgentAction, AIAgentActionId, AIAgentActionResultType, AIAgentActionType, ReadSkillRequest,
+    ReadSkillResult,
+};
 use crate::ai::blocklist::action_model::AIConversationId;
 use crate::ai::skills::SkillManager;
 use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
-use ai::agent::action_result::AnyFileContent;
-use ai::skills::{parse_skill, SkillReference};
-use repo_metadata::{
-    repositories::DetectedRepositories, watcher::DirectoryWatcher, RepoMetadataModel,
-};
-use std::fs;
-use std::io::Write;
-use tempfile::TempDir;
-use zap_ng_ui::App;
-use watcher::HomeDirectoryWatcher;
 
 fn initialize_app(app: &mut App) {
     app.add_singleton_model(DirectoryWatcher::new);
@@ -244,7 +246,9 @@ fn test_read_skill_executor_fallback_returns_error_when_file_missing() {
             on_complete,
         } = execution
         else {
-            panic!("Legal-shaped skill path should still produce Async execution before disk check");
+            panic!(
+                "Legal-shaped skill path should still produce Async execution before disk check"
+            );
         };
 
         let async_result = execute_future.await;

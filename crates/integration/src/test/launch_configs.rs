@@ -3,35 +3,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{path::PathBuf, time::Duration};
+use std::path::PathBuf;
+use std::time::Duration;
 
-use zap_ng_ui::{
-    async_assert,
-    integration::{AssertionOutcome, TestStep},
-    ModelHandle,
+use zap_ng::features::FeatureFlag;
+use zap_ng::integration_testing::pane_group::assert_focused_pane_index;
+use zap_ng::integration_testing::settings::set_window_custom_size;
+use zap_ng::integration_testing::step::new_step_with_default_assertions;
+use zap_ng::integration_testing::terminal::{
+    validate_block_output, wait_until_bootstrapped_single_pane_for_tab,
 };
+use zap_ng::integration_testing::type_getters::get_launch_config_ui_location;
+use zap_ng::integration_testing::window::assert_num_windows_open;
+use zap_ng::integration_testing::workspace::{assert_focused_tab_index, assert_tab_count};
+use zap_ng::integration_testing::{self};
+use zap_ng::search::command_palette::launch_config;
+use zap_ng::search::data_source::Query;
+use zap_ng::search::SyncDataSource;
+use zap_ng::workspace::NEW_TAB_BUTTON_POSITION_ID;
+use zap_ng_ui::integration::{AssertionOutcome, TestStep};
+use zap_ng_ui::{async_assert, ModelHandle};
 
 use super::{assert_approx_eq, new_builder, TEST_ONLY_ASSETS};
 use crate::Builder;
-use zap_ng::integration_testing::{
-    pane_group::assert_focused_pane_index,
-    window::assert_num_windows_open,
-    workspace::{assert_focused_tab_index, assert_tab_count},
-};
-use zap_ng::integration_testing::{
-    step::new_step_with_default_assertions,
-    terminal::{validate_block_output, wait_until_bootstrapped_single_pane_for_tab},
-};
-use zap_ng::search::command_palette::launch_config;
-use zap_ng::workspace::NEW_TAB_BUTTON_POSITION_ID;
-use zap_ng::{features::FeatureFlag, integration_testing::settings::set_window_custom_size};
-use zap_ng::{
-    integration_testing::type_getters::get_launch_config_ui_location, search::SyncDataSource,
-};
-use zap_ng::{
-    integration_testing::{self},
-    search::data_source::Query,
-};
 
 /// Adds a launch config to the mocked out zap-ng config directory and verifies that
 /// the launch config appears in the launch config palette.

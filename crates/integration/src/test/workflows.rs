@@ -4,33 +4,29 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::time::Duration;
-use zap_ng::integration_testing::workflow::{
-    assert_no_team_workflow_pane_open, assert_open_team_workflow_pane_count_equals,
-};
-use zap_ng::{
-    integration_testing::{
-        self,
-        assertions::{go_offline, go_online, join_a_workspace},
-        command_palette::{open_command_palette_and_run_action, TestStepsExt},
-        step::new_step_with_default_assertions,
-        terminal::{
-            execute_command_for_single_terminal_in_tab, util::ExpectedExitStatus,
-            wait_until_bootstrapped_single_pane_for_tab,
-        },
-        view_of_type,
-        window::save_active_window_id,
-        workflow::{
-            assert_no_workflow_pane_open, assert_open_workflow_pane_count_equals,
-            assert_workflow_id, create_a_personal_workflow, open_workflow,
-        },
-    },
-    workflows::CategoriesView,
-};
-use zap_ng_ui::{async_assert_eq, integration::TestStep, ViewHandle};
 
-use crate::Builder;
+use zap_ng::integration_testing::assertions::{go_offline, go_online, join_a_workspace};
+use zap_ng::integration_testing::command_palette::{
+    open_command_palette_and_run_action, TestStepsExt,
+};
+use zap_ng::integration_testing::step::new_step_with_default_assertions;
+use zap_ng::integration_testing::terminal::util::ExpectedExitStatus;
+use zap_ng::integration_testing::terminal::{
+    execute_command_for_single_terminal_in_tab, wait_until_bootstrapped_single_pane_for_tab,
+};
+use zap_ng::integration_testing::window::save_active_window_id;
+use zap_ng::integration_testing::workflow::{
+    assert_no_team_workflow_pane_open, assert_no_workflow_pane_open,
+    assert_open_team_workflow_pane_count_equals, assert_open_workflow_pane_count_equals,
+    assert_workflow_id, create_a_personal_workflow, open_workflow,
+};
+use zap_ng::integration_testing::{self, view_of_type};
+use zap_ng::workflows::CategoriesView;
+use zap_ng_ui::integration::TestStep;
+use zap_ng_ui::{async_assert_eq, ViewHandle};
 
 use super::{new_builder, TEST_ONLY_ASSETS};
+use crate::Builder;
 
 pub fn test_open_workflow_in_pane() -> Builder {
     new_builder()

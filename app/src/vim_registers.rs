@@ -5,11 +5,12 @@
 
 use std::collections::HashMap;
 
+use settings::Setting as _;
 use vim::vim::MotionType;
-use zap_ng_ui::{clipboard::ClipboardContent, AppContext, Entity, ModelContext, SingletonEntity};
+use zap_ng_ui::clipboard::ClipboardContent;
+use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::settings::AppEditorSettings;
-use settings::Setting as _;
 
 /// Wraps the actual text that was copied as well as the motion type. That is needed because
 /// linewise motions need to be pasted on their own line, NOT at the cursor position.

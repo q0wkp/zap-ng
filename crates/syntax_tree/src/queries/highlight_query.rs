@@ -4,16 +4,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::{cell::RefCell, collections::HashMap, iter, ops::Range, sync::Arc};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::iter;
+use std::ops::Range;
+use std::sync::Arc;
 
 use arborium::tree_sitter::{Node, Parser, Query, QueryCursor, TextProvider, Tree};
 use rangemap::RangeMap;
 use streaming_iterator::StreamingIterator;
 use string_offset::{ByteOffset, CharOffset};
-use zap_ng_editor::content::{
-    buffer::{Buffer, ToBufferByteOffset, ToBufferCharOffset},
-    text::Bytes,
-};
+use zap_ng_editor::content::buffer::{Buffer, ToBufferByteOffset, ToBufferCharOffset};
+use zap_ng_editor::content::text::Bytes;
 use zap_ng_ui::color::ColorU;
 
 thread_local! {

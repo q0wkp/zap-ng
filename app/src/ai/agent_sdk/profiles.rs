@@ -6,7 +6,8 @@
 
 use comfy_table::Cell;
 use serde::Serialize;
-use zap_ng_cli::{agent::AgentProfileCommand, GlobalOptions};
+use zap_ng_cli::agent::AgentProfileCommand;
+use zap_ng_cli::GlobalOptions;
 use zap_ng_ui::{AppContext, ModelContext, SingletonEntity};
 
 use crate::ai::agent_sdk::output::{self, TableFormat};

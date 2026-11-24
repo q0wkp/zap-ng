@@ -10,28 +10,27 @@ use std::sync::Arc;
 
 use markdown_parser::markdown_parser::CODE_BLOCK_DEFAULT_MARKDOWN_LANG;
 use pathfinder_color::ColorU;
-use zap_ng_core::ui::{builder::CHECK_SVG_PATH, theme::color::internal_colors};
-use zap_ng_editor::{
-    content::text::{
-        BlockHeaderSize, BlockType as ContentBlockType, BufferBlockStyle, CodeBlockType,
-    },
-    render::model::{
-        BrokenLinkStyle, CheckBoxStyle, EmbeddedItem, HorizontalRuleStyle, InlineCodeStyle,
-        ParagraphStyles, RichTextStyles, TableStyle, PARAGRAPH_MIN_HEIGHT,
-    },
+use zap_ng_core::ui::builder::CHECK_SVG_PATH;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_editor::content::text::{
+    BlockHeaderSize, BlockType as ContentBlockType, BufferBlockStyle, CodeBlockType,
 };
+use zap_ng_editor::render::model::{
+    BrokenLinkStyle, CheckBoxStyle, EmbeddedItem, HorizontalRuleStyle, InlineCodeStyle,
+    ParagraphStyles, RichTextStyles, TableStyle, PARAGRAPH_MIN_HEIGHT,
+};
+use zap_ng_ui::elements::Border;
+use zap_ng_ui::fonts::FamilyId;
+use zap_ng_ui::ui_components::checkbox::HOVER_BACKGROUND_COLOR;
 use zap_ng_util::user_input::UserInput;
-use zap_ng_ui::{elements::Border, fonts::FamilyId, ui_components::checkbox::HOVER_BACKGROUND_COLOR};
 
-use crate::{
-    appearance::Appearance,
-    notebooks::editor::embedded_item::EmbeddedWorkflow,
-    settings::{derived_notebook_font_size, FontSettings},
-    themes::theme::Fill,
-    ui_components::icons::Icon,
-    util::color::{ContrastingColor, MinimumAllowedContrast},
-    workflows::{WorkflowObject, WorkflowSource, WorkflowType},
-};
+use crate::appearance::Appearance;
+use crate::notebooks::editor::embedded_item::EmbeddedWorkflow;
+use crate::settings::{derived_notebook_font_size, FontSettings};
+use crate::themes::theme::Fill;
+use crate::ui_components::icons::Icon;
+use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
+use crate::workflows::{WorkflowObject, WorkflowSource, WorkflowType};
 
 mod block_insertion_menu;
 mod embedded_item;

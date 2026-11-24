@@ -7,11 +7,12 @@ use std::borrow::Cow;
 
 use zap_ng_core::ui::Icon;
 use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{fonts, keymap::Keystroke, prelude::stack};
-
-use crate::{keyboard_shortcut, tooltip};
+use zap_ng_ui::fonts;
+use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::prelude::stack;
 
 use super::Theme;
+use crate::{keyboard_shortcut, tooltip};
 
 /// The parameters for rendering a button.
 pub struct Params<'a> {

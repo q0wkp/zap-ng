@@ -6,8 +6,8 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use zap_ng_util::path::ShellFamily;
 use zap_ng_ui::platform::OperatingSystem;
+use zap_ng_util::path::ShellFamily;
 
 #[derive(
     Debug,

@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{macros::*, *};
+use super::macros::*;
+use super::*;
 
 #[test]
 fn test_context_predicate_eval() -> anyhow::Result<()> {

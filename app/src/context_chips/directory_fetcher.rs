@@ -5,14 +5,15 @@
 
 use std::cmp::Ordering;
 
-use crate::completer::SessionContext;
-use crate::ui_components::icons::Icon;
 use zap_ng_completer::completer::{EngineDirEntry, EngineFileType};
+use zap_ng_ui::r#async::SpawnedFutureHandle;
+use zap_ng_ui::{AppContext, Entity, ModelContext};
 use zap_ng_util::file_type::is_binary_file;
 use zap_ng_util::path::expand_session_home;
-use zap_ng_ui::{r#async::SpawnedFutureHandle, AppContext, Entity, ModelContext};
 
 use super::display_menu::GenericMenuItem;
+use crate::completer::SessionContext;
+use crate::ui_components::icons::Icon;
 
 /// DirectoryFetcher model that caches directory state and provides an explicit refetch API
 pub struct DirectoryFetcher {

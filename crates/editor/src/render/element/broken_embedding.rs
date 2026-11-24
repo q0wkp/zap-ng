@@ -3,25 +3,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{
-    AppContext, Element, SizeConstraint,
-    elements::{
-        Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, Icon,
-        ParentElement, Radius, Shrinkable, Text,
-    },
-    geometry::vector::vec2f,
+use zap_ng_ui::elements::{
+    Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, Icon,
+    ParentElement, Radius, Shrinkable, Text,
 };
-
-use crate::{
-    editor::EmbeddedItemModel,
-    extract_block,
-    render::{
-        element::paint::{CursorData, CursorDisplayType},
-        model::{BlockItem, RichTextStyles, viewport::ViewportItem},
-    },
-};
+use zap_ng_ui::geometry::vector::vec2f;
+use zap_ng_ui::{AppContext, Element, SizeConstraint};
 
 use super::RenderableBlock;
+use crate::editor::EmbeddedItemModel;
+use crate::extract_block;
+use crate::render::element::paint::{CursorData, CursorDisplayType};
+use crate::render::model::viewport::ViewportItem;
+use crate::render::model::{BlockItem, RichTextStyles};
 
 pub struct RenderableBrokenEmbedding {
     row: Box<dyn Element>,
@@ -159,13 +153,19 @@ impl RenderableBlock for RenderableBrokenEmbedding {
             );
         }
 
-        ctx.paint.scene.start_layer(zap_ng_ui::ClipBounds::ActiveLayer);
+        ctx.paint
+            .scene
+            .start_layer(zap_ng_ui::ClipBounds::ActiveLayer);
         self.row
             .paint(ctx.content_to_screen(content_origin), ctx.paint, app);
         ctx.paint.scene.stop_layer();
     }
 
-    fn after_layout(&mut self, ctx: &mut zap_ng_ui::AfterLayoutContext, app: &zap_ng_ui::AppContext) {
+    fn after_layout(
+        &mut self,
+        ctx: &mut zap_ng_ui::AfterLayoutContext,
+        app: &zap_ng_ui::AppContext,
+    ) {
         self.row.after_layout(ctx, app);
     }
 

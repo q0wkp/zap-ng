@@ -8,30 +8,25 @@
 //!
 //! Queries are not rendered in blocks corresponding to requested command or requested action responses.
 
-use zap_ng_core::{features::FeatureFlag, ui::theme::color::internal_colors};
-use zap_ng_ui::{
-    elements::{
-        Container, CornerRadius, Flex, MainAxisAlignment, MainAxisSize, ParentElement, Radius,
-        Shrinkable, Wrap,
-    },
-    fonts::{Properties, Style, Weight},
-    ui_components::{
-        chip::Chip,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, SingletonEntity,
-};
-
-use crate::ai::blocklist::block::view_impl::common::UserQueryProps;
-use crate::ai::blocklist::AttachmentType;
-use crate::appearance::Appearance;
-use crate::{
-    ai::blocklist::block::{DetectedLinksState, SecretRedactionState},
-    ui_components::{blended_colors, icons::Icon},
-};
 use pathfinder_color::ColorU;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::elements::{
+    Container, CornerRadius, Flex, MainAxisAlignment, MainAxisSize, ParentElement, Radius,
+    Shrinkable, Wrap,
+};
+use zap_ng_ui::fonts::{Properties, Style, Weight};
+use zap_ng_ui::ui_components::chip::Chip;
+use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
 use super::common::{render_query_text, render_user_avatar, FindContext, QueryContextReference};
+use crate::ai::blocklist::block::view_impl::common::UserQueryProps;
+use crate::ai::blocklist::block::{DetectedLinksState, SecretRedactionState};
+use crate::ai::blocklist::AttachmentType;
+use crate::appearance::Appearance;
+use crate::ui_components::blended_colors;
+use crate::ui_components::icons::Icon;
 
 /// Data required to render the AI block query component.
 #[derive(Copy, Clone, Debug)]

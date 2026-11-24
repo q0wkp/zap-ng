@@ -3,12 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::{appearance::Appearance, theme::color::internal_colors};
-use zap_ng_ui::{
-    elements::{CornerRadius, Radius},
-    fonts::Weight,
-    ui_components::components::{Coords, UiComponentStyles},
-};
+use zap_ng_core::ui::appearance::Appearance;
+use zap_ng_core::ui::theme::color::internal_colors;
+use zap_ng_ui::elements::{CornerRadius, Radius};
+use zap_ng_ui::fonts::Weight;
+use zap_ng_ui::ui_components::components::{Coords, UiComponentStyles};
 
 pub const HEADER_FONT_SIZE: f32 = 16.;
 pub const TEXT_FONT_SIZE: f32 = 14.;

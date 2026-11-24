@@ -14,22 +14,20 @@ use zap_ng_ui::elements::{
 };
 use zap_ng_ui::fonts::Weight;
 use zap_ng_ui::keymap::macros::id;
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::keymap::Keystroke;
+use zap_ng_ui::keymap::{FixedBinding, Keystroke};
 use zap_ng_ui::platform::file_picker::FilePickerConfiguration;
-use zap_ng_ui::FocusContext;
 use zap_ng_ui::{
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+    AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
 };
 
+use super::session_config::{is_git_repo, SessionConfigSelection, SessionType};
+use super::session_config_rendering;
 use crate::appearance::Appearance;
 use crate::ui_components::blended_colors;
 use crate::view_components::action_button::{
     ActionButton, ButtonSize, KeystrokeSource, NakedTheme, PrimaryTheme,
 };
-
-use super::session_config::{is_git_repo, SessionConfigSelection, SessionType};
-use super::session_config_rendering;
 
 pub fn init(app: &mut zap_ng_ui::AppContext) {
     app.register_fixed_bindings([FixedBinding::new(

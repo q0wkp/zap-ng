@@ -4,63 +4,56 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use itertools::Itertools;
+use std::collections::HashSet;
+use std::ops::Range;
+use std::sync::Arc;
+use std::time::Duration;
 
 use async_channel::Sender;
+use itertools::Itertools;
+use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-
-use crate::search::mixer::AddAsyncSourceOptions;
-use lazy_static::lazy_static;
-use std::{collections::HashSet, ops::Range, sync::Arc, time::Duration};
 use zap_ng_core::features::FeatureFlag;
+use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
+use zap_ng_ui::elements::{
+    resizable_state_handle, Align, AnchorPair, Border, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Dismiss, Fill, Flex, OffsetPositioning, OffsetType, ParentElement,
+    ParentOffsetBounds, PositionedElementOffsetBounds, PositioningAxis, Radius, Resizable,
+    ResizableStateHandle, SavePosition, ScrollStateHandle, Scrollable, ScrollableElement,
+    Shrinkable, Stack, UniformList, UniformListState, XAxisAnchor, YAxisAnchor,
+};
+use zap_ng_ui::presenter::ChildView;
+use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
 use zap_ng_ui::{
-    accessibility::{AccessibilityContent, ZapNGA11yRole},
-    elements::{
-        resizable_state_handle, Align, AnchorPair, Border, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, Dismiss, Fill, Flex, OffsetPositioning, OffsetType, ParentElement,
-        ParentOffsetBounds, PositionedElementOffsetBounds, PositioningAxis, Radius, Resizable,
-        ResizableStateHandle, SavePosition, ScrollStateHandle, Scrollable, ScrollableElement,
-        Shrinkable, Stack, UniformList, UniformListState, XAxisAnchor, YAxisAnchor,
-    },
-    presenter::ChildView,
-    ui_components::components::{UiComponent, UiComponentStyles},
     AppContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle, WeakViewHandle,
 };
 
-use crate::{
-    ai_assistant::execution_context::ZapNGAiExecutionContext,
-    appearance::Appearance,
-    auth::{AuthState, AuthStateProvider},
-    completer::SessionContext,
-    drive::settings::ZapNGDriveSettings,
-    search::{
-        command_search::searcher::{CommandSearchItemAction, CommandSearchMixer},
-        result_renderer::{QueryResultRenderer, QueryResultRendererStyles},
-        search_bar::{SearchBar, SearchBarEvent, SearchBarState, SearchResultOrdering},
-        QueryFilter,
-    },
-    send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    settings::AISettings,
-    terminal::{
-        input::MenuPositioning,
-        model::session::SessionId,
-        resizable_data::{ModalType, ResizableData, DEFAULT_UNIVERSAL_SEARCH_WIDTH},
-        History, HistoryEvent,
-    },
-};
-
-use super::{
-    ai_queries::AIQueriesDataSource,
-    env_var_collections::EnvVarCollectionDataSource,
-    history::history_data_source_for_session,
-    notebooks::notebooks_data_source,
-    zap_ng_ai::ZapNGAIDataSource,
-    workflows::{stored_workflows_data_source, WorkflowsDataSource},
-    zero_state::{CommandSearchZeroStateEvent, CommandSearchZeroStateView},
-};
+use super::ai_queries::AIQueriesDataSource;
+use super::env_var_collections::EnvVarCollectionDataSource;
+use super::history::history_data_source_for_session;
+use super::notebooks::notebooks_data_source;
+use super::workflows::{stored_workflows_data_source, WorkflowsDataSource};
+use super::zap_ng_ai::ZapNGAIDataSource;
+use super::zero_state::{CommandSearchZeroStateEvent, CommandSearchZeroStateView};
+use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
+use crate::appearance::Appearance;
+use crate::auth::{AuthState, AuthStateProvider};
+use crate::completer::SessionContext;
+use crate::drive::settings::ZapNGDriveSettings;
+use crate::search::command_search::searcher::{CommandSearchItemAction, CommandSearchMixer};
+use crate::search::mixer::AddAsyncSourceOptions;
+use crate::search::result_renderer::{QueryResultRenderer, QueryResultRendererStyles};
+use crate::search::search_bar::{SearchBar, SearchBarEvent, SearchBarState, SearchResultOrdering};
+use crate::search::QueryFilter;
+use crate::send_telemetry_from_ctx;
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::AISettings;
+use crate::terminal::input::MenuPositioning;
+use crate::terminal::model::session::SessionId;
+use crate::terminal::resizable_data::{ModalType, ResizableData, DEFAULT_UNIVERSAL_SEARCH_WIDTH};
+use crate::terminal::{History, HistoryEvent};
 
 const DEFAULT_PLACEHOLDER_TEXT: &str = "Search your history, workflows, and more";
 const PANEL_POSITION_ID: &str = "CommandSearchViewPanel";
@@ -978,7 +971,8 @@ pub mod styles {
     use pathfinder_color::ColorU;
     use zap_ng_ui::elements::{Border, DropShadow, ScrollbarWidth};
 
-    use crate::{appearance::Appearance, themes::theme::Fill};
+    use crate::appearance::Appearance;
+    use crate::themes::theme::Fill;
 
     pub const CORNER_RADIUS: f32 = 8.;
     pub const VIEW_WIDTH: f32 = 700.;

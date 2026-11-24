@@ -4,35 +4,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added the labels and controls for choosing each prompt slot's built-in or custom template in a profile; renamed the Warp and Zap names to ZapNG.
 
+use pathfinder_geometry::vector::vec2f;
+use uuid::Uuid;
+use zap_ng_core::features::FeatureFlag;
+use zap_ng_ui::elements::{
+    ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Shrinkable, Stack, Text,
+};
+use zap_ng_ui::fonts::{Properties, Weight};
+use zap_ng_ui::ui_components::components::UiComponent;
+use zap_ng_ui::{AppContext, Element, SingletonEntity, ViewHandle};
+
+use super::{ExecutionProfileEditorView, ExecutionProfileEditorViewAction};
 use crate::ai::agent_providers::custom_prompts;
 use crate::ai::execution_profiles::prompt_overrides::PromptSlot;
 use crate::ai::execution_profiles::{AIExecutionProfile, ActionPermission};
 use crate::editor::EditorView;
 use crate::settings::AISettings;
-use crate::ui_components::icons::Icon;
-use crate::view_components::FilterableDropdown;
-use crate::view_components::{Dropdown, SubmittableTextInput};
-use crate::Appearance;
-use crate::TemplatableMCPServerManager;
-use pathfinder_geometry::vector::vec2f;
-use uuid::Uuid;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::elements::Hoverable;
-use zap_ng_ui::elements::MouseStateHandle;
-use zap_ng_ui::elements::{
-    ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
-    MainAxisSize, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Shrinkable,
-    Stack, Text,
-};
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::AppContext;
-use zap_ng_ui::{Element, SingletonEntity, ViewHandle};
-
-use super::ExecutionProfileEditorView;
-use super::ExecutionProfileEditorViewAction;
-
 use crate::settings_view::{render_input_list, render_separator, InputListItem};
+use crate::ui_components::icons::Icon;
+use crate::view_components::{Dropdown, FilterableDropdown, SubmittableTextInput};
+use crate::{Appearance, TemplatableMCPServerManager};
 
 pub fn workspace_override_tooltip_message() -> String {
     crate::t!("settings-exec-profile-editor-workspace-override-tooltip")

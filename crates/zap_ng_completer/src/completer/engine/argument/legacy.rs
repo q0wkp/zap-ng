@@ -6,7 +6,8 @@
 
 //! Contains the legacy implementation of argument suggestion generation that depends on the legacy
 //! command signature struct (`warp_command_signatures::Signature`).
-use std::{borrow::Cow, collections::HashMap};
+use std::borrow::Cow;
+use std::collections::HashMap;
 
 use itertools::Itertools;
 use smol_str::SmolStr;
@@ -16,31 +17,25 @@ use warp_command_signatures::{
 };
 use zap_ng_util::path::ShellFamily;
 
-use crate::completer::{
-    context::CompletionContext,
-    engine::{
-        self,
-        path::{sorted_directories_relative_to, sorted_paths_relative_to, EngineFileType},
-    },
-    matchers::MatchStrategy,
-    suggest::{
-        CompleterOptions, CompletionsFallbackStrategy, MatchedSuggestion, Suggestion,
-        SuggestionType,
-    },
-    CommandExitStatus, GeneratorContext, LocationType,
+use super::add_extra_positional;
+use crate::completer::context::CompletionContext;
+use crate::completer::engine::path::{
+    sorted_directories_relative_to, sorted_paths_relative_to, EngineFileType,
 };
-
+use crate::completer::engine::{self};
+use crate::completer::matchers::MatchStrategy;
+use crate::completer::suggest::{
+    CompleterOptions, CompletionsFallbackStrategy, MatchedSuggestion, Suggestion, SuggestionType,
+};
+use crate::completer::{CommandExitStatus, GeneratorContext, LocationType};
 use crate::meta::{Span, Spanned};
+use crate::parsers::hir::{Command, FlagType, NamedArgument, ShellCommand};
+use crate::parsers::ArgumentError::{
+    MissingMandatoryPositional, MissingValueForName, UnexpectedArgument,
+};
 use crate::parsers::{
     ClassifiedCommand, ParseError, ParseErrorReason, ParsedToken, SignatureAtTokenIndex,
 };
-
-use crate::parsers::{
-    hir::{Command, FlagType, NamedArgument, ShellCommand},
-    ArgumentError::{MissingMandatoryPositional, MissingValueForName, UnexpectedArgument},
-};
-
-use super::add_extra_positional;
 
 #[allow(clippy::too_many_arguments)]
 pub async fn complete(
@@ -674,7 +669,8 @@ async fn generate_suggestions_for_argument_type(
     match argument_type {
         ArgumentType::Suggestion(suggestion) => {
             let zap_ng_suggestion: Suggestion = suggestion.clone().into();
-            match matcher.get_match_type(parsed_token.as_str(), zap_ng_suggestion.display.as_str()) {
+            match matcher.get_match_type(parsed_token.as_str(), zap_ng_suggestion.display.as_str())
+            {
                 Some(match_type) => vec![MatchedSuggestion::new(zap_ng_suggestion, match_type)],
                 None => vec![],
             }
