@@ -27,6 +27,7 @@ mod policy;
 mod protocol;
 mod resume;
 mod turn_driver;
+mod turn_failure;
 
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
@@ -730,6 +731,7 @@ impl HarnessRunner for AcpHarnessRunner {
             cancels: Some(cancel_rx),
             host,
             state: self.turn_state.clone(),
+            harness: self.harness,
             turn,
             session_id,
             suppressed_startup_message,
