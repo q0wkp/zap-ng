@@ -62,6 +62,16 @@ fn mcp_result_text(result: &ToolResult) -> &str {
     }
 }
 
+fn mcp_error_message(result: &ToolResult) -> &str {
+    let ToolResult::CallMcpTool(mcp) = result else {
+        panic!("expected CallMcpTool result, got {result:?}");
+    };
+    match &mcp.result {
+        Some(call_mcp_tool_result::Result::Error(error)) => &error.message,
+        other => panic!("expected an MCP error, got {other:?}"),
+    }
+}
+
 fn added_messages(action: &warp_multi_agent_api::ClientAction) -> &[warp_multi_agent_api::Message] {
     match &action.action {
         Some(Action::AddMessagesToTask(add)) => &add.messages,
@@ -618,6 +628,126 @@ fn mcp_errors_in_the_result_envelope_become_mcp_errors() {
         }
         other => panic!("expected an MCP error, got {other:?}"),
     }
+}
+
+const MCP_FAILURE_TEXT: &str = "The request failed: channel_not_found";
+
+/// The result reported for an MCP call announced by `announce` and finished by `finish`.
+fn mcp_call_result(announce: serde_json::Value, finish: serde_json::Value) -> ToolResult {
+    let mut mapper = mapper_with_servers(vec![slack_server()]);
+    mapper.map_update(update(announce));
+    let finished = mapper.map_update(update(finish));
+    reported_result(&finished[1]).1
+}
+
+fn codex_failed_call() -> serde_json::Value {
+    json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "exec-1",
+        "title": "mcp.slack.send_message_to_thread",
+        "kind": "execute",
+        "status": "in_progress",
+        "rawInput": {
+            "server": "slack",
+            "tool": "send_message_to_thread",
+            "arguments": { "channel": "C1" }
+        }
+    })
+}
+
+/// A failed MCP call as Codex reports it: the call is marked failed and its result carries the
+/// error as text content flagged `isError`, which reaches the driver either inside codex-acp's
+/// `{result, error}` envelope or bare.
+#[test]
+fn a_failed_mcp_call_is_recorded_as_an_mcp_error() {
+    let result = json!({
+        "content": [{ "type": "text", "text": MCP_FAILURE_TEXT }],
+        "isError": true
+    });
+    for raw_output in [json!({ "result": result, "error": null }), result] {
+        let reported = mcp_call_result(
+            codex_failed_call(),
+            json!({
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": "exec-1",
+                "status": "failed",
+                "rawOutput": raw_output
+            }),
+        );
+        assert_eq!(
+            mcp_error_message(&reported),
+            MCP_FAILURE_TEXT,
+            "{raw_output}"
+        );
+    }
+}
+
+#[test]
+fn an_mcp_result_flagged_is_error_is_an_error_even_when_the_call_completed() {
+    let reported = mcp_call_result(
+        codex_failed_call(),
+        json!({
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "exec-1",
+            "status": "completed",
+            "rawOutput": {
+                "result": {
+                    "content": [{ "type": "text", "text": "No message is being sent." }],
+                    "isError": true
+                },
+                "error": null
+            }
+        }),
+    );
+    assert_eq!(mcp_error_message(&reported), "No message is being sent.");
+}
+
+/// claude-code-acp passes only a tool result's content through as the output, so the call's
+/// status is all that marks the text as an error.
+#[test]
+fn an_mcp_call_marked_failed_is_an_error_carrying_its_output_text() {
+    let reported = mcp_call_result(
+        json!({
+            "sessionUpdate": "tool_call",
+            "toolCallId": "toolu_1",
+            "title": "mcp__slack__send_message_to_thread",
+            "kind": "other",
+            "status": "pending",
+            "rawInput": { "channel": "C1" }
+        }),
+        json!({
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "toolu_1",
+            "status": "failed",
+            "rawOutput": [{ "type": "text", "text": MCP_FAILURE_TEXT }],
+            "content": [{
+                "type": "content",
+                "content": { "type": "text", "text": MCP_FAILURE_TEXT }
+            }],
+            "_meta": { "claudeCode": { "toolName": "mcp__slack__send_message_to_thread" } }
+        }),
+    );
+    assert_eq!(mcp_error_message(&reported), MCP_FAILURE_TEXT);
+}
+
+#[test]
+fn a_completed_mcp_call_whose_result_is_not_an_error_stays_a_success() {
+    let reported = mcp_call_result(
+        codex_failed_call(),
+        json!({
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "exec-1",
+            "status": "completed",
+            "rawOutput": {
+                "result": {
+                    "content": [{ "type": "text", "text": "Message sent." }],
+                    "isError": false
+                },
+                "error": null
+            }
+        }),
+    );
+    assert_eq!(mcp_result_text(&reported), "Message sent.");
 }
 
 /// claude-code-acp also names the tool in `name` and `_meta.claudeCode.toolName`; either
