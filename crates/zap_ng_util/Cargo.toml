@@ -26,6 +26,7 @@ regex.workspace = true
 thiserror.workspace = true
 typed-path.workspace = true
 dunce.workspace = true
+event-listener.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 pin-project.workspace = true
@@ -35,4 +36,5 @@ futures-util.workspace = true
 gloo.workspace = true
 
 [dev-dependencies]
+futures-lite.workspace = true
 zap_ng_ui.workspace = true

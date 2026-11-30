@@ -1,3 +1,6 @@
+// The code in this file is adapted from the alacritty_terminal crate under the
+// Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
+
 use std::cmp::{max, PartialEq};
 use std::mem;
 use std::ops::{Index, IndexMut};

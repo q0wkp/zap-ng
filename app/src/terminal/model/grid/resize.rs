@@ -4,12 +4,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+// The code in this file is adapted from the alacritty_terminal crate under the
+// Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
+
 use string_offset::ByteOffset;
 use zap_ng_terminal::model::grid::cell::{self, LineLength as _};
 use zap_ng_terminal::model::grid::Dimensions as _;
 use zap_ng_terminal::model::{Point, VisiblePoint, VisibleRow};
 
-use super::GridHandler;
+use super::{FullGridClearBehavior, GridHandler};
 use crate::terminal::model::grid::Cursor;
 use crate::terminal::SizeInfo;
 
@@ -61,10 +64,14 @@ impl GridHandler {
         use std::cmp::min;
 
         // If this is the alt screen, we can skip reflowing the grid and simply
-        // adjust the size of rows.
-        if self.ansi_handler_state.is_alt_screen {
+        // adjust the size of rows. We also do this for CLI agent TUIs so pane
+        // resizes don't append old frames into block scrollback before the app
+        // redraws (GH #9838).
+        if self.ansi_handler_state.is_alt_screen
+            || (self.full_grid_clear_behavior == FullGridClearBehavior::Clear && !self.finished)
+        {
             // We should never finish the alt screen grid.
-            debug_assert!(!self.finished);
+            debug_assert!(!self.ansi_handler_state.is_alt_screen || !self.finished);
             // We can delegate to the old grid resizing logic, as there's no
             // flat storage for the alt screen.
             self.grid.resize(false, num_rows, num_cols, self.finished);

@@ -14,7 +14,6 @@ use settings::macros::{define_settings_group, maybe_define_setting, register_set
 use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_core::report_if_error;
-use zap_ng_core::user_preferences::GetUserPreferences as _;
 use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel};
 
 use crate::ai::blocklist::telemetry_banner::should_collect_ai_ugc_telemetry;
@@ -231,33 +230,11 @@ impl PrivacySettings {
     fn new(ctx: &mut ModelContext<Self>) -> Self {
         let auth_state = AuthStateProvider::as_ref(ctx).get().clone();
 
-        // ZapNG 闭源遥测剥离:user_preferences 缺值时也默认 false,与 setting macro 默认一致。
-        let is_telemetry_enabled: bool = ctx
-            .private_user_preferences()
-            .read_value(TELEMETRY_ENABLED_DEFAULTS_KEY)
-            .unwrap_or_default()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or(false);
-
-        let is_crash_reporting_enabled: bool = ctx
-            .private_user_preferences()
-            .read_value(CRASH_REPORTING_ENABLED_DEFAULTS_KEY)
-            .unwrap_or_default()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or(false);
-
-        // Make sure the user-preferences stores match what's in memory.
-        // Needed for zap-ng drive preferences to work and no harm in doing in general.
-        let _ = ctx.private_user_preferences().write_value(
-            TELEMETRY_ENABLED_DEFAULTS_KEY,
-            serde_json::to_string(&is_telemetry_enabled)
-                .expect("is_telemetry_enabled is a boolean."),
-        );
-        let _ = ctx.private_user_preferences().write_value(
-            CRASH_REPORTING_ENABLED_DEFAULTS_KEY,
-            serde_json::to_string(&is_crash_reporting_enabled)
-                .expect("is_crash_reporting_enabled is a boolean."),
-        );
+        // Initialize from `ZapNGDrivePrivacySettings`, which is the source of truth for these
+        // booleans.
+        let zap_ng_drive_privacy = ZapNGDrivePrivacySettings::as_ref(ctx);
+        let is_telemetry_enabled = *zap_ng_drive_privacy.is_telemetry_enabled.value();
+        let is_crash_reporting_enabled = *zap_ng_drive_privacy.is_crash_reporting_enabled.value();
 
         // Listen for changes to the object store and update ourselves when they happen.
         ctx.subscribe_to_model(&ZapNGDrivePrivacySettings::handle(ctx), |me, event, ctx| {

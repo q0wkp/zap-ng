@@ -9,7 +9,7 @@ use super::super::proto::{
 use super::super::protocol::RequestId;
 #[cfg(feature = "local_fs")]
 use super::super::server_buffer_tracker::ServerBufferTracker;
-use super::{PendingFileOps, ServerModel};
+use super::{DaemonAuthContext, PendingFileOps, ServerModel};
 
 fn test_model() -> ServerModel {
     ServerModel {
@@ -22,7 +22,7 @@ fn test_model() -> ServerModel {
         pending_file_ops: PendingFileOps::new(),
         #[cfg(feature = "local_fs")]
         buffers: ServerBufferTracker::new(),
-        auth_token: None,
+        auth: DaemonAuthContext::new(),
     }
 }
 
@@ -41,12 +41,10 @@ fn fresh_model_starts_without_auth_token() {
 fn initialize_with_auth_token_stores_token() {
     let mut model = test_model();
 
-    model.handle_initialize(
-        Initialize {
-            auth_token: "initial-token".to_string(),
-        },
-        &request_id(),
-    );
+    model.apply_initialize_auth(&Initialize {
+        auth_token: "initial-token".to_string(),
+        crash_reporting_enabled: true,
+    });
 
     assert_eq!(model.auth_token(), Some("initial-token"));
 }
@@ -54,19 +52,15 @@ fn initialize_with_auth_token_stores_token() {
 #[test]
 fn empty_initialize_preserves_existing_auth_token() {
     let mut model = test_model();
-    model.handle_initialize(
-        Initialize {
-            auth_token: "initial-token".to_string(),
-        },
-        &request_id(),
-    );
+    model.apply_initialize_auth(&Initialize {
+        auth_token: "initial-token".to_string(),
+        crash_reporting_enabled: true,
+    });
 
-    model.handle_initialize(
-        Initialize {
-            auth_token: String::new(),
-        },
-        &request_id(),
-    );
+    model.apply_initialize_auth(&Initialize {
+        auth_token: String::new(),
+        crash_reporting_enabled: true,
+    });
 
     assert_eq!(model.auth_token(), Some("initial-token"));
 }
@@ -74,12 +68,10 @@ fn empty_initialize_preserves_existing_auth_token() {
 #[test]
 fn authenticate_with_auth_token_replaces_auth_token() {
     let mut model = test_model();
-    model.handle_initialize(
-        Initialize {
-            auth_token: "initial-token".to_string(),
-        },
-        &request_id(),
-    );
+    model.apply_initialize_auth(&Initialize {
+        auth_token: "initial-token".to_string(),
+        crash_reporting_enabled: true,
+    });
 
     model.handle_authenticate(Authenticate {
         auth_token: "rotated-token".to_string(),
@@ -91,12 +83,10 @@ fn authenticate_with_auth_token_replaces_auth_token() {
 #[test]
 fn empty_authenticate_preserves_existing_auth_token() {
     let mut model = test_model();
-    model.handle_initialize(
-        Initialize {
-            auth_token: "initial-token".to_string(),
-        },
-        &request_id(),
-    );
+    model.apply_initialize_auth(&Initialize {
+        auth_token: "initial-token".to_string(),
+        crash_reporting_enabled: true,
+    });
 
     model.handle_authenticate(Authenticate {
         auth_token: String::new(),

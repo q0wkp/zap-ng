@@ -197,6 +197,10 @@ pub struct AutoupdateState {
     /// The update id and version of the last tab opened to run an update command, which reports
     /// back with that id when the command succeeds.
     update_command_tab: Option<(String, VersionInfo)>,
+    /// Whether the polling loop has been explicitly started. Requests are silently queued but not
+    /// executed until `start_polling` is called. This ensures no version-check requests are made
+    /// before onboarding completes.
+    polling_started: bool,
 }
 
 impl AutoupdateState {
@@ -210,6 +214,7 @@ impl AutoupdateState {
             request_queue: VecDeque::new(),
             manual_upgrade_hint: None,
             update_command_tab: None,
+            polling_started: false,
         }
     }
 
@@ -225,8 +230,6 @@ impl AutoupdateState {
 
     pub fn register(ctx: &mut AppContext, http_client: Arc<http_client::Client>) {
         ctx.add_singleton_model(move |ctx| {
-            let state_handle = WindowManager::handle(ctx);
-            let mut me = Self::new(http_client);
             if FeatureFlag::Autoupdate.is_enabled()
                 && AppExecutionMode::as_ref(ctx).can_autoupdate()
             {
@@ -235,20 +238,35 @@ impl AutoupdateState {
                 command_update::record_running_executable();
                 #[cfg(target_os = "linux")]
                 linux::cache_current_exe();
-                // 启动轮询循环;是否真的发起后台检查由用户设置控制。
-                me.poll_for_update(ctx);
-                // 应用被激活时入队一次可能的每日检查,执行前同样会读取用户设置。
-                ctx.subscribe_to_model(&state_handle, |me, event, ctx| {
-                    let windowing::StateEvent::ValueChanged { current, previous } = event;
-                    if previous.stage == ApplicationStage::Inactive
-                        && current.stage == ApplicationStage::Active
-                    {
-                        me.enqueue_request(RequestType::DailyCheck, ctx);
-                    }
-                });
             }
-            me
+            Self::new(http_client)
         });
+    }
+
+    /// Start the autoupdate polling loop. Idempotent: subsequent calls are no-ops.
+    ///
+    /// Must be called explicitly once onboarding (if any) has completed. For returning users
+    /// who bypass onboarding, this should be called during app startup.
+    pub fn start_polling(&mut self, ctx: &mut ModelContext<Self>) {
+        if self.polling_started {
+            return;
+        }
+        if FeatureFlag::Autoupdate.is_enabled() && AppExecutionMode::as_ref(ctx).can_autoupdate() {
+            log::info!("Starting autoupdate polling loop");
+            self.polling_started = true;
+            // 启动轮询循环;是否真的发起后台检查由用户设置控制。
+            self.poll_for_update(ctx);
+            // 应用被激活时入队一次可能的每日检查,执行前同样会读取用户设置。
+            let state_handle = WindowManager::handle(ctx);
+            ctx.subscribe_to_model(&state_handle, |me, event, ctx| {
+                let windowing::StateEvent::ValueChanged { current, previous } = event;
+                if previous.stage == ApplicationStage::Inactive
+                    && current.stage == ApplicationStage::Active
+                {
+                    me.enqueue_request(RequestType::DailyCheck, ctx);
+                }
+            });
+        }
     }
 
     /// Check if any requests are pending. If there are and we're ready to submit a new request,
@@ -262,6 +280,17 @@ impl AutoupdateState {
     /// Check if there are any requests in the queue. Return the next one, but only if there isn't
     /// already a request in-flight.
     fn get_next_request(&mut self, ctx: &mut ModelContext<Self>) -> Option<RequestType> {
+        // WASM cannot apply updates, so no request type should ever contact the server.
+        if cfg!(target_family = "wasm") {
+            return None;
+        }
+
+        // Don't execute any requests until polling has been explicitly started (i.e. onboarding
+        // has completed). Requests enqueued before that point are silently deferred.
+        if !self.polling_started {
+            return None;
+        }
+
         if !self.should_start_update_check() {
             return None;
         }
@@ -286,6 +315,11 @@ impl AutoupdateState {
 
     /// After queueing the request, immediately try executing it.
     fn enqueue_request(&mut self, request_type: RequestType, ctx: &mut ModelContext<Self>) {
+        // WASM cannot execute any update requests; skip enqueuing entirely so the
+        // queue never grows with work that can never be consumed.
+        if cfg!(target_family = "wasm") {
+            return;
+        }
         self.request_queue.push_back(request_type);
         self.try_execute_request(ctx);
     }

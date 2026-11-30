@@ -197,10 +197,11 @@ pub(super) fn convert_input(
             }
             AIAgentInput::SummarizeConversation {
                 prompt,
+                context,
                 overflow: _,
             } => {
                 return Ok(api::request::Input {
-                    context: None,
+                    context: Some(convert_context(context.as_ref())),
                     r#type: Some(api::request::input::Type::SummarizeConversation(
                         api::request::input::SummarizeConversation {
                             prompt: prompt.unwrap_or_default(),

@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the child-exited handling that only Windows needed from the event loop; renamed the Warp and Zap names to ZapNG.
 
+// The code in this file is adapted from the alacritty_terminal crate under the
+// Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
+
 //! The main event loop which performs I/O on the pseudoterminal.
 
 use std::borrow::Cow;

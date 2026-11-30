@@ -23,6 +23,7 @@ use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 use super::SkillDescriptor;
 use crate::ai::mcp::{McpIntegration, TemplatableMCPServerManager};
 use crate::ai::skills::skill_utils::unique_skills;
+use crate::keyboard::keybinding_file_path;
 use crate::settings::user_preferences_toml_file_path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -624,6 +625,7 @@ async fn read_bundled_skills(skills_dir: &Path) -> HashMap<String, ParsedSkill> 
 /// - `{{warp_url_scheme}}` - The URL scheme (e.g., `zap-ng`, `warpdev`, `warppreview`)
 /// - `{{settings_schema_path}}` - Path to the bundled JSON settings schema
 /// - `{{settings_file_path}}` - Path to the user's settings TOML file
+/// - `{{keybindings_file_path}}` - Path to the user's keybindings YAML file
 fn build_bundled_skill_context() -> HashMap<String, String> {
     let mut context: HashMap<String, String> = [
         ("warp_server_url".to_owned(), String::new()),
@@ -638,6 +640,10 @@ fn build_bundled_skill_context() -> HashMap<String, String> {
         (
             "settings_file_path".to_owned(),
             user_preferences_toml_file_path().display().to_string(),
+        ),
+        (
+            "keybindings_file_path".to_owned(),
+            keybinding_file_path().display().to_string(),
         ),
     ]
     .into_iter()

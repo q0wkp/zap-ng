@@ -41,7 +41,10 @@ fn command_line_launch_mode(gui: bool) -> LaunchMode {
 #[test]
 fn headless_modes_do_not_start_local_http_server() {
     // 同机共存的 headless 进程(daemon、proxy、CLI)不能再抢占固定端口的本地 HTTP server。
-    assert!(!LaunchMode::RemoteServerDaemon.should_start_local_http_server());
+    assert!(!LaunchMode::RemoteServerDaemon {
+        identity_key: "test".to_string(),
+    }
+    .should_start_local_http_server());
     assert!(!LaunchMode::RemoteServerProxy.should_start_local_http_server());
     assert!(!command_line_launch_mode(/* gui */ false).should_start_local_http_server());
 }

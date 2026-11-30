@@ -3,6 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+// The color-mapping helpers (`compute_fg_rgb`, `compute_bg_rgb`, and
+// `get_override_color`) below are adapted from the alacritty_terminal crate
+// under the Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
+
 use pathfinder_color::ColorU;
 
 use super::{BLOCK_FILTER_MATCH_COLOR, FOCUSED_MATCH_COLOR, MATCH_COLOR, URL_COLOR};

@@ -17,6 +17,7 @@ pub mod render_util;
 mod selected_items;
 pub mod separator_search_item;
 pub mod ssh_servers;
+pub mod tabs;
 pub mod view;
 pub mod zap_ng_drive;
 mod zero_state;

@@ -294,6 +294,17 @@ pub fn uninit_crash_reporting() {
     local_minidump::uninit();
 }
 
+/// Turns local crash reporting on or off after startup, for a process whose
+/// preference comes from elsewhere than its own settings: the remote server
+/// daemon follows the preference of the client connected to it.
+pub(crate) fn set_enabled(enabled: bool, ctx: &mut AppContext) {
+    if !enabled {
+        uninit_crash_reporting();
+    } else if FeatureFlag::CrashReporting.is_enabled() {
+        init_local_crash_reporting(None, None, ctx);
+    }
+}
+
 /// 子进程派生前暂停本地崩溃报告状态的兼容入口。
 pub fn suspend_crash_reporting_for_child_spawn() {
     log::info!("openWarp: macOS 原生 crash reporter 已剥离,跳过暂停");

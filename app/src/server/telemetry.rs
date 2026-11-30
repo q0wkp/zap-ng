@@ -435,6 +435,7 @@ pub enum CLIAgentType {
     DeepSeek,
     Antigravity,
     Omp,
+    Vibe,
     Unknown,
 }
 
@@ -459,9 +460,9 @@ pub enum NotificationAgentVariant {
 impl From<crate::notifications::NotificationSourceAgent> for NotificationAgentVariant {
     fn from(agent: crate::notifications::NotificationSourceAgent) -> Self {
         match agent {
-            crate::notifications::NotificationSourceAgent::Oz => Self::Oz,
-            crate::notifications::NotificationSourceAgent::CLI(cli_agent) => {
-                Self::CLIAgent(cli_agent.into())
+            crate::notifications::NotificationSourceAgent::Oz { .. } => Self::Oz,
+            crate::notifications::NotificationSourceAgent::CLI { agent, .. } => {
+                Self::CLIAgent(agent.into())
             }
         }
     }

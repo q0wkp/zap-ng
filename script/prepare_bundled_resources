@@ -117,6 +117,7 @@ ADDITIONAL_LICENSES=(
     "Reachability|BSD-2-Clause|LICENSES/Reachability-BSD-2-Clause.txt"
     "tree-sitter-ruby|MIT|LICENSES/tree-sitter-ruby-MIT.txt"
     "Windows Terminal|MIT|LICENSES/WindowsTerminal-MIT.txt"
+    "Alacritty (alacritty_terminal)|Apache-2.0|LICENSES/Alacritty-Apache-2.0.txt"
     "skill-creator Skill|Apache-2.0|resources/bundled/skills/create-skill/LICENSE.txt"
     "Hack Font|MIT|app/assets/bundled/fonts/hack/LICENSE.md"
     "Roboto Font|SIL Open Font License|app/assets/bundled/fonts/roboto/LICENSE.txt"

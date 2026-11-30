@@ -12,7 +12,7 @@ use std::sync::Arc;
 use repo_metadata::repositories::{DetectedRepositories, RepoDetectionSource};
 use repo_metadata::{RepoMetadataEvent, RepoMetadataModel, RepositoryIdentifier};
 use zap_ng_core::channel::ChannelState;
-use zap_ng_core::SessionId;
+use zap_ng_core::{safe_error, SessionId};
 use zap_ng_files::{FileModel, FileModelEvent};
 use zap_ng_ui::platform::TerminationMode;
 use zap_ng_ui::r#async::{Spawnable, SpawnableOutput, SpawnedFutureHandle};
@@ -23,13 +23,13 @@ use zap_ng_util::standardized_path::StandardizedPath;
 
 use super::proto::{
     client_message, delete_file_response, rename_file_response, run_command_response,
-    server_message, write_file_response, Abort, Authenticate, ClientMessage, DeleteFile,
-    DeleteFileResponse, DeleteFileSuccess, ErrorCode, ErrorResponse, FailedFileRead,
-    FileContextProto, FileOperationError, Initialize, InitializeResponse, NavigatedToDirectory,
-    NavigatedToDirectoryResponse, ReadFileContextResponse, RenameFile, RenameFileResponse,
-    RenameFileSuccess, RunCommandError, RunCommandErrorCode, RunCommandRequest, RunCommandResponse,
-    RunCommandSuccess, ServerMessage, SessionBootstrapped, WriteFile, WriteFileResponse,
-    WriteFileSuccess,
+    server_message, write_file_response, Abort, Authenticate, ClientMessage,
+    CodebaseIndexStatusesSnapshot, DeleteFile, DeleteFileResponse, DeleteFileSuccess, ErrorCode,
+    ErrorResponse, FailedFileRead, FileContextProto, FileOperationError, Initialize,
+    InitializeResponse, NavigatedToDirectory, NavigatedToDirectoryResponse,
+    ReadFileContextResponse, RenameFile, RenameFileResponse, RenameFileSuccess, RunCommandError,
+    RunCommandErrorCode, RunCommandRequest, RunCommandResponse, RunCommandSuccess, ServerMessage,
+    SessionBootstrapped, WriteFile, WriteFileResponse, WriteFileSuccess,
 };
 // Buffer-sync 相关:依赖 GlobalBufferModel,后者的 server-local 操作只在
 // `local_fs` 下可用,因此整套服务端 buffer 处理都按 `local_fs` 门控。
@@ -165,6 +165,23 @@ impl PendingFileOps {
     }
 }
 
+/// Client-supplied auth credentials for the daemon.
+///
+/// Populated by `Initialize` and `Authenticate` messages.
+///
+/// All fields are intentionally retained across proxy connection teardown
+/// and cleared only by daemon process exit.
+struct DaemonAuthContext {
+    /// Bearer credential set by Initialize / Authenticate.
+    auth_token: Option<String>,
+}
+
+impl DaemonAuthContext {
+    fn new() -> Self {
+        Self { auth_token: None }
+    }
+}
+
 /// The top-level server-side orchestrator model.
 ///
 /// Receives `ClientMessage`s from connected proxy sessions and routes
@@ -203,13 +220,8 @@ pub struct ServerModel {
     /// buffer requests (OpenBuffer, SaveBuffer, ResolveConflict).
     #[cfg(feature = "local_fs")]
     buffers: ServerBufferTracker,
-    /// Daemon-wide bearer credential for the identity-scoped daemon.
-    ///
-    /// The token is written by Initialize when the client supplies a
-    /// non-empty credential, or by Authenticate during token rotation. It is
-    /// intentionally retained across proxy connection teardown and cleared
-    /// only by daemon process exit.
-    auth_token: Option<String>,
+    /// Daemon-wide auth credentials.
+    auth: DaemonAuthContext,
 }
 
 impl Entity for ServerModel {
@@ -236,7 +248,7 @@ impl ServerModel {
             pending_file_ops: PendingFileOps::new(),
             #[cfg(feature = "local_fs")]
             buffers: ServerBufferTracker::new(),
-            auth_token: None,
+            auth: DaemonAuthContext::new(),
         };
         // Subscribe to FileModel and RepoMetadataModel events
         // file operation results and repo metadata pushes are forwarded to all
@@ -615,10 +627,14 @@ impl ServerModel {
 
         let outcome = match msg.message {
             Some(client_message::Message::Initialize(msg)) => {
-                self.handle_initialize(msg, &request_id)
+                self.handle_initialize(msg, &request_id, ctx)
             }
             Some(client_message::Message::Authenticate(msg)) => {
                 self.handle_authenticate(msg);
+                return;
+            }
+            Some(client_message::Message::UpdatePreferences(msg)) => {
+                self.handle_update_preferences(msg, ctx);
                 return;
             }
             Some(client_message::Message::SessionBootstrapped(msg)) => {
@@ -718,6 +734,14 @@ impl ServerModel {
         };
 
         match outcome {
+            HandlerOutcome::Sync(server_message::Message::InitializeResponse(response)) => {
+                self.send_server_message(
+                    Some(conn_id),
+                    Some(&request_id),
+                    server_message::Message::InitializeResponse(response),
+                );
+                self.push_codebase_index_statuses_snapshot(conn_id);
+            }
             HandlerOutcome::Sync(message) => {
                 self.send_server_message(Some(conn_id), Some(&request_id), message);
             }
@@ -728,6 +752,30 @@ impl ServerModel {
                 // Async work tracked elsewhere (e.g. `pending_file_ops`);
                 // the response will be sent via an event subscription.
             }
+        }
+    }
+
+    fn push_codebase_index_statuses_snapshot(&self, conn_id: ConnectionId) {
+        let snapshot = self.codebase_index_statuses_snapshot();
+        let status_count = snapshot.statuses.len();
+        log::info!(
+            "Pushing codebase index statuses snapshot: conn_id={conn_id} \
+             status_count={status_count}"
+        );
+        self.send_server_message(
+            Some(conn_id),
+            None,
+            server_message::Message::CodebaseIndexStatusesSnapshot(snapshot),
+        );
+    }
+
+    fn codebase_index_statuses_snapshot(&self) -> CodebaseIndexStatusesSnapshot {
+        // PR1 has no canonical daemon-side codebase-indexing state yet, so
+        // the bootstrap snapshot is empty. Later PRs will populate this from
+        // the remote indexing manager rather than deriving status from
+        // navigation events.
+        CodebaseIndexStatusesSnapshot {
+            statuses: Vec::new(),
         }
     }
 
@@ -800,16 +848,22 @@ impl ServerModel {
 
     /// Handles `Initialize` by returning the server version and host id.
     ///
-    /// `server_version` is the release tag the daemon was built from
-    /// (`GIT_RELEASE_TAG`) or the empty string for `cargo run` / locally
-    /// deployed builds. The client treats an empty version as "unknown" and
-    /// skips strict version enforcement, which keeps the
-    /// `script/deploy_remote_server` developer workflow functional.
-    fn handle_initialize(&mut self, msg: Initialize, request_id: &RequestId) -> HandlerOutcome {
+    /// Also turns the daemon's local crash reporting on or off, following the
+    /// preference supplied by the connecting client.
+    #[cfg_attr(not(feature = "crash_reporting"), allow(unused_variables))]
+    fn handle_initialize(
+        &mut self,
+        msg: Initialize,
+        request_id: &RequestId,
+        ctx: &mut ModelContext<Self>,
+    ) -> HandlerOutcome {
         log::info!("Handling Initialize (request_id={request_id})");
-        if !msg.auth_token.is_empty() {
-            self.auth_token = Some(msg.auth_token);
-        }
+        self.apply_initialize_auth(&msg);
+
+        // Update crash reporting based on client-supplied preferences.
+        #[cfg(feature = "crash_reporting")]
+        crate::crash_reporting::set_enabled(msg.crash_reporting_enabled, ctx);
+
         let server_version = ChannelState::app_version().unwrap_or("").to_string();
         HandlerOutcome::Sync(server_message::Message::InitializeResponse(
             InitializeResponse {
@@ -819,6 +873,29 @@ impl ServerModel {
         ))
     }
 
+    /// Applies the auth token from an `Initialize` message.
+    /// Extracted so unit tests can call it without a `ModelContext`.
+    fn apply_initialize_auth(&mut self, msg: &Initialize) {
+        if !msg.auth_token.is_empty() {
+            self.auth.auth_token = Some(msg.auth_token.clone());
+        }
+    }
+
+    /// Handles `UpdatePreferences` by dynamically enabling or disabling the
+    /// daemon's local crash reporting. This is a notification — no response is sent.
+    fn handle_update_preferences(
+        &mut self,
+        msg: super::proto::UpdatePreferences,
+        #[allow(unused_variables)] ctx: &mut ModelContext<Self>,
+    ) {
+        log::info!(
+            "Handling UpdatePreferences: crash_reporting_enabled={}",
+            msg.crash_reporting_enabled
+        );
+        #[cfg(feature = "crash_reporting")]
+        crate::crash_reporting::set_enabled(msg.crash_reporting_enabled, ctx);
+    }
+
     /// Handles `Authenticate` by replacing the daemon-wide credential.
     /// This is a notification — no response is sent.
     fn handle_authenticate(&mut self, msg: Authenticate) {
@@ -826,11 +903,11 @@ impl ServerModel {
             log::warn!("Received Authenticate notification with empty auth token; ignoring");
             return;
         }
-        self.auth_token = Some(msg.auth_token);
+        self.auth.auth_token = Some(msg.auth_token);
     }
 
     pub fn auth_token(&self) -> Option<&str> {
-        self.auth_token.as_deref()
+        self.auth.auth_token.as_deref()
     }
 
     /// Handles `Abort` by cancelling the in-progress request it targets.
@@ -863,9 +940,9 @@ impl ServerModel {
         );
 
         let Some(shell_type) = ShellType::from_name(&msg.shell_type) else {
-            log::error!(
-                "Unknown shell_type {:?} in SessionBootstrapped for session {session_id:?}",
-                msg.shell_type,
+            safe_error!(
+                safe: ("Received unknown shell_type in SessionBootstrapped: shell_type={:?}", msg.shell_type),
+                full: ("Received unknown shell_type in SessionBootstrapped: shell_type={:?} session={session_id:?}", msg.shell_type)
             );
             return;
         };
@@ -916,7 +993,10 @@ impl ServerModel {
         };
 
         let Some(executor) = self.executors.get(&session_id).cloned() else {
-            log::error!("No executor for session {session_id:?}, session was never initialized");
+            safe_error!(
+                safe: ("No executor for RunCommand, session was never initialized"),
+                full: ("No executor for RunCommand, session was never initialized: session={session_id:?}")
+            );
             return HandlerOutcome::Sync(server_message::Message::RunCommandResponse(
                 RunCommandResponse {
                     result: Some(run_command_response::Result::Error(RunCommandError {
@@ -1044,7 +1124,6 @@ impl ServerModel {
                         },
                     ),
                 );
-
                 // After responding, push a snapshot if metadata is available.
                 //
                 // For git repos this is an opportunistic push for the case

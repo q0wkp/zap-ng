@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: detected a URL that a program wrapped at the last column, and dropped the Windows path checks; renamed the Warp and Zap names to ZapNG.
 
+// The code in this file is adapted from the alacritty_terminal crate under the
+// Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
+
 #[path = "ansi_handler.rs"]
 mod ansi_handler;
 #[path = "filtering.rs"]
@@ -389,6 +392,18 @@ enum StorageRow {
     FlatStorage(usize),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Controls whether full-grid operations on a primary-screen grid preserve the old visible rows as
+/// scrollback or treat them as a mutable redraw surface.
+pub(in crate::terminal) enum FullGridClearBehavior {
+    /// Reset visible cells in place for full-grid clears and resizes, avoiding scrollback growth
+    /// during TUI-style redraws on the primary grid.
+    Clear,
+    /// Preserve normal primary-grid behavior where full-grid clears and resizes move visible rows
+    /// into scrollback.
+    Scroll,
+}
+
 /// An implementation of `ansi::Handler` that writes to a `Grid`.
 #[derive(Clone)]
 pub struct GridHandler {
@@ -427,6 +442,8 @@ pub struct GridHandler {
     /// `bottommost_visible_content_row` via backward scan. Set by the owning
     /// `BlockGrid` when `trim_trailing_blank_rows` is active.
     track_content_length: bool,
+
+    full_grid_clear_behavior: FullGridClearBehavior,
 }
 
 impl GridHandler {
@@ -475,6 +492,7 @@ impl GridHandler {
             marked_text: None,
             bottommost_visible_content_row: None,
             track_content_length: false,
+            full_grid_clear_behavior: FullGridClearBehavior::Scroll,
         }
     }
 
@@ -523,6 +541,10 @@ impl GridHandler {
             // back to the full max_cursor_point-based height.
             self.bottommost_visible_content_row = self.bottommost_visible_content_row_backward();
         }
+    }
+
+    pub(in crate::terminal) fn enable_full_grid_clear_behavior(&mut self) {
+        self.full_grid_clear_behavior = FullGridClearBehavior::Clear;
     }
 
     pub(crate) fn set_supports_emoji_presentation_selector(
@@ -601,6 +623,7 @@ impl GridHandler {
             marked_text: None,
             bottommost_visible_content_row: None,
             track_content_length: false,
+            full_grid_clear_behavior: FullGridClearBehavior::Scroll,
         };
 
         // Scan the full grid for secrets.  This is less performant than

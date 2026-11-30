@@ -5,10 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use instant::Duration;
-use settings::{
-    is_settings_file_enabled, set_settings_file_enabled, PrivatePreferences, PublicPreferences,
-    Setting, SettingsManager,
-};
+use settings::{PrivatePreferences, PublicPreferences, Setting, SettingsManager};
 use settings_value::SettingsValue;
 use zap_ng_core::features::FeatureFlag;
 use zap_ng_core::settings::macros::define_settings_group;
@@ -64,33 +61,12 @@ fn init_test_app(ctx: &mut zap_ng_ui::AppContext) {
     MigrationTestSettings::register(ctx);
 }
 
-struct SettingsFileEnabledGuard(bool);
-
-impl SettingsFileEnabledGuard {
-    fn new(enabled: bool) -> Self {
-        let previous = is_settings_file_enabled();
-        set_settings_file_enabled(enabled);
-        Self(previous)
-    }
-}
-
-impl Drop for SettingsFileEnabledGuard {
-    fn drop(&mut self) {
-        set_settings_file_enabled(self.0);
-    }
-}
-
-// Only tests that toggle the process-global SettingsFile routing flag need to
-// run serially.
-
 #[test]
-#[serial_test::serial]
 fn test_migration_copies_public_settings_from_native_store() {
     zap_ng_ui::App::test((), |mut app| async move {
         // Enable the settings file so `preferences_for_setting` routes
         // public setting writes to the Model singleton (not the private store).
         let _guard = FeatureFlag::SettingsFile.override_enabled(true);
-        let _settings_file_enabled = SettingsFileEnabledGuard::new(true);
 
         app.update(init_test_app);
 
@@ -178,11 +154,9 @@ fn test_migration_writes_marker_to_native_store() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_migration_skips_settings_absent_from_native_store() {
     zap_ng_ui::App::test((), |mut app| async move {
         let _guard = FeatureFlag::SettingsFile.override_enabled(true);
-        let _settings_file_enabled = SettingsFileEnabledGuard::new(true);
         app.update(init_test_app);
 
         // Don't seed anything in the native store — all settings are absent.
@@ -288,11 +262,9 @@ fn test_migration_does_not_rerun_when_marker_present() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_migration_with_multiple_setting_types() {
     zap_ng_ui::App::test((), |mut app| async move {
         let _guard = FeatureFlag::SettingsFile.override_enabled(true);
-        let _settings_file_enabled = SettingsFileEnabledGuard::new(true);
 
         app.update(init_test_app);
 
@@ -469,11 +441,9 @@ fn test_notifications_from_file_value_rejects_serde_format_duration() {
 // -- Migration integration tests: these demonstrate end-to-end data loss -----
 
 #[test]
-#[serial_test::serial]
 fn test_migration_preserves_notifications_mode() {
     zap_ng_ui::App::test((), |mut app| async move {
         let _guard = FeatureFlag::SettingsFile.override_enabled(true);
-        let _settings_file_enabled = SettingsFileEnabledGuard::new(true);
 
         app.update(init_notifications_migration_test_app);
 
@@ -508,11 +478,9 @@ fn test_migration_preserves_notifications_mode() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_migration_preserves_custom_long_running_threshold() {
     zap_ng_ui::App::test((), |mut app| async move {
         let _guard = FeatureFlag::SettingsFile.override_enabled(true);
-        let _settings_file_enabled = SettingsFileEnabledGuard::new(true);
 
         app.update(init_notifications_migration_test_app);
 

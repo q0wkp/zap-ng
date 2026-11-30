@@ -53,8 +53,17 @@ impl NotificationFilter {
 #[derive(Debug, Clone, Copy)]
 #[allow(clippy::upper_case_acronyms)]
 pub enum NotificationSourceAgent {
-    Oz,
-    CLI(CLIAgent),
+    Oz { is_ambient: bool },
+    CLI { agent: CLIAgent, is_ambient: bool },
+}
+
+impl NotificationSourceAgent {
+    pub fn is_ambient(&self) -> bool {
+        match self {
+            NotificationSourceAgent::Oz { is_ambient }
+            | NotificationSourceAgent::CLI { is_ambient, .. } => *is_ambient,
+        }
+    }
 }
 
 /// 标识这条通知所属的对话或会话。

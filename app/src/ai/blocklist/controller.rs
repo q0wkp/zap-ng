@@ -1649,9 +1649,18 @@ impl BlocklistAIController {
             return Err(anyhow!("conversation {conversation_id:?} not found"));
         };
         let root_task_id = conversation.get_root_task_id().clone();
+        let context = input_context_for_request(
+            false,
+            self.context_model.as_ref(ctx),
+            self.active_session.as_ref(ctx),
+            Some(conversation_id),
+            vec![],
+            ctx,
+        );
         let request_input = RequestInput::for_task(
             vec![AIAgentInput::SummarizeConversation {
                 prompt: None,
+                context,
                 overflow: true,
             }],
             root_task_id,

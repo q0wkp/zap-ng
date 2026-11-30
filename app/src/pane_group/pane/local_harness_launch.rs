@@ -11,8 +11,8 @@ use std::path::PathBuf;
 use shell_words::quote as shell_quote;
 use uuid::Uuid;
 use zap_ng_cli::agent::Harness;
-use zap_ng_managed_secrets::ManagedSecretValue;
 
+use crate::ai::agent_sdk::driver::harness::claude_code::prepare_claude_environment_config;
 use crate::ai::agent_sdk::driver::AgentDriverError;
 use crate::ai::agent_sdk::{
     task_env_vars, validate_cli_installed, ClaudeHarness, ThirdPartyHarness,
@@ -65,7 +65,9 @@ pub(super) fn build_local_opencode_child_command(prompt: &str) -> String {
 
 fn local_child_task_config(harness: Harness) -> Option<AgentConfigSnapshot> {
     match harness {
-        Harness::Oz | Harness::OpenCode | Harness::Gemini | Harness::Unknown => None,
+        Harness::Oz | Harness::OpenCode | Harness::Gemini | Harness::Codex | Harness::Unknown => {
+            None
+        }
         Harness::Claude => Some(AgentConfigSnapshot {
             harness: Some(HarnessConfig::from_harness_type(harness)),
             ..Default::default()
@@ -92,6 +94,7 @@ pub(super) async fn prepare_local_harness_child_launch(
     let command = match harness {
         Harness::Oz => unreachable!("normalize_local_child_harness filters out Oz"),
         Harness::Unknown => unreachable!("normalize_local_child_harness filters out Unknown"),
+        Harness::Codex => unreachable!("normalize_local_child_harness filters out Codex"),
         Harness::Claude => {
             let working_dir = startup_directory
                 .or_else(|| std::env::current_dir().ok())
@@ -106,10 +109,8 @@ pub(super) async fn prepare_local_harness_child_launch(
             // auth/session state. We still prepare Claude's config files here,
             // but there are no ZapNG-managed secrets to materialize into the
             // hidden child pane.
-            let managed_secrets: HashMap<String, ManagedSecretValue> = HashMap::new();
-            claude_harness
-                .prepare_environment_config(&working_dir, None, &managed_secrets)
-                .map_err(|error: AgentDriverError| error.to_string())?;
+            prepare_claude_environment_config(&working_dir, &HashMap::new())
+                .map_err(|error| error.to_string())?;
             if let Some(manager) = plugin_manager_for(claude_harness.cli_agent()) {
                 if let Err(error) = manager.install().await {
                     log::warn!("Claude plugin installation failed for child harness: {error}");
