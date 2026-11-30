@@ -38,6 +38,15 @@ const DETECT_TIMEOUT: Duration = Duration::from_secs(60);
 /// Whether a window of this run already looks for a Zap install.
 static OFFERED_THIS_RUN: AtomicBool = AtomicBool::new(false);
 
+/// The file that says a Zap install was imported here.
+const IMPORTED_FILE_NAME: &str = "imported";
+
+/// Whether a Zap install was imported on this computer. The gist Zap synced to is then taken
+/// over at the first sync, where the account has none of ZapNG's yet.
+pub fn zap_was_imported() -> bool {
+    work_dir().join(PLUGIN_ID).join(IMPORTED_FILE_NAME).exists()
+}
+
 /// The file that says an import has run and the SSH manager's secrets are still to be copied.
 const SSH_SECRETS_PENDING_FILE_NAME: &str = "ssh-secrets-pending";
 
@@ -49,14 +58,18 @@ fn ssh_secrets_pending_file() -> std::path::PathBuf {
 
 /// Notes that the import has run. The SSH manager's secrets are keyed by the servers of the
 /// imported database, which is not open yet, so they are copied later in the start.
-pub(super) fn mark_ssh_secrets_pending() {
-    let path = ssh_secrets_pending_file();
-    let result = path
-        .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&path, ""));
-    if let Err(error) = result {
-        log::warn!("Can't write {}: {error}", path.display());
+pub(super) fn mark_imported() {
+    for path in [
+        ssh_secrets_pending_file(),
+        work_dir().join(PLUGIN_ID).join(IMPORTED_FILE_NAME),
+    ] {
+        let result = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, ""));
+        if let Err(error) = result {
+            log::warn!("Can't write {}: {error}", path.display());
+        }
     }
 }
 

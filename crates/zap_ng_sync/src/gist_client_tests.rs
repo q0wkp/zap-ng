@@ -50,3 +50,48 @@ async fn test_empty_token_returns_no_token_error() {
         );
     }
 }
+
+fn entry(id: &str, description: Option<&str>) -> GistEntry {
+    GistEntry {
+        id: id.to_owned(),
+        description: description.map(str::to_owned),
+    }
+}
+
+#[test]
+fn our_own_gist_comes_before_the_one_to_take_over() {
+    let gists = [
+        entry("a", None),
+        entry("b", Some(ZAP_GIST.description)),
+        entry("c", Some("ZAP_NG_CONFIG")),
+    ];
+    assert_eq!(
+        pick_gist(&gists, Some(ZAP_GIST)),
+        Picked::Ours("c".to_owned())
+    );
+    assert_eq!(
+        pick_gist(&gists[..2], Some(ZAP_GIST)),
+        Picked::Theirs("b".to_owned())
+    );
+    // Without the request to take one over, another program's gist is not ours.
+    assert_eq!(pick_gist(&gists[..2], None), Picked::Neither);
+    assert_eq!(pick_gist(&gists[..1], Some(ZAP_GIST)), Picked::Neither);
+}
+
+#[test]
+fn taking_a_gist_over_gives_it_our_names() {
+    assert_eq!(
+        adoption_body(SyncPlatform::GitHub, ZAP_GIST, ""),
+        serde_json::json!({
+            "description": "ZAP_NG_CONFIG",
+            "files": { "zap_config.json": { "filename": "zap_ng_config.json" } }
+        })
+    );
+    assert_eq!(
+        adoption_body(SyncPlatform::Gitee, ZAP_GIST, "data"),
+        serde_json::json!({
+            "description": "ZAP_NG_CONFIG",
+            "files": { "zap_ng_config.json": { "content": "data" } }
+        })
+    );
+}

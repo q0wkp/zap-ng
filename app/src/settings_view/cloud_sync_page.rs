@@ -66,6 +66,17 @@ fn localize_sync_error(error: &SyncEngineError) -> String {
 }
 
 /// 同 [`localize_sync_error`],但针对 Gist 客户端错误(token 校验路径直接展示给用户)。
+/// The engine that syncs with the account's gist. After an import of a Zap install, the gist Zap
+/// synced to becomes ZapNG's at the first sync.
+fn sync_engine() -> SyncEngine<GistClient> {
+    let client = GistClient::new();
+    SyncEngine::with_client(if crate::plugins::zap_was_imported() {
+        client.adopting(zap_ng_sync::ZAP_GIST)
+    } else {
+        client
+    })
+}
+
 fn localize_gist_error(error: &GistClientError) -> String {
     match error {
         GistClientError::Request(inner) => {
@@ -372,7 +383,7 @@ impl CloudSyncPageView {
                     };
                     ctx.spawn(
                         async move {
-                            let engine = SyncEngine::new();
+                            let engine = sync_engine();
                             let provider = SshSyncProvider::new();
                             let version_store = DbVersionStore;
                             engine
@@ -687,7 +698,7 @@ impl CloudSyncPageView {
         let spawn_token = token;
         ctx.spawn(
             async move {
-                let engine = SyncEngine::new();
+                let engine = sync_engine();
                 let provider = SshSyncProvider::new();
                 let version_store = DbVersionStore;
                 engine
@@ -736,7 +747,7 @@ impl CloudSyncPageView {
 
         ctx.spawn(
             async move {
-                let engine = SyncEngine::new();
+                let engine = sync_engine();
                 let provider = SshSyncProvider::new();
                 let version_store = DbVersionStore;
                 engine
@@ -784,7 +795,7 @@ impl CloudSyncPageView {
 
         ctx.spawn(
             async move {
-                let engine = SyncEngine::new();
+                let engine = sync_engine();
                 let provider = SshSyncProvider::new();
                 let version_store = DbVersionStore;
                 engine
@@ -854,7 +865,7 @@ impl CloudSyncPageView {
         ctx.spawn(
             async move {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                let engine = SyncEngine::new();
+                let engine = sync_engine();
                 let provider = SshSyncProvider::new();
                 let version_store = DbVersionStore;
                 engine

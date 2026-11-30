@@ -25,6 +25,65 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// 超过则提早返回 None,避免 API 分页 quirk 引起死循环 / 触发 rate limit
 const FIND_GIST_MAX_PAGES: u32 = 20;
 
+/// The description and the file name a program gives the gist it keeps its data in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GistNames {
+    pub description: &'static str,
+    pub filename: &'static str,
+}
+
+/// The gist the original Zap kept its data in.
+pub const ZAP_GIST: GistNames = GistNames {
+    description: "ZAP_CONFIG",
+    filename: "zap_config.json",
+};
+
+/// What a page of the account's gists holds for us.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Picked {
+    /// Our own gist.
+    Ours(String),
+    /// The gist of the program we take over from, to be made ours.
+    Theirs(String),
+    Neither,
+}
+
+pub(crate) fn pick_gist(gists: &[GistEntry], adopt: Option<GistNames>) -> Picked {
+    let with = |description: &str| {
+        gists
+            .iter()
+            .find(|gist| gist.description.as_deref() == Some(description))
+            .map(|gist| gist.id.clone())
+    };
+    if let Some(id) = with(GIST_DESCRIPTION) {
+        return Picked::Ours(id);
+    }
+    match adopt.and_then(|names| with(names.description)) {
+        Some(id) => Picked::Theirs(id),
+        None => Picked::Neither,
+    }
+}
+
+/// The request that makes another program's gist ours: it gets our description, and its file
+/// our file's name. GitHub renames a file; Gitee's API has no rename, so there our file is
+/// written beside the old one with the old one's `content`.
+pub(crate) fn adoption_body(
+    platform: SyncPlatform,
+    names: GistNames,
+    content: &str,
+) -> serde_json::Value {
+    match platform {
+        SyncPlatform::GitHub => json!({
+            "description": GIST_DESCRIPTION,
+            "files": { names.filename: { "filename": GIST_FILENAME } }
+        }),
+        SyncPlatform::Gitee => json!({
+            "description": GIST_DESCRIPTION,
+            "files": { GIST_FILENAME: { "content": content } }
+        }),
+    }
+}
+
 /// Gist API 客户端错误
 #[derive(Debug, Error)]
 pub enum GistClientError {
@@ -83,6 +142,8 @@ pub trait GistOps: Send + Sync {
 /// Gist API 客户端，支持 GitHub 和 Gitee
 pub struct GistClient {
     client: Client,
+    /// The gist of another program that becomes ours when we have none yet.
+    adopt: Option<GistNames>,
 }
 
 impl GistClient {
@@ -96,7 +157,17 @@ impl GistClient {
             .connect_timeout(CONNECT_TIMEOUT)
             .build()
             .expect("failed to build reqwest client for GistClient");
-        Self { client }
+        Self {
+            client,
+            adopt: None,
+        }
+    }
+
+    /// Makes the client take over the gist `names` describes when the account has none of ours:
+    /// what was synced there is ours from then on. For the first sync after an import.
+    pub fn adopting(mut self, names: GistNames) -> Self {
+        self.adopt = Some(names);
+        self
     }
 
     /// 构建认证头，GitHub 用 Bearer，Gitee 用 token 前缀
@@ -153,6 +224,7 @@ impl GistClient {
         }
         let base_url = platform.base_url();
 
+        let mut theirs: Option<String> = None;
         for page in 1..=FIND_GIST_MAX_PAGES {
             let url = format!("{base_url}/gists?page={page}&per_page=100");
             let resp = self
@@ -172,14 +244,20 @@ impl GistClient {
             let gists: Vec<GistEntry> = resp.json().await?;
 
             if gists.is_empty() {
-                return Ok(None);
+                return match (theirs, self.adopt) {
+                    (Some(gist_id), Some(names)) => {
+                        self.adopt_gist(platform, token, &gist_id, names).await?;
+                        Ok(Some(gist_id))
+                    }
+                    _ => Ok(None),
+                };
             }
 
-            if let Some(found) = gists
-                .iter()
-                .find(|g| g.description.as_deref() == Some(GIST_DESCRIPTION))
-            {
-                return Ok(Some(found.id.clone()));
+            match pick_gist(&gists, self.adopt) {
+                Picked::Ours(id) => return Ok(Some(id)),
+                // Ours may still be on a later page.
+                Picked::Theirs(id) => theirs = theirs.or(Some(id)),
+                Picked::Neither => {}
             }
         }
 
@@ -187,7 +265,44 @@ impl GistClient {
         log::warn!(
             "find_gist: 已翻 {FIND_GIST_MAX_PAGES} 页仍未找到 {GIST_DESCRIPTION},放弃以避免死循环 / rate limit"
         );
+        if let (Some(gist_id), Some(names)) = (theirs, self.adopt) {
+            self.adopt_gist(platform, token, &gist_id, names).await?;
+            return Ok(Some(gist_id));
+        }
         Ok(None)
+    }
+
+    /// Gives the gist of another program our description and file name.
+    async fn adopt_gist(
+        &self,
+        platform: SyncPlatform,
+        token: &str,
+        gist_id: &str,
+        names: GistNames,
+    ) -> Result<(), GistClientError> {
+        let content = match platform {
+            SyncPlatform::GitHub => String::new(),
+            SyncPlatform::Gitee => {
+                self.get_file_content(platform, token, gist_id, names.filename)
+                    .await?
+            }
+        };
+        let url = format!("{}/gists/{gist_id}", platform.base_url());
+        let resp = self
+            .client
+            .patch(&url)
+            .header("Authorization", Self::auth_header(platform, token))
+            .json(&adoption_body(platform, names, &content))
+            .send()
+            .await?;
+        if !resp.status().is_success() {
+            return Err(GistClientError::Api {
+                status: resp.status().as_u16(),
+                body: resp.text().await.unwrap_or_default(),
+            });
+        }
+        log::info!("Took over the gist {gist_id} ({})", names.description);
+        Ok(())
     }
 
     /// 创建新 Gist
@@ -274,6 +389,18 @@ impl GistClient {
         token: &str,
         gist_id: &str,
     ) -> Result<String, GistClientError> {
+        self.get_file_content(platform, token, gist_id, GIST_FILENAME)
+            .await
+    }
+
+    /// The content of one file of a gist, whole also where the API cut it short.
+    async fn get_file_content(
+        &self,
+        platform: SyncPlatform,
+        token: &str,
+        gist_id: &str,
+        filename: &str,
+    ) -> Result<String, GistClientError> {
         if token.is_empty() {
             return Err(GistClientError::NoToken);
         }
@@ -296,7 +423,7 @@ impl GistClient {
         }
 
         let detail: serde_json::Value = resp.json().await?;
-        let file_obj = &detail["files"][GIST_FILENAME];
+        let file_obj = &detail["files"][filename];
 
         if file_obj["truncated"].as_bool() == Some(true) {
             let raw_url = file_obj["raw_url"]
