@@ -53,6 +53,19 @@ pub fn initialize_settings_for_tests_with_mode(
     app.add_singleton_model(|_ctx| SettingsManager::default());
     app.add_singleton_model(ZapNGConfig::mock);
 
+    // The labels the tests compare are the English ones: without this, `t!` returns the message key.
+    crate::i18n::init(Some("en"));
+    crate::settings::language::LanguageSettings::register(app);
+    crate::settings::network::NetworkSettings::register(app);
+    crate::settings::CloudSyncSettings::register(app);
+    crate::settings::AutoupdateSettings::register(app);
+    // Views read the SSH manager's database as soon as they are built, and that panics without a path. An empty
+    // file will do: a read finds no table and logs it. Only the first path set in a process counts.
+    zap_ng_ssh_manager::set_database_path(std::env::temp_dir().join(format!(
+        "zap_ng_ssh_manager_test_{}.sqlite",
+        std::process::id()
+    )));
+
     AccessibilitySettings::register(app);
     app.update(AISettings::register_and_subscribe_to_events);
     AliasExpansionSettings::register(app);

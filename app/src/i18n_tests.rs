@@ -13,8 +13,12 @@ fn init_is_idempotent() {
 
 #[test]
 fn fallback_chain_works() {
-    init(Some("zh-CN"));
-    let loader = loader().unwrap();
+    // A loader of its own: the global one is shared by every test of the process, and most of them
+    // need it in English.
+    let loader = fluent_language_loader!();
+    loader.load_fallback_language(&Localizations).unwrap();
+    let requested = vec!["zh-CN".parse::<LanguageIdentifier>().unwrap()];
+    i18n_embed::select(&loader, &Localizations, &requested).unwrap();
     // common-ok 中文已译
     assert_eq!(loader.get("common-ok"), "确定");
     // 不存在的 key — fluent 会返回 key 本身或带 marker 的字符串

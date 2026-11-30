@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use ai::project_context::model::ProjectContextModel;
 use prost::Message;
-use remote_server::manager::RemoteServerManager;
 use remote_server::proto::{
     client_message, delete_file_response, rename_file_response, server_message, ClientMessage,
     DeleteFile, RenameFile, ServerMessage,
@@ -49,7 +48,6 @@ fn add_server(
     initialize_app_for_terminal_view(app);
     app.add_singleton_model(FileModel::new);
     app.add_singleton_model(|_| ProjectContextModel::default());
-    app.add_singleton_model(RemoteServerManager::new);
     app.add_singleton_model(GlobalBufferModel::new);
     let server = app.add_model(ServerModel::new);
     let conn_id = uuid::Uuid::new_v4();

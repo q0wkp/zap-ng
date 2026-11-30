@@ -83,6 +83,8 @@ pub fn initialize_app_for_terminal_view(app: &mut App) {
     app.add_singleton_model(AIRequestUsageModel::new_for_test);
     app.add_singleton_model(|_| KeybindingChangedNotifier::new());
     app.add_singleton_model(TerminalKeybindings::new);
+    app.add_singleton_model(crate::terminal::available_shells::AvailableShells::new);
+    app.add_singleton_model(remote_server::manager::RemoteServerManager::new);
     app.add_singleton_model(|_| ActiveSession::default());
     app.add_singleton_model(|_| AuthStateProvider::new_for_test());
     app.add_singleton_model(AuthManager::new_for_test);

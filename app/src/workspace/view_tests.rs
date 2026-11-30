@@ -85,6 +85,14 @@ fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| SystemStats::new());
     app.add_singleton_model(ObjectStoreModel::mock);
     app.add_singleton_model(UserWorkspaces::default_mock);
+    app.add_singleton_model(crate::ai::agent_providers::AgentProviderSecrets::new);
+    app.add_singleton_model(crate::terminal::cli_agent::CLIAgentInstallModel::new);
+    app.add_singleton_model(crate::settings::network_secrets::ProxyCredentials::new);
+    app.add_singleton_model(crate::settings::CloudSyncTokenStore::new);
+    app.add_singleton_model(crate::system::SystemInfo::new);
+    app.add_singleton_model(
+        crate::terminal::view::inline_banner::ByoLlmAuthBannerSessionState::new,
+    );
     app.add_singleton_model(|_ctx| UserProfiles::new(Vec::new()));
     app.add_singleton_model(UpdateManager::mock);
     app.add_singleton_model(MCPGalleryManager::new);
