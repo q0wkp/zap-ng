@@ -63,6 +63,10 @@ pub fn init(override_locale: Option<&str>) {
         log::warn!("[i18n] select() failed: {e} — running with fallback only");
     }
 
+    // None of the bundled languages is written right to left, so the Unicode isolation marks Fluent
+    // puts around every inserted value would only end up in copied text and string comparisons.
+    loader.set_use_isolating(false);
+
     log::info!(
         "[i18n] initialized; current_languages={:?}, fallback={}",
         loader.current_languages(),
