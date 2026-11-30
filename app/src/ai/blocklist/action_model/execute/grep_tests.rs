@@ -4,6 +4,7 @@ use crate::terminal::shell::ShellType;
 
 #[test]
 fn test_create_redacted_grep_error_event() {
+    let _secret_regexes = crate::terminal::model::secrets::lock_secret_regexes_for_test();
     crate::terminal::model::set_user_and_enterprise_secret_regexes(
         [&regex::Regex::new(FIREBASE_AUTH_DOMAIN).expect("Should be able to construct regex")],
         std::iter::empty(), // No enterprise secrets

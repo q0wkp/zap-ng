@@ -1406,7 +1406,12 @@ fn test_histignorespace_support_in_zsh() {
     let session_info = SessionInfo::new_for_test()
         .with_id(session_id)
         .with_shell_type(ShellType::Zsh)
-        .with_shell_options(HashSet::from(["histignorespace".into()]));
+        .with_shell_options(HashSet::from([
+            "histignorespace".into(),
+            // The helper below gives the session this machine's own shell: bash reads the same rule
+            // from HISTCONTROL.
+            "!histcontrol=ignorespace".into(),
+        ]));
 
     App::test((), |mut app| async move {
         initialize_app(&mut app);

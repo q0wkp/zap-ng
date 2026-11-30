@@ -412,6 +412,8 @@ fn test_path_proximity_ranking() {
 
 #[test]
 fn test_directory_search_support() {
+    // The labels come from the message files.
+    crate::i18n::init(Some("en"));
     use fuzzy_match::FuzzyMatchResult;
 
     use crate::search::ai_context_menu::files::search_item::FileSearchItem;

@@ -351,6 +351,14 @@ impl SecretMap {
     }
 }
 
+/// The secret regexes are one set for the whole process: a test that sets them holds this lock
+/// until it ends, so that tests running beside it don't replace them under it.
+#[cfg(test)]
+pub fn lock_secret_regexes_for_test() -> parking_lot::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock()
+}
+
 /// Updates secret scanning with a new set of user-defined and enterprise regexes.
 ///
 /// The implementation here ensures enterprise secrets are handled differently, maintaining separation

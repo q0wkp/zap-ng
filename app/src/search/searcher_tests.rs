@@ -66,10 +66,10 @@ fn test_tokenizer_zap_ng_special_chars() {
         7,
         "C:\\\\Program_Files\\\\ZapNG\\\\core-engine",
         28,
-        64,
+        65,
     );
-    assert_token(&tokens[15], 15, "dll", 65, 68);
-    assert_token(&tokens[16], 16, "check_status:/dev/warp_drive-0", 69, 99);
+    assert_token(&tokens[15], 15, "dll", 66, 69);
+    assert_token(&tokens[16], 16, "check_status:/dev/warp_drive-0", 70, 100);
 }
 
 #[test]

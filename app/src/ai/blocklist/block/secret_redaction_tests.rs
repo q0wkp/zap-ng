@@ -364,6 +364,7 @@ fn test_detect_secrets_no_regexes_configured() {
 #[test]
 #[serial]
 fn test_detect_secrets_single_secret_custom() {
+    let _secret_regexes = crate::terminal::model::secrets::lock_secret_regexes_for_test();
     // Set as user secret (enterprise secrets is empty)
     secrets::set_user_and_enterprise_secret_regexes(
         [&Regex::new("ABCD").expect("Should be able to construct regex")],
@@ -384,6 +385,7 @@ fn test_detect_secrets_single_secret_custom() {
 #[test]
 #[serial]
 fn test_detect_secrets_single_secret_custom_with_multibyte() {
+    let _secret_regexes = crate::terminal::model::secrets::lock_secret_regexes_for_test();
     // Set a custom secret regex that matches a Chinese multibyte secret, e.g., "秘密"
     // Set as user secret (enterprise secrets is empty)
     secrets::set_user_and_enterprise_secret_regexes(
@@ -407,6 +409,7 @@ fn test_detect_secrets_single_secret_custom_with_multibyte() {
 #[test]
 #[serial]
 fn test_detect_secrets_multiple_secrets() {
+    let _secret_regexes = crate::terminal::model::secrets::lock_secret_regexes_for_test();
     // Set custom regexes to include patterns that would previously have been system defaults
     secrets::set_user_and_enterprise_secret_regexes(
         [
@@ -528,6 +531,7 @@ fn test_add_secret_redaction_to_text_with_multibyte_characters() {
 #[test]
 #[serial]
 fn test_output_redaction_respects_starting_section_index() {
+    let _secret_regexes = crate::terminal::model::secrets::lock_secret_regexes_for_test();
     secrets::set_user_and_enterprise_secret_regexes(
         [&Regex::new("FIRST_SECRET").expect("Should be able to construct regex")],
         std::iter::empty(),
@@ -548,6 +552,7 @@ fn test_output_redaction_respects_starting_section_index() {
 #[test]
 #[serial]
 fn test_output_redaction_keeps_history_and_latest_sections_separate() {
+    let _secret_regexes = crate::terminal::model::secrets::lock_secret_regexes_for_test();
     secrets::set_user_and_enterprise_secret_regexes(
         [&Regex::new("FIRST_SECRET|SECOND_SECRET").expect("Should be able to construct regex")],
         std::iter::empty(),
@@ -584,6 +589,7 @@ fn test_output_redaction_keeps_history_and_latest_sections_separate() {
 #[test]
 #[serial]
 fn test_detect_secrets_case_sensitive() {
+    let _secret_regexes = crate::terminal::model::secrets::lock_secret_regexes_for_test();
     // Set as user secret (enterprise secrets is empty)
     secrets::set_user_and_enterprise_secret_regexes(
         [&Regex::new("ABCD").expect("Should be able to construct regex")],
@@ -611,6 +617,7 @@ fn test_detect_secrets_case_sensitive() {
 #[test]
 #[serial]
 fn test_detect_secrets_case_insensitive_opt_in() {
+    let _secret_regexes = crate::terminal::model::secrets::lock_secret_regexes_for_test();
     // Set as user secret with case-insensitive flag
     secrets::set_user_and_enterprise_secret_regexes(
         [&Regex::new("(?i)ABCD").expect("Should be able to construct regex")],
@@ -639,6 +646,7 @@ fn test_detect_secrets_case_insensitive_opt_in() {
 #[test]
 #[serial]
 fn test_detect_secrets_default_regex_case_sensitivity() {
+    let _secret_regexes = crate::terminal::model::secrets::lock_secret_regexes_for_test();
     // Set user secret with a stripe-key like pattern, but enforce case sensitivity
     secrets::set_user_and_enterprise_secret_regexes(
         [&Regex::new(r"\bsk_test_[0-9a-z]{24}\b").expect("Should be able to construct regex")],
@@ -685,6 +693,7 @@ fn test_detect_secrets_default_regex_case_sensitivity() {
 #[test]
 #[serial]
 fn test_detect_and_redact_custom_multibyte_secrets() {
+    let _secret_regexes = crate::terminal::model::secrets::lock_secret_regexes_for_test();
     // Set the custom secret regex to detect both "テストファイル" and "ABCD"
     // Set as user secrets (enterprise secrets is empty)
     secrets::set_user_and_enterprise_secret_regexes(

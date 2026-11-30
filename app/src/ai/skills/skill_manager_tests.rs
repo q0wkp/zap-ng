@@ -351,7 +351,7 @@ name: test-skill
 description: Test skill with variables
 ---
 
-Run `{{warp_cli_binary_name}}` to connect to {{zap_ng_server_url}}.
+Run `{{warp_cli_binary_name}}` to connect to {{warp_server_url}}.
 "#,
     )
     .unwrap();

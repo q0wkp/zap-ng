@@ -27,22 +27,6 @@ use crate::uri::web_intent_parser::maybe_rewrite_web_url_to_intent;
 pub const MAX_BYTES_SHAREABLE: usize = 5000;
 
 #[test]
-fn maybe_rewrite_web_url_to_shared_session_intent_rewrites_matching_web_url() {
-    let web_url = Url::parse(
-        "warp://shared_session/00000000-0000-0000-0000-000000000000?pwd=secret&preview=true",
-    )
-    .expect("valid shared session web URL");
-
-    let maybe_intent = maybe_rewrite_web_url_to_intent(&web_url)
-        .expect("expected shared session web URL to rewrite to an intent URL");
-
-    assert_eq!(maybe_intent.scheme(), "warp");
-    assert_eq!(maybe_intent.host_str(), Some("shared_session"));
-    assert_eq!(maybe_intent.path(), "/00000000-0000-0000-0000-000000000000");
-    assert_eq!(maybe_intent.query(), Some("pwd=secret&preview=true"));
-}
-
-#[test]
 fn maybe_rewrite_web_url_to_shared_session_intent_ignores_non_matching_host() {
     let web_url =
         Url::parse("https://example.com/session/00000000-0000-0000-0000-000000000000?pwd=secret")

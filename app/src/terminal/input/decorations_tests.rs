@@ -55,7 +55,7 @@ fn test_decorations_with_multibyte_chars() {
         input
             .update(&mut app, |input, ctx| {
                 input.clear_buffer_and_reset_undo_stack(ctx);
-                input.user_insert("echo 'multibyte: שלום עולם'\nechoo hello world", ctx);
+                input.user_insert("cat 'multibyte: שלום עולם'\nechoo hello world", ctx);
 
                 // Trigger input decoration computation instead of waiting for the
                 // debounced stream to trigger.
@@ -83,7 +83,7 @@ fn test_decorations_with_multibyte_chars() {
 
         let expected = &[
             (
-                "echo".to_string(),
+                "cat".to_string(),
                 TextStyle::new().with_syntax_color(command_color),
             ),
             (" 'multibyte: שלום עולם'\n".to_string(), Default::default()),

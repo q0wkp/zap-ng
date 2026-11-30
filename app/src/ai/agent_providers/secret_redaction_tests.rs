@@ -23,17 +23,21 @@ fn masked() -> String {
 
 /// Sets a custom secret regex that detects [`SECRET`] for as long as it lives, and clears the
 /// regexes again when dropped, so that tests run afterwards see the default (empty) set.
-/// Tests that use it are `#[serial]`, since the regex set is global.
-pub(in crate::ai::agent_providers) struct SecretPattern;
+/// Tests that use it are `#[serial]`, since the regex set is global, and it holds the lock that
+/// keeps the other tests that set the regexes out meanwhile.
+pub(in crate::ai::agent_providers) struct SecretPattern(
+    #[allow(dead_code)] parking_lot::MutexGuard<'static, ()>,
+);
 
 impl SecretPattern {
     pub(in crate::ai::agent_providers) fn set() -> Self {
+        let guard = crate::terminal::model::secrets::lock_secret_regexes_for_test();
         let regex = regex::Regex::new(r"zap-test-secret-[0-9]{6}").expect("valid regex");
         crate::terminal::model::set_user_and_enterprise_secret_regexes(
             [&regex],
             std::iter::empty(),
         );
-        SecretPattern
+        SecretPattern(guard)
     }
 }
 
@@ -176,6 +180,7 @@ fn one_shot_requests_are_masked_only_when_redaction_is_on() {
 ///   by `dispatch_byop_web_tool`).
 /// - `models_dev.rs`, `openai_compatible.rs`: model catalogue and model list lookups, which send
 ///   no user content.
+/// - `ollama.rs`: Ollama's model list and one model's details, which send only the model's name.
 ///
 /// A new outbound call fails `no_outbound_call_is_left_unlisted` until it is listed here, after
 /// its content has been routed through `secret_redaction`.
@@ -185,6 +190,7 @@ const OUTBOUND_CALLS: &[(&str, &str, usize)] = &[
     ("ai/agent_providers/oneshot.rs", ".exec_chat_stream(", 1),
     ("ai/agent_providers/tools/web_runtime.rs", ".send()", 2),
     ("ai/agent_providers/models_dev.rs", ".send()", 1),
+    ("ai/agent_providers/ollama.rs", ".send()", 2),
     ("ai/agent_providers/openai_compatible.rs", ".send()", 1),
 ];
 

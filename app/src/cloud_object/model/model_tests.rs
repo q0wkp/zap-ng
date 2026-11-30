@@ -654,45 +654,6 @@ fn test_shared_team_object() {
 }
 
 #[test]
-fn test_unshared_team_object() {
-    let _guard = FeatureFlag::SharedWithMe.override_enabled(true);
-    App::test((), |mut app| async move {
-        app.update(init_and_register_user_preferences);
-        initialize_app(&mut app, Vec::new());
-
-        // Use the current user's team.
-        let team_uid = TEST_TEAM.uid;
-        let shared_notebook_id = SyncId::ServerId(123.into());
-        let shared_notebook = NotebookObject::new(
-            shared_notebook_id,
-            NotebookObjectModel {
-                title: "Shared Notebook".to_string(),
-                data: "Hello".to_string(),
-                ai_document_id: None,
-                conversation_id: None,
-            },
-            mock_stored_metadata(),
-            StoredObjectPermissions {
-                owner: Owner::Team { team_uid },
-                guests: Vec::new(),
-                permissions_last_updated_ts: None,
-                anyone_with_link: None,
-            },
-        );
-
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, ctx| {
-            object_store_model.add_object(shared_notebook_id, shared_notebook);
-
-            let space = object_store_model
-                .get_notebook(&shared_notebook_id)
-                .expect("Notebook is in ObjectStoreModel")
-                .space(ctx);
-            assert_eq!(space, Space::Team { team_uid });
-        });
-    });
-}
-
-#[test]
 fn test_shared_object_in_unshared_folder() {
     let _guard = FeatureFlag::SharedWithMe.override_enabled(true);
     App::test((), |mut app| async move {

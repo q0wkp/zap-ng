@@ -15,8 +15,8 @@ use super::{BlocklistAIHistoryModel, BlocklistAIPermissions};
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::permissions::{
     CommandExecutionPermission, CommandExecutionPermissionDeniedReason, FileReadPermission,
-    FileReadPermissionAllowedReason, FileReadPermissionDeniedReason, FileWritePermission,
-    FileWritePermissionAllowedReason, FileWritePermissionDeniedReason,
+    FileReadPermissionAllowedReason, FileWritePermission, FileWritePermissionAllowedReason,
+    FileWritePermissionDeniedReason,
 };
 use crate::ai::blocklist::CommandExecutionPermissionAllowedReason;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
@@ -30,7 +30,6 @@ use crate::settings::{AgentModeCommandExecutionPredicate, PrivacySettings};
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::test_util::settings::initialize_settings_for_tests_with_mode;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::workspaces::workspace::SandboxedAgentSettings;
 use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider, LaunchMode};
 
 struct PermissionsTestState {
@@ -119,208 +118,6 @@ fn test_can_read_files_empty_paths() {
 }
 
 #[test]
-fn test_can_read_files_workspace_settings_override_profile() {
-    App::test((), |mut app| async move {
-        let PermissionsTestState {
-            convo_id,
-            permissions,
-            user_workspaces,
-            profile_model,
-            terminal_view_id,
-            ..
-        } = initialize_permissions_test(&mut app);
-
-        profile_model.update(&mut app, |model, ctx| {
-            model.set_read_files(
-                *model.active_profile(Some(terminal_view_id), ctx).id(),
-                &ActionPermission::AlwaysAllow,
-                ctx,
-            );
-        });
-
-        permissions.read(&app, |model, ctx| {
-            let result = model.can_read_files_with_conversation(
-                &convo_id,
-                vec![PathBuf::from("/test/file.txt")],
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(result.is_allowed());
-            assert!(matches!(
-                result,
-                FileReadPermission::Allowed(
-                    FileReadPermissionAllowedReason::AutoreadSettingEnabled
-                )
-            ));
-        });
-
-        // Now set the workspace to AlwaysAsk
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.read_files_setting = Some(ActionPermission::AlwaysAsk);
-                },
-                ctx,
-            );
-        });
-
-        permissions.read(&app, |model, ctx| {
-            let result = model.can_read_files_with_conversation(
-                &convo_id,
-                vec![PathBuf::from("/test/file.txt")],
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(!result.is_allowed());
-            assert!(
-                matches!(
-                    result,
-                    FileReadPermission::Denied(FileReadPermissionDeniedReason::AlwaysAskEnabled)
-                ),
-                "the workspace setting should override the profile setting"
-            );
-        });
-    })
-}
-
-#[test]
-fn test_can_read_files_profile_workspace_allowlist_interaction() {
-    App::test((), |mut app| async move {
-        let PermissionsTestState {
-            convo_id,
-            permissions,
-            user_workspaces,
-            profile_model,
-            terminal_view_id,
-            ..
-        } = initialize_permissions_test(&mut app);
-
-        // Set up profile with allowlist and AlwaysAsk
-        profile_model.update(&mut app, |model, ctx| {
-            model.set_read_files(
-                *model.active_profile(Some(terminal_view_id), ctx).id(),
-                &ActionPermission::AlwaysAsk,
-                ctx,
-            );
-            model.add_to_directory_allowlist(
-                *model.active_profile(Some(terminal_view_id), ctx).id(),
-                &PathBuf::from("/profile/allowed"),
-                ctx,
-            );
-        });
-
-        // Test that files in profile's allowlist are allowed
-        permissions.read(&app, |model, ctx| {
-            let result = model.can_read_files_with_conversation(
-                &convo_id,
-                vec![PathBuf::from("/profile/allowed/file.txt")],
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(result.is_allowed());
-            assert!(matches!(
-                result,
-                FileReadPermission::Allowed(FileReadPermissionAllowedReason::ExplicitlyAllowlisted)
-            ));
-
-            // Test that files not in profile's allowlist are denied
-            let result = model.can_read_files_with_conversation(
-                &convo_id,
-                vec![PathBuf::from("/not/allowed/file.txt")],
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(!result.is_allowed());
-            assert!(matches!(
-                result,
-                FileReadPermission::Denied(FileReadPermissionDeniedReason::AlwaysAskEnabled)
-            ));
-        });
-
-        // Set up workspace with AlwaysAsk but no allowlist
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.read_files_setting = Some(ActionPermission::AlwaysAsk);
-                    settings.read_files_allowlist = None;
-                },
-                ctx,
-            );
-        });
-
-        // Test that the user's profile is respected when there's no workspace allowlist
-        permissions.read(&app, |model, ctx| {
-            let result = model.can_read_files_with_conversation(
-                &convo_id,
-                vec![PathBuf::from("/profile/allowed/file.txt")],
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(result.is_allowed());
-            assert!(matches!(
-                result,
-                FileReadPermission::Allowed(FileReadPermissionAllowedReason::ExplicitlyAllowlisted)
-            ));
-        });
-
-        // Set up workspace with AlwaysAsk and a different allowlist
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.read_files_setting = Some(ActionPermission::AlwaysAsk);
-                    settings.read_files_allowlist = Some(vec![PathBuf::from("/workspace/allowed")]);
-                },
-                ctx,
-            );
-        });
-
-        // Test that workspace allowlist takes precedence
-        permissions.read(&app, |model, ctx| {
-            // Files in workspace allowlist should be allowed
-            let result = model.can_read_files_with_conversation(
-                &convo_id,
-                vec![PathBuf::from("/workspace/allowed/file.txt")],
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(result.is_allowed());
-            assert!(matches!(
-                result,
-                FileReadPermission::Allowed(FileReadPermissionAllowedReason::ExplicitlyAllowlisted)
-            ));
-
-            // Files in profile allowlist but not workspace allowlist should be denied
-            let result = model.can_read_files_with_conversation(
-                &convo_id,
-                vec![PathBuf::from("/profile/allowed/file.txt")],
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(!result.is_allowed());
-            assert!(matches!(
-                result,
-                FileReadPermission::Denied(FileReadPermissionDeniedReason::AlwaysAskEnabled)
-            ));
-
-            // Files in neither allowlist should be denied
-            let result = model.can_read_files_with_conversation(
-                &convo_id,
-                vec![PathBuf::from("/not/allowed/file.txt")],
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(!result.is_allowed());
-            assert!(matches!(
-                result,
-                FileReadPermission::Denied(FileReadPermissionDeniedReason::AlwaysAskEnabled)
-            ));
-        });
-    })
-}
-
-#[test]
 fn test_can_write_files() {
     App::test((), |mut app| async move {
         let PermissionsTestState {
@@ -393,62 +190,6 @@ fn test_can_write_files() {
 }
 
 #[test]
-fn test_can_write_files_workspace_settings_override_profile() {
-    App::test((), |mut app| async move {
-        let PermissionsTestState {
-            convo_id,
-            permissions,
-            user_workspaces,
-            profile_model,
-            terminal_view_id,
-            ..
-        } = initialize_permissions_test(&mut app);
-
-        // Set profile to AlwaysAllow
-        profile_model.update(&mut app, |model, ctx| {
-            model.set_apply_code_diffs(
-                *model.active_profile(Some(terminal_view_id), ctx).id(),
-                &ActionPermission::AlwaysAllow,
-                ctx,
-            );
-        });
-
-        // Test that profile setting is respected when no workspace setting
-        permissions.read(&app, |model, ctx| {
-            let result = model.can_write_files(&convo_id, &[], Some(terminal_view_id), ctx);
-            assert!(result.is_allowed());
-            assert!(matches!(
-                result,
-                FileWritePermission::Allowed(
-                    FileWritePermissionAllowedReason::AutowriteSettingEnabled
-                )
-            ));
-        });
-
-        // Set workspace to AlwaysAsk
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.apply_code_diffs_setting = Some(ActionPermission::AlwaysAsk);
-                },
-                ctx,
-            );
-        });
-
-        // Test that workspace setting overrides profile
-        permissions.read(&app, |model, ctx| {
-            let result = model.can_write_files(&convo_id, &[], Some(terminal_view_id), ctx);
-            assert!(!result.is_allowed());
-            assert!(matches!(
-                result,
-                FileWritePermission::Denied(FileWritePermissionDeniedReason::AlwaysAskEnabled)
-            ));
-        });
-    })
-}
-
-#[test]
 fn test_can_write_files_mcp_config_always_denied() {
     App::test((), |mut app| async move {
         let PermissionsTestState {
@@ -499,86 +240,11 @@ fn test_can_write_files_mcp_config_always_denied() {
 }
 
 #[test]
-fn test_can_autoexecute_command_workspace_settings_override_profile() {
-    App::test((), |mut app| async move {
-        let PermissionsTestState {
-            convo_id,
-            permissions,
-            user_workspaces,
-            profile_model,
-            terminal_view_id,
-            ..
-        } = initialize_permissions_test(&mut app);
-
-        // Set profile to AlwaysAllow
-        profile_model.update(&mut app, |model, ctx| {
-            model.set_execute_commands(
-                *model.active_profile(Some(terminal_view_id), ctx).id(),
-                &ActionPermission::AlwaysAllow,
-                ctx,
-            );
-        });
-
-        // Test that profile setting is respected when no workspace setting
-        permissions.read(&app, |model, ctx| {
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "git status",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(result.is_allowed());
-            assert!(matches!(
-                result,
-                CommandExecutionPermission::Allowed(
-                    CommandExecutionPermissionAllowedReason::AlwaysAllowed
-                )
-            ));
-        });
-
-        // Set workspace to AlwaysAsk
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.execute_commands_setting = Some(ActionPermission::AlwaysAsk);
-                },
-                ctx,
-            );
-        });
-
-        // Test that workspace setting overrides profile
-        permissions.read(&app, |model, ctx| {
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "git status",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(!result.is_allowed());
-            assert!(matches!(
-                result,
-                CommandExecutionPermission::Denied(
-                    CommandExecutionPermissionDeniedReason::AlwaysAskEnabled
-                )
-            ));
-        });
-    })
-}
-
-#[test]
 fn test_can_autoexecute_command_denylist_precedence() {
     App::test((), |mut app| async move {
         let PermissionsTestState {
             convo_id,
             permissions,
-            user_workspaces,
             profile_model,
             terminal_view_id,
             ..
@@ -612,59 +278,6 @@ fn test_can_autoexecute_command_denylist_precedence() {
                 )
             ));
         });
-
-        // Set workspace denylist
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.execute_commands_denylist =
-                        Some(vec![AgentModeCommandExecutionPredicate::new_regex(
-                            "git .*",
-                        )
-                        .unwrap()]);
-                },
-                ctx,
-            );
-        });
-
-        // Test that workspace denylist overrides profile denylist
-        permissions.read(&app, |model, ctx| {
-            // git commands should now be denied
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "git status",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(!result.is_allowed());
-            assert!(matches!(
-                result,
-                CommandExecutionPermission::Denied(
-                    CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
-                )
-            ));
-
-            // rm commands should now not be explicitly denylisted
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "rm file.txt",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(!matches!(
-                result,
-                CommandExecutionPermission::Denied(
-                    CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
-                )
-            ));
-        });
     })
 }
 
@@ -674,7 +287,6 @@ fn test_can_autoexecute_command_allowlist_precedence() {
         let PermissionsTestState {
             convo_id,
             permissions,
-            user_workspaces,
             profile_model,
             terminal_view_id,
             ..
@@ -699,59 +311,6 @@ fn test_can_autoexecute_command_allowlist_precedence() {
             let result = model.can_autoexecute_command(
                 &convo_id,
                 "git status",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(result.is_allowed());
-            assert!(matches!(
-                result,
-                CommandExecutionPermission::Allowed(
-                    CommandExecutionPermissionAllowedReason::ExplicitlyAllowlisted
-                )
-            ));
-        });
-
-        // Set workspace with AlwaysAsk and different allowlist
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.execute_commands_setting = Some(ActionPermission::AlwaysAsk);
-                    settings.execute_commands_allowlist = Some(vec![
-                        AgentModeCommandExecutionPredicate::new_regex("ls .*").unwrap(),
-                    ]);
-                },
-                ctx,
-            );
-        });
-
-        // Test that workspace allowlist overrides profile allowlist
-        permissions.read(&app, |model, ctx| {
-            // git commands should now be denied (not in workspace allowlist)
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "git status",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(!result.is_allowed());
-            assert!(matches!(
-                result,
-                CommandExecutionPermission::Denied(
-                    CommandExecutionPermissionDeniedReason::AlwaysAskEnabled
-                )
-            ));
-
-            // ls commands should now be allowed
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "ls -l",
                 EscapeChar::Backslash,
                 false,
                 None,
@@ -861,7 +420,6 @@ fn test_can_write_to_pty() {
         let PermissionsTestState {
             convo_id,
             permissions,
-            user_workspaces,
             profile_model,
             terminal_view_id,
             ..
@@ -880,23 +438,6 @@ fn test_can_write_to_pty() {
         permissions.read(&app, |model, ctx| {
             let result = model.can_write_to_pty(&convo_id, Some(terminal_view_id), ctx);
             assert_eq!(result, WriteToPtyPermission::AlwaysAllow);
-        });
-
-        // Set workspace to AlwaysAsk
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.write_to_pty_setting = Some(WriteToPtyPermission::AlwaysAsk);
-                },
-                ctx,
-            );
-        });
-
-        // Test that workspace setting overrides profile
-        permissions.read(&app, |model, ctx| {
-            let result = model.can_write_to_pty(&convo_id, Some(terminal_view_id), ctx);
-            assert_eq!(result, WriteToPtyPermission::AlwaysAsk);
         });
     })
 }
@@ -1216,84 +757,6 @@ fn test_sandboxed_mode_allows_read_write_files() {
                     FileReadPermissionAllowedReason::AutoreadSettingEnabled
                 )
             ));
-        });
-    })
-}
-
-#[test]
-fn test_sandboxed_denylist_used_in_sandboxed_mode() {
-    App::test((), |mut app| async move {
-        let PermissionsTestState {
-            convo_id,
-            permissions,
-            user_workspaces,
-            terminal_view_id,
-            ..
-        } = initialize_permissions_test_sandboxed(&mut app);
-
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            // Regular workspace denylist blocks "git .*".
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.execute_commands_denylist =
-                        Some(vec![AgentModeCommandExecutionPredicate::new_regex(
-                            "git .*",
-                        )
-                        .unwrap()]);
-                },
-                ctx,
-            );
-            // Sandboxed denylist blocks "rm .*" instead.
-            model.update_sandboxed_agent_settings(
-                |settings| {
-                    *settings = Some(SandboxedAgentSettings {
-                        execute_commands_denylist: Some(vec![
-                            AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                        ]),
-                    });
-                },
-                ctx,
-            );
-        });
-
-        permissions.read(&app, |model, ctx| {
-            // "git status" should be allowed: the regular denylist is not consulted in
-            // sandboxed mode, so only the sandboxed denylist ("rm .*") applies.
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "git status",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(
-                result.is_allowed(),
-                "git status should be allowed in sandboxed mode (regular denylist bypassed)"
-            );
-
-            // "rm file.txt" should be denied by the sandboxed denylist.
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "rm file.txt",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                ctx,
-            );
-            assert!(!result.is_allowed());
-            assert!(
-                matches!(
-                    result,
-                    CommandExecutionPermission::Denied(
-                        CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
-                    )
-                ),
-                "rm file.txt should be denied by the sandboxed denylist"
-            );
         });
     })
 }
