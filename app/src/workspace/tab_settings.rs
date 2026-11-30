@@ -92,9 +92,9 @@ settings::macros::implement_setting_for_enum!(
 )]
 pub enum WorkspaceDecorationVisibility {
     /// Always show workspace decorations.
+    #[default]
     AlwaysShow,
     /// Hide workspace decorations if fullscreen.
-    #[default]
     HideFullscreen,
     /// Only show workspace decorations on hover.
     OnHover,
