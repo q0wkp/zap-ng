@@ -401,7 +401,7 @@ impl View {
                 | (PaletteMode::LaunchConfig, QueryFilter::LaunchConfigurations)
                 | (PaletteMode::Files, QueryFilter::Files)
                 | (PaletteMode::Conversations, QueryFilter::Conversations)
-                | (PaletteMode::ZapNGDrive, QueryFilter::Drive)
+                | (PaletteMode::WarpDrive, QueryFilter::Drive)
         )
     }
 

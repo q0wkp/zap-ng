@@ -34,7 +34,7 @@ use zap_ng_core::ui::theme::Fill;
     VariantNames,
 )]
 pub enum SkillProvider {
-    ZapNG,
+    Warp,
     Agents,
     Claude,
     Codex,
@@ -85,7 +85,7 @@ impl SkillProvider {
             SkillProvider::Gemini => Icon::GeminiLogo,
             SkillProvider::Droid => Icon::DroidLogo,
             SkillProvider::OpenCode => Icon::OpenCodeLogo,
-            SkillProvider::ZapNG
+            SkillProvider::Warp
             | SkillProvider::Agents
             | SkillProvider::Cursor
             | SkillProvider::Copilot
@@ -112,7 +112,7 @@ pub static SKILL_PROVIDER_DEFINITIONS: LazyLock<Vec<SkillProviderDefinition>> =
                 skills_path: PathBuf::from(".agents").join("skills"),
             },
             SkillProviderDefinition {
-                provider: SkillProvider::ZapNG,
+                provider: SkillProvider::Warp,
                 skills_path: PathBuf::from(".warp").join("skills"),
             },
             SkillProviderDefinition {
@@ -161,7 +161,7 @@ pub fn provider_rank(provider: SkillProvider) -> usize {
 }
 
 pub fn home_skills_path(provider: SkillProvider) -> Option<PathBuf> {
-    if provider == SkillProvider::ZapNG {
+    if provider == SkillProvider::Warp {
         return zap_ng_core::paths::zap_ng_home_skills_dir();
     }
     let definition = SKILL_PROVIDER_DEFINITIONS

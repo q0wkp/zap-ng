@@ -212,7 +212,7 @@ pub fn resolve_file_target_with_editor_choice(
     }
 
     // 2. ZapNG Code Editor (Explicit user preference)
-    if is_openable_in_zap_ng && matches!(editor_choice, EditorChoice::ZapNG) {
+    if is_openable_in_zap_ng && matches!(editor_choice, EditorChoice::Warp) {
         return FileTarget::CodeEditor(layout);
     }
 
@@ -235,7 +235,7 @@ pub fn resolve_file_target_with_editor_choice(
     match editor_choice {
         EditorChoice::ExternalEditor(editor) => FileTarget::ExternalEditor(editor),
         EditorChoice::SystemDefault => FileTarget::SystemDefault,
-        EditorChoice::ZapNG | EditorChoice::EnvEditor => unreachable!("Already matched above"),
+        EditorChoice::Warp | EditorChoice::EnvEditor => unreachable!("Already matched above"),
     }
 }
 

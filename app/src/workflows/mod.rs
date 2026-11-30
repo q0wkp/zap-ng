@@ -62,7 +62,7 @@ pub enum WorkflowSource {
 
 #[derive(Copy, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Hash, PartialOrd)]
 pub enum WorkflowSelectionSource {
-    ZapNGDrive,
+    WarpDrive,
     CommandPalette,
     UniversalSearch,
     Voltron,

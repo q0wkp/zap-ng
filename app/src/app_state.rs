@@ -330,9 +330,7 @@ pub enum CodeReviewPaneSnapshot {
 pub enum LeftPanelDisplayedTab {
     FileTree,
     GlobalSearch,
-    // Stored under the name it had before the rename.
-    #[serde(rename = "ZapDrive")]
-    ZapNGDrive,
+    WarpDrive,
     ConversationListView,
     SshManager,
     ServerFileBrowser,
@@ -344,7 +342,7 @@ impl From<ToolPanelView> for LeftPanelDisplayedTab {
         match view {
             ToolPanelView::ProjectExplorer => LeftPanelDisplayedTab::FileTree,
             ToolPanelView::GlobalSearch { .. } => LeftPanelDisplayedTab::GlobalSearch,
-            ToolPanelView::ZapNGDrive => LeftPanelDisplayedTab::ZapNGDrive,
+            ToolPanelView::ZapNGDrive => LeftPanelDisplayedTab::WarpDrive,
             ToolPanelView::ConversationListView => LeftPanelDisplayedTab::ConversationListView,
             ToolPanelView::SshManager => LeftPanelDisplayedTab::SshManager,
             ToolPanelView::ServerFileBrowser => LeftPanelDisplayedTab::ServerFileBrowser,

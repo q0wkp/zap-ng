@@ -298,9 +298,9 @@ impl FromStr for SettingsSection {
             "Features" => Ok(Self::Features),
             "Keyboard shortcuts" => Ok(Self::Keybindings),
             "Warpify" => Ok(Self::ZapNGify),
-            "ZapNGDrive" | "ZapNG Drive" => Ok(Self::ZapNGDrive),
+            "WarpDrive" | "Warp Drive" | "ZapNGDrive" | "ZapNG Drive" => Ok(Self::ZapNGDrive),
             // This page was called "Oz" at one point, keep for backward compatibility.
-            "Oz" | "ZapNG Agent" => Ok(Self::ZapNGAgent),
+            "Oz" | "Warp Agent" | "ZapNG Agent" => Ok(Self::ZapNGAgent),
             "Profiles" | "AgentProfiles" => Ok(Self::AgentProfiles),
             "MCP servers" | "AgentMCPServers" => Ok(Self::AgentMCPServers),
             "Providers" | "AgentProviders" => Ok(Self::AgentProviders),

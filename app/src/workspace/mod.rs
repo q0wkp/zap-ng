@@ -1035,7 +1035,7 @@ pub fn init(app: &mut AppContext) {
             "workspace:search_drive",
             crate::t!("keybinding-desc-workspace-search-drive"),
             WorkspaceAction::OpenPalette {
-                mode: PaletteMode::ZapNGDrive,
+                mode: PaletteMode::WarpDrive,
                 source: PaletteSource::Keybinding,
                 query: None,
             },

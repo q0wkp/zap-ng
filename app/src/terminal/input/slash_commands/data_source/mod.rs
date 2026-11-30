@@ -453,7 +453,7 @@ impl InlineItem {
             override_icon
         } else {
             match skill.provider {
-                SkillProvider::ZapNG => ZapNGIcon::ZapNG,
+                SkillProvider::Warp => ZapNGIcon::ZapNG,
                 SkillProvider::Claude => ZapNGIcon::ClaudeLogo,
                 SkillProvider::Codex => ZapNGIcon::OpenAILogo,
                 SkillProvider::Gemini => ZapNGIcon::GeminiLogo,

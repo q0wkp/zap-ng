@@ -3538,7 +3538,7 @@ impl Workspace {
                 LeftPanelDisplayedTab::GlobalSearch => ToolPanelView::GlobalSearch {
                     entry_focus: GlobalSearchEntryFocus::Results,
                 },
-                LeftPanelDisplayedTab::ZapNGDrive => ToolPanelView::ZapNGDrive,
+                LeftPanelDisplayedTab::WarpDrive => ToolPanelView::ZapNGDrive,
                 LeftPanelDisplayedTab::ConversationListView => ToolPanelView::ConversationListView,
                 LeftPanelDisplayedTab::SshManager => ToolPanelView::SshManager,
                 LeftPanelDisplayedTab::ServerFileBrowser => ToolPanelView::ServerFileBrowser,
@@ -7645,7 +7645,7 @@ impl Workspace {
             );
             self.tips_completed.update(ctx, |tips_completed, ctx| {
                 mark_feature_used_and_write_to_user_defaults(
-                    Tip::Action(TipAction::ZapNGDrive),
+                    Tip::Action(TipAction::OpenWarpDrive),
                     tips_completed,
                     ctx,
                 );
@@ -9269,7 +9269,7 @@ impl Workspace {
                     // Proc same behavior as DrivePanelEvent::RunWorkflow
                     self.run_cloud_workflow_in_active_input(
                         workflow.clone(),
-                        WorkflowSelectionSource::ZapNGDrive,
+                        WorkflowSelectionSource::WarpDrive,
                         TerminalSessionFallbackBehavior::default(),
                         ctx,
                     );
@@ -12166,7 +12166,7 @@ impl Workspace {
                 _ => self.open_navigation_palette(ctx),
             },
             PaletteMode::LaunchConfig => self.open_launch_config_palette(ctx),
-            PaletteMode::ZapNGDrive => self.open_zap_ng_drive_palette(ctx),
+            PaletteMode::WarpDrive => self.open_zap_ng_drive_palette(ctx),
             PaletteMode::Files => self.open_files_palette(ctx),
             PaletteMode::Conversations => self.open_conversations_palette(ctx),
         }
@@ -14030,7 +14030,7 @@ impl Workspace {
             DrivePanelEvent::RunWorkflow(workflow) => {
                 self.run_cloud_workflow_in_active_input(
                     workflow.as_ref().clone(),
-                    WorkflowSelectionSource::ZapNGDrive,
+                    WorkflowSelectionSource::WarpDrive,
                     TerminalSessionFallbackBehavior::default(),
                     ctx,
                 );
@@ -14064,8 +14064,8 @@ impl Workspace {
             }
             DrivePanelEvent::OpenSearch => {
                 self.open_palette_action(
-                    PaletteMode::ZapNGDrive,
-                    PaletteSource::ZapNGDrive,
+                    PaletteMode::WarpDrive,
+                    PaletteSource::WarpDrive,
                     None,
                     ctx,
                 );
@@ -14083,7 +14083,7 @@ impl Workspace {
                 self.open_ai_fact_collection_pane(None, None, ctx);
                 send_telemetry_from_ctx!(
                     TelemetryEvent::KnowledgePaneOpened {
-                        entrypoint: KnowledgePaneEntrypoint::ZapNGDrive,
+                        entrypoint: KnowledgePaneEntrypoint::WarpDrive,
                     },
                     ctx
                 );
@@ -14093,7 +14093,7 @@ impl Workspace {
 
                 send_telemetry_from_ctx!(
                     TelemetryEvent::MCPServerCollectionPaneOpened {
-                        entrypoint: MCPServerCollectionPaneEntrypoint::ZapNGDrive,
+                        entrypoint: MCPServerCollectionPaneEntrypoint::WarpDrive,
                     },
                     ctx
                 );

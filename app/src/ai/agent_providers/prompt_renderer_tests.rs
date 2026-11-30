@@ -229,7 +229,7 @@ fn render_omits_skill_path_for_bundled_skill() {
         name: "find-skills".into(),
         description: "Help discover and install new agent skills.".into(),
         scope: SkillScope::Bundled,
-        provider: SkillProvider::ZapNG,
+        provider: SkillProvider::Warp,
         icon_override: Some(Icon::ZapNGLogoLight),
     };
     let ctx = vec![AIAgentContext::Skills {

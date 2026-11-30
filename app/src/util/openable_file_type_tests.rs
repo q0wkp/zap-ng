@@ -25,7 +25,25 @@ fn test_open_code_panels_file_editor_default_is_zap_ng() {
 
     assert_eq!(
         OpenCodePanelsFileEditor::default_value(),
-        EditorChoice::ZapNG
+        EditorChoice::Warp
+    );
+}
+
+#[test]
+fn test_editor_choice_is_stored_under_warps_name() {
+    use settings_value::SettingsValue;
+
+    assert_eq!(
+        EditorChoice::Warp.to_file_value(),
+        serde_json::json!("warp")
+    );
+    assert_eq!(
+        EditorChoice::from_file_value(&serde_json::json!("warp")),
+        Some(EditorChoice::Warp)
+    );
+    assert_eq!(
+        serde_json::to_value(EditorChoice::Warp).unwrap(),
+        serde_json::json!("Warp")
     );
 }
 
@@ -48,7 +66,7 @@ fn test_resolve_file_target_markdown_viewer_precedence() {
 fn test_resolve_file_target_zap_ng_uses_default_layout() {
     let target = resolve_file_target_with_editor_choice(
         Path::new("data.txt"),
-        EditorChoice::ZapNG,
+        EditorChoice::Warp,
         true, /* prefer_markdown_viewer */
         EditorLayout::NewTab,
         None,
@@ -62,7 +80,7 @@ fn test_resolve_file_target_zap_ng_uses_default_layout() {
 fn test_resolve_file_target_binary_is_system_generic() {
     let target = resolve_file_target_with_editor_choice(
         Path::new("video.mp4"),
-        EditorChoice::ZapNG,
+        EditorChoice::Warp,
         true, /* prefer_markdown_viewer */
         EditorLayout::SplitPane,
         None,
@@ -76,7 +94,7 @@ fn test_resolve_file_target_binary_is_system_generic() {
 fn test_resolve_file_target_image_uses_image_viewer() {
     let target = resolve_file_target_with_editor_choice(
         Path::new("photo.png"),
-        EditorChoice::ZapNG,
+        EditorChoice::Warp,
         true, /* prefer_markdown_viewer */
         EditorLayout::NewTab,
         None,

@@ -11,7 +11,7 @@ pub enum PaletteMode {
     Command,
     Navigation,
     LaunchConfig,
-    ZapNGDrive,
+    WarpDrive,
     Files,
     Conversations,
 }

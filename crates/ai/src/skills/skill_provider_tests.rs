@@ -8,7 +8,7 @@ use super::{get_provider_for_path, home_skills_path, SkillProvider};
 #[test]
 fn zap_ng_home_skills_path_uses_zap_ng_home_path() {
     assert_eq!(
-        home_skills_path(SkillProvider::ZapNG),
+        home_skills_path(SkillProvider::Warp),
         zap_ng_core::paths::zap_ng_home_skills_dir()
     );
 }
@@ -21,5 +21,5 @@ fn zap_ng_home_skill_path_uses_zap_ng_provider() {
     };
     let path = zap_ng_home_skills_dir.join("my-skill").join("SKILL.md");
 
-    assert_eq!(get_provider_for_path(&path), Some(SkillProvider::ZapNG));
+    assert_eq!(get_provider_for_path(&path), Some(SkillProvider::Warp));
 }

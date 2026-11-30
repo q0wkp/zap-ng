@@ -78,7 +78,7 @@ pub fn parse_skill(path: &Path) -> Result<ParsedSkill> {
 /// Parse a bundled skill markdown file.
 ///
 /// Unlike `parse_skill`, this function does not require the path to match a known
-/// skill provider directory. Bundled skills are always assigned `SkillProvider::ZapNG`
+/// skill provider directory. Bundled skills are always assigned `SkillProvider::Warp`
 /// and `SkillScope::Bundled`.
 ///
 /// # Arguments
@@ -87,7 +87,7 @@ pub fn parse_skill(path: &Path) -> Result<ParsedSkill> {
 /// # Returns
 /// * `Result<ParsedSkill>` - Parsed skill with validated name and description
 pub fn parse_bundled_skill(path: &Path) -> Result<ParsedSkill> {
-    parse_skill_internal(path, SkillProvider::ZapNG, SkillScope::Bundled)
+    parse_skill_internal(path, SkillProvider::Warp, SkillScope::Bundled)
 }
 
 fn parse_skill_internal(

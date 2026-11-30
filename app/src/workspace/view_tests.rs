@@ -914,7 +914,7 @@ fn test_open_or_toggle_zap_ng_drive() {
                     .tips_completed
                     .as_ref(ctx)
                     .features_used
-                    .contains(&Tip::Action(TipAction::ZapNGDrive)),
+                    .contains(&Tip::Action(TipAction::OpenWarpDrive)),
                 "ZapNG drive welcome tip should not be completed"
             );
 
@@ -933,7 +933,7 @@ fn test_open_or_toggle_zap_ng_drive() {
                     .tips_completed
                     .as_ref(ctx)
                     .features_used
-                    .contains(&Tip::Action(TipAction::ZapNGDrive)),
+                    .contains(&Tip::Action(TipAction::OpenWarpDrive)),
                 "ZapNG drive welcome tip should not be completed"
             );
 
@@ -952,7 +952,7 @@ fn test_open_or_toggle_zap_ng_drive() {
                     .tips_completed
                     .as_ref(ctx)
                     .features_used
-                    .contains(&Tip::Action(TipAction::ZapNGDrive)),
+                    .contains(&Tip::Action(TipAction::OpenWarpDrive)),
                 "ZapNG drive welcome tip should not be completed"
             );
         });

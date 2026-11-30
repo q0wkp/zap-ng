@@ -386,7 +386,7 @@ pub enum PaletteSource {
     PrefixChange,
     Keybinding,
     CtrlTab { shift_pressed_initially: bool },
-    ZapNGDrive,
+    WarpDrive,
     QuitModal,
     LogOutModal,
     IntegrationTest,
@@ -513,7 +513,7 @@ pub enum CommandCorrectionEvent {
 pub enum CommandSearchResultType {
     History,
     Workflow,
-    ZapNGAI,
+    OpenWarpAI,
     TranslateUsingWarpAI,
     Notebook,
     EnvVarCollection,
@@ -530,7 +530,7 @@ impl From<&CommandSearchItemAction> for CommandSearchResultType {
             AcceptWorkflow(_) => Self::Workflow,
             AcceptNotebook(_) => Self::Notebook,
             AcceptEnvVarCollection(_) => Self::EnvVarCollection,
-            ZapNGAI => Self::ZapNGAI,
+            ZapNGAI => Self::OpenWarpAI,
             TranslateUsingWarpAI => Self::TranslateUsingWarpAI,
             AcceptAIQuery(_) | RunAIQuery(_) => Self::AIQuery,
         }
@@ -653,7 +653,7 @@ pub enum KnowledgePaneEntrypoint {
     Settings,
 
     #[serde(rename = "warp_drive")]
-    ZapNGDrive,
+    WarpDrive,
 
     #[serde(rename = "ai_blocklist")]
     AIBlocklist,
@@ -672,7 +672,7 @@ pub enum MCPServerCollectionPaneEntrypoint {
     Settings,
 
     #[serde(rename = "warp_drive")]
-    ZapNGDrive,
+    WarpDrive,
 
     #[serde(rename = "slash_command")]
     SlashCommand,
