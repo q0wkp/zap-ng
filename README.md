@@ -98,7 +98,7 @@ max_total_size_mb = 500
 
 ## Importing from Zap
 
-On its first start ZapNG looks for a Zap install and, when it finds one, asks whether to import it. The import copies Zap's settings, files, history and data to ZapNG's directories, moves the settings that belong in `zap-ng.toml` there, and copies the secrets saved in the system keychain. Zap's own files are not changed.
+On its first start ZapNG looks for a Zap install and, when it finds one, asks whether to import it. The import copies Zap's settings, files, history and data to ZapNG's directories, moves the settings that belong in `zap-ng.toml` there, gives the values Zap wrote under names of its own the names ZapNG reads, and copies the secrets saved in the system keychain, those of the SSH manager's servers included. Zap's own files are not changed.
 
 The import replaces what ZapNG already has, so it is meant for a ZapNG that has not been used yet. It runs when ZapNG is started again after the question is accepted. On macOS, the settings Zap kept in the system preferences are not imported.
 

@@ -105,6 +105,35 @@ fn settings_without_routed_ones_are_left_alone() {
     assert!(split_settings("not [toml", "", &routes()).is_err());
 }
 
+fn values() -> Vec<(String, String, String)> {
+    vec![(
+        "code.editor.open_file_editor".to_owned(),
+        "zap".to_owned(),
+        "warp".to_owned(),
+    )]
+}
+
+#[test]
+fn a_value_zap_named_after_itself_gets_the_name_zap_ng_reads() {
+    let text = "[code.editor]\nopen_file_editor = \"zap\" # mine\nlayout = \"split_pane\"\n";
+    let (renamed_text, renamed) = rename_values(text, &values()).unwrap();
+    assert_eq!(renamed, 1);
+    assert_eq!(
+        renamed_text,
+        "[code.editor]\nopen_file_editor = \"warp\" # mine\nlayout = \"split_pane\"\n"
+    );
+
+    // Another value, another kind of value and a missing setting are left as they are.
+    for text in [
+        "[code.editor]\nopen_file_editor = \"system_default\"\n",
+        "[code.editor.open_file_editor]\nexternal_editor = \"zed\"\n",
+        "[code]\nother = \"zap\"\n",
+    ] {
+        assert_eq!(rename_values(text, &values()).unwrap(), (text.to_owned(), 0));
+    }
+    assert!(rename_values("not [toml", &values()).is_err());
+}
+
 #[test]
 fn the_directories_of_a_zap_install_are_copied() {
     let home = tempfile::tempdir().unwrap();
@@ -132,7 +161,7 @@ fn the_directories_of_a_zap_install_are_copied() {
     );
 
     assert_eq!(detect(home), [".zap", ".config/zap", ".local/state/zap"]);
-    let report = import_files(home, &routes());
+    let report = import_files(home, &routes(), &values());
     assert_eq!(report.errors, [""; 0]);
     assert_eq!((report.files, report.settings_moved), (5, 4));
 

@@ -35,6 +35,8 @@ pub struct Report {
     pub files: u64,
     /// Settings moved from `settings.toml` to `zap-ng.toml`.
     pub settings_moved: u64,
+    /// Settings whose value Zap wrote under a name of its own and ZapNG reads under another.
+    pub settings_renamed: u64,
     /// Secrets copied in the keychain.
     pub secrets: u64,
     /// What could not be done. The rest of the import still went through.
@@ -50,8 +52,13 @@ pub fn detect(home: &Path) -> Vec<&'static str> {
         .collect()
 }
 
-/// Copies Zap's directories under `home` to ZapNG's, then splits each copied `settings.toml`.
-pub fn import_files(home: &Path, settings_routes: &[(String, String)]) -> Report {
+/// Copies Zap's directories under `home` to ZapNG's, then gives each copied `settings.toml` the
+/// values ZapNG reads and splits it.
+pub fn import_files(
+    home: &Path,
+    settings_routes: &[(String, String)],
+    settings_values: &[(String, String, String)],
+) -> Report {
     let mut report = Report::default();
     for (zap, zap_ng) in DIRECTORIES {
         let from = home.join(zap);
@@ -62,6 +69,12 @@ pub fn import_files(home: &Path, settings_routes: &[(String, String)]) -> Report
         copy_dir(&from, &to, &mut report);
         let settings = to.join("settings.toml");
         if settings.is_file() {
+            match rename_values_file(&settings, settings_values) {
+                Ok(renamed) => report.settings_renamed += renamed,
+                Err(error) => report
+                    .errors
+                    .push(format!("{}: {error}", settings.display())),
+            }
             match split_settings_file(&settings, &to.join("zap-ng.toml"), settings_routes) {
                 Ok(moved) => report.settings_moved += moved,
                 Err(error) => report
@@ -104,6 +117,53 @@ fn copy_dir(from: &Path, to: &Path, report: &mut Report) {
             }
         }
     }
+}
+
+fn rename_values_file(settings: &Path, values: &[(String, String, String)]) -> Result<u64, String> {
+    let text = std::fs::read_to_string(settings).map_err(|error| error.to_string())?;
+    let (text, renamed) = rename_values(&text, values)?;
+    if renamed > 0 {
+        std::fs::write(settings, text).map_err(|error| error.to_string())?;
+    }
+    Ok(renamed)
+}
+
+/// Replaces, in the text of a `settings.toml`, the values Zap wrote under a name of its own:
+/// each entry of `values` is a setting's path, the value Zap wrote and the value ZapNG reads.
+/// A setting that holds anything else is left as it is. Returns the text and how many changed.
+pub fn rename_values(
+    settings: &str,
+    values: &[(String, String, String)],
+) -> Result<(String, u64), String> {
+    let mut document: DocumentMut = settings.parse().map_err(|error| format!("{error}"))?;
+    let mut renamed = 0;
+    for (path, from, to) in values {
+        let path: Vec<&str> = path.split('.').collect();
+        let Some(item) = get_mut(document.as_table_mut(), &path) else {
+            continue;
+        };
+        let Some(value) = item.as_value_mut() else {
+            continue;
+        };
+        if value.as_str() != Some(from) {
+            continue;
+        }
+        // The comment and spacing around the value stay.
+        let decor = value.decor().clone();
+        *value = toml_edit::Value::from(to.as_str());
+        *value.decor_mut() = decor;
+        renamed += 1;
+    }
+    Ok((document.to_string(), renamed))
+}
+
+fn get_mut<'a>(table: &'a mut Table, path: &[&str]) -> Option<&'a mut Item> {
+    let (first, rest) = path.split_first()?;
+    let item = table.get_mut(first)?;
+    if rest.is_empty() {
+        return Some(item);
+    }
+    get_mut(item.as_table_mut()?, rest)
 }
 
 fn split_settings_file(

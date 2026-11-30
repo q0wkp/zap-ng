@@ -91,7 +91,7 @@ fn a_zap_install_is_imported() {
     std::fs::create_dir_all(home.join(".config/zap")).unwrap();
     std::fs::write(
         home.join(".config/zap/settings.toml"),
-        "[network]\nproxy_url = \"http://proxy\"\n\n[appearance.themes]\ntheme = \"Dark\"\n",
+        "[network]\nproxy_url = \"http://proxy\"\n\n[appearance.themes]\ntheme = \"Dark\"\n\n[code.editor]\nopen_file_editor = \"zap\"\n",
     )
     .unwrap();
     std::fs::create_dir_all(home.join(".local/state/zap")).unwrap();
@@ -103,19 +103,19 @@ fn a_zap_install_is_imported() {
     );
     let report = call(
         "import",
-        r#"{"settings_routes":[["network.proxy_url","network.proxy.url"]]}"#,
+        r#"{"settings_routes":[["network.proxy_url","network.proxy.url"]],"settings_values":[["code.editor.open_file_editor","zap","warp"]]}"#,
     )
     .unwrap();
     assert_eq!(
         report,
-        r#"{"files":2,"settings_moved":1,"secrets":1,"errors":[]}"#
+        r#"{"files":2,"settings_moved":1,"settings_renamed":1,"secrets":1,"errors":[]}"#
     );
 
     let read = |path: &str| std::fs::read_to_string(home.join(path)).unwrap();
     assert_eq!(read(".local/state/zap-ng/warp.sqlite"), "db");
     assert_eq!(
         read(".config/zap-ng/settings.toml"),
-        "[appearance.themes]\ntheme = \"Dark\"\n"
+        "[appearance.themes]\ntheme = \"Dark\"\n\n[code.editor]\nopen_file_editor = \"warp\"\n"
     );
     assert_eq!(
         read(".config/zap-ng/zap-ng.toml"),

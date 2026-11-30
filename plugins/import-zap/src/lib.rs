@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Imports a Zap install into ZapNG: its directories are copied to ZapNG's, the settings ZapNG
-//! keeps in `zap-ng.toml` are moved there, and the secrets saved in the keychain are copied to
+//! keeps in `zap-ng.toml` are moved there, the values Zap wrote under names of its own get the
+//! names ZapNG reads, and the secrets saved in the keychain are copied to
 //! ZapNG's entry.
 //!
 //! Nothing of the Zap install is changed. Files ZapNG already has are replaced, so the import
@@ -10,7 +11,7 @@
 
 mod import;
 
-pub use import::{detect, import_files, split_settings, Report, DIRECTORIES};
+pub use import::{detect, import_files, rename_values, split_settings, Report, DIRECTORIES};
 
 #[cfg(target_arch = "wasm32")]
 mod guest {
@@ -41,6 +42,10 @@ mod guest {
         /// The settings kept in `zap-ng.toml`: the path each had in Zap's `settings.toml`, and
         /// its path in `zap-ng.toml`.
         settings_routes: Vec<(String, String)>,
+        /// The settings whose value Zap wrote under a name of its own: the setting's path in
+        /// `settings.toml`, the value Zap wrote and the value ZapNG reads.
+        #[serde(default)]
+        settings_values: Vec<(String, String, String)>,
     }
 
     struct ImportZap;
@@ -56,7 +61,11 @@ mod guest {
                 "import" => {
                     let request: ImportRequest =
                         serde_json::from_str(&payload).map_err(|error| error.to_string())?;
-                    let mut report = crate::import_files(home, &request.settings_routes);
+                    let mut report = crate::import_files(
+                        home,
+                        &request.settings_routes,
+                        &request.settings_values,
+                    );
                     for key in SECRET_KEYS {
                         match host::read_secret(ZAP_KEYCHAIN_SERVICE, key) {
                             Ok(Some(value)) => match host::write_secret(key, &value) {
@@ -70,9 +79,10 @@ mod guest {
                     host::log(
                         host::LogLevel::Info,
                         &format!(
-                            "imported {} files, {} settings moved to zap-ng.toml, {} secrets, {} errors",
+                            "imported {} files, {} settings moved to zap-ng.toml, {} values renamed, {} secrets, {} errors",
                             report.files,
                             report.settings_moved,
+                            report.settings_renamed,
                             report.secrets,
                             report.errors.len()
                         ),

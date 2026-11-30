@@ -1013,6 +1013,7 @@ pub(crate) fn initialize_app(
     // 必须在 persistence::initialize 跑完 migration 之后才设路径,否则首个
     // SshManager 操作可能撞 missing-table。
     zap_ng_ssh_manager::set_database_path(persistence::database_file_path());
+    plugins::import_ssh_secrets();
 
     let persistence_writer = PersistenceWriter::new(writer_handles);
 

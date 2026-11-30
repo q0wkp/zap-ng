@@ -16,12 +16,20 @@ use warpui::ViewContext;
 use super::{defer_call, work_dir, DeferredCall, Plugins};
 use crate::workspace::Workspace;
 
-const PLUGIN_ID: &str = "import-zap";
+pub(super) const PLUGIN_ID: &str = "import-zap";
 
 /// The keychain service Zap stored its secrets under.
 pub(super) const ZAP_KEYCHAIN_SERVICE: &str = "dev.zap.Zap";
 
 /// The file whose presence says the user was asked already.
+/// The settings whose value Zap wrote under a name of its own, where ZapNG reads Warp's: the
+/// setting's path in `settings.toml`, the value Zap wrote and the value ZapNG reads. Zap named
+/// the choice of its own editor `zap`.
+const ZAP_SETTING_VALUES: &[(&str, &str, &str)] = &[
+    ("code.editor.open_file_editor", "zap", "warp"),
+    ("code.editor.open_code_panels_file_editor", "zap", "warp"),
+];
+
 const ASKED_FILE_NAME: &str = "asked";
 
 /// How long looking for a Zap install may take.
@@ -29,6 +37,58 @@ const DETECT_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Whether a window of this run already looks for a Zap install.
 static OFFERED_THIS_RUN: AtomicBool = AtomicBool::new(false);
+
+/// The file that says an import has run and the SSH manager's secrets are still to be copied.
+const SSH_SECRETS_PENDING_FILE_NAME: &str = "ssh-secrets-pending";
+
+fn ssh_secrets_pending_file() -> std::path::PathBuf {
+    work_dir()
+        .join(PLUGIN_ID)
+        .join(SSH_SECRETS_PENDING_FILE_NAME)
+}
+
+/// Notes that the import has run. The SSH manager's secrets are keyed by the servers of the
+/// imported database, which is not open yet, so they are copied later in the start.
+pub(super) fn mark_ssh_secrets_pending() {
+    let path = ssh_secrets_pending_file();
+    let result = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&path, ""));
+    if let Err(error) = result {
+        log::warn!("Can't write {}: {error}", path.display());
+    }
+}
+
+/// After an import, copies the passwords and passphrases Zap saved for the imported SSH servers
+/// to where ZapNG keeps them. To be called once the SSH manager's database is set up.
+pub fn import_ssh_secrets() {
+    let path = ssh_secrets_pending_file();
+    if !path.exists() {
+        return;
+    }
+    // Removed first, so that a failure is not met again on every start.
+    if let Err(error) = std::fs::remove_file(&path) {
+        log::warn!("Can't remove {}: {error}", path.display());
+        return;
+    }
+    let nodes = match zap_ng_ssh_manager::with_conn(|conn| {
+        Ok(zap_ng_ssh_manager::SshRepository::list_nodes(conn)?)
+    }) {
+        Ok(nodes) => nodes,
+        Err(error) => {
+            log::warn!("Can't list the imported SSH servers: {error:#}");
+            return;
+        }
+    };
+    match zap_ng_ssh_manager::secrets::copy_secrets_from_service(
+        zap_ng_ssh_manager::secrets::ZAP_SERVICE,
+        nodes.iter().map(|node| node.id.as_str()),
+    ) {
+        Ok(copied) => log::info!("Imported {copied} secrets of the SSH manager"),
+        Err(error) => log::warn!("Can't import the SSH manager's secrets: {error}"),
+    }
+}
 
 fn asked_file() -> std::path::PathBuf {
     work_dir().join(PLUGIN_ID).join(ASKED_FILE_NAME)
@@ -82,6 +142,7 @@ pub fn offer_zap_import(ctx: &mut ViewContext<Workspace>) {
                     mark_asked();
                     let payload = serde_json::json!({
                         "settings_routes": crate::settings::zap_ng_file::ZAP_NG_SETTINGS,
+                        "settings_values": ZAP_SETTING_VALUES,
                     });
                     match defer_call(DeferredCall {
                         plugin: PLUGIN_ID.to_owned(),
