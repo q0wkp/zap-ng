@@ -11,7 +11,7 @@ use super::DriveSortOrder;
 
 pub const HAS_AUTO_OPENED_WELCOME_FOLDER: &str = "HasAutoOpenedWelcomeFolder";
 
-define_settings_group!(ZapNGDriveSettings, settings: [
+define_settings_group!(WarpDriveSettings, settings: [
     sorting_choice: WarpDriveSortingChoice {
         type: DriveSortOrder,
         default: DriveSortOrder::ByObjectType,
@@ -28,8 +28,8 @@ define_settings_group!(ZapNGDriveSettings, settings: [
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
         private: true,
     },
-    // Controls whether ZapNG Drive appears in the tools panel, command palette, and command search.
-    enable_zap_ng_drive: EnableWarpDrive {
+    // Controls whether Warp Drive appears in the tools panel, command palette, and command search.
+    enable_warp_drive: EnableWarpDrive {
         type: bool,
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
@@ -40,15 +40,15 @@ define_settings_group!(ZapNGDriveSettings, settings: [
     },
 ]);
 
-impl ZapNGDriveSettings {
-    /// Returns whether ZapNG Drive should be considered enabled.
+impl WarpDriveSettings {
+    /// Returns whether Warp Drive should be considered enabled.
     /// Returns `false` when the user is anonymous or fully logged out,
     /// regardless of the user setting.
-    pub fn is_zap_ng_drive_enabled(app: &zap_ng_ui::AppContext) -> bool {
-        use zap_ng_ui::SingletonEntity as _;
+    pub fn is_warp_drive_enabled(app: &warpui::AppContext) -> bool {
+        use warpui::SingletonEntity as _;
         let is_anonymous_or_logged_out = crate::auth::AuthStateProvider::as_ref(app)
             .get()
             .is_anonymous_or_logged_out();
-        *Self::as_ref(app).enable_zap_ng_drive && !is_anonymous_or_logged_out
+        *Self::as_ref(app).enable_warp_drive && !is_anonymous_or_logged_out
     }
 }

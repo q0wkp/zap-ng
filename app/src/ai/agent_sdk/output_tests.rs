@@ -6,8 +6,8 @@
 use comfy_table::Cell;
 use serde::Serialize;
 use serde_json::json;
-use zap_ng_cli::agent::OutputFormat;
-use zap_ng_cli::json_filter::parse_jq_filter;
+use warp_cli::agent::OutputFormat;
+use warp_cli::json_filter::parse_jq_filter;
 
 use super::{
     run_jq_filter, write_filter_output, write_json, write_json_line, write_list, TableFormat,

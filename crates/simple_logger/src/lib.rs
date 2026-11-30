@@ -10,7 +10,7 @@ use async_channel::Sender;
 use async_fs::OpenOptions;
 use futures::channel::oneshot;
 use futures::AsyncWriteExt as _;
-use zap_ng_ui::r#async::executor::{Background, BackgroundTask};
+use warpui::r#async::executor::{Background, BackgroundTask};
 
 pub mod manager;
 

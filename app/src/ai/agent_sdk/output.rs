@@ -16,8 +16,8 @@ use jaq_all::fmts::Format;
 use jaq_json::{write as jaq_write, Val};
 use serde::Serialize;
 use tabwriter::TabWriter;
-use zap_ng_cli::agent::OutputFormat;
-use zap_ng_cli::json_filter::{JqFilter, JsonOutput};
+use warp_cli::agent::OutputFormat;
+use warp_cli::json_filter::{JqFilter, JsonOutput};
 
 pub fn standard_table() -> Table {
     let mut table = Table::new();

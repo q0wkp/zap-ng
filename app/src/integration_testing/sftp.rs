@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use zap_ng_ui::{App, ViewHandle, WindowId};
+use warpui::{App, ViewHandle, WindowId};
 
 // 重新导出，供集成测试通过 zap_ng::integration_testing::sftp 使用
 pub use crate::sftp_manager::browser::SftpBrowserAction;

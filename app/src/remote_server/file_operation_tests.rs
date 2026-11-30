@@ -10,8 +10,8 @@ use remote_server::proto::{
     DeleteFile, RenameFile, ServerMessage,
 };
 use remote_server::protocol::RequestId;
-use zap_ng_files::FileModel;
-use zap_ng_ui::{App, ModelHandle};
+use warp_files::FileModel;
+use warpui::{App, ModelHandle};
 
 use super::ServerModel;
 use crate::code::global_buffer_model::GlobalBufferModel;

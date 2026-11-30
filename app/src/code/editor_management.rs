@@ -10,10 +10,8 @@ use std::path::PathBuf;
 
 use ai::skills::SkillReference;
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::{
-    AppContext, Entity, EntityId, ModelContext, SingletonEntity, ViewHandle, WindowId,
-};
-use zap_ng_util::path::LineAndColumnArg;
+use warp_util::path::LineAndColumnArg;
+use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity, ViewHandle, WindowId};
 
 use super::buffer_location::BufferLocation;
 use super::view::CodeView;

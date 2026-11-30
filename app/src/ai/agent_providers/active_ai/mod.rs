@@ -21,7 +21,7 @@
 
 use minijinja::context;
 use serde::Serialize;
-use zap_ng_ui::{AppContext, EntityId, SingletonEntity};
+use warpui::{AppContext, EntityId, SingletonEntity};
 
 use super::oneshot::{
     byop_oneshot_completion, resolve_active_ai_oneshot, resolve_next_command_oneshot,

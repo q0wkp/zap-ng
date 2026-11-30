@@ -11,12 +11,12 @@ use std::sync::Arc;
 use ordered_float::OrderedFloat;
 use parking_lot::Once;
 use vec1::{Vec1, vec1};
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::elements::{Border, Fill, ListIndentLevel};
-use zap_ng_ui::fonts::{FamilyId, Weight};
-use zap_ng_ui::geometry::vector::vec2f;
-use zap_ng_ui::text_layout::{CaretPosition, Glyph, Line, Run, TextFrame};
-use zap_ng_ui::units::{IntoPixels, Pixels};
+use warpui::color::ColorU;
+use warpui::elements::{Border, Fill, ListIndentLevel};
+use warpui::fonts::{FamilyId, Weight};
+use warpui::geometry::vector::vec2f;
+use warpui::text_layout::{CaretPosition, Glyph, Line, Run, TextFrame};
+use warpui::units::{IntoPixels, Pixels};
 
 use super::{
     BlockItem, BrokenLinkStyle, CheckBoxStyle, DEFAULT_BLOCK_SPACINGS, HorizontalRuleStyle,
@@ -244,7 +244,7 @@ pub fn layout(text: &str, styles: &RichTextStyles, max_width: impl IntoPixels) -
                 width: line_width.as_f32(),
                 trailing_whitespace_width: 0.,
                 runs: vec![Run {
-                    font_id: zap_ng_ui::fonts::FontId(0),
+                    font_id: warpui::fonts::FontId(0),
                     styles: Default::default(),
                     glyphs: mem::take(&mut glyphs_acc),
                     width: line_width.as_f32(),
@@ -283,7 +283,7 @@ pub fn layout(text: &str, styles: &RichTextStyles, max_width: impl IntoPixels) -
             width: line_width.as_f32(),
             trailing_whitespace_width: 0.,
             runs: vec![Run {
-                font_id: zap_ng_ui::fonts::FontId(0),
+                font_id: warpui::fonts::FontId(0),
                 styles: Default::default(),
                 glyphs: glyphs_acc,
                 width: line_width.as_f32(),

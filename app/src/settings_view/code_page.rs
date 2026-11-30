@@ -14,14 +14,14 @@
 use std::path::PathBuf;
 
 use ai::project_context::model::{ProjectContextModel, ProjectContextModelEvent};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::report_if_error;
-use zap_ng_core::settings::ToggleableSetting as _;
-use zap_ng_ui::elements::{ChildView, Element, Empty};
-use zap_ng_ui::keymap::ContextPredicate;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::ui_components::switch::SwitchStateHandle;
-use zap_ng_ui::{
+use warp_core::features::FeatureFlag;
+use warp_core::report_if_error;
+use warp_core::settings::ToggleableSetting as _;
+use warpui::elements::{ChildView, Element, Empty};
+use warpui::keymap::ContextPredicate;
+use warpui::ui_components::components::UiComponent;
+use warpui::ui_components::switch::SwitchStateHandle;
+use warpui::{
     Action, AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
@@ -68,7 +68,8 @@ impl CodeSettingsPageView {
     fn build_page(
         ctx: &mut ViewContext<Self>,
     ) -> (PageType<Self>, Option<ViewHandle<ExternalEditorView>>) {
-        let (widgets, external_editor_view) = if FeatureFlag::ZapNewSettingsModes.is_enabled() {
+        let (widgets, external_editor_view) = if FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
+        {
             let editor_view = ctx.add_typed_action_view(ExternalEditorView::new);
             let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
                 Box::new(ExternalEditorCodeWidget),
@@ -97,7 +98,7 @@ impl CodeSettingsPageView {
         _ctx: &mut ViewContext<Self>,
     ) -> (PageType<Self>, Option<ViewHandle<ExternalEditorView>>) {
         let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
-            if FeatureFlag::ZapNewSettingsModes.is_enabled() {
+            if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
                 vec![
                     Box::new(AutoOpenCodeReviewPaneCodeWidget::default()),
                     Box::new(CodeReviewPanelToggleWidget::default()),
@@ -289,7 +290,7 @@ impl SettingsPageMeta for CodeSettingsPageView {
     }
 
     fn should_render(&self, _ctx: &AppContext) -> bool {
-        FeatureFlag::ZapNewSettingsModes.is_enabled()
+        FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
     }
 
     fn on_page_selected(&mut self, _: bool, _ctx: &mut ViewContext<Self>) {}

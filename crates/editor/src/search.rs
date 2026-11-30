@@ -9,9 +9,9 @@ use itertools::Itertools;
 use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
 use string_offset::CharOffset;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{Entity, ModelContext, ModelHandle};
+use warp_core::ui::theme::Fill;
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{Entity, ModelContext, ModelHandle};
 
 use crate::content::anchor::Anchor;
 use crate::content::buffer::{Buffer, BufferEvent};
@@ -278,7 +278,7 @@ impl Searcher {
     #[cfg(test)]
     pub fn search_finished(
         &self,
-        ctx: &mut zap_ng_ui::AppContext,
+        ctx: &mut warpui::AppContext,
     ) -> impl std::future::Future<Output = ()> + use<> {
         let maybe_search = self
             .search_handle

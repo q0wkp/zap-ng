@@ -22,7 +22,7 @@ pub(super) mod util;
 pub use ai::agent::action::*;
 pub use ai::agent::action_result::*;
 pub use ai::agent::{AIAgentCitation, FileLocations};
-use zap_ng_core::features::FeatureFlag;
+use warp_core::features::FeatureFlag;
 
 #[cfg(test)]
 mod suggestion_tests;
@@ -42,8 +42,8 @@ use serde::{Deserialize, Serialize};
 use task::TaskId;
 pub use telemetry::AIIdentifiers;
 use uuid::Uuid;
+use warp_editor::render::model::LineCount;
 use warp_multi_agent_api::{diff_hunk as diff_hunk_api, AgentEvent, AgentType};
-use zap_ng_editor::render::model::LineCount;
 
 pub use self::api::{MaybeAIAgentOutputMessage, MessageToAIAgentOutputMessageError};
 use super::llms::LLMId;
@@ -51,7 +51,7 @@ use crate::ai::api_error::AIApiError;
 use crate::ai::block_context::BlockContext;
 use crate::ai::blocklist::block::view_impl::output::are_all_text_sections_empty;
 use crate::ai::skills::SkillDescriptor;
-use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
+use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::code::editor_management::CodeSource;
 use crate::code_review::comments::{
     AttachedReviewComment as CodeReviewComment, ReviewCommentBatch,
@@ -1286,7 +1286,7 @@ impl From<FormattedText> for FormattedTextWrapper {
 pub struct AgentOutputText {
     pub(crate) formatted_lines: Option<FormattedTextWrapper>,
     /// The raw text with the Markdown formatting syntax. This is needed for restoring the
-    /// Markdown formatting when reopening zap-ng.
+    /// Markdown formatting when reopening warp.
     markdown_text: String,
 }
 
@@ -1512,7 +1512,7 @@ pub enum SubagentType {
         /// current conversation.
         conversation_id: Option<String>,
     },
-    ZapNGDocumentationSearch,
+    WarpDocumentationSearch,
     Unknown,
 }
 
@@ -2014,7 +2014,7 @@ pub enum AIAgentContext {
 
     /// Information about the execution environment (OS, shell type and version) is included in the
     /// query.
-    ExecutionEnvironment(ZapNGAiExecutionContext),
+    ExecutionEnvironment(WarpAiExecutionContext),
 
     /// The current date and time.
     CurrentTime {

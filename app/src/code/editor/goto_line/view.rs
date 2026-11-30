@@ -6,11 +6,11 @@
 
 #![cfg_attr(target_family = "wasm", allow(dead_code, unused_imports))]
 
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Align, Border, ChildView, ConstrainedBox, Container, CornerRadius, DropShadow, Flex,
     ParentElement, Radius, Text,
 };
-use zap_ng_ui::{
+use warpui::{
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };

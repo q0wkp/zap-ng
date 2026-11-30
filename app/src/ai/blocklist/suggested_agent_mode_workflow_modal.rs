@@ -9,16 +9,16 @@ use std::default::Default;
 use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
     ChildAnchor, Empty, OffsetPositioning, PositionedElementAnchor, PositionedElementOffsetBounds,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::components::{Coords, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::keymap::FixedBinding;
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::{Coords, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
@@ -72,7 +72,7 @@ pub enum SuggestedAgentModeWorkflowModalEvent {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([FixedBinding::new(
         "escape",

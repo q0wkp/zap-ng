@@ -9,11 +9,11 @@ use std::sync::LazyLock;
 
 use ai::api_keys::{ApiKeyManager, ApiKeyManagerEvent};
 use pathfinder_color::ColorU;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{ChildView, MainAxisSize};
-use zap_ng_ui::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{ChildView, MainAxisSize};
+use warpui::{
     AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity as _, View, ViewContext,
     ViewHandle,
 };
@@ -154,7 +154,7 @@ impl InlineModelSelectorView {
                     .on_click(|ctx| {
                         ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPageWithSearch {
                             search_query: String::new(),
-                            section: Some(SettingsSection::ZapNGAgent),
+                            section: Some(SettingsSection::WarpAgent),
                         });
                     })
             });
@@ -497,7 +497,7 @@ impl View for InlineModelSelectorView {
         "InlineModelSelectorView"
     }
 
-    fn render(&self, _app: &zap_ng_ui::AppContext) -> Box<dyn Element> {
+    fn render(&self, _app: &warpui::AppContext) -> Box<dyn Element> {
         ChildView::new(&self.menu_view).finish()
     }
 }

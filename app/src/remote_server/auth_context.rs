@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use remote_server::auth::RemoteServerAuthContext;
-use zap_ng_ui::r#async::BoxFuture;
+use warpui::r#async::BoxFuture;
 
 use crate::auth::AuthState;
 

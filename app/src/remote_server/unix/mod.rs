@@ -22,7 +22,7 @@ pub(super) mod proxy;
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 
-use zap_ng_ui::r#async::executor;
+use warpui::r#async::executor;
 
 use super::server_model::{ConnectionId, ServerModel};
 
@@ -50,7 +50,7 @@ pub fn run_daemon(identity_key: String) -> anyhow::Result<()> {
 /// Called from `launch()` inside the headless AppBuilder callback.
 /// Binds the Unix domain socket, writes the PID file, spawns the
 /// accept loop, and registers the `ServerModel` singleton.
-pub(crate) fn launch_daemon(identity_key: &str, ctx: &mut zap_ng_ui::AppContext) {
+pub(crate) fn launch_daemon(identity_key: &str, ctx: &mut warpui::AppContext) {
     let socket_path = proxy::socket_path(identity_key);
     let pid_path = proxy::pid_path(identity_key);
 
@@ -132,7 +132,7 @@ pub(crate) fn launch_daemon(identity_key: &str, ctx: &mut zap_ng_ui::AppContext)
 pub(super) async fn handle_daemon_connection(
     conn_id: ConnectionId,
     stream: async_io::Async<std::os::unix::net::UnixStream>,
-    spawner: zap_ng_ui::ModelSpawner<ServerModel>,
+    spawner: warpui::ModelSpawner<ServerModel>,
     exec: std::sync::Arc<executor::Background>,
 ) {
     use futures::io::{AsyncWriteExt, BufReader, BufWriter};

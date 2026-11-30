@@ -5,9 +5,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows console-subsystem attribute and GPU-selection statics; renamed the Warp and Zap names to ZapNG.
 
 use anyhow::Result;
-use zap_ng_core::channel::{Channel, ChannelConfig, ChannelState};
-use zap_ng_core::features::DEBUG_FLAGS;
-use zap_ng_core::AppId;
+use warp_core::channel::{Channel, ChannelConfig, ChannelState};
+use warp_core::features::DEBUG_FLAGS;
+use warp_core::AppId;
 
 // ZapNG OSS 构建的入口,简单包一层 zap_ng::run()。
 fn main() -> Result<()> {
@@ -27,12 +27,12 @@ fn main() -> Result<()> {
     // 整体丢弃,只剩 OS 的候选窗可见。
     #[cfg(target_os = "macos")]
     {
-        use zap_ng_core::features::FeatureFlag;
+        use warp_core::features::FeatureFlag;
         state = state.with_additional_features(&[FeatureFlag::ImeMarkedText]);
     }
     ChannelState::set(state);
 
-    zap_ng::run()
+    warp::run()
 }
 
 // If we're not using an external plist, embed the following as the Info.plist.

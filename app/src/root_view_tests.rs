@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::user_preferences::GetUserPreferences as _;
-use zap_ng_ui::{App, SingletonEntity};
+use warp_core::user_preferences::GetUserPreferences as _;
+use warpui::{App, SingletonEntity};
 
 use super::{has_completed_local_onboarding, RootView, HAS_COMPLETED_ONBOARDING_KEY};
 use crate::auth::{AuthManager, AuthStateProvider};

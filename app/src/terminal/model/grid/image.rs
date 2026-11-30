@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use zap_ng_terminal::model::Point;
+use warp_terminal::model::Point;
 
 use super::{AbsolutePoint, AbsoluteRectangle, GridHandler};
 use crate::terminal::model::grid::Dimensions as _;

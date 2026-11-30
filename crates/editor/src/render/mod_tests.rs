@@ -6,8 +6,8 @@
 //! End-to-end editor tests.
 
 use string_offset::CharOffset;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{App, ModelHandle, ReadModel};
+use warp_core::features::FeatureFlag;
+use warpui::{App, ModelHandle, ReadModel};
 
 use super::model::test_utils::{TEST_STYLES, init_logging};
 use super::model::{BlockItem, RenderEvent, RenderState};

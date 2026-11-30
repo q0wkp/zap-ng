@@ -11,7 +11,7 @@ mod view;
 
 use ai::document::AIDocumentId;
 pub use view::{InlinePlanMenuEvent, InlinePlanMenuView};
-use zap_ng_ui::keymap::Keystroke;
+use warpui::keymap::Keystroke;
 
 use crate::ai::document::ai_document_model::AIDocumentVersion;
 use crate::terminal::input::inline_menu::{

@@ -6,22 +6,22 @@
 
 use pathfinder_color::ColorU;
 use ui_components::{button, Component as _, Options as _};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::ZapNGTheme;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::WarpTheme;
+use warpui::elements::{
     Border, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     Empty, Flex, FormattedTextElement, Hoverable, MainAxisAlignment, MainAxisSize,
     MouseStateHandle, ParentElement, Radius, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::text_layout::TextAlignment;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::Keystroke;
+use warpui::platform::Cursor;
+use warpui::text_layout::TextAlignment;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
@@ -49,7 +49,7 @@ pub enum ThemePickerSlideAction {
 
 #[derive(Debug, Clone)]
 struct ThemeOption {
-    theme: ZapNGTheme,
+    theme: WarpTheme,
     mouse_state: MouseStateHandle,
 }
 
@@ -66,7 +66,7 @@ pub struct ThemePickerSlide {
 
 impl ThemePickerSlide {
     pub(crate) fn new(
-        themes: [ZapNGTheme; 4],
+        themes: [WarpTheme; 4],
         onboarding_state: ModelHandle<OnboardingStateModel>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
@@ -150,7 +150,7 @@ impl ThemePickerSlide {
 
         let mut content = vec![self.render_header_text(appearance), theme_options_section];
 
-        if FeatureFlag::ZapNewSettingsModes.is_enabled() {
+        if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
             content.push(self.render_sync_with_os_section(appearance));
         }
 
@@ -159,8 +159,9 @@ impl ThemePickerSlide {
         // afterwards.
         let state = self.onboarding_state.as_ref(app);
         let is_terminal = matches!(state.intention(), OnboardingIntention::Terminal);
-        let zap_ng_drive_enabled = state.ui_customization().show_zap_ng_drive;
-        if is_terminal && !zap_ng_drive_enabled && FeatureFlag::ZapNewSettingsModes.is_enabled() {
+        let warp_drive_enabled = state.ui_customization().show_warp_drive;
+        if is_terminal && !warp_drive_enabled && FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
+        {
             content.push(self.render_disclaimer_section(appearance));
         }
 
@@ -212,7 +213,7 @@ impl ThemePickerSlide {
     fn render_theme_options(
         &self,
         appearance: &Appearance,
-        chrome_theme: &ZapNGTheme,
+        chrome_theme: &WarpTheme,
     ) -> Box<dyn Element> {
         let options = (0..self.theme_options.len())
             .map(|index| {
@@ -256,7 +257,7 @@ impl ThemePickerSlide {
             },
         );
 
-        let theme_picker_last = FeatureFlag::ZapNewSettingsModes.is_enabled();
+        let theme_picker_last = FeatureFlag::OpenWarpNewSettingsModes.is_enabled();
         let next_label = if theme_picker_last {
             localized("common-get-warping", "Get Warping")
         } else {
@@ -306,10 +307,10 @@ impl ThemePickerSlide {
     fn render_theme_option(
         &self,
         appearance: &Appearance,
-        chrome_theme: &ZapNGTheme,
+        chrome_theme: &WarpTheme,
         index: usize,
         theme_name: String,
-        option_theme: &ZapNGTheme,
+        option_theme: &WarpTheme,
         mouse_state: MouseStateHandle,
         interactive: bool,
     ) -> Box<dyn Element> {
@@ -471,7 +472,7 @@ impl ThemePickerSlide {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        if FeatureFlag::ZapNewSettingsModes.is_enabled() {
+        if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
             let path = self.theme_visual_path(app);
             layout::onboarding_right_panel_with_bg(path, layout::FOREGROUND_LAYOUT_DEFAULT)
         } else {
@@ -593,7 +594,7 @@ impl ThemePickerSlide {
 
     fn next(&mut self, ctx: &mut ViewContext<Self>) {
         self.onboarding_state.update(ctx, |model, ctx| {
-            if FeatureFlag::ZapNewSettingsModes.is_enabled() {
+            if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
                 model.complete(ctx);
             } else {
                 model.next(ctx);

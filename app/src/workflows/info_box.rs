@@ -8,23 +8,23 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use string_offset::CharOffset;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::settings::Setting;
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::settings::Setting;
+use warpui::color::ColorU;
+use warpui::elements::{
     self, Align, Border, Clipped, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
     Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex, Highlight, Icon,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Rect, Shrinkable,
     Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::geometry::vector::Vector2F;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::text_layout::{ClipConfig, TextStyle};
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::geometry::vector::Vector2F;
+use warpui::keymap::Keystroke;
+use warpui::presenter::ChildView;
+use warpui::text_layout::{ClipConfig, TextStyle};
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, EventContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -264,7 +264,7 @@ impl WorkflowsMoreInfoView {
             icons::Icon::Rename,
             Some(label.to_owned()),
             self.button_mouse_states.edit_cloud_workflow.clone(),
-            move |ctx: &mut zap_ng_ui::EventContext<'_>, _, _| {
+            move |ctx: &mut warpui::EventContext<'_>, _, _| {
                 ctx.dispatch_typed_action(TerminalAction::OpenWorkflowModalWithWorkflowObject(
                     workflow.id,
                 ))
@@ -424,7 +424,7 @@ impl WorkflowsMoreInfoView {
                 Container::new(
                     ConstrainedBox::new(
                         icons::Icon::AlertCircle
-                            .to_zap_ng_ui_icon(
+                            .to_warpui_icon(
                                 appearance
                                     .theme()
                                     .sub_text_color(appearance.theme().surface_2()),

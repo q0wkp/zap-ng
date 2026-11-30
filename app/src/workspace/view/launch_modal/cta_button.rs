@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use zap_ng_ui::ViewContext;
+use warpui::ViewContext;
 
 use super::Slide;
 use crate::server::telemetry::TelemetryEvent;

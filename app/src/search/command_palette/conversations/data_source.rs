@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use itertools::Itertools;
-use zap_ng_ui::{AppContext, Entity};
+use warpui::{AppContext, Entity};
 
 use crate::ai::agent::conversation::{AIConversation, AIConversationId};
 use crate::ai::conversation_navigation::ConversationNavigationData;

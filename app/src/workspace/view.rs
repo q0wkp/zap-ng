@@ -12,6 +12,7 @@ pub mod global_search;
 pub(crate) mod launch_modal;
 pub(crate) mod left_panel;
 pub(crate) mod onboarding;
+pub(crate) mod openwarp_launch_modal;
 pub(crate) mod right_panel;
 pub(crate) mod server_file_browser;
 mod startup_directory;
@@ -21,7 +22,6 @@ mod tests;
 mod vertical_tabs;
 #[cfg(target_family = "wasm")]
 mod wasm_view;
-pub(crate) mod zap_ng_launch_modal;
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -58,49 +58,49 @@ use repo_metadata::RemoteRepositoryIdentifier;
 use serde_json;
 #[cfg(target_family = "wasm")]
 use url::Url;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::execution_mode::AppExecutionMode;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_core::ui::color::coloru_with_opacity;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::phenomenon::PhenomenonStyle;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_core::ui::Icon;
-use zap_ng_core::user_preferences::GetUserPreferences as _;
-use zap_ng_core::HostId;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::accessibility::{
-    AccessibilityContent, AccessibilityVerbosity, ActionAccessibilityContent, ZapNGA11yRole,
+use warp_core::context_flag::ContextFlag;
+use warp_core::execution_mode::AppExecutionMode;
+use warp_core::features::FeatureFlag;
+use warp_core::semantic_selection::SemanticSelection;
+use warp_core::ui::color::coloru_with_opacity;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::phenomenon::PhenomenonStyle;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::Icon;
+use warp_core::user_preferences::GetUserPreferences as _;
+use warp_core::HostId;
+use warp_editor::editor::NavigationKey;
+use warp_util::path::{user_friendly_path, LineAndColumnArg};
+use warpui::accessibility::{
+    AccessibilityContent, AccessibilityVerbosity, ActionAccessibilityContent, WarpA11yRole,
 };
-use zap_ng_ui::clipboard::ClipboardContent;
+use warpui::clipboard::ClipboardContent;
 #[cfg(target_family = "wasm")]
-use zap_ng_ui::elements::Percentage;
-use zap_ng_ui::elements::{
+use warpui::elements::Percentage;
+use warpui::elements::{
     Align, Border, CacheOption, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container,
     CornerRadius, CrossAxisAlignment, Dismiss, DispatchEventResult, DraggableState, DropTarget,
     Element, Empty, EventHandler, Expanded, Fill as ElementFill, Flex, Highlight, Hoverable,
-    Icon as ZapNGUiIcon, Image, MainAxisAlignment, MainAxisSize, MouseInBehavior, MouseStateHandle,
+    Icon as WarpUiIcon, Image, MainAxisAlignment, MainAxisSize, MouseInBehavior, MouseStateHandle,
     OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, PositionedElementAnchor,
     PositionedElementOffsetBounds, Radius, Rect, SavePosition, Shrinkable, Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::geometry::vector::{vec2f, Vector2F};
-use zap_ng_ui::keymap::Context;
-use zap_ng_ui::modals::{AlertDialogWithCallbacks, AppModalCallback};
-use zap_ng_ui::notification::{NotificationSendError, RequestPermissionsOutcome, UserNotification};
-use zap_ng_ui::platform::{
+use warpui::fonts::{Properties, Weight};
+use warpui::geometry::vector::{vec2f, Vector2F};
+use warpui::keymap::Context;
+use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback};
+use warpui::notification::{NotificationSendError, RequestPermissionsOutcome, UserNotification};
+use warpui::platform::{
     Cursor, FilePickerConfiguration, FullscreenState, SystemTheme, TerminationMode,
 };
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::ui_components::button::Button;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::windowing::{StateEvent, WindowManager};
-use zap_ng_ui::{
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::button::Button;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::windowing::{StateEvent, WindowManager};
+use warpui::{
     AppContext, Entity, EntityId, FocusContext, ModelHandle, SingletonEntity, TypedActionView,
     UpdateModel, UpdateView, View, ViewAsRef, ViewContext, ViewHandle, WeakViewHandle, WindowId,
 };
-use zap_ng_util::path::{user_friendly_path, LineAndColumnArg};
 
 use self::vertical_tabs::telemetry::{VerticalTabsDisplayOption, VerticalTabsTelemetryEvent};
 use self::vertical_tabs::{
@@ -172,7 +172,7 @@ use crate::ai::execution_profiles::profiles::{AIExecutionProfilesModel, ClientPr
 use crate::ai::facts::view::AIFactPage;
 use crate::ai::facts::{AIFactManager, AIFactView, AIFactViewEvent};
 use crate::ai::llms::LLMPreferences;
-use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
+use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::ai_assistant::panel::{AIAssistantPanelEvent, AIAssistantPanelView};
 use crate::ai_assistant::{AskAIType, AI_ASSISTANT_FEATURE_NAME, AI_ASSISTANT_LOGO_COLOR};
 use crate::app_state::{
@@ -215,12 +215,12 @@ use crate::context_chips::ChipRuntimeCapabilities;
 use crate::default_terminal::DefaultTerminal;
 use crate::drive::export::ExportManager;
 use crate::drive::import::modal::{ImportModal, ImportModalEvent};
-use crate::drive::items::ZapNGDriveItemId;
-use crate::drive::settings::{ZapNGDriveSettings, ZapNGDriveSettingsChangedEvent};
+use crate::drive::items::WarpDriveItemId;
+use crate::drive::settings::{WarpDriveSettings, WarpDriveSettingsChangedEvent};
 use crate::drive::workflows::arguments::ArgumentsState;
 use crate::drive::workflows::modal::{WorkflowModal, WorkflowModalEvent};
 use crate::drive::{
-    DriveObjectType, DrivePanel, DrivePanelEvent, ObjectTypeAndId, ZapNGDriveObjectSettings,
+    DriveObjectType, DrivePanel, DrivePanelEvent, ObjectTypeAndId, OpenWarpDriveObjectSettings,
 };
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
@@ -282,8 +282,8 @@ use crate::server::ids::{ObjectUid, SyncId};
 use crate::server::telemetry::{
     AddTabWithShellSource, CloseTarget, EnvVarTelemetryMetadata, FileTreeSource,
     KnowledgePaneEntrypoint, LaunchConfigUiLocation, MCPServerCollectionPaneEntrypoint,
-    NotificationsTurnedOnSource, OpenedZapNGAISource, PaletteSource, TabRenameEvent,
-    ZapNGDriveSource,
+    NotificationsTurnedOnSource, OpenedWarpAISource, PaletteSource, TabRenameEvent,
+    WarpDriveSource,
 };
 use crate::server_time::ServerTime;
 use crate::session_management::{SessionNavigationData, SessionSource, TabNavigationData};
@@ -359,7 +359,7 @@ use crate::terminal::view::{
     ConversationRestorationInNewPaneType, LeftPanelTargetView, OnboardingIntention, SyncEvent,
     SyncInputType, TerminalAction, NOTIFICATIONS_TROUBLESHOOT_URL,
 };
-use crate::terminal::zapngify::settings::ZapNGifySettings;
+use crate::terminal::warpify::settings::WarpifySettings;
 use crate::terminal::{self, BlockListSettings, CLIAgent, SizeInfo, TerminalModel, TerminalView};
 use crate::themes::theme::{AnsiColorIdentifier, RespectSystemTheme, ThemeKind};
 use crate::themes::theme_chooser::{ThemeChooser, ThemeChooserEvent, ThemeChooserMode};
@@ -380,7 +380,7 @@ use crate::user_config::{
     find_unused_worktree_config_path, materialize_default_worktree_config, sanitize_toml_base_name,
     tab_configs_dir,
 };
-use crate::user_config::{ZapNGConfig, ZapNGConfigUpdateEvent};
+use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
 use crate::util::bindings::{keybinding_name_to_display_string, keybinding_name_to_keystroke};
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::settings::OpenConversationPreference;
@@ -430,8 +430,10 @@ use crate::workspace::view::global_search::view::GlobalSearchEntryFocus;
 use crate::workspace::view::left_panel::{
     LeftPanelAction, LeftPanelEvent, LeftPanelView, ToolPanelView,
 };
+use crate::workspace::view::openwarp_launch_modal::{
+    OpenWarpLaunchModal, OpenWarpLaunchModalEvent,
+};
 use crate::workspace::view::right_panel::{RightPanelEvent, RightPanelView};
-use crate::workspace::view::zap_ng_launch_modal::{ZapLaunchModal, ZapNGLaunchModalEvent};
 use crate::workspace::{ForkFromExchange, ForkedConversationDestination};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{
@@ -452,7 +454,7 @@ const MAX_FONT_SIZE: f32 = 25.0;
 const FONT_SIZE_INCREMENT: f32 = 1.0;
 
 pub const TAB_BAR_HEIGHT: f32 = 34.;
-/// Height for all panel headers (tab bar, zapng drive, resource center, theme chooser, etc.).
+/// Height for all panel headers (tab bar, warp drive, resource center, theme chooser, etc.).
 /// This ensures consistent header heights across all UI panels.
 pub const PANEL_HEADER_HEIGHT: f32 = TAB_BAR_HEIGHT;
 /// The hover area height for states where the tab bar is revealed on hover.
@@ -469,8 +471,8 @@ const TAB_BAR_ICON_PADDING: f32 = 4.;
 
 const TAB_BAR_PILL_WIDTH: f32 = 100.;
 const PILL_FONT_SIZE: f32 = 12.;
-// We use the word "ZapNG" in the Update Ready button to make it obvious that the terminal is ZapNG.
-// This can lead to free advertising when users screen-share ZapNG when an update is available.
+// We use the word "Warp" in the Update Ready button to make it obvious that the terminal is Warp.
+// This can lead to free advertising when users screen-share Warp when an update is available.
 const TAB_BAR_OVERFLOW_MENU_WIDTH: f32 = 300.;
 
 #[cfg(not(target_family = "wasm"))]
@@ -681,7 +683,7 @@ impl ShowTabBar {
 #[cfg(target_family = "wasm")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SimplifiedWasmTabBarContent {
-    /// Viewing a ZapNG Drive object (notebook, workflow, env vars, AI facts, MCP servers)
+    /// Viewing a Warp Drive object (notebook, workflow, env vars, AI facts, MCP servers)
     WarpDriveObject,
     /// Participating in a shared session (viewer or writer). Contains the optional ambient agent task ID.
     SharedSession { task_id: Option<AmbientAgentTaskId> },
@@ -910,7 +912,7 @@ pub struct Workspace {
     theme_deletion_modal: ViewHandle<ThemeDeletionModal>,
     suggested_agent_mode_workflow_modal: ViewHandle<SuggestedAgentModeWorkflowModal>,
     suggested_rule_modal: ViewHandle<SuggestedRuleModal>,
-    zap_ng_launch_modal: ViewHandle<ZapLaunchModal>,
+    openwarp_launch_modal: ViewHandle<OpenWarpLaunchModal>,
     codex_modal: ViewHandle<CodexModal>,
     toast_stack: ViewHandle<DismissibleToastStack<WorkspaceAction>>,
     agent_toast_stack: ViewHandle<AgentToastStack>,
@@ -936,7 +938,7 @@ pub struct Workspace {
     #[cfg(target_family = "wasm")]
     wasm_nux_dialog: ViewHandle<WasmNUXDialog>,
     #[cfg(target_family = "wasm")]
-    open_in_zap_ng_button: ViewHandle<ActionButton>,
+    open_in_warp_button: ViewHandle<ActionButton>,
     #[cfg(target_family = "wasm")]
     transcript_info_button: ViewHandle<ActionButton>,
     #[cfg(target_family = "wasm")]
@@ -1323,7 +1325,7 @@ impl Workspace {
                 if let Some(id) = id_to_force_expand {
                     self.open_notebook(
                         &NotebookSource::Existing(id),
-                        &ZapNGDriveObjectSettings::default(),
+                        &OpenWarpDriveObjectSettings::default(),
                         ctx,
                         true,
                     );
@@ -1338,7 +1340,11 @@ impl Workspace {
                     id_to_force_expand = Some(workflow.id);
                 }
                 if let Some(id) = id_to_force_expand {
-                    self.open_workflow_with_existing(id, &ZapNGDriveObjectSettings::default(), ctx);
+                    self.open_workflow_with_existing(
+                        id,
+                        &OpenWarpDriveObjectSettings::default(),
+                        ctx,
+                    );
                     ObjectStoreModel::handle(ctx).update(ctx, |object_store_model, ctx| {
                         object_store_model.force_expand_object_and_ancestors(id, ctx);
                     });
@@ -1492,7 +1498,7 @@ impl Workspace {
                 ctx.notify();
             }
             AuthOverrideWarningModalEvent::BulkExport => {
-                self.export_all_zap_ng_drive_objects(ctx);
+                self.export_all_warp_drive_objects(ctx);
             }
         }
     }
@@ -1853,8 +1859,8 @@ impl Workspace {
                         );
                     });
                 } else {
-                    ZapNGConfig::handle(ctx).update(ctx, |zap_ng_config, ctx| {
-                        zap_ng_config.remove_tab_config_by_path(path, ctx);
+                    WarpConfig::handle(ctx).update(ctx, |warp_config, ctx| {
+                        warp_config.remove_tab_config_by_path(path, ctx);
                     });
                 }
                 self.current_workspace_state
@@ -2195,7 +2201,7 @@ impl Workspace {
             |hover_state| {
                 let icon = ConstrainedBox::new(
                     icons::Icon::X
-                        .to_zap_ng_ui_icon(Fill::Solid(PhenomenonStyle::modal_close_button_text()))
+                        .to_warpui_icon(Fill::Solid(PhenomenonStyle::modal_close_button_text()))
                         .finish(),
                 )
                 .with_width(16.)
@@ -2292,7 +2298,7 @@ impl Workspace {
         );
     }
 
-    /// Subscribes to `ZapNGConfigUpdateEvent::TabConfigErrors` and shows a persistent
+    /// Subscribes to `WarpConfigUpdateEvent::TabConfigErrors` and shows a persistent
     /// error toast for each tab config file that failed to parse.  Uses `object_id`
     /// keyed by file path so that re-saving the same file auto-dismisses the stale
     /// toast.
@@ -2300,9 +2306,9 @@ impl Workspace {
         toast_stack: ViewHandle<DismissibleToastStack<WorkspaceAction>>,
         ctx: &mut ViewContext<Self>,
     ) {
-        ctx.subscribe_to_model(&ZapNGConfig::handle(ctx), move |_me, _, event, ctx| {
+        ctx.subscribe_to_model(&WarpConfig::handle(ctx), move |_me, _, event, ctx| {
             match event {
-                ZapNGConfigUpdateEvent::TabConfigs => {
+                WarpConfigUpdateEvent::TabConfigs => {
                     // On every tab config reload, dismiss error toasts for
                     // files that now parse successfully.  The model has already
                     // been updated with the current error set before this event
@@ -2317,7 +2323,7 @@ impl Workspace {
                         toast_stack.dismiss_toasts_by_prefix("tab_config_error:", ctx);
                     });
                 }
-                ZapNGConfigUpdateEvent::TabConfigErrors(errors) => {
+                WarpConfigUpdateEvent::TabConfigErrors(errors) => {
                     let home_dir = dirs::home_dir();
                     for error in errors {
                         let object_id = format!("tab_config_error:{}", error.file_path.display());
@@ -2351,17 +2357,17 @@ impl Workspace {
         });
     }
 
-    /// Subscribes to `ZapNGConfigUpdateEvent::SettingsErrors` and
+    /// Subscribes to `WarpConfigUpdateEvent::SettingsErrors` and
     /// `SettingsErrorsCleared` to update the workspace settings-error banner
     /// and mirror the state into the settings pane for its nav-rail footer.
     fn subscribe_to_settings_errors(ctx: &mut ViewContext<Self>) {
-        ctx.subscribe_to_model(&ZapNGConfig::handle(ctx), |me, _, event, ctx| match event {
-            ZapNGConfigUpdateEvent::SettingsErrors(error) => {
+        ctx.subscribe_to_model(&WarpConfig::handle(ctx), |me, _, event, ctx| match event {
+            WarpConfigUpdateEvent::SettingsErrors(error) => {
                 me.settings_file_error = Some(error.clone());
                 me.sync_settings_error_state_into_settings_pane(ctx);
                 ctx.notify();
             }
-            ZapNGConfigUpdateEvent::SettingsErrorsCleared => {
+            WarpConfigUpdateEvent::SettingsErrorsCleared => {
                 me.settings_file_error = None;
                 me.sync_settings_error_state_into_settings_pane(ctx);
                 ctx.notify();
@@ -2511,9 +2517,9 @@ impl Workspace {
 
         let suggested_rule_modal = Self::build_suggested_rule_modal(ctx);
 
-        let zap_ng_launch_view = ctx.add_typed_action_view(ZapLaunchModal::new);
-        ctx.subscribe_to_view(&zap_ng_launch_view, |me, _, event, ctx| {
-            me.handle_zap_ng_launch_modal_event(event, ctx);
+        let openwarp_launch_view = ctx.add_typed_action_view(OpenWarpLaunchModal::new);
+        ctx.subscribe_to_view(&openwarp_launch_view, |me, _, event, ctx| {
+            me.handle_openwarp_launch_modal_event(event, ctx);
         });
 
         let launch_config_save_modal = Self::build_launch_config_save_modal(ctx);
@@ -2625,7 +2631,7 @@ impl Workspace {
             me.handle_window_settings_changed_event(event, ctx);
         });
 
-        // Show the ZapNG AI warm welcome iff the user hasn't dismissed it nor interacted with ZapNG AI before.
+        // Show the Warp AI warm welcome iff the user hasn't dismissed it nor interacted with Warp AI before.
         // Also, avoid showing it in integration tests to prevent interaction with other tests.
         let mut should_show_ai_assistant_warm_welcome: bool = !FeatureFlag::AgentMode.is_enabled()
             && AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
@@ -2638,7 +2644,7 @@ impl Workspace {
                 .map(|dismissed: bool| !dismissed)
                 .unwrap_or(true);
 
-        // Don't automatically show the ZapNG AI welcome during onboarding if the block onboarding flow is being used.
+        // Don't automatically show the Warp AI welcome during onboarding if the block onboarding flow is being used.
         // This way, we can delay the reveal until the end of the onboarding flow so as not to overwhelm the user.
         if matches!(
             BlockOnboarding::get_group(ctx),
@@ -2663,8 +2669,8 @@ impl Workspace {
             }
         });
 
-        ctx.subscribe_to_model(&ZapNGDriveSettings::handle(ctx), |me, _, event, ctx| {
-            if let ZapNGDriveSettingsChangedEvent::EnableWarpDrive { .. } = event {
+        ctx.subscribe_to_model(&WarpDriveSettings::handle(ctx), |me, _, event, ctx| {
+            if let WarpDriveSettingsChangedEvent::EnableWarpDrive { .. } = event {
                 me.update_left_panel_available_views(ctx);
                 ctx.notify();
             }
@@ -2731,7 +2737,7 @@ impl Workspace {
         let wasm_nux_dialog = Self::build_wasm_nux_dialog(ctx);
 
         #[cfg(target_family = "wasm")]
-        let open_in_zap_ng_button = Self::build_open_in_zap_ng_button(ctx);
+        let open_in_warp_button = Self::build_open_in_warp_button(ctx);
 
         #[cfg(target_family = "wasm")]
         let transcript_info_button = Self::build_transcript_info_button(ctx);
@@ -2819,8 +2825,8 @@ impl Workspace {
                 // The model has already determined which window should show the modal.
                 let model_ref = model.as_ref(ctx);
                 if model_ref.target_window_id() == Some(ctx.window_id()) {
-                    if model_ref.is_zap_ng_launch_modal_open() {
-                        me.focus_zap_ng_launch_modal(ctx);
+                    if model_ref.is_openwarp_launch_modal_open() {
+                        me.focus_openwarp_launch_modal(ctx);
                     } else if model_ref.is_hoa_onboarding_open() {
                         me.show_hoa_onboarding_flow(ctx);
                     }
@@ -2940,14 +2946,14 @@ impl Workspace {
             #[cfg(target_family = "wasm")]
             wasm_nux_dialog,
             #[cfg(target_family = "wasm")]
-            open_in_zap_ng_button,
+            open_in_warp_button,
             #[cfg(target_family = "wasm")]
             transcript_info_button,
             #[cfg(target_family = "wasm")]
             #[cfg(target_family = "wasm")]
             transcript_details_panel,
             tab_fixed_width: None,
-            zap_ng_launch_modal: zap_ng_launch_view,
+            openwarp_launch_modal: openwarp_launch_view,
             codex_modal,
             lightbox_view: None,
             hoa_onboarding_flow: None,
@@ -3538,7 +3544,7 @@ impl Workspace {
                 LeftPanelDisplayedTab::GlobalSearch => ToolPanelView::GlobalSearch {
                     entry_focus: GlobalSearchEntryFocus::Results,
                 },
-                LeftPanelDisplayedTab::WarpDrive => ToolPanelView::ZapNGDrive,
+                LeftPanelDisplayedTab::WarpDrive => ToolPanelView::WarpDrive,
                 LeftPanelDisplayedTab::ConversationListView => ToolPanelView::ConversationListView,
                 LeftPanelDisplayedTab::SshManager => ToolPanelView::SshManager,
                 LeftPanelDisplayedTab::ServerFileBrowser => ToolPanelView::ServerFileBrowser,
@@ -3584,9 +3590,9 @@ impl Workspace {
         shell: Option<AvailableShell>,
         ctx: &mut ViewContext<Self>,
     ) {
-        let show_zap_ng_home = !ContextFlag::CreateNewSession.is_enabled();
+        let show_warp_home = !ContextFlag::CreateNewSession.is_enabled();
         let mut placeholder_pane = None;
-        let open_zap_ng_drive = if !show_zap_ng_home {
+        let open_warp_drive = if !show_warp_home {
             if self.should_trigger_get_started_onboarding(ctx) {
                 self.trigger_get_started_onboarding(ctx);
             } else if FeatureFlag::WelcomeTab.is_enabled() {
@@ -3608,34 +3614,34 @@ impl Workspace {
             placeholder_pane = Some(home_pane.as_pane().id());
             self.add_tab_from_existing_pane(home_pane, 0, ctx);
 
-            // If we can't start a terminal session to run the onboarding flow, show the ZapNG Home
-            // placeholder along with ZapNG Drive.
+            // If we can't start a terminal session to run the onboarding flow, show the Warp Home
+            // placeholder along with Warp Drive.
             true
         };
         let initial_tab = self.active_tab_pane_group().clone();
 
-        if open_zap_ng_drive {
-            // We open ZapNG Drive automatically in two cases:
-            // * The user is new to ZapNG, and went through the overall onboarding flow
+        if open_warp_drive {
+            // We open Warp Drive automatically in two cases:
+            // * The user is new to Warp, and went through the overall onboarding flow
             // * The user is on the web, so we can't open a terminal session.
             let initial_load_complete =
                 crate::cloud_object::model::persistence::ObjectStoreModel::as_ref(ctx)
                     .initial_load_complete();
             ctx.spawn(initial_load_complete, move |me, _, ctx| {
-                // New ZapNG users can have non-welcome objects if they were directly invited OR if
+                // New Warp users can have non-welcome objects if they were directly invited OR if
                 // linked objects were copied over from an anonymous user.
                 if ObjectStoreModel::as_ref(ctx).has_non_welcome_objects() {
-                    me.open_or_toggle_zap_ng_drive(false, false, ctx);
+                    me.open_or_toggle_warp_drive(false, false, ctx);
 
-                    // After opening ZapNG Drive, if we rendered the ZapNG Home placeholder panel, replace it with one of
+                    // After opening Warp Drive, if we rendered the Warp Home placeholder panel, replace it with one of
                     // the user's own objects.
-                    if show_zap_ng_home {
+                    if show_warp_home {
                         let object_store_model = ObjectStoreModel::as_ref(ctx);
                         let candidate_objects = object_store_model
                             .cloud_objects()
                             .filter(|object| {
                                 !object.is_trashed(object_store_model)
-                                    && object.renders_in_zap_ng_drive()
+                                    && object.renders_in_warp_drive()
                                     && !object.metadata().is_welcome_object
                             })
                             .map(|object| object.object_type_and_id())
@@ -3783,9 +3789,9 @@ impl Workspace {
             }
         }
 
-        // Check if focused pane is a ZapNG Drive object
+        // Check if focused pane is a Warp Drive object
         let focused_pane_id = pane_group.focused_pane_id(ctx);
-        if focused_pane_id.is_zap_ng_drive_object_pane() {
+        if focused_pane_id.is_warp_drive_object_pane() {
             return Some(SimplifiedWasmTabBarContent::WarpDriveObject);
         }
 
@@ -3919,9 +3925,9 @@ impl Workspace {
         });
 
         // The panel is already open and no models are open, so just refocus the panel.
-        // If there is a modal open, it would sit above the ZapNG AI panel and we would end up
-        // focusing the ZapNG AI panel _behind_ the floating modal. Instead, we opt for the normal
-        // toggle behavior which will close the current modal view and then toggle ZapNG AI.
+        // If there is a modal open, it would sit above the Warp AI panel and we would end up
+        // focusing the Warp AI panel _behind_ the floating modal. Instead, we opt for the normal
+        // toggle behavior which will close the current modal view and then toggle Warp AI.
         if self.current_workspace_state.is_ai_assistant_panel_open
             && !self.ai_assistant_panel.is_self_or_child_focused(ctx)
             && !self.current_workspace_state.is_any_modal_open(ctx)
@@ -3934,7 +3940,7 @@ impl Workspace {
         self.current_workspace_state.is_ai_assistant_panel_open =
             !self.current_workspace_state.is_ai_assistant_panel_open;
 
-        // Close any other modals that could be floating on top of the ZapNG AI panel.
+        // Close any other modals that could be floating on top of the Warp AI panel.
         self.current_workspace_state.close_all_modals();
 
         if self.current_workspace_state.is_ai_assistant_panel_open {
@@ -3948,32 +3954,32 @@ impl Workspace {
     }
 
     /// Sets focused to the index of either the selected object or the first item in WD
-    fn reset_focused_index_in_zap_ng_drive(
+    fn reset_focused_index_in_warp_drive(
         &mut self,
         should_scroll: bool,
         ctx: &mut ViewContext<Self>,
     ) {
         ctx.focus(&self.left_panel_view);
 
-        self.update_zap_ng_drive_view(ctx, |drive_panel, ctx| {
-            drive_panel.reset_focused_index_in_zap_ng_drive(should_scroll, ctx);
+        self.update_warp_drive_view(ctx, |drive_panel, ctx| {
+            drive_panel.reset_focused_index_in_warp_drive(should_scroll, ctx);
         });
     }
 
-    pub fn has_zap_ng_drive_initialized_sections(
+    pub fn has_warp_drive_initialized_sections(
         &self,
         app: &AppContext,
     ) -> impl Future<Output = ()> {
         self.left_panel_view
             .as_ref(app)
-            .zap_ng_drive_view()
+            .warp_drive_view()
             .as_ref(app)
-            .has_zap_ng_drive_initialized_sections(app)
+            .has_warp_drive_initialized_sections(app)
     }
 
-    /// Check if ZapNG Drive view is focused within.
-    /// Routes to the appropriate ZapNG Drive panel.
-    fn is_zap_ng_drive_view_focused(&self, ctx: &mut ViewContext<Self>) -> bool {
+    /// Check if Warp Drive view is focused within.
+    /// Routes to the appropriate Warp Drive panel.
+    fn is_warp_drive_view_focused(&self, ctx: &mut ViewContext<Self>) -> bool {
         let app = ctx;
         self.left_panel_view.is_self_or_child_focused(app)
     }
@@ -4174,12 +4180,12 @@ impl Workspace {
     }
 
     /// This function shifts focus to the panel on the left.
-    /// The current focusable panels are: ZapNG Drive, theme chooser, AI, and resource center (keyboard shortcuts page only)
+    /// The current focusable panels are: Warp Drive, theme chooser, AI, and resource center (keyboard shortcuts page only)
     fn focus_left_panel(&mut self, ctx: &mut ViewContext<Self>) {
         // Starts from terminal
         if self.active_tab_pane_group().is_self_or_child_focused(ctx) {
-            if self.current_workspace_state.is_zap_ng_drive_open {
-                self.reset_focused_index_in_zap_ng_drive(true, ctx);
+            if self.current_workspace_state.is_warp_drive_open {
+                self.reset_focused_index_in_warp_drive(true, ctx);
             } else if self.is_theme_chooser_open() {
                 ctx.focus(&self.theme_chooser_view);
             } else if self.current_workspace_state.is_ai_assistant_panel_open {
@@ -4194,8 +4200,8 @@ impl Workspace {
         {
             self.focus_active_tab(ctx);
         }
-        // Starts from a left panel: ZapNG Drive
-        else if self.is_zap_ng_drive_view_focused(ctx) {
+        // Starts from a left panel: Warp Drive
+        else if self.is_warp_drive_view_focused(ctx) {
             if self.current_workspace_state.is_right_panel_open() {
                 self.set_selected_object(None, ctx);
                 if self.current_workspace_state.is_ai_assistant_panel_open {
@@ -4233,14 +4239,14 @@ impl Workspace {
                 ctx.focus(&self.ai_assistant_panel);
             } else if self.current_workspace_state.is_resource_center_open {
                 ctx.focus(&self.resource_center_view);
-            } else if self.current_workspace_state.is_zap_ng_drive_open {
-                self.reset_focused_index_in_zap_ng_drive(true, ctx);
+            } else if self.current_workspace_state.is_warp_drive_open {
+                self.reset_focused_index_in_warp_drive(true, ctx);
             } else if self.is_theme_chooser_open() {
                 ctx.focus(&self.theme_chooser_view);
             }
         }
-        // Starts from a left panel: ZapNG Drive, theme chooser
-        else if self.is_zap_ng_drive_view_focused(ctx)
+        // Starts from a left panel: Warp Drive, theme chooser
+        else if self.is_warp_drive_view_focused(ctx)
             || self.theme_chooser_view.is_self_or_child_focused(ctx)
         {
             self.focus_active_tab(ctx);
@@ -4250,8 +4256,8 @@ impl Workspace {
             || self.resource_center_view.is_self_or_child_focused(ctx)
         {
             if self.current_workspace_state.is_left_panel_open() {
-                if self.current_workspace_state.is_zap_ng_drive_open {
-                    self.reset_focused_index_in_zap_ng_drive(true, ctx);
+                if self.current_workspace_state.is_warp_drive_open {
+                    self.reset_focused_index_in_warp_drive(true, ctx);
                 } else if self.is_theme_chooser_open() {
                     ctx.focus(&self.theme_chooser_view);
                 }
@@ -5131,7 +5137,7 @@ impl Workspace {
     fn handle_ai_fact_view_event(&mut self, event: &AIFactViewEvent, ctx: &mut ViewContext<Self>) {
         match event {
             AIFactViewEvent::OpenSettings => {
-                self.show_settings_with_section(Some(SettingsSection::ZapNGAgent), ctx);
+                self.show_settings_with_section(Some(SettingsSection::WarpAgent), ctx);
             }
             #[allow(unused_variables)]
             AIFactViewEvent::OpenFile(path) => {
@@ -5317,8 +5323,8 @@ impl Workspace {
                 let pane_group = self.active_tab_pane_group().clone();
                 self.handle_file_tree_event(pane_group, pane_group_event, ctx);
             }
-            LeftPanelEvent::ZapNGDrive(drive_event) => {
-                self.handle_zap_ng_drive_event(drive_event, ctx);
+            LeftPanelEvent::WarpDrive(drive_event) => {
+                self.handle_warp_drive_event(drive_event, ctx);
             }
             LeftPanelEvent::ServerFileBrowser(event) => match event {
                 crate::workspace::view::server_file_browser::ServerFileBrowserEvent::OpenRemoteFile {
@@ -5696,7 +5702,7 @@ impl Workspace {
         let extras = Self::collect_log_bundle_extras(ctx);
         ctx.spawn(
             async move {
-                tokio::task::spawn_blocking(move || zap_ng_logging::create_log_bundle_zip(extras))
+                tokio::task::spawn_blocking(move || warp_logging::create_log_bundle_zip(extras))
                     .await
             },
             |me, result, ctx| match result {
@@ -5730,12 +5736,12 @@ impl Workspace {
     /// 区域的视图也能看到结果。
     #[cfg(not(target_family = "wasm"))]
     fn export_logs_to_path(&mut self, ctx: &mut ViewContext<Self>) {
-        use zap_ng_ui::platform::SaveFilePickerConfiguration;
+        use warpui::platform::SaveFilePickerConfiguration;
 
         // 在调用线程同步采集 extras(读取 AppContext 全局状态),保存对话框
         // 与实际写盘都在后续异步流程中。
         let extras = Self::collect_log_bundle_extras(ctx);
-        let default_filename = zap_ng_logging::default_log_bundle_filename();
+        let default_filename = warp_logging::default_log_bundle_filename();
         let default_directory = dirs::download_dir().or_else(dirs::home_dir);
 
         let mut config = SaveFilePickerConfiguration::new().with_default_filename(default_filename);
@@ -5753,7 +5759,7 @@ impl Workspace {
                 ctx.spawn(
                     async move {
                         tokio::task::spawn_blocking(move || {
-                            zap_ng_logging::write_log_bundle_zip_to(&output_path, extras)
+                            warp_logging::write_log_bundle_zip_to(&output_path, extras)
                                 .map(|()| output_path)
                         })
                         .await
@@ -5814,14 +5820,14 @@ impl Workspace {
     /// - `zap-ng.prompt_chips.log`(含命令 stdout/stderr,仅在 debug channel 生成,默认隐私风险);
     /// - profiling 产物(`dhat-heap.json` / `profile.pb`,仅特殊 cargo feature 启用)。
     #[cfg(not(target_family = "wasm"))]
-    fn collect_log_bundle_extras(ctx: &AppContext) -> zap_ng_logging::LogBundleExtras {
+    fn collect_log_bundle_extras(ctx: &AppContext) -> warp_logging::LogBundleExtras {
         use std::path::{Path, PathBuf};
 
-        use zap_ng_core::channel::ChannelState;
-        use zap_ng_core::execution_mode::AppExecutionMode;
-        use zap_ng_logging::{ExtraFile, InlineFile, LogBundleExtras};
+        use warp_core::channel::ChannelState;
+        use warp_core::execution_mode::AppExecutionMode;
+        use warp_logging::{ExtraFile, InlineFile, LogBundleExtras};
 
-        let log_dir = zap_ng_logging::log_directory().ok();
+        let log_dir = warp_logging::log_directory().ok();
 
         // 1) manifest.txt:可读的诊断摘要,排查问题时第一眼看的内容。
         // 日志目录用 `home_relative_path` 脱敏(在 Unix 下把 `$HOME` 替换为 `~`),
@@ -5833,7 +5839,7 @@ impl Workspace {
             let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S %z");
             let log_dir_str = log_dir
                 .as_ref()
-                .map(|p| zap_ng_core::paths::home_relative_path(p))
+                .map(|p| warp_core::paths::home_relative_path(p))
                 .unwrap_or_else(|| "<unknown>".to_string());
 
             format!(
@@ -5920,7 +5926,7 @@ impl Workspace {
             .write(ClipboardContent::plain_text(version.to_string()));
     }
 
-    fn export_all_zap_ng_drive_objects(&mut self, ctx: &mut ViewContext<Self>) {
+    fn export_all_warp_drive_objects(&mut self, ctx: &mut ViewContext<Self>) {
         let window_id = ctx.window_id();
         let object_store_model = ObjectStoreModel::as_ref(ctx);
         let exportable_objects = object_store_model.get_all_exportable_object_ids();
@@ -5964,7 +5970,7 @@ impl Workspace {
 
         // 2. User tab configs
         if FeatureFlag::TabConfigs.is_enabled() {
-            let tab_configs = ZapNGConfig::as_ref(ctx).tab_configs().to_vec();
+            let tab_configs = WarpConfig::as_ref(ctx).tab_configs().to_vec();
 
             let mut name_totals: HashMap<String, usize> = HashMap::new();
             for config in &tab_configs {
@@ -6437,7 +6443,7 @@ impl Workspace {
     }
 
     /// The tab bar overflow menu is the context menu that appears when
-    /// a user clicks "Update ZapNG" in the top right of the tab bar.
+    /// a user clicks "Update Warp" in the top right of the tab bar.
     pub fn toggle_tab_bar_overflow_menu(&mut self, ctx: &mut ViewContext<Self>) {
         if self.show_tab_bar_overflow_menu {
             self.close_tab_bar_overflow_menu(ctx);
@@ -6623,13 +6629,9 @@ impl Workspace {
         ctx.notify();
     }
 
-    /// Opens the ZapNG Drive object identified by `uid` in a new pane
+    /// Opens the Warp Drive object identified by `uid` in a new pane
     /// if it has a pane representation.
-    fn open_zap_ng_drive_object_in_new_pane(
-        &mut self,
-        uid: &ObjectUid,
-        ctx: &mut ViewContext<Self>,
-    ) {
+    fn open_warp_drive_object_in_new_pane(&mut self, uid: &ObjectUid, ctx: &mut ViewContext<Self>) {
         let Some(object) = ObjectStoreModel::as_ref(ctx).get_by_uid(uid) else {
             return;
         };
@@ -6639,7 +6641,7 @@ impl Workspace {
             ObjectType::Notebook => {
                 self.open_notebook(
                     &NotebookSource::Existing(sync_id),
-                    &ZapNGDriveObjectSettings::default(),
+                    &OpenWarpDriveObjectSettings::default(),
                     ctx,
                     true,
                 );
@@ -6647,7 +6649,7 @@ impl Workspace {
             ObjectType::Workflow => {
                 self.open_workflow_in_pane(
                     &WorkflowOpenSource::Existing(sync_id),
-                    &ZapNGDriveObjectSettings::default(),
+                    &OpenWarpDriveObjectSettings::default(),
                     WorkflowViewMode::View,
                     ctx,
                 );
@@ -6676,7 +6678,7 @@ impl Workspace {
     pub fn open_notebook(
         &mut self,
         source: &NotebookSource,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         ctx: &mut ViewContext<Self>,
         default_to_new_pane: bool,
     ) {
@@ -6720,7 +6722,7 @@ impl Workspace {
             });
         }
 
-        // Get notebook ID to set ZapNG drive index selected state
+        // Get notebook ID to set Warp drive index selected state
         if let NotebookSource::Existing(notebook_id) = source {
             let focused_folder_id = settings.focused_folder_id.map(SyncId::ServerId);
             if !notebook_already_open && !default_to_new_pane {
@@ -6729,9 +6731,9 @@ impl Workspace {
 
             if let Some(focused_folder_id) = focused_folder_id {
                 // Only focus the notebook if we don't want to focus a parent folder instead
-                self.open_or_toggle_zap_ng_drive(false, false, ctx);
+                self.open_or_toggle_warp_drive(false, false, ctx);
                 self.set_selected_object(
-                    Some(ZapNGDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
+                    Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
                         focused_folder_id,
                         ObjectType::Folder,
                     ))),
@@ -6739,7 +6741,7 @@ impl Workspace {
                 );
             } else {
                 self.set_selected_object(
-                    Some(ZapNGDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
+                    Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
                         *notebook_id,
                         ObjectType::Notebook,
                     ))),
@@ -6749,11 +6751,11 @@ impl Workspace {
         }
     }
 
-    /// Open a ZapNG Drive workflow in response to an intent URL.
+    /// Open a Warp Drive workflow in response to an intent URL.
     pub fn open_workflow_from_intent(
         &mut self,
         workflow_id: SyncId,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         ctx: &mut ViewContext<Self>,
     ) {
         // If running workflows is supported, do so. Otherwise, or if the workflow isn't in memory,
@@ -6766,7 +6768,7 @@ impl Workspace {
                 .cloned()
             {
                 Some(workflow) => {
-                    self.open_or_toggle_zap_ng_drive(false, false, ctx);
+                    self.open_or_toggle_warp_drive(false, false, ctx);
                     self.run_cloud_workflow_in_active_input(
                         workflow,
                         WorkflowSelectionSource::Undefined,
@@ -6778,7 +6780,7 @@ impl Workspace {
                     // that will focus the workflow instead.
                     if let Some(focused_folder) = settings.focused_folder_id.map(SyncId::ServerId) {
                         self.set_selected_object(
-                            Some(ZapNGDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
+                            Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
                                 focused_folder,
                                 ObjectType::Folder,
                             ))),
@@ -6796,7 +6798,7 @@ impl Workspace {
     pub fn open_workflow_in_pane(
         &mut self,
         source: &WorkflowOpenSource,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         mode: WorkflowViewMode,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -6874,7 +6876,7 @@ impl Workspace {
 
         if let EnvVarCollectionSource::Existing(env_var_collection_id) = source {
             self.set_selected_object(
-                Some(ZapNGDriveItemId::Object(
+                Some(WarpDriveItemId::Object(
                     ObjectTypeAndId::from_generic_string_object(
                         GenericStringObjectFormat::Json(
                             crate::cloud_object::JsonObjectType::EnvVarCollection,
@@ -7394,7 +7396,7 @@ impl Workspace {
         });
 
         // Focus WD index item
-        self.set_selected_object(Some(ZapNGDriveItemId::AIFactCollection), ctx);
+        self.set_selected_object(Some(WarpDriveItemId::AIFactCollection), ctx);
     }
 
     /// Open the Execution Profile Editor pane
@@ -7449,14 +7451,14 @@ impl Workspace {
         ctx.notify();
     }
 
-    /// Find an active session and pre-fill the input editor the ZapNG executable with the
-    /// [`zap_ng_cli::Command::DumpDebugInfo`] subcommand.
+    /// Find an active session and pre-fill the input editor the Warp executable with the
+    /// [`warp_cli::Command::DumpDebugInfo`] subcommand.
     fn dump_debug_info(&mut self, ctx: &mut ViewContext<Self>) {
         if let Some(exec) = std::env::current_exe()
             .ok()
             .map(|path| path.to_string_lossy().into_owned())
         {
-            let command = format!("{exec} {}", zap_ng_cli::dump_debug_info_flag());
+            let command = format!("{exec} {}", warp_cli::dump_debug_info_flag());
             // Get the active session for this tab if it exists.
             let mut active_session_handle = self
                 .active_tab_pane_group()
@@ -7488,7 +7490,7 @@ impl Workspace {
         }
     }
 
-    /// Install the ZapNG CLI by creating a symlink in /usr/local/bin
+    /// Install the Warp CLI by creating a symlink in /usr/local/bin
     #[cfg(target_os = "macos")]
     fn install_cli(&mut self, ctx: &mut ViewContext<Self>) {
         ctx.spawn(async { cli_install::install_cli() }, |view, result, ctx| {
@@ -7518,7 +7520,7 @@ impl Workspace {
         });
     }
 
-    /// Uninstall the ZapNG CLI by removing the symlink from /usr/local/bin
+    /// Uninstall the Warp CLI by removing the symlink from /usr/local/bin
     #[cfg(target_os = "macos")]
     fn uninstall_cli(&mut self, ctx: &mut ViewContext<Self>) {
         ctx.spawn(
@@ -7603,42 +7605,42 @@ impl Workspace {
         ctx.notify();
     }
 
-    pub fn open_or_toggle_zap_ng_drive(
+    pub fn open_or_toggle_warp_drive(
         &mut self,
         toggle: bool,
         explicit_user_action: bool,
         ctx: &mut ViewContext<Self>,
     ) {
-        // Closing all left panels will also close zapng drive so we need to retrieve
-        // whether zapng drive was open first, and toggle based on the initial value.
-        let was_zap_ng_drive_open = self.current_workspace_state.is_zap_ng_drive_open;
+        // Closing all left panels will also close warp drive so we need to retrieve
+        // whether warp drive was open first, and toggle based on the initial value.
+        let was_warp_drive_open = self.current_workspace_state.is_warp_drive_open;
         self.current_workspace_state.close_all_left_panels();
-        self.current_workspace_state.is_zap_ng_drive_open =
-            if toggle { !was_zap_ng_drive_open } else { true };
+        self.current_workspace_state.is_warp_drive_open =
+            if toggle { !was_warp_drive_open } else { true };
 
-        // Set selected object to None upon toggle close of ZapNG Drive
-        if !self.current_workspace_state.is_zap_ng_drive_open {
+        // Set selected object to None upon toggle close of Warp Drive
+        if !self.current_workspace_state.is_warp_drive_open {
             self.set_selected_object(None, ctx);
             self.focus_active_tab(ctx);
         }
 
-        // Reset focused index when opening/toggling ZapNG Drive open
-        if self.current_workspace_state.is_zap_ng_drive_open {
-            self.reset_focused_index_in_zap_ng_drive(true, ctx);
+        // Reset focused index when opening/toggling Warp Drive open
+        if self.current_workspace_state.is_warp_drive_open {
+            self.reset_focused_index_in_warp_drive(true, ctx);
         }
 
         ctx.notify();
 
-        // Telemetry and welcome tip logic is only for when the user explicitly opens ZapNG Drive
-        // AND zapng drive wasn't open before. There are other scenarios where we open ZapNG Drive like:
+        // Telemetry and welcome tip logic is only for when the user explicitly opens Warp Drive
+        // AND warp drive wasn't open before. There are other scenarios where we open Warp Drive like:
         // new user onboarding, user joins a team, etc so we want to avoid counting those.
         if explicit_user_action
-            && !was_zap_ng_drive_open
-            && self.current_workspace_state.is_zap_ng_drive_open
+            && !was_warp_drive_open
+            && self.current_workspace_state.is_warp_drive_open
         {
             send_telemetry_from_ctx!(
-                TelemetryEvent::ZapNGDriveOpened {
-                    source: ZapNGDriveSource::Legacy,
+                TelemetryEvent::WarpDriveOpened {
+                    source: WarpDriveSource::Legacy,
                     is_code_mode_v2: false
                 },
                 ctx
@@ -8388,7 +8390,7 @@ impl Workspace {
                 let theme = appearance.theme();
                 let search_icon = ConstrainedBox::new(
                     icons::Icon::SearchSmall
-                        .to_zap_ng_ui_icon(theme.sub_text_color(theme.surface_2()))
+                        .to_warpui_icon(theme.sub_text_color(theme.surface_2()))
                         .finish(),
                 )
                 .with_width(16.)
@@ -8491,7 +8493,7 @@ impl Workspace {
                     .finish()
                 })
                 .with_cursor(Cursor::PointingHand)
-                .on_click(|ctx: &mut zap_ng_ui::elements::EventContext, _, _| {
+                .on_click(|ctx: &mut warpui::elements::EventContext, _, _| {
                     ctx.dispatch_typed_action(WorkspaceAction::OpenNewWorktreeModal);
                 })
                 .finish()
@@ -8730,8 +8732,8 @@ impl Workspace {
                 ctx.notify();
             }
             LaunchConfigModalEvent::SuccessfullySavedConfig(launch_config) => {
-                ctx.update_model(&ZapNGConfig::handle(ctx), move |zap_ng_config, ctx| {
-                    zap_ng_config.append_launch_config(launch_config, ctx);
+                ctx.update_model(&WarpConfig::handle(ctx), move |warp_config, ctx| {
+                    warp_config.append_launch_config(launch_config, ctx);
                 });
                 ctx.notify();
             }
@@ -8886,7 +8888,7 @@ impl Workspace {
                     });
                 });
             },
-            zap_ng_ui::platform::FilePickerConfiguration::new().folders_only(),
+            warpui::platform::FilePickerConfiguration::new().folders_only(),
         );
     }
 
@@ -8960,7 +8962,7 @@ impl Workspace {
             .map(crate::util::git::list_local_branches_sync)
             .unwrap_or_default();
         let branch_refs: HashSet<&str> = branches.iter().map(|s| s.as_str()).collect();
-        Some(zap_ng_util::worktree_names::generate_worktree_branch_name(
+        Some(warp_util::worktree_names::generate_worktree_branch_name(
             &branch_refs,
         ))
     }
@@ -9000,7 +9002,7 @@ impl Workspace {
         } else {
             let branches = crate::util::git::list_local_branches_sync(Path::new(repo));
             let branch_refs: HashSet<&str> = branches.iter().map(|s| s.as_str()).collect();
-            zap_ng_util::worktree_names::generate_worktree_branch_name(&branch_refs)
+            warp_util::worktree_names::generate_worktree_branch_name(&branch_refs)
         };
 
         let toml_content = crate::tab_configs::build_worktree_config_toml(
@@ -9084,7 +9086,7 @@ impl Workspace {
                     });
                 });
             },
-            zap_ng_ui::platform::FilePickerConfiguration::new().folders_only(),
+            warpui::platform::FilePickerConfiguration::new().folders_only(),
         );
     }
 
@@ -9105,7 +9107,7 @@ impl Workspace {
         };
         let branches = crate::util::git::list_local_branches_sync(Path::new(&repo_path));
         let branch_refs: HashSet<&str> = branches.iter().map(|s| s.as_str()).collect();
-        let branch_name = zap_ng_util::worktree_names::generate_worktree_branch_name(&branch_refs);
+        let branch_name = warp_util::worktree_names::generate_worktree_branch_name(&branch_refs);
         let repo_display_name = Path::new(&repo_path)
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
@@ -9209,7 +9211,7 @@ impl Workspace {
                 self.maybe_refresh_workflow_info_box_and_input(workflow_id, ctx);
             }
             WorkflowModalEvent::ViewInWarpDrive(id) => {
-                self.view_in_and_focus_zap_ng_drive(*id, ctx);
+                self.view_in_and_focus_warp_drive(*id, ctx);
             }
             WorkflowModalEvent::AiAssistUpgradeError(_, _) => {
                 self.toast_stack.update(ctx, |view, ctx| {
@@ -10683,7 +10685,7 @@ impl Workspace {
     pub fn add_tab_for_cloud_notebook(
         &mut self,
         notebook_id: SyncId,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         ctx: &mut ViewContext<Self>,
     ) {
         // TODO: We should validate that this notebook exists and fallback if it doesn't
@@ -10701,7 +10703,7 @@ impl Workspace {
     fn add_tab_for_cloud_workflow(
         &mut self,
         workflow_id: SyncId,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         ctx: &mut ViewContext<Self>,
     ) {
         let panes_layout = PanesLayout::Snapshot(Box::new(PaneNodeSnapshot::Leaf(LeafSnapshot {
@@ -11770,7 +11772,7 @@ impl Workspace {
 
     #[cfg(target_os = "macos")]
     pub fn sync_window_button_visibility(&self, ctx: &mut ViewContext<Self>) {
-        use zap_ng_ui::platform::mac::WindowExt;
+        use warpui::platform::mac::WindowExt;
         let show = if FeatureFlag::FullScreenZenMode.is_enabled()
             && TabSettings::as_ref(ctx)
                 .workspace_decoration_visibility
@@ -12005,7 +12007,7 @@ impl Workspace {
         ctx.notify();
     }
 
-    fn open_zap_ng_drive_palette(&mut self, ctx: &mut ViewContext<Self>) {
+    fn open_warp_drive_palette(&mut self, ctx: &mut ViewContext<Self>) {
         self.palette.update(ctx, |view, ctx| {
             view.reset(ctx);
             view.set_active_query_filter(QueryFilter::Drive, ctx);
@@ -12166,7 +12168,7 @@ impl Workspace {
                 _ => self.open_navigation_palette(ctx),
             },
             PaletteMode::LaunchConfig => self.open_launch_config_palette(ctx),
-            PaletteMode::WarpDrive => self.open_zap_ng_drive_palette(ctx),
+            PaletteMode::WarpDrive => self.open_warp_drive_palette(ctx),
             PaletteMode::Files => self.open_files_palette(ctx),
             PaletteMode::Conversations => self.open_conversations_palette(ctx),
         }
@@ -12259,12 +12261,12 @@ impl Workspace {
             }
             CommandPaletteEvent::OpenNotebook { id } => self.open_notebook(
                 &NotebookSource::Existing(*id),
-                &ZapNGDriveObjectSettings::default(),
+                &OpenWarpDriveObjectSettings::default(),
                 ctx,
                 true,
             ),
             CommandPaletteEvent::ViewInWarpDrive { id } => {
-                self.view_in_and_focus_zap_ng_drive(ZapNGDriveItemId::Object(*id), ctx);
+                self.view_in_and_focus_warp_drive(WarpDriveItemId::Object(*id), ctx);
             }
             #[allow(unused_variables)]
             CommandPaletteEvent::OpenFile {
@@ -12301,51 +12303,49 @@ impl Workspace {
     }
 
     /// This function is used when we set a selected object, which is an object open in an active pane.
-    /// We do not want to focus ZapNG Drive, instead we want to focus the editor of the open object.
-    fn view_in_zap_ng_drive(&mut self, item_id: ZapNGDriveItemId, ctx: &mut ViewContext<Self>) {
+    /// We do not want to focus Warp Drive, instead we want to focus the editor of the open object.
+    fn view_in_warp_drive(&mut self, item_id: WarpDriveItemId, ctx: &mut ViewContext<Self>) {
         self.open_left_panel(ctx);
         self.left_panel_view.update(ctx, |left_panel, ctx| {
-            left_panel.handle_action(&LeftPanelAction::ZapNGDrive, ctx);
+            left_panel.handle_action(&LeftPanelAction::WarpDrive, ctx);
         });
 
-        if let ZapNGDriveItemId::Object(object_id) = item_id {
+        if let WarpDriveItemId::Object(object_id) = item_id {
             ObjectStoreModel::handle(ctx).update(ctx, |model, ctx| {
                 model.force_expand_object_and_ancestors_cloud_id(object_id, ctx);
             });
         }
-        self.update_zap_ng_drive_view(ctx, |zap_ng_drive, ctx| {
-            zap_ng_drive.scroll_item_into_view(item_id, ctx);
-            zap_ng_drive.expand_section_for_drive_item_id(item_id, ctx);
-            zap_ng_drive.initialize_drive_section_states(ctx);
+        self.update_warp_drive_view(ctx, |warp_drive, ctx| {
+            warp_drive.scroll_item_into_view(item_id, ctx);
+            warp_drive.expand_section_for_drive_item_id(item_id, ctx);
+            warp_drive.initialize_drive_section_states(ctx);
         });
     }
 
-    /// This function is used when we want to view an item in ZapNG Drive AND focus ZapNG Drive.
-    pub fn view_in_and_focus_zap_ng_drive(
+    /// This function is used when we want to view an item in Warp Drive AND focus Warp Drive.
+    pub fn view_in_and_focus_warp_drive(
         &mut self,
-        item_id: ZapNGDriveItemId,
+        item_id: WarpDriveItemId,
         ctx: &mut ViewContext<Self>,
     ) {
-        self.view_in_zap_ng_drive(item_id, ctx);
+        self.view_in_warp_drive(item_id, ctx);
 
-        self.update_zap_ng_drive_view(ctx, |zap_ng_drive, ctx| {
-            zap_ng_drive.reset_and_open_to_main_index(ctx);
-            zap_ng_drive.set_focused_item(item_id, ctx);
+        self.update_warp_drive_view(ctx, |warp_drive, ctx| {
+            warp_drive.reset_and_open_to_main_index(ctx);
+            warp_drive.set_focused_item(item_id, ctx);
         });
         ctx.notify();
     }
 
-    /// Updates the left panel's zapng drive view.
-    fn update_zap_ng_drive_view<F>(&mut self, ctx: &mut ViewContext<Self>, update_fn: F)
+    /// Updates the left panel's warp drive view.
+    fn update_warp_drive_view<F>(&mut self, ctx: &mut ViewContext<Self>, update_fn: F)
     where
         F: FnOnce(&mut DrivePanel, &mut ViewContext<DrivePanel>),
     {
         self.left_panel_view.update(ctx, |left_panel, ctx| {
-            left_panel
-                .zap_ng_drive_view()
-                .update(ctx, |zap_ng_drive, ctx| {
-                    update_fn(zap_ng_drive, ctx);
-                });
+            left_panel.warp_drive_view().update(ctx, |warp_drive, ctx| {
+                update_fn(warp_drive, ctx);
+            });
         });
     }
 
@@ -12355,14 +12355,14 @@ impl Workspace {
         space: Space,
         ctx: &mut ViewContext<Self>,
     ) {
-        self.update_zap_ng_drive_view(ctx, |zap_ng_drive, ctx| {
-            zap_ng_drive.move_object_to_team_owner(object_type_and_id, space, ctx);
+        self.update_warp_drive_view(ctx, |warp_drive, ctx| {
+            warp_drive.move_object_to_team_owner(object_type_and_id, space, ctx);
         });
     }
 
     fn set_focused_index(&mut self, index: Option<usize>, ctx: &mut ViewContext<Self>) {
-        self.update_zap_ng_drive_view(ctx, |zap_ng_drive, ctx| {
-            zap_ng_drive.set_focused_index(index, ctx);
+        self.update_warp_drive_view(ctx, |warp_drive, ctx| {
+            warp_drive.set_focused_index(index, ctx);
         });
         ctx.notify();
     }
@@ -12394,8 +12394,8 @@ impl Workspace {
         self.current_workspace_state.is_workflow_modal_open
     }
 
-    pub fn is_zap_ng_drive_open(&self) -> bool {
-        self.current_workspace_state.is_zap_ng_drive_open
+    pub fn is_warp_drive_open(&self) -> bool {
+        self.current_workspace_state.is_warp_drive_open
     }
 
     pub fn is_left_panel_open(&self, ctx: &AppContext) -> bool {
@@ -12667,7 +12667,7 @@ impl Workspace {
             pane_group::Event::OpenCloudWorkflowForEdit(workflow_id) => self
                 .open_workflow_with_existing(
                     *workflow_id,
-                    &ZapNGDriveObjectSettings::default(),
+                    &OpenWarpDriveObjectSettings::default(),
                     ctx,
                 ),
             pane_group::Event::OpenWorkflowModalWithTemporary(workflow) => {
@@ -12716,7 +12716,7 @@ impl Workspace {
                 );
             }
             #[cfg_attr(not(feature = "local_fs"), allow(unused_variables))]
-            pane_group::Event::OpenFileInZapNG { path, session } => {
+            pane_group::Event::OpenFileInWarp { path, session } => {
                 #[cfg(feature = "local_fs")]
                 {
                     let layout = *EditorSettings::as_ref(ctx).open_file_layout.value();
@@ -12729,11 +12729,11 @@ impl Workspace {
             } => {
                 self.move_to_drive_space(*object_type_and_id, *space, ctx);
             }
-            pane_group::Event::ZapNGDriveLink {
-                open_zap_ng_drive_args,
+            pane_group::Event::OpenWarpDriveLink {
+                open_warp_drive_args,
             } => {
                 let object_found = ObjectStoreModel::as_ref(ctx)
-                    .get_by_uid(&open_zap_ng_drive_args.server_id.uid())
+                    .get_by_uid(&open_warp_drive_args.server_id.uid())
                     .is_some();
 
                 if !object_found {
@@ -12747,31 +12747,31 @@ impl Workspace {
                     return;
                 }
 
-                let server_id = open_zap_ng_drive_args.server_id;
-                match open_zap_ng_drive_args.object_type {
+                let server_id = open_warp_drive_args.server_id;
+                match open_warp_drive_args.object_type {
                     ObjectType::Notebook => self.open_notebook(
                         &NotebookSource::Existing(SyncId::ServerId(server_id)),
-                        &open_zap_ng_drive_args.settings,
+                        &open_warp_drive_args.settings,
                         ctx,
                         true,
                     ),
-                    ObjectType::Workflow => self.view_in_and_focus_zap_ng_drive(
-                        ZapNGDriveItemId::Object(ObjectTypeAndId::Workflow(SyncId::ServerId(
+                    ObjectType::Workflow => self.view_in_and_focus_warp_drive(
+                        WarpDriveItemId::Object(ObjectTypeAndId::Workflow(SyncId::ServerId(
                             server_id,
                         ))),
                         ctx,
                     ),
                     ObjectType::GenericStringObject(GenericStringObjectFormat::Json(
                         JsonObjectType::EnvVarCollection,
-                    )) => self.view_in_and_focus_zap_ng_drive(
-                        ZapNGDriveItemId::Object(ObjectTypeAndId::from_generic_string_object(
+                    )) => self.view_in_and_focus_warp_drive(
+                        WarpDriveItemId::Object(ObjectTypeAndId::from_generic_string_object(
                             GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                             SyncId::ServerId(server_id),
                         )),
                         ctx,
                     ),
-                    ObjectType::Folder => self.view_in_and_focus_zap_ng_drive(
-                        ZapNGDriveItemId::Object(ObjectTypeAndId::Folder(SyncId::ServerId(
+                    ObjectType::Folder => self.view_in_and_focus_warp_drive(
+                        WarpDriveItemId::Object(ObjectTypeAndId::Folder(SyncId::ServerId(
                             server_id,
                         ))),
                         ctx,
@@ -12782,7 +12782,7 @@ impl Workspace {
                 }
             }
             #[cfg(feature = "local_fs")]
-            pane_group::Event::OpenCodeInZapNG {
+            pane_group::Event::OpenCodeInWarp {
                 source,
                 layout,
                 line_col,
@@ -12790,7 +12790,7 @@ impl Workspace {
                 self.open_code(source.clone(), *layout, *line_col, false, &[], ctx);
             }
             #[cfg(feature = "local_fs")]
-            pane_group::Event::PreviewCodeInZapNG { source } => {
+            pane_group::Event::PreviewCodeInWarp { source } => {
                 self.open_code(
                     source.clone(),
                     EditorLayout::SplitPane, // preview always uses split pane
@@ -12897,7 +12897,7 @@ impl Workspace {
                 self.focus_pane(*locator, ctx);
             }
             pane_group::Event::ViewInWarpDrive(id) => {
-                self.view_in_and_focus_zap_ng_drive(*id, ctx);
+                self.view_in_and_focus_warp_drive(*id, ctx);
             }
             // If focused pane contains an object, then set selected state in WD to that object
             pane_group::Event::PaneFocused => {
@@ -12926,7 +12926,7 @@ impl Workspace {
 
                     if let Some(workflow_id) = active_workflow_id {
                         self.set_selected_object(
-                            Some(ZapNGDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
+                            Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
                                 workflow_id,
                                 ObjectType::Workflow,
                             ))),
@@ -12947,7 +12947,7 @@ impl Workspace {
 
                     if let Some(notebook_id) = notebook_id {
                         self.set_selected_object(
-                            Some(ZapNGDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
+                            Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
                                 notebook_id,
                                 ObjectType::Notebook,
                             ))),
@@ -12967,7 +12967,7 @@ impl Workspace {
 
                     if let Some(env_var_collection_id) = env_var_collection_id {
                         self.set_selected_object(
-                            Some(ZapNGDriveItemId::Object(
+                            Some(WarpDriveItemId::Object(
                                 ObjectTypeAndId::from_generic_string_object(
                                     GenericStringObjectFormat::Json(
                                         crate::cloud_object::JsonObjectType::EnvVarCollection,
@@ -12987,7 +12987,7 @@ impl Workspace {
                     let workflow_id = workflow_pane.get_view(ctx).as_ref(ctx).workflow_id();
 
                     self.set_selected_object(
-                        Some(ZapNGDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
+                        Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
                             workflow_id,
                             ObjectType::Workflow,
                         ))),
@@ -12999,7 +12999,7 @@ impl Workspace {
                 else if let Some(_ai_fact_pane) =
                     pane_group.ai_fact_pane_by_pane_id(focused_pane_id)
                 {
-                    self.set_selected_object(Some(ZapNGDriveItemId::AIFactCollection), ctx);
+                    self.set_selected_object(Some(WarpDriveItemId::AIFactCollection), ctx);
                     active_object_open_in_pane = true;
                 }
 
@@ -13045,7 +13045,7 @@ impl Workspace {
                 host_id,
                 indexed_path,
             } => {
-                use zap_ng_util::standardized_path::StandardizedPath;
+                use warp_util::standardized_path::StandardizedPath;
 
                 if let Ok(std_path) = StandardizedPath::try_new(indexed_path) {
                     let remote_id = RemoteRepositoryIdentifier::new(host_id.clone(), std_path);
@@ -13306,8 +13306,8 @@ impl Workspace {
                 ctx.notify();
             }
             pane_group::Event::ClearHoveredTabIndex => self.hovered_tab_index = None,
-            pane_group::Event::ZapNGDriveObjectInPane(uid) => {
-                self.open_zap_ng_drive_object_in_new_pane(uid, ctx);
+            pane_group::Event::OpenWarpDriveObjectInPane(uid) => {
+                self.open_warp_drive_object_in_new_pane(uid, ctx);
             }
             pane_group::Event::OpenSuggestedAgentModeWorkflowModal { workflow_and_id } => {
                 self.open_suggested_agent_mode_workflow_modal(workflow_and_id, ctx);
@@ -13478,7 +13478,7 @@ impl Workspace {
             }
             pane_group::Event::OpenAddPromptPane { initial_content } => {
                 if UserWorkspaces::as_ref(ctx).personal_drive(ctx).is_some() {
-                    self.update_zap_ng_drive_view(ctx, |drive_view, ctx| {
+                    self.update_warp_drive_view(ctx, |drive_view, ctx| {
                         if let Some(initial_content) = initial_content {
                             drive_view.create_workflow_with_content(
                                 Space::Personal,
@@ -13509,7 +13509,7 @@ impl Workspace {
                     self.left_panel_view
                         .read(ctx, |left_panel, _| match target_view {
                             LeftPanelTargetView::FileTree => left_panel.is_file_tree_active(),
-                            LeftPanelTargetView::ZapNGDrive => left_panel.is_zap_ng_drive_active(),
+                            LeftPanelTargetView::WarpDrive => left_panel.is_warp_drive_active(),
                         });
 
                 if self.active_tab_pane_group().as_ref(ctx).left_panel_open && is_target_active {
@@ -13524,7 +13524,7 @@ impl Workspace {
                     self.left_panel_view.update(ctx, |left_panel, ctx| {
                         let action = match target_view {
                             LeftPanelTargetView::FileTree => LeftPanelAction::ProjectExplorer,
-                            LeftPanelTargetView::ZapNGDrive => LeftPanelAction::ZapNGDrive,
+                            LeftPanelTargetView::WarpDrive => LeftPanelAction::WarpDrive,
                         };
                         left_panel.handle_action_with_force_open(&action, *force_open, ctx);
                     });
@@ -13746,7 +13746,7 @@ impl Workspace {
 
             let ai_execution_context = session_context
                 .as_ref()
-                .map(|session_context| ZapNGAiExecutionContext::new(&session_context.session));
+                .map(|session_context| WarpAiExecutionContext::new(&session_context.session));
 
             let menu_positioning = active_input_handle
                 .as_ref()
@@ -13838,7 +13838,7 @@ impl Workspace {
     }
 
     /// Insert the given command that should open a subshell. And set a flag that we should
-    /// automatically bootstrap AKA "zapngify" that subshell if we support it. No-op if there is
+    /// automatically bootstrap AKA "warpify" that subshell if we support it. No-op if there is
     /// no active terminal session.
     pub fn insert_subshell_command_and_bootstrap_if_supported(
         &mut self,
@@ -13924,7 +13924,7 @@ impl Workspace {
 
             // Check whether this remote session has an active remote server
             // connection (or is in the process of connecting). This is only
-            // true for Auto SSH ZapNGification (mode 1) sessions where
+            // true for Auto SSH Warpification (mode 1) sessions where
             // `connect_session` was called at `InitShell` time.
             let has_remote_server = is_remote
                 && FeatureFlag::SshRemoteServer.is_enabled()
@@ -14025,7 +14025,7 @@ impl Workspace {
         }
     }
 
-    fn handle_zap_ng_drive_event(&mut self, event: &DrivePanelEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_warp_drive_event(&mut self, event: &DrivePanelEvent, ctx: &mut ViewContext<Self>) {
         match event {
             DrivePanelEvent::RunWorkflow(workflow) => {
                 self.run_cloud_workflow_in_active_input(
@@ -14058,7 +14058,7 @@ impl Workspace {
             DrivePanelEvent::OpenWorkflowModalWithWorkflowObject(workflow_id) => {
                 self.open_workflow_with_existing(
                     *workflow_id,
-                    &ZapNGDriveObjectSettings::default(),
+                    &OpenWarpDriveObjectSettings::default(),
                     ctx,
                 );
             }
@@ -14071,14 +14071,17 @@ impl Workspace {
                 );
             }
             DrivePanelEvent::OpenNotebook(source) => {
-                self.open_notebook(source, &ZapNGDriveObjectSettings::default(), ctx, true)
+                self.open_notebook(source, &OpenWarpDriveObjectSettings::default(), ctx, true)
             }
             DrivePanelEvent::OpenEnvVarCollection(source) => {
                 self.open_env_var_collection(source, false, ctx)
             }
-            DrivePanelEvent::OpenWorkflowInPane(source, mode) => {
-                self.open_workflow_in_pane(source, &ZapNGDriveObjectSettings::default(), *mode, ctx)
-            }
+            DrivePanelEvent::OpenWorkflowInPane(source, mode) => self.open_workflow_in_pane(
+                source,
+                &OpenWarpDriveObjectSettings::default(),
+                *mode,
+                ctx,
+            ),
             DrivePanelEvent::OpenAIFactCollection => {
                 self.open_ai_fact_collection_pane(None, None, ctx);
                 send_telemetry_from_ctx!(
@@ -14098,7 +14101,7 @@ impl Workspace {
                     ctx
                 );
             }
-            DrivePanelEvent::FocusZapNGDrive => {
+            DrivePanelEvent::FocusWarpDrive => {
                 ctx.focus(&self.left_panel_view);
             }
             DrivePanelEvent::OpenSharedObjectsCreationDeniedModal(_, _) => {
@@ -14168,7 +14171,7 @@ impl Workspace {
         ctx.focus_self();
         ctx.notify();
         self.set_selected_object(
-            Some(ZapNGDriveItemId::Object(workflow.object_type_and_id())),
+            Some(WarpDriveItemId::Object(workflow.object_type_and_id())),
             ctx,
         );
     }
@@ -14496,7 +14499,7 @@ impl Workspace {
                     AcceptNotebook(sync_id) => {
                         self.open_notebook(
                             &NotebookSource::Existing(*sync_id),
-                            &ZapNGDriveObjectSettings::default(),
+                            &OpenWarpDriveObjectSettings::default(),
                             ctx,
                             true,
                         );
@@ -14508,7 +14511,7 @@ impl Workspace {
                             ctx,
                         );
                     }
-                    ZapNGAI => {
+                    WarpAI => {
                         if !AISettings::as_ref(ctx).is_any_ai_enabled(ctx) {
                             return;
                         }
@@ -14650,8 +14653,8 @@ impl Workspace {
                                             .with_link(
                                                 ToastLink::new(crate::t!("common-view"))
                                                     .with_onclick_action(
-                                                        WorkspaceAction::ViewObjectInZapNGDrive(
-                                                            ZapNGDriveItemId::Object(
+                                                        WorkspaceAction::ViewObjectInWarpDrive(
+                                                            WarpDriveItemId::Object(
                                                                 ObjectTypeAndId::Notebook(
                                                                     notebook.id,
                                                                 ),
@@ -14672,8 +14675,8 @@ impl Workspace {
                                         new_toast = new_toast.with_link(
                                             ToastLink::new(crate::t!("common-view"))
                                                 .with_onclick_action(
-                                                    WorkspaceAction::ViewObjectInZapNGDrive(
-                                                        ZapNGDriveItemId::Object(
+                                                    WorkspaceAction::ViewObjectInWarpDrive(
+                                                        WarpDriveItemId::Object(
                                                             ObjectTypeAndId::Workflow(workflow.id),
                                                         ),
                                                     ),
@@ -15244,15 +15247,15 @@ impl Workspace {
         });
     }
 
-    fn set_selected_object(&mut self, id: Option<ZapNGDriveItemId>, ctx: &mut ViewContext<Self>) {
-        // Set ZapNG drive index selected state
-        self.update_zap_ng_drive_view(ctx, |drive_panel, ctx| {
+    fn set_selected_object(&mut self, id: Option<WarpDriveItemId>, ctx: &mut ViewContext<Self>) {
+        // Set Warp drive index selected state
+        self.update_warp_drive_view(ctx, |drive_panel, ctx| {
             drive_panel.set_selected_object(id, ctx);
         });
         // If WD open, show the highlighted object (force expand necessary ancestors)
-        if self.current_workspace_state.is_zap_ng_drive_open {
+        if self.current_workspace_state.is_warp_drive_open {
             if let Some(id) = id {
-                self.view_in_zap_ng_drive(id, ctx);
+                self.view_in_warp_drive(id, ctx);
                 ctx.notify();
             }
         }
@@ -15365,7 +15368,7 @@ impl Workspace {
                 self.run_workflow_in_active_input(
                     &WorkflowType::AIGenerated {
                         workflow,
-                        origin: AIWorkflowOrigin::LegacyZapNGAI,
+                        origin: AIWorkflowOrigin::LegacyWarpAI,
                     },
                     WorkflowSource::WarpAI,
                     WorkflowSelectionSource::WarpAI,
@@ -15385,15 +15388,15 @@ impl Workspace {
         }
     }
 
-    fn handle_zap_ng_launch_modal_event(
+    fn handle_openwarp_launch_modal_event(
         &mut self,
-        event: &ZapNGLaunchModalEvent,
+        event: &OpenWarpLaunchModalEvent,
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
-            ZapNGLaunchModalEvent::Close => {
+            OpenWarpLaunchModalEvent::Close => {
                 OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.mark_zap_ng_launch_modal_dismissed(ctx);
+                    model.mark_openwarp_launch_modal_dismissed(ctx);
                 });
                 self.focus_active_tab(ctx);
                 ctx.notify();
@@ -15768,7 +15771,7 @@ impl Workspace {
     fn open_workflow_with_existing(
         &mut self,
         workflow_id: SyncId,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         ctx: &mut ViewContext<Self>,
     ) {
         let source = WorkflowOpenSource::Existing(workflow_id);
@@ -15788,7 +15791,7 @@ impl Workspace {
         };
         self.open_workflow_in_pane(
             &source,
-            &ZapNGDriveObjectSettings::default(),
+            &OpenWarpDriveObjectSettings::default(),
             WorkflowViewMode::Create,
             ctx,
         );
@@ -15809,7 +15812,7 @@ impl Workspace {
         };
         self.open_workflow_in_pane(
             &source,
-            &ZapNGDriveObjectSettings::default(),
+            &OpenWarpDriveObjectSettings::default(),
             WorkflowViewMode::Create,
             ctx,
         );
@@ -15828,7 +15831,7 @@ impl Workspace {
             .with_child(
                 Container::new(
                     ConstrainedBox::new(
-                        ZapNGUiIcon::new(icons::Icon::AiAssistant.into(), *AI_ASSISTANT_LOGO_COLOR)
+                        WarpUiIcon::new(icons::Icon::AiAssistant.into(), *AI_ASSISTANT_LOGO_COLOR)
                             .finish(),
                     )
                     .with_width(16.)
@@ -15841,7 +15844,7 @@ impl Workspace {
             .with_child(
                 Text::new_inline(AI_ASSISTANT_FEATURE_NAME, appearance.ui_font_family(), 14.)
                     .with_style(Properties {
-                        weight: zap_ng_ui::fonts::Weight::Bold,
+                        weight: warpui::fonts::Weight::Bold,
                         ..Default::default()
                     })
                     .finish(),
@@ -16001,7 +16004,7 @@ impl Workspace {
         _appearance: &Appearance,
         _ctx: &AppContext,
     ) -> Box<dyn Element> {
-        zap_ng_ui::elements::Empty::new().finish()
+        warpui::elements::Empty::new().finish()
     }
 
     fn render_left_toggle_button(
@@ -16027,7 +16030,7 @@ impl Workspace {
                         .left_panel_views
                         .first()
                         .copied()
-                        .unwrap_or(ToolPanelView::ZapNGDrive)
+                        .unwrap_or(ToolPanelView::WarpDrive)
                     {
                         ToolPanelView::ProjectExplorer => {
                             crate::t!("workspace-left-panel-project-explorer")
@@ -16035,7 +16038,7 @@ impl Workspace {
                         ToolPanelView::GlobalSearch { .. } => {
                             crate::t!("workspace-left-panel-global-search")
                         }
-                        ToolPanelView::ZapNGDrive => crate::t!("workspace-left-panel-warp-drive"),
+                        ToolPanelView::WarpDrive => crate::t!("workspace-left-panel-warp-drive"),
                         ToolPanelView::ConversationListView => {
                             crate::t!("workspace-left-panel-agent-conversations")
                         }
@@ -16096,7 +16099,7 @@ impl Workspace {
                 .left_panel_views
                 .first()
                 .copied()
-                .unwrap_or(ToolPanelView::ZapNGDrive)
+                .unwrap_or(ToolPanelView::WarpDrive)
             {
                 ToolPanelView::ProjectExplorer => {
                     crate::t!("workspace-left-panel-project-explorer")
@@ -16104,7 +16107,7 @@ impl Workspace {
                 ToolPanelView::GlobalSearch { .. } => {
                     crate::t!("workspace-left-panel-global-search")
                 }
-                ToolPanelView::ZapNGDrive => crate::t!("workspace-left-panel-warp-drive"),
+                ToolPanelView::WarpDrive => crate::t!("workspace-left-panel-warp-drive"),
                 ToolPanelView::ConversationListView => {
                     crate::t!("workspace-left-panel-agent-conversations")
                 }
@@ -16178,7 +16181,7 @@ impl Workspace {
         };
 
         // Build the button content: Diff icon + optional diff stats
-        let icon = ConstrainedBox::new(icons::Icon::Diff.to_zap_ng_ui_icon(font_color).finish())
+        let icon = ConstrainedBox::new(icons::Icon::Diff.to_warpui_icon(font_color).finish())
             .with_width(16.)
             .with_height(16.)
             .finish();
@@ -16359,7 +16362,7 @@ impl Workspace {
                     .with_spacing(10.)
                     .with_child(
                         ConstrainedBox::new(
-                            icons::Icon::Search.to_zap_ng_ui_icon(text_color).finish(),
+                            icons::Icon::Search.to_warpui_icon(text_color).finish(),
                         )
                         .with_width(16.)
                         .with_height(16.)
@@ -16422,7 +16425,7 @@ impl Workspace {
             .is_user_web_anonymous_user()
             .unwrap_or_default();
 
-        // Simplified mode for viewing ZapNG Drive objects, shared sessions, or conversation transcripts on WASM
+        // Simplified mode for viewing Warp Drive objects, shared sessions, or conversation transcripts on WASM
         #[cfg(target_family = "wasm")]
         if let Some(content_type) = self.get_simplified_wasm_tab_bar_content(ctx) {
             // Use MainAxisAlignment::SpaceBetween and expand to fill width
@@ -16431,11 +16434,11 @@ impl Workspace {
                 .with_main_axis_size(MainAxisSize::Max);
             let bg_color = blended_colors::neutral_1(appearance.theme());
 
-            // Left: ZapNG logo - clickable to link to warp.dev
-            let zap_ng_logo = Hoverable::new(self.mouse_states.zap_ng_logo.clone(), |_state| {
+            // Left: Warp logo - clickable to link to warp.dev
+            let warp_logo = Hoverable::new(self.mouse_states.warp_logo.clone(), |_state| {
                 ConstrainedBox::new(
-                    zap_ng_core::ui::Icon::ZapNG
-                        .to_zap_ng_ui_icon(appearance.theme().foreground())
+                    warp_core::ui::Icon::Warp
+                        .to_warpui_icon(appearance.theme().foreground())
                         .finish(),
                 )
                 .with_height(24.)
@@ -16447,7 +16450,7 @@ impl Workspace {
             })
             .with_cursor(Cursor::PointingHand)
             .finish();
-            tab_bar.add_child(zap_ng_logo);
+            tab_bar.add_child(warp_logo);
 
             // Right: Info button + run history button (for agent sessions) + "Open in ZapNG" button
             let mut right_row = Flex::row()
@@ -16473,9 +16476,9 @@ impl Workspace {
                 );
             }
 
-            // Hide "Open in ZapNG" button on mobile devices
-            if !zap_ng_ui::platform::wasm::is_mobile_device() {
-                right_row.add_child(ChildView::new(&self.open_in_zap_ng_button).finish());
+            // Hide "Open in Warp" button on mobile devices
+            if !warpui::platform::wasm::is_mobile_device() {
+                right_row.add_child(ChildView::new(&self.open_in_warp_button).finish());
             }
             tab_bar.add_child(right_row.finish());
 
@@ -16923,7 +16926,7 @@ impl Workspace {
             target.add_child(
                 Container::new(
                     SavePosition::new(
-                        self.render_legacy_zap_ng_ai_entrypoint_button(appearance),
+                        self.render_legacy_warp_ai_entrypoint_button(appearance),
                         AI_ASSISTANT_BUTTON_ID,
                     )
                     .finish(),
@@ -17340,7 +17343,7 @@ impl Workspace {
         let icon = ConstrainedBox::new(
             Container::new(
                 icons::Icon::CloudOffline
-                    .to_zap_ng_ui_icon(appearance.theme().foreground())
+                    .to_warpui_icon(appearance.theme().foreground())
                     .finish(),
             )
             .with_uniform_padding(3.)
@@ -17370,10 +17373,7 @@ impl Workspace {
         Align::new(hoverable.finish()).finish()
     }
 
-    fn render_legacy_zap_ng_ai_entrypoint_button(
-        &self,
-        appearance: &Appearance,
-    ) -> Box<dyn Element> {
+    fn render_legacy_warp_ai_entrypoint_button(&self, appearance: &Appearance) -> Box<dyn Element> {
         let (icon, action, label) = (
             icons::Icon::AiAssistant,
             WorkspaceAction::ClickedAIAssistantIcon,
@@ -17901,14 +17901,11 @@ impl Workspace {
         let text_color = theme.main_text_color(Fill::Solid(bg_color)).into_solid();
 
         // Left side: alert icon + bold heading + regular description, all inline.
-        let icon = ConstrainedBox::new(
-            Icon::AlertCircle
-                .to_zap_ng_ui_icon(text_color.into())
-                .finish(),
-        )
-        .with_width(16.)
-        .with_height(16.)
-        .finish();
+        let icon =
+            ConstrainedBox::new(Icon::AlertCircle.to_warpui_icon(text_color.into()).finish())
+                .with_width(16.)
+                .with_height(16.)
+                .finish();
 
         let ui_font_family = appearance.ui_font_family();
         const BANNER_FONT_SIZE: f32 = 12.;
@@ -18006,7 +18003,7 @@ impl Workspace {
                                     // `x-close.svg`), matching the Figma
                                     // design. `Icon::XCircle` wraps the x in
                                     // a circle which is not what we want.
-                                    Icon::X.to_zap_ng_ui_icon(text_color.into()).finish(),
+                                    Icon::X.to_warpui_icon(text_color.into()).finish(),
                                 )
                                 .with_width(16.)
                                 .with_height(16.)
@@ -18069,7 +18066,7 @@ impl Workspace {
             if let Some(icon) = icon {
                 row.add_child(
                     Container::new(
-                        ConstrainedBox::new(icon.to_zap_ng_ui_icon(text_color.into()).finish())
+                        ConstrainedBox::new(icon.to_warpui_icon(text_color.into()).finish())
                             .with_width(14.)
                             .with_height(14.)
                             .finish(),
@@ -18313,7 +18310,7 @@ impl Workspace {
         }
 
         #[cfg(target_family = "wasm")]
-        if !zap_ng_ui::platform::wasm::is_mobile_device()
+        if !warpui::platform::wasm::is_mobile_device()
             && self
                 .current_workspace_state
                 .is_transcript_details_panel_open
@@ -18394,7 +18391,7 @@ impl Workspace {
                 )
             }
             HeaderToolbarItemKind::ToolsPanel => {
-                if !pane_group.left_panel_open || zap_ng_ui::platform::is_mobile_device() {
+                if !pane_group.left_panel_open || warpui::platform::is_mobile_device() {
                     return None;
                 }
                 Some(ChildView::new(&self.left_panel_view).finish())
@@ -18501,7 +18498,7 @@ impl Workspace {
         let general_settings = GeneralSettings::as_ref(app);
         let theme_settings = ThemeSettings::as_ref(app);
         let ssh_settings = SshSettings::as_ref(app);
-        let zapngify_settings = ZapNGifySettings::as_ref(app);
+        let warpify_settings = WarpifySettings::as_ref(app);
         let terminal_settings = TerminalSettings::as_ref(app);
         let pane_settings = PaneSettings::as_ref(app);
         let keys_settings = KeysSettings::as_ref(app);
@@ -18566,7 +18563,7 @@ impl Workspace {
                 .insert(flags::SPLIT_PANE_ON_SAME_SSH_HOST_CONTEXT_FLAG);
         }
 
-        if *zapngify_settings.use_ssh_tmux_wrapper.value() {
+        if *warpify_settings.use_ssh_tmux_wrapper.value() {
             context.set.insert(flags::SSH_TMUX_WRAPPER_CONTEXT_FLAG);
         }
 
@@ -18865,7 +18862,7 @@ impl Workspace {
     fn process_updated_sync_state(&self, ctx: &mut ViewContext<Self>) {
         // If there is an active terminal, return a sync event that all
         // other synced terminals should apply to match it.
-        // If there is no active terminal (like when all ZapNG windows are
+        // If there is no active terminal (like when all Warp windows are
         // minimized), return an event to start syncing.
         let sync_event = self
             .active_tab_pane_group()
@@ -18914,8 +18911,8 @@ impl Workspace {
         self.tab_views().map(|tab| tab.id())
     }
 
-    fn focus_zap_ng_launch_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        ctx.focus(&self.zap_ng_launch_modal);
+    fn focus_openwarp_launch_modal(&mut self, ctx: &mut ViewContext<Self>) {
+        ctx.focus(&self.openwarp_launch_modal);
     }
 
     fn open_left_panel_view(&mut self, action: &LeftPanelAction, ctx: &mut ViewContext<Self>) {
@@ -18969,8 +18966,8 @@ impl Workspace {
                 entry_focus: GlobalSearchEntryFocus::Results,
             });
         }
-        if ZapNGDriveSettings::is_zap_ng_drive_enabled(ctx) {
-            views.push(ToolPanelView::ZapNGDrive);
+        if WarpDriveSettings::is_warp_drive_enabled(ctx) {
+            views.push(ToolPanelView::WarpDrive);
         }
         // ZapNG 独有:SSH 管理器,无 feature flag,默认始终显示。
         views.push(ToolPanelView::SshManager);
@@ -18995,7 +18992,7 @@ impl Workspace {
         });
     }
 
-    /// Opens a given URL in the desktop ZapNG app if installed, or redirects to download page.
+    /// Opens a given URL in the desktop Warp app if installed, or redirects to download page.
     #[cfg(target_family = "wasm")]
     fn open_link_on_desktop(&mut self, url: &Url, ctx: &mut ViewContext<Self>) {
         use crate::settings::app_installation_detection::{
@@ -19047,7 +19044,7 @@ impl TypedActionView for Workspace {
             WorkspaceAction::SetA11yVerbosityLevel(verbosity) => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     format!("{verbosity:?} accessibility announcements set"),
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             _ => ActionAccessibilityContent::from_debug(),
@@ -19373,8 +19370,8 @@ impl TypedActionView for Workspace {
             AutoupdateFailureLink => self.open_autoupdate_failure_link(ctx),
             ApplyUpdate => self.apply_update(ctx),
             // 去中心化分支:`LogOut` 已删除。
-            ExportAllZapNGDriveObjects => {
-                self.export_all_zap_ng_drive_objects(ctx);
+            ExportAllWarpDriveObjects => {
+                self.export_all_warp_drive_objects(ctx);
             }
             CopyVersion(version) => self.copy_version(version, ctx),
             DownloadNewVersion => self.download_new_version(ctx),
@@ -19466,7 +19463,7 @@ impl TypedActionView for Workspace {
                             owner: personal_drive,
                             initial_folder_id: None,
                         },
-                        &ZapNGDriveObjectSettings::default(),
+                        &OpenWarpDriveObjectSettings::default(),
                         ctx,
                         true,
                     );
@@ -19496,14 +19493,14 @@ impl TypedActionView for Workspace {
                     };
                     self.open_workflow_in_pane(
                         &source,
-                        &ZapNGDriveObjectSettings::default(),
+                        &OpenWarpDriveObjectSettings::default(),
                         WorkflowViewMode::Create,
                         ctx,
                     );
                 }
             }
             CreatePersonalFolder => {
-                self.update_zap_ng_drive_view(ctx, |drive_panel, ctx| {
+                self.update_warp_drive_view(ctx, |drive_panel, ctx| {
                     drive_panel.open_cloud_object_dialog(
                         DriveObjectType::Folder,
                         Space::Personal,
@@ -19511,7 +19508,7 @@ impl TypedActionView for Workspace {
                         ctx,
                     );
                 });
-                self.current_workspace_state.is_zap_ng_drive_open = true;
+                self.current_workspace_state.is_warp_drive_open = true;
                 ctx.notify();
             }
             ToggleMouseReporting => self.toggle_mouse_reporting(ctx),
@@ -19522,9 +19519,9 @@ impl TypedActionView for Workspace {
                 self.finish_tab_rename(ctx);
                 self.current_workspace_state.is_tab_being_dragged = true;
             }
-            ZapNGDrive => {
-                if ZapNGDriveSettings::is_zap_ng_drive_enabled(ctx) {
-                    self.open_left_panel_view(&LeftPanelAction::ZapNGDrive, ctx);
+            WarpDrive => {
+                if WarpDriveSettings::is_warp_drive_enabled(ctx) {
+                    self.open_left_panel_view(&LeftPanelAction::WarpDrive, ctx);
                 }
             }
             ToggleLeftPanel => {
@@ -19539,9 +19536,9 @@ impl TypedActionView for Workspace {
                 let file_tree_active = self
                     .left_panel_view
                     .read(ctx, |lp, _| lp.is_file_tree_active());
-                let zap_ng_drive_active = self
+                let warp_drive_active = self
                     .left_panel_view
-                    .read(ctx, |lp, _| lp.is_zap_ng_drive_active());
+                    .read(ctx, |lp, _| lp.is_warp_drive_active());
 
                 self.toggle_left_panel(ctx);
 
@@ -19561,11 +19558,11 @@ impl TypedActionView for Workspace {
                             },
                             ctx
                         );
-                    } else if zap_ng_drive_active {
-                        // Tools panel opened with ZapNG Drive as the active view
+                    } else if warp_drive_active {
+                        // Tools panel opened with Warp Drive as the active view
                         send_telemetry_from_ctx!(
-                            TelemetryEvent::ZapNGDriveOpened {
-                                source: ZapNGDriveSource::LeftPanelToolbelt,
+                            TelemetryEvent::WarpDriveOpened {
+                                source: WarpDriveSource::LeftPanelToolbelt,
                                 is_code_mode_v2: true
                             },
                             ctx
@@ -19824,7 +19821,7 @@ impl TypedActionView for Workspace {
             ToggleAIAssistant => {
                 self.toggle_ai_assistant_panel(ctx);
                 send_telemetry_from_ctx!(
-                    TelemetryEvent::ToggleZapNGAI {
+                    TelemetryEvent::ToggleWarpAI {
                         opened: self.current_workspace_state.is_ai_assistant_panel_open
                     },
                     ctx
@@ -19835,8 +19832,8 @@ impl TypedActionView for Workspace {
                     self.toggle_ai_assistant_panel(ctx);
                     if self.current_workspace_state.is_ai_assistant_panel_open {
                         send_telemetry_from_ctx!(
-                            TelemetryEvent::OpenedZapNGAI {
-                                source: OpenedZapNGAISource::GlobalEntryButton
+                            TelemetryEvent::OpenedWarpAI {
+                                source: OpenedWarpAISource::GlobalEntryButton
                             },
                             ctx
                         );
@@ -19850,8 +19847,8 @@ impl TypedActionView for Workspace {
             ClickedAIAssistantWarmWelcome => {
                 self.toggle_ai_assistant_panel(ctx);
                 send_telemetry_from_ctx!(
-                    TelemetryEvent::OpenedZapNGAI {
-                        source: OpenedZapNGAISource::WarmWelcome
+                    TelemetryEvent::OpenedWarpAI {
+                        source: OpenedWarpAISource::WarmWelcome
                     },
                     ctx
                 );
@@ -20003,7 +20000,7 @@ impl TypedActionView for Workspace {
                 });
                 self.open_workflow_with_existing(
                     *workflow_id,
-                    &ZapNGDriveObjectSettings::default(),
+                    &OpenWarpDriveObjectSettings::default(),
                     ctx,
                 );
             }
@@ -20055,13 +20052,13 @@ impl TypedActionView for Workspace {
             }
             FocusLeftPanel => self.focus_left_panel(ctx),
             FocusRightPanel => self.focus_right_panel(ctx),
-            ViewObjectInZapNGDrive(item_id) => {
+            ViewObjectInWarpDrive(item_id) => {
                 // Focus newly created object in WD
-                self.view_in_and_focus_zap_ng_drive(*item_id, ctx);
+                self.view_in_and_focus_warp_drive(*item_id, ctx);
             }
             UndoTrash(object_type_and_id) => {
-                self.update_zap_ng_drive_view(ctx, |zap_ng_drive, ctx| {
-                    zap_ng_drive.undo_trash(object_type_and_id, ctx);
+                self.update_warp_drive_view(ctx, |warp_drive, ctx| {
+                    warp_drive.undo_trash(object_type_and_id, ctx);
                 });
             }
             TerminateApp => {
@@ -20285,7 +20282,7 @@ impl TypedActionView for Workspace {
             }
             OpenNotebook { id } => self.open_notebook(
                 &NotebookSource::Existing(*id),
-                &ZapNGDriveObjectSettings::default(),
+                &OpenWarpDriveObjectSettings::default(),
                 ctx,
                 true,
             ),
@@ -20435,7 +20432,7 @@ impl TypedActionView for Workspace {
                     };
                     self.open_workflow_in_pane(
                         &source,
-                        &ZapNGDriveObjectSettings::default(),
+                        &OpenWarpDriveObjectSettings::default(),
                         WorkflowViewMode::Create,
                         ctx,
                     );
@@ -20465,52 +20462,51 @@ impl TypedActionView for Workspace {
                 log::info!("AWS Bedrock login banner dismissed state has been reset");
             }
             #[cfg(debug_assertions)]
-            OpenZapNGLaunchModal => {
+            OpenWarpLaunchModal => {
                 // Force open the ZapNG launch modal for debugging
                 OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.force_open_zap_ng_launch_modal(ctx);
+                    model.force_open_openwarp_launch_modal(ctx);
                 });
                 ctx.notify();
             }
             #[cfg(debug_assertions)]
-            ResetZapNGLaunchModalState => {
+            ResetOpenWarpLaunchModalState => {
                 // Reset the ZapNG launch modal dismissed state for debugging
                 let old_value = *GeneralSettings::as_ref(ctx)
-                    .did_check_to_trigger_zap_ng_launch_modal
+                    .did_check_to_trigger_openwarp_launch_modal
                     .value();
                 GeneralSettings::handle(ctx).update(ctx, |settings, ctx| {
                     if let Err(e) = settings
-                        .did_check_to_trigger_zap_ng_launch_modal
+                        .did_check_to_trigger_openwarp_launch_modal
                         .set_value(false, ctx)
                     {
                         log::warn!("Failed to reset ZapNG launch modal dismissed setting: {e}");
                     }
                 });
                 let new_value = *GeneralSettings::as_ref(ctx)
-                    .did_check_to_trigger_zap_ng_launch_modal
+                    .did_check_to_trigger_openwarp_launch_modal
                     .value();
                 log::info!(
                     "ZapNG launch modal state: old={}, new={}, feature_flag_enabled={}",
                     old_value,
                     new_value,
-                    FeatureFlag::ZapLaunchModal.is_enabled()
+                    FeatureFlag::OpenWarpLaunchModal.is_enabled()
                 );
             }
             #[cfg(debug_assertions)]
-            InstallOpenCodeZapNGPlugin => {
-                let message =
-                    set_opencode_zap_ng_plugin("github:warpdotdev/opencode-warp-internal");
+            InstallOpenCodeWarpPlugin => {
+                let message = set_opencode_warp_plugin("github:warpdotdev/opencode-warp-internal");
                 self.toast_stack.update(ctx, |view, ctx| {
                     view.add_ephemeral_toast(DismissibleToast::default(message), ctx);
                 });
             }
             #[cfg(debug_assertions)]
-            UseLocalOpenCodeZapNGPlugin => {
+            UseLocalOpenCodeWarpPlugin => {
                 let message = match dirs::home_dir() {
                     Some(home) => {
                         let plugin_path = home.join("opencode-warp/src/index.ts");
                         let entry = format!("file://{}", plugin_path.display());
-                        set_opencode_zap_ng_plugin(&entry)
+                        set_opencode_warp_plugin(&entry)
                     }
                     None => "Failed to determine home directory".to_string(),
                 };
@@ -20599,10 +20595,10 @@ impl TypedActionView for Workspace {
                 }
             }
             ToggleWarpDrive => {
-                if ZapNGDriveSettings::is_zap_ng_drive_enabled(ctx) {
+                if WarpDriveSettings::is_warp_drive_enabled(ctx) {
                     let is_showing =
-                        self.left_panel_view.as_ref(ctx).active_view() == ToolPanelView::ZapNGDrive;
-                    self.toggle_left_panel_view(&LeftPanelAction::ZapNGDrive, is_showing, ctx);
+                        self.left_panel_view.as_ref(ctx).active_view() == ToolPanelView::WarpDrive;
+                    self.toggle_left_panel_view(&LeftPanelAction::WarpDrive, is_showing, ctx);
                 }
             }
             ToggleSshManager => {
@@ -20829,7 +20825,7 @@ impl View for Workspace {
         self.sync_window_button_visibility(ctx);
     }
 
-    fn keymap_context(&self, app: &AppContext) -> zap_ng_ui::keymap::Context {
+    fn keymap_context(&self, app: &AppContext) -> warpui::keymap::Context {
         let mut context = Self::default_keymap_context();
 
         if NetworkStatus::as_ref(app).is_online() {
@@ -20905,7 +20901,7 @@ impl View for Workspace {
             }
         };
 
-        if ZapNGDriveSettings::is_zap_ng_drive_enabled(app) {
+        if WarpDriveSettings::is_warp_drive_enabled(app) {
             context.set.insert(flags::ENABLE_WARP_DRIVE);
         }
 
@@ -20949,7 +20945,7 @@ impl View for Workspace {
         }
 
         let default_terminal = DefaultTerminal::as_ref(app);
-        if default_terminal.is_zap_ng_default() {
+        if default_terminal.is_warp_default() {
             context.set.insert(flags::WARP_IS_DEFAULT_TERMINAL);
         }
 
@@ -21023,7 +21019,7 @@ impl View for Workspace {
 
         let tab_bar_mode = self.tab_bar_mode(app);
 
-        // For WASM simplified tab bar views (ZapNG Drive objects, shared sessions, conversation transcripts),
+        // For WASM simplified tab bar views (Warp Drive objects, shared sessions, conversation transcripts),
         // we render the tab bar outside of panels so that the details panel only affects content below the tab bar.
         cfg_if::cfg_if! {
             if #[cfg(target_family = "wasm")] {
@@ -21065,7 +21061,7 @@ impl View for Workspace {
         #[cfg(target_family = "wasm")]
         {
             let pane_group = self.active_tab_pane_group().as_ref(app);
-            if zap_ng_ui::platform::wasm::is_mobile_device() && pane_group.left_panel_open {
+            if warpui::platform::wasm::is_mobile_device() && pane_group.left_panel_open {
                 let scrim = Rect::new()
                     .with_background(Fill::Solid(ColorU::new(
                         0,
@@ -21169,7 +21165,7 @@ impl View for Workspace {
 
         // Transcript details panel overlay (right side, mobile only)
         #[cfg(target_family = "wasm")]
-        if zap_ng_ui::platform::wasm::is_mobile_device()
+        if warpui::platform::wasm::is_mobile_device()
             && self
                 .current_workspace_state
                 .is_transcript_details_panel_open
@@ -21653,8 +21649,8 @@ impl View for Workspace {
         let one_time_modal_model = OneTimeModalModel::as_ref(app);
         let should_show_modal = one_time_modal_model.target_window_id() == Some(self.window_id);
 
-        if should_show_modal && one_time_modal_model.is_zap_ng_launch_modal_open() {
-            stack.add_child(ChildView::new(&self.zap_ng_launch_modal).finish());
+        if should_show_modal && one_time_modal_model.is_openwarp_launch_modal_open() {
+            stack.add_child(ChildView::new(&self.openwarp_launch_modal).finish());
         }
 
         if let Some(hoa_flow) = &self.hoa_onboarding_flow {
@@ -22903,7 +22899,7 @@ fn render_cross_window_ghost_chip(
     appearance: &Appearance,
     app: &AppContext,
 ) -> Box<dyn Element> {
-    use zap_ng_ui::elements::DropShadow;
+    use warpui::elements::DropShadow;
 
     let theme = appearance.theme();
 
@@ -22963,7 +22959,7 @@ fn compute_default_panel_widths(
 /// Removes any existing opencode-warp plugin entries (both local file:// and github:) and adds
 /// the given `new_entry`. Creates the config file with a default structure if it doesn't exist.
 #[cfg(debug_assertions)]
-fn set_opencode_zap_ng_plugin(new_entry: &str) -> String {
+fn set_opencode_warp_plugin(new_entry: &str) -> String {
     let Some(home) = dirs::home_dir() else {
         return "Failed to determine home directory".to_string();
     };

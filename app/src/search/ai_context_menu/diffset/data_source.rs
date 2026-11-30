@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::AppContext;
+use warpui::AppContext;
 
 use super::search_item::DiffSetSearchItem;
 use crate::code_review::diff_state::DiffMode;
@@ -58,6 +58,6 @@ impl SyncDataSource for DiffSetDataSource {
     }
 }
 
-impl zap_ng_ui::Entity for DiffSetDataSource {
+impl warpui::Entity for DiffSetDataSource {
     type Event = ();
 }

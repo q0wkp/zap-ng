@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_ui::{Entity, ModelContext};
+use warp_core::send_telemetry_from_ctx;
+use warpui::{Entity, ModelContext};
 
 use crate::telemetry::OnboardingEvent;
 use crate::OnboardingIntention;
@@ -75,7 +75,7 @@ pub(super) enum AgentModalityCalloutState {
     MeetTerminalInput,
     /// Step 2: "Natural language support" with checkbox
     NaturalLanguageSupport,
-    /// Step 3: "Introducing ZapNG's new agent experience" (Agent intention only)
+    /// Step 3: "Introducing Warp's new agent experience" (Agent intention only)
     IntroducingAgentExperience,
     /// Step 4: "Updated agent input" (Agent intention only)
     UpdatedAgentInput,

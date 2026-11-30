@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: followed the simplified command execution API after Windows support was dropped; renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::*;
 use crate::terminal::shell::ShellType;

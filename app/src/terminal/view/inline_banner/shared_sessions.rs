@@ -5,12 +5,12 @@
 
 //! The rendering logic for shared session banners.
 use chrono::{DateTime, Datelike, Local};
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisSize,
     ParentElement, Radius, Rect, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::Element;
+use warpui::fonts::{Properties, Weight};
+use warpui::Element;
 
 use crate::appearance::Appearance;
 

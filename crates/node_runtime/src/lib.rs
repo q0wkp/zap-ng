@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
-//! Node.js and npm runtime management for ZapNG.
+//! Node.js and npm runtime management for Warp.
 //!
 //! This module provides functionality to install and manage Node.js/npm,
 //! supporting multiple platforms (macOS, Linux) and architectures
@@ -133,9 +133,7 @@ impl NodeDistribution {
 pub fn node_installation_dir() -> Result<PathBuf> {
     let dist = NodeDistribution::current()?;
     let folder_name = dist.folder_name(NODE_VERSION);
-    Ok(zap_ng_core::paths::data_dir()
-        .join("node")
-        .join(folder_name))
+    Ok(warp_core::paths::data_dir().join("node").join(folder_name))
 }
 
 /// Returns the path to the installed node binary.
@@ -155,7 +153,7 @@ pub fn npm_binary_path() -> Result<PathBuf> {
 /// This function will:
 /// 1. Check if a valid Node.js installation already exists
 /// 2. Download the appropriate Node.js distribution for the current platform
-/// 3. Extract it to the ZapNG data directory
+/// 3. Extract it to the Warp data directory
 ///
 /// # Returns
 /// Returns the path to the Node.js installation directory on success.
@@ -173,7 +171,7 @@ pub async fn install_npm(client: &http_client::Client) -> Result<PathBuf> {
     let version = NODE_VERSION;
 
     let folder_name = dist.folder_name(version);
-    let node_containing_dir = zap_ng_core::paths::data_dir().join("node");
+    let node_containing_dir = warp_core::paths::data_dir().join("node");
     let node_dir = node_containing_dir.join(&folder_name);
     let node_binary = node_dir.join(NODE_BINARY_PATH);
 
@@ -310,7 +308,7 @@ pub async fn extract_gz(data: &[u8], dest_path: &Path) -> Result<()> {
 /// Finds a working Node.js binary, preferring our custom installation over system node.
 ///
 /// This function checks:
-/// 1. First, our custom Node.js installation in the ZapNG data directory
+/// 1. First, our custom Node.js installation in the Warp data directory
 /// 2. Falls back to system Node.js if custom isn't available
 ///
 /// # Arguments

@@ -6,19 +6,19 @@
 //! Trigger button + [`CodeReviewDiffMenu`] overlay for picking the diff
 //! target in the code review header.
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Element,
     Flex, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds,
     Radius, Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::FixedBinding;
+use warpui::platform::Cursor;
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     id, AppContext, Entity, FocusContext, SingletonEntity as _, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -178,7 +178,7 @@ impl View for DiffSelector {
         // for short labels.
         let icon = ConstrainedBox::new(
             Icon::SwitchHorizontal01
-                .to_zap_ng_ui_icon(Fill::Solid(text_color))
+                .to_warpui_icon(Fill::Solid(text_color))
                 .finish(),
         )
         .with_width(15.)

@@ -15,10 +15,10 @@ use parking_lot::Mutex;
 #[cfg(feature = "local_fs")]
 use repo_metadata::DirectoryWatcher;
 use settings::Setting as _;
-use zap_ng_completer::completer::{CommandExitStatus, CommandOutput};
-use zap_ng_core::command::ExitCode;
-use zap_ng_ui::{App, SingletonEntity};
-use zap_ng_ui_extras::user_preferences;
+use warp_completer::completer::{CommandExitStatus, CommandOutput};
+use warp_core::command::ExitCode;
+use warpui::{App, SingletonEntity};
+use warpui_extras::user_preferences;
 
 use super::{ChipUpdateStatus, CurrentPrompt, PromptContext};
 use crate::auth::{AuthManager, AuthStateProvider};
@@ -1127,7 +1127,7 @@ fn test_externally_driven_chip_skips_periodic_timer() {
         let repo_handle = watcher_handle.update(&mut app, |watcher, ctx| {
             watcher
                 .add_directory(
-                    zap_ng_util::standardized_path::StandardizedPath::from_local_canonicalized(
+                    warp_util::standardized_path::StandardizedPath::from_local_canonicalized(
                         temp_dir.path(),
                     )
                     .unwrap(),
@@ -1188,7 +1188,7 @@ fn test_git_status_change_updates_chip_value() {
         let repo_handle = watcher_handle.update(&mut app, |watcher, ctx| {
             watcher
                 .add_directory(
-                    zap_ng_util::standardized_path::StandardizedPath::from_local_canonicalized(
+                    warp_util::standardized_path::StandardizedPath::from_local_canonicalized(
                         temp_dir.path(),
                     )
                     .unwrap(),

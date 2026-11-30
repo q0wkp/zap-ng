@@ -25,7 +25,7 @@ use crate::ai::skills::SkillOpenOrigin;
 use crate::global_resource_handles::GlobalResourceHandlesProvider;
 pub(crate) mod docker_sandbox;
 mod link_detection;
-mod open_in_zap_ng;
+mod open_in_warp;
 mod pane_impl;
 mod passive_suggestions;
 mod pending_user_query;
@@ -66,12 +66,12 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use action::RememberForZapNGification;
+use action::RememberForWarpification;
 pub use action::{AgentOnboardingVersion, OnboardingIntention, OnboardingVersion, TerminalAction};
 use ai::api_keys::{ApiKeyManager, AwsCredentialsState};
 use async_channel::{Receiver, Sender};
 use async_stream::stream;
-use block_banner::{render_zapngification_banner, ZapNGificationMode, ZapNGifyBannerState};
+use block_banner::{render_warpification_banner, WarpificationMode, WarpifyBannerState};
 pub use block_banner::{WithinBlockBanner, BLOCK_BANNER_HEIGHT};
 use block_onboarding::onboarding_agentic_suggestions_block::{
     OnboardingAgenticSuggestionsBlock, OnboardingAgenticSuggestionsBlockEvent, OnboardingChipType,
@@ -93,10 +93,10 @@ use inline_banner::{
     render_aws_cli_not_installed_banner, render_inline_notifications_discovery_banner,
     render_inline_notifications_error_banner, render_inline_shared_session_ended_banner,
     render_inline_shared_session_started_banner, render_inline_ssh_wrapper_banner,
-    render_open_in_zap_ng_banner, render_shell_process_terminated_banner, render_vim_mode_banner,
+    render_open_in_warp_banner, render_shell_process_terminated_banner, render_vim_mode_banner,
     AliasExpansionBanner, AliasExpansionBannerAction, AwsBedrockLoginBannerAction,
     AwsBedrockLoginBannerState, AwsCliNotInstalledBannerAction, AwsCliNotInstalledBannerState,
-    ByoLlmAuthBannerSessionState, OpenInZapNGBannerState, SSHBannerAction, SSHBannerState,
+    ByoLlmAuthBannerSessionState, OpenInWarpBannerState, SSHBannerAction, SSHBannerState,
     VimModeBannerAction,
 };
 pub use inline_banner::{NotificationsDiscoveryBannerAction, NotificationsErrorBannerAction};
@@ -118,22 +118,25 @@ use sum_tree::SeekBias;
 use use_agent_footer::UseAgentToolbar;
 use uuid::Uuid;
 use vec1::vec1;
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::command::ExitCode;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_core::user_preferences::GetUserPreferences as _;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::assets::asset_cache::{AssetCache, AssetCacheEvent};
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::clipboard_utils::get_image_filepaths_from_paths;
-use zap_ng_ui::elements::new_scrollable::{
+use warp_core::channel::ChannelState;
+use warp_core::command::ExitCode;
+use warp_core::context_flag::ContextFlag;
+use warp_core::semantic_selection::SemanticSelection;
+use warp_core::user_preferences::GetUserPreferences as _;
+use warp_editor::editor::NavigationKey;
+#[cfg(feature = "local_fs")]
+use warp_util::path::LineAndColumnArg;
+use warp_util::path::ShellFamily;
+use warpui::accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole};
+use warpui::assets::asset_cache::{AssetCache, AssetCacheEvent};
+use warpui::clipboard::ClipboardContent;
+use warpui::clipboard_utils::get_image_filepaths_from_paths;
+use warpui::elements::new_scrollable::{
     AxisConfiguration, ClippedAxisConfiguration, DualAxisConfig, NewScrollableElement,
     ScrollableAppearance, SingleAxisConfig,
 };
-use zap_ng_ui::elements::shimmering_text::ShimmeringTextStateHandle;
-use zap_ng_ui::elements::{
+use warpui::elements::shimmering_text::ShimmeringTextStateHandle;
+use warpui::elements::{
     get_rich_content_position_id, Align, Border, ChildAnchor, ChildView, Clipped,
     ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     DispatchEventResult, DropTarget, DropTargetData, Empty, EventHandler, Fill, Flex, Hoverable,
@@ -142,27 +145,24 @@ use zap_ng_ui::elements::{
     SavePosition, ScrollStateHandle, Scrollable, ScrollableElement, ScrollbarWidth, Shrinkable,
     Stack, Text,
 };
-use zap_ng_ui::event::ModifiersState;
-use zap_ng_ui::fonts::{Cache as FontCache, FamilyId, Properties};
-use zap_ng_ui::geometry::vector::{vec2f, Vector2F};
-use zap_ng_ui::image_cache::ImageType;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::notification::{NotificationSendError, RequestPermissionsOutcome, UserNotification};
-use zap_ng_ui::platform::{Cursor, OperatingSystem};
-use zap_ng_ui::r#async::Timer;
-use zap_ng_ui::text::SelectionType;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::units::{IntoLines, IntoPixels, Lines, Pixels};
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{
+use warpui::event::ModifiersState;
+use warpui::fonts::{Cache as FontCache, FamilyId, Properties};
+use warpui::geometry::vector::{vec2f, Vector2F};
+use warpui::image_cache::ImageType;
+use warpui::keymap::Keystroke;
+use warpui::notification::{NotificationSendError, RequestPermissionsOutcome, UserNotification};
+use warpui::platform::{Cursor, OperatingSystem};
+use warpui::r#async::Timer;
+use warpui::text::SelectionType;
+use warpui::ui_components::components::UiComponent;
+use warpui::units::{IntoLines, IntoPixels, Lines, Pixels};
+use warpui::windowing::WindowManager;
+use warpui::{
     end_trace_after_next, record_trace_event, windowing, AccessibilityData, AppContext,
     BlurContext, CursorInfo, Element, Entity, EntityId, EventContext, FocusContext, ModelAsRef,
     ModelHandle, SingletonEntity, Tracked, TypedActionView, UpdateView, View, ViewAsRef,
     ViewContext, ViewHandle, WeakModelHandle, WeakViewHandle, WindowId,
 };
-#[cfg(feature = "local_fs")]
-use zap_ng_util::path::LineAndColumnArg;
-use zap_ng_util::path::ShellFamily;
 
 use self::link_detection::HighlightedLinkOption;
 pub use self::link_detection::{GridHighlightedLink, RichContentLink, RichContentLinkTooltipInfo};
@@ -170,7 +170,7 @@ use super::available_shells::AvailableShell;
 use super::block_list_viewport::FindMatchScrollLocation;
 use super::event::SshLoginStatus;
 use super::find::FindOptions;
-use super::model::ansi::{SystemDetails, ZapNGificationUnavailableReason};
+use super::model::ansi::{SystemDetails, WarpificationUnavailableReason};
 use super::model::block::{
     BlockSection, BlocklistEnvVarMetadata, LONG_RUNNING_COMMAND_DURATION_MS,
 };
@@ -187,19 +187,19 @@ use super::ssh::install_tmux::{
     SshKeyEvent, TmuxInstallMethod,
 };
 use super::ssh::root_access::RootAccess;
-use super::ssh::ssh_detection::evaluate_zapngify_ssh_host;
+use super::ssh::ssh_detection::evaluate_warpify_ssh_host;
 use super::ssh::util::{
     convert_script_to_one_line, parse_interactive_ssh_command, replayable_ssh_command,
-    InteractiveSshCommand, SshZapNGifyCommand,
+    InteractiveSshCommand, SshWarpifyCommand,
 };
-use super::ssh::zapngify::{
-    begin_zapngify_ssh_session_command, zapngify_ssh_session_command, SshZapNGifyBlock,
-    SshZapNGifyBlockEvent,
+use super::ssh::warpify::{
+    begin_warpify_ssh_session_command, warpify_ssh_session_command, SshWarpifyBlock,
+    SshWarpifyBlockEvent,
 };
 use super::ssh::SSH_WARPIFY_TIMEOUT_DURATION;
-use super::zapngify::success_block::{ZapNGifySuccessBlock, ZapNGifySuccessBlockEvent};
-use super::zapngify::trigger_state::{SshBlockState, ZapNGifyState};
-use super::zapngify::ZapNGificationSource;
+use super::warpify::success_block::{WarpifySuccessBlock, WarpifySuccessBlockEvent};
+use super::warpify::trigger_state::{SshBlockState, WarpifyState};
+use super::warpify::WarpificationSource;
 use super::{cli_agent, CLIAgent, GridType, HistoryEvent};
 use crate::ai::agent::conversation::{AIConversation, AIConversationId, ConversationStatus};
 use crate::ai::agent::redaction::redact_secrets;
@@ -261,7 +261,7 @@ use crate::ai::conversation_utils;
 use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel, AIDocumentVersion};
 use crate::ai::execution_profiles::profiles::{AIExecutionProfilesModel, ClientProfileId};
 use crate::ai::llms::{LLMId, LLMModelHost, LLMPreferences};
-use crate::ai::loading::shimmering_zap_ng_loading_text;
+use crate::ai::loading::shimmering_warp_loading_text;
 use crate::ai::predict::prompt_suggestions::{
     has_pending_code_or_unit_test_prompt_suggestion,
     is_accept_prompt_suggestion_bound_to_cmd_enter,
@@ -303,7 +303,7 @@ use crate::context_chips::prompt::Prompt;
 use crate::context_chips::prompt_type::PromptType;
 use crate::context_chips::ContextChipKind;
 use crate::debounce::debounce;
-use crate::drive::settings::ZapNGDriveSettings;
+use crate::drive::settings::WarpDriveSettings;
 use crate::drive::ObjectTypeAndId;
 use crate::editor::{
     AutosuggestionType, CrdtOperation, EditorAction, EditorView, Event as EditorEvent,
@@ -465,10 +465,10 @@ use crate::terminal::view::ssh_remote_server_failed_banner::{
 };
 use crate::terminal::view::telemetry::PromptSuggestionFallbackReason;
 use crate::terminal::view::zero_state_block::TerminalViewZeroStateBlock;
+use crate::terminal::warpify::render::render_subshell_separator;
+use crate::terminal::warpify::settings::WarpifySettings;
+use crate::terminal::warpify::SubshellSource;
 use crate::terminal::waterfall_gap_element::WaterfallGapElement;
-use crate::terminal::zapngify::render::render_subshell_separator;
-use crate::terminal::zapngify::settings::ZapNGifySettings;
-use crate::terminal::zapngify::SubshellSource;
 use crate::terminal::{
     block_list_element::BlockHoverAction,
     // find::{Event as FindEvent, Find, FindDirection},
@@ -484,7 +484,7 @@ use crate::terminal::{
     CellSizeAndWindowPadding, History, HistoryEntry, ShellHost, ShellLaunchData, SizeInfo,
     SizeUpdate, SizeUpdateReason,
 };
-use crate::themes::theme::ZapNGTheme;
+use crate::themes::theme::WarpTheme;
 use crate::throttle::throttle;
 use crate::ui_components::icons::{self};
 use crate::util::bindings::{
@@ -655,7 +655,7 @@ enum Osc52ClipboardBlockedType {
 /// Key used in user defaults to save whether the user has seen the banner.
 pub const ALIAS_EXPANSION_BANNER_SEEN_KEY: &str = "AliasExpansionBannerSeen";
 
-/// Delay between receiving preexec hook for a command we want to auto-zapngify
+/// Delay between receiving preexec hook for a command we want to auto-warpify
 /// and triggering the warpification (subshell bootstrapping).
 /// Reached this number after experimenting with different values to find a reliable delay.
 const AUTO_WARPIFY_DELAY: u64 = 1000;
@@ -975,7 +975,7 @@ pub enum InlineBannerType {
     SharedSessionStart,
     SharedSessionEnd,
     ShellProcessTerminated,
-    OpenInZapNG,
+    OpenInWarp,
     VimMode,
     AgentModeSetup,
     AwsBedrockLogin,
@@ -1000,7 +1000,7 @@ impl InlineBannerType {
             | Self::SharedSessionStart
             | Self::SharedSessionEnd
             | Self::ShellProcessTerminated
-            | Self::OpenInZapNG
+            | Self::OpenInWarp
             | Self::VimMode => false,
         }
     }
@@ -1046,7 +1046,7 @@ struct InlineBannersState {
     /// banner to display.
     shell_process_terminated_banner: Option<ShellProcessTerminatedBanner>,
 
-    open_in_zap_ng_banner: Option<OpenInZapNGBannerState>,
+    open_in_warp_banner: Option<OpenInWarpBannerState>,
 
     vim_banner_state: Option<VimModeBannerState>,
 
@@ -1390,7 +1390,7 @@ pub enum InputContextMenuAction {
     Paste,
     ShowCommandSearch,
     ShowAICommandSearch,
-    AskZapNGAI,
+    AskWarpAI,
     SaveAsWorkflow,
     ToggleInputHintText,
 }
@@ -1468,7 +1468,7 @@ impl fmt::Debug for InputContextMenuAction {
             Paste => f.write_str("Paste"),
             ShowCommandSearch => f.write_str("CommandSearch"),
             ShowAICommandSearch => f.write_str("AICommandSearch"),
-            AskZapNGAI => f.write_str("AskWarpAI"),
+            AskWarpAI => f.write_str("AskWarpAI"),
             SaveAsWorkflow => f.write_str("SaveAsWorkflow"),
             ToggleInputHintText => f.write_str("ToggleInputHintText"),
         }
@@ -1598,7 +1598,7 @@ pub enum Event {
     OpenWorkflowModalWithWorkflowObject(SyncId),
     // Tell the pane group to open the workflow modal with an unsaved workflow.
     OpenWorkflowModalWithTemporary(Box<Workflow>),
-    ZapNGDriveObjectInPane(ObjectUid),
+    OpenWarpDriveObjectInPane(ObjectUid),
     OpenSuggestedAgentModeWorkflowModal {
         workflow_and_id: SuggestedAgentModeWorkflowAndId,
     },
@@ -1647,19 +1647,19 @@ pub enum Event {
     BlockStarted {
         is_for_in_band_command: bool,
     },
-    /// Tell the pane group to open a file within ZapNG.
-    OpenFileInZapNG {
+    /// Tell the pane group to open a file within Warp.
+    OpenFileInWarp {
         path: PathBuf,
         /// The session that the file belongs to.
         session: Arc<Session>,
     },
     #[cfg(feature = "local_fs")]
-    OpenCodeInZapNG {
+    OpenCodeInWarp {
         source: CodeSource,
         layout: EditorLayout,
     },
     #[cfg(feature = "local_fs")]
-    PreviewCodeInZapNG {
+    PreviewCodeInWarp {
         source: CodeSource,
     },
     OpenCodeDiff {
@@ -1838,7 +1838,7 @@ pub enum LongRunningCommandAgentInteractionState {
 #[derive(Clone, Copy, Debug)]
 pub enum LeftPanelTargetView {
     FileTree,
-    ZapNGDrive,
+    WarpDrive,
 }
 
 #[derive(Clone)]
@@ -2079,7 +2079,7 @@ impl BlocklistAIRenderContext {
     }
 
     /// Returns the AI context stripe color to use for a block, if any.
-    pub fn context_color_for_block(&self, block: &Block, theme: &ZapNGTheme) -> Option<ColorU> {
+    pub fn context_color_for_block(&self, block: &Block, theme: &WarpTheme) -> Option<ColorU> {
         match self.context_inclusion_state_for_block(block) {
             Some(AIContextInclusionState::Active) => self.context_color(theme),
             _ => None,
@@ -2090,7 +2090,7 @@ impl BlocklistAIRenderContext {
     pub fn context_color_for_rich_content(
         &self,
         rich_content: &RichContentMetadata,
-        theme: &ZapNGTheme,
+        theme: &WarpTheme,
     ) -> Option<ColorU> {
         match rich_content {
             RichContentMetadata::AIBlock(ai_metadata)
@@ -2109,7 +2109,7 @@ impl BlocklistAIRenderContext {
 
     /// The context color to use for a block, given its conversation phase.
     /// This assumes the block is part of the active conversation.
-    fn context_color(&self, theme: &ZapNGTheme) -> Option<ColorU> {
+    fn context_color(&self, theme: &WarpTheme) -> Option<ColorU> {
         (self.is_ai_input_enabled && self.should_highlight_context).then(|| ai_brand_color(theme))
     }
 }
@@ -2156,7 +2156,7 @@ struct TerminalViewMouseStates {
     copy_secrets_tooltip: MouseStateHandle,
 
     #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
-    open_in_zap_ng_tooltip: MouseStateHandle,
+    open_in_warp_tooltip: MouseStateHandle,
     #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     show_in_file_explorer_tooltip: MouseStateHandle,
     jump_to_bottom_of_block_button: MouseStateHandle,
@@ -2208,7 +2208,7 @@ impl Default for TerminalViewStateChange {
 }
 
 /// Whether or not this is the active terminal session. The active session for a pane group
-/// is the one used for executing workflows, ZapNG AI suggestions, etc.
+/// is the one used for executing workflows, Warp AI suggestions, etc.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveSessionState {
     Active,
@@ -2428,7 +2428,7 @@ pub struct TerminalView {
     control_master_error_banner_state: ControlMasterErrorBannerState,
 
     /// Banner to show if we detect a configuration in the user's rc files that
-    /// is incompatible with ZapNG.
+    /// is incompatible with Warp.
     incompatible_configuration_banner: ViewHandle<Banner<TerminalAction>>,
     is_incompatible_configuration_banner_open: bool,
 
@@ -2479,7 +2479,7 @@ pub struct TerminalView {
         not(target_family = "wasm")
     ))]
     remote_dir_listing_cache: indexmap::IndexMap<
-        (zap_ng_core::SessionId, PathBuf),
+        (warp_core::SessionId, PathBuf),
         Option<std::sync::Arc<crate::util::file::RemoteDirListing>>,
     >,
 
@@ -2503,14 +2503,14 @@ pub struct TerminalView {
     ///   2. Whether this View's window is the active window.
     ///
     /// We need to derive and cache this state on this View in order to correctly implement focus
-    /// reporting. Because focus is window-scoped, i.e. zap_ng_ui does not consider activating a
+    /// reporting. Because focus is window-scoped, i.e. warpui does not consider activating a
     /// different window as blurring the focused View in the previously active window, we cannot
-    /// simply rely on the zap_ng_ui::View::on_blur and on_focus methods to report focus-in/out to the
+    /// simply rely on the warpui::View::on_blur and on_focus methods to report focus-in/out to the
     /// PTY, as those methods will not trigger when changing active windows. The singleton model
-    /// [`zap_ng_ui::windowing::State`] will allow us to subscribe to active window change. So, we can
+    /// [`warpui::windowing::State`] will allow us to subscribe to active window change. So, we can
     /// subscribe to that and have that callback also report focus-in/out. However, that will still
     /// leave cases for potential double-reporting, as a single click can trigger both
-    /// [`zap_ng_ui::View::on_focus`] and emit a [`zap_ng_ui::windowing::StateEvent`]. This field will
+    /// [`warpui::View::on_focus`] and emit a [`warpui::windowing::StateEvent`]. This field will
     /// guard against that double- reporting case, though it needs to be kept in sync with the
     /// focused view and active window.
     is_focused_and_active: bool,
@@ -2539,7 +2539,7 @@ pub struct TerminalView {
     // If the agentic suggestions onboarding block is pending, mark it here.
     pending_onboarding_agentic_suggestions_block: bool,
 
-    /// The type of the subshell that we will bootstrap/"zapngify"" on the next [`AfterBlockStarted`]
+    /// The type of the subshell that we will bootstrap/"warpify"" on the next [`AfterBlockStarted`]
     /// terminal model event. Will only be `Some` with a [`ShellType`] we can bootstrap.
     pending_auto_bootstrap_shell_type: Option<ShellType>,
     env_vars: Vec<EnvVar>,
@@ -2600,7 +2600,7 @@ pub struct TerminalView {
 
     find_model: ModelHandle<TerminalFindModel>,
 
-    zapngify_state: ZapNGifyState,
+    warpify_state: WarpifyState,
 
     /// The keystroke bound to canceling a command.
     ///
@@ -2672,7 +2672,7 @@ pub struct TerminalView {
     ambient_agent_view_model: ModelHandle<ambient_agent::AmbientAgentViewModel>,
 
     /// Mouse state handle for the ambient agent cancel button in the pane header.
-    ambient_agent_cancel_mouse_state: zap_ng_ui::elements::MouseStateHandle,
+    ambient_agent_cancel_mouse_state: warpui::elements::MouseStateHandle,
 
     /// Weak handle to the [`PaneStack`] this view is part of, allowing push/pop operations.
     pane_stack: Option<WeakModelHandle<crate::pane_group::pane::PaneStack<Self>>>,
@@ -3613,7 +3613,7 @@ impl TerminalView {
                 )),
                 FormattedTextFragment::hyperlink_action(
                     crate::t!("terminal-banner-settings"),
-                    TerminalAction::ShowZapNGifySettings,
+                    TerminalAction::ShowWarpifySettings,
                 ),
                 FormattedTextFragment::plain_text(crate::t!(
                     "terminal-banner-completions-not-working-suffix"
@@ -4027,7 +4027,7 @@ impl TerminalView {
             input_position_id,
             input_hoverable_handle: Default::default(),
             find_model,
-            zapngify_state: Default::default(),
+            warpify_state: Default::default(),
             cancel_command_keystroke: keybinding_name_to_keystroke(CANCEL_COMMAND_KEYBINDING, ctx),
             is_file_drop_target: false,
             is_ssh_file_uploader: false,
@@ -4448,7 +4448,7 @@ impl TerminalView {
     /// Returns whether this terminal view should subscribe to git status
     /// updates. We subscribe when:
     /// 1. Agent mode is active and its chip list includes `GitDiffStats`, or
-    /// 2. Terminal mode with the ZapNG prompt enabled and the git stats chip
+    /// 2. Terminal mode with the Warp prompt enabled and the git stats chip
     ///    configured.
     #[cfg(feature = "local_fs")]
     fn should_subscribe_to_git_status(&self, ctx: &AppContext) -> bool {
@@ -4460,12 +4460,12 @@ impl TerminalView {
                 .contains(&ContextChipKind::GitDiffStats);
         }
 
-        // Terminal prompt path: the ZapNG prompt is active when honor_ps1 is
+        // Terminal prompt path: the Warp prompt is active when honor_ps1 is
         // off, or when UDI overrides PS1. GitDiffStats must also be in the
         // configured chip list.
-        let is_using_zap_ng_prompt = !*SessionSettings::as_ref(ctx).honor_ps1
+        let is_using_warp_prompt = !*SessionSettings::as_ref(ctx).honor_ps1
             || InputSettings::as_ref(ctx).is_universal_developer_input_enabled(ctx);
-        is_using_zap_ng_prompt
+        is_using_warp_prompt
             && Prompt::as_ref(ctx)
                 .chip_kinds()
                 .contains(&ContextChipKind::GitDiffStats)
@@ -6012,7 +6012,7 @@ impl TerminalView {
                     .unwrap_or(false);
 
                 if maybe_modified_files {
-                    self.refresh_zap_ng_prompt(ctx);
+                    self.refresh_warp_prompt(ctx);
                     ctx.notify();
                 }
 
@@ -6434,7 +6434,7 @@ impl TerminalView {
     }
 
     #[cfg(any(test, feature = "integration_tests"))]
-    pub fn sessions<'a, A: zap_ng_ui::ModelAsRef>(&self, ctx: &'a A) -> &'a Sessions {
+    pub fn sessions<'a, A: warpui::ModelAsRef>(&self, ctx: &'a A) -> &'a Sessions {
         self.sessions.as_ref(ctx)
     }
 
@@ -7183,7 +7183,7 @@ impl TerminalView {
     /// the workspace to derive `PendingRemoteSession` without storing
     /// mutable state on the workspace itself.
     pub fn has_pending_ssh_command(&self) -> bool {
-        self.zapngify_state.get_pending_ssh_host().is_some() && self.is_long_running()
+        self.warpify_state.get_pending_ssh_host().is_some() && self.is_long_running()
     }
 
     /// Like `is_long_running`, but also requires the user to be in control of the command
@@ -7227,7 +7227,7 @@ impl TerminalView {
 
     fn control_sequence_on_terminal(&mut self, bytes: &[u8], ctx: &mut ViewContext<Self>) {
         if self.is_long_running() {
-            self.on_ssh_zapngification_key_event(Some(SshKeyEvent::from_bytes(bytes)), ctx);
+            self.on_ssh_warpification_key_event(Some(SshKeyEvent::from_bytes(bytes)), ctx);
             self.write_user_bytes_to_pty(bytes.to_owned(), ctx);
         } else {
             safe_warn!(
@@ -7292,11 +7292,11 @@ impl TerminalView {
         });
     }
 
-    /// Receiving the zap_ng_ui::Event::KeyDown event from a child element.
+    /// Receiving the warpui::Event::KeyDown event from a child element.
     /// Generally, this should be control characters rather than printable characters.
     fn keydown_on_terminal(&mut self, characters: &str, ctx: &mut ViewContext<Self>) {
         if self.is_long_running() {
-            self.on_ssh_zapngification_key_event(Some(SshKeyEvent::from_chars(characters)), ctx);
+            self.on_ssh_warpification_key_event(Some(SshKeyEvent::from_chars(characters)), ctx);
             self.highlighted_link.invalidate();
             self.report_possible_typeahead(characters);
             self.write_user_bytes_to_pty(characters.as_bytes().to_vec(), ctx);
@@ -7336,11 +7336,11 @@ impl TerminalView {
 
         was_bootstrap_script_echoed || is_shared_session_executor
     }
-    /// Receiving a zap_ng_ui::Event::TypedCharacters event from a child element.
+    /// Receiving a warpui::Event::TypedCharacters event from a child element.
     /// We can assume `characters` consists of all printable characters, and therefore,
     /// can go into the input box.
     fn typed_characters_on_terminal(&mut self, characters: &str, ctx: &mut ViewContext<Self>) {
-        self.on_ssh_zapngification_key_event(Some(SshKeyEvent::from_chars(characters)), ctx);
+        self.on_ssh_warpification_key_event(Some(SshKeyEvent::from_chars(characters)), ctx);
 
         if self.should_write_typed_chars_to_pty(ctx) {
             self.highlighted_link.invalidate();
@@ -7418,7 +7418,7 @@ impl TerminalView {
     /// `None` 表示当前会话不是 local TTY(wasm / 远端会话)。
     pub fn inactive_pty_reads_rx(
         &self,
-        ctx: &zap_ng_ui::AppContext,
+        ctx: &warpui::AppContext,
     ) -> Option<async_broadcast::InactiveReceiver<std::sync::Arc<Vec<u8>>>> {
         self.pty_recorder
             .read(ctx, |recorder, _| recorder.inactive_pty_reads_rx())
@@ -7856,10 +7856,7 @@ impl TerminalView {
         triggered_by_rc_file_snippet: bool,
         ctx: &mut ViewContext<Self>,
     ) {
-        self.dismiss_zapngify_banner(
-            &RememberForZapNGification::DoNotRememberSubshellCommand,
-            ctx,
-        );
+        self.dismiss_warpify_banner(&RememberForWarpification::DoNotRememberSubshellCommand, ctx);
 
         // Record the active long-running block so we can hide it later once the remote
         // actually confirms subshell bootstrap is in progress.
@@ -7872,7 +7869,7 @@ impl TerminalView {
                 .is_active_and_long_running()
             {
                 let block_id = model.block_list().active_block_id().clone();
-                self.zapngify_state.set_block_id(block_id);
+                self.warpify_state.set_block_id(block_id);
             }
         }
 
@@ -7895,7 +7892,7 @@ impl TerminalView {
 
     /// Util method to update the ssh block, with a lock
     fn update_long_running_ssh_block_with_lock(&self, f: impl FnOnce(&mut Block)) -> bool {
-        if let Some(block_id) = self.zapngify_state.block_id() {
+        if let Some(block_id) = self.warpify_state.block_id() {
             if let Some(block) = self
                 .model
                 .lock()
@@ -7914,7 +7911,7 @@ impl TerminalView {
         self.update_long_running_ssh_block_with_lock(|block| {
             block.unhide();
         });
-        self.zapngify_state.delete_state();
+        self.warpify_state.delete_state();
         ctx.notify();
     }
 
@@ -7926,33 +7923,33 @@ impl TerminalView {
     }
 
     fn clear_ssh_blocks(&mut self, ctx: &mut ViewContext<Self>) {
-        self.dismiss_zapngify_banner(&RememberForZapNGification::DoNotRememberSSHHost, ctx);
-        if let Some(ssh_block) = self.zapngify_state.ssh_block_state() {
+        self.dismiss_warpify_banner(&RememberForWarpification::DoNotRememberSSHHost, ctx);
+        if let Some(ssh_block) = self.warpify_state.ssh_block_state() {
             let view_id = ssh_block.get_block_view_id();
 
             self.remove_ssh_block_by_id(view_id);
 
             self.redetermine_global_focus(ctx);
 
-            self.zapngify_state.clear_ssh_block_state();
+            self.warpify_state.clear_ssh_block_state();
         }
     }
 
     /// Collapses any expanded UX within SSH blocks.
     /// To ensure we can always see what we're typing, we collapse
     /// the SSH block when typing.
-    fn on_ssh_zapngification_key_event(
+    fn on_ssh_warpification_key_event(
         &mut self,
         key_event: Option<SshKeyEvent>,
         ctx: &mut ViewContext<Self>,
     ) {
-        if self.zapngify_state.ssh_block_state().is_some() {
+        if self.warpify_state.ssh_block_state().is_some() {
             if key_event.is_some_and(|key| key.is_ctrl_c()) {
-                send_telemetry_from_ctx!(TelemetryEvent::SshTmuxZapNGifyBlockDismissed, ctx);
+                send_telemetry_from_ctx!(TelemetryEvent::SshTmuxWarpifyBlockDismissed, ctx);
                 self.cancel_bootstrap_workflow(ctx);
-            } else if self.zapngify_state.should_prevent_input() {
-                self.zapngify_state.focus(ctx);
-                self.zapngify_state.collapse_ssh_block(ctx);
+            } else if self.warpify_state.should_prevent_input() {
+                self.warpify_state.focus(ctx);
+                self.warpify_state.collapse_ssh_block(ctx);
                 self.update_scroll_position_locking(
                     ScrollPositionUpdate::AfterRichBlockUpdated,
                     ctx,
@@ -7962,15 +7959,15 @@ impl TerminalView {
         }
     }
 
-    fn handle_remote_zapngification_is_unavailable(
+    fn handle_remote_warpification_is_unavailable(
         &mut self,
-        reason: ZapNGificationUnavailableReason,
+        reason: WarpificationUnavailableReason,
         ctx: &mut ViewContext<Self>,
     ) {
         // Stop the pending timeout on warpification.
-        self.zapngify_state.abort_ssh_zapngify_timeout();
+        self.warpify_state.abort_ssh_warpify_timeout();
         match &reason {
-            ZapNGificationUnavailableReason::TmuxNotInstalled {
+            WarpificationUnavailableReason::TmuxNotInstalled {
                 system_details,
                 root_access,
             } => {
@@ -8002,7 +7999,7 @@ impl TerminalView {
                     return;
                 }
             }
-            ZapNGificationUnavailableReason::UnsupportedTmuxVersion { system_details } => {
+            WarpificationUnavailableReason::UnsupportedTmuxVersion { system_details } => {
                 if system_details.writable_home != Some(true) {
                     if let Some(shell_type) = ShellType::from_name(&system_details.shell) {
                         self.trigger_subshell_bootstrap(Some(shell_type), false, ctx);
@@ -8026,7 +8023,7 @@ impl TerminalView {
         self.add_ssh_error_block(reason, ctx);
     }
 
-    fn add_ssh_zapngify_prompt(
+    fn add_ssh_warpify_prompt(
         &mut self,
         command: &str,
         ssh_host: Option<String>,
@@ -8034,13 +8031,13 @@ impl TerminalView {
     ) {
         self.clear_ssh_blocks(ctx);
         self.handle_action(
-            &TerminalAction::ShowZapNGifySshBanner(command.to_owned(), ssh_host),
+            &TerminalAction::ShowWarpifySshBanner(command.to_owned(), ssh_host),
             ctx,
         );
     }
 
     /// This method assumes the active block in the blocklist is a long-running SSH command.
-    fn add_ssh_zapngifying_block(&mut self, ctx: &mut ViewContext<Self>) {
+    fn add_ssh_warpifying_block(&mut self, ctx: &mut ViewContext<Self>) {
         // Shared session viewers can't initiate warpification currently.
         if self.model.lock().shared_session_status().is_viewer() {
             return;
@@ -8063,17 +8060,17 @@ impl TerminalView {
             )
         };
 
-        let ssh_zapngify_block_handle =
-            ctx.add_typed_action_view(|_| SshZapNGifyBlock::new(full_ssh_command));
-        ctx.subscribe_to_view(&ssh_zapngify_block_handle, move |me, _, event, ctx| {
-            me.handle_ssh_zapngify_block_event(event, ctx);
+        let ssh_warpify_block_handle =
+            ctx.add_typed_action_view(|_| SshWarpifyBlock::new(full_ssh_command));
+        ctx.subscribe_to_view(&ssh_warpify_block_handle, move |me, _, event, ctx| {
+            me.handle_ssh_warpify_block_event(event, ctx);
         });
 
         self.insert_rich_content(
             None,
-            ssh_zapngify_block_handle.clone(),
-            Some(RichContentMetadata::SshZapNGifyBlock {
-                ssh_zapngify_block_handle: ssh_zapngify_block_handle.clone(),
+            ssh_warpify_block_handle.clone(),
+            Some(RichContentMetadata::SshWarpifyBlock {
+                ssh_warpify_block_handle: ssh_warpify_block_handle.clone(),
             }),
             RichContentInsertionPosition::Append {
                 insert_below_long_running_block: true,
@@ -8081,15 +8078,15 @@ impl TerminalView {
             ctx,
         );
 
-        ctx.focus(&ssh_zapngify_block_handle);
+        ctx.focus(&ssh_warpify_block_handle);
 
-        self.zapngify_state.set_block_id(hidden_ssh_block_id);
-        self.zapngify_state
-            .set_ssh_block_state(SshBlockState::ZapNGifying {
-                handle: ssh_zapngify_block_handle,
+        self.warpify_state.set_block_id(hidden_ssh_block_id);
+        self.warpify_state
+            .set_ssh_block_state(SshBlockState::Warpifying {
+                handle: ssh_warpify_block_handle,
             });
 
-        self.zapngify_ssh_session(ctx);
+        self.warpify_ssh_session(ctx);
     }
 
     /// This method assumes the active block in the blocklist is a long-running SSH command.
@@ -8117,7 +8114,7 @@ impl TerminalView {
             )
         };
 
-        let ssh_host = self.zapngify_state.get_pending_ssh_host();
+        let ssh_host = self.warpify_state.get_pending_ssh_host();
 
         let ssh_install_tmux_block_handle = ctx.add_typed_action_view(|_| {
             SshInstallTmuxBlock::new(
@@ -8149,8 +8146,8 @@ impl TerminalView {
 
         send_telemetry_from_ctx!(TelemetryEvent::SshInstallTmuxBlockDisplayed, ctx);
 
-        self.zapngify_state.set_block_id(hidden_ssh_block_id);
-        self.zapngify_state
+        self.warpify_state.set_block_id(hidden_ssh_block_id);
+        self.warpify_state
             .set_ssh_block_state(SshBlockState::InstallTmux {
                 handle: ssh_install_tmux_block_handle,
             });
@@ -8158,12 +8155,12 @@ impl TerminalView {
 
     fn add_ssh_error_block(
         &mut self,
-        error_reason: ZapNGificationUnavailableReason,
+        error_reason: WarpificationUnavailableReason,
         ctx: &mut ViewContext<Self>,
     ) {
         // If there's already an error block showing, don't overwrite the existing one.
         if matches!(
-            self.zapngify_state.ssh_block_state(),
+            self.warpify_state.ssh_block_state(),
             Some(SshBlockState::Error { .. })
         ) {
             return;
@@ -8174,7 +8171,7 @@ impl TerminalView {
             block.unhide();
         });
 
-        let ssh_host = self.zapngify_state.take_pending_ssh_host();
+        let ssh_host = self.warpify_state.take_pending_ssh_host();
 
         let ssh_error_block_handle =
             ctx.add_typed_action_view(|_| SshErrorBlock::new(error_reason.clone(), ssh_host));
@@ -8195,18 +8192,18 @@ impl TerminalView {
         );
 
         send_telemetry_from_ctx!(
-            TelemetryEvent::SshTmuxZapNGificationErrorBlock {
+            TelemetryEvent::SshTmuxWarpificationErrorBlock {
                 error: error_reason,
-                tmux_installation: self.zapngify_state.tmux_installation(),
+                tmux_installation: self.warpify_state.tmux_installation(),
             },
             ctx
         );
 
-        self.zapngify_state
+        self.warpify_state
             .set_ssh_block_state(SshBlockState::Error {
                 handle: ssh_error_block_handle,
             });
-        self.zapngify_state.focus(ctx);
+        self.warpify_state.focus(ctx);
     }
 
     fn add_bootstrap_success_block(
@@ -8229,16 +8226,16 @@ impl TerminalView {
             });
         }
 
-        let zapngification_source = match session_type {
-            BootstrapSessionType::ZapNGifiedRemote => ZapNGificationSource::Ssh,
-            BootstrapSessionType::Local => ZapNGificationSource::Subshell,
+        let warpification_source = match session_type {
+            BootstrapSessionType::WarpifiedRemote => WarpificationSource::Ssh,
+            BootstrapSessionType::Local => WarpificationSource::Subshell,
         };
         let disable_tmux = FeatureFlag::SSHTmuxWrapper.is_enabled()
-            && matches!(zapngification_source, ZapNGificationSource::Ssh)
+            && matches!(warpification_source, WarpificationSource::Ssh)
             && { !self.model.lock().tmux_control_mode_active() };
         let ssh_success_block_handle = ctx.add_typed_action_view(|ctx| {
-            ZapNGifySuccessBlock::new(
-                zapngification_source,
+            WarpifySuccessBlock::new(
+                warpification_source,
                 spawning_command,
                 subshell_info,
                 shell,
@@ -8252,9 +8249,9 @@ impl TerminalView {
 
         self.clear_ssh_blocks(ctx);
         self.insert_rich_content(
-            Some(RichContentType::ZapNGifySuccessBlock),
+            Some(RichContentType::WarpifySuccessBlock),
             ssh_success_block_handle.clone(),
-            Some(RichContentMetadata::ZapNGifySuccessBlock {
+            Some(RichContentMetadata::WarpifySuccessBlock {
                 bootstrap_success_block_handle: ssh_success_block_handle.clone(),
             }),
             RichContentInsertionPosition::Append {
@@ -8262,38 +8259,38 @@ impl TerminalView {
             },
             ctx,
         );
-        self.zapngify_state
-            .set_ssh_block_state(SshBlockState::ZapNGifySuccess {
+        self.warpify_state
+            .set_ssh_block_state(SshBlockState::WarpifySuccess {
                 handle: ssh_success_block_handle,
             });
         let active_session_id = self.active_block_session_id();
-        self.zapngify_state.on_zapngify_start(active_session_id);
-        self.refresh_zap_ng_prompt(ctx);
+        self.warpify_state.on_warpify_start(active_session_id);
+        self.refresh_warp_prompt(ctx);
     }
 
-    fn handle_ssh_zapngify_block_event(
+    fn handle_ssh_warpify_block_event(
         &mut self,
-        event: &SshZapNGifyBlockEvent,
+        event: &SshWarpifyBlockEvent,
         ctx: &mut ViewContext<Self>,
     ) {
-        fn dismiss_ssh_zapngify_block(me: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
-            send_telemetry_from_ctx!(TelemetryEvent::SshTmuxZapNGifyBlockDismissed, ctx);
+        fn dismiss_ssh_warpify_block(me: &mut TerminalView, ctx: &mut ViewContext<TerminalView>) {
+            send_telemetry_from_ctx!(TelemetryEvent::SshTmuxWarpifyBlockDismissed, ctx);
             me.cancel_bootstrap_workflow(ctx);
         }
 
         match event {
-            SshZapNGifyBlockEvent::Cancel => {
-                self.zapngify_state.replace_timeout_id();
-                dismiss_ssh_zapngify_block(self, ctx);
+            SshWarpifyBlockEvent::Cancel => {
+                self.warpify_state.replace_timeout_id();
+                dismiss_ssh_warpify_block(self, ctx);
             }
-            SshZapNGifyBlockEvent::Interrupt => {
-                dismiss_ssh_zapngify_block(self, ctx);
-                self.zapngify_state.abort_ssh_zapngify_timeout();
+            SshWarpifyBlockEvent::Interrupt => {
+                dismiss_ssh_warpify_block(self, ctx);
+                self.warpify_state.abort_ssh_warpify_timeout();
                 self.user_write_ctrl_c_to_pty(ctx);
             }
-            SshZapNGifyBlockEvent::ZapNGifySession => {
-                send_telemetry_from_ctx!(TelemetryEvent::SshTmuxZapNGifyBlockAccepted, ctx);
-                self.add_ssh_zapngifying_block(ctx);
+            SshWarpifyBlockEvent::WarpifySession => {
+                send_telemetry_from_ctx!(TelemetryEvent::SshTmuxWarpifyBlockAccepted, ctx);
+                self.add_ssh_warpifying_block(ctx);
                 self.update_scroll_position_locking(
                     ScrollPositionUpdate::AfterRichBlockUpdated,
                     ctx,
@@ -8319,13 +8316,13 @@ impl TerminalView {
             }
             SshInstallTmuxBlockEvent::Interrupt => {
                 cancel_tmux_install(self, ctx);
-                self.zapngify_state.abort_ssh_zapngify_timeout();
+                self.warpify_state.abort_ssh_warpify_timeout();
                 self.user_write_ctrl_c_to_pty(ctx);
             }
-            SshInstallTmuxBlockEvent::InstallTmuxAndZapNGify(install_method) => {
+            SshInstallTmuxBlockEvent::InstallTmuxAndWarpify(install_method) => {
                 send_telemetry_from_ctx!(TelemetryEvent::SshInstallTmuxBlockAccepted, ctx);
                 self.clear_ssh_blocks(ctx);
-                self.install_tmux_and_zapngify(ctx, install_method);
+                self.install_tmux_and_warpify(ctx, install_method);
                 self.update_scroll_position_locking(
                     ScrollPositionUpdate::AfterRichBlockUpdated,
                     ctx,
@@ -8340,7 +8337,7 @@ impl TerminalView {
                 ctx.notify();
             }
             SshInstallTmuxBlockEvent::ToggleTmuxInstallVisibility => {
-                if let Some(ssh_block_id) = self.zapngify_state.block_id() {
+                if let Some(ssh_block_id) = self.warpify_state.block_id() {
                     if let Some(is_visible) = self
                         .model
                         .lock()
@@ -8355,7 +8352,7 @@ impl TerminalView {
                 }
             }
             SshInstallTmuxBlockEvent::UnhideTmuxInstall => {
-                if let Some(ssh_block_id) = self.zapngify_state.block_id() {
+                if let Some(ssh_block_id) = self.warpify_state.block_id() {
                     self.model
                         .lock()
                         .block_list_mut()
@@ -8373,12 +8370,12 @@ impl TerminalView {
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
-            SshErrorBlockEvent::ZapNGifyWithoutTmux => {
-                let shell_type = self.zapngify_state.get_shell_type();
+            SshErrorBlockEvent::WarpifyWithoutTmux => {
+                let shell_type = self.warpify_state.get_shell_type();
                 self.clear_ssh_blocks(ctx);
                 self.trigger_subshell_bootstrap(shell_type, false, ctx);
             }
-            SshErrorBlockEvent::ContinueWithoutZapNGification => {
+            SshErrorBlockEvent::ContinueWithoutWarpification => {
                 self.cancel_bootstrap_workflow(ctx);
             }
         }
@@ -8386,19 +8383,19 @@ impl TerminalView {
 
     fn handle_ssh_success_block_events(
         &mut self,
-        event: &ZapNGifySuccessBlockEvent,
+        event: &WarpifySuccessBlockEvent,
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
-            ZapNGifySuccessBlockEvent::ZapNGifySettings => {
-                ctx.emit(Event::OpenSettings(SettingsSection::ZapNGify));
+            WarpifySuccessBlockEvent::WarpifySettings => {
+                ctx.emit(Event::OpenSettings(SettingsSection::Warpify));
             }
         }
     }
 
-    fn dismiss_zapngify_banner(
+    fn dismiss_warpify_banner(
         &mut self,
-        remember_command: &RememberForZapNGification,
+        remember_command: &RememberForWarpification,
         ctx: &mut ViewContext<Self>,
     ) {
         {
@@ -8406,36 +8403,36 @@ impl TerminalView {
             model.block_list_mut().set_active_block_banner(None);
         }
 
-        // Also clear the zapngify footer so it doesn't linger after warpification
+        // Also clear the warpify footer so it doesn't linger after warpification
         // starts, fails, or is cancelled.
         if FeatureFlag::WarpifyFooter.is_enabled() {
             self.use_agent_footer.update(ctx, |footer, ctx| {
-                footer.clear_zapngify_mode(ctx);
+                footer.clear_warpify_mode(ctx);
             });
         }
 
         match remember_command {
-            RememberForZapNGification::RememberSubshellCommand(command) => {
-                ZapNGifySettings::handle(ctx).update(ctx, |zapngify, ctx| {
-                    zapngify.denylist_subshell_command(command, ctx);
+            RememberForWarpification::RememberSubshellCommand(command) => {
+                WarpifySettings::handle(ctx).update(ctx, |warpify, ctx| {
+                    warpify.denylist_subshell_command(command, ctx);
                 });
             }
-            RememberForZapNGification::RememberSSHHost(host) => {
-                ZapNGifySettings::handle(ctx).update(ctx, |zapngify, ctx| {
-                    zapngify.denylist_ssh_host(host, ctx);
+            RememberForWarpification::RememberSSHHost(host) => {
+                WarpifySettings::handle(ctx).update(ctx, |warpify, ctx| {
+                    warpify.denylist_ssh_host(host, ctx);
                 });
             }
-            RememberForZapNGification::DoNotRememberSubshellCommand
-            | RememberForZapNGification::DoNotRememberSSHHost => {}
+            RememberForWarpification::DoNotRememberSubshellCommand
+            | RememberForWarpification::DoNotRememberSSHHost => {}
         }
     }
 
-    fn show_zapngify_banner(
+    fn show_warpify_banner(
         &mut self,
-        input: ZapNGificationMode,
+        input: WarpificationMode,
         title: &str,
         lowercase_title: &str,
-        zapngify_keybinding: Option<Keystroke>,
+        warpify_keybinding: Option<Keystroke>,
         telemetry_event: TelemetryEvent,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -8446,14 +8443,14 @@ impl TerminalView {
         let mut model = self.model.lock();
 
         // Shared session viewers can't initiate warpification currently.
-        // Don't show the zapngify banner when an agent is monitoring the command either.
+        // Don't show the warpify banner when an agent is monitoring the command either.
         if model.shared_session_status().is_viewer()
             || model.block_list().active_block().is_agent_monitoring()
         {
             return;
         }
 
-        let a11y_message = match &zapngify_keybinding {
+        let a11y_message = match &warpify_keybinding {
             Some(keystroke) => format!(
                 "You can press {} to Warpify this {} for more ZapNG features.",
                 keystroke.displayed(),
@@ -8464,14 +8461,14 @@ impl TerminalView {
 
         model
             .block_list_mut()
-            .set_active_block_banner(Some(WithinBlockBanner::ZapNGifyBanner(
-                ZapNGifyBannerState::new(input, zapngify_keybinding),
+            .set_active_block_banner(Some(WithinBlockBanner::WarpifyBanner(
+                WarpifyBannerState::new(input, warpify_keybinding),
             )));
 
         let a11y_content = AccessibilityContent::new(
             format!("{title} recognized."),
             a11y_message,
-            ZapNGA11yRole::TextRole,
+            WarpA11yRole::TextRole,
         );
         ctx.emit_a11y_content(a11y_content);
 
@@ -8584,7 +8581,7 @@ impl TerminalView {
         let a11y_content = AccessibilityContent::new(
             trigger.discovery_banner_copy(),
             "You can enable notifications through the command palette.",
-            ZapNGA11yRole::TextRole,
+            WarpA11yRole::TextRole,
         );
         ctx.emit_a11y_content(a11y_content);
 
@@ -8623,7 +8620,7 @@ impl TerminalView {
         let a11y_content = AccessibilityContent::new(
             banner_title,
             "Make sure you have enabled access for ZapNG notifications in System Preferences.",
-            ZapNGA11yRole::TextRole,
+            WarpA11yRole::TextRole,
         );
         ctx.emit_a11y_content(a11y_content);
 
@@ -9107,7 +9104,7 @@ impl TerminalView {
     /// Checks if the current model request could be served via AWS Bedrock and the user
     /// isn't already using it. If so, inserts a banner prompting the user to log in.
     ///
-    /// The banner is shown when the user could be using AWS Bedrock to save on zap-ng AI spend, but isn't.
+    /// The banner is shown when the user could be using AWS Bedrock to save on warp AI spend, but isn't.
     fn maybe_insert_aws_bedrock_login_banner(
         &mut self,
         model_id: &LLMId,
@@ -9342,8 +9339,8 @@ impl TerminalView {
         reset_focus
     }
 
-    /// Recomputes the chip values for the ZapNG prompt (i.e. _not_ PS1).
-    fn refresh_zap_ng_prompt(&mut self, ctx: &mut ViewContext<Self>) {
+    /// Recomputes the chip values for the Warp prompt (i.e. _not_ PS1).
+    fn refresh_warp_prompt(&mut self, ctx: &mut ViewContext<Self>) {
         // Ask the per-repo sub-model to re-fetch metadata so the chip values
         // reflect the latest git state (branch, diff stats, etc.).
         #[cfg(feature = "local_fs")]
@@ -9420,7 +9417,7 @@ impl TerminalView {
         {
             self.model
                 .lock()
-                .clear_pending_zap_ng_initiated_control_mode();
+                .clear_pending_warp_initiated_control_mode();
         }
         self.model.lock().end_notify_on_ssh_login_complete();
 
@@ -9497,7 +9494,7 @@ impl TerminalView {
         command: Option<&str>,
         app: &AppContext,
     ) -> bool {
-        let is_zapngified_remote = session_id
+        let is_warpified_remote = session_id
             .map(|id| {
                 self.sessions
                     .as_ref(app)
@@ -9507,7 +9504,7 @@ impl TerminalView {
             })
             .unwrap_or_default();
 
-        if is_zapngified_remote {
+        if is_warpified_remote {
             return true;
         }
 
@@ -9542,7 +9539,7 @@ impl TerminalView {
         };
         let escape_char = session.shell_family().escape_char();
         let Some(top_level_command) =
-            zap_ng_completer::parsers::simple::top_level_command(command, escape_char)
+            warp_completer::parsers::simple::top_level_command(command, escape_char)
         else {
             return false;
         };
@@ -9840,8 +9837,7 @@ impl TerminalView {
 
                 // If this block ran a possible subshell command, and it exited before the 1s timer
                 // completed, abort showing the banner.
-                if let Some(abort_handle) = self.zapngify_state.take_subshell_banner_abort_handle()
-                {
+                if let Some(abort_handle) = self.warpify_state.take_subshell_banner_abort_handle() {
                     abort_handle.abort();
                 }
 
@@ -9875,9 +9871,9 @@ impl TerminalView {
                     self.on_user_block_completed(&block_completed_event.block_id, ctx);
                 }
 
-                // Clear any stale zapngify mode so it doesn't leak into the next command's footer rendering.
+                // Clear any stale warpify mode so it doesn't leak into the next command's footer rendering.
                 self.use_agent_footer.update(ctx, |footer, ctx| {
-                    footer.clear_zapngify_mode(ctx);
+                    footer.clear_warpify_mode(ctx);
                 });
                 self.hide_use_agent_footer_in_blocklist(ctx);
                 if matches!(block_completed_event.block_type, BlockType::User(_)) {
@@ -9972,19 +9968,19 @@ impl TerminalView {
                         let alias_value = session.alias_value(first_word)?;
                         Some(format!("{alias_value}{rest}"))
                     });
-                let zapngify_command = expanded_command.as_deref().unwrap_or(command.as_str());
+                let warpify_command = expanded_command.as_deref().unwrap_or(command.as_str());
 
-                // Check if the current running command spawns a subshell eligible for ZapNGification.
+                // Check if the current running command spawns a subshell eligible for Warpification.
                 let shell_family = self.shell_family(ctx);
-                let zapngify_settings = ZapNGifySettings::as_ref(ctx);
-                let is_compatible_subshell_command = zapngify_settings
+                let warpify_settings = WarpifySettings::as_ref(ctx);
+                let is_compatible_subshell_command = warpify_settings
                     .is_compatible_subshell_command(command, shell_family)
-                    || zapngify_settings
-                        .is_compatible_subshell_command(zapngify_command, shell_family);
-                let command_is_denylisted = zapngify_settings
+                    || warpify_settings
+                        .is_compatible_subshell_command(warpify_command, shell_family);
+                let command_is_denylisted = warpify_settings
                     .is_denylisted_subshell_command(command)
-                    || zapngify_settings.is_denylisted_subshell_command(zapngify_command);
-                // Never zapngify or surface warpification for agent-requested commands.
+                    || warpify_settings.is_denylisted_subshell_command(warpify_command);
+                // Never warpify or surface warpification for agent-requested commands.
                 let has_ai_metadata = self
                     .model
                     .lock()
@@ -9995,31 +9991,31 @@ impl TerminalView {
 
                 if is_compatible_subshell_command {
                     if command_is_denylisted || has_ai_metadata {
-                        // Don't auto-zapngify or surface warpification for these commands.
+                        // Don't auto-warpify or surface warpification for these commands.
                     } else if let Some(shell_type) = self.pending_auto_bootstrap_shell_type.take() {
                         // If there is a subshell we're waiting to bootstrap until we receive
                         // the preexec hook, now we can bootstrap it.
-                        let auto_zapngify_abort_handle = ctx.spawn_abortable(
+                        let auto_warpify_abort_handle = ctx.spawn_abortable(
                             Timer::after(Duration::from_millis(AUTO_WARPIFY_DELAY)),
                             move |me, _, ctx| {
                                 me.trigger_subshell_bootstrap(Some(shell_type), false, ctx);
                             },
                             |_, _| (),
                         );
-                        self.zapngify_state
-                            .add_auto_zapngify_abort_handle(auto_zapngify_abort_handle);
+                        self.warpify_state
+                            .add_auto_warpify_abort_handle(auto_warpify_abort_handle);
                     } else {
                         // Wait 1 second before showing the banner, just to make sure the
                         // command stays running for a bit. If the command fails instantly,
                         // we don't want to flicker the banner away so quickly.
                         let command = command.clone();
-                        self.zapngify_state
+                        self.warpify_state
                             .add_subshell_banner_abort_handle(ctx.spawn_abortable(
                                 Timer::after(*SUBSHELL_BANNER_DELAY_DURATION),
                                 |view, _, ctx| {
                                     if FeatureFlag::WarpifyFooter.is_enabled() {
-                                        view.show_zapngify_footer(
-                                            ZapNGificationMode::subshell(command),
+                                        view.show_warpify_footer(
+                                            WarpificationMode::subshell(command),
                                             ctx,
                                         );
                                     } else {
@@ -10035,16 +10031,16 @@ impl TerminalView {
                 } else {
                     if !has_ai_metadata {
                         if let Some(ssh_host) =
-                            parse_interactive_ssh_command(zapngify_command).map(|cmd| cmd.host)
+                            parse_interactive_ssh_command(warpify_command).map(|cmd| cmd.host)
                         {
                             if !self.model.lock().tmux_control_mode_active() {
-                                self.zapngify_state
-                                    .set_pending_ssh_host(zapngify_command.to_string(), ssh_host);
+                                self.warpify_state
+                                    .set_pending_ssh_host(warpify_command.to_string(), ssh_host);
                                 self.model.lock().start_notify_on_end_of_ssh_login();
                                 ctx.emit(Event::TerminalViewStateChanged);
                             }
                         } else {
-                            self.zapngify_state.clear_pending_ssh_host();
+                            self.warpify_state.clear_pending_ssh_host();
 
                             ctx.spawn(
                                 Timer::after(Duration::from_millis(
@@ -10068,14 +10064,14 @@ impl TerminalView {
                 cloud_workflow_id,
                 cloud_env_var_collection_id,
             }) => {
-                // To automatically zapngify a subshell, we run the relevant command to open the
+                // To automatically warpify a subshell, we run the relevant command to open the
                 // subshell and create a future to delay bootstrapping the subshell long enough for
                 // the command to complete. We receive AfterBlockCompleted if the subshell command
                 // returns an error or the user exits the subshell. Here we abort the future to
                 // avoid an attempt to trigger bootstrapping if the subshell command failed. If the
                 // future already resolved, abort has no effect. We handle this as early as possible
                 // because the abort is time sensitive.
-                self.zapngify_state.abort_auto_zapngify();
+                self.warpify_state.abort_auto_warpify();
 
                 let active_session = self
                     .active_block_session_id()
@@ -10124,7 +10120,7 @@ impl TerminalView {
                         );
 
                         // On dogfood only, we're interested in the block commands, durations,
-                        // and exit codes to trial ZapNG Analytics.
+                        // and exit codes to trial Warp Analytics.
                         if ChannelState::channel().is_dogfood() {
                             send_telemetry_from_ctx!(
                                 TelemetryEvent::BlockCompletedOnDogfoodOnly {
@@ -10150,14 +10146,14 @@ impl TerminalView {
                 }
                 let active_session_id = self.active_block_session_id();
                 if let Some(block_id) = self
-                    .zapngify_state
-                    .get_completed_zapngify_session_id(active_session_id, ctx)
+                    .warpify_state
+                    .get_completed_warpify_session_id(active_session_id, ctx)
                 {
                     self.remove_ssh_block_by_id(block_id);
                 }
 
-                self.dismiss_zapngify_banner(
-                    &RememberForZapNGification::DoNotRememberSubshellCommand,
+                self.dismiss_warpify_banner(
+                    &RememberForWarpification::DoNotRememberSubshellCommand,
                     ctx,
                 );
 
@@ -10188,12 +10184,12 @@ impl TerminalView {
                 // command list, we execute the command after a delay.
                 // The delay is necessary because the shell needs a tiny bit of
                 // extra time after the last precmd function is finished.
-                // Additionally, it's possible for hooks to install themselves after the zap-ng
+                // Additionally, it's possible for hooks to install themselves after the warp
                 // precmd. For example, `fig_precmd` does this.
                 if self.is_login_shell_bootstrapped {
                     let _ = ctx.spawn(
                         async move {
-                            zap_ng_ui::r#async::Timer::after(EXECUTE_PENDING_COMMAND_DELAY).await;
+                            warpui::r#async::Timer::after(EXECUTE_PENDING_COMMAND_DELAY).await;
                         },
                         Self::execute_pending_command,
                     );
@@ -10213,7 +10209,7 @@ impl TerminalView {
                         .block_list()
                         .is_bootstrapping_precmd_done()
                 {
-                    self.refresh_zap_ng_prompt(ctx);
+                    self.refresh_warp_prompt(ctx);
                 }
 
                 if let BlockType::User(block_completed) = block_type {
@@ -10235,7 +10231,7 @@ impl TerminalView {
                             self.maybe_suggest_alias_expansion(block_completed, ctx);
                         }
 
-                        self.maybe_suggest_open_in_zap_ng(block_completed, ctx);
+                        self.maybe_suggest_open_in_warp(block_completed, ctx);
                     }
 
                     // Check if the user tried to run an AWS login command but AWS CLI wasn't installed.
@@ -10671,20 +10667,20 @@ impl TerminalView {
                 self.handle_detected_end_of_ssh_login(check_type, ctx);
             }
             ModelEvent::RemoteWarpificationIsUnavailable(reason) => {
-                self.handle_remote_zapngification_is_unavailable(reason.clone(), ctx);
+                self.handle_remote_warpification_is_unavailable(reason.clone(), ctx);
             }
             ModelEvent::SshTmuxInstaller(tmux_installation) => {
-                self.zapngify_state
+                self.warpify_state
                     .set_tmux_installation_state(*tmux_installation);
             }
             ModelEvent::TmuxInstallFailed { line, command } => {
                 let system_details = self
-                    .zapngify_state
+                    .warpify_state
                     .ssh_block_state()
                     .and_then(|s| s.get_system_details(ctx));
-                self.zapngify_state.abort_ssh_zapngify_timeout();
+                self.warpify_state.abort_ssh_warpify_timeout();
                 self.add_ssh_error_block(
-                    ZapNGificationUnavailableReason::TmuxInstallFailed {
+                    WarpificationUnavailableReason::TmuxInstallFailed {
                         system_details,
                         line: Some(line.to_string()),
                         command: Some(command.to_string()),
@@ -10709,7 +10705,7 @@ impl TerminalView {
             ModelEvent::InitSsh(event) => {
                 let shell_type = event.shell_type;
                 let uname = event.uname.as_ref().unwrap_or(&String::default()).clone();
-                self.continue_zapngify_ssh_session(&uname, shell_type, ctx);
+                self.continue_warpify_ssh_session(&uname, shell_type, ctx);
             }
             ModelEvent::SourcedRcFileInSubshell(event) => {
                 send_telemetry_from_ctx!(TelemetryEvent::ReceivedSubshellRcFileDcs, ctx);
@@ -10719,7 +10715,7 @@ impl TerminalView {
 
                 ctx.spawn(
                     async {
-                        zap_ng_ui::r#async::Timer::after(*TRIGGER_RC_FILE_SUBSHELL_BOOTSTRAP_DELAY)
+                        warpui::r#async::Timer::after(*TRIGGER_RC_FILE_SUBSHELL_BOOTSTRAP_DELAY)
                             .await
                     },
                     move |me, _, ctx| {
@@ -10737,16 +10733,16 @@ impl TerminalView {
                                 has_ai_metadata,
                             )
                         };
-                        // Never zapngify for agent-requested commands.
+                        // Never warpify for agent-requested commands.
                         if has_ai_metadata {
                             return;
                         }
-                        // To simplify the implementation, we do not support zapngifying while SSH-warpified.
+                        // To simplify the implementation, we do not support warpifying while SSH-warpified.
                         if is_tmux_control_mode_active {
                             return;
                         }
                         if is_ssh && !disable_tmux {
-                            me.continue_zapngify_ssh_session(&uname, shell_type, ctx);
+                            me.continue_warpify_ssh_session(&uname, shell_type, ctx);
                         } else {
                             me.trigger_subshell_bootstrap(Some(shell_type), true, ctx);
                         }
@@ -10955,8 +10951,8 @@ impl TerminalView {
                 me.remove_ssh_remote_server_choice_block(session_id, ctx);
                 ctx.emit(Event::RemoteServerSkipRequested { session_id });
             }
-            SshRemoteServerChoiceViewEvent::ZapNGifySettings => {
-                ctx.emit(Event::OpenSettings(SettingsSection::ZapNGify));
+            SshRemoteServerChoiceViewEvent::WarpifySettings => {
+                ctx.emit(Event::OpenSettings(SettingsSection::Warpify));
             }
         });
 
@@ -11054,7 +11050,7 @@ impl TerminalView {
             })
             .unwrap_or_else(|| crate::t!("terminal-starting-shell"));
 
-        let shimmer_element = shimmering_zap_ng_loading_text(
+        let shimmer_element = shimmering_warp_loading_text(
             message,
             appearance.monospace_font_size() - 2.,
             self.remote_server_shimmer_handle.clone(),
@@ -11539,7 +11535,7 @@ impl TerminalView {
         self.update_incompatible_configuration_banner(session.shell().plugins(), ctx);
 
         if let Some(subshell_info) = session.subshell_info() {
-            self.zapngify_state
+            self.warpify_state
                 .add_subshell_separator(subshell_info, self.model.clone(), ctx);
         }
 
@@ -11587,7 +11583,7 @@ impl TerminalView {
         }
 
         let is_subshell_or_ssh = session.is_subshell_or_ssh();
-        let is_ssh_session = matches!(session.session_type(), SessionType::ZapNGifiedRemote { .. })
+        let is_ssh_session = matches!(session.session_type(), SessionType::WarpifiedRemote { .. })
             || session.is_legacy_ssh_session();
 
         // Make sure we decorate any text that is already in the input.  We
@@ -11604,12 +11600,12 @@ impl TerminalView {
                         ctx,
                     );
                 });
-                me.refresh_zap_ng_prompt(ctx);
+                me.refresh_warp_prompt(ctx);
             },
         );
 
         // If we were waiting for a successful warpification, it's come. Stop the timeout.
-        self.zapngify_state.abort_ssh_zapngify_timeout();
+        self.warpify_state.abort_ssh_warpify_timeout();
 
         if bootstrap_event.subshell_info.is_some() {
             self.add_bootstrap_success_block(bootstrap_event, ctx);
@@ -11644,7 +11640,7 @@ impl TerminalView {
         let should_show_onboarding = FeatureFlag::AgentOnboarding.is_enabled()
             && !is_onboarded
             && !is_anonymous_or_logged_out;
-        let is_launch_modal_open = OneTimeModalModel::as_ref(ctx).is_zap_ng_launch_modal_open();
+        let is_launch_modal_open = OneTimeModalModel::as_ref(ctx).is_openwarp_launch_modal_open();
 
         let has_plugin_instructions_block = self.rich_content_views.iter().any(|rc| {
             matches!(
@@ -11682,7 +11678,7 @@ impl TerminalView {
 
         // Now that the session is bootstrapped, update any restored AI blocks that were
         // created before bootstrapping with the shell launch data. This enables file link
-        // detection and the "Open in ZapNG" button on code blocks in restored conversations.
+        // detection and the "Open in Warp" button on code blocks in restored conversations.
         if let Some(shell_launch_data) = self.active_session.as_ref(ctx).shell_launch_data(ctx) {
             let ai_block_handles: Vec<_> = self
                 .rich_content_views
@@ -11697,7 +11693,7 @@ impl TerminalView {
             }
         }
 
-        self.refresh_zap_ng_prompt(ctx);
+        self.refresh_warp_prompt(ctx);
         ctx.emit(Event::SessionBootstrapped);
     }
 
@@ -12530,7 +12526,7 @@ impl TerminalView {
         // https://github.com/warpdotdev/command-corrections/blob/df7848d4fb3da7883623e959889a296a07d88053/src/rules/cd/mod.rs#L31-L36
         // We don't currently support dynamic rules over SSH, so we should not attempt to correct commands if
         // inside ssh session.
-        let is_ssh_command = SshZapNGifyCommand::matches(input).is_some();
+        let is_ssh_command = SshWarpifyCommand::matches(input).is_some();
         if is_ssh_command {
             return vec![];
         }
@@ -12590,7 +12586,7 @@ impl TerminalView {
             let a11y_content = AccessibilityContent::new(
                 format!("Suggested corrected command: {}", correction.command),
                 "Press right arrow to insert or keep editing to ignore",
-                ZapNGA11yRole::HelpRole,
+                WarpA11yRole::HelpRole,
             );
             ctx.emit_a11y_content(a11y_content);
 
@@ -13464,7 +13460,7 @@ impl TerminalView {
     }
 
     /// Shared logic for sending a desktop notification (or showing a discovery banner)
-    /// for any agent status change (both ZapNG's agent and any CLI agent).
+    /// for any agent status change (both Warp's agent and any CLI agent).
     fn send_agent_desktop_notification_or_show_banner(
         &mut self,
         trigger: NotificationsTrigger,
@@ -13599,7 +13595,7 @@ impl TerminalView {
     fn start_bootstrap_timer(&self, duration: Duration, ctx: &mut ViewContext<Self>) {
         let _ = ctx.spawn(
             async move {
-                zap_ng_ui::r#async::Timer::after(duration).await;
+                warpui::r#async::Timer::after(duration).await;
             },
             Self::on_bootstrap_failed_timer_complete,
         );
@@ -14183,12 +14179,10 @@ impl TerminalView {
                             if is_markdown_file(&path) {
                                 items.push(
                                     MenuItemFields::new(crate::t!("menu-block-open-in-warp"))
-                                        .with_on_select_action(TerminalAction::OpenFileInZapNG(
-                                            path,
-                                        ))
+                                        .with_on_select_action(TerminalAction::OpenFileInWarp(path))
                                         .into_item(),
                                 );
-                                // Because the default for cmd-click is to open in ZapNG, we also
+                                // Because the default for cmd-click is to open in Warp, we also
                                 // have an open-in-editor option.
                                 items.push(
                                     MenuItemFields::new(crate::t!("menu-block-open-in-editor"))
@@ -14335,7 +14329,7 @@ impl TerminalView {
                         .into_item(),
                 ];
 
-                if ZapNGDriveSettings::is_zap_ng_drive_enabled(ctx) {
+                if WarpDriveSettings::is_warp_drive_enabled(ctx) {
                     items.push(MenuItem::Separator);
                     items.push(
                         MenuItemFields::new(crate::t!("menu-block-save-as-workflow"))
@@ -14999,7 +14993,7 @@ impl TerminalView {
 
         // ZapNG:删除 session_sharing_context_menu_items(云端 shared session 入口)
 
-        // Section 2: AI Command Search, Ask ZapNG AI
+        // Section 2: AI Command Search, Ask Warp AI
         items.extend([
             MenuItem::Separator,
             MenuItemFields::new(crate::t!("menu-input-command-search"))
@@ -15032,7 +15026,7 @@ impl TerminalView {
                 items.push(
                     MenuItemFields::new(crate::t!("menu-input-ask-warp-ai"))
                         .with_on_select_action(TerminalAction::InputContextMenuItem(
-                            InputContextMenuAction::AskZapNGAI,
+                            InputContextMenuAction::AskWarpAI,
                         ))
                         .into_item(),
                 );
@@ -15040,7 +15034,7 @@ impl TerminalView {
         }
 
         // Section 3: Teams related
-        if !all_current_input_text.is_empty() && ZapNGDriveSettings::is_zap_ng_drive_enabled(ctx) {
+        if !all_current_input_text.is_empty() && WarpDriveSettings::is_warp_drive_enabled(ctx) {
             items.extend([
                 MenuItem::Separator,
                 MenuItemFields::new(crate::t!("menu-input-save-as-workflow"))
@@ -16563,7 +16557,7 @@ impl TerminalView {
         &self,
         session_id: Option<SessionId>,
         ctx: &AppContext,
-    ) -> Option<zap_ng_core::HostId> {
+    ) -> Option<warp_core::HostId> {
         #[cfg(not(target_family = "wasm"))]
         {
             if !FeatureFlag::SshRemoteServer.is_enabled() {
@@ -16583,11 +16577,11 @@ impl TerminalView {
     /// 远端 SSH 主机均为 Unix,路径字符串由 shell-integration 上报的远端 cwd 拼接而来。
     #[cfg(all(feature = "local_tty", feature = "local_fs"))]
     fn remote_path_from_terminal_path(
-        host_id: zap_ng_core::HostId,
+        host_id: warp_core::HostId,
         path: &std::path::Path,
     ) -> Option<crate::code::buffer_location::RemotePath> {
         let path_str = path.to_str()?;
-        let standardized = zap_ng_util::standardized_path::StandardizedPath::try_new(path_str)
+        let standardized = warp_util::standardized_path::StandardizedPath::try_new(path_str)
             .map_err(|e| {
                 log::warn!("无法将终端文件路径转换为远端路径 {path_str:?}: {e}");
             })
@@ -16609,7 +16603,7 @@ impl TerminalView {
     ))]
     fn remote_clicked_path_is_dir(
         &self,
-        session_id: zap_ng_core::SessionId,
+        session_id: warp_core::SessionId,
         path: &std::path::Path,
     ) -> bool {
         path.parent().is_some_and(|parent| {
@@ -16788,24 +16782,24 @@ impl TerminalView {
         self.paste(true, ctx);
     }
 
-    /// Tell the pane group to open a file within ZapNG.
-    fn open_file_in_zap_ng(&mut self, path: PathBuf, ctx: &mut ViewContext<Self>) {
+    /// Tell the pane group to open a file within Warp.
+    fn open_file_in_warp(&mut self, path: PathBuf, ctx: &mut ViewContext<Self>) {
         if let Some(session) = self
             .active_block_session_id()
             .and_then(|session_id| self.sessions.as_ref(ctx).get(session_id))
         {
-            ctx.emit(Event::OpenFileInZapNG { path, session })
+            ctx.emit(Event::OpenFileInWarp { path, session })
         }
     }
 
     #[cfg(feature = "local_fs")]
-    fn open_code_in_zap_ng(
+    fn open_code_in_warp(
         &mut self,
         source: CodeSource,
         layout: EditorLayout,
         ctx: &mut ViewContext<Self>,
     ) {
-        ctx.emit(Event::OpenCodeInZapNG { source, layout })
+        ctx.emit(Event::OpenCodeInWarp { source, layout })
     }
 
     fn open_code_diff(&self, view: ViewHandle<CodeDiffView>, ctx: &mut ViewContext<Self>) {
@@ -17255,7 +17249,7 @@ impl TerminalView {
             .and_then(|id| self.sessions.as_ref(ctx).get(id))
         {
             if let Some(info) = session.subshell_info() {
-                self.zapngify_state
+                self.warpify_state
                     .add_subshell_separator(info, self.model.clone(), ctx);
             }
         }
@@ -17678,7 +17672,7 @@ impl TerminalView {
                     return;
                 }
 
-                send_telemetry_from_ctx!(TelemetryEvent::InputAskZapNGAI, ctx);
+                send_telemetry_from_ctx!(TelemetryEvent::InputAskWarpAI, ctx);
                 AskAIType::FromTextSelection {
                     text: Arc::new(selected_input_text),
                     populate_input_box: true,
@@ -18284,9 +18278,9 @@ impl TerminalView {
                         env_var_collection_block.clear_selection(ctx);
                     });
                 }
-                Some(RichContentMetadata::ZapNGifySuccessBlock { .. }) => {
-                    // TODO(Simon): We should be checking for ZapNGifySuccessBlocks here as well.
-                    // The `ZapNGifySuccessBlock` implements a `SelectableArea`.
+                Some(RichContentMetadata::WarpifySuccessBlock { .. }) => {
+                    // TODO(Simon): We should be checking for WarpifySuccessBlocks here as well.
+                    // The `WarpifySuccessBlock` implements a `SelectableArea`.
                 }
                 _ => {}
             }
@@ -18548,9 +18542,9 @@ impl TerminalView {
             }
             AIBlockEvent::OpenCitation(citation) => match citation {
                 AIAgentCitation::WarpDriveObject { uid } => {
-                    ctx.emit(Event::ZapNGDriveObjectInPane(uid.clone()));
+                    ctx.emit(Event::OpenWarpDriveObjectInPane(uid.clone()));
                 }
-                AIAgentCitation::ZapNGDocumentation { path: _ } => {
+                AIAgentCitation::WarpDocumentation { path: _ } => {
                     // ZapNG fork 不继承上游 docs.warp.dev 文档站,
                     // 点击该类型引用暂不跳转。
                 }
@@ -18563,7 +18557,7 @@ impl TerminalView {
             }
             AIBlockEvent::OpenWorkflow { sync_id } => {
                 if let Some(object) = ObjectStoreModel::as_ref(ctx).get_workflow(sync_id) {
-                    ctx.emit(Event::ZapNGDriveObjectInPane(object.uid()));
+                    ctx.emit(Event::OpenWarpDriveObjectInPane(object.uid()));
                 }
             }
             AIBlockEvent::OpenSuggestedAgentModeWorkflowModal { workflow_and_id } => {
@@ -18633,11 +18627,11 @@ impl TerminalView {
                 self.handle_usage_footer_toggled(block.id(), *conversation_id, *is_expanded, ctx);
             }
             AIBlockEvent::OpenSettings => {
-                ctx.emit(Event::OpenSettings(SettingsSection::ZapNGAgent));
+                ctx.emit(Event::OpenSettings(SettingsSection::WarpAgent));
             }
             #[cfg(feature = "local_fs")]
-            AIBlockEvent::OpenCodeInZapNG { source, layout } => {
-                ctx.emit(Event::OpenCodeInZapNG {
+            AIBlockEvent::OpenCodeInWarp { source, layout } => {
+                ctx.emit(Event::OpenCodeInWarp {
                     source: source.clone(),
                     layout: *layout,
                 });
@@ -19646,8 +19640,8 @@ impl TerminalView {
                 ctx.emit(Event::OpenSettings(*section));
             }
             #[cfg(feature = "local_fs")]
-            InputEvent::OpenCodeInZapNG { source, layout } => {
-                ctx.emit(Event::OpenCodeInZapNG {
+            InputEvent::OpenCodeInWarp { source, layout } => {
+                ctx.emit(Event::OpenCodeInWarp {
                     source: source.clone(),
                     layout: *layout,
                 });
@@ -19777,7 +19771,7 @@ impl TerminalView {
 
         // When we insert rich content (including agent view blocks) we insert it immediately before
         // the active block (unless explicitly inserting below a long-running block). The active
-        // block is a special "zap-ng input" block that often exists even when it isn't user-visible.
+        // block is a special "warp input" block that often exists even when it isn't user-visible.
         //
         // So, for dedupe we check the first visible (non-zero height) item *immediately before the
         // active block*. This avoids false negatives caused by the active block itself.
@@ -20281,7 +20275,7 @@ impl TerminalView {
                 }
             }
         } else if self.is_long_running() {
-            self.on_ssh_zapngification_key_event(None, ctx);
+            self.on_ssh_warpification_key_event(None, ctx);
             let sequence =
                 EscCodes::build_escape_sequence(self.model.lock().deref(), &[EscCodes::ARROW_UP]);
             self.write_user_bytes_to_pty(sequence, ctx);
@@ -20876,7 +20870,7 @@ impl TerminalView {
                     self.update_incompatible_configuration_banner(session.shell().plugins(), ctx)
                 }
 
-                // honor_ps1 affects whether the ZapNG prompt is active, which
+                // honor_ps1 affects whether the Warp prompt is active, which
                 // determines if we need git status updates.
                 self.update_git_status_subscription(ctx);
             }
@@ -21158,11 +21152,11 @@ impl TerminalView {
         let icon = Container::new(
             ConstrainedBox::new(if has_active_filter {
                 icons::Icon::FilterFunnelFilled
-                    .to_zap_ng_ui_icon(appearance.theme().accent())
+                    .to_warpui_icon(appearance.theme().accent())
                     .finish()
             } else {
                 icons::Icon::FilterFunnel
-                    .to_zap_ng_ui_icon(
+                    .to_warpui_icon(
                         appearance
                             .theme()
                             .sub_text_color(appearance.theme().surface_2()),
@@ -21557,10 +21551,10 @@ impl TerminalView {
             }
         }
 
-        if let Some(open_in_zap_ng_banner) = &self.inline_banners_state.open_in_zap_ng_banner {
+        if let Some(open_in_warp_banner) = &self.inline_banners_state.open_in_warp_banner {
             inline_banners.insert(
-                open_in_zap_ng_banner.id,
-                render_open_in_zap_ng_banner(open_in_zap_ng_banner, self.view_id, appearance),
+                open_in_warp_banner.id,
+                render_open_in_warp_banner(open_in_warp_banner, self.view_id, appearance),
             );
         }
 
@@ -21786,7 +21780,7 @@ impl TerminalView {
 
         let mut subshell_separators = HashMap::new();
 
-        for (id, command) in self.zapngify_state.get_subshell_separators() {
+        for (id, command) in self.warpify_state.get_subshell_separators() {
             subshell_separators.insert(*id, render_subshell_separator(command.clone(), appearance));
         }
 
@@ -21798,8 +21792,8 @@ impl TerminalView {
             .active_block()
             .block_banner()
             .map(|banner| match banner {
-                WithinBlockBanner::ZapNGifyBanner(state) => {
-                    render_zapngification_banner(state, appearance, app)
+                WithinBlockBanner::WarpifyBanner(state) => {
+                    render_warpification_banner(state, appearance, app)
                 }
             });
 
@@ -22815,7 +22809,7 @@ impl TerminalView {
             SelectAll => self.select_all_text_from_input(ctx),
             Paste => self.paste_in_input(ctx),
             ShowCommandSearch => self.command_search_from_input(ctx),
-            AskZapNGAI => self.ask_ai(&AskAISource::SelectedInputText, ctx),
+            AskWarpAI => self.ask_ai(&AskAISource::SelectedInputText, ctx),
             ShowAICommandSearch => self.ai_command_search_from_input(ctx),
             SaveAsWorkflow => self.save_as_workflow_from_input(ctx),
             ToggleInputHintText => self.toggle_input_hint_text(ctx),
@@ -22843,7 +22837,7 @@ impl TerminalView {
                 // TODO (a11y) Keybindings should be taken from the actual user's
                 // configuration
                 "Press cmd-C to read and copy both command and output, and cmd-option-shift-C to read and copy output only. Press cmd-B to bookmark the block: you could navigate between bookmarked blocks quickly using option-up and option-down.",
-                ZapNGA11yRole::TextRole,
+                WarpA11yRole::TextRole,
             )
         })
     }
@@ -23003,7 +22997,7 @@ impl TerminalView {
             }
             Settings => {
                 if FeatureFlag::SSHTmuxWrapper.is_enabled() {
-                    ctx.emit(Event::OpenSettings(SettingsSection::ZapNGify));
+                    ctx.emit(Event::OpenSettings(SettingsSection::Warpify));
                 } else {
                     ctx.emit(Event::OpenSettings(SettingsSection::Features));
                 }
@@ -23113,7 +23107,7 @@ impl TerminalView {
     }
 
     /// Replace the terminal input buffer with the given command that is meant to open a subshell.
-    /// Set a flag that we should automatically bootstrap AKA "zapngify" the subshell when we
+    /// Set a flag that we should automatically bootstrap AKA "warpify" the subshell when we
     /// receive the [`AfterBlockStarted`] event.
     pub fn insert_subshell_command_and_bootstrap_if_supported(
         &mut self,
@@ -23345,7 +23339,7 @@ impl TerminalView {
         shell_type: ShellType,
         ctx: &mut ViewContext<Self>,
     ) {
-        // Attempt to auto zapngify the subshell when bootstrapped
+        // Attempt to auto warpify the subshell when bootstrapped
         self.pending_auto_bootstrap_shell_type = Some(shell_type);
 
         self.input.update(ctx, |input, ctx| {
@@ -23486,12 +23480,12 @@ impl TerminalView {
             return;
         };
 
-        let sshed = self.model.lock().is_zapngified_ssh() || session.is_legacy_ssh_session();
+        let sshed = self.model.lock().is_warpified_ssh() || session.is_legacy_ssh_session();
         if sshed && !paths.is_empty() && FeatureFlag::SshDragAndDrop.is_enabled() {
             self.initiate_ssh_file_upload(paths, ctx);
         } else {
             let input =
-                zap_ng_ui::clipboard_utils::escaped_paths_str(paths, Some(self.shell_family(ctx)));
+                warpui::clipboard_utils::escaped_paths_str(paths, Some(self.shell_family(ctx)));
             self.typed_characters_on_terminal(&input, ctx);
         }
     }
@@ -23537,33 +23531,31 @@ impl TerminalView {
             .and_then(|info| info.ssh_connection_info.clone())
     }
 
-    fn zapngify_ssh_session(&mut self, ctx: &mut ViewContext<Self>) {
-        self.zapngify_state.set_shell_detection_in_progress();
-        self.begin_ssh_zapngify_timeout(SSH_WARPIFY_TIMEOUT_DURATION, ctx);
+    fn warpify_ssh_session(&mut self, ctx: &mut ViewContext<Self>) {
+        self.warpify_state.set_shell_detection_in_progress();
+        self.begin_ssh_warpify_timeout(SSH_WARPIFY_TIMEOUT_DURATION, ctx);
         self.clear_line_editor_and_write_to_pty(
-            convert_script_to_one_line(&begin_zapngify_ssh_session_command(ctx)).into_bytes(),
+            convert_script_to_one_line(&begin_warpify_ssh_session_command(ctx)).into_bytes(),
             ctx,
         );
     }
 
-    fn continue_zapngify_ssh_session(
+    fn continue_warpify_ssh_session(
         &mut self,
         uname: &str,
         shell_type: ShellType,
         ctx: &mut ViewContext<Self>,
     ) {
-        self.zapngify_state.set_shell_type(&shell_type);
-        self.model
-            .lock()
-            .set_pending_zap_ng_initiated_control_mode();
-        if let Some(script) = zapngify_ssh_session_command(uname, shell_type, ctx) {
+        self.warpify_state.set_shell_type(&shell_type);
+        self.model.lock().set_pending_warp_initiated_control_mode();
+        if let Some(script) = warpify_ssh_session_command(uname, shell_type, ctx) {
             self.clear_line_editor_and_write_to_pty_with_mac_workaround_hack(
                 convert_script_to_one_line(&script).into_bytes(),
                 ctx,
             );
         } else {
             self.add_ssh_error_block(
-                ZapNGificationUnavailableReason::UnsupportedShell {
+                WarpificationUnavailableReason::UnsupportedShell {
                     shell_name: shell_type.name().to_string(),
                 },
                 ctx,
@@ -23571,7 +23563,7 @@ impl TerminalView {
         }
     }
 
-    fn install_tmux_and_zapngify(
+    fn install_tmux_and_warpify(
         &mut self,
         ctx: &mut ViewContext<Self>,
         install_method: &TmuxInstallMethod,
@@ -23580,46 +23572,43 @@ impl TerminalView {
         let install_script = &install_method.script;
         self.model
             .lock()
-            .set_pending_zap_ng_initiated_control_mode_with_install_tmux(install_with_root_method);
+            .set_pending_warp_initiated_control_mode_with_install_tmux(install_with_root_method);
         self.clear_line_editor_and_write_to_pty(
             convert_script_to_one_line(install_script).into_bytes(),
             ctx,
         );
     }
 
-    fn begin_ssh_zapngify_timeout(&mut self, duration: Duration, ctx: &mut ViewContext<Self>) {
-        let timeout_id = self.zapngify_state.replace_timeout_id();
+    fn begin_ssh_warpify_timeout(&mut self, duration: Duration, ctx: &mut ViewContext<Self>) {
+        let timeout_id = self.warpify_state.replace_timeout_id();
         let active_block_id = self.model.lock().block_list().active_block_id().clone();
         let system_details = self
-            .zapngify_state
+            .warpify_state
             .ssh_block_state()
             .and_then(|s| s.get_system_details(ctx))
             .to_owned();
-        self.zapngify_state
-            .add_ssh_zapngify_timeout_handle(ctx.spawn(
-                async move {
-                    Timer::after(duration).await;
-                    (timeout_id, active_block_id, system_details)
-                },
-                |terminal_view, (timeout_id, active_block_id, system_details), ctx| {
-                    let is_shell_detection = terminal_view
-                        .zapngify_state
-                        .is_shell_detection_in_progress();
-                    if timeout_id == terminal_view.zapngify_state.timeout_id()
-                        && terminal_view.model.lock().block_list().active_block_id()
-                            == &active_block_id
-                    {
-                        terminal_view.add_ssh_error_block(
-                            ZapNGificationUnavailableReason::Timeout {
-                                is_tmux_install: false,
-                                is_shell_detection,
-                                system_details,
-                            },
-                            ctx,
-                        );
-                    }
-                },
-            ));
+        self.warpify_state.add_ssh_warpify_timeout_handle(ctx.spawn(
+            async move {
+                Timer::after(duration).await;
+                (timeout_id, active_block_id, system_details)
+            },
+            |terminal_view, (timeout_id, active_block_id, system_details), ctx| {
+                let is_shell_detection =
+                    terminal_view.warpify_state.is_shell_detection_in_progress();
+                if timeout_id == terminal_view.warpify_state.timeout_id()
+                    && terminal_view.model.lock().block_list().active_block_id() == &active_block_id
+                {
+                    terminal_view.add_ssh_error_block(
+                        WarpificationUnavailableReason::Timeout {
+                            is_tmux_install: false,
+                            is_shell_detection,
+                            system_details,
+                        },
+                        ctx,
+                    );
+                }
+            },
+        ));
     }
 
     fn handle_detected_end_of_ssh_login(
@@ -23628,7 +23617,7 @@ impl TerminalView {
         ctx: &mut ViewContext<TerminalView>,
     ) {
         match check_type {
-            SshLoginStatus::RecheckBeforeZapNGifying => {
+            SshLoginStatus::RecheckBeforeWarpifying => {
                 // After we receive a line of output from ssh that is NOT prompting for user input (unlike "Enter passphrase: "),
                 // we wait and repeat the check after a small delay in case the state returned to something that's user-input bound.
                 // For example, say the output that kicked off this event was "Permission denied, please try again." and
@@ -23639,7 +23628,7 @@ impl TerminalView {
                 let active_block_id = self.model.lock().block_list().active_block_id().clone();
                 ctx.spawn(
                     async {
-                        zap_ng_ui::r#async::Timer::after(Duration::from_secs(3)).await;
+                        warpui::r#async::Timer::after(Duration::from_secs(3)).await;
                         active_block_id
                     },
                     move |terminal_view, active_block_id, _| {
@@ -23650,21 +23639,21 @@ impl TerminalView {
                     },
                 );
             }
-            SshLoginStatus::ReadyToZapNGify => {
-                // After the confirmation check, we are confident enough to auto-zapngify or offer warpification.
-                let Some(command) = &self.zapngify_state.get_pending_ssh_command() else {
+            SshLoginStatus::ReadyToWarpify => {
+                // After the confirmation check, we are confident enough to auto-warpify or offer warpification.
+                let Some(command) = &self.warpify_state.get_pending_ssh_command() else {
                     return;
                 };
-                let ssh_host = &self.zapngify_state.get_pending_ssh_host();
+                let ssh_host = &self.warpify_state.get_pending_ssh_host();
 
                 let shell_family = self.shell_family(ctx);
-                let zapngify_settings = ZapNGifySettings::as_ref(ctx);
+                let warpify_settings = WarpifySettings::as_ref(ctx);
 
-                let ssh_interactive_session_event = evaluate_zapngify_ssh_host(
+                let ssh_interactive_session_event = evaluate_warpify_ssh_host(
                     command,
                     ssh_host.as_deref(),
                     shell_family,
-                    zapngify_settings,
+                    warpify_settings,
                 );
 
                 if let SshInteractiveSessionDetected::ShouldPromptWarpification {
@@ -23673,12 +23662,12 @@ impl TerminalView {
                 } = ssh_interactive_session_event
                 {
                     if FeatureFlag::WarpifyFooter.is_enabled() {
-                        self.show_zapngify_footer(
-                            ZapNGificationMode::ssh(command.clone(), host.to_owned()),
+                        self.show_warpify_footer(
+                            WarpificationMode::ssh(command.clone(), host.to_owned()),
                             ctx,
                         );
                     } else {
-                        self.add_ssh_zapngify_prompt(command, host.to_owned(), ctx)
+                        self.add_ssh_warpify_prompt(command, host.to_owned(), ctx)
                     }
                 }
 
@@ -23690,12 +23679,12 @@ impl TerminalView {
         }
     }
 
-    /// Shows the zapngify footer for a detected subshell/SSH command.
-    fn show_zapngify_footer(&mut self, mode: ZapNGificationMode, ctx: &mut ViewContext<Self>) {
+    /// Shows the warpify footer for a detected subshell/SSH command.
+    fn show_warpify_footer(&mut self, mode: WarpificationMode, ctx: &mut ViewContext<Self>) {
         let model = self.model.lock();
 
         // Shared session viewers can't initiate warpification currently.
-        // Don't show the zapngify footer when an agent is monitoring the command either.
+        // Don't show the warpify footer when an agent is monitoring the command either.
         if model.shared_session_status().is_viewer()
             || model.block_list().active_block().is_agent_monitoring()
         {
@@ -23705,11 +23694,11 @@ impl TerminalView {
 
         let is_ssh = mode.is_ssh();
         self.use_agent_footer.update(ctx, |footer, ctx| {
-            footer.set_zapngify_mode(mode, ctx);
+            footer.set_warpify_mode(mode, ctx);
         });
         self.maybe_show_use_agent_footer_in_blocklist(ctx);
 
-        send_telemetry_from_ctx!(TelemetryEvent::ZapNGifyFooterShown { is_ssh }, ctx);
+        send_telemetry_from_ctx!(TelemetryEvent::WarpifyFooterShown { is_ssh }, ctx);
     }
 
     fn show_initialization_block(&mut self) {
@@ -23766,7 +23755,7 @@ impl TypedActionView for TerminalView {
                     .map_or(Empty, |selected| {
                         Custom(AccessibilityContent::new_without_help(
                             selected,
-                            ZapNGA11yRole::TextRole,
+                            WarpA11yRole::TextRole,
                         ))
                     })
             }
@@ -23792,7 +23781,7 @@ impl TypedActionView for TerminalView {
             BookmarkBlock(_) | BookmarkSelectedBlock => {
                 Custom(AccessibilityContent::new_without_help(
                     "Toggle Bookmark block",
-                    ZapNGA11yRole::TextRole,
+                    WarpA11yRole::TextRole,
                 ))
             }
             ExpandBlockSelectionAbove | ExpandBlockSelectionBelow => {
@@ -23814,19 +23803,19 @@ impl TypedActionView for TerminalView {
                     "Selected all {} blocks.",
                     self.num_non_hidden_selected_blocks()
                 ),
-                ZapNGA11yRole::TextRole,
+                WarpA11yRole::TextRole,
             )),
             ScrollToBottomOfSelectedBlocks => Custom(AccessibilityContent::new_without_help(
                 "Scrolled to bottom of selected block".to_string(),
-                ZapNGA11yRole::TextRole,
+                WarpA11yRole::TextRole,
             )),
             ScrollToTopOfSelectedBlocks => Custom(AccessibilityContent::new_without_help(
                 "Scrolled to top of selected block".to_string(),
-                ZapNGA11yRole::TextRole,
+                WarpA11yRole::TextRole,
             )),
             ScrollToBottomOfOverhangingBlock(_) => Custom(AccessibilityContent::new_without_help(
                 "Scrolled to bottom of bottommost visible block".to_string(),
-                ZapNGA11yRole::TextRole,
+                WarpA11yRole::TextRole,
             )),
             CopyOutputs => {
                 let mut outputs = vec![];
@@ -23847,7 +23836,7 @@ impl TypedActionView for TerminalView {
                 );
                 Custom(AccessibilityContent::new_without_help(
                     text,
-                    ZapNGA11yRole::TextRole,
+                    WarpA11yRole::TextRole,
                 ))
             }
             Copy => {
@@ -23866,7 +23855,7 @@ impl TypedActionView for TerminalView {
                 let text = format!("Copied {} blocks.\n{}", blocks.len(), blocks.join("\n"));
                 Custom(AccessibilityContent::new_without_help(
                     text,
-                    ZapNGA11yRole::TextRole,
+                    WarpA11yRole::TextRole,
                 ))
             }
             FocusInputAndClearSelection => {
@@ -23874,7 +23863,7 @@ impl TypedActionView for TerminalView {
                     crate::i18n::t_or(INPUT_A11Y_LABEL_KEY, INPUT_A11Y_LABEL_KEY),
                     // TODO (a11y) use bindings from user settings
                     crate::i18n::t_or(INPUT_A11Y_HELPER_KEY, INPUT_A11Y_HELPER_KEY),
-                    ZapNGA11yRole::TextareaRole,
+                    WarpA11yRole::TextareaRole,
                 ))
             }
             KeyDown(key) => {
@@ -23885,24 +23874,24 @@ impl TypedActionView for TerminalView {
                 };
                 Custom(AccessibilityContent::new_without_help(
                     label,
-                    ZapNGA11yRole::TextareaRole,
+                    WarpA11yRole::TextareaRole,
                 ))
             }
             OpenBlockFilterEditor(block_index) => Custom(AccessibilityContent::new_without_help(
                 format!("Open block filter editor for block {block_index}"),
-                ZapNGA11yRole::TextRole,
+                WarpA11yRole::TextRole,
             )),
             ShowInitializationBlock => Custom(AccessibilityContent::new_without_help(
                 "Showed initialization block",
-                ZapNGA11yRole::TextareaRole,
+                WarpA11yRole::TextareaRole,
             )),
-            ShowZapNGifySettings => Custom(AccessibilityContent::new_without_help(
+            ShowWarpifySettings => Custom(AccessibilityContent::new_without_help(
                 "Opened Warpify Settings",
-                ZapNGA11yRole::ButtonRole,
+                WarpA11yRole::ButtonRole,
             )),
             OpenFilesPalette { .. } => Custom(AccessibilityContent::new_without_help(
                 "Opened file search palette",
-                ZapNGA11yRole::ButtonRole,
+                WarpA11yRole::ButtonRole,
             )),
             InsertCommandCorrection { .. }
             | BlockListContextMenu(_)
@@ -23938,7 +23927,7 @@ impl TypedActionView for TerminalView {
             | CopyGridSecret(_)
             | CopyRichContentSecret(_)
             | ShowInFileExplorer(_)
-            | OpenFileInZapNG(_)
+            | OpenFileInWarp(_)
             | CtrlD
             | CtrlC
             | ClearSelectionsWhenShellMode
@@ -23948,7 +23937,7 @@ impl TypedActionView for TerminalView {
             | ControlSequence(_)
             | TriggerSubshellBootstrap
             | ShowSubshellBanner(_)
-            | DismissZapNGifyBanner(_)
+            | DismissWarpifyBanner(_)
             | OpenBlockListContextMenu
             | AliasExpansionBanner(_)
             | VimModeBanner(_)
@@ -23957,8 +23946,8 @@ impl TypedActionView for TerminalView {
             | OnboardingFlow(_)
             | ImportSettings
             | DragAndDropFiles(_)
-            | ZapNGifySSHSession
-            | ShowZapNGifySshBanner(_, _)
+            | WarpifySSHSession
+            | ShowWarpifySshBanner(_, _)
             | NotifySshErrorBlock(_)
             | ToggleBlockFilterOnSelectedOrLastBlock(_)
             | SetMarkedText { .. }
@@ -23967,32 +23956,32 @@ impl TypedActionView for TerminalView {
             | ToggleAIDocumentPane
             | ClearMarkedText => ActionAccessibilityContent::from_debug(),
             #[cfg(feature = "local_fs")]
-            OpenCodeInZapNG { .. } => ActionAccessibilityContent::from_debug(),
-            OpenInZapNGBanner(action) => self.open_in_zap_ng_banner_accessibility_content(*action),
+            OpenCodeInWarp { .. } => ActionAccessibilityContent::from_debug(),
+            OpenInWarpBanner(action) => self.open_in_warp_banner_accessibility_content(*action),
             OpenAIBlockAttachedBlocksMenu { .. } => Custom(AccessibilityContent::new_without_help(
                 "Open list of blocks attached as context to this AI query.".to_owned(),
-                ZapNGA11yRole::PopoverRole,
+                WarpA11yRole::PopoverRole,
             )),
             OpenAIBlockOverflowMenu { .. } => Custom(AccessibilityContent::new_without_help(
                 "Open overflow menu with copy options for this AI block.".to_owned(),
-                ZapNGA11yRole::PopoverRole,
+                WarpA11yRole::PopoverRole,
             )),
             RewindAIConversation { .. } => Custom(AccessibilityContent::new_without_help(
                 "Show confirmation dialog to rewind to before this point in the AI conversation."
                     .to_owned(),
-                ZapNGA11yRole::ButtonRole,
+                WarpA11yRole::ButtonRole,
             )),
             ExecuteRewindAIConversation { .. } => Custom(AccessibilityContent::new_without_help(
                 "Execute rewind to before this point in the AI conversation.".to_owned(),
-                ZapNGA11yRole::ButtonRole,
+                WarpA11yRole::ButtonRole,
             )),
             SelectAIAttachedBlock(_) => Custom(AccessibilityContent::new_without_help(
                 "Click on a block attached as context to this AI query.".to_owned(),
-                ZapNGA11yRole::ButtonRole,
+                WarpA11yRole::ButtonRole,
             )),
             PickRepoToOpen => Custom(AccessibilityContent::new_without_help(
                 "Use file picker to select a git repository".to_owned(),
-                ZapNGA11yRole::PopoverRole,
+                WarpA11yRole::PopoverRole,
             )),
             #[cfg(feature = "voice_input")]
             ToggleCLIAgentVoiceInput(_) => Empty,
@@ -24368,16 +24357,16 @@ impl TypedActionView for TerminalView {
 
                 ctx.open_file_path_in_explorer(path);
             }
-            OpenFileInZapNG(path) => {
-                self.open_file_in_zap_ng(path.clone(), ctx);
+            OpenFileInWarp(path) => {
+                self.open_file_in_warp(path.clone(), ctx);
             }
             #[cfg(feature = "local_fs")]
-            OpenCodeInZapNG {
+            OpenCodeInWarp {
                 path,
                 layout,
                 line_col,
             } => {
-                self.open_code_in_zap_ng(
+                self.open_code_in_warp(
                     CodeSource::Link {
                         path: path.clone(),
                         range_start: *line_col,
@@ -24413,35 +24402,35 @@ impl TypedActionView for TerminalView {
             TriggerSubshellBootstrap => self.trigger_subshell_bootstrap(None, false, ctx),
             ShowSubshellBanner(command) => {
                 // Abort handle is no longer needed since we've waited the 1s already.
-                self.zapngify_state.take_subshell_banner_abort_handle();
+                self.warpify_state.take_subshell_banner_abort_handle();
 
-                let zapngify_keybinding =
+                let warpify_keybinding =
                     keybinding_name_to_keystroke("terminal:warpify_subshell", ctx);
-                self.show_zapngify_banner(
-                    ZapNGificationMode::subshell(command.to_owned()),
+                self.show_warpify_banner(
+                    WarpificationMode::subshell(command.to_owned()),
                     "Subshell",
                     "subshell",
-                    zapngify_keybinding,
+                    warpify_keybinding,
                     TelemetryEvent::ShowSubshellBanner,
                     ctx,
                 );
             }
-            ShowZapNGifySshBanner(command, host) => {
-                let zapngify_keybinding =
+            ShowWarpifySshBanner(command, host) => {
+                let warpify_keybinding =
                     keybinding_name_to_keystroke("terminal:warpify_ssh_session", ctx);
-                self.show_zapngify_banner(
-                    ZapNGificationMode::ssh(command.to_string(), host.to_owned()),
+                self.show_warpify_banner(
+                    WarpificationMode::ssh(command.to_string(), host.to_owned()),
                     "SSH Session",
                     "SSH session",
-                    zapngify_keybinding,
-                    TelemetryEvent::SshTmuxZapNGifyBannerDisplayed,
+                    warpify_keybinding,
+                    TelemetryEvent::SshTmuxWarpifyBannerDisplayed,
                     ctx,
                 );
             }
-            DismissZapNGifyBanner(remember) => {
-                self.dismiss_zapngify_banner(remember, ctx);
+            DismissWarpifyBanner(remember) => {
+                self.dismiss_warpify_banner(remember, ctx);
                 if remember.is_ssh() {
-                    send_telemetry_from_ctx!(TelemetryEvent::SshTmuxZapNGifyBlockDismissed, ctx);
+                    send_telemetry_from_ctx!(TelemetryEvent::SshTmuxWarpifyBlockDismissed, ctx);
                 } else {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::DeclineSubshellBootstrap {
@@ -24453,7 +24442,7 @@ impl TypedActionView for TerminalView {
             }
             InsertMostRecentCommandCorrection => self.insert_most_recent_command_correction(ctx),
             AliasExpansionBanner(action) => self.alias_expansion_banner_action(*action, ctx),
-            OpenInZapNGBanner(action) => self.handle_open_in_zap_ng_banner_action(*action, ctx),
+            OpenInWarpBanner(action) => self.handle_open_in_warp_banner_action(*action, ctx),
             OpenBlockFilterEditor(block_index) => {
                 self.open_block_filter_editor(*block_index, OpenedFromClick::Yes, ctx)
             }
@@ -24511,11 +24500,11 @@ impl TypedActionView for TerminalView {
             DragAndDropFiles(paths) => {
                 self.drag_and_drop_files(paths, ctx);
             }
-            ZapNGifySSHSession => self.add_ssh_zapngifying_block(ctx),
+            WarpifySSHSession => self.add_ssh_warpifying_block(ctx),
             NotifySshErrorBlock(action) => {
                 if let Some(SshBlockState::Error {
                     handle: ssh_error_block_handle,
-                }) = self.zapngify_state.ssh_block_state()
+                }) = self.warpify_state.ssh_block_state()
                 {
                     ssh_error_block_handle.update(ctx, |error_block, ctx| {
                         error_block.handle_action(action, ctx);
@@ -24652,8 +24641,7 @@ impl TypedActionView for TerminalView {
                 else {
                     return;
                 };
-                let sshed =
-                    self.model.lock().is_zapngified_ssh() || session.is_legacy_ssh_session();
+                let sshed = self.model.lock().is_warpified_ssh() || session.is_legacy_ssh_session();
                 if sshed && !self.is_file_drop_target {
                     self.is_file_drop_target = true;
                     ctx.notify();
@@ -24690,7 +24678,7 @@ impl TypedActionView for TerminalView {
             LoadAgentModeConversation => {
                 self.load_agent_mode_conversation(ctx);
             }
-            ShowZapNGifySettings => ctx.emit(Event::OpenSettings(SettingsSection::ZapNGify)),
+            ShowWarpifySettings => ctx.emit(Event::OpenSettings(SettingsSection::Warpify)),
             DeleteAttachment { index } => {
                 self.ai_context_model.update(ctx, |context_model, ctx| {
                     context_model.remove_pending_attachment(*index, ctx);
@@ -24842,13 +24830,11 @@ impl TypedActionView for TerminalView {
             }
             OpenProjectRulesPane => {
                 if let Some(current_dir) = self.pwd() {
-                    let mut zap_ng_md_path = PathBuf::from(&current_dir);
-                    zap_ng_md_path.push(WARP_MD_PATH);
+                    let mut warp_md_path = PathBuf::from(&current_dir);
+                    warp_md_path.push(WARP_MD_PATH);
                     #[cfg(feature = "local_fs")]
-                    ctx.emit(Event::OpenCodeInZapNG {
-                        source: CodeSource::ProjectRules {
-                            path: zap_ng_md_path,
-                        },
+                    ctx.emit(Event::OpenCodeInWarp {
+                        source: CodeSource::ProjectRules { path: warp_md_path },
                         layout: *crate::util::file::external_editor::EditorSettings::as_ref(ctx)
                             .open_file_layout
                             .value(),
@@ -24878,7 +24864,7 @@ impl TypedActionView for TerminalView {
 
                     match skill_reference {
                         SkillReference::Path(path) => {
-                            ctx.emit(Event::OpenCodeInZapNG {
+                            ctx.emit(Event::OpenCodeInWarp {
                                 source: CodeSource::Skill {
                                     reference: skill_reference.clone(),
                                     path: path.clone(),
@@ -25516,7 +25502,7 @@ impl View for TerminalView {
         }
     }
 
-    fn keymap_context(&self, app: &AppContext) -> zap_ng_ui::keymap::Context {
+    fn keymap_context(&self, app: &AppContext) -> warpui::keymap::Context {
         let mut context = Self::default_keymap_context();
         context.map.insert(
             "TerminalView_BlockSelectionCardinality",
@@ -25609,7 +25595,7 @@ impl View for TerminalView {
             context.set.insert(init::ROOT_AMBIENT_AGENT_PANE_KEY);
         }
 
-        if let Some(WithinBlockBanner::ZapNGifyBanner(state)) =
+        if let Some(WithinBlockBanner::WarpifyBanner(state)) =
             model_lock.block_list().active_block().block_banner()
         {
             if state.is_ssh() {
@@ -25619,17 +25605,17 @@ impl View for TerminalView {
             }
         }
 
-        // Also set the zapngify context when the footer (flag-gated replacement
+        // Also set the warpify context when the footer (flag-gated replacement
         // for the in-block banner) is active, so the ctrl-i keybinding works.
-        if let Some(zapngify_mode) = self.use_agent_footer.as_ref(app).zapngify_mode(app) {
-            if zapngify_mode.is_ssh() {
+        if let Some(warpify_mode) = self.use_agent_footer.as_ref(app).warpify_mode(app) {
+            if warpify_mode.is_ssh() {
                 context.set.insert("SshWarpificationBanner");
             } else {
                 context.set.insert("SubshellBanner");
             }
         }
 
-        if let Some(SshBlockState::Error { .. }) = self.zapngify_state.ssh_block_state() {
+        if let Some(SshBlockState::Error { .. }) = self.warpify_state.ssh_block_state() {
             context.set.insert(SSH_ERROR_BLOCK_VISIBLE_KEY);
         }
 
@@ -26077,7 +26063,7 @@ fn render_onekey_search_header(
     let theme = appearance.theme();
     let search_icon = ConstrainedBox::new(
         icons::Icon::SearchSmall
-            .to_zap_ng_ui_icon(theme.sub_text_color(theme.surface_2()))
+            .to_warpui_icon(theme.sub_text_color(theme.surface_2()))
             .finish(),
     )
     .with_width(16.)
@@ -26106,7 +26092,7 @@ fn maybe_wrap_terminal_element_in_scrollable(
     vertical_scroll_handle: ScrollStateHandle,
     horizontal_scroll_handle: ClippedScrollStateHandle,
     required_terminal_width: f32,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
     element: impl NewScrollableElement + 'static,
 ) -> Box<dyn Element> {
     let nonactive_thumb_background = theme.disabled_text_color(theme.background()).into();

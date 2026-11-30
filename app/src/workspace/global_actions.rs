@@ -11,10 +11,10 @@ use std::time::Duration;
 // debug action 随 AuthClient 一同物理删。
 use ::settings::ToggleableSetting;
 use futures::stream::AbortHandle;
-use zap_ng_core::execution_mode::AppExecutionMode;
-use zap_ng_ui::r#async::Timer;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, TypedActionView};
+use warp_core::execution_mode::AppExecutionMode;
+use warpui::r#async::Timer;
+use warpui::windowing::WindowManager;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity, TypedActionView};
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::AIAgentExchangeId;

@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::color::coloru_with_opacity;
-use zap_ng_core::ui::theme::{Fill, ZapNGTheme};
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::elements::{ConstrainedBox, Container, CornerRadius, Radius};
-use zap_ng_ui::Element;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::coloru_with_opacity;
+use warp_core::ui::theme::{Fill, WarpTheme};
+use warpui::color::ColorU;
+use warpui::elements::{ConstrainedBox, Container, CornerRadius, Radius};
+use warpui::Element;
 
 use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::agent_conversations_model::AgentRunDisplayStatus;
@@ -18,17 +18,17 @@ use crate::ui_components::icons::Icon;
 pub const STATUS_ELEMENT_PADDING: f32 = 2.;
 
 pub trait StatusElementStyle {
-    fn status_icon_and_color(&self, theme: &ZapNGTheme) -> (Icon, ColorU);
+    fn status_icon_and_color(&self, theme: &WarpTheme) -> (Icon, ColorU);
 }
 
 impl StatusElementStyle for ConversationStatus {
-    fn status_icon_and_color(&self, theme: &ZapNGTheme) -> (Icon, ColorU) {
+    fn status_icon_and_color(&self, theme: &WarpTheme) -> (Icon, ColorU) {
         ConversationStatus::status_icon_and_color(self, theme)
     }
 }
 
 impl StatusElementStyle for AgentRunDisplayStatus {
-    fn status_icon_and_color(&self, theme: &ZapNGTheme) -> (Icon, ColorU) {
+    fn status_icon_and_color(&self, theme: &WarpTheme) -> (Icon, ColorU) {
         AgentRunDisplayStatus::status_icon_and_color(self, theme)
     }
 }
@@ -43,7 +43,7 @@ pub fn render_status_element(
     let (icon, color) = status.status_icon_and_color(theme);
 
     Container::new(
-        ConstrainedBox::new(icon.to_zap_ng_ui_icon(Fill::from(color)).finish())
+        ConstrainedBox::new(icon.to_warpui_icon(Fill::from(color)).finish())
             .with_width(icon_size)
             .with_height(icon_size)
             .finish(),

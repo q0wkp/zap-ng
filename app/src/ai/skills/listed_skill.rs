@@ -6,7 +6,7 @@
 
 use ai::skills::{ParsedSkill, SkillProvider, SkillReference, SkillScope};
 use serde::{Deserialize, Serialize};
-use zap_ng_core::ui::icons::Icon;
+use warp_core::ui::icons::Icon;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub struct SkillDescriptor {
@@ -15,7 +15,7 @@ pub struct SkillDescriptor {
     pub description: String,
     /// The scope of the skill.
     pub scope: SkillScope,
-    /// The provider/origin of the skill (Claude, Codex, or ZapNG).
+    /// The provider/origin of the skill (Claude, Codex, or Warp).
     /// None if the skill path didn't match a known provider directory.
     pub provider: SkillProvider,
     /// Override icon for this skill. When set, rendering code should use this

@@ -8,15 +8,15 @@ use std::ops::Range;
 
 use string_offset::CharOffset;
 #[cfg(not(target_family = "wasm"))]
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::send_telemetry_from_ctx;
+use warp_core::channel::ChannelState;
+use warp_core::send_telemetry_from_ctx;
 #[cfg(not(target_family = "wasm"))]
-use zap_ng_editor::content::find::SearchConfig;
+use warp_editor::content::find::SearchConfig;
 #[cfg(not(target_family = "wasm"))]
-use zap_ng_editor::search::Searcher;
-use zap_ng_editor::search::{RestorableSearchResults, SelectedResult};
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ViewHandle, WeakViewHandle};
+use warp_editor::search::Searcher;
+use warp_editor::search::{RestorableSearchResults, SelectedResult};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{AppContext, Entity, EntityId, ModelContext, ViewHandle, WeakViewHandle};
 
 use crate::code::local_code_editor::LocalCodeEditorView;
 use crate::code_review::code_review_view::CodeReviewView;
@@ -227,7 +227,7 @@ impl CodeReviewFindModel {
         &self,
         editor_id: EntityId,
         ctx: &AppContext,
-    ) -> Option<zap_ng_ui::ModelHandle<Searcher>> {
+    ) -> Option<warpui::ModelHandle<Searcher>> {
         let view = self.weak_view_handle.upgrade(ctx);
         if view.is_none() {
             if ChannelState::enable_debug_features() {

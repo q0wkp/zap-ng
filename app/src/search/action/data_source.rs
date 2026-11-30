@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
-use zap_ng_ui::keymap::{BindingId, DescriptionContext};
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle};
+use warpui::keymap::{BindingId, DescriptionContext};
+use warpui::{AppContext, Entity, ModelContext, ModelHandle};
 
 use crate::search::action::search_item::MatchedBinding;
 use crate::search::binding_source::BindingSource;
@@ -31,7 +31,7 @@ impl CommandBindingDataSource {
         // Tantivy 默认 tokenizer 不切 CJK,会把整段中文描述当成单 token 做前缀匹配,
         // 导致 zh-CN 下搜"主题"无法命中"打开主题选择器"。
         // 同时 fuzzy 还能让英文 keyword 经子序列匹配命中 binding.name(见下方 search 实现)。
-        let _ = zap_ng_core::features::FeatureFlag::UseTantivySearch.is_enabled();
+        let _ = warp_core::features::FeatureFlag::UseTantivySearch.is_enabled();
         Self::new_fuzzy(binding_source, ctx)
     }
 
@@ -214,7 +214,7 @@ mod full_text_searcher {
     use std::sync::Arc;
 
     use fuzzy_match::FuzzyMatchResult;
-    use zap_ng_ui::keymap::{BindingId, DescriptionContext};
+    use warpui::keymap::{BindingId, DescriptionContext};
 
     use crate::define_search_schema;
     use crate::search::action::data_source::{is_excluded_binding, ActionSearcher, SearcherAction};

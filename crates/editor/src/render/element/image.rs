@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{CacheOption, Image};
-use zap_ng_ui::geometry::vector::vec2f;
-use zap_ng_ui::{Element, SizeConstraint};
+use warpui::elements::{CacheOption, Image};
+use warpui::geometry::vector::vec2f;
+use warpui::{Element, SizeConstraint};
 
 use super::{RenderContext, RenderableBlock};
 use crate::extract_block;
@@ -38,8 +38,8 @@ impl RenderableBlock for RenderableImage {
     fn layout(
         &mut self,
         model: &RenderState,
-        ctx: &mut zap_ng_ui::LayoutContext,
-        app: &zap_ng_ui::AppContext,
+        ctx: &mut warpui::LayoutContext,
+        app: &warpui::AppContext,
     ) {
         let content = model.content();
         let (asset_source, config) = extract_block!(
@@ -59,7 +59,7 @@ impl RenderableBlock for RenderableImage {
         self.image_element = Some(Box::new(image));
     }
 
-    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, app: &zap_ng_ui::AppContext) {
+    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, app: &warpui::AppContext) {
         let content = model.content();
         let positioned_image = extract_block!(
             self.viewport_item,
@@ -82,7 +82,7 @@ impl RenderableBlock for RenderableImage {
         }
 
         if selected {
-            let rect_bounds = zap_ng_ui::geometry::rect::RectF::new(screen_position, size);
+            let rect_bounds = warpui::geometry::rect::RectF::new(screen_position, size);
             ctx.paint
                 .scene
                 .draw_rect_with_hit_recording(rect_bounds)

@@ -6,7 +6,7 @@
 use std::fmt::Debug;
 use std::iter::zip;
 
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::ArgumentsState;
 use crate::workflows::workflow::Argument;

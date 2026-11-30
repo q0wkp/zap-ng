@@ -6,7 +6,7 @@
 
 use std::sync::mpsc::SyncSender;
 
-use zap_ng_ui::{Entity, ModelHandle, SingletonEntity};
+use warpui::{Entity, ModelHandle, SingletonEntity};
 
 use crate::banner::BannerState;
 use crate::persistence::ModelEvent;
@@ -36,7 +36,7 @@ use crate::settings::SettingsFileError;
 /// * Use a Receiver if you need to receive communication in the main thread
 ///   sent from another thread. This would need to be used in conjunction with
 ///   `ViewContext#spawn_stream_local` which polls the receiver for values.
-///   One example use case could be receiving updates from the zap-ng config watcher
+///   One example use case could be receiving updates from the warp config watcher
 ///   thread. Note that `spawn_stream_local` is polling on the main thread, so
 ///   we should call this sparingly. It's easy to unintentionally call this from
 ///   a view that's instantiated many times in the app (e.g. EditorView). Instead
@@ -61,7 +61,7 @@ pub struct GlobalResourceHandles {
 
 impl GlobalResourceHandles {
     #[cfg(any(test, feature = "integration_tests"))]
-    pub fn mock(app: &mut zap_ng_ui::App) -> Self {
+    pub fn mock(app: &mut warpui::App) -> Self {
         let user_default_shell_unsupported_banner_model_handle =
             app.add_model(|_| BannerState::default());
         let tips_completed = app.add_model(|_| TipsCompleted::default());

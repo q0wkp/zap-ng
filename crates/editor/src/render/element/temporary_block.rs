@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::theme::Fill;
+use warp_core::ui::theme::Fill;
 
 use super::RenderableBlock;
 use super::paint::RenderContext;
@@ -42,17 +42,12 @@ impl RenderableBlock for RenderableTemporaryBlock {
     fn layout(
         &mut self,
         _model: &RenderState,
-        _ctx: &mut zap_ng_ui::LayoutContext,
-        _app: &zap_ng_ui::AppContext,
+        _ctx: &mut warpui::LayoutContext,
+        _app: &warpui::AppContext,
     ) {
     }
 
-    fn paint(
-        &mut self,
-        model: &RenderState,
-        ctx: &mut RenderContext,
-        _app: &zap_ng_ui::AppContext,
-    ) {
+    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, _app: &warpui::AppContext) {
         // We cannot use `extract_block` macro here since we need to locate the viewport item by content height instead of charoffset
         // (temporary block has an offset of zero).
         let content = model.content();

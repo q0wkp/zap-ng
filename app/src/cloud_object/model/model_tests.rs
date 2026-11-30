@@ -7,7 +7,7 @@
 use chrono::Utc;
 use lazy_static::lazy_static;
 use settings::{RespectUserSyncSetting, SyncToCloud};
-use zap_ng_ui::{App, ModelHandle};
+use warpui::{App, ModelHandle};
 
 use super::*;
 use crate::auth::{AuthManager, AuthStateProvider, UserUid, TEST_USER_UID};

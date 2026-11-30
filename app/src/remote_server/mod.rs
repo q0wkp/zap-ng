@@ -49,8 +49,8 @@ pub fn run_daemon(_identity_key: String) -> anyhow::Result<()> {
 /// Forwards changes of the crash reporting preference to every connected
 /// daemon, so that each follows the user's current choice.
 #[cfg(not(target_family = "wasm"))]
-pub fn wire_preference_forwarding(ctx: &mut zap_ng_ui::AppContext) {
-    use zap_ng_ui::SingletonEntity;
+pub fn wire_preference_forwarding(ctx: &mut warpui::AppContext) {
+    use warpui::SingletonEntity;
 
     use crate::remote_server::manager::RemoteServerManager;
     use crate::settings::{PrivacySettings, PrivacySettingsChangedEvent};

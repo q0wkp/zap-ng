@@ -11,23 +11,23 @@ use regex::Regex;
 use settings::{Setting, ToggleableSetting};
 use strum::IntoEnumIterator;
 use thousands::Separable;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{
+use warp_core::context_flag::ContextFlag;
+use warp_core::features::FeatureFlag;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
     Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Empty,
     Expanded, Fill, Flex, FormattedTextElement, HighlightedHyperlink, Hoverable, HyperlinkLens,
     HyperlinkUrl, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius,
     Shrinkable, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::ContextPredicate;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::text_layout::TextAlignment;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::ui_components::slider::SliderStateHandle;
-use zap_ng_ui::ui_components::switch::SwitchStateHandle;
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::ContextPredicate;
+use warpui::platform::Cursor;
+use warpui::text_layout::TextAlignment;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::slider::SliderStateHandle;
+use warpui::ui_components::switch::SwitchStateHandle;
+use warpui::{
     id, Action, AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -86,8 +86,8 @@ use crate::workspaces::user_workspaces::UserWorkspacesEvent;
 /// When `None`, the page shows all widgets (legacy/full view).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AISubpage {
-    /// The main "ZapNGAgent" page: global AI toggle + Active AI + Input + Other sections.
-    ZapNGAgent,
+    /// The main "WarpAgent" page: global AI toggle + Active AI + Input + Other sections.
+    WarpAgent,
     /// Agent profiles and permissions.
     Profiles,
     /// 自定义 AI 提供商(BYOP) 配置子页。
@@ -101,7 +101,7 @@ pub enum AISubpage {
 impl AISubpage {
     pub fn from_section(section: SettingsSection) -> Option<Self> {
         match section {
-            SettingsSection::ZapNGAgent => Some(Self::ZapNGAgent),
+            SettingsSection::WarpAgent => Some(Self::WarpAgent),
             SettingsSection::AgentProfiles => Some(Self::Profiles),
             SettingsSection::AgentProviders => Some(Self::Providers),
             SettingsSection::Knowledge => Some(Self::Knowledge),
@@ -245,7 +245,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         app,
     );
     {
-        use zap_ng_ui::keymap::FixedBinding;
+        use warpui::keymap::FixedBinding;
 
         use crate::settings::ThinkingDisplayMode;
 
@@ -669,7 +669,7 @@ impl AISettingsPageView {
         });
         // The coding agent footer command editor is always enabled,
         // independent of the global AI toggle, because it controls
-        // third-party coding agents rather than ZapNG's own AI.
+        // third-party coding agents rather than Warp's own AI.
         Self::update_editor_interaction_state(
             cli_agent_footer_command_editor.as_ref(ctx).editor().clone(),
             true,
@@ -1465,7 +1465,7 @@ impl AISettingsPageView {
                 widgets.push(Box::new(AgentProvidersWidget::new(ctx)));
                 widgets.push(Box::new(OtherAIWidget::default()));
             }
-            Some(AISubpage::ZapNGAgent) => {
+            Some(AISubpage::WarpAgent) => {
                 // Oz page: header + Active AI + Input + Other
                 widgets.push(Box::new(ZapNGAgentHeaderWidget));
                 if ai_settings
@@ -2163,7 +2163,7 @@ impl View for AISettingsPageView {
         "AISettingsPage"
     }
 
-    fn render(&self, app: &zap_ng_ui::AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, app: &warpui::AppContext) -> Box<dyn warpui::Element> {
         self.page.render(self, app)
     }
 }
@@ -2204,7 +2204,7 @@ pub enum AISettingsPageAction {
     ToggleCLIAgentPerAgent(CLIAgent, PerAgentDimension),
     ToggleUseAgentToolbar,
     ToggleVoiceInput,
-    ToggleCanUseZapNGCreditsWithByok,
+    ToggleCanUseWarpCreditsWithByok,
     HyperlinkClick(HyperlinkUrl),
     ToggleShowInputHintText,
     ToggleShowAgentTips,
@@ -2230,7 +2230,7 @@ pub enum AISettingsPageAction {
     RemoveDirectoryFromCodeReadAllowlist(PathBuf),
     ToggleRules,
     ToggleRuleSuggestions,
-    ToggleZapNGDriveContext,
+    ToggleWarpDriveContext,
     SetApplyCodeDiffs(ActionPermission),
     SetReadFiles(ActionPermission),
     SetExecuteCommands(ActionPermission),
@@ -2714,10 +2714,10 @@ impl TypedActionView for AISettingsPageView {
                 }
                 ctx.notify();
             }
-            AISettingsPageAction::ToggleCanUseZapNGCreditsWithByok => {
+            AISettingsPageAction::ToggleCanUseWarpCreditsWithByok => {
                 AISettings::handle(ctx).update(ctx, |settings, ctx| {
                     report_if_error!(settings
-                        .can_use_zap_ng_credits_with_byok
+                        .can_use_warp_credits_with_byok
                         .toggle_and_save_value(ctx));
                 });
                 ctx.notify();
@@ -2944,10 +2944,10 @@ impl TypedActionView for AISettingsPageView {
                 });
                 ctx.notify();
             }
-            AISettingsPageAction::ToggleZapNGDriveContext => {
+            AISettingsPageAction::ToggleWarpDriveContext => {
                 AISettings::handle(ctx).update(ctx, |settings, ctx| {
                     let _ = settings
-                        .zap_ng_drive_context_enabled
+                        .warp_drive_context_enabled
                         .toggle_and_save_value(ctx);
                 });
                 ctx.notify();
@@ -4010,13 +4010,13 @@ impl UsageWidget {
         is_unlimited: bool,
         workspace_is_delinquent_due_to_payment_issue: bool,
         appearance: &Appearance,
-    ) -> Box<dyn zap_ng_ui::Element> {
+    ) -> Box<dyn warpui::Element> {
         let mut row = Flex::row();
         if used >= limit || workspace_is_delinquent_due_to_payment_issue {
             row.add_child(
                 ConstrainedBox::new(
                     Icon::AlertTriangle
-                        .to_zap_ng_ui_icon(appearance.theme().ui_error_color().into())
+                        .to_warpui_icon(appearance.theme().ui_error_color().into())
                         .finish(),
                 )
                 .with_height(16.)
@@ -4075,7 +4075,7 @@ impl UsageWidget {
         is_unlimited: bool,
         workspace_is_delinquent_due_to_payment_issue: bool,
         appearance: &Appearance,
-    ) -> Box<dyn zap_ng_ui::Element> {
+    ) -> Box<dyn warpui::Element> {
         let request_usage_details = Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::End)
             .with_child(self.render_request_usage_count(
@@ -4275,8 +4275,8 @@ impl ActiveAIWidget {
     fn render_next_command_section(
         &self,
         view: &AISettingsPageView,
-        app: &zap_ng_ui::AppContext,
-    ) -> Box<dyn zap_ng_ui::Element> {
+        app: &warpui::AppContext,
+    ) -> Box<dyn warpui::Element> {
         let ai_settings = AISettings::as_ref(app);
         let is_toggleable = ai_settings.is_active_ai_enabled(app);
 
@@ -4303,8 +4303,8 @@ impl ActiveAIWidget {
     fn render_prompt_suggestions_section(
         &self,
         view: &AISettingsPageView,
-        app: &zap_ng_ui::AppContext,
-    ) -> Box<dyn zap_ng_ui::Element> {
+        app: &warpui::AppContext,
+    ) -> Box<dyn warpui::Element> {
         let ai_settings = AISettings::as_ref(app);
         let is_toggleable = ai_settings.is_active_ai_enabled(app);
         Flex::column()
@@ -4330,8 +4330,8 @@ impl ActiveAIWidget {
     fn render_suggested_code_banners_section(
         &self,
         view: &AISettingsPageView,
-        app: &zap_ng_ui::AppContext,
-    ) -> Box<dyn zap_ng_ui::Element> {
+        app: &warpui::AppContext,
+    ) -> Box<dyn warpui::Element> {
         let ai_settings = AISettings::as_ref(app);
         let is_toggleable = ai_settings.is_active_ai_enabled(app);
         Flex::column()
@@ -4357,8 +4357,8 @@ impl ActiveAIWidget {
     fn render_natural_language_autosuggestions_section(
         &self,
         view: &AISettingsPageView,
-        app: &zap_ng_ui::AppContext,
-    ) -> Box<dyn zap_ng_ui::Element> {
+        app: &warpui::AppContext,
+    ) -> Box<dyn warpui::Element> {
         let ai_settings = AISettings::as_ref(app);
         let is_toggleable = ai_settings.is_active_ai_enabled(app);
         Flex::column()
@@ -4384,8 +4384,8 @@ impl ActiveAIWidget {
     fn render_git_operations_autogen_section(
         &self,
         view: &AISettingsPageView,
-        app: &zap_ng_ui::AppContext,
-    ) -> Box<dyn zap_ng_ui::Element> {
+        app: &warpui::AppContext,
+    ) -> Box<dyn warpui::Element> {
         let ai_settings = AISettings::as_ref(app);
         let is_toggleable = ai_settings.is_active_ai_enabled(app);
         Flex::column()
@@ -4927,7 +4927,7 @@ impl AgentsWidget {
         dropdown_menu: &ViewHandle<Dropdown<AISettingsPageAction>>,
         ai_settings: &AISettings,
         appearance: &Appearance,
-        app: &zap_ng_ui::AppContext,
+        app: &warpui::AppContext,
     ) -> Box<dyn Element> {
         let header = Container::new(render_body_item_label_with_icon::<AISettingsPageAction>(
             header_text.into(),
@@ -4947,7 +4947,7 @@ impl AgentsWidget {
         let alert_icon = Container::new(
             ConstrainedBox::new(
                 Icon::AlertCircle
-                    .to_zap_ng_ui_icon(
+                    .to_warpui_icon(
                         appearance
                             .theme()
                             .sub_text_color(appearance.theme().surface_2()),
@@ -5477,8 +5477,8 @@ impl AIInputWidget {
         view: &AISettingsPageView,
         ai_settings: &AISettings,
         appearance: &Appearance,
-        app: &zap_ng_ui::AppContext,
-    ) -> Box<dyn zap_ng_ui::Element> {
+        app: &warpui::AppContext,
+    ) -> Box<dyn warpui::Element> {
         let is_toggleable = ai_settings.is_any_ai_enabled(app);
         let is_nld_enabled = *ai_settings.ai_autodetection_enabled_internal.value();
 
@@ -5797,7 +5797,7 @@ impl AIFactWidget {
         view: &AISettingsPageView,
         ai_settings: &AISettings,
         appearance: &Appearance,
-        app: &zap_ng_ui::AppContext,
+        app: &warpui::AppContext,
     ) -> Box<dyn Element> {
         let toggle = render_ai_setting_toggle::<MemoryEnabled>(
             crate::t!("settings-ai-rules-label"),
@@ -5849,7 +5849,7 @@ impl AIFactWidget {
         &self,
         view: &AISettingsPageView,
         ai_settings: &AISettings,
-        app: &zap_ng_ui::AppContext,
+        app: &warpui::AppContext,
     ) -> Box<dyn Element> {
         let toggle = render_ai_setting_toggle::<RuleSuggestionsEnabled>(
             crate::t!("settings-ai-suggested-rules-label"),
@@ -5936,8 +5936,8 @@ impl VoiceWidget {
         &self,
         view: &AISettingsPageView,
         appearance: &Appearance,
-        app: &zap_ng_ui::AppContext,
-    ) -> Box<dyn zap_ng_ui::Element> {
+        app: &warpui::AppContext,
+    ) -> Box<dyn warpui::Element> {
         let ai_settings = AISettings::as_ref(app);
         let is_toggleable = ai_settings.is_any_ai_enabled(app);
         let mut column = Flex::column().with_child(render_ai_setting_toggle::<VoiceInputEnabled>(
@@ -6153,7 +6153,7 @@ impl SettingsWidget for OtherAIWidget {
         // TODO: OpenConversationLayoutPreference should not depend on local_fs, but it lives under the external editor settings
         // which does require local_fs. It was a mistake to put it there, but now we keep it there for backward compatibility.
         #[cfg(feature = "local_fs")]
-        if FeatureFlag::ZapNewSettingsModes.is_enabled() {
+        if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
             use crate::util::file::external_editor::settings::OpenConversationLayoutPreference;
 
             column.add_child(render_dropdown_item(
@@ -6228,7 +6228,7 @@ impl SettingsWidget for CLIAgentWidget {
 
         // The Coding Agents section is always enabled, independent of the
         // global AI toggle, because these settings control third-party coding
-        // agents (Claude Code, Codex, Gemini CLI) rather than ZapNG's own AI.
+        // agents (Claude Code, Codex, Gemini CLI) rather than Warp's own AI.
         let cli_agent_footer_toggle = render_ai_setting_toggle::<ShouldRenderCLIAgentToolbar>(
             crate::t!("settings-ai-show-coding-agent-toolbar"),
             AISettingsPageAction::ToggleCLIAgentToolbar,
@@ -6589,12 +6589,10 @@ impl CLIAgentWidget {
                     .with_main_axis_size(MainAxisSize::Max)
                     .with_children([
                         Container::new(
-                            ConstrainedBox::new(
-                                icon.to_zap_ng_ui_icon(theme.foreground()).finish(),
-                            )
-                            .with_width(AGENT_ICON_SIZE)
-                            .with_height(AGENT_ICON_SIZE)
-                            .finish(),
+                            ConstrainedBox::new(icon.to_warpui_icon(theme.foreground()).finish())
+                                .with_width(AGENT_ICON_SIZE)
+                                .with_height(AGENT_ICON_SIZE)
+                                .finish(),
                         )
                         .with_margin_right(AGENT_ICON_MARGIN_RIGHT)
                         .finish(),
@@ -6641,7 +6639,7 @@ impl CLIAgentWidget {
         } else {
             internal_colors::text_sub(theme, theme.background().into_solid())
         };
-        let icon_color = zap_ng_core::ui::theme::Fill::Solid(text_color);
+        let icon_color = warp_core::ui::theme::Fill::Solid(text_color);
         let ui_font_family = appearance.ui_font_family();
         let mouse = self
             .per_agent_chip_states
@@ -6656,7 +6654,7 @@ impl CLIAgentWidget {
                 .with_main_axis_alignment(MainAxisAlignment::Center);
             if is_enabled {
                 content.add_child(
-                    ConstrainedBox::new(Icon::Check.to_zap_ng_ui_icon(icon_color).finish())
+                    ConstrainedBox::new(Icon::Check.to_warpui_icon(icon_color).finish())
                         .with_width(CHIP_CHECK_ICON_SIZE)
                         .with_height(CHIP_CHECK_ICON_SIZE)
                         .finish(),
@@ -7000,7 +6998,7 @@ impl AwsBedrockWidget {
                 .user_facing_components();
 
             let icon = Container::new(
-                ConstrainedBox::new(icon.to_zap_ng_ui_icon(title_color).finish())
+                ConstrainedBox::new(icon.to_warpui_icon(title_color).finish())
                     .with_width(16.)
                     .with_height(16.)
                     .finish(),
@@ -7154,9 +7152,9 @@ impl SettingsWidget for AwsBedrockWidget {
 }
 
 mod styles {
-    use zap_ng_core::ui::appearance::Appearance;
-    use zap_ng_core::ui::theme::Fill;
-    use zap_ng_ui::{AppContext, SingletonEntity};
+    use warp_core::ui::appearance::Appearance;
+    use warp_core::ui::theme::Fill;
+    use warpui::{AppContext, SingletonEntity};
 
     // Apply a negative margin to the description text so it appears closer to the main
     // settings option text.

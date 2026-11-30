@@ -10,8 +10,8 @@ use std::iter;
 use std::ops::RangeInclusive;
 
 use itertools::Itertools;
-use zap_ng_ui::units::Lines;
-use zap_ng_ui::{AppContext, EntityId};
+use warpui::units::Lines;
+use warpui::{AppContext, EntityId};
 
 use super::rich_content::{FindableRichContentHandle, RichContentMatchId};
 use super::FindOptions;

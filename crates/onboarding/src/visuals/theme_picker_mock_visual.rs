@@ -3,10 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::Align;
-use zap_ng_ui::Element;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::Align;
+use warpui::Element;
 
 use super::onboarding_visual::{OnboardingVisual, Pill, RectPct};
 

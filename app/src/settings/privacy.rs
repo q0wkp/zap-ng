@@ -12,9 +12,9 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use settings::macros::{define_settings_group, maybe_define_setting, register_settings_events};
 use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::report_if_error;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel};
+use warp_core::features::FeatureFlag;
+use warp_core::report_if_error;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel};
 
 use crate::ai::blocklist::telemetry_banner::should_collect_ai_ugc_telemetry;
 use crate::auth::{AuthState, AuthStateProvider, SyncedUserSettings};
@@ -94,7 +94,7 @@ impl settings_value::SettingsValue for CustomSecretRegex {}
 // ZapNG 闭源遥测剥离:三个隐私开关默认值 true → false。原 ZapNG 默认开是商业产品的
 // "选择退出"模式;ZapNG 已物理切断遥测、崩溃上报、云端对话存储三条外发链路,
 // 默认开关只会在新用户面前显示 ON 但实际不外发,造成认知割裂。改为默认 OFF。
-define_settings_group!(ZapNGDrivePrivacySettings, settings: [
+define_settings_group!(WarpDrivePrivacySettings, settings: [
     is_telemetry_enabled: IsTelemetryEnabled {
         type: bool,
         default: false,
@@ -230,23 +230,23 @@ impl PrivacySettings {
     fn new(ctx: &mut ModelContext<Self>) -> Self {
         let auth_state = AuthStateProvider::as_ref(ctx).get().clone();
 
-        // Initialize from `ZapNGDrivePrivacySettings`, which is the source of truth for these
+        // Initialize from `WarpDrivePrivacySettings`, which is the source of truth for these
         // booleans.
-        let zap_ng_drive_privacy = ZapNGDrivePrivacySettings::as_ref(ctx);
-        let is_telemetry_enabled = *zap_ng_drive_privacy.is_telemetry_enabled.value();
-        let is_crash_reporting_enabled = *zap_ng_drive_privacy.is_crash_reporting_enabled.value();
+        let warp_drive_privacy = WarpDrivePrivacySettings::as_ref(ctx);
+        let is_telemetry_enabled = *warp_drive_privacy.is_telemetry_enabled.value();
+        let is_crash_reporting_enabled = *warp_drive_privacy.is_crash_reporting_enabled.value();
 
         // Listen for changes to the object store and update ourselves when they happen.
-        ctx.subscribe_to_model(&ZapNGDrivePrivacySettings::handle(ctx), |me, event, ctx| {
-            let privacy_settings = ZapNGDrivePrivacySettings::as_ref(ctx);
+        ctx.subscribe_to_model(&WarpDrivePrivacySettings::handle(ctx), |me, event, ctx| {
+            let privacy_settings = WarpDrivePrivacySettings::as_ref(ctx);
             match event {
-                ZapNGDrivePrivacySettingsChangedEvent::IsTelemetryEnabled { .. } => {
+                WarpDrivePrivacySettingsChangedEvent::IsTelemetryEnabled { .. } => {
                     me.set_is_telemetry_enabled(
                         *privacy_settings.is_telemetry_enabled.value(),
                         ctx,
                     );
                 }
-                ZapNGDrivePrivacySettingsChangedEvent::IsCrashReportingEnabled { .. } => {
+                WarpDrivePrivacySettingsChangedEvent::IsCrashReportingEnabled { .. } => {
                     me.set_is_crash_reporting_enabled(
                         *privacy_settings.is_crash_reporting_enabled.value(),
                         ctx,
@@ -372,7 +372,7 @@ impl PrivacySettings {
             }
         }
 
-        self.maybe_sync_with_zap_ng_drive_prefs(ctx);
+        self.maybe_sync_with_warp_drive_prefs(ctx);
     }
 
     fn overwrite_local_settings_if_cloud_disabled(
@@ -446,7 +446,7 @@ impl PrivacySettings {
         if new_value != old_value {
             self.is_crash_reporting_enabled = new_value;
 
-            ZapNGDrivePrivacySettings::handle(ctx).update(ctx, |settings, ctx| {
+            WarpDrivePrivacySettings::handle(ctx).update(ctx, |settings, ctx| {
                 log::info!("Setting is_crash_reporting_enabled to {new_value}");
                 let _ = settings
                     .is_crash_reporting_enabled
@@ -482,7 +482,7 @@ impl PrivacySettings {
         if new_value != old_value {
             self.is_telemetry_enabled = new_value;
 
-            ZapNGDrivePrivacySettings::handle(ctx).update(ctx, |settings, ctx| {
+            WarpDrivePrivacySettings::handle(ctx).update(ctx, |settings, ctx| {
                 log::info!("Setting is_telemetry_enabled to {new_value}");
                 let _ = settings.is_telemetry_enabled.set_value(new_value, ctx);
             });
@@ -581,25 +581,25 @@ impl PrivacySettings {
     /// 剥离后纯本地落盘(调用方仍会写 settings.toml + zap_ng_drive 本地缓存),无外发。
     fn update_server_with_local_settings(&self, _ctx: &mut ModelContext<Self>) {}
 
-    /// We wait until zap-ng drive prefs have loaded and then either
+    /// We wait until warp drive prefs have loaded and then either
     /// 1) use them as the data store for is_telemetry_enabled and is_crash_reporting_enabled, if those
-    ///    values are set in zap-ng drive, or
-    /// 2) update the zap-ng drive prefs to match the values from the legacy user_settings endpoint so
-    ///    that we can use zap-ng drive prefs going forward.
-    pub fn maybe_sync_with_zap_ng_drive_prefs(&mut self, ctx: &mut ModelContext<Self>) {
-        // Wait for cloud objects to load, and, if telemetry & crash reporting are synced to zap-ng drive
-        // initialize from the zap-ng drive values.
+    ///    values are set in warp drive, or
+    /// 2) update the warp drive prefs to match the values from the legacy user_settings endpoint so
+    ///    that we can use warp drive prefs going forward.
+    pub fn maybe_sync_with_warp_drive_prefs(&mut self, ctx: &mut ModelContext<Self>) {
+        // Wait for cloud objects to load, and, if telemetry & crash reporting are synced to warp drive
+        // initialize from the warp drive values.
         ctx.spawn(
             ObjectStoreModel::as_ref(ctx).initial_load_complete(),
-            Self::handle_zap_ng_drive_objects_loaded,
+            Self::handle_warp_drive_objects_loaded,
         );
     }
 
-    fn handle_zap_ng_drive_objects_loaded(&mut self, _: (), ctx: &mut ModelContext<Self>) {
+    fn handle_warp_drive_objects_loaded(&mut self, _: (), ctx: &mut ModelContext<Self>) {
         self.initialize_default_regexes_once(ctx);
-        // Check if the zap-ng drive preferences are set. If they are, and telemetry and crash reporting
-        // are set as zap-ng drive prefs, then use those.  Otherwise, update the zap-ng drive prefs to match
-        // the values from the legacy user_settings endpoint so that we can use zap-ng drive prefs going forward.
+        // Check if the warp drive preferences are set. If they are, and telemetry and crash reporting
+        // are set as warp drive prefs, then use those.  Otherwise, update the warp drive prefs to match
+        // the values from the legacy user_settings endpoint so that we can use warp drive prefs going forward.
         let object_store_model = ObjectStoreModel::as_ref(ctx);
         let cloud_prefs = object_store_model.get_all_preferences_by_storage_key();
         let cloud_telemetry_value =
@@ -638,7 +638,7 @@ impl PrivacySettings {
                     self.is_telemetry_enabled,
                     self.is_crash_reporting_enabled
                 );
-                ZapNGDrivePrivacySettings::handle(ctx).update(ctx, |settings, ctx| {
+                WarpDrivePrivacySettings::handle(ctx).update(ctx, |settings, ctx| {
                     report_if_error!(settings
                         .is_telemetry_enabled
                         .set_value(self.is_telemetry_enabled, ctx));

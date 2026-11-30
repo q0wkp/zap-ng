@@ -5,11 +5,11 @@
 
 use std::default::Default;
 
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::components::{Coords, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle};
+use warpui::fonts::Weight;
+use warpui::keymap::FixedBinding;
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::{Coords, UiComponentStyles};
+use warpui::{AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle};
 
 use crate::modal::Modal;
 use crate::themes::theme::ThemeKind;
@@ -33,7 +33,7 @@ pub enum ThemeDeletionModalEvent {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([FixedBinding::new(
         "escape",

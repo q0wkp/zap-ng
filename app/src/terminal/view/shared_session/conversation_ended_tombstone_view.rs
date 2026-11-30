@@ -7,16 +7,16 @@
 use std::path::Path;
 
 #[cfg(not(target_family = "wasm"))]
-use zap_ng_cli::agent::Harness;
-use zap_ng_core::paths::home_relative_path;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::ui::theme::{AnsiColorIdentifier, Fill};
-use zap_ng_ui::elements::{
+use warp_cli::agent::Harness;
+use warp_core::paths::home_relative_path;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill};
+use warpui::elements::{
     Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
     MainAxisSize, Padding, ParentElement, Radius, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::{
     AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -175,7 +175,7 @@ pub struct ConversationEndedTombstoneView {
     #[cfg(not(target_family = "wasm"))]
     continue_locally_button: Option<ViewHandle<ActionButton>>,
     #[cfg(target_family = "wasm")]
-    open_in_zap_ng_button: Option<ViewHandle<ActionButton>>,
+    open_in_warp_button: Option<ViewHandle<ActionButton>>,
 }
 
 impl ConversationEndedTombstoneView {
@@ -220,14 +220,14 @@ impl ConversationEndedTombstoneView {
         });
 
         // In wasm, continuing locally is impossible so we instead
-        // offer to open the conversation in zap-ng (where you can continue locally).
+        // offer to open the conversation in warp (where you can continue locally).
         #[cfg(target_family = "wasm")]
-        let open_in_zap_ng_button = conversation_id.map(|conv_id| {
+        let open_in_warp_button = conversation_id.map(|conv_id| {
             ctx.add_typed_action_view(move |_| {
                 ActionButton::new(crate::t!("terminal-open-in-warp"), PrimaryTheme)
                     .with_tooltip(crate::t!("terminal-open-conversation-in-warp-tooltip"))
                     .on_click(move |ctx| {
-                        ctx.dispatch_typed_action(ConversationEndedTombstoneAction::OpenInZapNG(
+                        ctx.dispatch_typed_action(ConversationEndedTombstoneAction::OpenInWarp(
                             conv_id,
                         ));
                     })
@@ -240,7 +240,7 @@ impl ConversationEndedTombstoneView {
             #[cfg(not(target_family = "wasm"))]
             continue_locally_button,
             #[cfg(target_family = "wasm")]
-            open_in_zap_ng_button,
+            open_in_warp_button,
         };
 
         ctx.subscribe_to_view(
@@ -261,7 +261,7 @@ impl ConversationEndedTombstoneView {
                 }
                 ArtifactButtonsRowEvent::CopyBranch { branch } => {
                     ctx.clipboard()
-                        .write(zap_ng_ui::clipboard::ClipboardContent::plain_text(
+                        .write(warpui::clipboard::ClipboardContent::plain_text(
                             branch.clone(),
                         ));
                 }
@@ -306,7 +306,7 @@ impl ConversationEndedTombstoneView {
             Fill::Solid(theme.ansi_fg_green())
         };
         let icon_element = Container::new(
-            ConstrainedBox::new(icon.to_zap_ng_ui_icon(icon_color).finish())
+            ConstrainedBox::new(icon.to_warpui_icon(icon_color).finish())
                 .with_height(14.)
                 .with_width(14.)
                 .finish(),
@@ -436,7 +436,7 @@ impl ConversationEndedTombstoneView {
         #[cfg(not(target_family = "wasm"))]
         {
             // Hide for non-Oz harnesses (e.g. Claude, Gemini): they can't be
-            // forked into a local ZapNG conversation. Unknown harness (None) is
+            // forked into a local Warp conversation. Unknown harness (None) is
             // treated as allowed so plain conversations and pre-load tasks still
             // show the button.
             let harness_allows_continue =
@@ -455,9 +455,9 @@ impl ConversationEndedTombstoneView {
         #[cfg(target_family = "wasm")]
         {
             // Don't show on mobile devices - they can't use the desktop app
-            if !zap_ng_ui::platform::wasm::is_mobile_device() {
-                if let Some(ref open_in_zap_ng_button) = self.open_in_zap_ng_button {
-                    row.add_child(ChildView::new(open_in_zap_ng_button).finish());
+            if !warpui::platform::wasm::is_mobile_device() {
+                if let Some(ref open_in_warp_button) = self.open_in_warp_button {
+                    row.add_child(ChildView::new(open_in_warp_button).finish());
                     has_button = true;
                 }
             }
@@ -475,7 +475,7 @@ pub enum ConversationEndedTombstoneAction {
     #[cfg(not(target_family = "wasm"))]
     ContinueLocally(AIConversationId),
     #[cfg(target_family = "wasm")]
-    OpenInZapNG(AIConversationId),
+    OpenInWarp(AIConversationId),
 }
 
 impl View for ConversationEndedTombstoneView {
@@ -562,7 +562,7 @@ impl TypedActionView for ConversationEndedTombstoneView {
                 });
             }
             #[cfg(target_family = "wasm")]
-            ConversationEndedTombstoneAction::OpenInZapNG(conversation_id) => {
+            ConversationEndedTombstoneAction::OpenInWarp(conversation_id) => {
                 let conversation = BlocklistAIHistoryModel::handle(ctx)
                     .as_ref(ctx)
                     .conversation(conversation_id);

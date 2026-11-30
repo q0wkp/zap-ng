@@ -3,6 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-// Re-export from zap_ng_core so existing `remote_server::HostId` imports
+// Re-export from warp_core so existing `remote_server::HostId` imports
 // continue to work.
-pub use zap_ng_core::HostId;
+pub use warp_core::HostId;

@@ -5,16 +5,16 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{Align, Container, Empty, Flex, MouseStateHandle, ParentElement};
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::modals::{AlertDialogWithCallbacks, AppModalCallback};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::ui_components::text::Span;
-use zap_ng_ui::{
+use warp_core::ui::theme::Fill;
+use warpui::elements::{Align, Container, Empty, Flex, MouseStateHandle, ParentElement};
+use warpui::fonts::Weight;
+use warpui::keymap::FixedBinding;
+use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback};
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::text::Span;
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
@@ -23,7 +23,7 @@ use crate::terminal::general_settings::{GeneralSettings, GeneralSettingsChangedE
 use crate::ui_components::dialog::{dialog_styles, Dialog};
 
 pub(super) fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings(vec![
         FixedBinding::new("escape", NativeModalAction::Close, id!("NativeModal")),
@@ -31,7 +31,7 @@ pub(super) fn init(app: &mut AppContext) {
     ]);
 }
 
-/// Used to show a ZapNG-native modal dialog above a [`super::Workspace`]. The first button is [`ButtonVariant::Accent`].
+/// Used to show a Warp-native modal dialog above a [`super::Workspace`]. The first button is [`ButtonVariant::Accent`].
 pub struct NativeModal {
     alert_dialog: Option<AlertDialogWithCallbacks<AppModalCallback>>,
     dont_show_again: bool,
@@ -126,7 +126,7 @@ impl View for NativeModal {
         "NativeModal"
     }
 
-    fn render(&self, app: &zap_ng_ui::AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, app: &warpui::AppContext) -> Box<dyn warpui::Element> {
         let Some(alert_dialog) = self.alert_dialog.as_ref() else {
             // 常驻 view + 按需填充,空状态 = 渲染 Empty 是合法预期分支,不打 warn。
             return Empty::new().finish();

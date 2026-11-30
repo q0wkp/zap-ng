@@ -14,10 +14,10 @@ use std::sync::Arc;
 use anyhow::Result;
 use async_trait::async_trait;
 use tempfile::NamedTempFile;
-use zap_ng_cli::agent::Harness;
-use zap_ng_cli::{OZ_CLI_ENV, OZ_HARNESS_ENV, OZ_PARENT_RUN_ID_ENV, OZ_RUN_ID_ENV};
-use zap_ng_core::channel::ChannelState;
-use zap_ng_ui::{ModelHandle, ModelSpawner, SingletonEntity};
+use warp_cli::agent::Harness;
+use warp_cli::{OZ_CLI_ENV, OZ_HARNESS_ENV, OZ_PARENT_RUN_ID_ENV, OZ_RUN_ID_ENV};
+use warp_core::channel::ChannelState;
+use warpui::{ModelHandle, ModelSpawner, SingletonEntity};
 
 use super::terminal::{CommandHandle, TerminalDriver};
 use super::{

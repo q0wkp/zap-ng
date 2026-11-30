@@ -23,11 +23,11 @@ use serde_yaml::Mapping;
 use weight::CustomWeight;
 
 /// Trait for an "action" that can be dispatched via a hyperlink click handler.
-/// This purposefully shadows the `Action` trait from `zap_ng_ui`.
+/// This purposefully shadows the `Action` trait from `warpui`.
 ///
-/// Since `zap_ng_ui` depends on this crate, we can't depend on the `zap_ng_ui::Action` trait directly.
+/// Since `warpui` depends on this crate, we can't depend on the `warpui::Action` trait directly.
 /// Instead, we create a new trait with a blanket implementation that implicitly results
-/// in any `zap_ng_ui::Action` implementing this `Action`.
+/// in any `warpui::Action` implementing this `Action`.
 pub trait Action: Any + Debug + Send + Sync {
     fn as_any(&self) -> &dyn Any;
 }

@@ -6,8 +6,8 @@
 
 //! WASM-only view functions for the Workspace.
 
-use zap_ng_ui::elements::{ChildView, Element};
-use zap_ng_ui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
+use warpui::elements::{ChildView, Element};
+use warpui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
 
 use super::PanelPosition;
 use crate::ai::agent_conversations_model::AgentConversationsModel;
@@ -20,7 +20,7 @@ use crate::uri::browser_url_handler::parse_current_url;
 use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme, PrimaryTheme};
 use crate::wasm_nux_dialog::{WasmNUXDialog, WasmNUXDialogEvent};
 use crate::workspace::action::WorkspaceAction;
-use crate::workspace::view::{NotebookSource, Workspace, ZapNGDriveObjectSettings};
+use crate::workspace::view::{NotebookSource, OpenWarpDriveObjectSettings, Workspace};
 use crate::BlocklistAIHistoryModel;
 
 const TRANSCRIPT_PANEL_WIDTH: f32 = 280.0;
@@ -37,7 +37,7 @@ impl Workspace {
         wasm_nux_dialog
     }
 
-    pub(super) fn build_open_in_zap_ng_button(
+    pub(super) fn build_open_in_warp_button(
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<ActionButton> {
         ctx.add_typed_action_view(|_ctx| {
@@ -87,7 +87,7 @@ impl Workspace {
             ConversationDetailsPanelEvent::OpenPlanNotebook { notebook_uid } => {
                 me.open_notebook(
                     &NotebookSource::Existing((*notebook_uid).into()),
-                    &ZapNGDriveObjectSettings::default(),
+                    &OpenWarpDriveObjectSettings::default(),
                     ctx,
                     true,
                 );

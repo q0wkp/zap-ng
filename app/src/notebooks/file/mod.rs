@@ -9,29 +9,29 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::icons::ICON_DIMENSIONS;
-use zap_ng_editor::model::CoreEditorModel;
+use warp_core::ui::icons::ICON_DIMENSIONS;
+use warp_editor::model::CoreEditorModel;
 #[cfg(feature = "local_fs")]
-use zap_ng_files::{FileModel, FileModelEvent};
-use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
+use warp_files::{FileModel, FileModelEvent};
 #[cfg(feature = "local_fs")]
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warp_util::file::FileId;
+use warp_util::path::user_friendly_path;
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+#[cfg(feature = "local_fs")]
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     Align, Container, CrossAxisAlignment, DispatchEventResult, Empty, EventHandler, Flex,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
     Stack, Text,
 };
-use zap_ng_ui::keymap::EditableBinding;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::keymap::EditableBinding;
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
-#[cfg(feature = "local_fs")]
-use zap_ng_util::file::FileId;
-use zap_ng_util::path::user_friendly_path;
 
 use super::context_menu::{show_rich_editor_context_menu, ContextMenuAction, ContextMenuState};
 use super::editor::view::{EditorViewEvent, RichTextEditorConfig, RichTextEditorView};
@@ -73,7 +73,7 @@ pub enum MarkdownDisplayMode {
     Raw,
 }
 
-/// View for a read-only notebook backed by a file, rather than ZapNG Drive.
+/// View for a read-only notebook backed by a file, rather than Warp Drive.
 pub struct FileNotebookView {
     /// The location of the open file. This is cached for displaying the title and breadcrumbs.
     location: Option<FileLocation>,
@@ -113,7 +113,7 @@ pub enum FileNotebookEvent {
     OpenFileWithTarget {
         path: PathBuf,
         target: FileTarget,
-        line_col: Option<zap_ng_util::path::LineAndColumnArg>,
+        line_col: Option<warp_util::path::LineAndColumnArg>,
     },
 }
 
@@ -146,7 +146,7 @@ impl From<ContextMenuAction> for FileNotebookAction {
 }
 
 /// Information about the notebook's backing file.
-// TODO: This should probably build on the `zap_ng_files` abstractions.
+// TODO: This should probably build on the `warp_files` abstractions.
 #[derive(Debug, Clone)]
 enum SourceFile {
     Local {
@@ -207,7 +207,7 @@ impl FileState {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_editable_bindings([
         EditableBinding::new(
@@ -751,7 +751,7 @@ impl FileNotebookView {
                             TextAndIcon::new(
                                 TextAndIconAlignment::TextFirst,
                                 crate::t!("common-try-again"),
-                                Icon::Refresh.to_zap_ng_ui_icon(error_text_color),
+                                Icon::Refresh.to_warpui_icon(error_text_color),
                                 MainAxisSize::Min,
                                 MainAxisAlignment::Center,
                                 vec2f(16., 16.),
@@ -823,7 +823,7 @@ impl View for FileNotebookView {
     fn accessibility_contents(&self, _ctx: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new_without_help(
             format!("{} notebook", self.title()),
-            ZapNGA11yRole::TextRole,
+            WarpA11yRole::TextRole,
         ))
     }
 
@@ -1035,7 +1035,7 @@ impl BackingView for FileNotebookView {
             let title_text = render_pane_header_title_text(
                 title,
                 appearance,
-                zap_ng_ui::text_layout::ClipConfig::start(),
+                warpui::text_layout::ClipConfig::start(),
             );
 
             view::HeaderContent::Custom {
@@ -1058,7 +1058,7 @@ impl BackingView for FileNotebookView {
                 title,
                 title_secondary: None,
                 title_style: None,
-                title_clip_config: zap_ng_ui::text_layout::ClipConfig::start(),
+                title_clip_config: warpui::text_layout::ClipConfig::start(),
                 title_max_width: None,
                 left_of_title: None,
                 right_of_title: None,

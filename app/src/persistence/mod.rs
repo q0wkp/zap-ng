@@ -37,9 +37,9 @@ pub use sqlite::database_file_path;
 #[cfg(any(feature = "local_fs", feature = "integration_tests"))]
 pub use sqlite::establish_ro_connection;
 use uuid::Uuid;
+use warp_core::command::ExitCode;
 use warp_multi_agent_api as api;
-use zap_ng_core::command::ExitCode;
-use zap_ng_ui::{AppContext, Entity, SingletonEntity};
+use warpui::{AppContext, Entity, SingletonEntity};
 
 use self::model::{AgentConversation, AgentConversationData, Project};
 use crate::ai::blocklist::PersistedAIInput;

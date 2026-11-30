@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::integration::{AssertionOutcome, TestStep};
-use zap_ng_ui::{App, WindowId};
+use warpui::integration::{AssertionOutcome, TestStep};
+use warpui::{App, WindowId};
 
 use crate::integration_testing::command_palette::assertions::{
     assert_command_palette_has_results, assert_command_palette_is_closed,

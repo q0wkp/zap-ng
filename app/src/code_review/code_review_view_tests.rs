@@ -10,14 +10,14 @@ use std::sync::Arc;
 use ai::agent::action::InsertReviewComment;
 use chrono::Local;
 use repo_metadata::repositories::DetectedRepositories;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_editor::content::buffer::InitialBufferState;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_editor::render::model::LineCount;
-use zap_ng_ui::elements::{Empty, MouseStateHandle};
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, ViewHandle};
+use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_editor::content::buffer::InitialBufferState;
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warp_editor::render::model::LineCount;
+use warpui::elements::{Empty, MouseStateHandle};
+use warpui::platform::WindowStyle;
+use warpui::{App, ViewHandle};
 
 use super::*;
 use crate::ai::request_usage_model::AIRequestUsageModel;
@@ -47,12 +47,12 @@ use crate::NotebookKeybindings;
 #[derive(Default)]
 struct TestView;
 
-impl zap_ng_ui::Entity for TestView {
+impl warpui::Entity for TestView {
     type Event = ();
 }
 
-impl zap_ng_ui::View for TestView {
-    fn render(&self, _: &zap_ng_ui::AppContext) -> Box<dyn zap_ng_ui::Element> {
+impl warpui::View for TestView {
+    fn render(&self, _: &warpui::AppContext) -> Box<dyn warpui::Element> {
         Empty::new().finish()
     }
 
@@ -61,7 +61,7 @@ impl zap_ng_ui::View for TestView {
     }
 }
 
-impl zap_ng_ui::TypedActionView for TestView {
+impl warpui::TypedActionView for TestView {
     type Action = ();
 }
 
@@ -272,7 +272,7 @@ use crate::view_components::action_button::{ActionButton, NakedTheme};
 struct TestContext {
     repo_path: PathBuf,
     #[allow(dead_code)]
-    window_id: zap_ng_ui::WindowId,
+    window_id: warpui::WindowId,
     state: LoadedState,
     code_review_view: ViewHandle<CodeReviewView>,
 }
@@ -319,7 +319,7 @@ impl TestContext {
 /// Must be called within an App context.
 fn create_loaded_state_with_editors(
     app: &mut App,
-    window_id: zap_ng_ui::WindowId,
+    window_id: warpui::WindowId,
     file_editors: Vec<(PathBuf, ViewHandle<LocalCodeEditorView>)>,
 ) -> LoadedState {
     let file_states = file_editors

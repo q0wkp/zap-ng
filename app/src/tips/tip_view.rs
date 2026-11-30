@@ -5,18 +5,18 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
     Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, Element, EventHandler, Flex,
     Hoverable, Icon, MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
     PositionedElementOffsetBounds, Radius, ScrollbarWidth, Shrinkable, Stack,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::keymap::{FixedBinding, Keystroke};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     Action, AppContext, BlurContext, Entity, EntityId, ModelHandle, SingletonEntity,
     TypedActionView, View, ViewContext, WindowId,
 };
@@ -96,7 +96,7 @@ pub enum TipsAction {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings(vec![FixedBinding::new(
         "escape",

@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 pub enum SkillReference {
     /// A skill identified by the path to its SKILL.md file.
     Path(PathBuf),
-    /// A bundled skill distributed with ZapNG.
+    /// A bundled skill distributed with Warp.
     BundledSkillId(String),
 }
 

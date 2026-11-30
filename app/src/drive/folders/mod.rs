@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::items::folder::ZapNGDriveFolder;
-use super::items::ZapNGDriveItem;
+use super::items::folder::WarpDriveFolder;
+use super::items::WarpDriveItem;
 use super::ObjectTypeAndId;
 use crate::appearance::Appearance;
 use crate::cloud_object::{
@@ -86,17 +86,17 @@ impl StoredObjectModel for FolderObjectModel {
         true
     }
 
-    fn renders_in_zap_ng_drive(&self) -> bool {
+    fn renders_in_warp_drive(&self) -> bool {
         true
     }
 
-    fn to_zap_ng_drive_item(
+    fn to_warp_drive_item(
         &self,
         id: SyncId,
         _appearance: &Appearance,
         folder: &FolderObject,
-    ) -> Option<Box<dyn ZapNGDriveItem>> {
-        Some(Box::new(ZapNGDriveFolder::new(
+    ) -> Option<Box<dyn WarpDriveItem>> {
+        Some(Box::new(WarpDriveFolder::new(
             self.object_type_and_id(id),
             folder.clone(),
         )))

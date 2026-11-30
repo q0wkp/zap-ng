@@ -11,8 +11,8 @@ pub mod switch;
 pub mod tooltip;
 
 pub use keyboard_shortcut::KeyboardShortcut;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::Element;
+use warp_core::ui::appearance::Appearance;
+use warpui::Element;
 
 /// A reusable UI component that can be rendered with configurable parameters.
 ///
@@ -35,8 +35,8 @@ use zap_ng_ui::Element;
 ///
 /// ```rust
 /// use ui_components::{Component, Options, button};
-/// use zap_ng_core::ui::appearance::Appearance;
-/// use zap_ng_ui::prelude::*;
+/// use warp_core::ui::appearance::Appearance;
+/// use warpui::prelude::*;
 ///
 /// // Store component as a field in your view.
 /// struct MyView {
@@ -44,7 +44,7 @@ use zap_ng_ui::Element;
 /// }
 ///
 /// impl MyView {
-///     fn render_button(&self, appearance: &Appearance) -> Box<dyn zap_ng_ui::Element> {
+///     fn render_button(&self, appearance: &Appearance) -> Box<dyn warpui::Element> {
 ///         self.my_button.render(
 ///             appearance,
 ///             button::Params {
@@ -66,8 +66,8 @@ use zap_ng_ui::Element;
 ///
 /// ```rust
 /// use ui_components::Component;
-/// use zap_ng_core::ui::appearance::Appearance;
-/// use zap_ng_ui::prelude::*;
+/// use warp_core::ui::appearance::Appearance;
+/// use warpui::prelude::*;
 ///
 /// // 1. Define the component struct with any persistent state.
 /// #[derive(Default)]
@@ -140,7 +140,7 @@ pub trait Component: Default {
 ///
 /// ```rust
 /// use ui_components::{Params, Options};
-/// use zap_ng_core::ui::appearance::Appearance;
+/// use warp_core::ui::appearance::Appearance;
 ///
 /// pub struct MyParams {
 ///     pub content: String,   // Required.
@@ -181,7 +181,7 @@ pub trait Params {
 ///
 /// ```rust
 /// use ui_components::{Options, MouseEventHandler};
-/// use zap_ng_core::ui::appearance::Appearance;
+/// use warp_core::ui::appearance::Appearance;
 ///
 /// pub struct MyOptions {
 ///     pub disabled: bool,
@@ -236,8 +236,8 @@ pub trait Options {
 ///
 /// ```rust
 /// use ui_components::{Renderable, Options};
-/// use zap_ng_core::ui::appearance::Appearance;
-/// use zap_ng_ui::prelude::*;
+/// use warp_core::ui::appearance::Appearance;
+/// use warpui::prelude::*;
 ///
 /// pub struct SwitchOptions<'a> {
 ///     pub disabled: bool,
@@ -287,8 +287,8 @@ where
 /// A function that handles mouse events.
 pub type MouseEventHandler = Box<
     dyn FnMut(
-        &mut zap_ng_ui::EventContext,
-        &zap_ng_ui::AppContext,
+        &mut warpui::EventContext,
+        &warpui::AppContext,
         pathfinder_geometry::vector::Vector2F,
     ),
 >;

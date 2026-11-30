@@ -5,14 +5,14 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Align, CrossAxisAlignment, Flex, MainAxisSize, MouseStateHandle, ParentElement as _,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::appearance::Appearance;
 use crate::report_if_error;
@@ -37,9 +37,9 @@ pub enum WasmNUXDialogAction {
     SetWebAndClose,
     /// Closes the dialog and open on the desktop
     OpenNativeAndClose,
-    /// Open the ZapNG download page
+    /// Open the Warp download page
     OpenDownloadDesktopAppLink,
-    /// Open a link to learn more about ZapNG
+    /// Open a link to learn more about Warp
     LearnMore,
 }
 
@@ -48,12 +48,12 @@ pub enum WasmNUXDialogEvent {
 }
 
 /// A dialog that prompts the user to:
-/// * Download ZapNG if they haven't already
+/// * Download Warp if they haven't already
 /// * Explicitly choose between native and web.
 pub struct WasmNUXDialog {
     close_mouse_state: MouseStateHandle,
     confirm_mouse_state: MouseStateHandle,
-    download_zap_ng_mouse_state: MouseStateHandle,
+    download_warp_mouse_state: MouseStateHandle,
     learn_more_mouse_state: MouseStateHandle,
     requested_download: bool,
 }
@@ -67,7 +67,7 @@ impl WasmNUXDialog {
         Self {
             close_mouse_state: Default::default(),
             confirm_mouse_state: Default::default(),
-            download_zap_ng_mouse_state: Default::default(),
+            download_warp_mouse_state: Default::default(),
             learn_more_mouse_state: Default::default(),
             requested_download: false,
         }
@@ -81,10 +81,10 @@ impl WasmNUXDialog {
     /// * The user hasn't dismissed the dialog
     ///
     /// If the user dismisses the dialog without choosing a preference, we'll continue to use the default autodetection
-    /// behavior: if ZapNG is installed, redirect to it; otherwise stay on the web.
+    /// behavior: if Warp is installed, redirect to it; otherwise stay on the web.
     pub fn should_display(app: &AppContext) -> bool {
         // Don't show on mobile devices - they can't use the desktop app
-        if zap_ng_ui::platform::wasm::is_mobile_device() {
+        if warpui::platform::wasm::is_mobile_device() {
             return false;
         }
 
@@ -131,8 +131,8 @@ impl View for WasmNUXDialog {
         let appearance = Appearance::handle(app).as_ref(app);
 
         // There are two general cases with the dialog:
-        // 1. The user doesn't have ZapNG installed - treat them as a potential new user and encourage downloading ZapNG.
-        // 2. The user has ZapNG installed, but clicked through to the web - ask if they want to always default to web.
+        // 1. The user doesn't have Warp installed - treat them as a potential new user and encourage downloading Warp.
+        // 2. The user has Warp installed, but clicked through to the web - ask if they want to always default to web.
         // As a sub-state of case 1, if the user clicks the download button, we provide an intent into the app.
 
         let close_button = appearance
@@ -217,7 +217,7 @@ impl View for WasmNUXDialog {
                 .with_bottom_row_child(Self::render_dialog_button(
                     crate::t!("wasm-nux-download-confirm"),
                     WasmNUXDialogAction::OpenDownloadDesktopAppLink,
-                    &self.download_zap_ng_mouse_state,
+                    &self.download_warp_mouse_state,
                     appearance,
                 ))
         } else {
@@ -268,14 +268,14 @@ impl TypedActionView for WasmNUXDialog {
                 ctx.emit(WasmNUXDialogEvent::Close);
             }
             WasmNUXDialogAction::OpenNativeAndClose => {
-                // We intentionally do not set the native preference here, in case the user hasn't actually installed ZapNG.
-                // If they have, on subsequent loads, we'll detect that ZapNG is installed and redirect to the desktop.
+                // We intentionally do not set the native preference here, in case the user hasn't actually installed Warp.
+                // If they have, on subsequent loads, we'll detect that Warp is installed and redirect to the desktop.
                 ctx.emit(WasmNUXDialogEvent::Close);
 
                 if let Some(url) = web_intent_parser::parse_web_intent_from_current_url() {
                     // Signals to the react app to open the native app.
                     crate::platform::wasm::emit_event(
-                        crate::platform::wasm::ZapNGEvent::OpenOnNative {
+                        crate::platform::wasm::WarpEvent::OpenOnNative {
                             url: String::from(url.as_str()),
                         },
                     );

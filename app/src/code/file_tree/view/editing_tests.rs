@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use repo_metadata::file_tree_store::{FileTreeDirectoryEntryState, FileTreeEntryState};
 use repo_metadata::{FileMetadata, FileTreeEntry};
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_util::standardized_path::StandardizedPath;
 
 use super::sort_entries_for_file_tree;
 

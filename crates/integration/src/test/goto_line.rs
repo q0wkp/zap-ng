@@ -4,16 +4,16 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use regex::Regex;
-use zap_ng::integration_testing::goto_line::{
+use warp::integration_testing::goto_line::{
     assert_cursor_at_line, assert_cursor_at_line_and_column, assert_goto_line_dialog_is_open,
     goto_line_confirm, open_goto_line_dialog,
 };
-use zap_ng::integration_testing::step::new_step_with_default_assertions;
-use zap_ng::integration_testing::tab::assert_pane_title;
-use zap_ng::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
-use zap_ng::integration_testing::view_getters::{pane_group_view, workspace_view};
-use zap_ng::workspace::WorkspaceAction;
-use zap_ng_ui::{async_assert_eq, App};
+use warp::integration_testing::step::new_step_with_default_assertions;
+use warp::integration_testing::tab::assert_pane_title;
+use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use warp::integration_testing::view_getters::{pane_group_view, workspace_view};
+use warp::workspace::WorkspaceAction;
+use warpui::{async_assert_eq, App};
 
 use super::{new_builder, Builder};
 use crate::util::write_all_rc_files_for_test;

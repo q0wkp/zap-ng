@@ -344,7 +344,7 @@ fn rows_when_collapsed_with_error_returns_header_only() {
 #[test]
 fn refresh_clears_state_when_auto_discovery_disabled() {
     use settings::Setting;
-    use zap_ng_ui::{App, SingletonEntity};
+    use warpui::{App, SingletonEntity};
 
     use crate::settings::SshSettings;
     use crate::test_util::settings::initialize_settings_for_tests;

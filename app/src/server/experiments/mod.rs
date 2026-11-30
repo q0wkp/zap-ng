@@ -17,9 +17,9 @@
 //! See [here](https://www.notion.so/warpdev/Server-side-experiments-dynamic-feature-enablement-c0fb9aed695d4178a19b8830e3269094)
 //! for a full guide on the server-side experiment framework.
 
-use zap_ng_ui::AppContext;
+use warpui::AppContext;
 #[cfg(test)]
-use zap_ng_ui::SingletonEntity;
+use warpui::SingletonEntity;
 
 use crate::features::FeatureFlag;
 
@@ -34,8 +34,8 @@ pub enum ServerExperiment {
     DisableAgentModeExperiment,
     EnvVarsEarlyAccessExperiment,
     AgentModeAnalyticsExperiment,
-    TmuxSshZapNGificationControl,
-    TmuxSshZapNGificationExperiment,
+    TmuxSshWarpificationControl,
+    TmuxSshWarpificationExperiment,
     SuggestedCodeDiffsControl,
     SuggestedCodeDiffsExperiment,
     PromptSuggestionsViaMaaControl,
@@ -75,8 +75,8 @@ impl ServerExperiment {
                 FeatureFlag::AIRules.set_enabled(true);
                 FeatureFlag::SuggestedRules.set_enabled(true);
             }
-            Self::TmuxSshZapNGificationControl => FeatureFlag::SSHTmuxWrapper.set_enabled(false),
-            Self::TmuxSshZapNGificationExperiment => FeatureFlag::SSHTmuxWrapper.set_enabled(true),
+            Self::TmuxSshWarpificationControl => FeatureFlag::SSHTmuxWrapper.set_enabled(false),
+            Self::TmuxSshWarpificationExperiment => FeatureFlag::SSHTmuxWrapper.set_enabled(true),
             Self::SuggestedCodeDiffsExperiment => {}
             Self::SuggestedCodeDiffsControl => {}
             Self::PromptSuggestionsViaMaaControl => {

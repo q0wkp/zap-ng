@@ -10,22 +10,22 @@ use std::rc::Rc;
 use pathfinder_geometry::vector::{vec2f, Vector2F};
 use unindent::Unindent;
 use vim::vim::{MotionType, VimMode};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::settings::Setting;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_editor::content::buffer::{InitialBufferState, ToBufferCharOffset, ToBufferPoint};
-use zap_ng_editor::model::CoreEditorModel;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_editor::render::model::viewport::SizeInfo;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::text::point::Point;
-use zap_ng_ui::units::IntoPixels;
-use zap_ng_ui::{
+use warp_core::features::FeatureFlag;
+use warp_core::settings::Setting;
+use warp_core::ui::appearance::Appearance;
+use warp_editor::content::buffer::{InitialBufferState, ToBufferCharOffset, ToBufferPoint};
+use warp_editor::model::CoreEditorModel;
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warp_editor::render::model::viewport::SizeInfo;
+use warp_util::user_input::UserInput;
+use warpui::keymap::Keystroke;
+use warpui::platform::WindowStyle;
+use warpui::text::point::Point;
+use warpui::units::IntoPixels;
+use warpui::{
     App, EntityId, Event, Presenter, SingletonEntity, TypedActionView, UpdateModel, ViewHandle,
     WindowId, WindowInvalidation,
 };
-use zap_ng_util::user_input::UserInput;
 
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::ObjectStoreModel;

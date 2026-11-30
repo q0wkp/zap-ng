@@ -5,19 +5,19 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting;
-use zap_ng_core::report_if_error;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::report_if_error;
+use warp_core::ui::Icon;
+use warpui::elements::{
     ChildAnchor, Container, CrossAxisAlignment, Flex, MainAxisSize, OffsetPositioning,
     ParentAnchor, ParentElement, ParentOffsetBounds, Shrinkable, Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::prelude::{vec2f, ConstrainedBox, Cursor, Empty, Hoverable, MouseStateHandle};
-use zap_ng_ui::scene::{Border, CornerRadius, Radius};
-use zap_ng_ui::ui_components::checkbox::Checkbox;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::Keystroke;
+use warpui::prelude::{vec2f, ConstrainedBox, Cursor, Empty, Hoverable, MouseStateHandle};
+use warpui::scene::{Border, CornerRadius, Radius};
+use warpui::ui_components::checkbox::Checkbox;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
@@ -152,8 +152,8 @@ impl View for TerminalViewZeroStateBlock {
             .with_child(
                 Container::new(
                     ConstrainedBox::new(
-                        Icon::ZapNG
-                            .to_zap_ng_ui_icon(theme.main_text_color(theme.background()))
+                        Icon::Warp
+                            .to_warpui_icon(theme.main_text_color(theme.background()))
                             .finish(),
                     )
                     .with_height(title_font_size)

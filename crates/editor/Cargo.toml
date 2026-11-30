@@ -15,6 +15,10 @@ license.workspace = true
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
+[lib]
+# The code names this crate as Warp does; the package keeps the project's name.
+name = "warp_editor"
+
 [features]
 test-util = []
 

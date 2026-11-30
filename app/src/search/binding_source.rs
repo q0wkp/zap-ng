@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use zap_ng_ui::{Entity, EntityId, WindowId};
+use warpui::{Entity, EntityId, WindowId};
 
 use crate::util::bindings::CommandBinding;
 

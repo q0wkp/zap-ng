@@ -16,22 +16,22 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_ssh_manager::{KeychainSecretStore, SshRepository};
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, Element,
     EventHandler, Fill, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
     OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, SavePosition,
     ScrollbarWidth, Shrinkable, Stack, Text,
 };
-use zap_ng_ui::platform::{Cursor, FilePickerConfiguration, SaveFilePickerConfiguration};
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{
+use warpui::platform::{Cursor, FilePickerConfiguration, SaveFilePickerConfiguration};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{
     AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
+use zap_ng_ssh_manager::{KeychainSecretStore, SshRepository};
 
 use super::context_menu::ContextMenuState;
 use super::sftp_backend::{LiveSftpBackend, SftpBackend};
@@ -886,7 +886,7 @@ impl SftpBrowserView {
         let theme = appearance.theme();
         let icon_color = theme.sub_text_color(theme.background());
 
-        let icon_el = ConstrainedBox::new(icon.to_zap_ng_ui_icon(icon_color).finish())
+        let icon_el = ConstrainedBox::new(icon.to_warpui_icon(icon_color).finish())
             .with_width(TOOLBAR_ICON_SIZE)
             .with_height(TOOLBAR_ICON_SIZE)
             .finish();
@@ -1361,7 +1361,7 @@ impl SftpBrowserView {
         let theme = appearance.theme();
         let text_color = theme.sub_text_color(theme.background());
 
-        let search_icon = ConstrainedBox::new(Icon::Search.to_zap_ng_ui_icon(text_color).finish())
+        let search_icon = ConstrainedBox::new(Icon::Search.to_warpui_icon(text_color).finish())
             .with_width(14.0)
             .with_height(14.0)
             .finish();
@@ -1401,7 +1401,7 @@ fn render_centered_status(
     let theme = appearance.theme();
     let text_color = theme.sub_text_color(theme.background());
 
-    let icon_el = ConstrainedBox::new(icon.to_zap_ng_ui_icon(text_color).finish())
+    let icon_el = ConstrainedBox::new(icon.to_warpui_icon(text_color).finish())
         .with_width(24.0)
         .with_height(24.0)
         .finish();

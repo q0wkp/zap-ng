@@ -6,24 +6,22 @@
 
 use std::path::PathBuf;
 
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Element,
     Fill as ElementFill, Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, Padding,
     ParentElement, Radius, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::checkbox::Checkbox;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
-    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
-};
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::FixedBinding;
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::checkbox::Checkbox;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 /// Registers keybindings for the new-worktree modal (ESC to close).
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
     app.register_fixed_bindings(vec![FixedBinding::new(
         "escape",
         NewWorktreeModalAction::Escape,
@@ -31,7 +29,7 @@ pub fn init(app: &mut AppContext) {
     )]);
 }
 
-use zap_ng_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::color::internal_colors;
 
 use crate::appearance::Appearance;
 use crate::editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions};
@@ -354,8 +352,8 @@ impl View for NewWorktreeModal {
 
             // X close icon
             let close_icon = ConstrainedBox::new(
-                zap_ng_core::ui::Icon::X
-                    .to_zap_ng_ui_icon(theme.sub_text_color(theme.background()))
+                warp_core::ui::Icon::X
+                    .to_warpui_icon(theme.sub_text_color(theme.background()))
                     .finish(),
             )
             .with_width(CLOSE_ICON_SIZE)
@@ -369,7 +367,7 @@ impl View for NewWorktreeModal {
                 .with_child(esc_badge)
                 .finish();
 
-            let close_hoverable = zap_ng_ui::elements::Hoverable::new(
+            let close_hoverable = warpui::elements::Hoverable::new(
                 self.close_button_mouse_state.clone(),
                 move |_state| close_button,
             )

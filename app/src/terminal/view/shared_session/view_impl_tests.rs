@@ -5,7 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::*;
 use crate::assert_lines_approx_eq;

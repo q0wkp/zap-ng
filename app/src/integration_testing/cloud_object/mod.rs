@@ -13,7 +13,7 @@ pub use assertion::*;
 use futures::future::join_all;
 use futures::FutureExt;
 use itertools::Itertools;
-use zap_ng_ui::{App, SingletonEntity};
+use warpui::{App, SingletonEntity};
 
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::update_manager::UpdateManager;

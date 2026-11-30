@@ -8,14 +8,14 @@ use std::iter;
 
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     Empty, Expanded, Flex, FormattedTextElement, HyperlinkLens, MainAxisAlignment, MainAxisSize,
     OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 

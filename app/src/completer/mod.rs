@@ -14,14 +14,14 @@ use async_trait::async_trait;
 use lazy_static::lazy_static;
 use smol_str::SmolStr;
 use typed_path::{TypedPath, TypedPathBuf};
-use zap_ng_completer::completer::{
+use warp_completer::completer::{
     CommandExitStatus, CommandOutput, CompletionContext, EngineDirEntry, EngineFileType,
     GeneratorContext, PathCompletionContext, PathSeparators, TopLevelCommandCaseSensitivity,
 };
-use zap_ng_completer::signatures::CommandRegistry;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, SingletonEntity};
-use zap_ng_util::path::{EscapeChar, ShellFamily};
+use warp_completer::signatures::CommandRegistry;
+use warp_core::features::FeatureFlag;
+use warp_util::path::{EscapeChar, ShellFamily};
+use warpui::{AppContext, SingletonEntity};
 
 use crate::safe_warn;
 use crate::terminal::model::session::{Session, SessionType};
@@ -50,7 +50,7 @@ pub struct SessionContext {
     /// current contents should use `refresh_directory_entries` to re-read from disk.
     cached_directory_entries: Arc<dashmap::DashMap<TypedPathBuf, Arc<Vec<EngineDirEntry>>>>,
 
-    /// Snapshot of all ZapNG workflow aliases.
+    /// Snapshot of all Warp workflow aliases.
     workflow_aliases: HashMap<String, String>,
 }
 
@@ -101,7 +101,7 @@ impl SessionContext {
                     .filter_map(|res| res.and_then(EngineDirEntry::try_from).ok())
                     .collect::<Vec<_>>()
             }
-            SessionType::ZapNGifiedRemote { .. } => {
+            SessionType::WarpifiedRemote { .. } => {
                 let env_vars = self
                     .session
                     .path()
@@ -209,7 +209,7 @@ impl PathCompletionContext for SessionContext {
         // connected yet, the command executor may be an InBand fallback that
         // sends escape sequences to a raw remote shell. Return empty without
         // caching so we retry after the remote server handshake finishes.
-        if let SessionType::ZapNGifiedRemote { host_id: None } = self.session.session_type() {
+        if let SessionType::WarpifiedRemote { host_id: None } = self.session.session_type() {
             if FeatureFlag::SshRemoteServer.is_enabled() && !self.session.is_legacy_ssh_session() {
                 return Arc::new(vec![]);
             }
@@ -239,7 +239,7 @@ impl GeneratorContext for SessionContext {
     ) -> Result<CommandOutput> {
         let mut env_vars = session_env_vars.unwrap_or_default();
         // We need to run the command with the PATH var set explicitly even if we have session env vars
-        // because if the user opened ZapNG through a parent process that didn't have the PATH var set
+        // because if the user opened Warp through a parent process that didn't have the PATH var set
         // (i.e. outside of a shell, for example opening the app via Finder),
         // the subshell won't inherit the PATH var, but we need the PATH var
         // to reference executables we might run as part of generators.
@@ -447,7 +447,7 @@ fn ls_script_for_dir(directory: &TypedPath) -> Option<String> {
         log::warn!("Non-unicode character found in path: `{directory:?}`");
         return None;
     };
-    let escaped_dir = zap_ng_util::path::ShellFamily::Posix.shell_escape(dir_str);
+    let escaped_dir = warp_util::path::ShellFamily::Posix.shell_escape(dir_str);
 
     // Get all directories with -print0, which makes all items end in `\0` (null character)
     // Get all files with -print0, which makes all items end in `\0`

@@ -3,16 +3,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::icons::ICON_DIMENSIONS;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::icons::ICON_DIMENSIONS;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     Align, Clipped, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
     Text,
 };
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::Element;
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::components::UiComponent;
+use warpui::Element;
 
 use super::super::header_content::HeaderRenderContext;
 use super::{ActionPayload, PaneHeaderAction};

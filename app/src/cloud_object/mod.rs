@@ -38,17 +38,17 @@ use derivative::Derivative;
 use lazy_static::lazy_static;
 use regex::Regex;
 use url::Url;
-use zap_ng_core::channel::Channel;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_core::channel::Channel;
+use warp_core::features::FeatureFlag;
+use warpui::{AppContext, SingletonEntity};
 
 use self::breadcrumbs::ContainingObject;
 use self::model::persistence::ObjectStoreModel;
 use crate::appearance::Appearance;
 use crate::auth::UserUid;
 use crate::channel::ChannelState;
-use crate::drive::items::ZapNGDriveItem;
-use crate::drive::{ObjectTypeAndId, ZapNGDriveObjectArgs, ZapNGDriveObjectSettings};
+use crate::drive::items::WarpDriveItem;
+use crate::drive::{ObjectTypeAndId, OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
 use crate::persistence::ModelEvent;
 use crate::server::ids::{
     ClientId, HashableId, HashedSqliteId, ObjectUid, ServerId, SyncId, ToServerId,
@@ -191,17 +191,17 @@ pub trait StoredObject: Debug {
     // Returns the name of the object.
     fn display_name(&self) -> String;
 
-    /// Returns whether this model type should render as a zap-ng drive item.
-    fn renders_in_zap_ng_drive(&self) -> bool;
+    /// Returns whether this model type should render as a warp drive item.
+    fn renders_in_warp_drive(&self) -> bool;
 
     /// Returns whether this model type should show update toasts in the UI.
     fn should_show_activity_toasts(&self) -> bool {
         true
     }
 
-    /// Creates a new ZapNG Drive item for this object.  Returns None if this
-    /// object is not rendered in ZapNG Drive.
-    fn to_zap_ng_drive_item(&self, appearance: &Appearance) -> Option<Box<dyn ZapNGDriveItem>>;
+    /// Creates a new Warp Drive item for this object.  Returns None if this
+    /// object is not rendered in Warp Drive.
+    fn to_warp_drive_item(&self, appearance: &Appearance) -> Option<Box<dyn WarpDriveItem>>;
 
     /// Returns the web link of this object. Will return none if we do not support web links
     /// for this particular object (i.e. if it's not yet sync'd to the server, or if we don't
@@ -471,8 +471,8 @@ pub trait StoredObjectModel: Debug + Clone + Send + Sync {
     /// Returns the ObjectType for this model.
     fn object_type(&self) -> ObjectType;
 
-    /// Returns whether this model type should render as a zap-ng drive item.
-    fn renders_in_zap_ng_drive(&self) -> bool;
+    /// Returns whether this model type should render as a warp drive item.
+    fn renders_in_warp_drive(&self) -> bool;
 
     /// Returns whether this model type should show update toasts in the UI.
     fn should_show_activity_toasts(&self) -> bool {
@@ -485,19 +485,19 @@ pub trait StoredObjectModel: Debug + Clone + Send + Sync {
         true
     }
 
-    /// Creates a new zap-ng drive item for this model type. Returns None
-    /// if this object does not render in ZapNG Drive.
-    fn to_zap_ng_drive_item(
+    /// Creates a new warp drive item for this model type. Returns None
+    /// if this object does not render in Warp Drive.
+    fn to_warp_drive_item(
         &self,
         id: SyncId,
         appearance: &Appearance,
         object: &Self::StoredObjectType,
-    ) -> Option<Box<dyn ZapNGDriveItem>>;
+    ) -> Option<Box<dyn WarpDriveItem>>;
 
-    /// Returns the display name for this model (e.g. to show in the ZapNG Drive index)
+    /// Returns the display name for this model (e.g. to show in the Warp Drive index)
     fn display_name(&self) -> String;
 
-    /// Sets the display name to show in the ZapNG Drive Index.  Setting the name
+    /// Sets the display name to show in the Warp Drive Index.  Setting the name
     /// is not currently supported by all object types, hence the default empty
     /// implementation.
     fn set_display_name(&mut self, _name: &str) {}
@@ -722,12 +722,12 @@ where
         self.model.display_name()
     }
 
-    fn renders_in_zap_ng_drive(&self) -> bool {
-        self.model.renders_in_zap_ng_drive()
+    fn renders_in_warp_drive(&self) -> bool {
+        self.model.renders_in_warp_drive()
     }
 
-    fn to_zap_ng_drive_item(&self, appearance: &Appearance) -> Option<Box<dyn ZapNGDriveItem>> {
-        self.model.to_zap_ng_drive_item(self.id, appearance, self)
+    fn to_warp_drive_item(&self, appearance: &Appearance) -> Option<Box<dyn WarpDriveItem>> {
+        self.model.to_warp_drive_item(self.id, appearance, self)
     }
 
     fn can_export(&self) -> bool {
@@ -830,11 +830,11 @@ where
 }
 
 /// Extracts the server id and object type from a (caller validated) Drive link.
-/// Intended use is deriving metadata from links such that ZapNG objects
-/// can be opened natively in ZapNG with no web interaction.
-pub fn extract_server_id_and_object_type_from_zap_ng_drive_link(
+/// Intended use is deriving metadata from links such that Warp objects
+/// can be opened natively in Warp with no web interaction.
+pub fn extract_server_id_and_object_type_from_warp_drive_link(
     url: &Url,
-) -> Option<ZapNGDriveObjectArgs> {
+) -> Option<OpenWarpDriveObjectArgs> {
     let server_id = url
         .path_segments()
         .and_then(|mut segments| segments.next_back())
@@ -857,13 +857,13 @@ pub fn extract_server_id_and_object_type_from_zap_ng_drive_link(
 
     let invitee_email: Option<String> = query_string.get("invitee_email").map(|s| s.to_string());
 
-    Some(ZapNGDriveObjectArgs {
+    Some(OpenWarpDriveObjectArgs {
         object_type,
         server_id: match server_id {
             Some(server_id) => server_id.try_into().ok()?,
             _ => return None,
         },
-        settings: ZapNGDriveObjectSettings {
+        settings: OpenWarpDriveObjectSettings {
             focused_folder_id,
             invitee_email,
         },
@@ -1073,7 +1073,7 @@ impl Space {
     }
 }
 
-/// Enum for specifying the location of a zap-ng drive object.
+/// Enum for specifying the location of a warp drive object.
 /// Objects can live in top level spaces, or a specific folder.
 #[derive(Eq, PartialEq, Copy, Clone, Debug, Hash)]
 pub enum StoredObjectLocation {

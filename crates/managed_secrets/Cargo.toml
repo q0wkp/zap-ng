@@ -12,6 +12,10 @@ publish.workspace = true
 license.workspace = true
 edition = "2024"
 
+[lib]
+# The code names this crate as Warp does; the package keeps the project's name.
+name = "warp_managed_secrets"
+
 [dependencies]
 anyhow.workspace = true
 async-trait.workspace = true

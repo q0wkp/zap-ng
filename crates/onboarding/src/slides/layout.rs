@@ -4,14 +4,14 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::{vec2f, Vector2F};
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::elements::{
+use warpui::assets::asset_cache::AssetSource;
+use warpui::elements::{
     Align, CacheOption, Clipped, ConstrainedBox, Container, CrossAxisAlignment, Empty, Expanded,
     Flex, Image, MainAxisSize, ParentElement, Point, Shrinkable, SizeConstraintCondition,
     SizeConstraintSwitch, Stack,
 };
-use zap_ng_ui::event::DispatchedEvent;
-use zap_ng_ui::{
+use warpui::event::DispatchedEvent;
+use warpui::{
     AfterLayoutContext, AppContext, Element, EventContext, LayoutContext, PaintContext,
     SizeConstraint,
 };

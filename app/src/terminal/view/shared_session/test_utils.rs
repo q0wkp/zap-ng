@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, ViewHandle};
+use warpui::platform::WindowStyle;
+use warpui::{App, ViewHandle};
 
 use crate::auth::UserUid;
 use crate::editor::ReplicaId;

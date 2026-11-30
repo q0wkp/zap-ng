@@ -10,14 +10,14 @@
 
 use std::collections::HashMap;
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     Border, ChildView, ClippedScrollStateHandle, ClippedScrollable, Container, CrossAxisAlignment,
     DispatchEventResult, EventHandler, Fill, Flex, Hoverable, MainAxisSize, MouseStateHandle,
     ParentElement, ScrollbarWidth, Shrinkable, Text, Wrap,
 };
-use zap_ng_ui::{
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };

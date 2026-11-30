@@ -53,16 +53,16 @@ pub use shell_command::{ShellCommandExecutor, ShellCommandExecutorEvent};
 pub use suggest_new_conversation::NewConversationDecision;
 use suggest_new_conversation::SuggestNewConversationExecutor;
 pub use suggest_prompt::{PromptSuggestionExecutor, PromptSuggestionExecutorEvent};
-use zap_ng_core::execution_mode::AppExecutionMode;
-use zap_ng_core::features::FeatureFlag;
+use warp_core::execution_mode::AppExecutionMode;
+use warp_core::features::FeatureFlag;
 #[cfg(feature = "local_fs")]
-use zap_ng_files::{FileModel, TextFileReadResult};
-use zap_ng_ui::r#async::{Spawnable, SpawnableOutput};
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
+use warp_files::{FileModel, TextFileReadResult};
 #[cfg(feature = "local_fs")]
-use zap_ng_util::file::FileLoadError;
+use warp_util::file::FileLoadError;
 #[cfg(feature = "local_fs")]
-use zap_ng_util::file_type::is_buffer_binary;
+use warp_util::file_type::is_buffer_binary;
+use warpui::r#async::{Spawnable, SpawnableOutput};
+use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
@@ -1011,11 +1011,11 @@ async fn should_read_as_binary(path: &std::path::Path) -> bool {
     is_file_content_binary_async(path).await
 }
 
-/// Async sibling of [`zap_ng_util::file_type::is_file_content_binary`]. Reads
+/// Async sibling of [`warp_util::file_type::is_file_content_binary`]. Reads
 /// the first 1 KiB of `path` asynchronously and returns `true` if the content
 /// looks binary according to [`is_buffer_binary`]. Returns `true` on any I/O
 /// error so callers default to the binary code path. Kept local to this
-/// module so `zap_ng_util` doesn't need to grow an `async_fs` dependency.
+/// module so `warp_util` doesn't need to grow an `async_fs` dependency.
 #[cfg(feature = "local_fs")]
 async fn is_file_content_binary_async(path: &std::path::Path) -> bool {
     const CHUNK_SIZE: usize = 1024;

@@ -13,14 +13,14 @@
 
 use std::collections::HashMap;
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
     Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, Element, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
     MouseStateHandle, ParentElement, Radius, ScrollbarWidth, Text,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ViewContext;
+use warpui::platform::Cursor;
+use warpui::ViewContext;
 
 use crate::code::editor::{add_color, remove_color};
 use crate::code_review::git_dialog::{
@@ -357,7 +357,7 @@ fn render_commits_section(state: &PushState, appearance: &Appearance) -> Box<dyn
             ScrollbarWidth::Auto,
             theme.nonactive_ui_detail().into(),
             theme.active_ui_detail().into(),
-            zap_ng_ui::elements::Fill::None,
+            warpui::elements::Fill::None,
         )
         .finish(),
     )

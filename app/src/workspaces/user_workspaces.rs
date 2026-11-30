@@ -5,9 +5,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use regex::Regex;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::settings::{ChangeEventReason, Setting};
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, Tracked};
+use warp_core::features::FeatureFlag;
+use warp_core::settings::{ChangeEventReason, Setting};
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity, Tracked};
 
 use super::team::{MembershipRole, Team};
 #[cfg(test)]
@@ -129,7 +129,7 @@ impl UserWorkspaces {
         }
     }
 
-    pub fn is_at_tier_limit_for_some_zap_ng_drive_objects(
+    pub fn is_at_tier_limit_for_some_warp_drive_objects(
         team_uid: ServerId,
         ctx: &AppContext,
     ) -> bool {
@@ -275,7 +275,7 @@ impl UserWorkspaces {
 
     /// Returns `true` if the current team's enterprise status allows AI features that have an
     /// enterprise gate. Non-enterprise teams always pass; enterprise teams pass only if they
-    /// are on the ZapNG Plan or the build is dogfood (both our internal ZapNG team and dogfood
+    /// are on the Warp Plan or the build is dogfood (both our internal Warp team and dogfood
     /// team are billed as enterprise).
     pub fn ai_allowed_for_current_team(&self) -> bool {
         !self
@@ -283,7 +283,7 @@ impl UserWorkspaces {
             .is_some_and(|team| team.billing_metadata.customer_type == CustomerType::Enterprise)
             || self
                 .current_team()
-                .is_some_and(|team| team.billing_metadata.is_zap_ng_plan())
+                .is_some_and(|team| team.billing_metadata.is_warp_plan())
             || ChannelState::channel().is_dogfood()
     }
 

@@ -9,21 +9,21 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_core::ui::Icon;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::elements::{
+use warp_core::ui::Icon;
+use warp_editor::editor::NavigationKey;
+use warpui::elements::{
     Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, Element, Fill, Flex, FormattedTextElement, Hoverable, MainAxisAlignment,
     MainAxisSize, MouseStateHandle, OffsetPositioning, Padding, ParentAnchor, ParentElement,
     ParentOffsetBounds, Radius, SavePosition, ScrollStateHandle, Scrollable, ScrollableElement,
     ScrollbarWidth, Shrinkable, Stack, Text, UniformList, UniformListState,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::macros::*;
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::text_layout::TextAlignment;
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::macros::*;
+use warpui::keymap::FixedBinding;
+use warpui::platform::Cursor;
+use warpui::text_layout::TextAlignment;
+use warpui::{
     AppContext, BlurContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle, WindowId,
 };
@@ -568,7 +568,7 @@ fn render_zero_state(
 
     let chat_icon = ConstrainedBox::new(
         Icon::ChatDashed
-            .to_zap_ng_ui_icon(theme.sub_text_color(theme.background()))
+            .to_warpui_icon(theme.sub_text_color(theme.background()))
             .finish(),
     )
     .with_width(24.)
@@ -620,7 +620,7 @@ fn render_zero_state(
                 .with_child(
                     ConstrainedBox::new(
                         Icon::Plus
-                            .to_zap_ng_ui_icon(theme.main_text_color(theme.background()))
+                            .to_warpui_icon(theme.main_text_color(theme.background()))
                             .finish(),
                     )
                     .with_width(14.)
@@ -703,7 +703,7 @@ fn render_section_header(
     };
     let chevron = ConstrainedBox::new(
         chevron_icon
-            .to_zap_ng_ui_icon(theme.sub_text_color(theme.background()))
+            .to_warpui_icon(theme.sub_text_color(theme.background()))
             .finish(),
     )
     .with_width(12.)

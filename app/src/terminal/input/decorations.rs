@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-//! ZapNG input editor logic related to decorating the input's text, such as
+//! Warp input editor logic related to decorating the input's text, such as
 //! applying syntax highlighting and error underlining.
 
 use std::collections::HashMap;
@@ -12,11 +12,11 @@ use std::ops::Range;
 
 use settings::Setting as _;
 use string_offset::{ByteOffset, CharOffset};
-pub use zap_ng_completer::completer::SuggestionTypeName;
-pub use zap_ng_completer::util::parse_current_commands_and_tokens;
-pub use zap_ng_completer::{ParsedTokenData, ParsedTokensSnapshot};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, SingletonEntity, ViewContext};
+pub use warp_completer::completer::SuggestionTypeName;
+pub use warp_completer::util::parse_current_commands_and_tokens;
+pub use warp_completer::{ParsedTokenData, ParsedTokensSnapshot};
+use warp_core::features::FeatureFlag;
+use warpui::{AppContext, SingletonEntity, ViewContext};
 
 use super::Input;
 use crate::appearance::Appearance;

@@ -5,8 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
-use zap_ng_core::HostId;
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_core::HostId;
+use warp_util::standardized_path::StandardizedPath;
 
 /// Identifies a repository across local and remote environments.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

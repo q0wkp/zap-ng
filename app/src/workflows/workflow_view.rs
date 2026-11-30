@@ -16,24 +16,24 @@ use pathfinder_geometry::vector::vec2f;
 use string_offset::CharOffset;
 use syntax_highlightable::SyntaxHighlightable;
 use url::Url;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::settings::Setting;
-use zap_ng_core::ui::theme::AnsiColorIdentifier;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warp_core::context_flag::ContextFlag;
+use warp_core::settings::Setting;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_editor::editor::NavigationKey;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, Hoverable,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
     ParentElement, ParentOffsetBounds, Radius, Rect, ScrollbarWidth, Shrinkable, Stack,
 };
-use zap_ng_ui::fonts::{FamilyId, Weight};
-use zap_ng_ui::keymap::EditableBinding;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::text_layout::TextStyle;
-use zap_ng_ui::ui_components::button::{Button, ButtonVariant, TextAndIcon, TextAndIconAlignment};
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::{FamilyId, Weight};
+use warpui::keymap::EditableBinding;
+use warpui::platform::Cursor;
+use warpui::text_layout::TextStyle;
+use warpui::ui_components::button::{Button, ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle, WindowId,
 };
@@ -54,9 +54,9 @@ use crate::cloud_object::update_manager::{
 use crate::cloud_object::{
     ObjectType, Owner, Revision, Space, StoredObject, StoredObjectEventEntrypoint,
 };
-use crate::drive::cloud_object_styling::zap_ng_drive_icon_color;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::drive_helpers::has_feature_gated_anonymous_user_reached_workflow_limit;
-use crate::drive::items::ZapNGDriveItemId;
+use crate::drive::items::WarpDriveItemId;
 use crate::drive::sharing::{ContentEditability, SharingAccessLevel};
 use crate::drive::workflows::ai_assist::GeneratedCommandMetadataError;
 use crate::drive::workflows::arguments::ArgumentsState;
@@ -67,7 +67,7 @@ use crate::drive::workflows::workflow_arg_selector::{
     WorkflowArgSelector, WorkflowArgSelectorEvent,
 };
 use crate::drive::workflows::workflow_arg_type_helpers::{self, ArgumentEditorRowIndex};
-use crate::drive::{DriveObjectType, ObjectTypeAndId, ZapNGDriveObjectSettings};
+use crate::drive::{DriveObjectType, ObjectTypeAndId, OpenWarpDriveObjectSettings};
 use crate::editor::{
     EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent, InteractionState,
     PlainTextEditorViewAction as EditorAction, PropagateAndNoOpNavigationKeys,
@@ -105,7 +105,7 @@ pub mod env_var_selector;
 mod syntax_highlightable;
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::id;
+    use warpui::keymap::macros::id;
     app.register_editable_bindings([EditableBinding::new(
         "workflowview:save",
         crate::t!("keybinding-desc-workflow-view-save"),
@@ -201,7 +201,7 @@ impl WorkflowEditorErrorState {
 
 #[derive(Debug, Clone)]
 pub enum WorkflowAction {
-    ViewInWarpDrive(ZapNGDriveItemId),
+    ViewInWarpDrive(WarpDriveItemId),
     AddArgument,
     ToggleViewMode,
     RunWorkflow,
@@ -225,7 +225,7 @@ pub enum WorkflowViewEvent {
     Pane(PaneEvent),
     CreatedWorkflow(SyncId),
     UpdatedWorkflow(SyncId),
-    ViewInWarpDrive(ZapNGDriveItemId),
+    ViewInWarpDrive(WarpDriveItemId),
     RunWorkflow {
         workflow: Arc<WorkflowType>,
         source: WorkflowSource,
@@ -564,7 +564,7 @@ impl WorkflowView {
                 {
                     self.load(
                         workflow.clone(),
-                        &ZapNGDriveObjectSettings::default(),
+                        &OpenWarpDriveObjectSettings::default(),
                         self.workflow_view_mode,
                         ctx,
                     );
@@ -584,7 +584,7 @@ impl WorkflowView {
                 {
                     self.load(
                         workflow,
-                        &ZapNGDriveObjectSettings::default(),
+                        &OpenWarpDriveObjectSettings::default(),
                         self.workflow_view_mode,
                         ctx,
                     );
@@ -602,7 +602,7 @@ impl WorkflowView {
         if let Some(workflow) = workflow {
             self.load(
                 workflow,
-                &ZapNGDriveObjectSettings::default(),
+                &OpenWarpDriveObjectSettings::default(),
                 self.workflow_view_mode,
                 ctx,
             );
@@ -612,7 +612,7 @@ impl WorkflowView {
     pub fn wait_for_initial_load_then_load(
         &mut self,
         workflow_id: SyncId,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         mode: WorkflowViewMode,
         window_id: WindowId,
         ctx: &mut ViewContext<Self>,
@@ -661,7 +661,7 @@ impl WorkflowView {
     fn fetch_and_load_workflow(
         &mut self,
         workflow_id: ServerId,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         mode: WorkflowViewMode,
         window_id: WindowId,
         ctx: &mut ViewContext<Self>,
@@ -699,7 +699,7 @@ impl WorkflowView {
     pub fn load(
         &mut self,
         workflow: WorkflowObject,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         mode: WorkflowViewMode,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -830,8 +830,8 @@ impl WorkflowView {
         self.refresh_pane_overflow_menu(ctx);
 
         if let Some(focused_folder_id) = settings.focused_folder_id.map(SyncId::ServerId) {
-            self.view_in_zap_ng_drive(
-                ZapNGDriveItemId::Object(ObjectTypeAndId::Folder(focused_folder_id)),
+            self.view_in_warp_drive(
+                WarpDriveItemId::Object(ObjectTypeAndId::Folder(focused_folder_id)),
                 ctx,
             );
         }
@@ -1553,7 +1553,7 @@ impl WorkflowView {
     }
 
     /// Save the workflow and associated state. This makes a best-effort attempt to not
-    /// unnecessarily modify the backing ZapNG Drive object.
+    /// unnecessarily modify the backing Warp Drive object.
     fn save(&mut self, ctx: &mut ViewContext<Self>) {
         if FeatureFlag::WorkflowAliases.is_enabled() && self.are_aliases_dirty(ctx) {
             self.save_aliases(ctx);
@@ -2052,8 +2052,8 @@ impl WorkflowView {
                 } else {
                     Icon::Workflow
                 }
-                .to_zap_ng_ui_icon(
-                    zap_ng_drive_icon_color(
+                .to_warpui_icon(
+                    warp_drive_icon_color(
                         appearance,
                         if self.is_for_agent_mode {
                             DriveObjectType::AgentModeWorkflow
@@ -2207,7 +2207,7 @@ impl WorkflowView {
                 let mut stack = Stack::new().with_child(
                     ConstrainedBox::new(
                         Icon::HelpCircle
-                            .to_zap_ng_ui_icon(
+                            .to_warpui_icon(
                                 appearance
                                     .theme()
                                     .sub_text_color(appearance.theme().background()),
@@ -2358,7 +2358,7 @@ impl WorkflowView {
                 let text_and_icon = TextAndIcon::new(
                     alignment,
                     label,
-                    icon.to_zap_ng_ui_icon(appearance.theme().active_ui_text_color()),
+                    icon.to_warpui_icon(appearance.theme().active_ui_text_color()),
                     MainAxisSize::Min,
                     MainAxisAlignment::Center,
                     vec2f(10., 10.),
@@ -2595,7 +2595,7 @@ impl WorkflowView {
         })
     }
 
-    fn view_in_zap_ng_drive(&mut self, id: ZapNGDriveItemId, ctx: &mut ViewContext<Self>) {
+    fn view_in_warp_drive(&mut self, id: WarpDriveItemId, ctx: &mut ViewContext<Self>) {
         ctx.emit(WorkflowViewEvent::ViewInWarpDrive(id));
     }
 
@@ -2777,7 +2777,7 @@ impl WorkflowView {
                     .with_children([
                         ConstrainedBox::new(
                             Icon::Trash
-                                .to_zap_ng_ui_icon(appearance.theme().foreground())
+                                .to_warpui_icon(appearance.theme().foreground())
                                 .finish(),
                         )
                         .with_width(16.)
@@ -2993,7 +2993,7 @@ impl View for WorkflowView {
                 SCROLLBAR_WIDTH,
                 theme.nonactive_ui_detail().into(),
                 theme.active_ui_detail().into(),
-                zap_ng_ui::elements::Fill::None,
+                warpui::elements::Fill::None,
             )
             .finish(),
         );
@@ -3064,7 +3064,7 @@ impl TypedActionView for WorkflowView {
 
     fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
         match action {
-            WorkflowAction::ViewInWarpDrive(id) => self.view_in_zap_ng_drive(*id, ctx),
+            WorkflowAction::ViewInWarpDrive(id) => self.view_in_warp_drive(*id, ctx),
             WorkflowAction::AddArgument => self.add_argument(ctx),
             WorkflowAction::ToggleViewMode => self.toggle_view_mode(ctx),
             WorkflowAction::CloseUnsavedDialog => self.hide_unsaved_changes_dialog(ctx),

@@ -14,18 +14,18 @@ use parking_lot::Mutex;
 use string_offset::CharOffset;
 use temporary_block::RenderableTemporaryBlock;
 use vim::vim::VimMode;
-use zap_ng_core::ui::theme::Fill as ThemeFill;
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::elements::new_scrollable::{NewScrollableElement, ScrollableAxis};
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::Fill as ThemeFill;
+use warpui::color::ColorU;
+use warpui::elements::new_scrollable::{NewScrollableElement, ScrollableAxis};
+use warpui::elements::{
     Axis, Border, Dash, Point, ScrollData, ScrollableElement, Vector2FExt, ZIndex,
 };
-use zap_ng_ui::event::{DispatchedEvent, ModifiersState};
-use zap_ng_ui::geometry::rect::RectF;
-use zap_ng_ui::geometry::vector::{Vector2F, vec2f};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::units::{IntoPixels, Pixels};
-use zap_ng_ui::{
+use warpui::event::{DispatchedEvent, ModifiersState};
+use warpui::geometry::rect::RectF;
+use warpui::geometry::vector::{Vector2F, vec2f};
+use warpui::platform::Cursor;
+use warpui::units::{IntoPixels, Pixels};
+use warpui::{
     AfterLayoutContext, AppContext, Element, Event, EventContext, LayoutContext, ModelHandle,
     PaintContext, SizeConstraint, WeakViewHandle,
 };
@@ -89,7 +89,7 @@ pub enum VerticalExpansionBehavior {
 /// An element that renders rich text, with no additional UI or decorations.
 ///
 /// This element caches the positions listed in [`super::model::saved_positions::SavedPositions`],
-/// and the parent view can overlay UI controls on top of them using a [`zap_ng_ui::elements::Stack`].
+/// and the parent view can overlay UI controls on top of them using a [`warpui::elements::Stack`].
 ///
 /// It additionally reserves horizontal gutters, which are considered in-bounds for content hit
 /// testing.
@@ -1081,7 +1081,7 @@ impl<V: EditorView> Element for RichTextElement<V> {
             return;
         };
         ctx.scene
-            .start_layer(zap_ng_ui::ClipBounds::BoundedBy(clip_bounds));
+            .start_layer(warpui::ClipBounds::BoundedBy(clip_bounds));
         // Save the clipped content layer z-index for hover detection.
         self.content_z_index = Some(ctx.scene.z_index());
 
@@ -1240,7 +1240,7 @@ impl<V: EditorView> NewScrollableElement for RichTextElement<V> {
         })
     }
 
-    fn scroll(&mut self, delta: zap_ng_ui::units::Pixels, axis: Axis, ctx: &mut EventContext) {
+    fn scroll(&mut self, delta: warpui::units::Pixels, axis: Axis, ctx: &mut EventContext) {
         if let Some(action) = V::Action::scroll(delta, axis) {
             ctx.dispatch_typed_action(action);
         }
@@ -1261,7 +1261,7 @@ impl<V: EditorView> ScrollableElement for RichTextElement<V> {
         Some(self.vertical_scroll_data(app))
     }
 
-    fn scroll(&mut self, delta: zap_ng_ui::units::Pixels, ctx: &mut EventContext) {
+    fn scroll(&mut self, delta: warpui::units::Pixels, ctx: &mut EventContext) {
         if let Some(action) = V::Action::scroll(delta, Axis::Vertical) {
             ctx.dispatch_typed_action(action);
         }

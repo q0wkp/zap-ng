@@ -9,6 +9,6 @@ mod view;
 pub use model::{FinalState, OnboardingQuery};
 pub use view::{OnboardingCalloutView, OnboardingCalloutViewEvent, OnboardingKeybindings};
 
-pub fn init(app: &mut zap_ng_ui::AppContext) {
+pub fn init(app: &mut warpui::AppContext) {
     view::init(app);
 }

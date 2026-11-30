@@ -5,8 +5,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity, WindowId};
+use warp_core::features::FeatureFlag;
+use warpui::{Entity, ModelContext, SingletonEntity, WindowId};
 
 use super::hoa_onboarding;
 use crate::auth::{AuthManager, AuthManagerEvent};
@@ -23,7 +23,7 @@ use crate::terminal::general_settings::GeneralSettings;
 /// conditions are met (e.g., user becomes onboarded).
 pub struct OneTimeModalModel {
     /// Whether the ZapNG launch modal is currently being shown.
-    is_zap_ng_launch_modal_open: bool,
+    is_openwarp_launch_modal_open: bool,
     /// Whether the HOA onboarding flow is currently being shown.
     is_hoa_onboarding_open: bool,
     /// The window ID where the currently open one-time modal should be displayed.
@@ -45,7 +45,7 @@ impl OneTimeModalModel {
             } else {
                 GeneralSettings::handle(ctx).update(ctx, |settings, ctx| {
                     if let Err(e) = settings
-                        .did_check_to_trigger_zap_ng_launch_modal
+                        .did_check_to_trigger_openwarp_launch_modal
                         .set_value(true, ctx)
                     {
                         log::warn!("Failed to mark ZapNG launch modal as dismissed: {e}");
@@ -55,7 +55,7 @@ impl OneTimeModalModel {
         });
 
         Self {
-            is_zap_ng_launch_modal_open: false,
+            is_openwarp_launch_modal_open: false,
             is_hoa_onboarding_open: false,
             target_window_id: None,
         }
@@ -67,12 +67,12 @@ impl OneTimeModalModel {
     }
 
     /// Returns whether the ZapNG launch modal is currently open.
-    pub fn is_zap_ng_launch_modal_open(&self) -> bool {
-        self.is_zap_ng_launch_modal_open && self.target_window_id.is_some()
+    pub fn is_openwarp_launch_modal_open(&self) -> bool {
+        self.is_openwarp_launch_modal_open && self.target_window_id.is_some()
     }
 
-    pub fn mark_zap_ng_launch_modal_dismissed(&mut self, ctx: &mut ModelContext<Self>) {
-        self.set_zap_ng_launch_modal_open(false, ctx);
+    pub fn mark_openwarp_launch_modal_dismissed(&mut self, ctx: &mut ModelContext<Self>) {
+        self.set_openwarp_launch_modal_open(false, ctx);
     }
 
     /// Returns whether the HOA onboarding flow is currently open.
@@ -86,13 +86,13 @@ impl OneTimeModalModel {
 
     /// Returns true if any one-time modal is currently open.
     pub fn is_any_modal_open(&self) -> bool {
-        (self.is_zap_ng_launch_modal_open || self.is_hoa_onboarding_open)
+        (self.is_openwarp_launch_modal_open || self.is_hoa_onboarding_open)
             && self.target_window_id.is_some()
     }
 
     #[cfg(debug_assertions)]
-    pub fn force_open_zap_ng_launch_modal(&mut self, ctx: &mut ModelContext<Self>) {
-        self.set_zap_ng_launch_modal_open(true, ctx);
+    pub fn force_open_openwarp_launch_modal(&mut self, ctx: &mut ModelContext<Self>) {
+        self.set_openwarp_launch_modal_open(true, ctx);
     }
 
     pub fn update_target_window_id(&mut self, window_id: WindowId, ctx: &mut ModelContext<Self>) {
@@ -105,13 +105,13 @@ impl OneTimeModalModel {
         }
     }
 
-    fn set_zap_ng_launch_modal_open(
+    fn set_openwarp_launch_modal_open(
         &mut self,
         is_open: bool,
         ctx: &mut ModelContext<Self>,
     ) -> bool {
-        if self.is_zap_ng_launch_modal_open != is_open {
-            self.is_zap_ng_launch_modal_open = is_open;
+        if self.is_openwarp_launch_modal_open != is_open {
+            self.is_openwarp_launch_modal_open = is_open;
             ctx.emit(OneTimeModalEvent::VisibilityChanged { is_open });
             return true;
         }
@@ -134,7 +134,7 @@ impl OneTimeModalModel {
             }
         });
 
-        if self.check_and_trigger_zap_ng_launch_modal(ctx) {
+        if self.check_and_trigger_openwarp_launch_modal(ctx) {
             return;
         }
 
@@ -170,33 +170,33 @@ impl OneTimeModalModel {
         self.set_hoa_onboarding_open(true, ctx)
     }
 
-    fn check_and_trigger_zap_ng_launch_modal(&mut self, ctx: &mut ModelContext<Self>) -> bool {
+    fn check_and_trigger_openwarp_launch_modal(&mut self, ctx: &mut ModelContext<Self>) -> bool {
         // Only show if the feature flag is enabled.
-        if !FeatureFlag::ZapLaunchModal.is_enabled() {
+        if !FeatureFlag::OpenWarpLaunchModal.is_enabled() {
             return false;
         }
 
         let general_settings = GeneralSettings::as_ref(ctx);
-        let zap_ng_modal_shown = *general_settings
-            .did_check_to_trigger_zap_ng_launch_modal
+        let openwarp_modal_shown = *general_settings
+            .did_check_to_trigger_openwarp_launch_modal
             .value();
 
-        if zap_ng_modal_shown {
+        if openwarp_modal_shown {
             return false;
         }
 
         GeneralSettings::handle(ctx).update(ctx, |settings, ctx| {
             if let Err(e) = settings
-                .did_check_to_trigger_zap_ng_launch_modal
+                .did_check_to_trigger_openwarp_launch_modal
                 .set_value(true, ctx)
             {
                 log::warn!("Failed to mark ZapNG launch modal as dismissed: {e}");
             }
         });
 
-        let should_show_zap_ng_modal = !matches!(ChannelState::channel(), Channel::Integration);
-        self.set_zap_ng_launch_modal_open(should_show_zap_ng_modal, ctx);
-        should_show_zap_ng_modal
+        let should_show_openwarp_modal = !matches!(ChannelState::channel(), Channel::Integration);
+        self.set_openwarp_launch_modal_open(should_show_openwarp_modal, ctx);
+        should_show_openwarp_modal
     }
 }
 

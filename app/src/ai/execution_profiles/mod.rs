@@ -8,9 +8,9 @@ use std::path::PathBuf;
 
 use prompt_overrides::PromptOverrides;
 use serde::{Deserialize, Serialize};
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_core::channel::ChannelState;
+use warp_core::features::FeatureFlag;
+use warpui::{AppContext, SingletonEntity};
 
 use super::llms::{LLMContextWindow, LLMId, LLMPreferences};
 use crate::cloud_object::model::generic_string_model::{
@@ -213,7 +213,7 @@ pub struct AIExecutionProfile {
 
     pub context_window_limit: Option<u32>,
 
-    /// Whether plans created by the agent should be automatically synced to ZapNG Drive
+    /// Whether plans created by the agent should be automatically synced to Warp Drive
     pub autosync_plans_to_warp_drive: bool,
 
     /// Whether the agent may use web search when helpful for completing tasks
@@ -445,7 +445,7 @@ impl StringModel for AIExecutionProfile {
             })
     }
 
-    fn renders_in_zap_ng_drive(&self) -> bool {
+    fn renders_in_warp_drive(&self) -> bool {
         false
     }
 }

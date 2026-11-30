@@ -8,8 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::iter;
 
 use itertools::Itertools;
-use zap_ng_core::command::ExitCode;
-use zap_ng_ui::App;
+use warp_core::command::ExitCode;
+use warpui::App;
 
 use crate::auth::UserUid;
 use crate::terminal::model::ansi::{CommandFinishedValue, Handler};

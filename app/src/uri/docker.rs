@@ -9,8 +9,8 @@ use std::fmt::Display;
 use anyhow::{anyhow, Result};
 use regex::Regex;
 use url::Url;
-use zap_ng_ui::AppContext;
-use zap_ng_util::path::{is_posix_portable_pathname, ShellFamily};
+use warp_util::path::{is_posix_portable_pathname, ShellFamily};
+use warpui::AppContext;
 
 use crate::root_view::SubshellCommandArg;
 use crate::send_telemetry_from_app_ctx;
@@ -49,7 +49,7 @@ impl Display for DockerContainerId {
 
 /// Given a Url with query parameters in the correct format, dispatch an action to create a new tab
 /// (or open a new window if there is no window), then run a command to open a subshell into the
-/// specified Docker container, and then zapngify that new subshell.
+/// specified Docker container, and then warpify that new subshell.
 pub fn open_docker_container(url: &Url, ctx: &mut AppContext) -> Result<()> {
     let query_params: HashMap<String, String> = url
         .query_pairs()
@@ -114,7 +114,7 @@ pub fn open_docker_container(url: &Url, ctx: &mut AppContext) -> Result<()> {
     );
 
     send_telemetry_from_app_ctx!(
-        TelemetryEvent::OpenAndZapNGifyDockerSubshell { shell_type },
+        TelemetryEvent::OpenAndWarpifyDockerSubshell { shell_type },
         ctx
     );
 

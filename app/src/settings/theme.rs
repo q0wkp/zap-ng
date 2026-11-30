@@ -6,8 +6,8 @@
 
 use settings::macros::define_settings_group;
 use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
-use zap_ng_ui::platform::SystemTheme;
-use zap_ng_ui::AppContext;
+use warpui::platform::SystemTheme;
+use warpui::AppContext;
 
 use crate::themes::theme::{RespectSystemTheme, SelectedSystemThemes, ThemeKind};
 

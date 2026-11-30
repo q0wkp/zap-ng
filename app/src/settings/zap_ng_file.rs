@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 
-use zap_ng_ui_extras::user_preferences::split_toml::Route;
+use warpui_extras::user_preferences::split_toml::Route;
 
 /// The settings kept in `zap-ng.toml`: the `toml_path` each is defined with, and its path in
 /// that file.
@@ -137,7 +137,7 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
 
 /// The file the settings in [`ZAP_NG_SETTINGS`] are kept in.
 pub fn zap_ng_settings_file_path() -> PathBuf {
-    zap_ng_core::paths::config_local_dir().join("zap-ng.toml")
+    warp_core::paths::config_local_dir().join("zap-ng.toml")
 }
 
 /// The limits on the log files' size, from the `[logging]` table of `zap-ng.toml`:
@@ -161,8 +161,8 @@ pub struct LogLimits {
 impl Default for LogLimits {
     fn default() -> Self {
         Self {
-            max_file_size_bytes: zap_ng_logging::DEFAULT_MAX_FILE_SIZE_BYTES,
-            max_total_size_bytes: zap_ng_logging::DEFAULT_MAX_TOTAL_SIZE_BYTES,
+            max_file_size_bytes: warp_logging::DEFAULT_MAX_FILE_SIZE_BYTES,
+            max_total_size_bytes: warp_logging::DEFAULT_MAX_TOTAL_SIZE_BYTES,
         }
     }
 }

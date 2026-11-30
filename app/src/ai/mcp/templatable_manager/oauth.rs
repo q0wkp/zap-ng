@@ -17,9 +17,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use url::Url;
 use uuid::Uuid;
-use zap_ng_core::channel::ChannelState;
-use zap_ng_ui::{ModelSpawner, SingletonEntity};
-use zap_ng_ui_extras::secure_storage::AppContextExt as _;
+use warp_core::channel::ChannelState;
+use warpui::{ModelSpawner, SingletonEntity};
+use warpui_extras::secure_storage::AppContextExt as _;
 
 use super::{MCPServerState, TemplatableMCPServerManager};
 use crate::ai::mcp::FileBasedMCPManager;
@@ -54,7 +54,7 @@ pub type PersistedCredentialsMap = HashMap<Uuid, PersistedCredentials>;
 pub type FileBasedPersistedCredentialsMap = HashMap<u64, PersistedCredentials>;
 
 /// A credential store that wraps [`InMemoryCredentialStore`] and persists token
-/// updates to ZapNG's secure storage via a channel.
+/// updates to Warp's secure storage via a channel.
 ///
 /// When rmcp auto-refreshes an expired access token at runtime, the rotated
 /// tokens are only saved to the in-memory store by default. This wrapper
@@ -130,7 +130,7 @@ impl CredentialStore for PersistingCredentialStore {
 }
 
 /// Installs a [`PersistingCredentialStore`] on the given auth manager so that
-/// runtime token auto-refreshes are written back to ZapNG's secure storage.
+/// runtime token auto-refreshes are written back to Warp's secure storage.
 ///
 /// A background tokio task is spawned to receive credential updates and persist
 /// them via the [`ModelSpawner`]. The task terminates when the auth manager (and
@@ -480,7 +480,7 @@ impl TemplatableMCPServerManager {
             bail!("No spawned server found for uuid={server_uuid}");
         };
 
-        zap_ng_ui::r#async::block_on(server_info.oauth_result_tx.send(result)).map_err(|_| {
+        warpui::r#async::block_on(server_info.oauth_result_tx.send(result)).map_err(|_| {
             anyhow!("Failed to send OAuth result to server {server_uuid} - receiver dropped")
         })?;
 
@@ -490,7 +490,7 @@ impl TemplatableMCPServerManager {
 
     pub fn save_credentials_to_secure_storage(
         &mut self,
-        app: &mut zap_ng_ui::AppContext,
+        app: &mut warpui::AppContext,
         installation_uuid: Uuid,
         credentials: PersistedCredentials,
     ) {
@@ -521,7 +521,7 @@ impl TemplatableMCPServerManager {
     pub fn delete_credentials_from_secure_storage(
         &mut self,
         installation_uuid: Uuid,
-        app: &mut zap_ng_ui::AppContext,
+        app: &mut warpui::AppContext,
     ) {
         if let Some(template_uuid) = self.get_template_uuid(installation_uuid) {
             self.server_credentials.remove(&template_uuid);
@@ -538,13 +538,13 @@ impl TemplatableMCPServerManager {
 
 /// Loads credentials from secure storage at the provided key.
 pub(crate) fn load_credentials_from_secure_storage<T: DeserializeOwned + Default>(
-    app: &mut zap_ng_ui::AppContext,
+    app: &mut warpui::AppContext,
     key: &str,
 ) -> T {
     app.secure_storage()
         .read_value(key)
         .inspect_err(|err| {
-            if !matches!(err, zap_ng_ui_extras::secure_storage::Error::NotFound) {
+            if !matches!(err, warpui_extras::secure_storage::Error::NotFound) {
                 log::warn!("Failed to read MCP credentials from secure storage: {err:#}");
             }
         })
@@ -555,7 +555,7 @@ pub(crate) fn load_credentials_from_secure_storage<T: DeserializeOwned + Default
 
 /// Writes credentials to secure storage at the provided key.
 pub(crate) fn write_to_secure_storage<T: Serialize>(
-    app: &mut zap_ng_ui::AppContext,
+    app: &mut warpui::AppContext,
     key: &str,
     credentials: &T,
 ) {

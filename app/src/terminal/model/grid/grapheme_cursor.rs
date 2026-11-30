@@ -5,9 +5,9 @@
 
 use std::borrow::Cow;
 
-use zap_ng_terminal::model::grid::cell::{self, Cell};
-use zap_ng_terminal::model::grid::row::Row;
-use zap_ng_terminal::model::grid::CellType;
+use warp_terminal::model::grid::cell::{self, Cell};
+use warp_terminal::model::grid::row::Row;
+use warp_terminal::model::grid::CellType;
 
 use super::grid_handler::GridHandler;
 use super::{CursorDirection, CursorState, Dimensions as _};

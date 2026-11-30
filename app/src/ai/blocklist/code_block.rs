@@ -7,14 +7,14 @@
 use std::iter;
 use std::path::Path;
 
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty,
     Expanded, Flex, HighlightedRange, MainAxisAlignment, MainAxisSize, MouseStateHandle,
     ParentElement, Radius, Shrinkable, Text,
 };
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::{AppContext, Element, EventContext, SingletonEntity, ViewHandle};
+use warpui::ui_components::components::UiComponent;
+use warpui::{AppContext, Element, EventContext, SingletonEntity, ViewHandle};
 
 use crate::ai::agent::ProgrammingLanguage;
 use crate::ai::blocklist::inline_action::inline_action_header::{
@@ -107,7 +107,7 @@ pub struct CodeBlockOptions {
     pub file_path: Option<String>,
 }
 
-pub fn render_code_block_with_zap_ng_text(
+pub fn render_code_block_with_warp_text(
     options: CodeBlockOptions,
     view: &ViewHandle<CodeEditorView>,
     app: &AppContext,

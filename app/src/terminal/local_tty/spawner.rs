@@ -5,7 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
 use anyhow::Result;
-use zap_ng_ui::{AppContext, Entity, SingletonEntity};
+use warpui::{AppContext, Entity, SingletonEntity};
 #[cfg(unix)]
 use {
     crate::report_error,

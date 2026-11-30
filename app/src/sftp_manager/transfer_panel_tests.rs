@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{
+use warpui::platform::WindowStyle;
+use warpui::{
     App, AppContext, Entity, Event, Presenter, SingletonEntity, TypedActionView, View, ViewContext,
     WindowInvalidation,
 };

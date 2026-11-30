@@ -13,7 +13,7 @@ use itertools::Itertools;
 use rangemap::RangeSet;
 use string_offset::CharOffset;
 use sum_tree::SumTree;
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::{Engine, Match, SearchConfig};
 use crate::content::buffer::Buffer;

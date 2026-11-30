@@ -6,11 +6,11 @@
 
 use std::collections::HashMap;
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::elements::ChildView;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warp_core::ui::appearance::Appearance;
+use warp_editor::editor::NavigationKey;
+use warpui::elements::ChildView;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };

@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 
 use string_offset::CharOffset;
 use sum_tree::SumTree;
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::{AnchorSide, Anchors};
 use crate::content::anchor::{Anchor, AnchorUpdate};

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_util::path::user_friendly_path;
+use warp_util::path::user_friendly_path;
 
 use super::model::session::SessionType;
 use crate::terminal::model::block::Block;
@@ -26,7 +26,7 @@ pub fn user_and_host_name_string(
 ) -> Option<String> {
     match session_type {
         SessionType::Local => None,
-        SessionType::ZapNGifiedRemote { .. } => Some(format!("{user}@{hostname}:")),
+        SessionType::WarpifiedRemote { .. } => Some(format!("{user}@{hostname}:")),
     }
 }
 

@@ -7,21 +7,21 @@
 use anyhow::Result;
 use chrono::{OutOfRangeError, Utc};
 use futures::stream::AbortHandle;
-use zap_ng_core::user_preferences::GetUserPreferences as _;
-use zap_ng_ui::{AppContext, Entity, ModelContext};
+use warp_core::user_preferences::GetUserPreferences as _;
+use warpui::{AppContext, Entity, ModelContext};
 
-use super::execution_context::ZapNGAiExecutionContext;
+use super::execution_context::WarpAiExecutionContext;
 use super::utils::{markdown_segments_from_text, FormattedTranscriptMessage, TranscriptPart};
 use crate::ai::{RequestLimitInfo, RequestUsageInfo};
 use crate::ai_assistant::utils::{AssistantTranscriptPart, TranscriptPartSubType};
 use crate::send_telemetry_from_ctx;
-use crate::server::telemetry::{TelemetryEvent, ZapNGAIRequestResult};
+use crate::server::telemetry::{TelemetryEvent, WarpAIRequestResult};
 
 /// The key for the corresponding entry in UserDefaults.
 /// Not wiring through Settings for now since this data is only needed by the panel view.
 pub const REQUEST_LIMIT_INFO_CACHE_KEY: &str = "AIAssistantRequestLimitInfo";
 
-/// Tracks the current request status for making ZapNG AI requests against server.
+/// Tracks the current request status for making Warp AI requests against server.
 pub enum RequestStatus {
     /// There isn't a request in flight right now.
     NotInFlight,
@@ -111,7 +111,7 @@ impl Requests {
 
     pub fn update_ai_execution_context(
         &mut self,
-        _ai_execution_context: Option<ZapNGAiExecutionContext>,
+        _ai_execution_context: Option<WarpAiExecutionContext>,
     ) {
     }
 
@@ -132,7 +132,7 @@ impl Requests {
         }
     }
 
-    /// Starts a ZapNG AI request against the server with the given request prompt.
+    /// Starts a Warp AI request against the server with the given request prompt.
     pub fn issue_request(&mut self, request: String, ctx: &mut ModelContext<Self>) {
         let raw_request = request.trim();
         let transcript_part_index = self.current_transcript.len();
@@ -164,8 +164,8 @@ impl Requests {
         });
         self.request_status = RequestStatus::NotInFlight;
         send_telemetry_from_ctx!(
-            TelemetryEvent::ZapNGAIRequestIssued {
-                result: ZapNGAIRequestResult::Failed
+            TelemetryEvent::WarpAIRequestIssued {
+                result: WarpAIRequestResult::Failed
             },
             ctx
         );

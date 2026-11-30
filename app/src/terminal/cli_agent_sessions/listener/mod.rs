@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{EntityId, ModelContext, ModelHandle, SingletonEntity};
+use warpui::{EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::{CLIAgentEvent, CLIAgentSession, CLIAgentSessionsModel};
 use crate::terminal::cli_agent_sessions::event::{
@@ -253,7 +253,7 @@ pub struct CLIAgentSessionListener {
     inner: Box<dyn CLIAgentSessionHandler>,
 }
 
-impl zap_ng_ui::Entity for CLIAgentSessionListener {
+impl warpui::Entity for CLIAgentSessionListener {
     type Event = ();
 }
 

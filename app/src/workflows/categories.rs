@@ -12,23 +12,23 @@ use std::sync::Arc;
 
 use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
 use itertools::Itertools;
+use warp_core::ui::builder::UiBuilder;
+use warp_core::ui::theme::color::internal_colors;
+use warp_editor::editor::NavigationKey;
 use warp_workflows::workflows as global_workflows;
-use zap_ng_core::ui::builder::UiBuilder;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::elements::{
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::color::ColorU;
+use warpui::elements::{
     Align, ConstrainedBox, Container, CrossAxisAlignment, DispatchEventResult, Element,
     EventHandler, Fill, Flex, Highlight, Hoverable, MainAxisSize, MouseStateHandle, ParentElement,
     ScrollStateHandle, Scrollable, ScrollableElement, ScrollbarWidth, Shrinkable, Text,
     UniformList, UniformListState, LEFT_PADDING as SCROLLABLE_LEFT_PADDING,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::text_layout::TextStyle;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::FixedBinding;
+use warpui::text_layout::TextStyle;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, WeakViewHandle,
 };
 
@@ -39,8 +39,8 @@ use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::editor::Event as EditorEvent;
 use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::TelemetryEvent;
-use crate::themes::theme::{self, Blend, ZapNGTheme};
-use crate::user_config::{ZapNGConfig, ZapNGConfigUpdateEvent};
+use crate::themes::theme::{self, Blend, WarpTheme};
+use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
 use crate::util::bindings::CustomAction;
 use crate::voltron::{VoltronFeatureViewMeta, VoltronMetadata};
 use crate::workflows::WorkflowType;
@@ -57,7 +57,7 @@ const WORKFLOW_LIST_PADDING_MIDDLE: f32 = 5.;
 pub const WORKFLOW_SUBTEXT_FONT_SIZE: f32 = 14.0;
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings(vec![
         FixedBinding::new("up", WorkflowsViewAction::Up, id!("WorkflowsView")),
@@ -174,7 +174,7 @@ impl WorkflowViewType {
             WorkflowViewType::Project => "Showing project workflows".into(),
         };
 
-        AccessibilityContent::new_without_help(a11y_content, ZapNGA11yRole::UserAction)
+        AccessibilityContent::new_without_help(a11y_content, WarpA11yRole::UserAction)
     }
 }
 
@@ -339,7 +339,7 @@ impl SelectionState {
         }
     }
 
-    fn background_color(&self, theme: &ZapNGTheme) -> theme::Fill {
+    fn background_color(&self, theme: &WarpTheme) -> theme::Fill {
         match self {
             SelectionState::Unselected => theme.surface_2(),
             SelectionState::Selected => theme.surface_2().blend(&theme.accent_overlay()),
@@ -400,8 +400,8 @@ impl CategoriesView {
             ),
         );
 
-        ctx.subscribe_to_model(&ZapNGConfig::handle(ctx), |me, _, event, ctx| {
-            if let ZapNGConfigUpdateEvent::LocalUserWorkflows = event {
+        ctx.subscribe_to_model(&WarpConfig::handle(ctx), |me, _, event, ctx| {
+            if let WarpConfigUpdateEvent::LocalUserWorkflows = event {
                 me.update_workflows(ctx);
             }
         });
@@ -699,7 +699,7 @@ impl CategoriesView {
             );
             ctx.emit_a11y_content(AccessibilityContent::new_without_help(
                 a11y_content_text,
-                ZapNGA11yRole::MenuItemRole,
+                WarpA11yRole::MenuItemRole,
             ));
         }
     }
@@ -1127,7 +1127,7 @@ impl CategoriesView {
     }
 
     fn update_workflows(&mut self, ctx: &mut ViewContext<Self>) {
-        let workflows = ZapNGConfig::as_ref(ctx)
+        let workflows = WarpConfig::as_ref(ctx)
             .local_user_workflows()
             .iter()
             .map(Clone::clone)
@@ -1183,7 +1183,7 @@ impl View for CategoriesView {
         Some(AccessibilityContent::new(
             "Workflows",
             "Search or use arrow up and arrow down keys to navigate and find a workflow. Use enter to confirm the workflow and esc to quit.",
-            ZapNGA11yRole::MenuRole,
+            WarpA11yRole::MenuRole,
         ))
     }
 

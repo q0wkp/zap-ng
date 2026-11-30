@@ -10,15 +10,15 @@ use std::sync::Arc;
 
 #[cfg(test)]
 use markdown_parser::FormattedTextInline;
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::fonts::TextLayoutSystem;
+use warpui::color::ColorU;
+use warpui::fonts::TextLayoutSystem;
 #[cfg(test)]
-use zap_ng_ui::fonts::{Style, Weight};
-use zap_ng_ui::text_layout::{
+use warpui::fonts::{Style, Weight};
+use warpui::text_layout::{
     ClipConfig, LayoutCache, Line, StyleAndFont, TextAlignment, TextBorder, TextFrame, TextStyle,
 };
-use zap_ng_ui::units::{IntoPixels, Pixels};
-use zap_ng_ui::{AppContext, LayoutContext};
+use warpui::units::{IntoPixels, Pixels};
+use warpui::{AppContext, LayoutContext};
 
 use super::model::{BlockSpacing, ParagraphStyles, RenderState, RichTextStyles};
 use crate::content::text::{BufferBlockStyle, TextStylesWithMetadata};

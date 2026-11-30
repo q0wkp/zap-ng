@@ -5,14 +5,14 @@
 
 //! Shared styles for notebooks.
 
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Container, CrossAxisAlignment, Flex, Hoverable, MainAxisAlignment, MouseStateHandle,
     ParentElement,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::UiComponent as _;
-use zap_ng_ui::units::{IntoPixels, Pixels};
-use zap_ng_ui::{fonts, Element};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::UiComponent as _;
+use warpui::units::{IntoPixels, Pixels};
+use warpui::{fonts, Element};
 
 use crate::appearance::Appearance;
 use crate::settings::{derived_notebook_font_size, FontSettings};

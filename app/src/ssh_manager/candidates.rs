@@ -27,8 +27,8 @@
 use std::collections::HashSet;
 
 use settings::Setting;
+use warpui::{Entity, ModelContext, SingletonEntity};
 use zap_ng_ssh_manager::{load_candidates, LoadOutcome, LoadResult, SshConfigCandidate};
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
 use crate::settings::SshSettings;
 

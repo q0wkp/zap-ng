@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::App;
+use warp_core::ui::appearance::Appearance;
+use warpui::platform::WindowStyle;
+use warpui::App;
 
 use super::DrivePanel;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
@@ -43,7 +43,7 @@ fn initialize_app(app: &mut App) {
 }
 
 #[test]
-fn test_zap_ng_drive_sections_with_no_team() {
+fn test_warp_drive_sections_with_no_team() {
     App::test(Assets, |mut app| async move {
         initialize_app(&mut app);
 

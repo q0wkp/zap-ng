@@ -6,7 +6,7 @@
 //! Traits and abstractions supporting the find operation across rich content blocks.
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use zap_ng_ui::{AppContext, View, ViewContext, ViewHandle};
+use warpui::{AppContext, View, ViewContext, ViewHandle};
 
 use super::FindOptions;
 

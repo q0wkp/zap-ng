@@ -7,8 +7,8 @@ use std::ops::Range;
 
 use ai::diff_validation::DiffDelta;
 use rangemap::RangeSet;
-use zap_ng_editor::content::text::LineCount;
-use zap_ng_editor::render::model::LineCount as RenderLineCount;
+use warp_editor::content::text::LineCount;
+use warp_editor::render::model::LineCount as RenderLineCount;
 
 /// The number of context lines to show before and after each change
 const CONTEXT_LINES: usize = 4;

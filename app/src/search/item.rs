@@ -4,8 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use ordered_float::OrderedFloat;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::{Action, AppContext, Element};
+use warp_core::ui::theme::Fill;
+use warpui::{Action, AppContext, Element};
 
 use super::result_renderer::ItemHighlightState;
 use crate::appearance::Appearance;

@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use fuzzy_match::FuzzyMatchResult;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warpui::{AppContext, SingletonEntity};
 
 use super::search_item::CommandSearchItem;
 use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
@@ -125,6 +125,6 @@ impl SyncDataSource for CommandDataSource {
     }
 }
 
-impl zap_ng_ui::Entity for CommandDataSource {
+impl warpui::Entity for CommandDataSource {
     type Event = ();
 }

@@ -5,10 +5,10 @@
 
 use std::sync::Arc;
 
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle};
+use warpui::{AppContext, Entity, ModelContext, ModelHandle};
 
 use super::{Session, SessionType, Sessions};
-use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
+use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::terminal::model::session::SessionsEvent;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::shell::ShellType;
@@ -85,9 +85,9 @@ impl ActiveSession {
         self.current_working_directory.as_ref()
     }
 
-    /// Returns the `ZapNGAiExecutionContext` for the active session.
-    pub fn ai_execution_environment(&self, app: &AppContext) -> Option<ZapNGAiExecutionContext> {
-        self.session(app).as_ref().map(ZapNGAiExecutionContext::new)
+    /// Returns the `WarpAiExecutionContext` for the active session.
+    pub fn ai_execution_environment(&self, app: &AppContext) -> Option<WarpAiExecutionContext> {
+        self.session(app).as_ref().map(WarpAiExecutionContext::new)
     }
 }
 

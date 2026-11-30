@@ -44,14 +44,14 @@ use std::fmt::Display;
 
 use serde::{Deserialize, Serialize};
 use url::Url;
-use welcome_view::WelcomeView;
-use zap_ng_core::HostId;
-use zap_ng_ui::elements::{DispatchEventResult, EventHandler, MouseInBehavior};
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::{
+use warp_core::HostId;
+use warpui::elements::{DispatchEventResult, EventHandler, MouseInBehavior};
+use warpui::presenter::ChildView;
+use warpui::{
     Action, AppContext, Element, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity,
     View, ViewContext, ViewHandle, WeakModelHandle,
 };
+use welcome_view::WelcomeView;
 
 pub use self::view::{PaneHeaderAction, PaneHeaderCustomAction, PaneView, PaneViewEvent};
 use super::{ActivationReason, LeafContents, PaneGroup, PaneGroupAction};
@@ -412,7 +412,7 @@ impl PaneId {
     pub(super) fn deferred_placeholder_pane_id() -> Self {
         Self(IPaneId {
             pane_type: IPaneType::DeferredPlaceholder,
-            pane_view_id: zap_ng_ui::EntityId::new(),
+            pane_view_id: warpui::EntityId::new(),
         })
     }
 
@@ -421,7 +421,7 @@ impl PaneId {
     pub fn dummy_pane_id() -> Self {
         Self(IPaneId {
             pane_type: IPaneType::Dummy,
-            pane_view_id: zap_ng_ui::EntityId::new(),
+            pane_view_id: warpui::EntityId::new(),
         })
     }
 
@@ -468,8 +468,8 @@ impl PaneId {
         false
     }
 
-    /// Returns true if this pane contains a ZapNG Drive object (notebook, workflow, etc.).
-    pub fn is_zap_ng_drive_object_pane(&self) -> bool {
+    /// Returns true if this pane contains a Warp Drive object (notebook, workflow, etc.).
+    pub fn is_warp_drive_object_pane(&self) -> bool {
         matches!(
             self.0.pane_type,
             IPaneType::Notebook
@@ -535,9 +535,9 @@ impl PaneId {
             IPaneType::Welcome => {
                 ChildView::<PaneView<WelcomeView>>::with_id(self.0.pane_view_id).finish()
             }
-            IPaneType::DeferredPlaceholder => zap_ng_ui::elements::Empty::new().finish(),
+            IPaneType::DeferredPlaceholder => warpui::elements::Empty::new().finish(),
             #[cfg(test)]
-            IPaneType::Dummy => zap_ng_ui::elements::Empty::new().finish(),
+            IPaneType::Dummy => warpui::elements::Empty::new().finish(),
         };
         if *PaneSettings::as_ref(app).focus_panes_on_hover {
             element = EventHandler::new(element)

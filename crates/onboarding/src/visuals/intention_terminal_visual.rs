@@ -4,8 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_ui::elements::Align;
-use zap_ng_ui::Element;
+use warpui::elements::Align;
+use warpui::Element;
 
 use super::onboarding_visual::{OnboardingVisual, Pill, RectPct};
 use crate::visuals::onboarding_visual::Rect;

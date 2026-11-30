@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 
-use zap_ng_managed_secrets::ManagedSecretValue;
+use warp_managed_secrets::ManagedSecretValue;
 
 use super::build_secret_env_vars;
 

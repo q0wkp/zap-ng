@@ -8,11 +8,11 @@ use std::ops::Range;
 use num_traits::SaturatingSub;
 use string_offset::CharOffset;
 use vec1::Vec1;
-use zap_ng_ui::text::TextBuffer;
-use zap_ng_ui::text::point::Point;
-use zap_ng_ui::text::word_boundaries::WordBoundariesPolicy;
-use zap_ng_ui::units::Pixels;
-use zap_ng_ui::{AppContext, Entity, ModelAsRef, ModelContext, ModelHandle};
+use warpui::text::TextBuffer;
+use warpui::text::point::Point;
+use warpui::text::word_boundaries::WordBoundariesPolicy;
+use warpui::units::Pixels;
+use warpui::{AppContext, Entity, ModelAsRef, ModelContext, ModelHandle};
 
 use crate::content::buffer::{
     AutoScrollBehavior, Buffer, BufferEvent, BufferSelectAction, SelectionOffsets,

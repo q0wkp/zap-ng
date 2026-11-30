@@ -4,15 +4,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-//! AI Assistant has since been renamed to "ZapNG AI" in the product.
+//! AI Assistant has since been renamed to "Warp AI" in the product.
 use std::collections::HashSet;
 use std::sync::Arc;
 
 use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
-use zap_ng_core::command::ExitCode;
+use warp_core::command::ExitCode;
 
-use crate::server::telemetry::OpenedZapNGAISource;
+use crate::server::telemetry::OpenedWarpAISource;
 use crate::terminal::model::terminal_model::BlockIndex;
 
 pub mod execution_context;
@@ -64,14 +64,14 @@ pub enum AskAIType {
     },
 }
 
-impl From<&AskAIType> for OpenedZapNGAISource {
+impl From<&AskAIType> for OpenedWarpAISource {
     fn from(value: &AskAIType) -> Self {
         match value {
-            AskAIType::FromAICommandSearch { .. } => OpenedZapNGAISource::FromAICommandSearch,
+            AskAIType::FromAICommandSearch { .. } => OpenedWarpAISource::FromAICommandSearch,
             AskAIType::FromBlock { .. } | AskAIType::FromBlocks { .. } => {
-                OpenedZapNGAISource::HelpWithBlock
+                OpenedWarpAISource::HelpWithBlock
             }
-            AskAIType::FromTextSelection { .. } => OpenedZapNGAISource::HelpWithTextSelection,
+            AskAIType::FromTextSelection { .. } => OpenedWarpAISource::HelpWithTextSelection,
         }
     }
 }

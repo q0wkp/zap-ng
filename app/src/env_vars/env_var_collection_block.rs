@@ -11,16 +11,16 @@ use std::sync::Arc;
 use lazy_static::lazy_static;
 use parking_lot::RwLock;
 use settings::Setting as _;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::semantic_selection::SemanticSelection;
+use warp_core::ui::Icon;
+use warpui::elements::{
     get_rich_content_position_id, Border, Clipped, Container, CornerRadius, CrossAxisAlignment,
     Flex, FormattedTextElement, MouseStateHandle, ParentElement, Radius, SavePosition,
     SelectableArea, SelectionHandle,
 };
-use zap_ng_ui::keymap::{FixedBinding, Keystroke};
-use zap_ng_ui::{
+use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::{
     AppContext, Element, Entity, EntityId, FocusContext, SingletonEntity, TypedActionView, View,
     ViewContext,
 };
@@ -123,7 +123,7 @@ pub struct EnvVarCollectionBlock {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([
         FixedBinding::new(

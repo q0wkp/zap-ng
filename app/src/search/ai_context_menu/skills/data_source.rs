@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use fuzzy_match::FuzzyMatchResult;
-use zap_ng_ui::{AppContext, Entity, SingletonEntity};
+use warpui::{AppContext, Entity, SingletonEntity};
 
 use super::search_item::SkillSearchItem;
 use crate::ai::skills::SkillManager;

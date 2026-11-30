@@ -4,8 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use serde_yaml::{Mapping, Value};
-use zap_ng_editor::content::markdown::MarkdownStyle;
-use zap_ng_ui::{EntityId, WindowId};
+use warp_editor::content::markdown::MarkdownStyle;
+use warpui::{EntityId, WindowId};
 
 use super::{
     comment_embedded_item_conversion, EmbeddedCommentSpace, EmbeddedItem as _,

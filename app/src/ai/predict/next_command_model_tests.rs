@@ -4,10 +4,10 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use typed_path::TypedPathBuf;
-use zap_ng_completer::meta::SpannedItem;
-use zap_ng_completer::parsers::ParsedToken;
-use zap_ng_completer::signatures::CommandRegistry;
-use zap_ng_ui::App;
+use warp_completer::meta::SpannedItem;
+use warp_completer::parsers::ParsedToken;
+use warp_completer::signatures::CommandRegistry;
+use warpui::App;
 
 use super::*;
 use crate::completer::SessionContext;
@@ -309,7 +309,7 @@ fn test_path_args_of_a_remote_session_are_validated_on_its_host() {
                 let home = dirs.tests().to_string_lossy().into_owned();
                 let session = Session::new(
                     SessionInfo::new_for_test()
-                        .with_session_type(BootstrapSessionType::ZapNGifiedRemote)
+                        .with_session_type(BootstrapSessionType::WarpifiedRemote)
                         .with_shell_type(ShellType::Bash)
                         .with_home_dir(home),
                     Arc::new(TestCommandExecutor::default()),
@@ -325,7 +325,7 @@ fn test_path_args_of_a_remote_session_are_validated_on_its_host() {
                 let is_valid = |arg_type: ArgType, path: &str| {
                     let command = format!("cat {path}");
                     let arg = path_arg(arg_type, path);
-                    zap_ng_ui::r#async::block_on(is_arg_valid(&command, &arg, &ctx, None))
+                    warpui::r#async::block_on(is_arg_valid(&command, &arg, &ctx, None))
                 };
 
                 assert!(is_valid(ArgType::File, "~/real_file.txt"));

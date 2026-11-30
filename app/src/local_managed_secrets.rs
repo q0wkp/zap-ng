@@ -13,10 +13,10 @@ use std::collections::HashMap;
 
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
-use zap_ng_managed_secrets::client::{
+use warp_managed_secrets::client::{
     ManagedSecretConfigs, ManagedSecretsClient, SecretOwner, TaskIdentityToken,
 };
-use zap_ng_managed_secrets::{ManagedSecret, ManagedSecretType, ManagedSecretValue};
+use warp_managed_secrets::{ManagedSecret, ManagedSecretType, ManagedSecretValue};
 
 pub(crate) struct DisabledManagedSecretsClient;
 
@@ -68,7 +68,7 @@ impl ManagedSecretsClient for DisabledManagedSecretsClient {
 
     async fn issue_task_identity_token(
         &self,
-        _options: zap_ng_managed_secrets::client::IdentityTokenOptions,
+        _options: warp_managed_secrets::client::IdentityTokenOptions,
     ) -> Result<TaskIdentityToken> {
         Err(anyhow!("Task identity token issuance disabled in ZapNG"))
     }

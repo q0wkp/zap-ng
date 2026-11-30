@@ -12,13 +12,13 @@
 //! Separated into its own module so the two codepaths are easy to distinguish.
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warpui::elements::{
     ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CrossAxisAlignment, Flex,
     MainAxisAlignment, MainAxisSize, OffsetPositioning, ParentAnchor, ParentElement,
     ParentOffsetBounds, Shrinkable, Stack,
 };
-use zap_ng_ui::{Element, ViewHandle};
+use warpui::{Element, ViewHandle};
 
 use super::CodeReviewHeader;
 use crate::appearance::Appearance;
@@ -94,8 +94,8 @@ impl CodeReviewHeader {
 
     fn render_file_nav_button(button: &ViewHandle<ActionButton>) -> Box<dyn Element> {
         ConstrainedBox::new(ChildView::new(button).finish())
-            .with_height(zap_ng_core::ui::icons::ICON_DIMENSIONS)
-            .with_width(zap_ng_core::ui::icons::ICON_DIMENSIONS)
+            .with_height(warp_core::ui::icons::ICON_DIMENSIONS)
+            .with_width(warp_core::ui::icons::ICON_DIMENSIONS)
             .finish()
     }
 
@@ -149,8 +149,8 @@ impl CodeReviewHeader {
     ) -> Box<dyn Element> {
         let button_container = Container::new(
             ConstrainedBox::new(ChildView::new(header_dropdown_button).finish())
-                .with_height(zap_ng_core::ui::icons::ICON_DIMENSIONS)
-                .with_width(zap_ng_core::ui::icons::ICON_DIMENSIONS)
+                .with_height(warp_core::ui::icons::ICON_DIMENSIONS)
+                .with_width(warp_core::ui::icons::ICON_DIMENSIONS)
                 .finish(),
         )
         .finish();

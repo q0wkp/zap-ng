@@ -5,8 +5,8 @@
 
 //! Module containing helper functions for opening links within the terminal.
 
-use zap_ng_ui::event::ModifiersState;
-use zap_ng_ui::platform::OperatingSystem;
+use warpui::event::ModifiersState;
+use warpui::platform::OperatingSystem;
 
 /// Returns a string denoting the keybinding to directly open a link.
 pub fn directly_open_link_keybinding_string() -> &'static str {

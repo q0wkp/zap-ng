@@ -7,21 +7,21 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::Icon;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::Icon;
+use warp_editor::editor::NavigationKey;
+use warpui::elements::{
     Border, ChildView, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
     CornerRadius, CrossAxisAlignment, Fill, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
     MouseStateHandle, Padding, ParentElement, Radius, SavePosition, ScrollTarget,
     ScrollToPositionMode, ScrollbarWidth, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::macros::*;
-use zap_ng_ui::keymap::{FixedBinding, Keystroke};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::macros::*;
+use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::UiComponent;
+use warpui::{
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -550,7 +550,7 @@ impl View for TabConfigParamsModal {
             .with_corner_radius(CornerRadius::with_all(Radius::Pixels(3.)))
             .finish();
 
-            let close_icon = ConstrainedBox::new(Icon::X.to_zap_ng_ui_icon(sub_text).finish())
+            let close_icon = ConstrainedBox::new(Icon::X.to_warpui_icon(sub_text).finish())
                 .with_width(14.)
                 .with_height(14.)
                 .finish();

@@ -5,8 +5,8 @@
 
 use std::future::Future;
 
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
-use zap_ng_util::sync::Condition;
+use warp_util::sync::Condition;
+use warpui::{Entity, ModelContext, SingletonEntity};
 
 /// Represents whether the client is connected to the network.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]

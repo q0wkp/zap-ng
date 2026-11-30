@@ -4,12 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{Flex, MouseStateHandle, ParentElement};
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element};
+use warpui::elements::{Flex, MouseStateHandle, ParentElement};
+use warpui::fonts::Weight;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element};
 
-use super::{ZapNGDriveItem, ZapNGDriveItemId};
+use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
 use crate::cloud_object::StoredObjectMetadata;
 use crate::drive::index::DriveIndexAction;
@@ -18,13 +18,13 @@ use crate::notebooks::NotebookObject;
 use crate::themes::theme::Fill;
 
 #[derive(Clone)]
-pub struct ZapNGDriveNotebook {
+pub struct WarpDriveNotebook {
     id: ObjectTypeAndId,
     notebook: NotebookObject,
     is_ai_document: bool,
 }
 
-impl ZapNGDriveNotebook {
+impl WarpDriveNotebook {
     pub fn new(id: ObjectTypeAndId, notebook: NotebookObject, is_ai_document: bool) -> Self {
         Self {
             id,
@@ -34,7 +34,7 @@ impl ZapNGDriveNotebook {
     }
 }
 
-impl ZapNGDriveItem for ZapNGDriveNotebook {
+impl WarpDriveItem for WarpDriveNotebook {
     fn display_name(&self) -> Option<String> {
         if self.notebook.model().title.is_empty() {
             None
@@ -88,8 +88,8 @@ impl ZapNGDriveItem for ZapNGDriveNotebook {
         Some(Flex::column().with_child(title).finish())
     }
 
-    fn zap_ng_drive_id(&self) -> ZapNGDriveItemId {
-        ZapNGDriveItemId::Object(self.id)
+    fn warp_drive_id(&self) -> WarpDriveItemId {
+        WarpDriveItemId::Object(self.id)
     }
 
     fn sync_status_icon(
@@ -109,7 +109,7 @@ impl ZapNGDriveItem for ZapNGDriveNotebook {
         None
     }
 
-    fn clone_box(&self) -> Box<dyn ZapNGDriveItem> {
+    fn clone_box(&self) -> Box<dyn WarpDriveItem> {
         Box::new(self.clone())
     }
 }

@@ -12,15 +12,15 @@ use chrono::{DateTime, Utc};
 use derivative::Derivative;
 use pathfinder_geometry::vector::vec2f;
 use serde::{Deserialize, Serialize};
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::Icon;
+use warpui::elements::{
     Align, ChildAnchor, ConstrainedBox, Hoverable, MouseStateHandle, OffsetPositioning,
     ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
 };
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::Element;
+use warpui::ui_components::components::UiComponent;
+use warpui::Element;
 
 use crate::auth::UserUid;
 use crate::drive::sharing::{SharingAccessLevel, Subject};
@@ -399,7 +399,7 @@ impl StoredObjectStatuses {
 
         let icon_and_tooltip_text = if should_show_error_indicator {
             Some((
-                Icon::AlertTriangle.to_zap_ng_ui_icon(Fill::Solid(theme.ui_error_color())),
+                Icon::AlertTriangle.to_warpui_icon(Fill::Solid(theme.ui_error_color())),
                 SYNC_STATUS_TOOLTIP_ERROR,
             ))
         } else {

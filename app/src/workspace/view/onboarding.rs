@@ -9,8 +9,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use onboarding::{ProjectOnboardingSettings, SelectedSettings};
-use zap_ng_core::execution_mode::AppExecutionMode;
-use zap_ng_ui::{SingletonEntity as _, ViewContext};
+use warp_core::execution_mode::AppExecutionMode;
+use warpui::{SingletonEntity as _, ViewContext};
 
 use crate::pane_group::{NewTerminalOptions, PanesLayout};
 use crate::settings::AISettings;
@@ -164,7 +164,7 @@ impl Workspace {
         }
 
         // ZapNG 智能体固定开启；这里保留运行时守卫,避免未来平台策略改变时误启动引导。
-        if FeatureFlag::ZapNewSettingsModes.is_enabled()
+        if FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
             && !AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
         {
             return;

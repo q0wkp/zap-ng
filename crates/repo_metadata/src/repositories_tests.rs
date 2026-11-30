@@ -6,8 +6,8 @@
 use std::fs;
 
 use virtual_fs::{Stub, VirtualFS};
-use zap_ng_ui::App;
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_util::standardized_path::StandardizedPath;
+use warpui::App;
 
 use crate::repositories::{stub_git_repository, DetectedRepositories, RepoDetectionSource};
 use crate::watcher::DirectoryWatcher;

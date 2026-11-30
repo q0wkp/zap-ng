@@ -12,7 +12,7 @@ use futures_lite::future::yield_now;
 use fuzzy_match::FuzzyMatchResult;
 use itertools::Itertools;
 use repo_metadata::repositories::DetectedRepositories;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warpui::{AppContext, SingletonEntity};
 
 use super::search_item::FileSearchItem;
 use crate::code::opened_files::OpenedFilesModel;

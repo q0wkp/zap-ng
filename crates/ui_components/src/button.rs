@@ -8,11 +8,11 @@ pub mod themes;
 
 pub use params::*;
 pub use themes::Theme;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::color::ContrastingColor as _;
-use zap_ng_core::ui::color::contrast::MinimumAllowedContrast;
-use zap_ng_ui::elements::{MouseState, MouseStateHandle};
-use zap_ng_ui::prelude::*;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::ContrastingColor as _;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warpui::elements::{MouseState, MouseStateHandle};
+use warpui::prelude::*;
 
 use crate::{keyboard_shortcut, tooltip};
 
@@ -56,7 +56,7 @@ impl crate::Component for Button {
                 Content::Icon(icon) | Content::IconAndLabel(icon, _) => {
                     let icon_size = size.icon_size();
                     row.add_child(
-                        ConstrainedBox::new(icon.to_zap_ng_ui_icon(text_color.into()).finish())
+                        ConstrainedBox::new(icon.to_warpui_icon(text_color.into()).finish())
                             .with_width(icon_size)
                             .with_height(icon_size)
                             .finish(),

@@ -4,8 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use ordered_float::OrderedFloat;
-use zap_ng_ui::elements::{Empty, Text};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use warpui::elements::{Empty, Text};
+use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;

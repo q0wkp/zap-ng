@@ -12,12 +12,12 @@ use std::time::Duration;
 use futures::{pin_mut, FutureExt as _};
 use itertools::Itertools;
 use settings::Setting as _;
-use zap_ng_completer::completer::{CommandExitStatus, CommandOutput};
-use zap_ng_core::user_preferences::GetUserPreferences;
-use zap_ng_ui::r#async::{SpawnedFutureHandle, Timer};
+use warp_completer::completer::{CommandExitStatus, CommandOutput};
+use warp_core::user_preferences::GetUserPreferences;
+use warpui::r#async::{SpawnedFutureHandle, Timer};
 #[cfg(feature = "local_fs")]
-use zap_ng_ui::WeakModelHandle;
-use zap_ng_ui::{
+use warpui::WeakModelHandle;
+use warpui::{
     AppContext, Entity, ModelAsRef, ModelContext, ModelHandle, SingletonEntity, ViewHandle,
 };
 
@@ -166,7 +166,7 @@ pub struct CurrentPrompt {
     renderable_chips: HashSet<ContextChipKind>,
 
     same_line_prompt_enabled: bool,
-    /// The separator to use as a trailing character at the end of ZapNG prompt, if any.
+    /// The separator to use as a trailing character at the end of Warp prompt, if any.
     separator: WarpPromptSeparator,
 
     latest_context: Option<PromptContext>,
@@ -262,7 +262,7 @@ impl CurrentPrompt {
         // A WeakViewHandle is used here to avoid leaking the terminal model
         let weak_editor_handle = editor.downgrade();
         ctx.subscribe_to_view(&editor, move |me, _, ctx| {
-            // CurrentPrompt exists and this fn is called even if we're not using zap-ng prompt.
+            // CurrentPrompt exists and this fn is called even if we're not using warp prompt.
             // We don't need to do anything if we're honoring PS1 unless universal developer input
             // or AgentView is enabled (agent view needs chips regardless of PS1 setting).
             if *SessionSettings::as_ref(ctx).honor_ps1
@@ -325,12 +325,12 @@ impl CurrentPrompt {
             .collect()
     }
 
-    /// Whether same line prompt is enabled for the ZapNG prompt.
+    /// Whether same line prompt is enabled for the Warp prompt.
     pub fn same_line_prompt_enabled(&self) -> bool {
         self.same_line_prompt_enabled
     }
 
-    /// The separator for the current ZapNG prompt.
+    /// The separator for the current Warp prompt.
     pub fn separator(&self) -> WarpPromptSeparator {
         self.separator
     }
@@ -587,7 +587,7 @@ impl CurrentPrompt {
         current_dir_path: Option<String>,
         environment_variables: Option<HashMap<String, String>>,
         timeout: Option<Duration>,
-    ) -> (Option<zap_ng_completer::completer::CommandOutput>, bool) {
+    ) -> (Option<warp_completer::completer::CommandOutput>, bool) {
         let command_future = session
             .execute_command(&command, current_dir_path.as_deref(), environment_variables)
             .fuse();
@@ -1204,7 +1204,7 @@ impl CurrentPrompt {
     #[cfg(test)]
     pub fn await_generators(
         &self,
-        ctx: &mut zap_ng_ui::AppContext,
+        ctx: &mut warpui::AppContext,
     ) -> futures_util::future::BoxFuture<'static, ()> {
         use futures_util::FutureExt;
         use itertools::Itertools;

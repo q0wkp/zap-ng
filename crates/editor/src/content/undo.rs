@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use instant::Instant;
-use zap_ng_util::content_version::ContentVersion;
+use warp_util::content_version::ContentVersion;
 
 use super::core::{CoreEditorAction, ReplacementRange};
 use crate::render::model::RenderedSelectionSet;

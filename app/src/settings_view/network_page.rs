@@ -13,16 +13,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use settings::Setting;
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Align, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, MainAxisAlignment,
     MainAxisSize, MouseStateHandle, ParentElement, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
-    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
-};
+use warpui::fonts::{Properties, Weight};
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 use super::settings_page::{
     render_body_item, render_page_title, render_sub_header_with_description, AdditionalInfo,
@@ -617,7 +615,7 @@ impl SettingsWidget for NetworkPageWidget {
             LocalOnlyIconState::Hidden,
             ToggleState::Enabled,
             appearance,
-            zap_ng_ui::elements::ChildView::new(&view.mode_dropdown).finish(),
+            warpui::elements::ChildView::new(&view.mode_dropdown).finish(),
             Some(crate::t!("settings-network-mode-description")),
         ));
 
@@ -630,7 +628,7 @@ impl SettingsWidget for NetworkPageWidget {
                             save_action: NetworkPageAction,
                             clear_action: NetworkPageAction|
          -> Box<dyn Element> {
-            let editor_element = zap_ng_ui::elements::ChildView::new(editor).finish();
+            let editor_element = warpui::elements::ChildView::new(editor).finish();
             // 注意:不要把 `margin` 写进 button 的 `UiComponentStyles`。
             // `WrappableText::build()`(`Span::new(text, styles).build()` 内部)
             // 会把同一份 `styles.margin` 应用到 label 容器上,导致按钮**内部**

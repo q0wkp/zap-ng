@@ -5,17 +5,17 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use ordered_float::OrderedFloat;
-use zap_ng_ui::elements::{
+use warpui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, MainAxisAlignment,
     MainAxisSize, ParentElement, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use warpui::fonts::{Properties, Weight};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::cloud_object::StoredObject;
-use crate::drive::cloud_object_styling::zap_ng_drive_icon_color;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::DriveObjectType;
 use crate::notebooks::NotebookObject;
 use crate::search::item::{IconLocation, SearchItem};
@@ -52,8 +52,8 @@ impl SearchItem for NotebookSearchItem {
         Container::new(
             ConstrainedBox::new(
                 Icon::Notebook
-                    .to_zap_ng_ui_icon(
-                        zap_ng_drive_icon_color(
+                    .to_warpui_icon(
+                        warp_drive_icon_color(
                             appearance,
                             DriveObjectType::Notebook {
                                 is_ai_document: false,
@@ -117,7 +117,7 @@ impl SearchItem for NotebookSearchItem {
                 .finish();
             let warning_icon = ConstrainedBox::new(
                 Icon::Warning
-                    .to_zap_ng_ui_icon(appearance.theme().ui_warning_color().into())
+                    .to_warpui_icon(appearance.theme().ui_warning_color().into())
                     .finish(),
             )
             .with_width(warning_font_size)

@@ -5,7 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use serde::{Deserialize, Serialize};
-use zap_ng_core::ui::appearance::Appearance;
+use warp_core::ui::appearance::Appearance;
 
 use crate::ai::agent::SuggestedLoggingId;
 use crate::cloud_object::model::generic_string_model::{
@@ -15,8 +15,8 @@ use crate::cloud_object::model::json_model::{JsonModel, JsonSerializer};
 use crate::cloud_object::{
     GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
 };
-use crate::drive::items::ai_fact::ZapNGDriveAIFact;
-use crate::drive::items::ZapNGDriveItem;
+use crate::drive::items::ai_fact::WarpDriveAIFact;
+use crate::drive::items::WarpDriveItem;
 use crate::drive::ObjectTypeAndId;
 use crate::server::ids::SyncId;
 
@@ -87,17 +87,17 @@ impl StringModel for AIFact {
         None
     }
 
-    fn renders_in_zap_ng_drive(&self) -> bool {
+    fn renders_in_warp_drive(&self) -> bool {
         false
     }
 
-    fn to_zap_ng_drive_item(
+    fn to_warp_drive_item(
         &self,
         id: SyncId,
         _appearance: &Appearance,
         ai_fact: &AIFactObject,
-    ) -> Option<Box<dyn ZapNGDriveItem>> {
-        Some(Box::new(ZapNGDriveAIFact::new(
+    ) -> Option<Box<dyn WarpDriveItem>> {
+        Some(Box::new(WarpDriveAIFact::new(
             ObjectTypeAndId::GenericStringObject {
                 object_type: GenericStringObjectFormat::Json(JsonObjectType::AIFact),
                 id,

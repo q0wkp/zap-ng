@@ -7,16 +7,16 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::builder::UiBuilder;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::ZapNGTheme;
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::*;
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::UiComponent as _;
-use zap_ng_ui::{Entity, SingletonEntity as _, TypedActionView, View, ViewContext};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::builder::UiBuilder;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::WarpTheme;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::*;
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::UiComponent as _;
+use warpui::{Entity, SingletonEntity as _, TypedActionView, View, ViewContext};
 
 use crate::terminal::model::terminal_model::ExitReason;
 use crate::ui_components;
@@ -155,7 +155,7 @@ impl TerminationType {
         Container::new(
             ConstrainedBox::new(
                 icon_type
-                    .to_zap_ng_ui_icon(appearance.theme().background())
+                    .to_warpui_icon(appearance.theme().background())
                     .finish(),
             )
             .with_width(ICON_SIZE)
@@ -278,7 +278,7 @@ impl TerminationType {
 
 fn inverted_color_ui_builder(appearance: &Appearance) -> UiBuilder {
     let theme = appearance.theme();
-    let theme = ZapNGTheme::new(
+    let theme = WarpTheme::new(
         theme.foreground(),
         theme.background().into_solid(),
         theme.background(),

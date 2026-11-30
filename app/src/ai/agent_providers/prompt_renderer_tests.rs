@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::ai::agent::AIAgentContext;
-use crate::ai_assistant::execution_context::{WarpAiOsContext, ZapNGAiExecutionContext};
+use crate::ai_assistant::execution_context::{WarpAiExecutionContext, WarpAiOsContext};
 
 #[test]
 fn render_init_project_command_uses_command_template_arguments() {
@@ -104,7 +104,7 @@ fn render_includes_env_block_with_cwd_and_shell() {
             home_dir: Some("/home/user".into()),
             are_file_symbols_indexed: false,
         },
-        AIAgentContext::ExecutionEnvironment(ZapNGAiExecutionContext {
+        AIAgentContext::ExecutionEnvironment(WarpAiExecutionContext {
             os: WarpAiOsContext {
                 category: Some("linux".into()),
                 distribution: Some("Ubuntu 22.04".into()),
@@ -220,7 +220,7 @@ fn render_includes_skill_path_for_read_skill_tool() {
 #[test]
 fn render_omits_skill_path_for_bundled_skill() {
     use ai::skills::{SkillProvider, SkillReference, SkillScope};
-    use zap_ng_core::ui::icons::Icon;
+    use warp_core::ui::icons::Icon;
 
     use crate::ai::skills::SkillDescriptor;
 
@@ -230,7 +230,7 @@ fn render_omits_skill_path_for_bundled_skill() {
         description: "Help discover and install new agent skills.".into(),
         scope: SkillScope::Bundled,
         provider: SkillProvider::Warp,
-        icon_override: Some(Icon::ZapNGLogoLight),
+        icon_override: Some(Icon::WarpLogoLight),
     };
     let ctx = vec![AIAgentContext::Skills {
         skills: vec![skill],

@@ -54,7 +54,7 @@ use std::collections::HashMap;
 pub use openai_compatible::fetch_openai_compatible_models;
 pub use secrets::AgentProviderSecrets;
 use settings::Setting;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warpui::{AppContext, SingletonEntity};
 
 use crate::ai::llms::{
     AvailableLLMs, DisableReason, LLMContextWindow, LLMInfo, LLMProvider, LLMUsageMetadata,

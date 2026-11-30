@@ -6,7 +6,7 @@
 //! Tests for the Grid.
 
 use grid_handler::GridHandler;
-use zap_ng_terminal::model::grid::cell;
+use warp_terminal::model::grid::cell;
 
 use super::*;
 use crate::features::FeatureFlag;

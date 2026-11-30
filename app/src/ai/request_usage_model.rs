@@ -27,7 +27,7 @@
 use chrono::{DateTime, Utc};
 use instant::Instant;
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::server_time::ServerTimestamp;
 use crate::workspaces::workspace::WorkspaceUid;

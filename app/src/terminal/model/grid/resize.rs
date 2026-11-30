@@ -8,9 +8,9 @@
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
 
 use string_offset::ByteOffset;
-use zap_ng_terminal::model::grid::cell::{self, LineLength as _};
-use zap_ng_terminal::model::grid::Dimensions as _;
-use zap_ng_terminal::model::{Point, VisiblePoint, VisibleRow};
+use warp_terminal::model::grid::cell::{self, LineLength as _};
+use warp_terminal::model::grid::Dimensions as _;
+use warp_terminal::model::{Point, VisiblePoint, VisibleRow};
 
 use super::{FullGridClearBehavior, GridHandler};
 use crate::terminal::model::grid::Cursor;

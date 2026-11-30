@@ -5,7 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use fuzzy_match::FuzzyMatchResult;
-use zap_ng_ui::{AppContext, Entity, SingletonEntity};
+use warpui::{AppContext, Entity, SingletonEntity};
 
 use super::search_item::RuleSearchItem;
 use crate::ai::facts::{AIFact, AIFactObjectModel};

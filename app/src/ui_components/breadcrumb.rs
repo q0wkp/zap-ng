@@ -6,11 +6,11 @@
 use std::fmt::Debug;
 
 use itertools::{Itertools, Position};
-use zap_ng_ui::elements::{
+use warpui::elements::{
     CrossAxisAlignment, Flex, Hoverable, MainAxisSize, MouseStateHandle, ParentElement, Shrinkable,
 };
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, EventContext};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, EventContext};
 
 use crate::appearance::Appearance;
 

@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed a Windows-only test ignore; renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::App;
+use warpui::assets::asset_cache::AssetSource;
+use warpui::App;
 
 use super::*;
 use crate::terminal::ssh::util::convert_script_to_one_line;
@@ -40,13 +40,13 @@ fn get_script(asset_source: AssetSource, ctx: &AppContext) -> String {
 
 #[test]
 /// See [assert_script_is_short_enough_mac] for more information.
-fn test_mac_zapngification_script_size() {
+fn test_mac_warpification_script_size() {
     App::test(Assets, |mut app| async move {
         initialize_app(&mut app);
 
         app.read(|ctx| {
             assert_script_is_short_enough_mac(
-                &begin_zapngify_ssh_session_command(ctx),
+                &begin_warpify_ssh_session_command(ctx),
                 "unknown_init_subshell.sh",
                 false,
             );
@@ -69,19 +69,19 @@ fn test_mac_zapngification_script_size() {
             );
 
             assert_script_is_short_enough_mac(
-                &zapngify_ssh_session_command("Darwin", ShellType::Zsh, ctx)
+                &warpify_ssh_session_command("Darwin", ShellType::Zsh, ctx)
                     .expect("Should get Darwin zsh script"),
                 "zsh warpify",
                 true,
             );
             assert_script_is_short_enough_mac(
-                &zapngify_ssh_session_command("Darwin", ShellType::Bash, ctx)
+                &warpify_ssh_session_command("Darwin", ShellType::Bash, ctx)
                     .expect("Should get Darwin bash script"),
                 "bash warpify",
                 true,
             );
             assert_script_is_short_enough_mac(
-                &zapngify_ssh_session_command("Darwin", ShellType::Fish, ctx)
+                &warpify_ssh_session_command("Darwin", ShellType::Fish, ctx)
                     .expect("Should get Darwin fish script"),
                 "fish warpify",
                 true,

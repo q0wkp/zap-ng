@@ -13,8 +13,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use futures::future::{self, BoxFuture, FutureExt as _};
-use zap_ng_core::HostId;
-use zap_ng_ui::ModelContext;
+use warp_core::HostId;
+use warpui::ModelContext;
 
 use super::local_model::collect_contents_recursive;
 use crate::file_tree_store::{FileTreeEntry, FileTreeState};
@@ -222,7 +222,7 @@ impl RemoteRepoMetadataModel {
     }
 }
 
-impl zap_ng_ui::Entity for RemoteRepoMetadataModel {
+impl warpui::Entity for RemoteRepoMetadataModel {
     type Event = RemoteRepositoryMetadataEvent;
 }
 

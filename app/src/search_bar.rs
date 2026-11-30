@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Border, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     DispatchEventResult, EventHandler, Flex, Icon, ParentElement, Radius, Shrinkable,
 };
-use zap_ng_ui::ui_components::components::{Coords, UiComponentStyles};
-use zap_ng_ui::{Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
+use warpui::ui_components::components::{Coords, UiComponentStyles};
+use warpui::{Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 use crate::appearance::Appearance;
 use crate::editor::EditorView;
@@ -47,7 +47,7 @@ impl View for SearchBar {
         "SearchBar"
     }
 
-    fn render(&self, app: &zap_ng_ui::AppContext) -> Box<dyn Element> {
+    fn render(&self, app: &warpui::AppContext) -> Box<dyn Element> {
         let styles = {
             let appearance = Appearance::as_ref(app);
             let context_styles = UiComponentStyles {

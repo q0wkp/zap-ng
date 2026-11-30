@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use zap_ng_util::path::LineAndColumnArg;
+use warp_util::path::LineAndColumnArg;
 
 use super::{DesktopExecError, EditorMetadata};
 

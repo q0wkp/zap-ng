@@ -10,10 +10,10 @@
 
 use std::sync::{Arc, Mutex};
 
+use warpui::integration::TestStep;
+use warpui::windowing::WindowManager;
+use warpui::{SingletonEntity, TypedActionView};
 use zap_ng_ssh_manager::{SshRepository, SshServerInfo};
-use zap_ng_ui::integration::TestStep;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{SingletonEntity, TypedActionView};
 
 use super::assertions::ssh_server_view;
 use crate::ssh_manager::server_view::SshServerAction;

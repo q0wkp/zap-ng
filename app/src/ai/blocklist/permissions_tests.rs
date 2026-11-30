@@ -7,9 +7,9 @@
 use std::path::PathBuf;
 
 use uuid::Uuid;
-use zap_ng_core::execution_mode::ExecutionMode;
-use zap_ng_ui::{App, EntityId, ModelHandle};
-use zap_ng_util::path::EscapeChar;
+use warp_core::execution_mode::ExecutionMode;
+use warp_util::path::EscapeChar;
+use warpui::{App, EntityId, ModelHandle};
 
 use super::{BlocklistAIHistoryModel, BlocklistAIPermissions};
 use crate::ai::agent::conversation::AIConversationId;

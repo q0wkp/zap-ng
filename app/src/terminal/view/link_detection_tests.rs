@@ -5,7 +5,7 @@
 
 use std::iter;
 
-use zap_ng_util::path::CleanPathResult;
+use warp_util::path::CleanPathResult;
 
 use super::super::TerminalView;
 use super::{path_without_trailing_sentence_period, GridHighlightedLink};

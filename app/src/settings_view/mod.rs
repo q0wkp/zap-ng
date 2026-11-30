@@ -23,27 +23,27 @@ use settings_page::{
     MatchData, SettingsPage, SettingsPageEvent, SettingsPageMeta, SettingsPageViewHandle,
     HEADER_PADDING,
 };
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_core::settings::ToggleableSetting as _;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::elements::{
+use warp_core::channel::ChannelState;
+use warp_core::context_flag::ContextFlag;
+use warp_core::features::FeatureFlag;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::settings::ToggleableSetting as _;
+use warp_core::ui::theme::color::internal_colors;
+use warp_editor::editor::NavigationKey;
+use warpify_page::{WarpifyPageAction, WarpifyPageView};
+use warpui::elements::{
     get_rich_content_position_id, Align, Border, ChildAnchor, ChildView, Clipped,
     ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, DispatchEventResult, Empty, EventHandler, Expanded, Fill, Flex,
     MainAxisSize, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius,
     SavePosition, ScrollbarWidth, Shrinkable, Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::{ContextPredicate, EnabledPredicate, FixedBinding};
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::{ContextPredicate, EnabledPredicate, FixedBinding};
+use warpui::{
     id, Action, AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView,
     UpdateView as _, View, ViewContext, ViewHandle,
 };
-use zapngify_page::{ZapNGifyPageAction, ZapNGifyPageView};
 
 use crate::ai::execution_profiles::profiles::ClientProfileId;
 use crate::appearance::Appearance;
@@ -94,8 +94,8 @@ pub(crate) mod settings_page;
 // 一同物理删。
 // ZapNG Wave 7-2:`update_environment_form` 随 cloud ambient agent 主体物理删 ——
 // `terminal::view::ambient_agent::first_time_setup` 与 `cloud_environments` 一同下线。
-mod zap_ng_drive_page;
-mod zapngify_page;
+mod warp_drive_page;
+mod warpify_page;
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use ai_page::cli_agent_settings_widget_id;
@@ -170,17 +170,17 @@ pub enum SettingsSection {
     Appearance,
     Features,
     Keybindings,
-    ZapNGDrive,
-    ZapNGify,
+    WarpDrive,
+    Warpify,
     /// Internal backing-page identifier for AISettingsPageView. Multiple subpages
-    /// (ZapNGAgent, AgentProfiles, Knowledge, ThirdPartyCLIAgents) share this single
+    /// (WarpAgent, AgentProfiles, Knowledge, ThirdPartyCLIAgents) share this single
     /// backing page, so this variant is needed as the key in `settings_pages`.
-    /// External callers should navigate to a specific subpage (e.g. `ZapNGAgent`) instead.
+    /// External callers should navigate to a specific subpage (e.g. `WarpAgent`) instead.
     AI,
     // ── Agents umbrella subpages ──
     // 去中心化分支:Settings 默认页改为 ZapNG Agent(本地 AI 设置)。
     #[default]
-    ZapNGAgent,
+    WarpAgent,
     AgentProfiles,
     AgentMCPServers,
     /// 自定义 AI 提供商配置(BYOP),Agents 二级菜单的 Providers 子页。
@@ -212,10 +212,10 @@ impl Display for SettingsSection {
             SettingsSection::Appearance => crate::t!("settings-section-appearance"),
             SettingsSection::Features => crate::t!("settings-section-features"),
             SettingsSection::Keybindings => crate::t!("settings-section-keybindings"),
-            SettingsSection::ZapNGDrive => crate::t!("settings-section-warp-drive"),
-            SettingsSection::ZapNGify => crate::t!("settings-section-warpify"),
+            SettingsSection::WarpDrive => crate::t!("settings-section-warp-drive"),
+            SettingsSection::Warpify => crate::t!("settings-section-warpify"),
             SettingsSection::AI => crate::t!("settings-section-ai"),
-            SettingsSection::ZapNGAgent => crate::t!("settings-section-warp-agent"),
+            SettingsSection::WarpAgent => crate::t!("settings-section-warp-agent"),
             SettingsSection::AgentProfiles => crate::t!("settings-section-agent-profiles"),
             SettingsSection::AgentMCPServers => crate::t!("settings-section-agent-mcp-servers"),
             SettingsSection::AgentProviders => crate::t!("settings-section-agent-providers"),
@@ -247,7 +247,7 @@ impl SettingsSection {
     pub fn is_ai_subpage(&self) -> bool {
         matches!(
             self,
-            Self::ZapNGAgent
+            Self::WarpAgent
                 | Self::AgentProfiles
                 | Self::AgentMCPServers
                 | Self::AgentProviders
@@ -275,7 +275,7 @@ impl SettingsSection {
     /// The ordered list of AI subpage sections shown under the Agents umbrella.
     pub fn ai_subpages() -> &'static [Self] {
         &[
-            Self::ZapNGAgent,
+            Self::WarpAgent,
             Self::AgentProfiles,
             Self::AgentProviders,
             Self::AgentMCPServers,
@@ -297,10 +297,10 @@ impl FromStr for SettingsSection {
             "Code" => Ok(Self::Code),
             "Features" => Ok(Self::Features),
             "Keyboard shortcuts" => Ok(Self::Keybindings),
-            "Warpify" => Ok(Self::ZapNGify),
-            "WarpDrive" | "Warp Drive" | "ZapNGDrive" | "ZapNG Drive" => Ok(Self::ZapNGDrive),
+            "Warpify" => Ok(Self::Warpify),
+            "WarpDrive" | "Warp Drive" | "ZapNGDrive" | "ZapNG Drive" => Ok(Self::WarpDrive),
             // This page was called "Oz" at one point, keep for backward compatibility.
-            "Oz" | "Warp Agent" | "ZapNG Agent" => Ok(Self::ZapNGAgent),
+            "Oz" | "Warp Agent" | "ZapNG Agent" => Ok(Self::WarpAgent),
             "Profiles" | "AgentProfiles" => Ok(Self::AgentProfiles),
             "MCP servers" | "AgentMCPServers" => Ok(Self::AgentMCPServers),
             "Providers" | "AgentProviders" => Ok(Self::AgentProviders),
@@ -468,7 +468,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
 ) {
     appearance_page::init_actions_from_parent_view(app, context, builder);
     features_page::init_actions_from_parent_view(app, context, builder);
-    zapngify_page::init_actions_from_parent_view(app, context, builder);
+    warpify_page::init_actions_from_parent_view(app, context, builder);
     ai_page::init_actions_from_parent_view(app, context, builder);
     code_page::init_actions_from_parent_view(app, context, builder);
 
@@ -626,7 +626,7 @@ impl<T: Action + Clone> ToggleSettingActionPair<T> {
         context_prefix: &ContextPredicate,
         context_boolean_flag: &'static str,
     ) -> Self {
-        use zap_ng_ui::keymap::macros::id;
+        use warpui::keymap::macros::id;
 
         ToggleSettingActionPair {
             descriptions: SettingActionPairDescriptions {
@@ -779,9 +779,9 @@ pub enum SettingsAction {
     FeaturesPageToggle(FeaturesPageAction),
     AI(AISettingsPageAction),
     Code(CodeSettingsPageAction),
-    ZapNGDrive(zap_ng_drive_page::ZapNGDriveSettingsPageAction),
+    WarpDrive(warp_drive_page::WarpDriveSettingsPageAction),
     CloudSync(cloud_sync_page::CloudSyncPageAction),
-    ZapNGifyPageToggle(ZapNGifyPageAction),
+    WarpifyPageToggle(WarpifyPageAction),
     Tab,
     Split(Direction),
     ToggleMaximizePane,
@@ -927,7 +927,7 @@ macro_rules! update_page {
             SettingsPageViewHandle::Appearance(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::Features(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::Keybindings(handle) => $ctx.update_view(handle, $update),
-            SettingsPageViewHandle::ZapNGify(handle) => $ctx.update_view(handle, $update),
+            SettingsPageViewHandle::Warpify(handle) => $ctx.update_view(handle, $update),
             // ZapNG Wave 3-1:`OzCloudAPIKeys` arm 随 variant 一同物理删。
             // ZapNG Wave 6-8:`SharedBlocks` / `Referrals` arm 随 variant 物理删。
             // ZapNG Wave 7-3:`CloudEnvironments` arm 随 ambient-agent UI 一同物理删。
@@ -935,7 +935,7 @@ macro_rules! update_page {
             SettingsPageViewHandle::About(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::Code(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::MCPServers(handle) => $ctx.update_view(handle, $update),
-            SettingsPageViewHandle::ZapNGDrive(handle) => $ctx.update_view(handle, $update),
+            SettingsPageViewHandle::WarpDrive(handle) => $ctx.update_view(handle, $update),
             // Issue #72: 全局 HTTP 代理设置页。
             SettingsPageViewHandle::Network(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::CloudSync(handle) => $ctx.update_view(handle, $update),
@@ -1028,17 +1028,17 @@ impl SettingsView {
             me.handle_code_page_event(event, ctx);
         });
 
-        let zapngify_page_handle = ctx.add_typed_action_view(ZapNGifyPageView::new);
-        ctx.subscribe_to_view(&zapngify_page_handle, |me, _, event, ctx| {
-            me.handle_zapngify_page_event(event, ctx);
+        let warpify_page_handle = ctx.add_typed_action_view(WarpifyPageView::new);
+        ctx.subscribe_to_view(&warpify_page_handle, |me, _, event, ctx| {
+            me.handle_warpify_page_event(event, ctx);
         });
 
         // ZapNG Wave 6-8:Referrals 设置页随 `ReferralsPageView` / `ReferralsClient`
         // 物理删,handle / 事件订阅一同移除。
 
-        // ZapNG Drive page
-        let zap_ng_drive_page_handle =
-            ctx.add_typed_action_view(zap_ng_drive_page::ZapNGDriveSettingsPageView::new);
+        // Warp Drive page
+        let warp_drive_page_handle =
+            ctx.add_typed_action_view(warp_drive_page::WarpDriveSettingsPageView::new);
 
         // ZapNG Wave 3-1:`platform_page_handle` 随 `platform_page` 一同物理删。
 
@@ -1090,8 +1090,8 @@ impl SettingsView {
             SettingsPage::new(features_page_handle),
             SettingsPage::new(keybindings_handle),
             // ZapNG Wave 3-1:`platform_page_handle` 随 UI 一同物理删。
-            SettingsPage::new(zapngify_page_handle),
-            SettingsPage::new(zap_ng_drive_page_handle),
+            SettingsPage::new(warpify_page_handle),
+            SettingsPage::new(warp_drive_page_handle),
         ];
 
         settings_pages.extend(vec![
@@ -1100,7 +1100,7 @@ impl SettingsView {
         ]);
 
         // 仅在 flag 启用时装配 Network page。
-        if zap_ng_core::features::FeatureFlag::HttpProxySettings.is_enabled() {
+        if warp_core::features::FeatureFlag::HttpProxySettings.is_enabled() {
             settings_pages.push(SettingsPage::new(network_page_handle));
         }
 
@@ -1117,13 +1117,13 @@ impl SettingsView {
             SettingsNavItem::Page(SettingsSection::Appearance),
             SettingsNavItem::Page(SettingsSection::Features),
             SettingsNavItem::Page(SettingsSection::Keybindings),
-            SettingsNavItem::Page(SettingsSection::ZapNGify),
+            SettingsNavItem::Page(SettingsSection::Warpify),
             SettingsNavItem::Page(SettingsSection::CloudSync),
             SettingsNavItem::Page(SettingsSection::About),
         ];
 
         // 仅在 flag 启用时在侧栏加 Network 页。插在 About 之前。
-        if zap_ng_core::features::FeatureFlag::HttpProxySettings.is_enabled() {
+        if warp_core::features::FeatureFlag::HttpProxySettings.is_enabled() {
             let about_pos = nav_items
                 .iter()
                 .position(|i| matches!(i, SettingsNavItem::Page(SettingsSection::About)))
@@ -1133,7 +1133,7 @@ impl SettingsView {
 
         // Resolve the initial page: map internal backing-page sections to their default subpage.
         let initial_page = match page {
-            Some(SettingsSection::AI) => SettingsSection::ZapNGAgent,
+            Some(SettingsSection::AI) => SettingsSection::WarpAgent,
             Some(section) if section.is_subpage() => section,
             other => other.unwrap_or_default(),
         };
@@ -1610,7 +1610,7 @@ impl SettingsView {
         }
     }
 
-    fn handle_zapngify_page_event(
+    fn handle_warpify_page_event(
         &mut self,
         event: &SettingsPageEvent,
         ctx: &mut ViewContext<Self>,
@@ -1718,7 +1718,7 @@ impl SettingsView {
         // Map internal backing-page sections to their default subpage.
         // External callers should use subpage variants directly.
         let section = match section {
-            SettingsSection::AI => SettingsSection::ZapNGAgent,
+            SettingsSection::AI => SettingsSection::WarpAgent,
             other => other,
         };
 
@@ -1812,11 +1812,11 @@ impl SettingsView {
             SettingsPageViewHandle::About(v) => v.as_ref(app).should_render(app),
             // ZapNG Wave 3-1:`OzCloudAPIKeys` arm 随 variant 一同物理删。
             // ZapNG Wave 6-8:`SharedBlocks` / `Referrals` arm 随 variant 物理删。
-            SettingsPageViewHandle::ZapNGify(v) => v.as_ref(app).should_render(app),
+            SettingsPageViewHandle::Warpify(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::AI(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::MCPServers(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::Code(v) => v.as_ref(app).should_render(app),
-            SettingsPageViewHandle::ZapNGDrive(v) => v.as_ref(app).should_render(app),
+            SettingsPageViewHandle::WarpDrive(v) => v.as_ref(app).should_render(app),
             // Issue #72: 全局 HTTP 代理设置页。
             SettingsPageViewHandle::Network(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::CloudSync(v) => v.as_ref(app).should_render(app),
@@ -2024,7 +2024,7 @@ impl SettingsView {
                     Container::new(
                         ConstrainedBox::new(
                             icons::Icon::SearchSmall
-                                .to_zap_ng_ui_icon(appearance.theme().active_ui_text_color())
+                                .to_warpui_icon(appearance.theme().active_ui_text_color())
                                 .finish(),
                         )
                         .with_width(16.)
@@ -2377,12 +2377,11 @@ impl TypedActionView for SettingsView {
                     }
                 }
             }
-            SettingsAction::ZapNGDrive(zap_ng_drive_action) => {
-                if let Some(zap_ng_drive_page) = self.settings_page(SettingsSection::ZapNGDrive) {
-                    if let SettingsPageViewHandle::ZapNGDrive(view) = &zap_ng_drive_page.view_handle
-                    {
+            SettingsAction::WarpDrive(warp_drive_action) => {
+                if let Some(warp_drive_page) = self.settings_page(SettingsSection::WarpDrive) {
+                    if let SettingsPageViewHandle::WarpDrive(view) = &warp_drive_page.view_handle {
                         view.update(ctx, |view, ctx| {
-                            view.handle_action(zap_ng_drive_action, ctx);
+                            view.handle_action(warp_drive_action, ctx);
                         })
                     }
                 }
@@ -2396,11 +2395,11 @@ impl TypedActionView for SettingsView {
                     }
                 }
             }
-            SettingsAction::ZapNGifyPageToggle(zapngify_action) => {
-                if let Some(zapngify_page) = self.settings_page(SettingsSection::ZapNGify) {
-                    if let SettingsPageViewHandle::ZapNGify(view) = &zapngify_page.view_handle {
+            SettingsAction::WarpifyPageToggle(warpify_action) => {
+                if let Some(warpify_page) = self.settings_page(SettingsSection::Warpify) {
+                    if let SettingsPageViewHandle::Warpify(view) = &warpify_page.view_handle {
                         view.update(ctx, |view, ctx| {
-                            view.handle_action(zapngify_action, ctx);
+                            view.handle_action(warpify_action, ctx);
                         })
                     }
                 }
@@ -2462,16 +2461,16 @@ impl BackingView for SettingsView {
     fn handle_pane_header_overflow_menu_action(
         &mut self,
         action: &Self::PaneHeaderOverflowMenuAction,
-        ctx: &mut zap_ng_ui::ViewContext<Self>,
+        ctx: &mut warpui::ViewContext<Self>,
     ) {
         self.handle_action(action, ctx)
     }
 
-    fn close(&mut self, ctx: &mut zap_ng_ui::ViewContext<Self>) {
+    fn close(&mut self, ctx: &mut warpui::ViewContext<Self>) {
         ctx.emit(SettingsViewEvent::Pane(PaneEvent::Close));
     }
 
-    fn focus_contents(&mut self, ctx: &mut zap_ng_ui::ViewContext<Self>) {
+    fn focus_contents(&mut self, ctx: &mut warpui::ViewContext<Self>) {
         self.focus_search_editor_if_no_child_is_focused(ctx)
     }
 

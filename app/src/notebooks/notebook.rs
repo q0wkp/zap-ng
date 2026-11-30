@@ -14,22 +14,22 @@ use lazy_static::lazy_static;
 use regex::Regex;
 use settings::Setting as _;
 use url::Url;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_editor::model::{CoreEditorModel, RichTextEditorModel};
-use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warp_core::context_flag::ContextFlag;
+use warp_editor::editor::NavigationKey;
+use warp_editor::model::{CoreEditorModel, RichTextEditorModel};
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     Align, Clipped, ConstrainedBox, Container, CrossAxisAlignment, DispatchEventResult, Empty,
     EventHandler, Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
     SavePosition, Shrinkable, Stack,
 };
-use zap_ng_ui::keymap::{EditableBinding, FixedBinding};
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::r#async::{SpawnedFutureHandle, Timer};
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::keymap::{EditableBinding, FixedBinding};
+use warpui::presenter::ChildView;
+use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, BlurContext, Element, Entity, FocusContext, ModelAsRef, ModelHandle,
     SingletonEntity, TypedActionView, View, ViewContext, ViewHandle, WindowId,
 };
@@ -58,8 +58,8 @@ use crate::cloud_object::update_manager::{FetchSingleObjectOption, UpdateManager
 use crate::cloud_object::{ObjectType, Owner, Space, StoredObject, StoredObjectEventEntrypoint};
 use crate::drive::drive_helpers::has_feature_gated_anonymous_user_reached_notebook_limit;
 use crate::drive::export::ExportManager;
-use crate::drive::items::ZapNGDriveItemId;
-use crate::drive::{ObjectTypeAndId, ZapNGDriveObjectSettings};
+use crate::drive::items::WarpDriveItemId;
+use crate::drive::{ObjectTypeAndId, OpenWarpDriveObjectSettings};
 use crate::editor::{
     EditOrigin, EditorView, Event as EditorEvent, InteractionState, PropagateAndNoOpNavigationKeys,
     SingleLineEditorOptions, TextColors, TextOptions,
@@ -131,7 +131,7 @@ lazy_static! {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_editable_bindings([
         EditableBinding::new(
@@ -205,7 +205,7 @@ enum NotebookSyncError {
     FeatureNotAvailable,
 }
 
-/// A view that allows viewing/execution and editing of a ZapNG notebook.
+/// A view that allows viewing/execution and editing of a Warp notebook.
 /// We don't currently persist any data.
 pub struct NotebookView {
     /// This is a stateful component that shows information about the notebook like its location
@@ -247,7 +247,7 @@ pub enum NotebookEvent {
         source: WorkflowSource,
     },
     EditWorkflow(SyncId),
-    ViewInWarpDrive(ZapNGDriveItemId),
+    ViewInWarpDrive(WarpDriveItemId),
     Pane(PaneEvent),
     MoveToSpace {
         object_type_and_id: ObjectTypeAndId,
@@ -272,7 +272,7 @@ pub enum NotebookAction {
     ResetFontSize,
     ConflictResolutionBannerRefreshClicked,
     FocusTerminalInput,
-    ViewInWarpDrive(ZapNGDriveItemId),
+    ViewInWarpDrive(WarpDriveItemId),
     ContextMenu(ContextMenuAction), // right click context menu
     MoveToSpace {
         object_type_and_id: ObjectTypeAndId,
@@ -1184,7 +1184,7 @@ impl NotebookView {
         });
     }
 
-    fn view_in_zap_ng_drive(&mut self, id: ZapNGDriveItemId, ctx: &mut ViewContext<Self>) {
+    fn view_in_warp_drive(&mut self, id: WarpDriveItemId, ctx: &mut ViewContext<Self>) {
         ctx.emit(NotebookEvent::ViewInWarpDrive(id));
     }
 
@@ -1417,7 +1417,7 @@ impl NotebookView {
             );
         }
 
-        if !zap_ng_ui::platform::is_mobile_device()
+        if !warpui::platform::is_mobile_device()
             && !ContextFlag::HideOpenOnDesktopButton.is_enabled()
             && *UserAppInstallDetectionSettings::as_ref(ctx)
                 .user_app_installation_detected
@@ -1496,7 +1496,7 @@ impl NotebookView {
     pub fn wait_for_initial_load_then_load(
         &mut self,
         notebook_id: SyncId,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         window_id: WindowId,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -1543,7 +1543,7 @@ impl NotebookView {
     fn fetch_and_load_notebook(
         &mut self,
         notebook_id: ServerId,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         window_id: WindowId,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -1587,7 +1587,7 @@ impl NotebookView {
     pub fn load(
         &mut self,
         notebook: NotebookObject,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         ctx: &mut ViewContext<Self>,
     ) -> SpawnedFutureHandle {
         self.set_title(&notebook.model().title, ctx);
@@ -1662,8 +1662,8 @@ impl NotebookView {
         self.update_breadcrumbs(ctx);
         // ZapNG Phase 2a: invitee-driven sharing dialog removed.
         if let Some(focused_folder_id) = settings.focused_folder_id.map(SyncId::ServerId) {
-            self.view_in_zap_ng_drive(
-                ZapNGDriveItemId::Object(ObjectTypeAndId::Folder(focused_folder_id)),
+            self.view_in_warp_drive(
+                WarpDriveItemId::Object(ObjectTypeAndId::Folder(focused_folder_id)),
                 ctx,
             );
         }
@@ -1834,7 +1834,11 @@ impl NotebookView {
         // Load the server's version of the notebook now that the object store has been updated.
         // This will also switch back to edit mode if there isn't an active editor.
         if let Some(notebook) = ObjectStoreModel::as_ref(ctx).get_notebook(&id) {
-            self.load(notebook.clone(), &ZapNGDriveObjectSettings::default(), ctx);
+            self.load(
+                notebook.clone(),
+                &OpenWarpDriveObjectSettings::default(),
+                ctx,
+            );
         }
         ctx.notify();
     }
@@ -1907,7 +1911,7 @@ impl NotebookView {
                     .with_children([
                         ConstrainedBox::new(
                             icons::Icon::Trash
-                                .to_zap_ng_ui_icon(appearance.theme().foreground())
+                                .to_warpui_icon(appearance.theme().foreground())
                                 .finish(),
                         )
                         .with_width(16.)
@@ -2150,7 +2154,7 @@ impl View for NotebookView {
     fn accessibility_contents(&self, ctx: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new_without_help(
             format!("{} notebook", self.title(ctx)),
-            ZapNGA11yRole::TextRole,
+            WarpA11yRole::TextRole,
         ))
     }
 
@@ -2168,7 +2172,7 @@ impl View for NotebookView {
         }
     }
 
-    fn render(&self, app: &AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, app: &AppContext) -> Box<dyn warpui::Element> {
         let mut content = Flex::column();
         content.extend(self.render_trash_banner(app));
         content.add_child(self.render_title(app));
@@ -2221,7 +2225,7 @@ impl View for NotebookView {
         SavePosition::new(stack.finish(), &self.view_position_id).finish()
     }
 
-    fn keymap_context(&self, app: &AppContext) -> zap_ng_ui::keymap::Context {
+    fn keymap_context(&self, app: &AppContext) -> warpui::keymap::Context {
         let mut context = Self::default_keymap_context();
 
         match self.mode_app_ctx(app) {
@@ -2272,7 +2276,7 @@ impl TypedActionView for NotebookView {
             NotebookAction::ResetFontSize => {
                 self.apply_font_size_to_setting(NotebookFontSize::default_value(), ctx)
             }
-            NotebookAction::ViewInWarpDrive(id) => self.view_in_zap_ng_drive(*id, ctx),
+            NotebookAction::ViewInWarpDrive(id) => self.view_in_warp_drive(*id, ctx),
             NotebookAction::FocusTerminalInput => {
                 ctx.emit(NotebookEvent::Pane(PaneEvent::FocusActiveSession))
             }

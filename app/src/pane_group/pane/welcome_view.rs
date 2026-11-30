@@ -9,14 +9,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use itertools::Itertools as _;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{
+use warp_core::context_flag::ContextFlag;
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
     Align, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, Icon, ParentElement,
 };
-use zap_ng_ui::keymap::EditableBinding;
-use zap_ng_ui::platform::FilePickerConfiguration;
-use zap_ng_ui::{
+use warpui::keymap::EditableBinding;
+use warpui::platform::FilePickerConfiguration;
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity as _, TypedActionView, View,
     ViewContext, ViewHandle, WindowId,
 };
@@ -36,7 +36,7 @@ use crate::view_components::DismissibleToast;
 use crate::workspace::{ToastStack, Workspace};
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_editable_bindings([
         EditableBinding::new(

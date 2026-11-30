@@ -7,13 +7,13 @@
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 
-use zap_ng_ui::{Entity, EntityId, ModelContext, SingletonEntity};
+use warpui::{Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::workflow::Workflow;
 use super::WorkflowObjectModel;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::{GenericStoredObject, Owner};
-use crate::drive::ZapNGDriveObjectSettings;
+use crate::drive::OpenWarpDriveObjectSettings;
 use crate::pane_group::{PaneContent, WorkflowPane};
 use crate::server::ids::{ClientId, SyncId};
 use crate::workflows::workflow_view::WorkflowView;
@@ -68,7 +68,7 @@ impl WorkflowManager {
     pub fn create_pane(
         &mut self,
         source: &WorkflowOpenSource,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         mode: WorkflowViewMode,
         window_id: WindowId,
         ctx: &mut ModelContext<Self>,
@@ -125,7 +125,7 @@ impl WorkflowManager {
                             *initial_folder_id,
                             ClientId::default(),
                         ),
-                        &ZapNGDriveObjectSettings::default(),
+                        &OpenWarpDriveObjectSettings::default(),
                         mode,
                         ctx,
                     );

@@ -6,8 +6,8 @@
 use std::time::Duration;
 
 use regex::Regex;
-use zap_ng_ui::integration::{AssertionOutcome, TestStep};
-use zap_ng_ui::{async_assert, async_assert_eq};
+use warpui::integration::{AssertionOutcome, TestStep};
+use warpui::{async_assert, async_assert_eq};
 
 use super::util::{ssh_command, user_host};
 use crate::integration_testing::step::assert_no_pending_model_events;
@@ -89,7 +89,7 @@ pub fn assert_subshell_banner_is_showing() -> TestStep {
                         .block_list_mut()
                         .active_block()
                         .block_banner(),
-                    Some(WithinBlockBanner::ZapNGifyBanner(..))
+                    Some(WithinBlockBanner::WarpifyBanner(..))
                 ))
             })
         })
@@ -119,7 +119,7 @@ pub fn assert_subshell_is_bootstrapped(tab_index: usize, pane_index: usize) -> T
                 };
 
                 match rich_content_type {
-                    Some(RichContentType::ZapNGifySuccessBlock) => {}
+                    Some(RichContentType::WarpifySuccessBlock) => {}
                     _ => {
                         return AssertionOutcome::failure(
                             "Warpify success block wasn't added to the blocklist".to_owned(),

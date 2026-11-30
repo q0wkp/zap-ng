@@ -6,7 +6,7 @@
 
 use settings::macros::define_settings_group;
 use settings::{SupportedPlatforms, SyncToCloud};
-use zap_ng_ui::platform::linux;
+use warpui::platform::linux;
 
 define_settings_group!(LinuxAppConfiguration,
     settings: [

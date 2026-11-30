@@ -11,14 +11,14 @@ use rangemap::RangeSet;
 use string_offset::CharOffset;
 use sum_tree::SumTree;
 use vec1::{Vec1, vec1};
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::elements::ListIndentLevel;
-use zap_ng_ui::fonts::FamilyId;
-use zap_ng_ui::geometry::rect::RectF;
-use zap_ng_ui::geometry::vector::vec2f;
-use zap_ng_ui::text_layout::TextFrame;
-use zap_ng_ui::units::{IntoPixels, Pixels};
+use warpui::assets::asset_cache::AssetSource;
+use warpui::color::ColorU;
+use warpui::elements::ListIndentLevel;
+use warpui::fonts::FamilyId;
+use warpui::geometry::rect::RectF;
+use warpui::geometry::vector::vec2f;
+use warpui::text_layout::TextFrame;
+use warpui::units::{IntoPixels, Pixels};
 
 use super::debug::Describe;
 use super::test_utils::{layout_paragraph, layout_paragraphs};
@@ -930,7 +930,7 @@ fn test_multiselect_autoscroll_bounding_box() {
     );
 }
 
-// 18:09:15 [INFO] [zap_ng_editor::render::model] Initial tree:
+// 18:09:15 [INFO] [warp_editor::render::model] Initial tree:
 // -------- 0.00px / 0 characters --------
 // Hidden (3067 characters, 87 lines, 20.00px tall)
 // -------- 20.00px / 3067 characters --------
@@ -1033,7 +1033,7 @@ fn test_dedupe_hidden_ranges_logged_tree_is_unchanged() {
     assert_eq!(initial, resulting);
 }
 
-// 18:09:14 [INFO] [zap_ng_editor::render::model] Initial tree:
+// 18:09:14 [INFO] [warp_editor::render::model] Initial tree:
 // -------- 0.00px / 0 characters --------
 // Hidden (3066 characters, 87 lines, 20.00px tall)
 // -------- 20.00px / 3067 characters --------
@@ -1158,17 +1158,17 @@ fn make_test_cell_layout() -> CellLayout {
         line_char_ranges: vec![CharOffset::from(0)..CharOffset::from(3)],
         line_widths: vec![30.0],
         line_caret_positions: vec![vec![
-            zap_ng_ui::text_layout::CaretPosition {
+            warpui::text_layout::CaretPosition {
                 position_in_line: 0.0,
                 start_offset: 0,
                 last_offset: 0,
             },
-            zap_ng_ui::text_layout::CaretPosition {
+            warpui::text_layout::CaretPosition {
                 position_in_line: 10.0,
                 start_offset: 1,
                 last_offset: 1,
             },
-            zap_ng_ui::text_layout::CaretPosition {
+            warpui::text_layout::CaretPosition {
                 position_in_line: 20.0,
                 start_offset: 2,
                 last_offset: 2,

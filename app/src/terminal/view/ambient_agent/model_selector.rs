@@ -7,15 +7,15 @@
 use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::Fill;
+use warp_editor::editor::NavigationKey;
+use warpui::elements::{
     Border, ChildAnchor, ChildView, Container, OffsetPositioning, ParentAnchor, ParentElement as _,
     ParentOffsetBounds, Stack,
 };
-use zap_ng_ui::{
+use warpui::{
     AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };

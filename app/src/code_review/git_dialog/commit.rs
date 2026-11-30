@@ -10,14 +10,14 @@
 
 use std::path::Path;
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
     ChildView, ClippedScrollStateHandle, Container, CornerRadius, CrossAxisAlignment, Element,
     Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
 };
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::ui_components::switch::SwitchStateHandle;
-use zap_ng_ui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::ui_components::switch::SwitchStateHandle;
+use warpui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
 
 use crate::code_review::git_dialog::pr::show_pr_created_toast;
 use crate::code_review::git_dialog::{

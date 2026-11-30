@@ -11,15 +11,15 @@ use std::path::{Path, PathBuf};
 use itertools::Itertools as _;
 use repo_metadata::repositories::DetectedRepositories;
 use uuid::Uuid;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use warp_core::features::FeatureFlag;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use super::{FileMCPWatcher, FileMCPWatcherEvent, MCPProvider};
 use crate::ai::mcp::templatable_installation::TemplatableMCPServerInstallation;
 use crate::ai::mcp::ParsedTemplatableMCPServerResult;
 use crate::settings::ai::AISettings;
 use crate::settings::AISettingsChangedEvent;
-use crate::zap_ng_managed_paths_watcher::zap_ng_managed_mcp_config_path;
+use crate::warp_managed_paths_watcher::warp_managed_mcp_config_path;
 
 /// Singleton model to manage file-based MCP servers.
 #[derive(Default)]
@@ -236,7 +236,7 @@ impl FileBasedMCPManager {
     /// config location.
     ///
     /// "Global" means the installation was detected outside of a user repository:
-    /// - For `MCPProvider::ZapNG`: the logical root for `~/.warp*/.mcp.json`.
+    /// - For `MCPProvider::Warp`: the logical root for `~/.warp*/.mcp.json`.
     /// - For any other provider: the user's home directory (e.g. `~/.claude.json`).
     ///
     /// Project-scoped installations (those detected inside a repo) are not considered
@@ -252,7 +252,7 @@ impl FileBasedMCPManager {
                         return false;
                     }
                     match provider {
-                        MCPProvider::ZapNG => Self::is_global_zap_ng_root(root_path),
+                        MCPProvider::Warp => Self::is_global_warp_root(root_path),
                         MCPProvider::Claude | MCPProvider::Codex | MCPProvider::Agents => {
                             home_dir.as_ref().is_some_and(|home| root_path == home)
                         }
@@ -262,20 +262,20 @@ impl FileBasedMCPManager {
     }
 
     /// Returns `true` if the server identified by `hash` is referenced from the global
-    /// ZapNG config (`~/.warp/.mcp.json`). Global ZapNG servers always auto-spawn.
-    fn is_global_zap_ng_server(&self, hash: u64) -> bool {
+    /// Warp config (`~/.warp/.mcp.json`). Global Warp servers always auto-spawn.
+    fn is_global_warp_server(&self, hash: u64) -> bool {
         self.file_based_servers_by_root
             .iter()
             .any(|(root_path, provider_map)| {
-                Self::is_global_zap_ng_root(root_path)
+                Self::is_global_warp_root(root_path)
                     && provider_map
-                        .get(&MCPProvider::ZapNG)
+                        .get(&MCPProvider::Warp)
                         .is_some_and(|hashes| hashes.contains(&hash))
             })
     }
 
-    fn is_global_zap_ng_root(root_path: &Path) -> bool {
-        zap_ng_managed_mcp_config_path().is_some_and(|path| root_path == path.root_path.as_path())
+    fn is_global_warp_root(root_path: &Path) -> bool {
+        warp_managed_mcp_config_path().is_some_and(|path| root_path == path.root_path.as_path())
     }
 
     fn spawn_file_based_servers(
@@ -289,8 +289,8 @@ impl FileBasedMCPManager {
         let mcp_enabled = AISettings::as_ref(ctx).is_file_based_mcp_enabled(ctx);
 
         // Partition servers into three buckets based on scope:
-        // - Global ZapNG: always auto-spawn.
-        // - Global non-ZapNG: auto-spawn iff the toggle is on.
+        // - Global Warp: always auto-spawn.
+        // - Global non-Warp: auto-spawn iff the toggle is on.
         // - Project-scoped (any provider): never auto-spawn; require explicit opt-in
         //   via the "Detected from {provider}" section of the MCP settings.
         let mut to_spawn = Vec::new();
@@ -298,7 +298,7 @@ impl FileBasedMCPManager {
             let Some(hash) = installation.hash() else {
                 continue;
             };
-            if self.is_global_zap_ng_server(hash) || (self.is_global_server(hash) && mcp_enabled) {
+            if self.is_global_warp_server(hash) || (self.is_global_server(hash) && mcp_enabled) {
                 to_spawn.push(installation);
             }
 
@@ -314,7 +314,7 @@ impl FileBasedMCPManager {
 
     fn handle_file_based_mcp_enabled_change(&mut self, ctx: &mut ModelContext<Self>) {
         // Only global third-party servers are affected by the toggle:
-        // - Global ZapNG servers always spawn regardless of the toggle.
+        // - Global Warp servers always spawn regardless of the toggle.
         // - Project-scoped servers (any provider) are never auto-spawned and their
         //   running state is managed per-card via the MCP settings UI; toggling the
         //   setting must not spawn or despawn them.
@@ -322,7 +322,7 @@ impl FileBasedMCPManager {
             .file_based_servers
             .iter()
             .filter(|(hash, _)| {
-                self.is_global_server(**hash) && !self.is_global_zap_ng_server(**hash)
+                self.is_global_server(**hash) && !self.is_global_warp_server(**hash)
             })
             .map(|(_, server)| server.clone())
             .collect();
@@ -335,7 +335,7 @@ impl FileBasedMCPManager {
                     .collect_vec(),
             });
         } else {
-            // Toggle on: spawn global third-party servers (global ZapNG servers are
+            // Toggle on: spawn global third-party servers (global Warp servers are
             // already running; project-scoped servers are unaffected).
             ctx.emit(FileBasedMCPManagerEvent::SpawnServers {
                 installations: global_third_party_servers,
@@ -390,7 +390,7 @@ impl FileBasedMCPManager {
     /// when its config does not specify `working_directory`.
     ///
     /// The spawn root is the directory the config was discovered in, with one
-    /// exception: global ZapNG installs are discovered in `~/.warp*/`, which
+    /// exception: global Warp installs are discovered in `~/.warp*/`, which
     /// isn't a useful cwd for spawned processes, so they are remapped to the
     /// home directory instead.
     /// - Project-scoped installations: the repo root.
@@ -410,11 +410,11 @@ impl FileBasedMCPManager {
             .sorted()
             .next()?;
 
-        // Global ZapNG installs live under `~/.warp*/`, which is internal ZapNG
+        // Global Warp installs live under `~/.warp*/`, which is internal Warp
         // state rather than a meaningful working directory. Map them to the
-        // home dir so all global installs (ZapNG and third-party) share a
+        // home dir so all global installs (Warp and third-party) share a
         // consistent cwd.
-        if self.is_global_zap_ng_server(hash) {
+        if self.is_global_warp_server(hash) {
             return dirs::home_dir().or(Some(discovery_root));
         }
         Some(discovery_root)

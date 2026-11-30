@@ -5,12 +5,12 @@
 
 use std::path::Path;
 
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Container, CrossAxisAlignment, Flex, MouseStateHandle, ParentElement, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::geometry::vector::Vector2F;
-use zap_ng_ui::{Element, EventContext};
+use warpui::fonts::{Properties, Weight};
+use warpui::geometry::vector::Vector2F;
+use warpui::{Element, EventContext};
 
 use crate::appearance::Appearance;
 use crate::tab_configs::session_config::SessionType;

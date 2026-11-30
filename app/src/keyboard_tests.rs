@@ -5,7 +5,7 @@
 
 use anyhow::{Ok, Result};
 use vec1::vec1;
-use zap_ng_ui::keymap::Keystroke;
+use warpui::keymap::Keystroke;
 
 use crate::keyboard::{PersistedTrigger, UserDefinedKeybinding, REMOVED_KEYBINDING_SERIALIZATION};
 

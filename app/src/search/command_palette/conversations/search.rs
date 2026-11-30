@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use fuzzy_match::match_indices_case_insensitive;
-use zap_ng_ui::AppContext;
+use warpui::AppContext;
 
 use crate::ai::conversation_navigation::ConversationNavigationData;
 use crate::search::command_palette::conversations::search_item::{

@@ -17,17 +17,15 @@ use std::str::FromStr;
 
 use anyhow::{anyhow, ensure, Result};
 use url::Url;
-use zap_ng_ui::notification::UserNotification;
-use zap_ng_ui::platform::TerminationMode;
-use zap_ng_ui::{
-    AppContext, EntityId, SingletonEntity as _, TypedActionView, ViewHandle, WindowId,
-};
+use warpui::notification::UserNotification;
+use warpui::platform::TerminationMode;
+use warpui::{AppContext, EntityId, SingletonEntity as _, TypedActionView, ViewHandle, WindowId};
 
 use self::docker::open_docker_container;
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
 use crate::cloud_object::ObjectType;
-use crate::drive::{ZapNGDriveObjectArgs, ZapNGDriveObjectSettings};
+use crate::drive::{OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
 use crate::launch_configs::launch_config::LaunchConfig;
 use crate::linear::{LinearAction, LinearIssueWork};
 use crate::root_view::{open_new_window_get_handles, OpenLaunchConfigArg};
@@ -36,7 +34,7 @@ use crate::server::telemetry::{LaunchConfigUiLocation, TelemetryEvent};
 use crate::settings_view::SettingsSection;
 use crate::user_config::load_launch_configs;
 use crate::util::openable_file_type::{
-    is_file_openable_in_zap_ng, is_markdown_file, is_runnable_shell_script, starts_with_shebang,
+    is_file_openable_in_warp, is_markdown_file, is_runnable_shell_script, starts_with_shebang,
 };
 use crate::view_components::DismissibleToast;
 use crate::workspace::{
@@ -73,7 +71,7 @@ pub enum UriHost {
     Conversation,
     /// Supports WD object actions
     Drive,
-    /// Supports opening zap-ng's settings panel via URI
+    /// Supports opening warp's settings panel via URI
     Settings,
     /// A host prefix for a general-purpose home/landing page. Unlike other intent URIs, the home
     /// page behavior may change over time and vary from platform to platform.
@@ -215,10 +213,10 @@ impl UriHost {
                         ctx.root_view_id(window_id)
                             .map(|view_id| (window_id, view_id))
                     });
-                    let args = ZapNGDriveObjectArgs {
+                    let args = OpenWarpDriveObjectArgs {
                         object_type,
                         server_id,
-                        settings: ZapNGDriveObjectSettings {
+                        settings: OpenWarpDriveObjectSettings {
                             focused_folder_id,
                             invitee_email,
                         },
@@ -227,7 +225,7 @@ impl UriHost {
                     if let Some((primary_window_id, root_view_id)) = primary_window_and_view {
                         // `args` may contain user-identifiable fields
                         // (e.g. `invitee_email`), so avoid writing the full
-                        // debug representation to `zap-ng.log` on non-dogfood
+                        // debug representation to `warp.log` on non-dogfood
                         // release channels.
                         safe_info!(
                             safe: (
@@ -803,7 +801,7 @@ fn get_primary_window(
 enum OpenFileAction {
     /// Open in the markdown notebook pane.
     Notebook,
-    /// Open in ZapNG's code/text editor pane.
+    /// Open in Warp's code/text editor pane.
     Editor,
     /// Open a session at the parent directory and queue the file as the pending command,
     /// or just open a session at the directory path if `path` is a directory.
@@ -824,7 +822,7 @@ fn classify_open_file_action(path: &Path) -> OpenFileAction {
         // shebang scripts that `is_file_openable_in_zap_ng` rejects on extension alone
         // (e.g. an extensionless `#!/bin/sh` file without the user-execute bit) so
         // they don't fall through to the executor and produce a `permission denied`.
-        if is_file_openable_in_zap_ng(path).is_some() || starts_with_shebang(path) {
+        if is_file_openable_in_warp(path).is_some() || starts_with_shebang(path) {
             return OpenFileAction::Editor;
         }
     }
@@ -861,11 +859,11 @@ fn open_file(window_id: Option<WindowId>, path: PathBuf, ctx: &mut AppContext) {
             use crate::code::editor_management::CodeSource;
             use crate::root_view::{open_new_with_workspace_source, NewWorkspaceSource};
             use crate::util::file::external_editor::EditorSettings;
-            use crate::util::openable_file_type::resolve_file_target_to_open_in_zap_ng;
+            use crate::util::openable_file_type::resolve_file_target_to_open_in_warp;
 
-            // Open text/code files in ZapNG's code editor, respecting the user's layout preference.
+            // Open text/code files in Warp's code editor, respecting the user's layout preference.
             let editor_settings = EditorSettings::as_ref(ctx);
-            let target = resolve_file_target_to_open_in_zap_ng(&path, editor_settings, None);
+            let target = resolve_file_target_to_open_in_warp(&path, editor_settings, None);
 
             let window_id = if let Some((wid, _)) = primary_window_and_view {
                 wid

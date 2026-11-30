@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: read the background opacity directly after the per-window opacity of Windows was removed; renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::color::coloru_with_opacity;
-use zap_ng_ui::elements::{
+use warp_core::ui::color::coloru_with_opacity;
+use warpui::elements::{
     ConstrainedBox, Element, Fill, Hoverable, MouseStateHandle, ParentElement, Rect, Stack,
 };
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{AppContext, SingletonEntity, WindowId};
+use warpui::windowing::WindowManager;
+use warpui::{AppContext, SingletonEntity, WindowId};
 
 use crate::window_settings::WindowSettings;
 use crate::workspace::panel_header_corner_radius;
@@ -28,7 +28,7 @@ impl WindowFocusDimming {
     /// unreliable due to soft keyboard management.
     pub fn is_window_focused(window_id: WindowId, ctx: &AppContext) -> bool {
         #[cfg(target_family = "wasm")]
-        if zap_ng_ui::platform::wasm::is_mobile_device() {
+        if warpui::platform::wasm::is_mobile_device() {
             return true;
         }
 
@@ -46,7 +46,7 @@ impl WindowFocusDimming {
         element: Box<dyn Element>,
         mouse_state: MouseStateHandle,
         height: f32,
-        background_color: zap_ng_ui::color::ColorU,
+        background_color: warpui::color::ColorU,
         window_id: WindowId,
         ctx: &AppContext,
     ) -> Box<dyn Element> {

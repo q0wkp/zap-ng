@@ -23,12 +23,12 @@ use markdown_parser::parse_markdown;
 use pathfinder_color::ColorU;
 use serde::{Deserialize, Serialize};
 use smol_str::SmolStr;
-use zap_ng_cli::agent::Harness;
-use zap_ng_completer::parsers::simple::top_level_command;
-use zap_ng_editor::content::buffer::Buffer;
-use zap_ng_editor::content::markdown::MarkdownStyle;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
-use zap_ng_util::path::EscapeChar;
+use warp_cli::agent::Harness;
+use warp_completer::parsers::simple::top_level_command;
+use warp_editor::content::buffer::Buffer;
+use warp_editor::content::markdown::MarkdownStyle;
+use warp_util::path::EscapeChar;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::ai::agent::{AgentReviewCommentBatch, DiffSetHunk};
 use crate::ai::blocklist::CLAUDE_ORANGE;

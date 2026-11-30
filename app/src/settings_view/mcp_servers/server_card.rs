@@ -6,24 +6,24 @@
 
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use pathfinder_color::ColorU;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::external_product_icon::ExternalProductIcon;
-use zap_ng_core::ui::icons::{Icon, ICON_DIMENSIONS};
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::AnsiColorIdentifier;
-use zap_ng_ui::accessibility::ActionAccessibilityContent;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::ui::external_product_icon::ExternalProductIcon;
+use warp_core::ui::icons::{Icon, ICON_DIMENSIONS};
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warpui::accessibility::ActionAccessibilityContent;
+use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Expanded, Fill, Flex,
     FormattedTextElement, HighlightedHyperlink, Hoverable, MainAxisAlignment, MainAxisSize,
     MouseState, MouseStateHandle, Padding, ParentElement, Radius, Text, Wrap,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::chip::Chip;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::ui_components::switch::SwitchStateHandle;
-use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::chip::Chip;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::switch::SwitchStateHandle;
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::ai::mcp::templatable::TemplatableMCPServerObject;
 use crate::ai::mcp::{MCPServerState, TemplatableMCPServerManager};
@@ -520,7 +520,7 @@ impl ServerCardView {
                 .with_child(
                     Container::new(
                         ConstrainedBox::new(
-                            chevron_icon.to_zap_ng_ui_icon(text_color.into()).finish(),
+                            chevron_icon.to_warpui_icon(text_color.into()).finish(),
                         )
                         .with_width(chevron_dimensions)
                         .with_height(chevron_dimensions)
@@ -558,7 +558,7 @@ impl ServerCardView {
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
                 .with_spacing(2.)
                 .with_child(
-                    ConstrainedBox::new(icon.to_zap_ng_ui_icon(chip_color.into()).finish())
+                    ConstrainedBox::new(icon.to_warpui_icon(chip_color.into()).finish())
                         .with_width(chip_font_size)
                         .with_height(chip_font_size)
                         .finish(),
@@ -879,7 +879,7 @@ impl ServerCardView {
         }
 
         if self.render_options.show_add_icon {
-            let add_icon = zap_ng_ui::elements::Icon::new(
+            let add_icon = warpui::elements::Icon::new(
                 Icon::Plus.into(),
                 blended_colors::text_main(appearance.theme(), appearance.theme().background()),
             );

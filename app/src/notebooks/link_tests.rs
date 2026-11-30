@@ -11,8 +11,8 @@ use lazy_static::lazy_static;
 use parking_lot::Mutex;
 use tempfile::tempdir;
 use url::Url;
-use zap_ng_ui::{App, ModelHandle, WindowId};
-use zap_ng_util::path::LineAndColumnArg;
+use warp_util::path::LineAndColumnArg;
+use warpui::{App, ModelHandle, WindowId};
 
 use super::{LinkTarget, NotebookLinks, ResolveError, SessionSource};
 use crate::notebooks::file::is_markdown_file;

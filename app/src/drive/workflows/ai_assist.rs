@@ -6,7 +6,7 @@
 
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::ViewContext;
+use warpui::ViewContext;
 
 use super::arguments::ArgumentsState;
 use super::modal::{AiAssistState, WorkflowModal, WorkflowModalEvent};

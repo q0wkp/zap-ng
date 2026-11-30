@@ -10,7 +10,7 @@ use std::sync::Arc;
 use parking_lot::FairMutex;
 use pathfinder_geometry::vector::Vector2F;
 use settings::Setting as _;
-use zap_ng_ui::{AppContext, SingletonEntity, ViewHandle};
+use warpui::{AppContext, SingletonEntity, ViewHandle};
 
 use super::event_listener::ChannelEventListener;
 use super::model::block::BlockSize;
@@ -47,7 +47,7 @@ pub trait TerminalManager: Any {
     fn as_any_mut(&mut self) -> &mut dyn Any;
 }
 
-impl zap_ng_ui::Entity for Box<dyn TerminalManager> {
+impl warpui::Entity for Box<dyn TerminalManager> {
     type Event = ();
 }
 
@@ -75,7 +75,7 @@ pub(super) fn compute_block_size(initial_size: Vector2F, ctx: &mut AppContext) -
         block_padding: terminal_spacing.block_padding,
         size: size_info,
         max_block_scroll_limit: maximum_grid_size,
-        zap_ng_prompt_height_lines: WARP_PROMPT_HEIGHT_LINES,
+        warp_prompt_height_lines: WARP_PROMPT_HEIGHT_LINES,
     }
 }
 

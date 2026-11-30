@@ -20,7 +20,7 @@ use parking_lot::FairMutex;
 use rich_content::FindableRichContentHandle;
 pub use rich_content::{FindableRichContentView, RichContentMatchId};
 use settings::Setting as _;
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity, ViewHandle};
+use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity, ViewHandle};
 
 use crate::settings::InputModeSettings;
 use crate::terminal::block_list_viewport::InputMode;

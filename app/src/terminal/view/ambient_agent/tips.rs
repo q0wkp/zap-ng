@@ -6,8 +6,8 @@
 
 //! Local fallback tips for the ambient-agent loading screen.
 
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::AppContext;
+use warpui::keymap::Keystroke;
+use warpui::AppContext;
 
 use crate::ai::agent_tips::AITip;
 

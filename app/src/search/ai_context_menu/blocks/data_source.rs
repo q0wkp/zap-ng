@@ -5,7 +5,7 @@
 
 use fuzzy_match::FuzzyMatchResult;
 use itertools::Itertools;
-use zap_ng_ui::{AppContext, Entity, SingletonEntity};
+use warpui::{AppContext, Entity, SingletonEntity};
 
 use super::search_item::BlockSearchItem;
 use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;

@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use zap_ng_ui::{AppContext, SingletonEntity, ViewContext, WindowId};
+use warpui::{AppContext, SingletonEntity, ViewContext, WindowId};
 
 use super::Workspace;
 use crate::terminal::session_settings::{NewSessionSource, SessionSettings};

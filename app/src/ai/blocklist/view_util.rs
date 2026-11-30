@@ -9,19 +9,19 @@ use std::sync::LazyLock;
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
     ChildAnchor, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable, MainAxisAlignment,
     MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
     ParentOffsetBounds, Stack,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::ui_components::text::Span;
-use zap_ng_ui::{AppContext, Element, EntityId, EventContext, SingletonEntity};
+use warpui::fonts::Weight;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::ui_components::text::Span;
+use warpui::{AppContext, Element, EntityId, EventContext, SingletonEntity};
 
-use crate::themes::theme::{AnsiColorIdentifier, Fill, ZapNGTheme};
+use crate::themes::theme::{AnsiColorIdentifier, Fill, WarpTheme};
 use crate::ui_components::icons::Icon;
 
 const PROVIDER_BUTTON_ICON_SIZE: f32 = 14.;
@@ -43,7 +43,7 @@ pub const CLAUDE_ORANGE: ColorU = ColorU {
 
 /// Returns the color to be used for various AI signifiers
 /// input with AI mode).
-pub fn ai_brand_color(theme: &ZapNGTheme) -> ColorU {
+pub fn ai_brand_color(theme: &WarpTheme) -> ColorU {
     AnsiColorIdentifier::Magenta
         .to_ansi_color(&theme.terminal_colors().normal)
         .into()
@@ -51,7 +51,7 @@ pub fn ai_brand_color(theme: &ZapNGTheme) -> ColorU {
 
 /// Returns the color to be used for error UI throughout Agent Mode (like the "request limit
 /// exceeded" chip).
-pub fn error_color(theme: &ZapNGTheme) -> ColorU {
+pub fn error_color(theme: &WarpTheme) -> ColorU {
     AnsiColorIdentifier::Red
         .to_ansi_color(&theme.terminal_colors().normal)
         .into()
@@ -84,7 +84,7 @@ pub fn render_ai_follow_up_icon(
                 .tool_tip(crate::t!("ai-block-follow-up-existing-conversation"))
                 .with_style(UiComponentStyles {
                     font_size: Some(12.),
-                    background: Some(zap_ng_ui::elements::Fill::Solid(tooltip_background)),
+                    background: Some(warpui::elements::Fill::Solid(tooltip_background)),
                     font_color: Some(appearance.theme().background().into_solid()),
                     ..Default::default()
                 });
@@ -109,7 +109,7 @@ fn render_input_icon(icon: Icon, color: Fill, app: &AppContext) -> Box<dyn Eleme
     // height.
     let icon_size = ai_indicator_height(app);
     ConstrainedBox::new(
-        Container::new(icon.to_zap_ng_ui_icon(color).finish())
+        Container::new(icon.to_warpui_icon(color).finish())
             .with_uniform_padding(icon_size / 8.)
             .finish(),
     )
@@ -173,7 +173,7 @@ where
 {
     let theme = appearance.theme();
     let font_color = theme.foreground().into_solid();
-    let mut label_children = vec![ConstrainedBox::new(icon.to_zap_ng_ui_icon(color).finish())
+    let mut label_children = vec![ConstrainedBox::new(icon.to_warpui_icon(color).finish())
         .with_width(PROVIDER_BUTTON_ICON_SIZE)
         .with_height(PROVIDER_BUTTON_ICON_SIZE)
         .finish()];

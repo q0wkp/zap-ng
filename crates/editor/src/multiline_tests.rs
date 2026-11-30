@@ -7,7 +7,7 @@
 // it's used in the implementation of `infer_line_ending`.
 #![allow(clippy::disallowed_methods)]
 
-use zap_ng_core::platform::SessionPlatform;
+use warp_core::platform::SessionPlatform;
 
 use super::*;
 

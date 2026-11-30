@@ -21,27 +21,27 @@ use regex::Regex;
 use string_offset::CharOffset;
 use url::Url;
 use vec1::{vec1, Vec1};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_editor::content::buffer::{
+use warp_core::features::FeatureFlag;
+use warp_core::semantic_selection::SemanticSelection;
+use warp_editor::content::buffer::{
     AutoScrollBehavior, Buffer, BufferEditAction, BufferEvent, BufferSelectAction, EditOrigin,
     SelectionOffsets, ShouldAutoscroll,
 };
-use zap_ng_editor::content::selection_model::BufferSelectionModel;
-use zap_ng_editor::content::text::{
+use warp_editor::content::selection_model::BufferSelectionModel;
+use warp_editor::content::text::{
     BlockHeaderSize, BlockType, BufferBlockItem, BufferBlockStyle, BufferTextStyle, CodeBlockType,
     IndentBehavior, IndentUnit, TextStyles, TextStylesWithMetadata,
 };
-use zap_ng_editor::model::{BufferUpdateWrapper, CoreEditorModel, RichTextEditorModel};
-use zap_ng_editor::render::model::{
+use warp_editor::model::{BufferUpdateWrapper, CoreEditorModel, RichTextEditorModel};
+use warp_editor::render::model::{
     AutoScrollMode, BlockItem, RenderEvent, RenderState, RichTextStyles, StyleUpdateAction,
 };
-use zap_ng_editor::search::Searcher;
-use zap_ng_editor::selection::{SelectionMode, SelectionModel, TextDirection, TextUnit};
-use zap_ng_ui::accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::ListIndentLevel;
-use zap_ng_ui::{
+use warp_editor::search::Searcher;
+use warp_editor::selection::{SelectionMode, SelectionModel, TextDirection, TextUnit};
+use warpui::accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole};
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::ListIndentLevel;
+use warpui::{
     AppContext, Entity, ModelAsRef, ModelContext, ModelHandle, SingletonEntity, WindowId,
 };
 
@@ -1340,7 +1340,7 @@ impl NotebooksEditorModel {
         if let Some(command) = child_model.executable_command(ctx) {
             ctx.emit_a11y_content(AccessibilityContent::new_without_help(
                 format!("Selected workflow: {command}"),
-                ZapNGA11yRole::TextareaRole,
+                WarpA11yRole::TextareaRole,
             ));
         }
 
@@ -1701,7 +1701,7 @@ impl NotebooksEditorModel {
         let text = format!("{style:?} {action}");
         ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
             text,
-            ZapNGA11yRole::UserAction,
+            WarpA11yRole::UserAction,
         ))
     }
 

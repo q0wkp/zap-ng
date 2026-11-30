@@ -12,26 +12,24 @@ use repo_metadata::watcher::DirectoryWatcher;
 use repo_metadata::RepoMetadataModel;
 use settings::Setting as _;
 use uuid::Uuid;
+use warp_core::features::FeatureFlag;
+use warpui::{App, Entity, ModelHandle, SingletonEntity as _};
 use watcher::HomeDirectoryWatcher;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{App, Entity, ModelHandle, SingletonEntity as _};
 
 use super::{FileBasedMCPManager, FileBasedMCPManagerEvent, MCPProvider};
 use crate::ai::mcp::{FileMCPWatcher, ParsedTemplatableMCPServerResult};
 use crate::auth::AuthStateProvider;
 use crate::settings::{AISettings, FocusedTerminalInfo};
+use crate::warp_managed_paths_watcher::{warp_managed_mcp_config_path, WarpManagedPathsWatcher};
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::zap_ng_managed_paths_watcher::{
-    zap_ng_managed_mcp_config_path, ZapNGManagedPathsWatcher,
-};
 
 // Helper to initialize dependencies and return FileBasedMCPManager handle
-fn setup_app(app: &mut App) -> zap_ng_ui::ModelHandle<FileBasedMCPManager> {
+fn setup_app(app: &mut App) -> warpui::ModelHandle<FileBasedMCPManager> {
     app.add_singleton_model(DirectoryWatcher::new);
     app.add_singleton_model(|_| DetectedRepositories::default());
     app.add_singleton_model(RepoMetadataModel::new);
     app.add_singleton_model(HomeDirectoryWatcher::new_for_test);
-    app.add_singleton_model(ZapNGManagedPathsWatcher::new_for_testing);
+    app.add_singleton_model(WarpManagedPathsWatcher::new_for_testing);
     app.add_singleton_model(FileMCPWatcher::new);
     app.add_singleton_model(AISettings::new_with_defaults);
     app.add_singleton_model(|_| AuthStateProvider::new_for_test());
@@ -263,13 +261,13 @@ fn test_update_file_based_servers_removes_unreferenced_servers() {
     });
 }
 
-/// A ZapNG-global installation detected from the managed `~/.warp*/.mcp.json`
+/// A Warp-global installation detected from the managed `~/.warp*/.mcp.json`
 /// watcher uses the home directory as its logical root and still always
 /// auto-spawns.
 #[test]
-fn test_global_zap_ng_server_from_managed_home_root_always_spawns() {
+fn test_global_warp_server_from_managed_home_root_always_spawns() {
     let _flag_guard = FeatureFlag::FileBasedMcp.override_enabled(true);
-    let Some(zap_ng_mcp_config_path) = zap_ng_managed_mcp_config_path() else {
+    let Some(warp_mcp_config_path) = warp_managed_mcp_config_path() else {
         return;
     };
     let parsed = parse_mcp_json(r#"{"global-warp": {"command": "npx", "args": ["warp"]}}"#);
@@ -278,12 +276,12 @@ fn test_global_zap_ng_server_from_managed_home_root_always_spawns() {
         let manager = setup_app(&mut app);
         let events = subscribe_events(&mut app, &manager);
 
-        // Toggle is off by default; the watcher-produced ZapNG root should still
-        // be classified as the global ZapNG config and auto-spawn.
+        // Toggle is off by default; the watcher-produced Warp root should still
+        // be classified as the global Warp config and auto-spawn.
         manager.update(&mut app, |m, ctx| {
             m.apply_parsed_servers(
-                zap_ng_mcp_config_path.root_path.clone(),
-                MCPProvider::ZapNG,
+                warp_mcp_config_path.root_path.clone(),
+                MCPProvider::Warp,
                 parsed,
                 ctx,
             );
@@ -297,7 +295,7 @@ fn test_global_zap_ng_server_from_managed_home_root_always_spawns() {
             );
         });
 
-        // Flipping the toggle must not despawn the global ZapNG server.
+        // Flipping the toggle must not despawn the global Warp server.
         set_file_based_mcp_enabled(&mut app, true);
         set_file_based_mcp_enabled(&mut app, false);
 
@@ -310,9 +308,9 @@ fn test_global_zap_ng_server_from_managed_home_root_always_spawns() {
         });
     });
 }
-/// A globally-scoped non-ZapNG installation only auto-spawns when the toggle is on.
+/// A globally-scoped non-Warp installation only auto-spawns when the toggle is on.
 #[test]
-fn test_global_non_zap_ng_server_respects_toggle() {
+fn test_global_non_warp_server_respects_toggle() {
     let _flag_guard = FeatureFlag::FileBasedMcp.override_enabled(true);
     let Some(home_dir) = dirs::home_dir() else {
         // Skip on platforms where a home dir isn't available (shouldn't happen on
@@ -343,7 +341,7 @@ fn test_global_non_zap_ng_server_respects_toggle() {
             servers[0].uuid()
         });
 
-        // Toggle on: the global non-ZapNG server should be spawned.
+        // Toggle on: the global non-Warp server should be spawned.
         set_file_based_mcp_enabled(&mut app, true);
         events.update(&mut app, |e, _| {
             assert_eq!(
@@ -353,7 +351,7 @@ fn test_global_non_zap_ng_server_respects_toggle() {
             );
         });
 
-        // Toggle off: the global non-ZapNG server should be despawned.
+        // Toggle off: the global non-Warp server should be despawned.
         set_file_based_mcp_enabled(&mut app, false);
         events.update(&mut app, |e, _| {
             assert_eq!(
@@ -365,7 +363,7 @@ fn test_global_non_zap_ng_server_respects_toggle() {
     });
 }
 
-/// Project-scoped installations (both ZapNG and third-party) never auto-spawn on
+/// Project-scoped installations (both Warp and third-party) never auto-spawn on
 /// detection, and the toggle must not spawn or despawn them either.
 #[test]
 fn test_project_scoped_servers_never_auto_spawn() {
@@ -373,8 +371,7 @@ fn test_project_scoped_servers_never_auto_spawn() {
     let repo_path = PathBuf::from("/tmp/warp-test-repo");
     let claude_parsed =
         parse_mcp_json(r#"{"proj-claude": {"command": "npx", "args": ["proj-claude"]}}"#);
-    let zap_ng_parsed =
-        parse_mcp_json(r#"{"proj-warp": {"command": "npx", "args": ["proj-warp"]}}"#);
+    let warp_parsed = parse_mcp_json(r#"{"proj-warp": {"command": "npx", "args": ["proj-warp"]}}"#);
 
     App::test((), |mut app| async move {
         let manager = setup_app(&mut app);
@@ -382,7 +379,7 @@ fn test_project_scoped_servers_never_auto_spawn() {
 
         manager.update(&mut app, |m, ctx| {
             m.apply_parsed_servers(repo_path.clone(), MCPProvider::Claude, claude_parsed, ctx);
-            m.apply_parsed_servers(repo_path.clone(), MCPProvider::ZapNG, zap_ng_parsed, ctx);
+            m.apply_parsed_servers(repo_path.clone(), MCPProvider::Warp, warp_parsed, ctx);
         });
 
         // Neither detection should emit a spawn event.
@@ -423,7 +420,7 @@ fn test_project_scoped_servers_never_auto_spawn() {
 }
 
 /// An installation referenced from both a global location and a project location
-/// is considered global (and thus gated only by the toggle for non-ZapNG providers).
+/// is considered global (and thus gated only by the toggle for non-Warp providers).
 #[test]
 fn test_server_referenced_from_both_global_and_project_is_global() {
     let _flag_guard = FeatureFlag::FileBasedMcp.override_enabled(true);

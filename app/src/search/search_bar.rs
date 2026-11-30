@@ -6,14 +6,14 @@
 use std::collections::HashSet;
 
 use itertools::{Either, Itertools};
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::elements::{
+use warp_editor::editor::NavigationKey;
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::elements::{
     Clipped, ConstrainedBox, Container, CrossAxisAlignment, Flex, ParentElement, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::{FamilyId, Properties, Style, Weight};
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::{
+use warpui::fonts::{FamilyId, Properties, Style, Weight};
+use warpui::presenter::ChildView;
+use warpui::{
     Action, AppContext, Element, Entity, FocusContext, ModelContext, ModelHandle, SingletonEntity,
     TypedActionView, View, ViewContext, ViewHandle,
 };
@@ -789,7 +789,7 @@ impl<T: Action + Clone> SearchBar<T> {
             for loading_filter in loading_filters.into_iter() {
                 ctx.emit_a11y_content(AccessibilityContent::new_without_help(
                     format!("Loading {} suggestions", loading_filter.display_name()),
-                    ZapNGA11yRole::MenuItemRole,
+                    WarpA11yRole::MenuItemRole,
                 ));
             }
 
@@ -800,7 +800,7 @@ impl<T: Action + Clone> SearchBar<T> {
             ctx.emit_a11y_content(AccessibilityContent::new(
                 "Error finding results",
                 data_source_err.user_facing_error(),
-                ZapNGA11yRole::MenuItemRole,
+                WarpA11yRole::MenuItemRole,
             ));
             return;
         }
@@ -810,12 +810,12 @@ impl<T: Action + Clone> SearchBar<T> {
             let a11y_content = match selected_result.accessibility_help_message() {
                 None => AccessibilityContent::new_without_help(
                     a11y_content_text,
-                    ZapNGA11yRole::MenuItemRole,
+                    WarpA11yRole::MenuItemRole,
                 ),
                 Some(help_message) => AccessibilityContent::new(
                     a11y_content_text,
                     help_message,
-                    ZapNGA11yRole::MenuItemRole,
+                    WarpA11yRole::MenuItemRole,
                 ),
             };
             ctx.emit_a11y_content(a11y_content);
@@ -1011,9 +1011,7 @@ impl<T: Action + Clone> View for SearchBar<T> {
             let magnifying_glass = Container::new(
                 ConstrainedBox::new(
                     Icon::Search
-                        .to_zap_ng_ui_icon(
-                            blended_colors::text_sub(theme, theme.surface_2()).into(),
-                        )
+                        .to_warpui_icon(blended_colors::text_sub(theme, theme.surface_2()).into())
                         .finish(),
                 )
                 .with_height(size)

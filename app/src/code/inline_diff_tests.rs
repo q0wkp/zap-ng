@@ -3,11 +3,11 @@ use std::path::Path;
 
 use ai::diff_validation::DiffDelta;
 use line_ending::LineEnding;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_editor::content::buffer::InitialBufferState;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::App;
+use warp_core::ui::appearance::Appearance;
+use warp_editor::content::buffer::InitialBufferState;
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warpui::platform::WindowStyle;
+use warpui::App;
 
 use super::*;
 use crate::cloud_object::model::persistence::ObjectStoreModel;

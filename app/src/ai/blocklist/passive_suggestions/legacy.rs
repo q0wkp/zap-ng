@@ -15,9 +15,9 @@ use chrono::Utc;
 use command::r#async::Command;
 use parking_lot::FairMutex;
 use serde_json::json;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::r#async::{FutureExt as AsyncFutureExt, SpawnedFutureHandle, Timer};
-use zap_ng_ui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
+use warp_core::features::FeatureFlag;
+use warpui::r#async::{FutureExt as AsyncFutureExt, SpawnedFutureHandle, Timer};
+use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::static_prompt_suggestions::static_suggested_query;
 #[cfg(not(target_family = "wasm"))]
@@ -32,7 +32,7 @@ use crate::ai::paths::host_native_absolute_path;
 use crate::ai::predict::generate_am_query_suggestions::{
     GenerateAMQuerySuggestionsRequest, GenerateAMQuerySuggestionsResponse, Suggestion,
 };
-use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
+use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::network::NetworkStatus;
 use crate::server::telemetry::PromptSuggestionFallbackReason;
 use crate::settings::AISettings;
@@ -397,7 +397,7 @@ impl PassiveSuggestionsModel {
             .active_session
             .as_ref(ctx)
             .session_type(ctx)
-            .map(|session_type| matches!(session_type, SessionType::ZapNGifiedRemote { .. }))
+            .map(|session_type| matches!(session_type, SessionType::WarpifiedRemote { .. }))
             .unwrap_or(true);
         if !can_read_file || should_skip_for_remote {
             let reason = if !can_read_file {
@@ -599,7 +599,7 @@ fn fetch_static_prompt_suggestion(block: &UserBlockCompleted) -> Option<AgentMod
 #[allow(dead_code)]
 fn build_prompt_suggestions_request(
     block: &UserBlockCompleted,
-    execution_context: ZapNGAiExecutionContext,
+    execution_context: WarpAiExecutionContext,
     terminal_model: &Arc<FairMutex<TerminalModel>>,
 ) -> Option<GenerateAMQuerySuggestionsRequest> {
     let exit_code = block.serialized_block.exit_code;
@@ -640,10 +640,10 @@ fn build_prompt_suggestions_request(
 /// 返回 `None` 表示没有 BYOP 配置或 block 内容丢失,调用方静默 no-op。
 fn build_prompt_suggestions_byop_request(
     block: &UserBlockCompleted,
-    execution_context: ZapNGAiExecutionContext,
+    execution_context: WarpAiExecutionContext,
     terminal_model: &Arc<FairMutex<TerminalModel>>,
     terminal_view_id: EntityId,
-    ctx: &zap_ng_ui::AppContext,
+    ctx: &warpui::AppContext,
 ) -> Option<crate::ai::agent_providers::active_ai::RenderedRequest> {
     use crate::ai::agent_providers::active_ai::{prompt_suggestions, BlockSnippet};
 

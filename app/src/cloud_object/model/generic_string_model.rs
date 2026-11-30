@@ -14,7 +14,7 @@ use crate::cloud_object::{
     GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, ObjectType,
     SerializedModel, StoredObject, StoredObjectModel,
 };
-use crate::drive::items::ZapNGDriveItem;
+use crate::drive::items::WarpDriveItem;
 use crate::drive::ObjectTypeAndId;
 use crate::persistence::ModelEvent;
 use crate::server::ids::{ObjectUid, ServerId, SyncId};
@@ -66,8 +66,8 @@ pub trait StringModel: Clone + Debug + PartialEq + Send + Sync + 'static {
     /// Returns the display name for this model.
     fn display_name(&self) -> String;
 
-    /// Returns whether to render this model as a ZapNGDriveItem.
-    fn renders_in_zap_ng_drive(&self) -> bool {
+    /// Returns whether to render this model as a WarpDriveItem.
+    fn renders_in_warp_drive(&self) -> bool {
         false
     }
 
@@ -84,14 +84,14 @@ pub trait StringModel: Clone + Debug + PartialEq + Send + Sync + 'static {
     /// Sets the display name for this model
     fn set_display_name(&mut self, _name: &str) {}
 
-    /// Creates a new zap-ng drive item for this model type. Returns None
-    /// if this object does not render in ZapNG Drive.
-    fn to_zap_ng_drive_item(
+    /// Creates a new warp drive item for this model type. Returns None
+    /// if this object does not render in Warp Drive.
+    fn to_warp_drive_item(
         &self,
         _id: SyncId,
         _appearance: &Appearance,
         _object: &Self::StoredObjectType,
-    ) -> Option<Box<dyn ZapNGDriveItem>> {
+    ) -> Option<Box<dyn WarpDriveItem>> {
         None
     }
 
@@ -236,18 +236,17 @@ where
         S::serialize(&self.string_model)
     }
 
-    fn renders_in_zap_ng_drive(&self) -> bool {
-        self.string_model.renders_in_zap_ng_drive()
+    fn renders_in_warp_drive(&self) -> bool {
+        self.string_model.renders_in_warp_drive()
     }
 
-    fn to_zap_ng_drive_item(
+    fn to_warp_drive_item(
         &self,
         id: SyncId,
         appearance: &Appearance,
         object: &GenericStoredObject<GenericStringObjectId, Self>,
-    ) -> Option<Box<dyn ZapNGDriveItem>> {
-        self.string_model
-            .to_zap_ng_drive_item(id, appearance, object)
+    ) -> Option<Box<dyn WarpDriveItem>> {
+        self.string_model.to_warp_drive_item(id, appearance, object)
     }
 }
 

@@ -12,9 +12,9 @@ use instant::Instant;
 use num_traits::SaturatingSub;
 use regex::escape;
 use string_offset::ByteOffset;
-use zap_ng_ripgrep::search::{Match as RipgrepMatch, Submatch};
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{Entity, ModelContext, ModelSpawner};
+use warp_ripgrep::search::{Match as RipgrepMatch, Submatch};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{Entity, ModelContext, ModelSpawner};
 
 use crate::workspace::view::global_search::view::GlobalSearchEvent;
 use crate::workspace::view::global_search::SearchConfig;
@@ -93,7 +93,7 @@ impl GlobalSearch {
 
         let handle = ctx.spawn(
             async move {
-                Self::run_zap_ng_ripgrep_cli(
+                Self::run_warp_ripgrep_cli(
                     search_id,
                     effective_pattern,
                     roots,
@@ -123,7 +123,7 @@ impl GlobalSearch {
         self.search_handle = Some(handle);
     }
 
-    async fn run_zap_ng_ripgrep_cli(
+    async fn run_warp_ripgrep_cli(
         search_id: u32,
         pattern: String,
         roots: Vec<PathBuf>,
@@ -138,7 +138,7 @@ impl GlobalSearch {
         );
 
         let stream =
-            zap_ng_ripgrep::search::search_streaming(&[pattern], &roots, ignore_case, multiline)?;
+            warp_ripgrep::search::search_streaming(&[pattern], &roots, ignore_case, multiline)?;
         futures::pin_mut!(stream);
 
         let mut total_match_count: usize = 0;

@@ -9,11 +9,11 @@ use serde_yaml::Value;
 use string_offset::CharOffset;
 use sum_tree::SumTree;
 use vec1::vec1;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::text::word_boundaries::WordBoundariesPolicy;
-use zap_ng_ui::units::IntoPixels;
-use zap_ng_ui::{App, ModelAsRef};
+use warp_core::features::FeatureFlag;
+use warpui::assets::asset_cache::AssetSource;
+use warpui::text::word_boundaries::WordBoundariesPolicy;
+use warpui::units::IntoPixels;
+use warpui::{App, ModelAsRef};
 
 use super::{SelectionModel, TextDirection, TextUnit};
 use crate::content::buffer::tests::TestEmbeddedItem;
@@ -37,7 +37,7 @@ impl SelectionModel {
     }
 }
 
-fn selection_model_with_rendered_mermaid(app: &mut App) -> zap_ng_ui::ModelHandle<SelectionModel> {
+fn selection_model_with_rendered_mermaid(app: &mut App) -> warpui::ModelHandle<SelectionModel> {
     app.add_model(|ctx| {
         let buffer = ctx.add_model(|_| Buffer::new(Box::new(|_, _| IndentBehavior::Ignore)));
         let buffer_selection = ctx.add_model(|_| BufferSelectionModel::new(buffer.clone()));

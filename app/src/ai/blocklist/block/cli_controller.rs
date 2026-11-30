@@ -10,8 +10,8 @@ use std::sync::Arc;
 use instant::Instant;
 use parking_lot::FairMutex;
 use serde::{Deserialize, Serialize};
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_ui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
+use warp_core::send_telemetry_from_ctx;
+use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::task::TaskId;

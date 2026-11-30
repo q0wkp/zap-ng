@@ -8,8 +8,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use zap_ng_core::channel::{Channel, ChannelState};
-use zap_ng_util::path::zap_ng_shell_path;
+use warp_core::channel::{Channel, ChannelState};
+use warp_util::path::warp_shell_path;
 
 use crate::terminal::available_shells::AvailableShell;
 use crate::terminal::bootstrap::init_shell_script_for_shell;
@@ -23,14 +23,14 @@ pub const BASH_SHELL_PATH: &str = "/bin/bash";
 pub const FISH_SHELL_PATH: &str = "/bin/fish";
 
 /// Returns an iterator of additional PATH entries to append to the shell's PATH.
-/// * On macOS, this includes `$APP_PATH/Contents/Resources/bin`, in which we put a wrapper around the ZapNG CLI.
+/// * On macOS, this includes `$APP_PATH/Contents/Resources/bin`, in which we put a wrapper around the Warp CLI.
 /// * On all other platforms, this is empty.
 pub fn extra_path_entries() -> impl Iterator<Item = PathBuf> {
     cfg_if::cfg_if! {
         if #[cfg(target_os = "macos")] {
             use itertools::Either;
 
-            if let Some(resources_path) = zap_ng_core::paths::bundled_resources_dir() {
+            if let Some(resources_path) = warp_core::paths::bundled_resources_dir() {
                 let bin_path = resources_path.join("bin");
                 Either::Left(std::iter::once(bin_path))
             } else {
@@ -43,7 +43,7 @@ pub fn extra_path_entries() -> impl Iterator<Item = PathBuf> {
 }
 
 /// Returns `true` if the given `path_or_command` is a valid, executable command or path to a
-/// executable binary for one of ZapNG's supported shell types (bash, fish, zsh).
+/// executable binary for one of Warp's supported shell types (bash, fish, zsh).
 pub fn is_valid_path_or_command_for_supported_shell(path_or_command: &str) -> bool {
     supported_shell_path_and_type(path_or_command).is_some()
 }
@@ -106,19 +106,17 @@ impl ShellStarter {
             }
         }
 
-        if let Some(zap_ng_shell_env_var) = zap_ng_shell_path() {
-            let (zap_ng_shell_path, shell_type) =
-                supported_shell_path_and_type(&zap_ng_shell_env_var).unwrap_or_else(|| {
-                    panic!(
-                        "Cannot spawn shell; $WARP_SHELL_PATH is invalid: {zap_ng_shell_env_var}"
-                    )
+        if let Some(warp_shell_env_var) = warp_shell_path() {
+            let (warp_shell_path, shell_type) = supported_shell_path_and_type(&warp_shell_env_var)
+                .unwrap_or_else(|| {
+                    panic!("Cannot spawn shell; $WARP_SHELL_PATH is invalid: {warp_shell_env_var}")
                 });
             return Some(ShellStarterSource::Environment(DirectShellStarter {
                 args: arguments_for_session_spawning_command(
-                    zap_ng_shell_path.as_path().to_string_lossy().as_ref(),
+                    warp_shell_path.as_path().to_string_lossy().as_ref(),
                     shell_type,
                 ),
-                shell_path: zap_ng_shell_path,
+                shell_path: warp_shell_path,
                 shell_type,
             }));
         }
@@ -203,7 +201,7 @@ pub struct DirectShellStarter {
     shell_type: ShellType,
     shell_path: PathBuf,
 
-    /// Arguments to be passed to the shell binary at [`shell_path`] when spawning a new ZapNG
+    /// Arguments to be passed to the shell binary at [`shell_path`] when spawning a new Warp
     /// session.
     args: Vec<OsString>,
 }
@@ -328,7 +326,7 @@ fn arguments_for_session_spawning_command(
             // The --no-rcs option executes the minimal level of startup files so we can
             // take over. The one exception: "Commands are first read from /etc/zshenv; this cannot be overridden."
             // The -g option sets the HIST_IGNORE_SPACE option, which ignores a command from history if it
-            // begins with a space. We use this to hide ZapNG bootstrap commands from the history.
+            // begins with a space. We use this to hide Warp bootstrap commands from the history.
             vec![
                 "-c".to_owned().into(),
                 format!("exec -a -zsh '{resolved_shell_path}' -g --no-rcs").into(),
@@ -391,7 +389,7 @@ fn arguments_for_session_spawning_command(
                     // we want fish to source config files for us (we don't
                     // manually do so in the bootstrap script like we do for zsh, for example).
                     // `-f no-mark-prompt` disables OSC 133 (the non-standard FinalTerm escape codes).
-                    // Fish's implementation of this breaks ZapNG by emitting `OSC 133 A` but not
+                    // Fish's implementation of this breaks Warp by emitting `OSC 133 A` but not
                     // `OSC 133 B` afterwards, which we have assumed. This is a temporary workaround.
                     // See this issue: https://github.com/zerx-lab/warp/issues/7588
                     r#"exec '{}' -f no-mark-prompt --login --init-command '{}'"#,

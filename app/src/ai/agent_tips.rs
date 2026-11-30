@@ -8,9 +8,9 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use markdown_parser::FormattedTextFragment;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use warpui::keymap::Keystroke;
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::palette::PaletteMode;
 use crate::server::telemetry::PaletteSource;
@@ -74,7 +74,7 @@ pub trait AITip: Clone {
 /// Kinds of agent tips for organizing and filtering.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AgentTipKind {
-    ZapNGDrive,
+    WarpDrive,
     General,
     Mcp,
     SlashCommands,
@@ -122,8 +122,8 @@ static DEFAULT_TIPS: LazyLock<Vec<AgentTip>> = LazyLock::new(|| {
             description: crate::t!("agent-tip-warp-drive"),
             link: Some("".to_string()),
             binding_name: None,
-            action: Some(WorkspaceAction::ZapNGDrive),
-            kind: AgentTipKind::ZapNGDrive,
+            action: Some(WorkspaceAction::WarpDrive),
+            kind: AgentTipKind::WarpDrive,
         },
         AgentTip {
             description: crate::t!("agent-tip-redirect-running-agent"),
@@ -207,7 +207,7 @@ static DEFAULT_TIPS: LazyLock<Vec<AgentTip>> = LazyLock::new(|| {
             link: None,
             binding_name: None,
             action: None,
-            kind: AgentTipKind::ZapNGDrive,
+            kind: AgentTipKind::WarpDrive,
         },
         AgentTip {
             description: crate::t!("agent-tip-add-rule"),
@@ -399,7 +399,7 @@ impl WorkspaceAction {
     pub fn display_text(&self) -> Option<String> {
         match self {
             WorkspaceAction::OpenPalette { .. } => Some(crate::t!("agent-tip-action-open-palette")),
-            WorkspaceAction::ZapNGDrive => Some(crate::t!("agent-tip-action-warp-drive")),
+            WorkspaceAction::WarpDrive => Some(crate::t!("agent-tip-action-warp-drive")),
             WorkspaceAction::ToggleRightPanel => Some(crate::t!("agent-tip-action-show-diff-view")),
             _ => None,
         }
@@ -499,7 +499,7 @@ impl AITipModel<AgentTip> {
         // Start 60-second cooldown
         let handle = ctx.spawn(
             async {
-                zap_ng_ui::r#async::Timer::after(Duration::from_secs(60)).await;
+                warpui::r#async::Timer::after(Duration::from_secs(60)).await;
             },
             |me, _, _| {
                 me.cooldown_handle = None;
@@ -531,7 +531,7 @@ impl AITipModel<crate::terminal::view::ambient_agent::AmbientAgentTip> {
         // Start 60-second cooldown
         let handle = ctx.spawn(
             async {
-                zap_ng_ui::r#async::Timer::after(Duration::from_secs(60)).await;
+                warpui::r#async::Timer::after(Duration::from_secs(60)).await;
             },
             |me, _, _| {
                 me.cooldown_handle = None;
@@ -552,7 +552,7 @@ impl AITipModel<crate::terminal::view::ambient_agent::AmbientAgentTip> {
         // Start a new 60-second cooldown
         let handle = ctx.spawn(
             async {
-                zap_ng_ui::r#async::Timer::after(Duration::from_secs(60)).await;
+                warpui::r#async::Timer::after(Duration::from_secs(60)).await;
             },
             |me, _, _| {
                 me.cooldown_handle = None;

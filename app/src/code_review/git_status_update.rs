@@ -7,8 +7,8 @@
 use std::path::{Path, PathBuf};
 
 #[cfg(feature = "local_fs")]
-use zap_ng_ui::ModelContext;
-use zap_ng_ui::{Entity, SingletonEntity};
+use warpui::ModelContext;
+use warpui::{Entity, SingletonEntity};
 #[cfg(feature = "local_fs")]
 use {
     crate::throttle::throttle,
@@ -20,7 +20,7 @@ use {
         Repository, RepositoryUpdate,
     },
     std::{collections::HashMap, time::Duration},
-    zap_ng_ui::{r#async::SpawnedFutureHandle, ModelHandle, WeakModelHandle},
+    warpui::{r#async::SpawnedFutureHandle, ModelHandle, WeakModelHandle},
 };
 
 #[cfg(feature = "local_fs")]

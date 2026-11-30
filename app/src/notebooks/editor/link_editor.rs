@@ -4,17 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_editor::model::RichTextEditorModel;
-use zap_ng_editor::render::model::RenderState;
-use zap_ng_ui::elements::{
+use warp_editor::editor::NavigationKey;
+use warp_editor::model::RichTextEditorModel;
+use warp_editor::render::model::RenderState;
+use warpui::elements::{
     AnchorPair, Container, Flex, MouseStateHandle, OffsetPositioning, OffsetType, ParentElement,
     PositionedElementOffsetBounds, PositioningAxis, XAxisAnchor, YAxisAnchor,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, BlurContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
@@ -204,7 +204,7 @@ impl View for LinkEditor {
         }
     }
 
-    fn render(&self, app: &zap_ng_ui::AppContext) -> Box<dyn Element> {
+    fn render(&self, app: &warpui::AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);
         let mut editors = Flex::column();
 

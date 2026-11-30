@@ -4,12 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only paste binding and its platform-specific text; renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::keymap::{
+use warpui::keymap::{
     BindingDescription, ContextPredicate, EditableBinding, FixedBinding, PerPlatformKeystroke,
 };
-use zap_ng_ui::platform::OperatingSystem;
-use zap_ng_ui::units::IntoLines;
-use zap_ng_ui::AppContext;
+use warpui::platform::OperatingSystem;
+use warpui::units::IntoLines;
+use warpui::AppContext;
 
 use super::{
     AgentOnboardingVersion, AskAISource, ContextMenuAction, OnboardingIntention, OnboardingVersion,
@@ -60,7 +60,7 @@ pub const ROOT_AMBIENT_AGENT_PANE_KEY: &str = "RootAmbientAgentPane";
 /// these into their own function to ensure we pay special attention to
 /// these overlaps, and ensure only 1 action is taken.
 fn init_overlapping_keybindings(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     let escape_key: &str = "escape";
     let cmd_or_ctrl_enter: &str = "cmdorctrl-enter";
@@ -80,12 +80,12 @@ fn init_overlapping_keybindings(app: &mut AppContext) {
     app.register_fixed_bindings([
         FixedBinding::new(
             escape_key,
-            TerminalAction::NotifySshErrorBlock(SshErrorBlockAction::ContinueWithoutZapNGification),
+            TerminalAction::NotifySshErrorBlock(SshErrorBlockAction::ContinueWithoutWarpification),
             id!(SSH_ERROR_BLOCK_VISIBLE_KEY) & block_action_context(),
         ),
         FixedBinding::new(
             cmd_or_ctrl_enter,
-            TerminalAction::NotifySshErrorBlock(SshErrorBlockAction::ContinueWithoutZapNGification),
+            TerminalAction::NotifySshErrorBlock(SshErrorBlockAction::ContinueWithoutWarpification),
             id!(SSH_ERROR_BLOCK_VISIBLE_KEY) & block_action_context(),
         ),
     ]);
@@ -93,13 +93,13 @@ fn init_overlapping_keybindings(app: &mut AppContext) {
 
 /// Register keybindings for [`TerminalView`] actions.
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_binding_validator::<TerminalView>(is_binding_pty_compliant);
 
     init_overlapping_keybindings(app);
-    // Register input mode bindings before zapngify bindings so ctrl-i zapngifies
-    // instead of opening inline agent when a zapngify banner is visible.
+    // Register input mode bindings before warpify bindings so ctrl-i warpifies
+    // instead of opening inline agent when a warpify banner is visible.
     register_input_mode_bindings(app);
 
     app.register_fixed_bindings([
@@ -196,7 +196,7 @@ pub fn init(app: &mut AppContext) {
         // On the web, we get pastes from system paste events.
         #[cfg(target_family = "wasm")]
         FixedBinding::standard(
-            zap_ng_ui::actions::StandardAction::Paste,
+            warpui::actions::StandardAction::Paste,
             TerminalAction::Paste,
             id!("Terminal") & !id!("IMEOpen"),
         ),
@@ -339,7 +339,7 @@ pub fn init(app: &mut AppContext) {
         EditableBinding::new(
             "terminal:warpify_ssh_session",
             crate::t!("keybinding-desc-terminal-warpify-ssh-session"),
-            TerminalAction::ZapNGifySSHSession,
+            TerminalAction::WarpifySSHSession,
         )
         .with_key_binding("ctrl-i")
         .with_context_predicate(
@@ -1033,11 +1033,11 @@ pub fn init(app: &mut AppContext) {
 
 /// Registers bindings related to input modes.
 fn register_input_mode_bindings(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     // A context predicate that matches when the input mode bindings are
     // available for use. Disabled when a CLI agent session is active — the
-    // ZapNG agent should not be tagged into a CLI agent's command, and the
+    // Warp agent should not be tagged into a CLI agent's command, and the
     // `!` prefix is the only way to toggle shell mode in the rich input.
     let base_context = id!(flags::IS_ANY_AI_ENABLED)
         & (id!("Input") | id!("Terminal"))

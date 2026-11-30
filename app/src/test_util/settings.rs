@@ -5,24 +5,24 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 #[cfg(test)]
-use zap_ng_ui::App;
+use warpui::App;
 
 #[cfg(test)]
 pub fn initialize_settings_for_tests(app: &mut App) {
-    use zap_ng_core::execution_mode::ExecutionMode;
+    use warp_core::execution_mode::ExecutionMode;
     initialize_settings_for_tests_with_mode(app, ExecutionMode::App, false);
 }
 
 #[cfg(test)]
 pub fn initialize_settings_for_tests_with_mode(
     app: &mut App,
-    mode: zap_ng_core::execution_mode::ExecutionMode,
+    mode: warp_core::execution_mode::ExecutionMode,
     is_sandboxed: bool,
 ) {
-    use zap_ng_core::execution_mode::AppExecutionMode;
-    use zap_ng_core::semantic_selection::SemanticSelection;
+    use warp_core::execution_mode::AppExecutionMode;
+    use warp_core::semantic_selection::SemanticSelection;
 
-    use crate::drive::settings::ZapNGDriveSettings;
+    use crate::drive::settings::WarpDriveSettings;
     use crate::search::command_search::settings::CommandSearchSettings;
     use crate::settings::app_icon::AppIconSettings;
     use crate::settings::manager::SettingsManager;
@@ -41,17 +41,17 @@ pub fn initialize_settings_for_tests_with_mode(
     use crate::terminal::session_settings::SessionSettings;
     use crate::terminal::settings::TerminalSettings;
     use crate::terminal::shared_session::settings::SharedSessionSettings;
-    use crate::terminal::zapngify::settings::ZapNGifySettings;
+    use crate::terminal::warpify::settings::WarpifySettings;
     use crate::terminal::BlockListSettings;
     use crate::undo_close::UndoCloseSettings;
-    use crate::user_config::ZapNGConfig;
+    use crate::user_config::WarpConfig;
     use crate::window_settings::WindowSettings;
     use crate::workspace::tab_settings::TabSettings;
     app.add_singleton_model(|ctx| AppExecutionMode::new(mode, is_sandboxed, ctx));
 
     app.update(init_and_register_user_preferences);
     app.add_singleton_model(|_ctx| SettingsManager::default());
-    app.add_singleton_model(ZapNGConfig::mock);
+    app.add_singleton_model(WarpConfig::mock);
 
     // The labels the tests compare are the English ones: without this, `t!` returns the message key.
     crate::i18n::init(Some("en"));
@@ -104,7 +104,7 @@ pub fn initialize_settings_for_tests_with_mode(
     ScrollSettings::register(app);
     SelectionSettings::register(app);
     app.update(|ctx| {
-        ZapNGifySettings::register(ctx);
+        WarpifySettings::register(ctx);
     });
     SessionSettings::register(app);
     SshSettings::register(app);
@@ -114,7 +114,7 @@ pub fn initialize_settings_for_tests_with_mode(
     ThemeSettings::register(app);
     UndoCloseSettings::register(app);
     VimBannerSettings::register(app);
-    ZapNGDriveSettings::register(app);
+    WarpDriveSettings::register(app);
     WindowSettings::register(app);
     SharedSessionSettings::register(app);
     CodeSettings::register(app);
@@ -122,7 +122,7 @@ pub fn initialize_settings_for_tests_with_mode(
 
     app.update(|ctx| {
         // Register a no-op secure storage provider for testing.
-        zap_ng_ui_extras::secure_storage::register_noop("test", ctx);
+        warpui_extras::secure_storage::register_noop("test", ctx);
 
         // Add settings models that are backed by secure storage, not user preferences.
         ctx.add_singleton_model(ai::api_keys::ApiKeyManager::new);

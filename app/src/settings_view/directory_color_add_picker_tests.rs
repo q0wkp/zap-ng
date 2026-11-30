@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use zap_ng_core::ui::theme::AnsiColorIdentifier;
+use warp_core::ui::theme::AnsiColorIdentifier;
 
 use super::compute_candidate_paths;
 use crate::workspace::tab_settings::{DirectoryTabColor, DirectoryTabColors};

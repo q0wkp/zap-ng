@@ -13,7 +13,7 @@ use repo_metadata::file_tree_update::{
     DirectoryNodeMetadata, FileNodeMetadata, FileTreeEntryUpdate, RepoMetadataUpdate,
     RepoNodeMetadata,
 };
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_util::standardized_path::StandardizedPath;
 
 use crate::proto;
 

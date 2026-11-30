@@ -8,14 +8,14 @@ use std::path::PathBuf;
 
 pub use virtual_fs::{Dirs, Stub, VirtualFS};
 
-pub trait ZapNGDirs {
+pub trait WarpDirs {
     #[allow(dead_code)]
     fn git_repository_fixture(&self) -> PathBuf {
         ZapNG::fixtures().join("git_repository")
     }
 }
 
-impl ZapNGDirs for Dirs {}
+impl WarpDirs for Dirs {}
 
 pub struct ZapNG;
 

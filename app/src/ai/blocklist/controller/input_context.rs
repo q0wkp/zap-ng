@@ -11,8 +11,8 @@ use std::sync::Arc;
 use chrono::Local;
 use lazy_static::lazy_static;
 use regex::Regex;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_core::features::FeatureFlag;
+use warpui::{AppContext, SingletonEntity};
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
@@ -35,7 +35,7 @@ lazy_static! {
     // Regex to match <block:[block_id]> patterns
     pub static ref BLOCK_CONTEXT_ATTACHMENT_REGEX: Regex = Regex::new(r"<block:([^>]+)>")
         .expect("Block context attachment regex should be parsed");
-    // Regex to match zap-ng drive objects inserted via at-context. Ex: <notebook:[workflow_id]>
+    // Regex to match warp drive objects inserted via at-context. Ex: <notebook:[workflow_id]>
     pub static ref DRIVE_OBJECT_ATTACHMENT_REGEX: Regex = Regex::new(r"<(workflow|notebook|plan|rule):([^>]+)>")
         .expect("Drive object attachment regex should be parsed");
     // Regex to match <change:filename:line_start-line_end> patterns

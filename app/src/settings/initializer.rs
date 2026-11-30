@@ -6,9 +6,9 @@
 
 use std::sync::Arc;
 
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::settings::Setting;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+use warp_core::features::FeatureFlag;
+use warp_core::settings::Setting;
+use warpui::{Entity, ModelContext, SingletonEntity};
 
 use crate::auth::AuthState;
 use crate::report_if_error;
@@ -125,7 +125,7 @@ impl SettingsInitializer {
         //
         // TODO(jefflloyd): Remove this approximately 6 weeks from 3/19/26.
         {
-            use zap_ng_core::user_preferences::GetUserPreferences as _;
+            use warp_core::user_preferences::GetUserPreferences as _;
 
             AISettings::handle(ctx).update(ctx, |ai_settings, ctx| {
                 // If the new setting already has a value in preferences, the

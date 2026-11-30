@@ -5,13 +5,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Icon, MainAxisSize,
     ParentElement, Radius, Shrinkable,
 };
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::Element;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::Element;
 
 use crate::appearance::Appearance;
 use crate::themes::theme::Fill;

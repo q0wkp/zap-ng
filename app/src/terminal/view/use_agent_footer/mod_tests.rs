@@ -6,8 +6,8 @@
 
 use std::rc::Rc;
 
-use zap_ng_core::settings::Setting as _;
-use zap_ng_ui::{App, AppContext, SingletonEntity, ViewContext};
+use warp_core::settings::Setting as _;
+use warpui::{App, AppContext, SingletonEntity, ViewContext};
 
 use super::super::{AIBlockMetadata, RichContentMetadata, RichContentType};
 use super::*;

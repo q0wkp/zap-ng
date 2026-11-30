@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_ui::elements::{ChildView, Flex, ParentElement as _};
-use zap_ng_ui::{
+use warp_core::send_telemetry_from_ctx;
+use warpui::elements::{ChildView, Flex, ParentElement as _};
+use warpui::{
     AppContext, Element, Entity, FocusContext, TypedActionView, View, ViewContext, ViewHandle,
 };
 

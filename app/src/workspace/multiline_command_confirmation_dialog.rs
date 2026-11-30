@@ -5,14 +5,14 @@
 //! which runs each of its lines as a separate command.
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     Align, ChildAnchor, ChildView, Container, OffsetPositioning, ParentAnchor, ParentOffsetBounds,
     Stack,
 };
-use zap_ng_ui::keymap::{FixedBinding, Keystroke};
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -24,7 +24,7 @@ use crate::view_components::action_button::{
 };
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([
         FixedBinding::new(
@@ -94,7 +94,7 @@ impl View for MultilineCommandConfirmationDialog {
         "MultilineCommandConfirmationDialog"
     }
 
-    fn on_focus(&mut self, _focus_ctx: &zap_ng_ui::FocusContext, ctx: &mut ViewContext<Self>) {
+    fn on_focus(&mut self, _focus_ctx: &warpui::FocusContext, ctx: &mut ViewContext<Self>) {
         ctx.focus_self();
     }
 

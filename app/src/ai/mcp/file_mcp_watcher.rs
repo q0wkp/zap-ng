@@ -19,14 +19,14 @@ use repo_metadata::repositories::{
 use repo_metadata::repository::{Repository, RepositorySubscriber, SubscriberId};
 use repo_metadata::watcher::{DirectoryWatcher, RepositoryUpdate};
 use strum::IntoEnumIterator;
+use warp_core::safe_warn;
+use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 use watcher::HomeDirectoryWatcherEvent;
-use zap_ng_core::safe_warn;
-use zap_ng_ui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use crate::ai::mcp::parsing::normalize_codex_toml_to_json;
 use crate::ai::mcp::{home_config_file_path, MCPProvider, ParsedTemplatableMCPServerResult};
-use crate::zap_ng_managed_paths_watcher::{
-    zap_ng_managed_mcp_config_path, ZapNGManagedPathsWatcher, ZapNGManagedPathsWatcherEvent,
+use crate::warp_managed_paths_watcher::{
+    warp_managed_mcp_config_path, WarpManagedPathsWatcher, WarpManagedPathsWatcherEvent,
 };
 use crate::HomeDirectoryWatcher;
 
@@ -163,23 +163,23 @@ impl FileMCPWatcher {
         ctx.subscribe_to_model(&HomeDirectoryWatcher::handle(ctx), |me, event, ctx| {
             me.handle_home_directory_watcher_event(event, ctx);
         });
-        ctx.subscribe_to_model(&ZapNGManagedPathsWatcher::handle(ctx), |me, event, ctx| {
-            me.handle_zap_ng_managed_paths_event(event, ctx);
+        ctx.subscribe_to_model(&WarpManagedPathsWatcher::handle(ctx), |me, event, ctx| {
+            me.handle_warp_managed_paths_event(event, ctx);
         });
 
         let mut home_provider_watchers = HashMap::new();
-        if let Some(mcp_config_path) = zap_ng_managed_mcp_config_path() {
+        if let Some(mcp_config_path) = warp_managed_mcp_config_path() {
             Self::spawn_config_parse(
                 mcp_config_path.config_path,
                 mcp_config_path.root_path,
-                MCPProvider::ZapNG,
+                MCPProvider::Warp,
                 ctx,
             );
         }
 
         if let Some(home_dir) = dirs::home_dir() {
             for provider in MCPProvider::iter() {
-                if provider == MCPProvider::ZapNG {
+                if provider == MCPProvider::Warp {
                     continue;
                 }
                 match home_subdir_to_watch(provider) {
@@ -275,7 +275,7 @@ impl FileMCPWatcher {
         }
 
         let Ok(std_path) =
-            zap_ng_util::standardized_path::StandardizedPath::from_local_canonicalized(subdir_path)
+            warp_util::standardized_path::StandardizedPath::from_local_canonicalized(subdir_path)
         else {
             return;
         };
@@ -336,7 +336,7 @@ impl FileMCPWatcher {
         };
 
         for provider in MCPProvider::iter() {
-            if provider == MCPProvider::ZapNG {
+            if provider == MCPProvider::Warp {
                 continue;
             }
             match home_subdir_to_watch(provider) {
@@ -405,13 +405,13 @@ impl FileMCPWatcher {
         }
     }
 
-    fn handle_zap_ng_managed_paths_event(
+    fn handle_warp_managed_paths_event(
         &mut self,
-        event: &ZapNGManagedPathsWatcherEvent,
+        event: &WarpManagedPathsWatcherEvent,
         ctx: &mut ModelContext<Self>,
     ) {
-        let ZapNGManagedPathsWatcherEvent::FilesChanged(update) = event;
-        let Some(mcp_config_path) = zap_ng_managed_mcp_config_path() else {
+        let WarpManagedPathsWatcherEvent::FilesChanged(update) = event;
+        let Some(mcp_config_path) = warp_managed_mcp_config_path() else {
             return;
         };
         let config_path = mcp_config_path.config_path;
@@ -429,7 +429,7 @@ impl FileMCPWatcher {
             || update.moved.keys().any(|target| target.path == config_path);
         self.handle_single_config_update(
             mcp_config_path.root_path,
-            MCPProvider::ZapNG,
+            MCPProvider::Warp,
             config_path,
             was_deleted,
             was_added,
@@ -684,7 +684,7 @@ async fn parse_mcp_config_file(
                 return FileMCPConfigParseOutcome::Error;
             }
         },
-        MCPProvider::Claude | MCPProvider::ZapNG | MCPProvider::Agents => file_contents,
+        MCPProvider::Claude | MCPProvider::Warp | MCPProvider::Agents => file_contents,
     };
 
     let resolved_contents = match substitute_env_vars(&json) {

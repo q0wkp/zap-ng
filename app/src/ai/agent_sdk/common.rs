@@ -9,8 +9,8 @@
 use std::future::Future;
 
 use futures::TryFutureExt;
-use zap_ng_ui::r#async::FutureExt;
-use zap_ng_ui::{AppContext, SingletonEntity as _};
+use warpui::r#async::FutureExt;
+use warpui::{AppContext, SingletonEntity as _};
 
 use crate::ai::agent_sdk::driver::WARP_DRIVE_SYNC_TIMEOUT;
 use crate::ai::llms::{LLMId, LLMPreferences};
@@ -88,8 +88,8 @@ pub fn refresh_workspace_metadata<C>(
     async { Ok(()) }
 }
 
-/// Refresh ZapNG Drive before executing an operation.
-pub fn refresh_zap_ng_drive(
+/// Refresh Warp Drive before executing an operation.
+pub fn refresh_warp_drive(
     ctx: &AppContext,
 ) -> impl Future<Output = anyhow::Result<()>> + Send + 'static {
     ObjectStoreModel::as_ref(ctx)

@@ -3322,8 +3322,8 @@ pub(super) fn build_client(
 /// 注册的 `AppId` 一致(`bin/oss.rs` 注册 "ZapNG")。
 fn build_user_agent_header(
 ) -> Result<reqwest::header::HeaderValue, reqwest::header::InvalidHeaderValue> {
-    let app_name = zap_ng_core::channel::ChannelState::product_name();
-    let ua = match zap_ng_core::channel::ChannelState::app_version() {
+    let app_name = warp_core::channel::ChannelState::product_name();
+    let ua = match warp_core::channel::ChannelState::app_version() {
         Some(v) if !v.is_empty() => format!("{app_name}/{v}"),
         _ => app_name,
     };

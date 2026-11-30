@@ -31,7 +31,7 @@ fn test_set_aliases() {
         env_vars: None,
     };
 
-    zap_ng_ui::App::test((), |mut app| async move {
+    warpui::App::test((), |mut app| async move {
         app.update(init_and_register_user_preferences);
         app.add_singleton_model(|_| SettingsManager::default());
 
@@ -82,7 +82,7 @@ fn test_set_aliases_replacement() {
         env_vars: None,
     };
 
-    zap_ng_ui::App::test((), |mut app| async move {
+    warpui::App::test((), |mut app| async move {
         app.update(init_and_register_user_preferences);
         app.add_singleton_model(|_| SettingsManager::default());
 
@@ -133,7 +133,7 @@ fn test_remove_aliases() {
         env_vars: None,
     };
 
-    zap_ng_ui::App::test((), |mut app| async move {
+    warpui::App::test((), |mut app| async move {
         app.update(init_and_register_user_preferences);
         app.add_singleton_model(|_| SettingsManager::default());
 

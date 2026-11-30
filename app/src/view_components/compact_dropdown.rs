@@ -4,15 +4,15 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Border, ChildAnchor, ConstrainedBox, CornerRadius, CrossAxisAlignment, Flex,
-    Icon as ZapNGUiIcon, MainAxisAlignment, MouseStateHandle, OffsetPositioning, ParentElement,
+    Icon as WarpUiIcon, MainAxisAlignment, MouseStateHandle, OffsetPositioning, ParentElement,
     PositionedElementAnchor, PositionedElementOffsetBounds, Radius, SavePosition, Stack,
 };
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     Action, AppContext, BlurContext, Element, Entity, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
@@ -110,7 +110,7 @@ impl<A: Action + Clone> CompactDropdown<A> {
     }
 
     /// Render an icon at the configured icon size.
-    fn render_sized_icon(&self, appearance: &Appearance, icon: ZapNGUiIcon) -> Box<dyn Element> {
+    fn render_sized_icon(&self, appearance: &Appearance, icon: WarpUiIcon) -> Box<dyn Element> {
         let icon_size = self.icon_size.unwrap_or(appearance.ui_font_size());
         ConstrainedBox::new(icon.finish())
             .with_width(icon_size)
@@ -131,15 +131,14 @@ impl<A: Action + Clone> CompactDropdown<A> {
                 let icon_color = fields
                     .override_icon_color()
                     .unwrap_or_else(|| appearance.theme().active_ui_text_color());
-                button_label.add_child(
-                    self.render_sized_icon(appearance, icon.to_zap_ng_ui_icon(icon_color)),
-                );
+                button_label
+                    .add_child(self.render_sized_icon(appearance, icon.to_warpui_icon(icon_color)));
             }
         }
 
         button_label.add_child(self.render_sized_icon(
             appearance,
-            ZapNGUiIcon::new(
+            WarpUiIcon::new(
                 "bundled/svg/chevron-down.svg",
                 appearance.theme().active_ui_text_color(),
             ),

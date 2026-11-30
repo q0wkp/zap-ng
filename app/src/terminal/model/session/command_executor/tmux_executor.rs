@@ -13,8 +13,8 @@ use async_channel::{self, Receiver, Sender};
 use async_trait::async_trait;
 use chrono::DateTime;
 use parking_lot::Mutex;
-use zap_ng_completer::completer::{CommandExitStatus, CommandOutput};
-use zap_ng_core::command::ExitCode;
+use warp_completer::completer::{CommandExitStatus, CommandOutput};
+use warp_core::command::ExitCode;
 
 use super::{CommandExecutor, ExecutorCommandEvent};
 use crate::server::datetime_ext::DateTimeExt;

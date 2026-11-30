@@ -88,42 +88,40 @@ use sysinfo::{Pid, ProcessesToUpdate, System};
 pub use typeahead::*;
 use version_compare::Cmp;
 pub use video_recording::*;
-pub use workflows::*;
-pub use workspace::*;
-use zap_ng::appearance::Appearance;
-use zap_ng::features::FeatureFlag;
-use zap_ng::integration_testing::assertions::{
+use warp::appearance::Appearance;
+use warp::features::FeatureFlag;
+use warp::integration_testing::assertions::{
     assert_binding_display_string, go_offline, go_online, join_a_workspace,
 };
-use zap_ng::integration_testing::block::{
+use warp::integration_testing::block::{
     assert_block_visible, assert_bottom_of_block_approx_at, assert_num_blocks_in_model,
     BlockPosition, LinePosition,
 };
-use zap_ng::integration_testing::clipboard::assert_clipboard_contains_string;
-use zap_ng::integration_testing::command_palette::{
+use warp::integration_testing::clipboard::assert_clipboard_contains_string;
+use warp::integration_testing::command_palette::{
     close_command_palette, open_command_palette, open_command_palette_and_run_action, TestStepsExt,
 };
-use zap_ng::integration_testing::context_chips::assert_working_dir_is_present;
-use zap_ng::integration_testing::find::{Find, FindWithinBlockState};
-use zap_ng::integration_testing::input::{
+use warp::integration_testing::context_chips::assert_working_dir_is_present;
+use warp::integration_testing::find::{Find, FindWithinBlockState};
+use warp::integration_testing::input::{
     input_contains_string, input_is_empty, open_input_context_menu,
 };
-use zap_ng::integration_testing::navigation_palette::{
+use warp::integration_testing::navigation_palette::{
     check_recency, navigate_to_other_session_step, open_navigation_palette_step, RecentSession,
 };
-use zap_ng::integration_testing::pane_group::assert_focused_pane_index;
-use zap_ng::integration_testing::settings::{
+use warp::integration_testing::pane_group::assert_focused_pane_index;
+use warp::integration_testing::settings::{
     assert_theme_chooser_contains, set_window_custom_size, toggle_setting,
 };
-use zap_ng::integration_testing::step::{
+use warp::integration_testing::step::{
     assert_no_pending_model_events, new_step_with_default_assertions,
     new_step_with_default_assertions_for_pane,
 };
-use zap_ng::integration_testing::tab::{assert_pane_title, assert_tab_title, tab_title_step};
-use zap_ng::integration_testing::terminal::util::{
+use warp::integration_testing::tab::{assert_pane_title, assert_tab_title, tab_title_step};
+use warp::integration_testing::terminal::util::{
     current_shell_starter_and_version, ExactLine, ExpectedExitStatus,
 };
-use zap_ng::integration_testing::terminal::{
+use warp::integration_testing::terminal::{
     assert_active_block_output, assert_active_block_output_for_single_terminal_in_tab,
     assert_active_block_received_precmd, assert_alt_grid_active, assert_alt_screen_output,
     assert_command_executed_for_single_terminal_in_tab, assert_context_menu_is_open,
@@ -142,55 +140,57 @@ use zap_ng::integration_testing::terminal::{
     open_context_menu_for_selected_block, performance_test, run_alt_grid_program, run_completer,
     validate_git_branch, wait_until_bootstrapped_pane, wait_until_bootstrapped_single_pane_for_tab,
 };
-use zap_ng::integration_testing::view_getters::{
+use warp::integration_testing::view_getters::{
     pane_group_view, single_input_suggestions_view_for_tab, single_input_view_for_tab,
     single_terminal_pane_view_for_tab, single_terminal_view, single_terminal_view_for_tab,
     workspace_view,
 };
-use zap_ng::integration_testing::window::{
+use warp::integration_testing::warp_drive::{
+    assert_is_left_panel_open, assert_warp_drive_is_closed, assert_warp_drive_is_open,
+};
+use warp::integration_testing::window::{
     add_and_save_window, add_window, add_window_and_check_bounds, close_window,
     save_active_window_id,
 };
-use zap_ng::integration_testing::workspace::assert_tab_count;
-use zap_ng::integration_testing::zap_ng_drive::{
-    assert_is_left_panel_open, assert_zap_ng_drive_is_closed, assert_zap_ng_drive_is_open,
-};
-use zap_ng::integration_testing::{self, view_of_type};
-use zap_ng::pane_group::AGENT_MODE_PANE_DEFAULT_MINIMUM_WIDTH;
-use zap_ng::settings::{
+use warp::integration_testing::workspace::assert_tab_count;
+use warp::integration_testing::{self, view_of_type};
+use warp::pane_group::AGENT_MODE_PANE_DEFAULT_MINIMUM_WIDTH;
+use warp::settings::{
     CompletionsOpenWhileTyping, CtrlTabBehavior, MonospaceFontSize, TabBehavior, INPUT_MODE,
 };
-use zap_ng::settings_view::keybindings::KeybindingsView;
-use zap_ng::settings_view::{FeaturesPageAction, SettingsAction, SettingsSection, SettingsView};
-use zap_ng::terminal::alt_screen_reporting::MouseReportingEnabled;
-use zap_ng::terminal::block_list_viewport::{InputMode, ScrollLines, ScrollPosition};
-use zap_ng::terminal::find::TerminalFindModel;
-use zap_ng::terminal::input::{Input, InputSuggestionsMode};
-use zap_ng::terminal::keys_settings::KeysSettings;
-use zap_ng::terminal::model::ansi::{Handler, InitShellValue};
-use zap_ng::terminal::model::blocks::{BlockHeightItem, BlockHeightSummary, TotalIndex};
-use zap_ng::terminal::model::grid::grid_handler::TermMode;
-use zap_ng::terminal::model::grid::Dimensions;
-use zap_ng::terminal::model::terminal_model::BlockIndex;
-use zap_ng::terminal::session_settings::{HonorPS1, SessionSettings, StartupShellOverride};
-use zap_ng::terminal::view::{
+use warp::settings_view::keybindings::KeybindingsView;
+use warp::settings_view::{FeaturesPageAction, SettingsAction, SettingsSection, SettingsView};
+use warp::terminal::alt_screen_reporting::MouseReportingEnabled;
+use warp::terminal::block_list_viewport::{InputMode, ScrollLines, ScrollPosition};
+use warp::terminal::find::TerminalFindModel;
+use warp::terminal::input::{Input, InputSuggestionsMode};
+use warp::terminal::keys_settings::KeysSettings;
+use warp::terminal::model::ansi::{Handler, InitShellValue};
+use warp::terminal::model::blocks::{BlockHeightItem, BlockHeightSummary, TotalIndex};
+use warp::terminal::model::grid::grid_handler::TermMode;
+use warp::terminal::model::grid::Dimensions;
+use warp::terminal::model::terminal_model::BlockIndex;
+use warp::terminal::session_settings::{HonorPS1, SessionSettings, StartupShellOverride};
+use warp::terminal::view::{
     BlockVisibilityMode, TerminalAction, TerminalViewState, ALIAS_EXPANSION_BANNER_SEEN_KEY,
 };
-use zap_ng::terminal::{shell, TerminalView};
-use zap_ng::util::bindings::CustomAction;
-use zap_ng::workflows::categories::CategoriesView;
-use zap_ng::workspace::{Workspace, WorkspaceAction, NEW_TAB_BUTTON_POSITION_ID};
-use zap_ng::{cmd_or_ctrl_shift, AgentModeEntrypoint};
-use zap_ng_ui::event::KeyState;
-use zap_ng_ui::integration::{AssertionOutcome, StepData, TestStep};
-use zap_ng_ui::keymap::{Keystroke, PerPlatformKeystroke, Trigger};
-use zap_ng_ui::platform::keyboard::KeyCode;
-use zap_ng_ui::platform::{OperatingSystem, TerminationMode};
-use zap_ng_ui::units::Lines;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{
+use warp::terminal::{shell, TerminalView};
+use warp::util::bindings::CustomAction;
+use warp::workflows::categories::CategoriesView;
+use warp::workspace::{Workspace, WorkspaceAction, NEW_TAB_BUTTON_POSITION_ID};
+use warp::{cmd_or_ctrl_shift, AgentModeEntrypoint};
+use warpui::event::KeyState;
+use warpui::integration::{AssertionOutcome, StepData, TestStep};
+use warpui::keymap::{Keystroke, PerPlatformKeystroke, Trigger};
+use warpui::platform::keyboard::KeyCode;
+use warpui::platform::{OperatingSystem, TerminationMode};
+use warpui::units::Lines;
+use warpui::windowing::WindowManager;
+use warpui::{
     async_assert, async_assert_eq, AssetProvider, Event, SingletonEntity, UpdateView, ViewHandle,
 };
+pub use workflows::*;
+pub use workspace::*;
 
 use crate::builder::cargo_target_tmpdir;
 use crate::util::{skip_if_powershell_core_2303, ShellRcType};
@@ -218,9 +218,9 @@ fn new_builder() -> Builder {
     Builder::new()
 }
 
-/// Adds a workflow file, containing two workflows, to the mocked out zap-ng
+/// Adds a workflow file, containing two workflows, to the mocked out warp
 /// config directory and verifies that the workflows appear in the workflow menu.
-pub fn test_add_workflows_to_zap_ng_config() -> Builder {
+pub fn test_add_workflows_to_warp_config() -> Builder {
     new_builder()
         .with_setup(move |utils| {
             utils.set_env("WARP_CONFIG_WATCHER_DELAY_MS", Some((10).to_string()));
@@ -237,7 +237,7 @@ pub fn test_add_workflows_to_zap_ng_config() -> Builder {
 
                     workflows.read(app, |workflows, _| {
                         // Note that this can be a synchronous assertion because unlike the next test step,
-                        // we don't have concurrency with a ZapNGConfig watcher thread
+                        // we don't have concurrency with a WarpConfig watcher thread
                         assert_eq!(
                             workflows.local_workflows().count(),
                             0,
@@ -274,7 +274,7 @@ pub fn test_add_workflows_to_zap_ng_config() -> Builder {
         )
 }
 
-pub fn test_launch_zap_ng_with_theme_in_zap_ng_config() -> Builder {
+pub fn test_launch_warp_with_theme_in_warp_config() -> Builder {
     new_builder()
         .with_setup(move |utils| {
             utils.set_env("WARP_CONFIG_WATCHER_DELAY_MS", Some((10).to_string()));
@@ -288,9 +288,9 @@ pub fn test_launch_zap_ng_with_theme_in_zap_ng_config() -> Builder {
         .with_step(assert_theme_chooser_contains("Test Theme", 1))
 }
 
-/// Adds a theme to the mocked out zap-ng config directory and verifies that
+/// Adds a theme to the mocked out warp config directory and verifies that
 /// the theme appears in the theme picker.
-pub fn test_add_theme_to_zap_ng_config() -> Builder {
+pub fn test_add_theme_to_warp_config() -> Builder {
     new_builder()
         .with_setup(move |utils| {
             utils.set_env("WARP_CONFIG_WATCHER_DELAY_MS", Some((10).to_string()));
@@ -2006,7 +2006,7 @@ pub fn test_add_and_close_session() -> Builder {
                                     .expect("pane at index 0 is a terminal pane")
                                     .as_ref(ctx)
                                     .as_any()
-                                    .downcast_ref::<zap_ng::terminal::local_tty::TerminalManager>()
+                                    .downcast_ref::<warp::terminal::local_tty::TerminalManager>()
                                     .expect("terminal pane at index 0 contains a local session")
                                     .pid()
                                     .expect("shell should be spawned")
@@ -2436,7 +2436,7 @@ precmd_functions+=(_p9k_precmd)
         )
         .with_step(wait_until_bootstrapped_single_pane_for_tab(1))
         .with_step(check_banner_open(1, true))
-        // If the user then switches back to the ZapNG prompt, we should close the banner.
+        // If the user then switches back to the Warp prompt, we should close the banner.
         .with_step(
             new_step_with_default_assertions("Disable honor_ps1").with_action(|app, _, _| {
                 SessionSettings::handle(app).update(app, |session_settings, ctx| {
@@ -3334,7 +3334,7 @@ pub fn test_custom_ps1_expansion_bash() -> Builder {
         )
 }
 
-/// Default auto title. We test that ZapNG's auto title is used and verify that that
+/// Default auto title. We test that Warp's auto title is used and verify that that
 /// DISABLE_AUTO_TITLE is set correctly.
 pub fn test_auto_title() -> Builder {
     new_builder()
@@ -3356,8 +3356,8 @@ pub fn test_auto_title() -> Builder {
         ))
 }
 
-/// Validate that disabling ZapNG's auto title feature will not mess with oh-my-zsh settings.
-pub fn test_zap_ng_auto_title_disabled() -> Builder {
+/// Validate that disabling Warp's auto title feature will not mess with oh-my-zsh settings.
+pub fn test_warp_auto_title_disabled() -> Builder {
     new_builder()
         .set_should_run_test(|| {
             // Only run this one on bash and zsh
@@ -3385,7 +3385,7 @@ WARP_DISABLE_AUTO_TITLE="true"
             );
         })
         .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
-        // If ZapNG title is disabled, we don't set the DISABLE_AUTO_TITLE env variable
+        // If Warp title is disabled, we don't set the DISABLE_AUTO_TITLE env variable
         .with_step(execute_command_for_single_terminal_in_tab(
             0,
             "echo $DISABLE_AUTO_TITLE".to_string(),
@@ -3397,9 +3397,9 @@ WARP_DISABLE_AUTO_TITLE="true"
         ))
 }
 
-/// Checks that the tab title set by the user takes precedence over the ZapNG's default title and
+/// Checks that the tab title set by the user takes precedence over the Warp's default title and
 /// doesn't require any additional setting from the user's POV. This is bash-specific test.
-pub fn test_zap_ng_honors_user_title_bash() -> Builder {
+pub fn test_warp_honors_user_title_bash() -> Builder {
     new_builder()
         .set_should_run_test(|| {
             // Only run this one on bash
@@ -3429,9 +3429,9 @@ PROMPT_COMMAND='echo -en "\033]0;TEST_TAB_TITLE\a"'
         ))
 }
 
-/// Checks that the tab title set by the user takes precedence over the ZapNG's default title and
+/// Checks that the tab title set by the user takes precedence over the Warp's default title and
 /// doesn't require any additional setting from the user's POV. This is zsh-specific test.
-pub fn test_zap_ng_honors_user_title_zsh() -> Builder {
+pub fn test_warp_honors_user_title_zsh() -> Builder {
     new_builder()
         .set_should_run_test(|| {
             // Only run this one on bash
@@ -5394,7 +5394,7 @@ pub fn test_preferred_shell() -> Builder {
 pub fn test_git_prompt() -> Builder {
     let (starter, _) = current_shell_starter_and_version();
     // Note that we can't use the OUT_DIR for the temp directory
-    // here because that would put us in the zap-ng repo. We need to
+    // here because that would put us in the warp repo. We need to
     // be in a place in the filesystem that's not already a git repo.
     new_builder()
         // TODO(CORE-2734): Unknown failure for Powershell
@@ -5468,7 +5468,7 @@ pub fn test_terminal_announces_capabilities_to_shell() -> Builder {
     };
 
     // Note that we can't use the OUT_DIR for the temp directory
-    // here because that would put us in the zap-ng repo. We need to
+    // here because that would put us in the warp repo. We need to
     // be in a place in the filesystem that's not already a git repo.
     new_builder()
         .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
@@ -5845,7 +5845,7 @@ pub fn test_copy_prompt_from_input_honor_ps1_disabled() -> Builder {
                 .add_assertion(assert_clipboard_contains_string("~".into())),
         )
 }
-pub fn test_zap_ng_prompt_unsets_zsh_rprompt() -> Builder {
+pub fn test_warp_prompt_unsets_zsh_rprompt() -> Builder {
     new_builder()
         .set_should_run_test(|| {
             let (starter, _) = current_shell_starter_and_version();
@@ -6684,7 +6684,7 @@ pub fn test_agent_mode_pane_minimum_size() -> Builder {
 }
 
 // cheating a little bit in this test; it's hard to tell if the create folder dialog is open from
-// the workspace view, but we DO force zap-ng drive open to show the dialog, so we can look for that
+// the workspace view, but we DO force warp drive open to show the dialog, so we can look for that
 pub fn test_create_folder_from_command_palette() -> Builder {
     new_builder()
         .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
@@ -6692,20 +6692,20 @@ pub fn test_create_folder_from_command_palette() -> Builder {
         .with_step(go_offline())
         .with_steps(
             open_command_palette_and_run_action("Create a New Team Folder")
-                .add_assertion(assert_zap_ng_drive_is_closed()),
+                .add_assertion(assert_warp_drive_is_closed()),
         )
         .with_steps(
             open_command_palette_and_run_action("Create a New Personal Folder")
-                .add_assertion(assert_zap_ng_drive_is_closed()),
+                .add_assertion(assert_warp_drive_is_closed()),
         )
         .with_step(go_online())
         .with_steps(
             open_command_palette_and_run_action("Create a New Team Folder")
-                .add_assertion(assert_zap_ng_drive_is_open()),
+                .add_assertion(assert_warp_drive_is_open()),
         )
         .with_steps(
             open_command_palette_and_run_action("Create a New Personal Folder")
-                .add_assertion(assert_zap_ng_drive_is_open()),
+                .add_assertion(assert_warp_drive_is_open()),
         )
 }
 

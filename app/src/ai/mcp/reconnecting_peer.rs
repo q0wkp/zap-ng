@@ -8,7 +8,7 @@
 use std::future::Future;
 
 use uuid::Uuid;
-use zap_ng_ui::ModelSpawner;
+use warpui::ModelSpawner;
 
 use super::TemplatableMCPServerManager;
 

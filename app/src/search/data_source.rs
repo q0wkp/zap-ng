@@ -13,9 +13,9 @@ use lazy_static::lazy_static;
 use ordered_float::OrderedFloat;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::{Action, AppContext, Element, Entity, ModelHandle};
+use warp_core::features::FeatureFlag;
+use warp_core::ui::theme::Fill;
+use warpui::{Action, AppContext, Element, Entity, ModelHandle};
 
 use super::item::SearchItem;
 use super::mixer::{AsyncDataSource, BoxFuture, DataSourceRunErrorWrapper};
@@ -192,7 +192,7 @@ pub enum QueryFilter {
     /// Filter results for launch configurations.
     LaunchConfigurations,
 
-    /// Filter for objects in ZapNG Drive
+    /// Filter for objects in Warp Drive
     Drive,
 
     /// Filter results for environment variables.

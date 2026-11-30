@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-//! This module contains all code relevant to Voice within ZapNG.
+//! This module contains all code relevant to Voice within Warp.
 //!
-//! Voice is used for voice input within ZapNG.
+//! Voice is used for voice input within Warp.
 
 // ZapNG Wave 6-1:`pub(crate) mod transcribe` 随 `ServerApi::transcribe` 一同物理删。
 // 原子模块 `transcribe/api/{request,response}` 仅为已删除的云端 `/ai/transcribe` 端点

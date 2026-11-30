@@ -8,20 +8,20 @@ use std::time::Duration;
 
 use async_channel::Sender;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_editor::render::model::{AutoScrollMode, Decoration};
-use zap_ng_editor::search::{SearchEvent, Searcher};
-use zap_ng_ui::accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::elements::{
+use warp_editor::render::model::{AutoScrollMode, Decoration};
+use warp_editor::search::{SearchEvent, Searcher};
+use warpui::accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole};
+use warpui::elements::{
     Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     Empty, Flex, MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
     PositionedElementOffsetBounds, Radius, Rect, Shrinkable, Stack,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::ui_components::toggle_button::ToggleButton;
-use zap_ng_ui::{
+use warpui::platform::Cursor;
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::toggle_button::ToggleButton;
+use warpui::{
     AppContext, BlurContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity,
     TypedActionView, View, ViewContext, ViewHandle,
 };
@@ -256,7 +256,7 @@ impl FindBar {
             .ui_builder()
             .button(ButtonVariant::Text, mouse_state_handle)
             // The fill here doesn't matter, since it's overridden by the button text color.
-            .with_icon_label(icon.to_zap_ng_ui_icon(crate::themes::theme::Fill::white()))
+            .with_icon_label(icon.to_warpui_icon(crate::themes::theme::Fill::white()))
             .with_style(base_styles)
             .with_hovered_styles(UiComponentStyles {
                 background: Some(appearance.theme().foreground_button_color().into()),
@@ -353,7 +353,7 @@ impl View for FindBar {
         "FindBar"
     }
 
-    fn render(&self, app: &zap_ng_ui::AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, app: &warpui::AppContext) -> Box<dyn warpui::Element> {
         let appearance = Appearance::as_ref(app);
         let searcher = self.searcher.as_ref(app);
         let theme = appearance.theme();
@@ -361,14 +361,10 @@ impl View for FindBar {
         let has_matches = searcher.match_count() > 0;
 
         let find_icon = Container::new(
-            ConstrainedBox::new(
-                Icon::Find
-                    .to_zap_ng_ui_icon(theme.active_ui_detail())
-                    .finish(),
-            )
-            .with_height(editor_height)
-            .with_width(editor_height)
-            .finish(),
+            ConstrainedBox::new(Icon::Find.to_warpui_icon(theme.active_ui_detail()).finish())
+                .with_height(editor_height)
+                .with_width(editor_height)
+                .finish(),
         )
         .with_padding_left(12.)
         .with_padding_top(16.)
@@ -562,7 +558,7 @@ impl TypedActionView for FindBar {
         };
         Some(AccessibilityContent::new_without_help(
             text,
-            ZapNGA11yRole::UserAction,
+            WarpA11yRole::UserAction,
         ))
         .into()
     }

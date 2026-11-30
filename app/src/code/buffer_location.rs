@@ -6,9 +6,9 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use zap_ng_core::HostId;
-use zap_ng_util::content_version::ContentVersion;
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_core::HostId;
+use warp_util::content_version::ContentVersion;
+use warp_util::standardized_path::StandardizedPath;
 
 /// Identifies a file on a remote host.
 ///

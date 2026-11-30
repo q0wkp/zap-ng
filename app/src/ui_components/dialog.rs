@@ -4,12 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Element, Flex,
     MainAxisAlignment, MainAxisSize, ParentElement, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::fonts::{Properties, Weight};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 
 use super::blended_colors;
 use crate::appearance::Appearance;
@@ -42,12 +42,10 @@ pub fn dialog_styles(appearance: &Appearance) -> UiComponentStyles {
         font_family_id: Some(appearance.header_font_family()),
         font_size: Some(16.),
         font_color: Some(blended_colors::text_main(theme, background)),
-        font_weight: Some(zap_ng_ui::fonts::Weight::Bold),
+        font_weight: Some(warpui::fonts::Weight::Bold),
         background: Some(background.into()),
         border_color: Some(theme.surface_3().into()),
-        border_radius: Some(CornerRadius::with_all(zap_ng_ui::elements::Radius::Pixels(
-            8.,
-        ))),
+        border_radius: Some(CornerRadius::with_all(warpui::elements::Radius::Pixels(8.))),
         border_width: Some(1.),
         ..Default::default()
     }

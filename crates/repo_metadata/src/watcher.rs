@@ -12,8 +12,8 @@ use std::pin::Pin;
 
 #[cfg(feature = "local_fs")]
 use futures::{future::OptionFuture, FutureExt as _};
-use zap_ng_ui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_util::standardized_path::StandardizedPath;
+use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 
 use crate::repository::SubscriberId;
 use crate::{RepoMetadataError, Repository};

@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use serde_json;
-use zap_ng_managed_secrets::ManagedSecretValue;
+use warp_managed_secrets::ManagedSecretValue;
 
 use super::{mcp_provider_from_file_path, MCPProvider};
 #[cfg(not(target_family = "wasm"))]
@@ -1100,13 +1100,12 @@ fn test_apply_secrets_missing_secret_leaves_placeholder() {
 }
 
 #[test]
-fn mcp_provider_from_file_path_recognizes_zap_ng_home_path() {
-    if let Some(zap_ng_home_mcp_config_file_path) =
-        zap_ng_core::paths::zap_ng_home_mcp_config_file_path()
+fn mcp_provider_from_file_path_recognizes_warp_home_path() {
+    if let Some(warp_home_mcp_config_file_path) = warp_core::paths::warp_home_mcp_config_file_path()
     {
         assert_eq!(
-            mcp_provider_from_file_path(&zap_ng_home_mcp_config_file_path),
-            Some(MCPProvider::ZapNG)
+            mcp_provider_from_file_path(&warp_home_mcp_config_file_path),
+            Some(MCPProvider::Warp)
         );
     }
 }

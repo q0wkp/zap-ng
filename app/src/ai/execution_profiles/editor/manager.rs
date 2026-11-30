@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use zap_ng_ui::{Entity, EntityId, ModelContext, SingletonEntity, WindowId};
+use warpui::{Entity, EntityId, ModelContext, SingletonEntity, WindowId};
 
 use crate::ai::execution_profiles::profiles::ClientProfileId;
 use crate::pane_group::{ExecutionProfileEditorPane, PaneContent};

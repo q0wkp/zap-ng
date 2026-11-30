@@ -10,13 +10,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::assets::asset_cache::{AssetCache, AssetSource};
-use zap_ng_ui::elements::{
-    Align, CacheOption, DispatchEventResult, Empty, EventHandler, Image, Text,
-};
-use zap_ng_ui::image_cache::ImageType;
-use zap_ng_ui::{
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::assets::asset_cache::{AssetCache, AssetSource};
+use warpui::elements::{Align, CacheOption, DispatchEventResult, Empty, EventHandler, Image, Text};
+use warpui::image_cache::ImageType;
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
@@ -182,7 +180,7 @@ impl View for ImageViewerView {
     fn accessibility_contents(&self, _ctx: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new_without_help(
             format!("{} image", self.title()),
-            ZapNGA11yRole::TextRole,
+            WarpA11yRole::TextRole,
         ))
     }
 

@@ -3,8 +3,8 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use zap_ng_ui::elements::SelectionBound;
-use zap_ng_ui::text::SelectionType;
+use warpui::elements::SelectionBound;
+use warpui::text::SelectionType;
 
 use super::*;
 use crate::ai::agent::{AIAgentOutputMessage, AgentOutputText, MessageId};

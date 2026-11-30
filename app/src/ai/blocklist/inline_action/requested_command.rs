@@ -14,19 +14,19 @@ use lazy_static::lazy_static;
 use parking_lot::FairMutex;
 use pathfinder_geometry::vector::vec2f;
 use settings::Setting as _;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::Icon;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::Icon;
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     Align, Border, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     Expanded, Flex, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentElement, Radius,
     ScrollbarWidth, SelectableArea, SelectionHandle, Stack, Text,
 };
-use zap_ng_ui::keymap::{Context, EditableBinding, FixedBinding, Keystroke};
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::ui_components::components::UiComponent as _;
-use zap_ng_ui::{
+use warpui::keymap::{Context, EditableBinding, FixedBinding, Keystroke};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::ui_components::components::UiComponent as _;
+use warpui::{
     AppContext, Element, Entity, EntityId, EventContext, ModelHandle, SingletonEntity,
     TypedActionView, UpdateView, View, ViewContext, ViewHandle,
 };
@@ -120,7 +120,7 @@ lazy_static! {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([
         FixedBinding::new(
@@ -278,7 +278,7 @@ pub struct RequestedCommandView {
     header_mouse_state: MouseStateHandle,
     is_editing: bool,
 
-    // A requested command can either be copied directly off of one citation (such as a ZapNG Drive
+    // A requested command can either be copied directly off of one citation (such as a Warp Drive
     // object), derived from one or more citations, or be unrelated to any citations.
     // A given citation should only appear once per block.
     copied_from_citation: Option<AIAgentCitation>,
@@ -817,7 +817,7 @@ impl RequestedCommandView {
                     Container::new(
                         ConstrainedBox::new(
                             Icon::Info
-                                .to_zap_ng_ui_icon(
+                                .to_warpui_icon(
                                     blended_colors::text_sub(theme, theme.surface_1()).into(),
                                 )
                                 .finish(),
@@ -1818,9 +1818,9 @@ impl View for RequestedCommandView {
                 OffsetPositioning::offset_from_save_position_element(
                     Self::get_position_id_for_accept_split_button(&self.position_id_prefix),
                     vec2f(0., 8.),
-                    zap_ng_ui::elements::PositionedElementOffsetBounds::WindowByPosition,
-                    zap_ng_ui::elements::PositionedElementAnchor::BottomRight,
-                    zap_ng_ui::elements::ChildAnchor::TopRight,
+                    warpui::elements::PositionedElementOffsetBounds::WindowByPosition,
+                    warpui::elements::PositionedElementAnchor::BottomRight,
+                    warpui::elements::ChildAnchor::TopRight,
                 ),
             );
         }

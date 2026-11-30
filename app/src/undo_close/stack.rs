@@ -5,8 +5,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use uuid::Uuid;
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{
     AppContext, ClosedWindowData, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity,
     ViewHandle, WeakViewHandle, WindowId,
 };
@@ -366,7 +366,7 @@ impl UndoCloseStack {
         let id = ItemId::new();
         let grace_period = *settings.grace_period;
         let task_handle = ctx.spawn_abortable(
-            zap_ng_ui::r#async::Timer::after(grace_period),
+            warpui::r#async::Timer::after(grace_period),
             move |me, _, ctx| {
                 let initial_len = me.stack.len();
                 if let Some(pos) = me.stack.iter().position(|item| item.expiry_data.id == id) {

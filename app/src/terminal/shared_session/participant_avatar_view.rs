@@ -7,16 +7,16 @@
 use instant::Duration;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::accessibility::AccessibilityContent;
-use zap_ng_ui::elements::{
+use warpui::accessibility::AccessibilityContent;
+use warpui::elements::{
     ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Fill,
     Flex, Hoverable, MainAxisAlignment, MouseStateHandle, OffsetPositioning, ParentAnchor,
     ParentElement, ParentOffsetBounds, Stack,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::r#async::{SpawnedFutureHandle, Timer};
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::platform::Cursor;
+use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -180,7 +180,7 @@ impl ParticipantAvatarView {
         Container::new(
             ConstrainedBox::new(
                 Icon::Edit
-                    .to_zap_ng_ui_icon(appearance.theme().foreground())
+                    .to_warpui_icon(appearance.theme().foreground())
                     .finish(),
             )
             .with_height(8.)
@@ -190,7 +190,7 @@ impl ParticipantAvatarView {
         .with_uniform_padding(2.)
         .with_background(background)
         .with_corner_radius(CornerRadius::with_all(
-            zap_ng_ui::elements::Radius::Percentage(50.),
+            warpui::elements::Radius::Percentage(50.),
         ))
         .finish()
     }

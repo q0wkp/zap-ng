@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use zap_ng_core::sync_queue::{IsTransientError, SyncQueueTaskTrait};
+use warp_core::sync_queue::{IsTransientError, SyncQueueTaskTrait};
 
 use super::diff_state::{DiffMode, FileDiffAndContent, LocalDiffStateModel};
 

@@ -5,13 +5,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::{vec2f, Vector2F};
-use zap_ng_ui::elements::{
+use warpui::elements::{
     ChildAnchor, ChildView, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
     ParentOffsetBounds, Stack,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, EventContext, View, ViewHandle};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, EventContext, View, ViewHandle};
 
 use super::buttons::{highlight, icon_button};
 use super::icons::Icon;
@@ -93,7 +93,7 @@ where
     button_with_menu
 }
 
-/// Variant with surface_1 hover background for ZapNG Drive items
+/// Variant with surface_1 hover background for Warp Drive items
 #[allow(clippy::too_many_arguments)]
 pub fn icon_button_with_context_menu_drive<F, V: View>(
     icon: Icon,
@@ -110,7 +110,7 @@ where
 {
     let button = icon_button(appearance, icon, is_menu_open, mouse_state_handle)
         .with_hovered_styles(
-            zap_ng_ui::ui_components::components::UiComponentStyles::default()
+            warpui::ui_components::components::UiComponentStyles::default()
                 .set_background(appearance.theme().surface_1().into())
                 .set_border_color(appearance.theme().surface_3().into()),
         )
@@ -129,7 +129,7 @@ where
     button_with_menu
 }
 
-/// Variant with surface_1 hover background for ZapNG Drive items (highlighted)
+/// Variant with surface_1 hover background for Warp Drive items (highlighted)
 pub fn highlight_icon_button_with_context_menu_drive<F, V: View>(
     icon: Icon,
     on_click_action: F,
@@ -147,7 +147,7 @@ where
         appearance,
     )
     .with_hovered_styles(
-        zap_ng_ui::ui_components::components::UiComponentStyles::default()
+        warpui::ui_components::components::UiComponentStyles::default()
             .set_background(appearance.theme().surface_1().into())
             .set_border_color(appearance.theme().surface_3().into()),
     );

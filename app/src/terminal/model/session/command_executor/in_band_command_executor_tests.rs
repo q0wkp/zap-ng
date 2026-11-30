@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
 use futures_util::future::{AbortHandle, Abortable, Aborted};
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::*;
 

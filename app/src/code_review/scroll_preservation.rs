@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::elements::ScrollOffset;
-use zap_ng_ui::units::Pixels;
+use warp_core::features::FeatureFlag;
+use warpui::elements::ScrollOffset;
+use warpui::units::Pixels;
 #[cfg(not(target_family = "wasm"))]
-use zap_ng_ui::{AppContext, WeakViewHandle};
-use zap_ng_ui::{ViewContext, ViewHandle};
+use warpui::{AppContext, WeakViewHandle};
+use warpui::{ViewContext, ViewHandle};
 
 #[cfg(not(target_family = "wasm"))]
 use super::FILE_HEADER_HEIGHT;

@@ -10,9 +10,9 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use persistence::model::AgentConversationData;
-use zap_ng_cli::agent::Harness;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{App, EntityId, ModelHandle, SingletonEntity};
+use warp_cli::agent::Harness;
+use warp_core::features::FeatureFlag;
+use warpui::{App, EntityId, ModelHandle, SingletonEntity};
 
 use super::entry::{
     AgentConversationEntryId, AgentConversationNavigationSubject, AgentConversationProvenance,
@@ -1063,7 +1063,7 @@ fn test_harness_filter_matches_only_selected_harness() {
 
         let task_claude = task_with_harness(5100, "user-a", Some(Some(Harness::Claude)));
         let task_gemini = task_with_harness(5101, "user-a", Some(Some(Harness::Gemini)));
-        // Snapshot present but no harness set → Some(Oz), matches ZapNG Agent.
+        // Snapshot present but no harness set → Some(Oz), matches Warp Agent.
         let task_oz_default = task_with_harness(5102, "user-a", Some(None));
         // No snapshot at all → None, matches only `All`.
         let task_no_snapshot = task_with_harness(5103, "user-a", None);
@@ -1077,7 +1077,7 @@ fn test_harness_filter_matches_only_selected_harness() {
             model.tasks.insert(t.task_id, t.clone());
         }
 
-        // Local conversation: effectively ZapNG Agent.
+        // Local conversation: effectively Warp Agent.
         let conv_id = AIConversationId::new();
         model.conversations.insert(
             conv_id,
@@ -1116,7 +1116,7 @@ fn test_harness_filter_matches_only_selected_harness() {
             let gemini_items = items_for(HarnessFilter::Specific(Harness::Gemini));
             assert_eq!(gemini_items, vec![format!("task:{}", task_gemini.task_id)]);
 
-            // ZapNG Agent / Oz → default-snapshot task and local conversation.
+            // Warp Agent / Oz → default-snapshot task and local conversation.
             // The stub task with no snapshot resolves to `harness() == None` and
             // is deliberately excluded from any specific-harness filter.
             let oz_items = items_for(HarnessFilter::Specific(Harness::Oz));

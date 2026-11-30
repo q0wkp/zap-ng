@@ -6,9 +6,9 @@
 pub mod inactivity_modal;
 use async_channel::Sender;
 use inactivity_modal::InactivityModal;
-use zap_ng_ui::elements::MouseStateHandle;
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{SingletonEntity, ViewContext, ViewHandle};
+use warpui::elements::MouseStateHandle;
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{SingletonEntity, ViewContext, ViewHandle};
 
 use crate::terminal::shared_session::settings::SharedSessionSettings;
 use crate::terminal::TerminalView;

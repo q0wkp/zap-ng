@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use chrono::{Local, TimeZone};
 use settings::{Setting as _, SettingsManager};
-use zap_ng_core::execution_mode::{AppExecutionMode, ExecutionMode};
-use zap_ng_ui::{App, ModelHandle, UpdateModel};
+use warp_core::execution_mode::{AppExecutionMode, ExecutionMode};
+use warpui::{App, ModelHandle, UpdateModel};
 
 use super::*;
 use crate::auth::{AuthManager, AuthStateProvider};

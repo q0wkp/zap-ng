@@ -5,13 +5,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
     Border, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
     ParentElement, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::Element;
+use warpui::fonts::{Properties, Weight};
+use warpui::Element;
 
 use crate::ui_components::blended_colors;
 
@@ -104,7 +104,7 @@ pub fn render_error_footer(error_message: &str, appearance: &Appearance) -> Box<
     let header_color = theme.ui_error_color();
     let body_color = blended_colors::text_main(theme, theme.background());
     let background: ColorU = {
-        let red: zap_ng_core::ui::theme::Fill = theme.ui_error_color().into();
+        let red: warp_core::ui::theme::Fill = theme.ui_error_color().into();
         red.with_opacity(50).into()
     };
     let border_color = theme.ui_error_color();

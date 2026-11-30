@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::theme::{Fill, ZapNGTheme};
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::Element;
+use warp_core::ui::theme::{Fill, WarpTheme};
+use warp_core::ui::Icon;
+use warpui::Element;
 
 pub mod conversation_usage_view;
 
@@ -38,7 +38,7 @@ pub fn icon_for_context_window_usage(context_window_usage: f32) -> Icon {
 
 pub fn render_context_window_usage_icon(
     context_window_usage: f32,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
     color_override: Option<Fill>,
 ) -> Box<dyn Element> {
     let icon = icon_for_context_window_usage(context_window_usage);
@@ -49,5 +49,5 @@ pub fn render_context_window_usage_icon(
         color_override.unwrap_or_else(|| theme.main_text_color(theme.background()))
     };
 
-    icon.to_zap_ng_ui_icon(fill).finish()
+    icon.to_warpui_icon(fill).finish()
 }

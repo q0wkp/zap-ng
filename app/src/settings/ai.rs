@@ -24,11 +24,11 @@ use settings::{
 };
 use strum::IntoEnumIterator;
 use strum_macros::EnumIter;
-use zap_ng_core::execution_mode::AppExecutionMode;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::platform::keyboard::KeyCode;
-use zap_ng_ui::platform::OperatingSystem;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel};
+use warp_core::execution_mode::AppExecutionMode;
+use warp_core::features::FeatureFlag;
+use warpui::platform::keyboard::KeyCode;
+use warpui::platform::OperatingSystem;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel};
 
 use crate::ai::request_usage_model::RequestLimitInfo;
 use crate::report_if_error;
@@ -218,8 +218,8 @@ impl VoiceInputToggleKey {
     /// Converts the voice input toggle key to a Keystroke representation.
     /// Since these are standalone modifier keys, we construct the Keystroke directly
     /// rather than using `parse()` (which always requires a non-modifier key to be included).
-    pub fn keystroke(&self) -> Option<zap_ng_ui::keymap::Keystroke> {
-        use zap_ng_ui::keymap::Keystroke;
+    pub fn keystroke(&self) -> Option<warpui::keymap::Keystroke> {
+        use warpui::keymap::Keystroke;
 
         let keystroke = match self {
             VoiceInputToggleKey::None => return None,
@@ -1562,8 +1562,8 @@ define_settings_group!(AISettings, settings: [
         toml_path: "agents.knowledge.rules_enabled",
         description: "Whether the agent uses your saved rules during requests.",
     }
-    // Whether zap-ng drive context should be included in AI requests
-    zap_ng_drive_context_enabled: WarpDriveContextEnabled {
+    // Whether warp drive context should be included in AI requests
+    warp_drive_context_enabled: WarpDriveContextEnabled {
         type: bool,
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
@@ -1627,9 +1627,9 @@ define_settings_group!(AISettings, settings: [
         private: true,
     }
 
-    // Whether or not the user has enabled the ability to use ZapNG credits even when providing
+    // Whether or not the user has enabled the ability to use Warp credits even when providing
     // their own LLM provider API key.
-    can_use_zap_ng_credits_with_byok: CanUseWarpCreditsWithByok {
+    can_use_warp_credits_with_byok: CanUseWarpCreditsWithByok {
         type: bool,
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
@@ -1794,7 +1794,7 @@ define_settings_group!(AISettings, settings: [
     }
 
     // Whether file-based MCP servers from third-party AI tools (e.g. Claude, Codex) should
-    // be automatically detected and spawned. ZapNG-native config files (.warp/.mcp.json) are
+    // be automatically detected and spawned. Warp-native config files (.warp/.mcp.json) are
     // always detected and spawned, regardless of this setting.
     file_based_mcp_enabled: FileBasedMcpEnabled {
         type: bool,
@@ -2145,44 +2145,44 @@ impl AISettings {
             return None;
         }
         let path = std::path::Path::new(path_str);
-        crate::user_config::ZapNGConfig::as_ref(app)
+        crate::user_config::WarpConfig::as_ref(app)
             .tab_configs()
             .iter()
             .find(|config| config.source_path.as_deref().is_some_and(|p| p == path))
             .cloned()
     }
 
-    pub fn is_active_ai_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_active_ai_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_any_ai_enabled(app)
             && *self.is_active_ai_enabled_internal
             && AppExecutionMode::as_ref(app).allows_active_ai()
     }
 
-    pub fn is_prompt_suggestions_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_prompt_suggestions_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_active_ai_enabled(app) && *self.prompt_suggestions_enabled_internal
     }
 
-    pub fn is_rule_suggestions_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_rule_suggestions_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_active_ai_enabled(app) && *self.rule_suggestions_enabled_internal
     }
 
-    pub fn is_code_suggestions_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_code_suggestions_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_active_ai_enabled(app) && *self.code_suggestions_enabled_internal
     }
 
-    pub fn is_natural_language_autosuggestions_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_natural_language_autosuggestions_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_active_ai_enabled(app) && *self.natural_language_autosuggestions_enabled_internal
     }
 
-    pub fn is_git_operations_autogen_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_git_operations_autogen_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_active_ai_enabled(app) && *self.git_operations_autogen_enabled_internal
     }
 
-    pub fn is_intelligent_autosuggestions_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_intelligent_autosuggestions_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_active_ai_enabled(app) && *self.intelligent_autosuggestions_enabled_internal
     }
 
-    pub fn is_voice_input_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_voice_input_enabled(&self, app: &warpui::AppContext) -> bool {
         // Voice input is conditionally-compiled because it requires additional dependencies on some platforms.
         cfg!(feature = "voice_input")
             && self.is_any_ai_enabled(app)
@@ -2193,7 +2193,7 @@ impl AISettings {
     ///
     /// If `FeatureFlag::AgentView` is enabled, this specifically gates NLD enablement in the agent
     /// view only.
-    pub fn is_ai_autodetection_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_ai_autodetection_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_any_ai_enabled(app) && *self.ai_autodetection_enabled_internal
     }
 
@@ -2202,19 +2202,19 @@ impl AISettings {
     /// This is only used when `FeatureFlag::AgentView` is enabled.
     /// If the user has not explicitly set this setting, it defaults to the value of
     /// `ai_autodetection_enabled_internal`.
-    pub fn is_nld_in_terminal_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_nld_in_terminal_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_any_ai_enabled(app) && *self.nld_in_terminal_enabled_internal
     }
 
-    pub fn is_memory_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_memory_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_any_ai_enabled(app) && *self.memory_enabled
     }
 
-    pub fn is_zap_ng_drive_context_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
-        self.is_any_ai_enabled(app) && *self.zap_ng_drive_context_enabled
+    pub fn is_warp_drive_context_enabled(&self, app: &warpui::AppContext) -> bool {
+        self.is_any_ai_enabled(app) && *self.warp_drive_context_enabled
     }
 
-    pub fn is_file_based_mcp_enabled(&self, app: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_file_based_mcp_enabled(&self, app: &warpui::AppContext) -> bool {
         if !FeatureFlag::FileBasedMcp.is_enabled() || !self.is_any_ai_enabled(app) {
             return false;
         }

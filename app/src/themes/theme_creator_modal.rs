@@ -6,12 +6,12 @@
 use std::default::Default;
 use std::path::PathBuf;
 
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::platform::{FilePickerConfiguration, FileType};
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::components::{Coords, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::keymap::FixedBinding;
+use warpui::platform::{FilePickerConfiguration, FileType};
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::{Coords, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -42,7 +42,7 @@ pub enum ThemeCreatorModalEvent {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([FixedBinding::new(
         "escape",

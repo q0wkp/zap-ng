@@ -19,9 +19,9 @@ use rand::rngs::StdRng;
 use serde_yaml::{Mapping, Value};
 use string_offset::{ByteOffset, CharOffset};
 use vec1::{Vec1, vec1};
-use zap_ng_ui::elements::ListIndentLevel;
-use zap_ng_ui::text::point::Point;
-use zap_ng_ui::{App, AppContext, ModelContext, ModelHandle, ReadModel};
+use warpui::elements::ListIndentLevel;
+use warpui::text::point::Point;
+use warpui::{App, AppContext, ModelContext, ModelHandle, ReadModel};
 
 use super::{
     BufferEvent, EditResult, ToBufferCharOffset, convert_text_with_style_to_formatted_text,

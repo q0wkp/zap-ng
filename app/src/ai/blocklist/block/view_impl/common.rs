@@ -22,34 +22,34 @@ use itertools::Itertools;
 use markdown_parser::{FormattedText, FormattedTextInline, TableAlignment};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::color::blend::Blend;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_editor::content::edit::resolve_asset_source_relative_to_directory;
-use zap_ng_editor::content::mermaid_diagram::mermaid_asset_source;
-use zap_ng_ui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
-use zap_ng_ui::elements::new_scrollable::{ScrollableAppearance, SingleAxisConfig};
-use zap_ng_ui::elements::shimmering_text::ShimmeringTextStateHandle;
-use zap_ng_ui::elements::{
+use warp_core::channel::ChannelState;
+use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::theme::color::internal_colors;
+use warp_editor::content::edit::resolve_asset_source_relative_to_directory;
+use warp_editor::content::mermaid_diagram::mermaid_asset_source;
+use warp_util::path::to_relative_path;
+use warpui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
+use warpui::elements::new_scrollable::{ScrollableAppearance, SingleAxisConfig};
+use warpui::elements::shimmering_text::ShimmeringTextStateHandle;
+use warpui::elements::{
     Align, Axis, Border, ChildAnchor, ChildView, Clipped, ClippedScrollStateHandle, ConstrainedBox,
     Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, Empty, EventHandler,
     Expanded, Fill, Flex, FormattedTextElement, Highlight, HighlightedRange, Hoverable,
-    Image as ZapNGImage, MainAxisAlignment, MainAxisSize, MouseStateHandle, NewScrollable,
+    Image as WarpImage, MainAxisAlignment, MainAxisSize, MouseStateHandle, NewScrollable,
     OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, SavePosition,
     ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Shrinkable, Stack, Table, TableColumnWidth,
     TableConfig, TableHeader, TableVerticalSizing, Text, Wrap,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::image_cache::{CacheOption, ImageType};
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::text_layout::{ClipConfig, TextAlignment, TextStyle};
-use zap_ng_ui::ui_components::button::Button;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{Action, AppContext, Element, EventContext, SingletonEntity, View, ViewHandle};
-use zap_ng_util::path::to_relative_path;
+use warpui::fonts::{Properties, Weight};
+use warpui::image_cache::{CacheOption, ImageType};
+use warpui::keymap::Keystroke;
+use warpui::platform::Cursor;
+use warpui::text_layout::{ClipConfig, TextAlignment, TextStyle};
+use warpui::ui_components::button::Button;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{Action, AppContext, Element, EventContext, SingletonEntity, View, ViewHandle};
 
 use super::output::LinkActionConstructors;
 use super::{add_highlights_to_rich_text, add_highlights_to_text};
@@ -70,7 +70,7 @@ use crate::ai::blocklist::block::{
     TableSectionHandles,
 };
 use crate::ai::blocklist::code_block::{
-    render_code_block_plain, render_code_block_with_zap_ng_text, CodeBlockOptions,
+    render_code_block_plain, render_code_block_with_warp_text, CodeBlockOptions,
     CodeSnippetButtonHandles,
 };
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
@@ -84,7 +84,7 @@ use crate::ai::blocklist::model::{AIBlockModel, AIBlockModelHelper};
 use crate::ai::blocklist::secret_redaction::{redact_secrets_in_element, SecretRedactionState};
 use crate::ai::blocklist::view_util::error_color;
 use crate::ai::blocklist::{BlocklistAIActionModel, ShellCommandExecutor, TextLocation};
-use crate::ai::loading::shimmering_zap_ng_loading_text;
+use crate::ai::loading::shimmering_warp_loading_text;
 use crate::code::editor::view::CodeEditorView;
 use crate::code::editor_management::CodeSource;
 use crate::notebooks::editor::{rich_text_styles, MarkdownTableAppearance};
@@ -155,7 +155,7 @@ const VISUAL_CARD_HEADER_VERTICAL_PADDING: f32 = 8.;
 const VISUAL_CARD_HEADER_HORIZONTAL_PADDING: f32 = 16.;
 const MERMAID_CANVAS_PADDING: f32 = 32.;
 
-pub struct ZapNGingProps<'a, V> {
+pub struct WarpingProps<'a, V> {
     pub model: &'a dyn AIBlockModel<View = V>,
     pub shimmering_text_handle: &'a ShimmeringTextStateHandle,
     pub summarization_start_time: Option<instant::Instant>,
@@ -170,7 +170,7 @@ pub struct ZapNGingProps<'a, V> {
     pub force_refresh_button: Option<ForceRefreshButtonProps<'a>>,
     pub action_model: &'a BlocklistAIActionModel,
     pub terminal_model: &'a TerminalModel,
-    pub default_zapnging_text: String,
+    pub default_warping_text: String,
     pub secondary_element: Option<Box<dyn Element>>,
     /// When an LRC subagent has sent at least one snapshot, the timestamp of the most recent snapshot.
     pub last_snapshot_at: Option<instant::Instant>,
@@ -188,8 +188,8 @@ pub struct ForceRefreshButtonProps<'a> {
     pub block_id: crate::terminal::model::block::BlockId,
 }
 
-pub fn render_zapnging_indicator<V: View>(
-    props: ZapNGingProps<'_, V>,
+pub fn render_warping_indicator<V: View>(
+    props: WarpingProps<'_, V>,
     app: &AppContext,
 ) -> Box<dyn Element> {
     let output_status = props.model.status(app);
@@ -401,7 +401,7 @@ pub fn render_zapnging_indicator<V: View>(
                         }
                     }
                 } else {
-                    props.default_zapnging_text.clone()
+                    props.default_warping_text.clone()
                 }
             }
         }
@@ -454,7 +454,7 @@ pub fn render_zapnging_indicator<V: View>(
             .with_spacing(4.);
     }
 
-    let zapnging_indicator_text = if !should_render_waiting_icon {
+    let warping_indicator_text = if !should_render_waiting_icon {
         MaybeShimmeringText::Shimmering {
             text: message.into(),
             shimmering_text_handle: props.shimmering_text_handle.clone(),
@@ -474,10 +474,10 @@ pub fn render_zapnging_indicator<V: View>(
         _ => None,
     };
 
-    render_zapnging_indicator_base(
-        ZapNGingIndicatorProps {
+    render_warping_indicator_base(
+        WarpingIndicatorProps {
             icon: should_render_waiting_icon.then(|| icons::gray_clock_icon(appearance).finish()),
-            zapnging_indicator_text,
+            warping_indicator_text,
             non_shimmering_text,
             non_shimmering_suffix,
             buttons: if has_buttons {
@@ -500,9 +500,9 @@ pub enum MaybeShimmeringText {
     },
 }
 
-pub struct ZapNGingIndicatorProps {
+pub struct WarpingIndicatorProps {
     pub icon: Option<Box<dyn Element>>,
-    pub zapnging_indicator_text: MaybeShimmeringText,
+    pub warping_indicator_text: MaybeShimmeringText,
     pub non_shimmering_text: Option<String>,
     /// Optional element rendered inline to the right of `non_shimmering_text`. Used
     /// today for the `Check now` affordance next to `Last seen by agent ...`.
@@ -516,32 +516,32 @@ pub struct ZapNGingIndicatorProps {
 /// Additional text that does not use the shimmering text animation can be passed in via
 /// `non_shimmering_text` which is useful if you want some part of the text to constantly update
 /// without the animation resetting.
-pub fn render_zapnging_indicator_base(
-    props: ZapNGingIndicatorProps,
+pub fn render_warping_indicator_base(
+    props: WarpingIndicatorProps,
     app: &AppContext,
 ) -> Box<dyn Element> {
-    let ZapNGingIndicatorProps {
+    let WarpingIndicatorProps {
         icon,
-        zapnging_indicator_text,
+        warping_indicator_text,
         non_shimmering_text,
         non_shimmering_suffix,
         buttons,
         is_passive_code_diff,
         secondary_element,
     } = props;
-    // Unicode code point for the ZapNG glyph that is embedded in the version of Roboto we bundle
+    // Unicode code point for the Warp glyph that is embedded in the version of Roboto we bundle
     // into the app. This code point MUST be rendered using Roboto (the default ui font) or else the
     // glyph may not be rendered.
     const WARP_GLYPH: &str = "\u{E500}";
 
     let appearance = Appearance::as_ref(app);
 
-    let should_indent_tip_for_zap_ng_glyph = matches!(
-        zapnging_indicator_text,
+    let should_indent_tip_for_warp_glyph = matches!(
+        warping_indicator_text,
         MaybeShimmeringText::Shimmering { .. }
     );
 
-    let text = render_output_status_text(zapnging_indicator_text, appearance, app);
+    let text = render_output_status_text(warping_indicator_text, appearance, app);
 
     let text_content = {
         let mut row = Flex::row().with_child(Shrinkable::new(1., text).finish());
@@ -564,10 +564,10 @@ pub fn render_zapnging_indicator_base(
 
     let mut text_col = Flex::column();
     if let Some(sub_element) = secondary_element {
-        // Our warping indicator text prepends the ZapNG glyph (and a space) to the label.
+        // Our warping indicator text prepends the Warp glyph (and a space) to the label.
         // If we render the tip directly underneath, it will align to the glyph instead of
         // the start of the actual warping text.
-        let sub_element = if should_indent_tip_for_zap_ng_glyph {
+        let sub_element = if should_indent_tip_for_warp_glyph {
             let font_size = appearance.monospace_font_size() - 3.;
             let glyph_indent = Text::new_inline(
                 format!("{WARP_GLYPH} "),
@@ -683,7 +683,7 @@ pub fn render_output_status_text(
         MaybeShimmeringText::Shimmering {
             text,
             shimmering_text_handle,
-        } => shimmering_zap_ng_loading_text(
+        } => shimmering_warp_loading_text(
             text.to_string(),
             appearance.monospace_font_size() - 2.,
             shimmering_text_handle,
@@ -756,7 +756,7 @@ fn render_hide_responses_button(
         "Hide agent responses"
     };
 
-    render_zapnging_indicator_button(
+    render_warping_indicator_button(
         props.button_handle.clone(),
         appearance,
         text,
@@ -787,7 +787,7 @@ pub fn render_switch_control_to_user_button(
     )
     .finish();
 
-    render_zapnging_indicator_button(
+    render_warping_indicator_button(
         props.button_handle.clone(),
         appearance,
         text,
@@ -810,7 +810,7 @@ fn render_stop_button(props: ButtonProps, appearance: &Appearance) -> Box<dyn El
     )
     .finish();
 
-    render_zapnging_indicator_button(
+    render_warping_indicator_button(
         props.button_handle.clone(),
         appearance,
         stop_icon,
@@ -834,7 +834,7 @@ fn render_queue_next_prompt_button(
     };
     let icon_size = get_icon_size(appearance);
     let icon = Container::new(
-        ConstrainedBox::new(Icon::ClockPlus.to_zap_ng_ui_icon(icon_color).finish())
+        ConstrainedBox::new(Icon::ClockPlus.to_warpui_icon(icon_color).finish())
             .with_height(icon_size)
             .with_width(icon_size)
             .finish(),
@@ -847,7 +847,7 @@ fn render_queue_next_prompt_button(
         "Auto-queue next prompt while agent is responding"
     };
 
-    render_zapnging_indicator_button(
+    render_warping_indicator_button(
         props.button_handle.clone(),
         appearance,
         icon,
@@ -869,7 +869,7 @@ fn render_auto_approve_button(props: ButtonProps, appearance: &Appearance) -> Bo
     let icon_size = get_icon_size(appearance);
     let icon = Container::new(
         ConstrainedBox::new(
-            icon.to_zap_ng_ui_icon(appearance.theme().active_ui_text_color())
+            icon.to_warpui_icon(appearance.theme().active_ui_text_color())
                 .finish(),
         )
         .with_height(icon_size)
@@ -884,7 +884,7 @@ fn render_auto_approve_button(props: ButtonProps, appearance: &Appearance) -> Bo
         "Auto-approve all agent actions for this task"
     };
 
-    render_zapnging_indicator_button(
+    render_warping_indicator_button(
         props.button_handle.clone(),
         appearance,
         icon,
@@ -969,7 +969,7 @@ fn render_force_refresh_inline(
     .finish()
 }
 
-fn render_zapnging_indicator_button<F>(
+fn render_warping_indicator_button<F>(
     mouse_state: MouseStateHandle,
     appearance: &Appearance,
     content: Box<dyn Element>,
@@ -989,7 +989,7 @@ where
         .with_child(content)
         .with_spacing(4.0);
 
-    if !zap_ng_ui::platform::is_mobile_device() {
+    if !warpui::platform::is_mobile_device() {
         let keybinding_string = keybinding.map(|k| k.displayed()).unwrap_or_default();
         let keybinding_label = Text::new_inline(
             keybinding_string,
@@ -1480,7 +1480,7 @@ fn render_show_full_output_button<A: Action>(
     let button = appearance
         .ui_builder()
         .button(
-            zap_ng_ui::ui_components::button::ButtonVariant::Outlined,
+            warpui::ui_components::button::ButtonVariant::Outlined,
             cap.button_mouse_state.clone(),
         )
         .with_style(UiComponentStyles {
@@ -1926,7 +1926,7 @@ struct VisualMarkdownBlockOptions<A: 'static> {
     alignment: VisualMarkdownAlignment,
     lightbox_trigger: Option<VisualMarkdownLightboxTrigger>,
     /// When `Some(non_empty)`, the rendered image is wrapped in the standard
-    /// ZapNG tooltip primitive so hovering surfaces the CommonMark image title.
+    /// Warp tooltip primitive so hovering surfaces the CommonMark image title.
     /// Mermaid diagrams pass `None` here because CommonMark titles do not
     /// apply to them.
     tooltip: Option<String>,
@@ -2341,7 +2341,7 @@ fn render_visual_markdown_block<A: Action>(
     .with_color(blended_colors::text_sub(theme, theme.surface_2()))
     .finish();
 
-    let image = ZapNGImage::new(asset_source, CacheOption::BySize)
+    let image = WarpImage::new(asset_source, CacheOption::BySize)
         .contain()
         .before_load(placeholder)
         .with_corner_radius(CornerRadius::with_all(Radius::Pixels(8.)));
@@ -2359,7 +2359,7 @@ fn render_visual_markdown_block<A: Action>(
         VisualMarkdownAlignment::Center => Align::new(content).finish(),
     };
 
-    // Wrap the rendered image in the standard ZapNG tooltip when the source
+    // Wrap the rendered image in the standard Warp tooltip when the source
     // carried a CommonMark `title`. Branching on `Some(non_empty)` here means
     // untitled images remain un-wrapped, matching `specs/GH849/product.md`
     // invariant 6 (no tooltip for empty or absent titles). The tooltip's
@@ -2376,8 +2376,8 @@ fn render_visual_markdown_block<A: Action>(
             tooltip,
             mouse_state,
             content,
-            zap_ng_ui::elements::ParentAnchor::TopMiddle,
-            zap_ng_ui::elements::ChildAnchor::BottomMiddle,
+            warpui::elements::ParentAnchor::TopMiddle,
+            warpui::elements::ChildAnchor::BottomMiddle,
             // Small negative Y offset keeps a hairline gap between the
             // tooltip's bottom edge and the image's top edge without
             // floating noticeably above the image.
@@ -2425,11 +2425,10 @@ fn render_visual_card(
     let theme = appearance.theme();
     let header_background = theme.surface_2();
     let header_text_color = blended_colors::text_main(theme, header_background);
-    let header_icon =
-        ConstrainedBox::new(icon.to_zap_ng_ui_icon(header_text_color.into()).finish())
-            .with_width(16.)
-            .with_height(16.)
-            .finish();
+    let header_icon = ConstrainedBox::new(icon.to_warpui_icon(header_text_color.into()).finish())
+        .with_width(16.)
+        .with_height(16.)
+        .finish();
     let header = Container::new(
         Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
@@ -2657,7 +2656,7 @@ fn render_table_section(
             row_dividers: table_appearance.row_dividers,
             cell_padding,
             header_background: table_appearance.header_background,
-            row_background: zap_ng_ui::elements::RowBackground {
+            row_background: warpui::elements::RowBackground {
                 primary: table_appearance.cell_background,
                 alternating: table_appearance.alternate_row_background,
             },
@@ -2762,7 +2761,7 @@ fn render_table_cell(props: TableCellProps, app: &AppContext) -> Box<dyn Element
 struct TableCellProps {
     cell: FormattedTextInline,
     alignment: TableAlignment,
-    font_family: zap_ng_ui::fonts::FamilyId,
+    font_family: warpui::fonts::FamilyId,
     font_size: f32,
     font_weight: Weight,
     text_color: ColorU,
@@ -2948,7 +2947,7 @@ pub fn render_code_output_section<A: Action>(
     let allow_execution = props.language.is_none_or(|lang| lang.is_shell());
 
     match props.editor_view {
-        Some(view) => render_code_block_with_zap_ng_text(
+        Some(view) => render_code_block_with_warp_text(
             CodeBlockOptions {
                 on_open: match (props.open_code_block_action_factory, open_source.clone()) {
                     #[allow(unused)]
@@ -3123,7 +3122,7 @@ pub(crate) fn resolve_absolute_file_path(
     shell_launch_data: Option<&ShellLaunchData>,
     home_dir: PathBuf,
 ) -> Option<PathBuf> {
-    use zap_ng_util::path::CleanPathResult;
+    use warp_util::path::CleanPathResult;
 
     use crate::util::file::{absolute_path_if_valid, LinkValidationContext, ShellPathType};
 
@@ -3233,7 +3232,7 @@ pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<d
         .with_child(
             Container::new(
                 ConstrainedBox::new(
-                    zap_ng_ui::elements::Icon::new(
+                    warpui::elements::Icon::new(
                         Icon::AlertTriangle.into(),
                         error_color(appearance.theme()),
                     )
@@ -3284,7 +3283,7 @@ fn render_invalid_api_key_error(
 
     let alert_icon = ConstrainedBox::new(
         Icon::AlertTriangle
-            .to_zap_ng_ui_icon(error_color(appearance.theme()).into())
+            .to_warpui_icon(error_color(appearance.theme()).into())
             .finish(),
     )
     .with_width(icon_size(app))
@@ -3318,7 +3317,7 @@ fn render_invalid_api_key_error(
     let settings_button = appearance
         .ui_builder()
         .button(
-            zap_ng_ui::ui_components::button::ButtonVariant::Outlined,
+            warpui::ui_components::button::ButtonVariant::Outlined,
             state_handle.clone(),
         )
         .with_style(UiComponentStyles {
@@ -3339,7 +3338,7 @@ fn render_invalid_api_key_error(
         .on_click(move |ctx, _, _| {
             ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPageWithSearch {
                 search_query: "api keys".to_string(),
-                section: Some(SettingsSection::ZapNGAgent),
+                section: Some(SettingsSection::WarpAgent),
             });
         })
         .finish();
@@ -3463,7 +3462,7 @@ pub(crate) fn render_debug_footer<V: View>(
             appearance
                 .ui_builder()
                 .button(
-                    zap_ng_ui::ui_components::button::ButtonVariant::Text,
+                    warpui::ui_components::button::ButtonVariant::Text,
                     props.submit_issue_button_handle,
                 )
                 .with_centered_text_label(crate::t!("common-send-feedback"))
@@ -3529,8 +3528,8 @@ pub(crate) fn render_debug_footer<V: View>(
         "Copy debug ID".to_string(),
         props.debug_copy_button_handle,
         copy_button,
-        zap_ng_ui::elements::ParentAnchor::TopRight,
-        zap_ng_ui::elements::ChildAnchor::BottomRight,
+        warpui::elements::ParentAnchor::TopRight,
+        warpui::elements::ChildAnchor::BottomRight,
         vec2f(0., -8.),
     );
 

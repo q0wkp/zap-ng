@@ -24,9 +24,9 @@ use std::sync::Arc;
 use futures::future::{join_all, BoxFuture};
 use futures::FutureExt;
 use itertools::Itertools;
-use zap_ng_editor::multiline::AnyMultilineString;
-use zap_ng_ui::AppContext;
-use zap_ng_util::file::FileSaveError;
+use warp_editor::multiline::AnyMultilineString;
+use warp_util::file::FileSaveError;
+use warpui::AppContext;
 
 use crate::ai::agent::{
     AnyFileContent, FileContext, FileLocations, RequestFileEditsResult, UpdatedFileContext,

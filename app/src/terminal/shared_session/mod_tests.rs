@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use url::Url;
-use zap_ng_ui::r#async::executor::Background;
-use zap_ng_ui::units::Lines;
+use warpui::r#async::executor::Background;
+use warpui::units::Lines;
 
 use super::{decode_scrollback, SharedSessionScrollbackType};
 use crate::ai::blocklist::agent_view::AgentViewState;

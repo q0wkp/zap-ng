@@ -21,13 +21,13 @@ use futures::future::{self, Either};
 use futures::FutureExt as _;
 use oneshot::{Canceled, Receiver, Sender};
 use uuid::Uuid;
-use zap_ng_cli::agent::{Harness, OutputFormat};
-use zap_ng_cli::mcp::MCPSpec;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::{report_if_error, safe_debug, safe_info};
-use zap_ng_managed_secrets::ManagedSecretValue;
-use zap_ng_ui::r#async::{FutureExt, TimeoutError};
-use zap_ng_ui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
+use warp_cli::agent::{Harness, OutputFormat};
+use warp_cli::mcp::MCPSpec;
+use warp_core::features::FeatureFlag;
+use warp_core::{report_if_error, safe_debug, safe_info};
+use warp_managed_secrets::ManagedSecretValue;
+use warpui::r#async::{FutureExt, TimeoutError};
+use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
 use crate::ai::agent::{
     AIAgentExchange, AIAgentInput, AIAgentOutput, CancellationReason, RenderableAIError,
@@ -73,17 +73,17 @@ const SETUP_FAILED_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
 /// If no follow-up status arrives within this window, the driver terminates with the
 /// original error so the CLI does not hang indefinitely.
 const AUTO_RESUME_TIMEOUT: Duration = Duration::from_secs(120);
-/// Signals to Claude child-harness hooks that ZapNG already owns the background
+/// Signals to Claude child-harness hooks that Warp already owns the background
 /// message-listener lifecycle, so the plugin should reuse the shared state
 /// files instead of spawning and cleaning up its own listener.
 ///
 /// When this variable is absent, the Claude plugin falls back to its legacy
-/// self-managed listener path so older ZapNG builds and standalone plugin
+/// self-managed listener path so older Warp builds and standalone plugin
 /// invocations keep working.
 pub(crate) const OZ_MESSAGE_LISTENER_MANAGED_EXTERNALLY_ENV: &str =
     "OZ_MESSAGE_LISTENER_MANAGED_EXTERNALLY";
 /// Optional root directory for the per-session Claude message-listener state
-/// that ZapNG and the Claude hook scripts share.
+/// that Warp and the Claude hook scripts share.
 pub(crate) const OZ_MESSAGE_LISTENER_STATE_ROOT_ENV: &str = "OZ_MESSAGE_LISTENER_STATE_ROOT";
 // Keep exporting the legacy `OZ_PARENT_*` names to child hooks until the
 // external Claude plugin has fully migrated to the canonical
@@ -182,7 +182,7 @@ pub struct AgentDriverOptions {
     pub third_party_harness_model_id: Option<String>,
 }
 
-/// `AgentDriver` is a model for driving an ambient ZapNG agent to completion.
+/// `AgentDriver` is a model for driving an ambient Warp agent to completion.
 ///
 /// Its primary responsibility is to configure a headless terminal pane and execute an AI query within it.
 pub struct AgentDriver {
@@ -286,7 +286,7 @@ pub enum AgentDriverError {
     #[error("Terminal bootstrap failed")]
     BootstrapFailed,
     #[error("Error syncing ZapNG Drive")]
-    ZapNGDriveSyncFailed,
+    WarpDriveSyncFailed,
     #[error("Requested environment not found: {0}")]
     EnvironmentNotFound(String),
     #[error("Environment setup failed: {0}")]
@@ -324,8 +324,8 @@ pub enum AgentDriverError {
     },
 }
 
-impl From<zap_ng_ui::ModelDropped> for AgentDriverError {
-    fn from(_: zap_ng_ui::ModelDropped) -> Self {
+impl From<warpui::ModelDropped> for AgentDriverError {
+    fn from(_: warpui::ModelDropped) -> Self {
         AgentDriverError::InvalidRuntimeState
     }
 }
@@ -373,7 +373,7 @@ impl AgentDriver {
 
         // Signal to third-party harnesses (e.g. Claude Code) that we're in a sandbox
         // so they allow root execution with permissive flags.
-        if zap_ng_isolation_platform::detect().is_some() {
+        if warp_isolation_platform::detect().is_some() {
             env_vars.insert(OsString::from("IS_SANDBOX"), OsString::from("1"));
         }
 
@@ -455,7 +455,7 @@ impl AgentDriver {
                 ) {
                     let timeout = idle_timeout.min(SETUP_FAILED_IDLE_TIMEOUT);
                     log::info!("Environment setup failed; keeping session alive for {timeout:?}");
-                    zap_ng_ui::r#async::Timer::after(timeout).await;
+                    warpui::r#async::Timer::after(timeout).await;
                 }
             }
 
@@ -966,7 +966,7 @@ impl AgentDriver {
                 // and then call stop_sharing_session when they're done. To know when streams are finished, we would need to modify start_ordered_terminal_events_listener
                 // to send a message when the streams are finished, flushed, and the websocket is disconnected. For now, we'll just sleep for a second, as this seems
                 // to be enough time for the streams to be finished and the events to be flushed.
-                zap_ng_ui::r#async::Timer::after(Duration::from_secs(1)).await;
+                warpui::r#async::Timer::after(Duration::from_secs(1)).await;
 
                 conversation_status.into_result()
             }
@@ -991,7 +991,7 @@ impl AgentDriver {
     }
 
     /// Sets up the third-party harness by subscribing to CLI session events and
-    /// installing the ZapNG plugin and platform plugin, if applicable.
+    /// installing the Warp plugin and platform plugin, if applicable.
     ///
     /// Returns a oneshot receiver that fires when the harness should exit
     /// (either immediately on completion or after the idle-on-complete timeout).
@@ -1122,7 +1122,7 @@ impl AgentDriver {
         let command_result = loop {
             futures::select! {
                 exit_code = command_handle => break exit_code,
-                _ = zap_ng_ui::r#async::Timer::after(HARNESS_SAVE_INTERVAL).fuse() => {
+                _ = warpui::r#async::Timer::after(HARNESS_SAVE_INTERVAL).fuse() => {
                     log::debug!("Triggering periodic save of harness conversation data");
                     report_if_error!(runner
                         .save_conversation(SavePoint::Periodic, foreground)
@@ -1339,7 +1339,7 @@ impl AgentDriver {
                             | SDKConversationOutputStatus::Blocked { .. }
                             | SDKConversationOutputStatus::Cancelled { .. } => {
                                 // Whether to keep the process alive after completion is controlled by
-                                // the `zap-ng agent run --idle-on-complete[=<DURATION>]` flag.
+                                // the `warp agent run --idle-on-complete[=<DURATION>]` flag.
                                 if let Some(idle_timeout) = me.idle_on_complete {
                                     run_exit.end_run_after(idle_timeout, output_status);
                                 } else {

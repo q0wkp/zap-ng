@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use shell_words::quote as shell_quote;
 use uuid::Uuid;
-use zap_ng_cli::agent::Harness;
+use warp_cli::agent::Harness;
 
 use crate::ai::agent_sdk::driver::harness::claude_code::prepare_claude_environment_config;
 use crate::ai::agent_sdk::driver::AgentDriverError;
@@ -107,7 +107,7 @@ pub(super) async fn prepare_local_harness_child_launch(
                 .map_err(|error: AgentDriverError| error.to_string())?;
             // Local child harness panes inherit the user's existing local Claude
             // auth/session state. We still prepare Claude's config files here,
-            // but there are no ZapNG-managed secrets to materialize into the
+            // but there are no Warp-managed secrets to materialize into the
             // hidden child pane.
             prepare_claude_environment_config(&working_dir, &HashMap::new())
                 .map_err(|error| error.to_string())?;

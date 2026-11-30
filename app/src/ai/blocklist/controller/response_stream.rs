@@ -14,7 +14,7 @@ use futures::channel::oneshot;
 use futures_util::StreamExt;
 use uuid::Uuid;
 use warp_multi_agent_api::response_event;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+use warpui::{Entity, ModelContext, SingletonEntity};
 
 use crate::ai::agent::api::{self, ConvertToAPITypeError};
 use crate::ai::agent::conversation::AIConversationId;
@@ -78,7 +78,7 @@ pub(crate) struct TitleGenParams {
 fn byop_dispatch_info(
     params: &api::RequestParams,
     ai_identifiers: &AIIdentifiers,
-    ctx: &zap_ng_ui::AppContext,
+    ctx: &warpui::AppContext,
 ) -> Option<ByopDispatch> {
     let (provider, api_key, model_id) =
         crate::ai::agent_providers::lookup_byop(ctx, &params.model)?;

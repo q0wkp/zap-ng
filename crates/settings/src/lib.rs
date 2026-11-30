@@ -65,9 +65,9 @@ pub const fn toml_path_hierarchy(path: &str) -> Option<&str> {
 use anyhow::{Context, Result};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use zap_ng_features::FeatureFlag;
-use zap_ng_ui::{AppContext, Entity, ModelContext};
-use zap_ng_ui_extras::user_preferences::UserPreferences;
+use warp_features::FeatureFlag;
+use warpui::{AppContext, Entity, ModelContext};
+use warpui_extras::user_preferences::UserPreferences;
 
 /// A newtype wrapper for the public preferences backend.
 ///
@@ -101,16 +101,16 @@ impl PublicPreferences {
     }
 
     /// Reloads the backing store from disk.
-    pub fn reload_from_disk(&self) -> Result<(), zap_ng_ui_extras::user_preferences::Error> {
+    pub fn reload_from_disk(&self) -> Result<(), warpui_extras::user_preferences::Error> {
         self.0.reload_from_disk()
     }
 }
 
-impl zap_ng_ui::Entity for PublicPreferences {
+impl warpui::Entity for PublicPreferences {
     type Event = ();
 }
 
-impl zap_ng_ui::SingletonEntity for PublicPreferences {}
+impl warpui::SingletonEntity for PublicPreferences {}
 
 /// A newtype wrapper for the private preferences backend.
 ///
@@ -134,11 +134,11 @@ impl Deref for PrivatePreferences {
     }
 }
 
-impl zap_ng_ui::Entity for PrivatePreferences {
+impl warpui::Entity for PrivatePreferences {
     type Event = ();
 }
 
-impl zap_ng_ui::SingletonEntity for PrivatePreferences {}
+impl warpui::SingletonEntity for PrivatePreferences {}
 
 /// An enum representing the different platforms a setting could apply to.
 #[derive(Debug, Clone)]
@@ -283,7 +283,7 @@ pub trait Setting {
     /// Returns the platforms that this setting is supported on.
     fn supported_platforms() -> SupportedPlatforms;
 
-    /// Returns whether and how this setting is synced to the cloud via ZapNG Drive.
+    /// Returns whether and how this setting is synced to the cloud via Warp Drive.
     fn sync_to_cloud() -> SyncToCloud;
 
     /// Returns whether this setting is private (not shown in the user-visible settings file).
@@ -355,7 +355,7 @@ pub trait Setting {
     fn set_value_from_cloud_sync(
         &mut self,
         new_value: Self::Value,
-        ctx: &mut zap_ng_ui::ModelContext<Self::Group>,
+        ctx: &mut warpui::ModelContext<Self::Group>,
     ) -> anyhow::Result<()>;
 
     /// Sets the value of the setting persisting it to storage.
@@ -371,7 +371,7 @@ pub trait Setting {
     /// Sets the value of the setting to its default and persists it to storage.
     fn set_value_to_default(
         &mut self,
-        ctx: &mut zap_ng_ui::ModelContext<Self::Group>,
+        ctx: &mut warpui::ModelContext<Self::Group>,
     ) -> anyhow::Result<()> {
         self.set_value(Self::default_value(), ctx)
     }
@@ -381,7 +381,7 @@ pub trait Setting {
     /// Private settings use the platform-native store; public settings use
     /// the main preferences backend (which may be the TOML settings file).
     fn preferences_for_setting(ctx: &AppContext) -> &dyn UserPreferences {
-        use zap_ng_ui::SingletonEntity;
+        use warpui::SingletonEntity;
 
         if Self::is_private() {
             <PrivatePreferences as SingletonEntity>::as_ref(ctx).deref()

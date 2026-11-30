@@ -10,21 +10,21 @@ use std::sync::Arc;
 
 use itertools::Itertools;
 use lazy_static::lazy_static;
-use zap_ng_core::send_telemetry_from_app_ctx;
-use zap_ng_ui::elements::{
+use warp_core::send_telemetry_from_app_ctx;
+use warp_util::path::LineAndColumnArg;
+use warpui::elements::{
     Align, Border, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
     Container, CornerRadius, Dismiss, DispatchEventResult, Empty, EventHandler, Fill, Flex,
     ParentElement, Radius, SavePosition, Shrinkable,
 };
-use zap_ng_ui::event::KeyState;
-use zap_ng_ui::keymap::BindingId;
-use zap_ng_ui::platform::keyboard::KeyCode;
-use zap_ng_ui::units::{IntoPixels, Pixels};
-use zap_ng_ui::{
+use warpui::event::KeyState;
+use warpui::keymap::BindingId;
+use warpui::platform::keyboard::KeyCode;
+use warpui::units::{IntoPixels, Pixels};
+use warpui::{
     AppContext, Element, Entity, EntityId, FocusContext, ModelHandle, SingletonEntity,
     TypedActionView, ViewContext, ViewHandle, WindowId,
 };
-use zap_ng_util::path::LineAndColumnArg;
 
 use super::super::palette_styles as styles;
 use super::CommandPaletteMixer;
@@ -50,7 +50,7 @@ use crate::server::telemetry::{LaunchConfigUiLocation, TelemetryEvent};
 use crate::session_management::SessionSource;
 use crate::settings::CtrlTabBehavior;
 use crate::terminal::keys_settings::KeysSettings;
-use crate::themes::theme::ZapNGTheme;
+use crate::themes::theme::WarpTheme;
 use crate::view_components::DismissibleToast;
 use crate::workspace::{active_terminal_in_window, ForkedConversationDestination, WorkspaceAction};
 use crate::{send_telemetry_from_ctx, ToastStack};
@@ -100,7 +100,7 @@ pub enum Event {
     InvokeEnvironmentVariables { id: SyncId },
     /// Open a notebook identified by `id`.
     OpenNotebook { id: SyncId },
-    /// View the relevant object in the ZapNG Drive sidebar.
+    /// View the relevant object in the Warp Drive sidebar.
     ViewInWarpDrive { id: ObjectTypeAndId },
     /// Open a file at the given path.
     OpenFile {
@@ -169,7 +169,7 @@ impl TypedActionView for View {
     }
 }
 
-impl zap_ng_ui::View for View {
+impl warpui::View for View {
     fn ui_name() -> &'static str {
         "CommandPaletteView"
     }
@@ -694,7 +694,7 @@ impl View {
         })
     }
 
-    fn render_palette_list(&self, theme: &ZapNGTheme, app: &AppContext) -> Box<dyn Element> {
+    fn render_palette_list(&self, theme: &WarpTheme, app: &AppContext) -> Box<dyn Element> {
         match self.search_bar_state.as_ref(app).query_result_renderers() {
             None => Empty::new().finish(),
             Some(renderers) if renderers.is_empty() => {
@@ -1025,11 +1025,11 @@ impl View {
         self.close(ctx, Some(result_action.result_type()));
     }
 
-    /// Dispatches `action` to the correct window and [`zap_ng_ui::View`] by using the current state of
+    /// Dispatches `action` to the correct window and [`warpui::View`] by using the current state of
     /// the [`BindingSource`] model.
     fn dispatch_typed_action_on_view(
         &self,
-        action: &dyn zap_ng_ui::Action,
+        action: &dyn warpui::Action,
         ctx: &mut ViewContext<Self>,
     ) {
         send_telemetry_from_ctx!(

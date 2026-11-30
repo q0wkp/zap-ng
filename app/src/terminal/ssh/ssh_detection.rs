@@ -4,11 +4,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use serde::{Deserialize, Serialize};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::settings::Setting;
-use zap_ng_util::path::ShellFamily;
+use warp_core::features::FeatureFlag;
+use warp_core::settings::Setting;
+use warp_util::path::ShellFamily;
 
-use crate::terminal::zapngify::settings::ZapNGifySettings;
+use crate::terminal::warpify::settings::WarpifySettings;
 
 /// The different possible outcomes of detecting an interactive SSH session.
 /// Also the payload for the [`crate::server::telemetry::TelemetryEvent::SshInteractiveSessionDetected`] event.
@@ -28,16 +28,16 @@ pub enum SshInteractiveSessionDetected {
 }
 
 /// Determines whether a host could be warpified.
-pub fn evaluate_zapngify_ssh_host(
+pub fn evaluate_warpify_ssh_host(
     command: &str,
     ssh_host: Option<&str>,
     shell_family: ShellFamily,
-    zapngify_settings: &ZapNGifySettings,
+    warpify_settings: &WarpifySettings,
 ) -> SshInteractiveSessionDetected {
-    let should_prompt_ssh_tmux_wrapper = *zapngify_settings.enable_ssh_zapngification.value()
-        && *zapngify_settings.use_ssh_tmux_wrapper.value();
-    let matches_subshell = zapngify_settings.is_denylisted_subshell_command(command)
-        || zapngify_settings.is_compatible_subshell_command(command, shell_family);
+    let should_prompt_ssh_tmux_wrapper = *warpify_settings.enable_ssh_warpification.value()
+        && *warpify_settings.use_ssh_tmux_wrapper.value();
+    let matches_subshell = warpify_settings.is_denylisted_subshell_command(command)
+        || warpify_settings.is_compatible_subshell_command(command, shell_family);
     if !should_prompt_ssh_tmux_wrapper
         || matches_subshell
         || !FeatureFlag::SSHTmuxWrapper.is_enabled()
@@ -46,7 +46,7 @@ pub fn evaluate_zapngify_ssh_host(
     }
 
     if let Some(ssh_host) = ssh_host {
-        if zapngify_settings.is_ssh_host_denylisted(ssh_host) {
+        if warpify_settings.is_ssh_host_denylisted(ssh_host) {
             return SshInteractiveSessionDetected::HostDenylisted;
         }
     }

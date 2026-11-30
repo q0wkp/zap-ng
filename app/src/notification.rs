@@ -7,7 +7,7 @@
 /// notification structs, but with the data parsed to our liking.
 /// The similar structs at the UI framework layer are lower-level (mostly strings).
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::{EntityId, WindowId};
+use warpui::{EntityId, WindowId};
 
 use crate::pane_group::PaneId;
 

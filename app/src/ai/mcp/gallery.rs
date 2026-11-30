@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use chrono::DateTime;
 use uuid::Uuid;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+use warpui::{Entity, ModelContext, SingletonEntity};
 
 use crate::ai::mcp::templatable::{GalleryData, JsonTemplate, TemplatableMCPServer};
 use crate::server::datetime_ext::DateTimeExt;

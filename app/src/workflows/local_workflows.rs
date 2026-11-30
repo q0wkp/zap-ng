@@ -8,18 +8,18 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use warp_util::path::ShellFamily;
 use warp_workflows::workflows as global_workflows;
 #[cfg(not(target_family = "wasm"))]
-use zap_ng_ui::platform::OperatingSystem;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
-use zap_ng_util::path::ShellFamily;
+use warpui::platform::OperatingSystem;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use super::workflow::Workflow;
 use super::WorkflowSource;
 use crate::terminal::model::session::Session;
 #[cfg(feature = "local_fs")]
 use crate::user_config::load_workflows;
-use crate::user_config::ZapNGConfig;
+use crate::user_config::WarpConfig;
 
 pub fn workflows_dir(base_dir: impl AsRef<Path>) -> PathBuf {
     base_dir.as_ref().join("workflows")
@@ -31,7 +31,7 @@ pub enum UseCache {
     No,
 }
 
-/// Singleton model that loads and caches local (non-ZapNGDrive) workflows.
+/// Singleton model that loads and caches local (non-WarpDrive) workflows.
 pub struct LocalWorkflows {
     app_workflows: Vec<Workflow>,
 
@@ -49,12 +49,12 @@ impl LocalWorkflows {
         }
     }
 
-    /// Returns an iterator over hardcoded "application" workflows included in the ZapNG binary.
+    /// Returns an iterator over hardcoded "application" workflows included in the Warp binary.
     pub fn app_workflows(&self) -> impl Iterator<Item = &Workflow> {
         self.app_workflows.iter()
     }
 
-    /// Returns an iterator over the static set of workflows for 3rd party tools loaded from ZapNG's
+    /// Returns an iterator over the static set of workflows for 3rd party tools loaded from Warp's
     /// workflows GitHub repo.
     pub fn global_workflows(
         &self,
@@ -141,7 +141,7 @@ impl LocalWorkflows {
                     .map(|workflow| (WorkflowSource::Project, workflow)),
             )
             .chain(
-                ZapNGConfig::as_ref(ctx)
+                WarpConfig::as_ref(ctx)
                     .local_user_workflows()
                     .iter()
                     .map(|workflow| (WorkflowSource::Local, workflow)),
@@ -182,14 +182,14 @@ fn app_workflows() -> Vec<Workflow> {
     }
 }
 
-/// Loads project-level workflows (if any) from the zap-ng config directory in the current working
+/// Loads project-level workflows (if any) from the warp config directory in the current working
 /// directory.
 #[cfg(feature = "local_fs")]
 pub(super) fn load_project_workflows(path: &Path) -> Vec<Workflow> {
     match git2::Repository::discover(path) {
         Ok(repository) => repository.workdir().map_or(Vec::new(), |workdir| {
             load_workflows(&workflows_dir(
-                workdir.join(zap_ng_core::paths::WARP_CONFIG_DIR),
+                workdir.join(warp_core::paths::WARP_CONFIG_DIR),
             ))
         }),
         Err(_) => Vec::new(),
@@ -215,7 +215,7 @@ pub fn tail_command_for_shell(shell_family: ShellFamily, path: &PathBuf) -> Stri
 
 #[cfg(not(target_family = "wasm"))]
 pub fn prompt_chip_logging_workflow(shell_family: ShellFamily) -> Option<Workflow> {
-    if !zap_ng_core::channel::ChannelState::enable_debug_features() {
+    if !warp_core::channel::ChannelState::enable_debug_features() {
         return None;
     }
     let log_file_path = crate::context_chips::logging::log_file_path().ok()?;

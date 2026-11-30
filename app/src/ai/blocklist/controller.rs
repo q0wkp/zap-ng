@@ -24,11 +24,11 @@ use itertools::Itertools;
 use parking_lot::FairMutex;
 use pending_response_streams::PendingResponseStreams;
 pub use slash_command::*;
+use warp_core::assertions::safe_assert;
 use warp_multi_agent_api::client_action::{Action, UpdateTaskDescription};
 use warp_multi_agent_api::{message, ClientAction, Task, ToolType};
-use zap_ng_core::assertions::safe_assert;
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use self::response_stream::{PendingTitleGeneration, ResponseStream, ResponseStreamEvent};
 use super::action_model::{BlocklistAIActionEvent, BlocklistAIActionModel};
@@ -123,11 +123,11 @@ impl SessionContext {
         &self.current_working_directory
     }
 
-    /// Returns the remote host ID if this is a `ZapNGifiedRemote` session with
+    /// Returns the remote host ID if this is a `WarpifiedRemote` session with
     /// a connected `RemoteServerClient`.
-    pub fn host_id(&self) -> Option<&zap_ng_core::HostId> {
+    pub fn host_id(&self) -> Option<&warp_core::HostId> {
         match &self.session_type {
-            Some(SessionType::ZapNGifiedRemote { host_id }) => host_id.as_ref(),
+            Some(SessionType::WarpifiedRemote { host_id }) => host_id.as_ref(),
             Some(SessionType::Local) | None => None,
         }
     }
@@ -135,10 +135,7 @@ impl SessionContext {
     /// Returns `true` if this is a remote session (regardless of whether
     /// the remote server client is connected).
     pub fn is_remote(&self) -> bool {
-        matches!(
-            self.session_type,
-            Some(SessionType::ZapNGifiedRemote { .. })
-        )
+        matches!(self.session_type, Some(SessionType::WarpifiedRemote { .. }))
     }
 
     /// ZapNG:legacy SSH 连接信息(host/port),仅在 `is_legacy_ssh()` 为 true 时有意义。
@@ -356,7 +353,7 @@ pub struct BlocklistAIController {
     shared_session_state: shared_session::SharedSessionState,
 
     /// Ambient agent task ID attached to this controller. This is a property of the controller, and not an individual
-    /// conversation, because the ambient agent task driver owns the entire ZapNG window working on a task, and any
+    /// conversation, because the ambient agent task driver owns the entire Warp window working on a task, and any
     /// sessions within it. In the future, one task may span several sessions with background processes.
     ambient_agent_task_id: Option<AmbientAgentTaskId>,
 

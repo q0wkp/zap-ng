@@ -9,10 +9,10 @@
 use chrono::{DateTime, Local};
 use itertools::Itertools;
 use settings::Setting as _;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_ui::r#async::Timer;
-use zap_ng_ui::units::IntoLines;
-use zap_ng_ui::{AppContext, ModelHandle, SingletonEntity, ViewContext};
+use warp_core::semantic_selection::SemanticSelection;
+use warpui::r#async::Timer;
+use warpui::units::IntoLines;
+use warpui::{AppContext, ModelHandle, SingletonEntity, ViewContext};
 
 use super::adapter::{Adapter, Kind, Participant};
 use super::sharer::inactivity_modal::InactivityModalEvent;

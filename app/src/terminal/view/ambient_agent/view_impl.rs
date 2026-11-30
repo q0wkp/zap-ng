@@ -6,11 +6,11 @@
 
 //! [`TerminalView`]-specific implementation for ambient agent functionality.
 
-use zap_ng_cli::agent::Harness;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::Align;
-use zap_ng_ui::prelude::Empty;
-use zap_ng_ui::{AppContext, Element, EntityId, SingletonEntity, ViewContext};
+use warp_cli::agent::Harness;
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::Align;
+use warpui::prelude::Empty;
+use warpui::{AppContext, Element, EntityId, SingletonEntity, ViewContext};
 
 use super::loading_screen::{
     render_ambient_agent_cancelled_screen, render_ambient_agent_error_screen,

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
+use warpui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
 
 use super::view::PaneView;
 use super::{
@@ -101,12 +101,12 @@ impl PaneContent for AIDocumentPane {
                     ctx.emit(crate::pane_group::Event::ViewInWarpDrive(*id));
                 }
                 #[cfg(feature = "local_fs")]
-                AIDocumentEvent::OpenCodeInZapNG {
+                AIDocumentEvent::OpenCodeInWarp {
                     source,
                     layout,
                     line_col,
                 } => {
-                    ctx.emit(crate::pane_group::Event::OpenCodeInZapNG {
+                    ctx.emit(crate::pane_group::Event::OpenCodeInWarp {
                         source: source.clone(),
                         layout: *layout,
                         line_col: *line_col,

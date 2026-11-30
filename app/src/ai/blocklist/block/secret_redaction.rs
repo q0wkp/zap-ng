@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use itertools::Itertools;
 use similar::DiffableStr;
-use zap_ng_ui::elements::{MouseStateHandle, PartialClickableElement, SecretRange};
-use zap_ng_ui::platform::Cursor;
+use warpui::elements::{MouseStateHandle, PartialClickableElement, SecretRange};
+use warpui::platform::Cursor;
 
 use super::{AIBlockAction, TextLocation};
 use crate::ai::agent::{AIAgentOutput, AIAgentTextSection, AgentOutputText};

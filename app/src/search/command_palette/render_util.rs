@@ -4,9 +4,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{Align, ConstrainedBox, Container, Empty};
-use zap_ng_ui::Element;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{Align, ConstrainedBox, Container, Empty};
+use warpui::Element;
 
 use crate::appearance::Appearance;
 use crate::search::result_renderer::ItemHighlightState;
@@ -31,7 +31,7 @@ pub fn render_search_item_icon(
         background_color.into_solid(),
         MinimumAllowedContrast::NonText,
     );
-    let icon_element = icon.to_zap_ng_ui_icon(Fill::Solid(icon_color)).finish();
+    let icon_element = icon.to_warpui_icon(Fill::Solid(icon_color)).finish();
     render_search_item_icon_inner(appearance, icon_element)
 }
 

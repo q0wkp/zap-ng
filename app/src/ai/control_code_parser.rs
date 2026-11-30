@@ -6,7 +6,7 @@
 use std::ops::Range;
 
 use regex::Regex;
-use zap_ng_ui::keymap::Keystroke;
+use warpui::keymap::Keystroke;
 
 use crate::terminal::model::escape_sequences::C0;
 

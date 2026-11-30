@@ -11,7 +11,7 @@ use diesel::result::Error;
 use diesel::SqliteConnection;
 use persistence::model::{NewObjectMetadata, NewObjectPermissions};
 use serde::{Deserialize, Serialize};
-use zap_ng_core::features::FeatureFlag;
+use warp_core::features::FeatureFlag;
 
 use crate::auth::UserUid;
 use crate::cloud_object::{

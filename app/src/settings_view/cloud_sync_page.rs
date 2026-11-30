@@ -10,20 +10,18 @@
 
 use pathfinder_geometry::vector::vec2f;
 use settings::Setting;
-use zap_ng_ssh_manager::{with_conn, DbVersionStore, SshSyncProvider, SyncMetaRepository};
-use zap_ng_sync::{
-    GistClient, GistClientError, SyncEngine, SyncEngineError, SyncPlatform, SyncResult,
-};
-use zap_ng_ui::elements::{
+use warpui::elements::{
     ChildAnchor, Container, CrossAxisAlignment, Dismiss, Element, Flex, MainAxisSize,
     MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
     Text,
 };
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::ui_components::switch::SwitchStateHandle;
-use zap_ng_ui::{
-    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::switch::SwitchStateHandle;
+use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
+use zap_ng_ssh_manager::{with_conn, DbVersionStore, SshSyncProvider, SyncMetaRepository};
+use zap_ng_sync::{
+    GistClient, GistClientError, SyncEngine, SyncEngineError, SyncPlatform, SyncResult,
 };
 
 use super::settings_page::{
@@ -1212,8 +1210,7 @@ impl SettingsWidget for CloudSyncPageWidget {
         );
 
         // 平台选择 Dropdown
-        let dropdown_element =
-            zap_ng_ui::elements::ChildView::new(&view.platform_dropdown).finish();
+        let dropdown_element = warpui::elements::ChildView::new(&view.platform_dropdown).finish();
         content.add_child(render_body_item::<CloudSyncPageAction>(
             crate::t!("settings-cloud-sync-platform-label"),
             None::<AdditionalInfo<CloudSyncPageAction>>,

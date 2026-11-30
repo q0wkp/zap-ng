@@ -13,12 +13,12 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use futures::channel::oneshot;
-use zap_ng_completer::completer::CommandOutput;
-use zap_ng_core::command::ExitCode;
-use zap_ng_ui::r#async::FutureExt;
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, ViewHandle};
-use zap_ng_util::path::ShellFamily;
-use zap_ng_util::sync::Condition;
+use warp_completer::completer::CommandOutput;
+use warp_core::command::ExitCode;
+use warp_util::path::ShellFamily;
+use warp_util::sync::Condition;
+use warpui::r#async::FutureExt;
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, ViewHandle};
 
 use super::AgentDriverError;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
@@ -180,7 +180,7 @@ impl TerminalDriver {
     pub fn with_terminal_view(
         &self,
         ctx: &mut ModelContext<Self>,
-        f: impl FnOnce(&mut TerminalView, &mut zap_ng_ui::ViewContext<TerminalView>),
+        f: impl FnOnce(&mut TerminalView, &mut warpui::ViewContext<TerminalView>),
     ) {
         self.terminal_view.update(ctx, f);
     }

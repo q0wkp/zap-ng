@@ -4,10 +4,10 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use vim::vim::VimMode;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::App;
+use warp_core::features::FeatureFlag;
+use warpui::keymap::Keystroke;
+use warpui::platform::WindowStyle;
+use warpui::App;
 
 use super::initialize_app;
 use crate::editor::{DisplayPoint, EditorOptions, EditorView};

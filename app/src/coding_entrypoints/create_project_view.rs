@@ -3,15 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_ui::elements::{
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::icons::Icon;
+use warpui::elements::{
     ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Expanded, Fill, Flex,
     Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement as _, Radius, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::platform::Cursor;
+use warpui::{
     AppContext, Element, Entity, FocusContext, SingletonEntity as _, TypedActionView, View,
     ViewContext, ViewHandle,
 };
@@ -135,7 +135,7 @@ impl CreateProjectView {
             .with_main_axis_size(MainAxisSize::Max)
             .with_children([
                 Container::new(
-                    ConstrainedBox::new(icon.to_zap_ng_ui_icon(icon_color).finish())
+                    ConstrainedBox::new(icon.to_warpui_icon(icon_color).finish())
                         .with_height(font_size)
                         .with_width(font_size)
                         .finish(),

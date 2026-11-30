@@ -15,9 +15,9 @@ use futures::channel::oneshot;
 use futures::executor::block_on;
 use ignore::gitignore::Gitignore;
 use virtual_fs::{Stub, VirtualFS};
-use zap_ng_ui::r#async::FutureExt as _;
-use zap_ng_ui::App;
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_util::standardized_path::StandardizedPath;
+use warpui::r#async::FutureExt as _;
+use warpui::App;
 
 use crate::entry::{DirectoryEntry, Entry, FileMetadata};
 use crate::file_tree_store::{FileTreeEntry, FileTreeEntryState, FileTreeState};
@@ -1237,7 +1237,7 @@ fn collect_paths_recursive(
 
 #[test]
 fn test_canonicalized_path_functionality() {
-    use zap_ng_util::standardized_path::StandardizedPath;
+    use warp_util::standardized_path::StandardizedPath;
     VirtualFS::test("canonicalized_path_test", |dirs, mut vfs| {
         let repo_path = dirs.tests();
 
@@ -1302,7 +1302,7 @@ fn test_canonicalized_path_functionality() {
 
 #[test]
 fn test_repository_operations_with_standardized_paths() {
-    use zap_ng_util::standardized_path::StandardizedPath;
+    use warp_util::standardized_path::StandardizedPath;
 
     VirtualFS::test("repo_canonicalized_test", |dirs, mut vfs| {
         let test_root = dirs.tests();
@@ -1410,7 +1410,7 @@ fn test_repository_operations_with_standardized_paths() {
 
 #[test]
 fn test_standardized_path_edge_cases() {
-    use zap_ng_util::standardized_path::StandardizedPath;
+    use warp_util::standardized_path::StandardizedPath;
 
     VirtualFS::test("canonicalized_edge_cases", |dirs, mut vfs| {
         let test_root = dirs.tests();

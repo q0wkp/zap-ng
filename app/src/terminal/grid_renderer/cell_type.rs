@@ -108,7 +108,7 @@ impl CellType {
         } else if self.is_url() || self.is_hovered_secret() {
             *URL_COLOR
         } else if matches!(obfuscate_mode, ObfuscateSecrets::Strikethrough) && is_unhovered_secret {
-            zap_ng_ui::color::ColorU::new(128, 128, 128, 255)
+            warpui::color::ColorU::new(128, 128, 128, 255)
         } else if self.is_default()
             || self.is_marked_text_char()
             || is_unhovered_secret

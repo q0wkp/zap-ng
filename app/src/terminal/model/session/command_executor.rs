@@ -33,8 +33,8 @@ pub use noop_command_executor::NoOpCommandExecutor;
 #[cfg(feature = "local_tty")]
 pub use remote_command_executor::RemoteCommandExecutor;
 pub use shared::{shell_escape_single_quotes, ExecutorCommandEvent};
-use zap_ng_completer::completer::CommandOutput;
-use zap_ng_ui::ModelContext;
+use warp_completer::completer::CommandOutput;
+use warpui::ModelContext;
 
 use super::SessionInfo;
 use crate::terminal::event::ExecutedExecutorCommandEvent;
@@ -130,7 +130,7 @@ fn new_command_executor_for_local_tty_session(
     use remote_server_executor::RemoteServerCommandExecutor;
     use settings::Setting as _;
     use tmux_executor::TmuxCommandExecutor;
-    use zap_ng_ui::SingletonEntity as _;
+    use warpui::SingletonEntity as _;
 
     use super::IsLegacySSHSession;
     use crate::features::FeatureFlag;
@@ -253,7 +253,7 @@ fn new_command_executor_for_local_tty_session(
                 None => Arc::new(LocalCommandExecutor::new(None, shell_type)),
             }
         }
-        BootstrapSessionType::ZapNGifiedRemote
+        BootstrapSessionType::WarpifiedRemote
             if is_legacy_ssh_session
                 && !FeatureFlag::InBandGeneratorsForSSH.is_enabled()
                 && !force_use_in_band_generators =>
@@ -273,7 +273,7 @@ fn new_command_executor_for_local_tty_session(
                 // This code path exists as a fail-safe for disabling in-band
                 // generators if some unforeseen severe issue surfaces during or
                 // shortly after subshells launch. The setting that triggers this
-                // codepath is only accessible via a user defaults command that a ZapNG
+                // codepath is only accessible via a user defaults command that a Warp
                 // engineer would have given to the user via some first-hand
                 // correspondence (e.g. GitHub issues).
                 log::info!("creating a no-op executor!");
@@ -308,7 +308,7 @@ fn new_command_executor_for_local_tty_session(
 pub mod testing {
     use anyhow::anyhow;
     use command::r#async::Command;
-    use zap_ng_completer::completer::CommandOutput;
+    use warp_completer::completer::CommandOutput;
 
     use super::*;
     use crate::terminal::shell::ShellType;

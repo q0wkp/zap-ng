@@ -5,14 +5,14 @@
 
 use chrono::{DateTime, Local};
 use ordered_float::OrderedFloat;
-use zap_ng_core::ui::builder::MIN_FONT_SIZE;
-use zap_ng_ui::elements::{
+use warp_core::ui::builder::MIN_FONT_SIZE;
+use warpui::elements::{
     Align, ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, Icon, MainAxisAlignment,
     MainAxisSize, ParentElement, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use warpui::fonts::{Properties, Weight};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::ai::blocklist::AIQueryHistoryOutputStatus;
 use crate::appearance::Appearance;

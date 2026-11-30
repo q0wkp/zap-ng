@@ -12,11 +12,11 @@
 
 use std::path::Path;
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
     ClippedScrollStateHandle, Container, Element, Flex, MouseStateHandle, ParentElement, Text,
 };
-use zap_ng_ui::{SingletonEntity, ViewContext};
+use warpui::{SingletonEntity, ViewContext};
 
 use crate::code_review::git_dialog::{
     interactive_path_future, render_branch_section, render_file_changes_box, show_toast,

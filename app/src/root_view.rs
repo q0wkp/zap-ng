@@ -20,17 +20,17 @@ use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::{vec2f, Vector2F};
 use serde::{Deserialize, Serialize};
 use settings::Setting as _;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::user_preferences::GetUserPreferences as _;
-use zap_ng_ui::elements::{
+use warp_core::context_flag::ContextFlag;
+use warp_core::user_preferences::GetUserPreferences as _;
+use warpui::elements::{
     Border, ChildAnchor, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
 };
-use zap_ng_ui::keymap::{EditableBinding, FixedBinding};
-use zap_ng_ui::platform::{WindowBounds, WindowStyle};
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::rendering::OnGPUDeviceSelected;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{
+use warpui::keymap::{EditableBinding, FixedBinding};
+use warpui::platform::{WindowBounds, WindowStyle};
+use warpui::presenter::ChildView;
+use warpui::rendering::OnGPUDeviceSelected;
+use warpui::windowing::WindowManager;
+use warpui::{
     id, AddWindowOptions, AppContext, DisplayId, Element, Entity, EntityId, FocusContext,
     NextNewWindowsHasThisWindowsBoundsUponClose, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle, WindowId,
@@ -54,8 +54,8 @@ use crate::changelog_model::ChangelogRequestType;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType};
 use crate::drive::export::ExportManager;
-use crate::drive::items::ZapNGDriveItemId;
-use crate::drive::{ObjectTypeAndId, ZapNGDriveObjectArgs, ZapNGDriveObjectSettings};
+use crate::drive::items::WarpDriveItemId;
+use crate::drive::{ObjectTypeAndId, OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
 use crate::experiments::{BlockOnboarding, Experiment};
 use crate::features::FeatureFlag;
 use crate::interval_timer::IntervalTimer;
@@ -76,7 +76,7 @@ use crate::terminal::keys_settings::KeysSettings;
 use crate::terminal::shell::ShellType;
 use crate::terminal::view::cell_size_and_padding;
 use crate::themes::onboarding_theme_picker_themes;
-use crate::themes::theme::{AnsiColorIdentifier, Blend, Fill, ThemeKind, ZapNGThemeConfig};
+use crate::themes::theme::{AnsiColorIdentifier, Blend, Fill, ThemeKind, WarpThemeConfig};
 use crate::uri::OpenMCPSettingsArgs;
 use crate::util::bindings::{self, is_binding_pty_compliant};
 use crate::util::traffic_lights::{traffic_light_data, TrafficLightData, TrafficLightMouseStates};
@@ -287,11 +287,11 @@ pub fn init(app: &mut AppContext) {
 
     app.add_global_action(
         "root_view:open_drive_object_new_window",
-        open_zap_ng_drive_object,
+        open_warp_drive_object,
     );
     app.add_action(
         "root_view:open_drive_object_existing_window",
-        RootView::open_zap_ng_drive_object_in_existing_window,
+        RootView::open_warp_drive_object_in_existing_window,
     );
 
     app.add_global_action(
@@ -726,7 +726,7 @@ fn path_if_directory(path: &Path) -> Option<&Path> {
 /// Opens a new window with the workspace configured according to `source`. Returns the
 /// newly-opened window ID and a handle to the root view in that window.
 ///
-/// This is the canonical way to open a new ZapNG window - all other entrypoints should delegate to
+/// This is the canonical way to open a new Warp window - all other entrypoints should delegate to
 /// it if possible.
 pub(crate) fn open_new_with_workspace_source(
     source: NewWorkspaceSource,
@@ -841,7 +841,7 @@ fn open_linear_issue_work_in_new_window(args: &LinearIssueWork, ctx: &mut AppCon
     });
 }
 
-fn open_zap_ng_drive_object(arg: &ZapNGDriveObjectArgs, ctx: &mut AppContext) {
+fn open_warp_drive_object(arg: &OpenWarpDriveObjectArgs, ctx: &mut AppContext) {
     match arg.object_type {
         ObjectType::Notebook => open_new_workspace_with_notebook_open(
             SyncId::ServerId(arg.server_id),
@@ -867,7 +867,7 @@ fn display_object_missing_error_in_window(window_id: WindowId, ctx: &mut AppCont
 
 fn open_new_workspace_with_notebook_open(
     notebook_id: SyncId,
-    settings: ZapNGDriveObjectSettings,
+    settings: OpenWarpDriveObjectSettings,
     ctx: &mut AppContext,
 ) {
     open_new_with_workspace_source(
@@ -881,7 +881,7 @@ fn open_new_workspace_with_notebook_open(
 
 fn open_new_workspace_with_workflow_open(
     workflow_id: SyncId,
-    settings: ZapNGDriveObjectSettings,
+    settings: OpenWarpDriveObjectSettings,
     ctx: &mut AppContext,
 ) {
     open_new_with_workspace_source(
@@ -1160,7 +1160,7 @@ fn toggle_quake_mode_window(global_resource_handles: &GlobalResourceHandles, ctx
                     background_blur_radius_pixels: Some(*window_settings.background_blur_radius),
                     // Ignore the quake window for positioning the next window
                     anchor_new_windows_from_closed_position:
-                        zap_ng_ui::NextNewWindowsHasThisWindowsBoundsUponClose::No,
+                        warpui::NextNewWindowsHasThisWindowsBoundsUponClose::No,
                     on_gpu_driver_selected: on_gpu_driver_selected_callback(),
                     window_instance: Some(ChannelState::app_id().to_string() + "-hotkey"),
                     ..Default::default()
@@ -1227,11 +1227,11 @@ fn toggle_quake_mode_window(global_resource_handles: &GlobalResourceHandles, ctx
     };
 }
 
-/// This action will show or hide all of ZapNG's windows except the quake window
+/// This action will show or hide all of Warp's windows except the quake window
 ///
-/// - If ZapNG is active and has any windows, hide those windows.
-/// - If ZapNG is hidden, show all windows.
-/// - If ZapNG is active but has 0 normal windows, create a new window with a new session.
+/// - If Warp is active and has any windows, hide those windows.
+/// - If Warp is hidden, show all windows.
+/// - If Warp is active but has 0 normal windows, create a new window with a new session.
 fn show_or_hide_non_quake_mode_windows(_: &(), ctx: &mut AppContext) {
     let quake_window_id = get_quake_mode_state(ctx).map(|state| state.window_id);
     let non_quake_mode_window_ids = ctx
@@ -1242,7 +1242,7 @@ fn show_or_hide_non_quake_mode_windows(_: &(), ctx: &mut AppContext) {
         open_new(&(), ctx);
     }
     let windowing_model = ctx.windows();
-    // Now there is at least one window. If a ZapNG window is active, hide the app.
+    // Now there is at least one window. If a Warp window is active, hide the app.
     // Otherwise, show activate the app to show it in front.
     let active_window_id = windowing_model.active_window();
     match active_window_id {
@@ -1287,11 +1287,11 @@ pub enum NewWorkspaceSource {
     },
     NotebookById {
         id: SyncId,
-        settings: ZapNGDriveObjectSettings,
+        settings: OpenWarpDriveObjectSettings,
     },
     WorkflowById {
         id: SyncId,
-        settings: ZapNGDriveObjectSettings,
+        settings: OpenWarpDriveObjectSettings,
     },
     AgentSession {
         options: Box<NewTerminalOptions>,
@@ -1457,9 +1457,9 @@ impl RootView {
                 } else {
                     // When ZapNewSettingsModes is enabled, show onboarding before login for
                     // users who haven't completed it yet (tracked via a local UserPreferences key).
-                    let has_completed_local_onboarding = FeatureFlag::ZapNewSettingsModes.is_enabled()
+                    let has_completed_local_onboarding = FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
                         && has_completed_local_onboarding(ctx);
-                    let should_show_pre_login_onboarding = FeatureFlag::ZapNewSettingsModes.is_enabled()
+                    let should_show_pre_login_onboarding = FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
                         && FeatureFlag::AgentOnboarding.is_enabled()
                         && !has_completed_local_onboarding;
                     if FeatureFlag::ForceLogin.is_enabled() {
@@ -1519,7 +1519,7 @@ impl RootView {
                 // the default if it's not already set and the user is logging in.
                 #[cfg(target_os = "macos")]
                 {
-                    use zap_ng_ui_extras::user_preferences::UserPreferences;
+                    use warpui_extras::user_preferences::UserPreferences;
 
                     // Make sure we're interacting with user defaults instead
                     // of some other preferences store.  Apple implements some
@@ -1527,7 +1527,7 @@ impl RootView {
                     // defaults (like press-and-hold being either accented
                     // characters or key repeat), so we need to make sure we're
                     // interacting with the user defaults system.
-                    let user_defaults = zap_ng_ui_extras::user_preferences::user_defaults::UserDefaultsPreferencesStorage::new(None);
+                    let user_defaults = warpui_extras::user_preferences::user_defaults::UserDefaultsPreferencesStorage::new(None);
                     if user_defaults
                         .read_value("ApplePressAndHoldEnabled")
                         .unwrap_or_default()
@@ -1784,7 +1784,7 @@ impl RootView {
     }
 
     fn onboarding_theme_kind(theme_name: &str) -> Option<ThemeKind> {
-        ZapNGThemeConfig::new()
+        WarpThemeConfig::new()
             .theme_items()
             .find_map(|(kind, theme)| {
                 (theme.name().as_deref() == Some(theme_name)).then(|| kind.clone())
@@ -1959,9 +1959,9 @@ impl RootView {
         true
     }
 
-    pub fn open_zap_ng_drive_object_in_existing_window(
+    pub fn open_warp_drive_object_in_existing_window(
         &mut self,
-        arg: &ZapNGDriveObjectArgs,
+        arg: &OpenWarpDriveObjectArgs,
         ctx: &mut ViewContext<Self>,
     ) -> bool {
         if let AuthOnboardingState::Terminal(handle) = &self.auth_onboarding_state {
@@ -1971,7 +1971,7 @@ impl RootView {
                 ObjectType::Notebook => {
                     handle.update(ctx, |workspace, ctx| {
                         let initialized_section_states =
-                            workspace.has_zap_ng_drive_initialized_sections(ctx);
+                            workspace.has_warp_drive_initialized_sections(ctx);
                         let notebook_id = SyncId::ServerId(arg.server_id);
                         let settings = arg.settings.clone();
                         let _ = ctx.spawn(initialized_section_states, move |workspace, _, ctx| {
@@ -1987,7 +1987,7 @@ impl RootView {
                 ObjectType::Workflow => {
                     handle.update(ctx, |workspace, ctx| {
                         let initialized_section_states =
-                            workspace.has_zap_ng_drive_initialized_sections(ctx);
+                            workspace.has_warp_drive_initialized_sections(ctx);
                         let workflow_id = SyncId::ServerId(arg.server_id);
                         let settings = arg.settings.clone();
                         let _ = ctx.spawn(initialized_section_states, move |workspace, _, ctx| {
@@ -2007,16 +2007,16 @@ impl RootView {
                     }
 
                     let item_id =
-                        ZapNGDriveItemId::Object(ObjectTypeAndId::from_generic_string_object(
+                        WarpDriveItemId::Object(ObjectTypeAndId::from_generic_string_object(
                             GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                             SyncId::ServerId(arg.server_id),
                         ));
 
                     handle.update(ctx, |workspace, ctx| {
                         let initialized_section_states =
-                            workspace.has_zap_ng_drive_initialized_sections(ctx);
+                            workspace.has_warp_drive_initialized_sections(ctx);
                         let _ = ctx.spawn(initialized_section_states, move |workspace, _, ctx| {
-                            workspace.view_in_and_focus_zap_ng_drive(item_id, ctx);
+                            workspace.view_in_and_focus_warp_drive(item_id, ctx);
                         });
                     });
                 }
@@ -2029,14 +2029,14 @@ impl RootView {
                         return false;
                     }
 
-                    let item_id = ZapNGDriveItemId::Object(ObjectTypeAndId::Folder(
+                    let item_id = WarpDriveItemId::Object(ObjectTypeAndId::Folder(
                         SyncId::ServerId(arg.server_id),
                     ));
                     handle.update(ctx, |workspace, ctx| {
                         let initialized_section_states =
-                            workspace.has_zap_ng_drive_initialized_sections(ctx);
+                            workspace.has_warp_drive_initialized_sections(ctx);
                         let _ = ctx.spawn(initialized_section_states, move |workspace, _, ctx| {
-                            workspace.view_in_and_focus_zap_ng_drive(item_id, ctx);
+                            workspace.view_in_and_focus_warp_drive(item_id, ctx);
                         });
                     });
                 }
@@ -2094,7 +2094,7 @@ impl RootView {
     }
 
     /// Insert a command that should create a subshell. If we support bootstrapping AKA
-    /// "zapngifying" its [`ShellType`], set a flag to automatically bootstrap it when the command's
+    /// "warpifying" its [`ShellType`], set a flag to automatically bootstrap it when the command's
     /// block receives the [`AfterBlockStarted`] event.
     pub fn insert_subshell_command_and_bootstrap_if_supported(
         &mut self,
@@ -2240,7 +2240,7 @@ impl RootView {
                 } else if let AuthOnboardingState::NeedsSsoLink { .. } = &self.auth_onboarding_state
                 {
                     // We should be able to access their SSO state; if not, default to true,
-                    // since we should err on the side of them _not_ being able to use ZapNG.
+                    // since we should err on the side of them _not_ being able to use Warp.
                     if auth_state.needs_sso_link() == Some(false) {
                         self.auth_onboarding_state.complete_sso_link(ctx);
                     }
@@ -2313,12 +2313,12 @@ impl RootView {
                 // ZapNG 已移除 log_out 入口,关闭时不再触发登出。
             }
             AuthOverrideWarningModalEvent::BulkExport => {
-                self.export_all_zap_ng_drive_objects(ctx);
+                self.export_all_warp_drive_objects(ctx);
             }
         }
     }
 
-    fn export_all_zap_ng_drive_objects(&mut self, ctx: &mut ViewContext<Self>) {
+    fn export_all_warp_drive_objects(&mut self, ctx: &mut ViewContext<Self>) {
         let window_id = ctx.window_id();
         let object_store_model = ObjectStoreModel::as_ref(ctx);
         let exportable_objects = object_store_model.get_all_exportable_object_ids();
@@ -2394,11 +2394,11 @@ impl RootView {
     #[cfg(feature = "voice_input")]
     fn maybe_stop_active_voice_input(
         &mut self,
-        key_code: &zap_ng_ui::platform::keyboard::KeyCode,
+        key_code: &warpui::platform::keyboard::KeyCode,
         ctx: &mut ViewContext<Self>,
     ) -> bool {
         use voice_input::{VoiceInput, VoiceInputState, VoiceInputToggledFrom};
-        use zap_ng_ui::event::KeyState;
+        use warpui::event::KeyState;
 
         use crate::settings::AISettings;
 
@@ -2446,7 +2446,9 @@ impl RootView {
             return;
         };
 
-        if FeatureFlag::ZapNewSettingsModes.is_enabled() && FeatureFlag::TabConfigs.is_enabled() {
+        if FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
+            && FeatureFlag::TabConfigs.is_enabled()
+        {
             let intention = tutorial.intention();
             // Terminal-intent users skip the session config modal.
             if matches!(intention, OnboardingIntention::AgentDrivenDevelopment) {
@@ -2546,10 +2548,10 @@ impl View for RootView {
 
         cfg_if::cfg_if! {
             if #[cfg(feature = "voice_input")] {
-                use zap_ng_ui::elements::{EventHandler, DispatchEventResult};
+                use warpui::elements::{EventHandler, DispatchEventResult};
                 EventHandler::new(stack.finish())
                     .on_modifier_state_changed(|ctx, _app, key_code, key_state| {
-                        if matches!(key_state, zap_ng_ui::event::KeyState::Released) {
+                        if matches!(key_state, warpui::event::KeyState::Released) {
                             ctx.dispatch_action("root_view:maybe_stop_active_voice_input", *key_code);
                         }
                         DispatchEventResult::PropagateToParent
@@ -2561,7 +2563,7 @@ impl View for RootView {
         }
     }
 
-    fn keymap_context(&self, app: &AppContext) -> zap_ng_ui::keymap::Context {
+    fn keymap_context(&self, app: &AppContext) -> warpui::keymap::Context {
         let mut context = Self::default_keymap_context();
         if quake_mode_window_is_open() {
             context.set.insert(flags::QUAKE_WINDOW_OPEN_FLAG);

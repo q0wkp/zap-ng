@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::elements::MouseStateHandle;
+use warp_core::ui::Icon;
+use warpui::assets::asset_cache::AssetSource;
+use warpui::elements::MouseStateHandle;
 
 use super::{ChipHorizontalAlignment, MessageItem};
 

@@ -48,8 +48,8 @@ impl RenderableBlock for RenderableParagraph {
     fn layout(
         &mut self,
         model: &RenderState,
-        ctx: &mut zap_ng_ui::LayoutContext,
-        app: &zap_ng_ui::AppContext,
+        ctx: &mut warpui::LayoutContext,
+        app: &warpui::AppContext,
     ) {
         self.placeholder
             .layout(&self.viewport_item, model, ctx, app, |_| {
@@ -60,12 +60,7 @@ impl RenderableBlock for RenderableParagraph {
             });
     }
 
-    fn paint(
-        &mut self,
-        model: &RenderState,
-        ctx: &mut RenderContext,
-        _app: &zap_ng_ui::AppContext,
-    ) {
+    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, _app: &warpui::AppContext) {
         let content = model.content();
         let paragraph = extract_block!(self.viewport_item, content, (block, BlockItem::Paragraph(inner)) => block.paragraph(inner));
 

@@ -5,8 +5,8 @@
 
 use chrono::{Duration, Local};
 use fuzzy_match::FuzzyMatchResult;
-use zap_ng_core::command::ExitCode;
-use zap_ng_ui::{App, SingletonEntity};
+use warp_core::command::ExitCode;
+use warpui::{App, SingletonEntity};
 
 use crate::search::ai_context_menu::blocks::data_source::BlockDataSource;
 use crate::search::ai_context_menu::blocks::search_item::BlockSearchItem;

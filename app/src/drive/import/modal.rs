@@ -5,18 +5,18 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
     Container, CornerRadius, CrossAxisAlignment, Flex, Highlight, MouseStateHandle,
     OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth,
     Shrinkable, Stack, Text,
 };
-use zap_ng_ui::platform::{FilePickerConfiguration, FileType};
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::platform::{FilePickerConfiguration, FileType};
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
@@ -25,7 +25,7 @@ use crate::appearance::Appearance;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::{Owner, StoredObject};
 use crate::server::ids::SyncId;
-use crate::themes::theme::ZapNGTheme;
+use crate::themes::theme::WarpTheme;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const CLOSE_BUTTON_SIZE: f32 = 24.;
@@ -186,7 +186,7 @@ impl ImportModal {
     fn render_breadcrumbs(
         &self,
         appearance: &Appearance,
-        theme: &ZapNGTheme,
+        theme: &WarpTheme,
         app: &AppContext,
     ) -> Box<dyn Element> {
         let (breadcrumb_text, highlight_indices) = self.breadcrumb(app);
@@ -224,7 +224,7 @@ impl ImportModal {
     fn render_header(
         &self,
         appearance: &Appearance,
-        theme: &ZapNGTheme,
+        theme: &WarpTheme,
         app: &AppContext,
     ) -> Box<dyn Element> {
         let top_row = Flex::row()
@@ -264,7 +264,7 @@ impl ImportModal {
             .finish()
     }
 
-    fn render_body(&self, theme: &ZapNGTheme) -> Box<dyn Element> {
+    fn render_body(&self, theme: &WarpTheme) -> Box<dyn Element> {
         Container::new(
             ConstrainedBox::new(
                 ClippedScrollable::vertical(

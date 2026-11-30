@@ -13,15 +13,15 @@ use std::path::{Path, PathBuf};
 use ai::skills::{
     home_skills_path, provider_rank, ParsedSkill, SkillProvider, SKILL_PROVIDER_DEFINITIONS,
 };
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::prelude::MouseStateHandle;
-use zap_ng_ui::{AppContext, Element, EventContext, SingletonEntity};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::Icon;
+use warpui::prelude::MouseStateHandle;
+use warpui::{AppContext, Element, EventContext, SingletonEntity};
 
 use super::{SkillDescriptor, SkillManager};
 use crate::ai::blocklist::view_util::render_provider_icon_button;
-use crate::zap_ng_managed_paths_watcher::zap_ng_managed_skill_dirs;
+use crate::warp_managed_paths_watcher::warp_managed_skill_dirs;
 
 /// Deduplicates skills by **name and owning directory**, keeping a single best representative per
 /// skill name within each directory.
@@ -153,7 +153,7 @@ pub fn icon_override_for_skill_name(name: &str) -> Option<Icon> {
 pub fn skill_path_from_file_path(file_path: &Path) -> Option<PathBuf> {
     for definition in SKILL_PROVIDER_DEFINITIONS.iter() {
         let home_skill_dirs = if definition.provider == SkillProvider::Warp {
-            zap_ng_managed_skill_dirs()
+            warp_managed_skill_dirs()
         } else {
             home_skills_path(definition.provider).into_iter().collect()
         };

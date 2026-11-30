@@ -14,10 +14,10 @@ use cocoa::base::{id, nil};
 use cocoa::foundation::{NSAutoreleasePool, NSString};
 use command::r#async::Command;
 use instant::Instant;
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::AppId;
-use zap_ng_ui::platform::mac::make_nsstring;
-use zap_ng_ui::ApplicationBundleInfo;
+use warp_core::channel::ChannelState;
+use warp_core::AppId;
+use warpui::platform::mac::make_nsstring;
+use warpui::ApplicationBundleInfo;
 
 use super::*;
 
@@ -354,14 +354,14 @@ pub fn open_file_path_with_line_and_col(
         }
 
         // NSWorkspace's default-app routing can hand files to a sibling
-        // ZapNG channel (e.g. Stable handling files while Preview is running).
-        // When the resolved default is a different ZapNG, open with the
+        // Warp channel (e.g. Stable handling files while Preview is running).
+        // When the resolved default is a different Warp, open with the
         // running channel's bundle directly.
         let bundle_id = unsafe { default_app_to_open_path(full_path) };
         if let Some(bundle_id) = bundle_id.as_deref() {
             let current = ChannelState::app_id().to_string();
             if bundle_id != current
-                && is_zap_ng_bundle(bundle_id)
+                && is_warp_bundle(bundle_id)
                 && open_with_bundle(&current, full_path)
             {
                 return;
@@ -371,7 +371,7 @@ pub fn open_file_path_with_line_and_col(
     ctx.open_file_path(full_path);
 }
 
-fn is_zap_ng_bundle(bundle_id: &str) -> bool {
+fn is_warp_bundle(bundle_id: &str) -> bool {
     AppId::parse(bundle_id)
         .map(|id| {
             id.qualifier() == "dev"

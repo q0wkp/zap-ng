@@ -10,14 +10,14 @@ use std::borrow::Cow;
 
 pub use model::*;
 use pathfinder_color::ColorU;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
     Border, Container, CrossAxisAlignment, Expanded, Flex, ParentElement, Text,
 };
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use warpui::keymap::Keystroke;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::ai::blocklist::agent_view::ENTER_AGENT_VIEW_NEW_CONVERSATION_KEYSTROKE;
 use crate::cmd_or_ctrl_shift;
@@ -266,7 +266,7 @@ pub fn render_agent_shortcuts_view(
 }
 
 pub mod styles {
-    use zap_ng_core::ui::appearance::Appearance;
+    use warp_core::ui::appearance::Appearance;
 
     pub fn keystroke_size(appearance: &Appearance) -> f32 {
         font_size(appearance) + 2.

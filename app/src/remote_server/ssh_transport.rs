@@ -24,7 +24,7 @@ use remote_server::setup::{
 };
 use remote_server::ssh::ssh_args;
 use remote_server::transport::{Connection, RemoteTransport};
-use zap_ng_ui::r#async::{executor, FutureExt as _};
+use warpui::r#async::{executor, FutureExt as _};
 
 /// SSH transport: connects via a ControlMaster socket.
 ///

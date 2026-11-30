@@ -8,21 +8,21 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::Icon;
-use zap_ng_core::{send_telemetry_from_ctx, HostId, SessionId};
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::Icon;
+use warp_core::{send_telemetry_from_ctx, HostId, SessionId};
+use warp_util::path::LineAndColumnArg;
+use warpui::elements::{
     resizable_state_handle, ChildView, ConstrainedBox, Container, CrossAxisAlignment, DragBarSide,
     Element, Empty, Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
     Resizable, ResizableStateHandle, Shrinkable,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle, WeakViewHandle,
 };
-use zap_ng_util::path::LineAndColumnArg;
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_conversations_model::AgentConversationsModel;
@@ -44,7 +44,7 @@ use crate::pane_group::{
 };
 #[cfg(feature = "local_fs")]
 use crate::server::telemetry::CodePanelsFileOpenEntrypoint;
-use crate::server::telemetry::{FileTreeSource, ZapNGDriveSource};
+use crate::server::telemetry::{FileTreeSource, WarpDriveSource};
 use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
 use crate::skill_manager::{SkillManagerPanel, SkillManagerPanelEvent};
 use crate::ssh_manager::SshManagerPanel;
@@ -79,7 +79,7 @@ use crate::TelemetryEvent;
 struct MouseStateHandles {
     project_explorer_button: MouseStateHandle,
     global_search_button: MouseStateHandle,
-    zap_ng_drive_button: MouseStateHandle,
+    warp_drive_button: MouseStateHandle,
     conversation_list_view_button: MouseStateHandle,
     ssh_manager_button: MouseStateHandle,
     server_file_browser_button: MouseStateHandle,
@@ -90,7 +90,7 @@ struct MouseStateHandles {
 pub enum LeftPanelAction {
     ProjectExplorer,
     GlobalSearch { entry_focus: GlobalSearchEntryFocus },
-    ZapNGDrive,
+    WarpDrive,
     ConversationListView,
     SshManager,
     ServerFileBrowser,
@@ -100,7 +100,7 @@ pub enum LeftPanelAction {
 pub enum LeftPanelEvent {
     #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     FileTree(pane_group::Event),
-    ZapNGDrive(DrivePanelEvent),
+    WarpDrive(DrivePanelEvent),
     ServerFileBrowser(ServerFileBrowserEvent),
     #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     OpenFileWithTarget {
@@ -125,7 +125,7 @@ pub enum LeftPanelEvent {
     ShowDeleteConfirmationDialog {
         conversation_id: AIConversationId,
         conversation_title: String,
-        terminal_view_id: Option<zap_ng_ui::EntityId>,
+        terminal_view_id: Option<warpui::EntityId>,
     },
     /// 用户从 SSH 管理器树点击 server / 双击 / 右键 "编辑" → 主窗口应在中央
     /// 区开/聚焦 `SshServerPane`(具体 `WorkspaceView::open_ssh_server`)。
@@ -149,7 +149,7 @@ pub enum LeftPanelEvent {
 pub enum ToolPanelView {
     ProjectExplorer,
     GlobalSearch { entry_focus: GlobalSearchEntryFocus },
-    ZapNGDrive,
+    WarpDrive,
     ConversationListView,
     SshManager,
     ServerFileBrowser,
@@ -159,7 +159,7 @@ pub enum ToolPanelView {
 /// Encapsulates the active view state to enforce that all mutations go through
 /// `active_view_state::set`, which handles necessary side effects.
 mod active_view_state {
-    use zap_ng_ui::ViewContext;
+    use warpui::ViewContext;
 
     use super::ToolPanelView;
 
@@ -198,9 +198,9 @@ mod active_view_state {
 }
 
 pub struct ToolbeltButtonConfig {
-    pub icon: zap_ng_core::ui::Icon,
+    pub icon: warp_core::ui::Icon,
     /// Optional icon to use when the given toolbelt option is in an active state.
-    pub active_icon: Option<zap_ng_core::ui::Icon>,
+    pub active_icon: Option<warp_core::ui::Icon>,
     pub tooltip_text: String,
     pub action: LeftPanelAction,
     /// Whether the button should be rendered with an "active" state.
@@ -219,7 +219,7 @@ pub struct LeftPanelView {
     resizable_state_handle: ResizableStateHandle,
     mouse_state_handles: MouseStateHandles,
     close_button_mouse_state: MouseStateHandle,
-    zap_ng_drive_view: ViewHandle<DrivePanel>,
+    warp_drive_view: ViewHandle<DrivePanel>,
     conversation_list_view: ViewHandle<ConversationListView>,
     ssh_manager_view: ViewHandle<SshManagerPanel>,
     server_file_browser_view: ViewHandle<ServerFileBrowserView>,
@@ -266,7 +266,7 @@ impl LeftPanelView {
                 resizable_state_handle(600.0)
             }
         };
-        let zap_ng_drive_view = ctx.add_typed_action_view(DrivePanel::new);
+        let warp_drive_view = ctx.add_typed_action_view(DrivePanel::new);
         let conversation_list_view = ctx.add_typed_action_view(ConversationListView::new);
         let ssh_manager_view = ctx.add_typed_action_view(SshManagerPanel::new);
         let server_file_browser_view = ctx.add_typed_action_view(ServerFileBrowserView::new);
@@ -309,8 +309,8 @@ impl LeftPanelView {
             }
         });
 
-        ctx.subscribe_to_view(&zap_ng_drive_view, |_me, _, event, ctx| {
-            ctx.emit(LeftPanelEvent::ZapNGDrive(event.clone()));
+        ctx.subscribe_to_view(&warp_drive_view, |_me, _, event, ctx| {
+            ctx.emit(LeftPanelEvent::WarpDrive(event.clone()));
         });
         ctx.subscribe_to_view(&server_file_browser_view, |_me, _, event, ctx| {
             ctx.emit(LeftPanelEvent::ServerFileBrowser(event.clone()));
@@ -333,7 +333,7 @@ impl LeftPanelView {
             }
         });
 
-        let active_view = views.first().copied().unwrap_or(ToolPanelView::ZapNGDrive);
+        let active_view = views.first().copied().unwrap_or(ToolPanelView::WarpDrive);
         let toolbelt_buttons = views
             .iter()
             .map(|view| Self::create_toolbelt_button_config(view, ctx))
@@ -406,7 +406,7 @@ impl LeftPanelView {
             resizable_state_handle,
             mouse_state_handles: Default::default(),
             close_button_mouse_state: Default::default(),
-            zap_ng_drive_view,
+            warp_drive_view,
             conversation_list_view,
             ssh_manager_view,
             server_file_browser_view,
@@ -514,17 +514,17 @@ impl LeftPanelView {
                     tooltip_keybinding_names,
                 }
             }
-            ToolPanelView::ZapNGDrive => {
+            ToolPanelView::WarpDrive => {
                 let tooltip_keybinding_names = vec![
                     LEFT_PANEL_WARP_DRIVE_BINDING_NAME,
                     TOGGLE_WARP_DRIVE_BINDING_NAME,
                 ];
 
                 ToolbeltButtonConfig {
-                    icon: Icon::ZapNGDrive,
+                    icon: Icon::WarpDrive,
                     active_icon: None,
                     tooltip_text: crate::t!("workspace-left-panel-warp-drive"),
-                    action: LeftPanelAction::ZapNGDrive,
+                    action: LeftPanelAction::WarpDrive,
                     render_with_active_state: false,
                     tooltip_keybinding: toolbelt_tooltip_keybinding(&tooltip_keybinding_names, ctx),
                     tooltip_keybinding_names,
@@ -587,7 +587,7 @@ impl LeftPanelView {
 
     fn get_or_create_global_search_view_for_pane_group(
         &mut self,
-        pane_group_id: zap_ng_ui::EntityId,
+        pane_group_id: warpui::EntityId,
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<GlobalSearchView> {
         if let Some(view) = self
@@ -613,7 +613,7 @@ impl LeftPanelView {
 
     fn get_or_create_file_tree_view_for_pane_group(
         &mut self,
-        pane_group_id: zap_ng_ui::EntityId,
+        pane_group_id: warpui::EntityId,
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<FileTreeView> {
         if let Some(view) = self
@@ -691,16 +691,16 @@ impl LeftPanelView {
         self.active_view.get()
     }
 
-    pub fn is_zap_ng_drive_active(&self) -> bool {
-        self.active_view.get() == ToolPanelView::ZapNGDrive
+    pub fn is_warp_drive_active(&self) -> bool {
+        self.active_view.get() == ToolPanelView::WarpDrive
     }
 
     pub fn is_file_tree_active(&self) -> bool {
         self.active_view.get() == ToolPanelView::ProjectExplorer
     }
 
-    pub fn zap_ng_drive_view(&self) -> &ViewHandle<DrivePanel> {
-        &self.zap_ng_drive_view
+    pub fn warp_drive_view(&self) -> &ViewHandle<DrivePanel> {
+        &self.warp_drive_view
     }
 
     pub(crate) fn auto_expand_active_file_tree_to_most_recent_directory(
@@ -837,10 +837,10 @@ impl LeftPanelView {
                     ctx,
                 );
             }
-            ToolPanelView::ZapNGDrive => {
-                ctx.focus(&self.zap_ng_drive_view);
-                self.zap_ng_drive_view.update(ctx, |view, ctx| {
-                    view.reset_focused_index_in_zap_ng_drive(true, ctx);
+            ToolPanelView::WarpDrive => {
+                ctx.focus(&self.warp_drive_view);
+                self.warp_drive_view.update(ctx, |view, ctx| {
+                    view.reset_focused_index_in_warp_drive(true, ctx);
                 });
             }
             ToolPanelView::ConversationListView => {
@@ -1024,7 +1024,7 @@ impl LeftPanelView {
                 LeftPanelAction::GlobalSearch { .. } => {
                     matches!(self.active_view.get(), ToolPanelView::GlobalSearch { .. })
                 }
-                LeftPanelAction::ZapNGDrive => self.active_view.get() == ToolPanelView::ZapNGDrive,
+                LeftPanelAction::WarpDrive => self.active_view.get() == ToolPanelView::WarpDrive,
                 LeftPanelAction::ConversationListView => {
                     self.active_view.get() == ToolPanelView::ConversationListView
                 }
@@ -1152,20 +1152,20 @@ impl LeftPanelView {
                     send_telemetry_from_ctx!(TelemetryEvent::GlobalSearchOpened, ctx);
                 }
             }
-            LeftPanelAction::ZapNGDrive => {
-                active_view_state::set(self, ToolPanelView::ZapNGDrive, ctx);
+            LeftPanelAction::WarpDrive => {
+                active_view_state::set(self, ToolPanelView::WarpDrive, ctx);
                 if force_open {
                     send_telemetry_from_ctx!(
-                        TelemetryEvent::ZapNGDriveOpened {
-                            source: ZapNGDriveSource::ForceOpened,
+                        TelemetryEvent::WarpDriveOpened {
+                            source: WarpDriveSource::ForceOpened,
                             is_code_mode_v2: true
                         },
                         ctx
                     );
                 } else {
                     send_telemetry_from_ctx!(
-                        TelemetryEvent::ZapNGDriveOpened {
-                            source: ZapNGDriveSource::LeftPanelToolbelt,
+                        TelemetryEvent::WarpDriveOpened {
+                            source: WarpDriveSource::LeftPanelToolbelt,
                             is_code_mode_v2: true
                         },
                         ctx
@@ -1198,7 +1198,7 @@ impl LeftPanelView {
 
     fn deactivate_file_tree_view_for_pane_group(
         &self,
-        pane_group_id: zap_ng_ui::EntityId,
+        pane_group_id: warpui::EntityId,
         ctx: &mut ViewContext<Self>,
     ) {
         if let Some(view) = self
@@ -1282,7 +1282,7 @@ impl View for LeftPanelView {
                         ctx.focus(&view);
                     }
                 }
-                ToolPanelView::ZapNGDrive => ctx.focus(&self.zap_ng_drive_view),
+                ToolPanelView::WarpDrive => ctx.focus(&self.warp_drive_view),
                 ToolPanelView::ConversationListView => ctx.focus(&self.conversation_list_view),
                 ToolPanelView::SshManager => ctx.focus(&self.ssh_manager_view),
                 ToolPanelView::ServerFileBrowser => ctx.focus(&self.server_file_browser_view),
@@ -1297,7 +1297,7 @@ impl View for LeftPanelView {
         let mouse_state_handles = vec![
             self.mouse_state_handles.project_explorer_button.clone(),
             self.mouse_state_handles.global_search_button.clone(),
-            self.mouse_state_handles.zap_ng_drive_button.clone(),
+            self.mouse_state_handles.warp_drive_button.clone(),
             self.mouse_state_handles
                 .conversation_list_view_button
                 .clone(),
@@ -1351,9 +1351,9 @@ impl View for LeftPanelView {
                     Shrinkable::new(1.0, Container::new(Empty::new().finish()).finish()).finish()
                 }
             }
-            ToolPanelView::ZapNGDrive => Shrinkable::new(
+            ToolPanelView::WarpDrive => Shrinkable::new(
                 1.0,
-                Container::new(ChildView::new(&self.zap_ng_drive_view).finish())
+                Container::new(ChildView::new(&self.warp_drive_view).finish())
                     .with_padding_left(2.)
                     .with_padding_right(2.)
                     .finish(),
@@ -1422,7 +1422,7 @@ impl View for LeftPanelView {
         })
         .finish();
 
-        if zap_ng_ui::platform::is_mobile_device() {
+        if warpui::platform::is_mobile_device() {
             return panel_content;
         }
 

@@ -1,7 +1,7 @@
 use ordered_float::OrderedFloat;
-use zap_ng_ui::elements::{ConstrainedBox, Container, Flex, ParentElement, Text};
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use warpui::elements::{ConstrainedBox, Container, Flex, ParentElement, Text};
+use warpui::fonts::{Properties, Weight};
+use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;

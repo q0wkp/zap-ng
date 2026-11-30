@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use sum_tree::SumTree;
-use zap_ng_ui::elements::ListIndentLevel;
+use warpui::elements::ListIndentLevel;
 
 use crate::content::cursor::BufferSumTree;
 use crate::content::text::{

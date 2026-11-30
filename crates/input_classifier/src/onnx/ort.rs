@@ -11,7 +11,7 @@ use ort::tensor::ArrayExtensions as _;
 use ort::value::Value;
 use parking_lot::Mutex;
 use tokenizers::Tokenizer;
-use zap_ng_completer::ParsedTokensSnapshot;
+use warp_completer::ParsedTokensSnapshot;
 
 use super::{ClassificationResult, Model};
 

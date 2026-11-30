@@ -10,10 +10,10 @@ use std::sync::MutexGuard;
 use pathfinder_geometry::vector::Vector2F;
 use serde::{Deserialize, Serialize};
 use sum_tree::{Cursor, SeekBias};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::elements::ClippedScrollStateHandle;
-use zap_ng_ui::units::{IntoLines, IntoPixels, Lines, Pixels};
-use zap_ng_ui::{AppContext, ModelHandle};
+use warp_core::features::FeatureFlag;
+use warpui::elements::ClippedScrollStateHandle;
+use warpui::units::{IntoLines, IntoPixels, Lines, Pixels};
+use warpui::{AppContext, ModelHandle};
 
 use super::block_list_element::{
     GridType, SnackbarHeader, SnackbarHeaderState, SnackbarPoint, VisibleItem,

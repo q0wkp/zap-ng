@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+use warpui::{Entity, ModelContext, SingletonEntity};
 
 use super::nodes::{self, FileId};
 use crate::cloud_object::model::persistence::ObjectStoreModel;

@@ -8,11 +8,11 @@
 //! This module provides common styling functions used across all inline menu
 //! implementations (models, slash commands, conversations) to ensure consistent
 //! visual design matching the Figma specifications.
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::color::blend::Blend;
-use zap_ng_core::ui::theme::{Fill, ZapNGTheme};
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::theme::{Fill, WarpTheme};
+use warpui::color::ColorU;
+use warpui::{AppContext, SingletonEntity};
 
 use crate::ai::blocklist::agent_view::agent_view_bg_fill;
 use crate::search::result_renderer::ItemHighlightState;
@@ -51,15 +51,15 @@ pub fn item_background(
     }
 }
 
-pub fn primary_text_color(theme: &ZapNGTheme, background: Fill) -> Fill {
+pub fn primary_text_color(theme: &WarpTheme, background: Fill) -> Fill {
     theme.main_text_color(background)
 }
 
-pub fn secondary_text_color(theme: &ZapNGTheme, background: Fill) -> Fill {
+pub fn secondary_text_color(theme: &WarpTheme, background: Fill) -> Fill {
     theme.sub_text_color(background)
 }
 
-pub fn disabled_text_color(theme: &ZapNGTheme, background: Fill) -> Fill {
+pub fn disabled_text_color(theme: &WarpTheme, background: Fill) -> Fill {
     theme.disabled_text_color(background)
 }
 

@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use string_offset::CharOffset;
-use zap_ng_ui::text::TextBuffer;
+use warpui::text::TextBuffer;
 
 /// Returns the offset of the first newline above a paragraph start before the current position.
 pub fn find_previous_paragraph_start<'a, T, C>(buffer: &'a T, offset: C) -> Option<CharOffset>

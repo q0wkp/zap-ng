@@ -10,9 +10,9 @@ use std::sync::Arc;
 
 use string_offset::CharOffset;
 use sum_tree::{Cursor, Dimension};
-use zap_ng_ui::geometry::vector::Vector2F;
-use zap_ng_ui::text_layout::Line;
-use zap_ng_ui::units::{IntoPixels, Pixels};
+use warpui::geometry::vector::Vector2F;
+use warpui::text_layout::Line;
+use warpui::units::{IntoPixels, Pixels};
 
 use super::{
     BlockItem, BlockSpacing, HorizontalRuleConfig, ImageBlockConfig, LaidOutEmbeddedItem,

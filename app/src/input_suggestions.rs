@@ -15,13 +15,13 @@ use fuzzy_match::match_indices;
 use itertools::Itertools;
 use pathfinder_geometry::vector::vec2f;
 use warp_command_signatures::IconType;
-use zap_ng_completer::completer::{
+use warp_completer::completer::{
     MatchType, PathSeparators, Suggestion, SuggestionResults, SuggestionType,
 };
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::theme::AnsiColorIdentifier;
-use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::elements::{
     Align, AnchorPair, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, DispatchEventResult, DropShadow, Element, Empty, EventHandler, Expanded,
     Flex, Highlight, Hoverable, Icon, MouseStateHandle, OffsetPositioning, OffsetType,
@@ -30,9 +30,9 @@ use zap_ng_ui::elements::{
     ScrollbarWidth, Shrinkable, SizeConstraintCondition, SizeConstraintSwitch, Stack, Text,
     UniformList, UniformListState, XAxisAnchor, YAxisAnchor,
 };
-use zap_ng_ui::fonts::{Cache, Properties, Weight};
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::{Cache, Properties, Weight};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, WeakViewHandle,
 };
 
@@ -596,13 +596,13 @@ impl InputSuggestions {
                 ctx.emit_a11y_content(AccessibilityContent::new(
                     format!("Suggestion: {text}.\n"),
                     desc,
-                    ZapNGA11yRole::MenuItemRole,
+                    WarpA11yRole::MenuItemRole,
                 ));
             }
             (Some(text), None) => {
                 ctx.emit_a11y_content(AccessibilityContent::new_without_help(
                     format!("Suggestion: {text}.\n"),
-                    ZapNGA11yRole::MenuItemRole,
+                    WarpA11yRole::MenuItemRole,
                 ));
             }
             _ => {}
@@ -626,7 +626,7 @@ impl InputSuggestions {
         if let Some(text) = self.get_selected_item_text() {
             ctx.emit_a11y_content(AccessibilityContent::new_without_help(
                 format!("Selected: {text}"),
-                ZapNGA11yRole::MenuItemRole,
+                WarpA11yRole::MenuItemRole,
             ));
         }
     }
@@ -651,7 +651,7 @@ impl InputSuggestions {
     ) {
         ctx.emit_a11y_content(AccessibilityContent::new_without_help(
             "Closed suggestions.",
-            ZapNGA11yRole::UserAction,
+            WarpA11yRole::UserAction,
         ));
         ctx.emit(Event::CloseSuggestion {
             should_restore_buffer_before_history_up,
@@ -815,7 +815,7 @@ impl InputSuggestions {
                                     Properties::default()
                                         .weight(appearance.monospace_font_weight()),
                                 )
-                                .autosize_text(zap_ng_core::ui::builder::MIN_FONT_SIZE)
+                                .autosize_text(warp_core::ui::builder::MIN_FONT_SIZE)
                                 .with_color(main_text);
 
                                 let matches = item.matches.clone();
@@ -1096,7 +1096,7 @@ impl View for InputSuggestions {
             // TODO use bindings from user settings
             "Navigate with tab and shift-tab, and confirm with enter. Execute selected command \
                 with command + enter. Esc leaves the suggestions menu.",
-            ZapNGA11yRole::MenuRole,
+            WarpA11yRole::MenuRole,
         ))
     }
 }

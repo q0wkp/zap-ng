@@ -13,7 +13,7 @@ use arborium::tree_sitter::{Language as ParserGrammar, Query};
 use lazy_static::lazy_static;
 use rust_embed::RustEmbed;
 use serde::{Deserialize, Serialize};
-use zap_ng_editor::content::text::IndentUnit;
+use warp_editor::content::text::IndentUnit;
 
 #[derive(RustEmbed)]
 #[folder = "grammars"]

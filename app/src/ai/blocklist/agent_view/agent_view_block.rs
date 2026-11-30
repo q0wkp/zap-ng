@@ -6,20 +6,18 @@
 
 use pathfinder_color::ColorU;
 use settings::Setting;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::Icon;
+use warpui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, Hoverable, MainAxisSize,
     MouseStateHandle, ParentElement, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::Weight::Bold;
-use zap_ng_ui::fonts::{Properties, Style};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::prelude::{Border, CornerRadius, Radius};
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::{
-    Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-};
+use warpui::fonts::Weight::Bold;
+use warpui::fonts::{Properties, Style};
+use warpui::platform::Cursor;
+use warpui::prelude::{Border, CornerRadius, Radius};
+use warpui::text_layout::ClipConfig;
+use warpui::{Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext};
 
 use super::{AgentViewController, AgentViewEntryOrigin};
 use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
@@ -194,7 +192,7 @@ impl View for AgentViewEntryBlock {
         "EnterAgentBlock"
     }
 
-    fn render(&self, app: &zap_ng_ui::AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, app: &warpui::AppContext) -> Box<dyn warpui::Element> {
         if self.agent_view_controller.as_ref(app).is_fullscreen() {
             return Empty::new().finish();
         }
@@ -306,7 +304,7 @@ impl View for AgentViewEntryBlock {
         row.add_child(
             ConstrainedBox::new(
                 Icon::ChevronRight
-                    .to_zap_ng_ui_icon(
+                    .to_warpui_icon(
                         blended_colors::text_sub(
                             appearance.theme(),
                             appearance.theme().background(),

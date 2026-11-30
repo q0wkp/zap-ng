@@ -15,8 +15,8 @@ use std::sync::Arc;
 #[cfg(feature = "local_tty")]
 use settings::Setting as _;
 #[cfg(feature = "local_tty")]
-use zap_ng_ui::{AppContext, ModelContext};
-use zap_ng_ui::{Entity, SingletonEntity};
+use warpui::{AppContext, ModelContext};
+use warpui::{Entity, SingletonEntity};
 
 use super::session_settings::{NewSessionShell, StartupShell};
 use super::shell::ShellType;
@@ -503,7 +503,7 @@ impl AvailableShells {
         value: AvailableShell,
         ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<()> {
-        use zap_ng_core::features::FeatureFlag;
+        use warp_core::features::FeatureFlag;
 
         use super::session_settings::SessionSettings;
         SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
@@ -523,7 +523,7 @@ impl AvailableShells {
         paths_to_search: &[PathBuf],
         fallback_path: Option<&Path>,
     ) -> Vec<AvailableShell> {
-        use zap_ng_core::features::FeatureFlag;
+        use warp_core::features::FeatureFlag;
 
         if !FeatureFlag::ShellSelector.is_enabled() {
             return vec![
@@ -706,7 +706,7 @@ impl AvailableShells {
     /// already discovered. Because that discovery supplements the process
     /// `PATH` with well-known install locations (such as `/opt/homebrew/bin`
     /// on macOS), this lookup can find shells that a plain `PATH` search via
-    /// [`AvailableShell::try_from`] would miss when ZapNG is launched outside
+    /// [`AvailableShell::try_from`] would miss when Warp is launched outside
     /// an interactive shell.
     ///
     /// Comparison is case-sensitive.
@@ -732,7 +732,7 @@ impl Entity for AvailableShells {
 impl SingletonEntity for AvailableShells {}
 
 #[cfg(feature = "local_tty")]
-pub fn register(app: &mut impl zap_ng_ui::AddSingletonModel) {
+pub fn register(app: &mut impl warpui::AddSingletonModel) {
     app.add_singleton_model(AvailableShells::new);
 }
 

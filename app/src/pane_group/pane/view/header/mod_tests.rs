@@ -4,10 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::Empty;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, AppContext, Element, Entity, TypedActionView, View, ViewContext};
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::Empty;
+use warpui::platform::WindowStyle;
+use warpui::{App, AppContext, Element, Entity, TypedActionView, View, ViewContext};
 
 use super::{Event, OpenOverlay};
 use crate::ai::blocklist::BlocklistAIHistoryModel;

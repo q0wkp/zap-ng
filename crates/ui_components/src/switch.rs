@@ -5,10 +5,10 @@
 
 use std::sync::LazyLock;
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{MouseStateHandle, Rect};
-use zap_ng_ui::prelude::stack::*;
-use zap_ng_ui::prelude::*;
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{MouseStateHandle, Rect};
+use warpui::prelude::stack::*;
+use warpui::prelude::*;
 
 use crate::{Component, MouseEventHandler, Renderable};
 

@@ -5,22 +5,22 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use ui_components::{button, keyboard_shortcut, Component as _, Options as _};
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::color::coloru_with_opacity;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::coloru_with_opacity;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::Icon;
+use warpui::elements::{
     Align, ClippedScrollStateHandle, ConstrainedBox, Container, CrossAxisAlignment, Flex,
     MouseStateHandle, ParentElement, Shrinkable,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::platform::file_picker::{FilePickerConfiguration, FilePickerError};
-use zap_ng_ui::prelude::{MainAxisAlignment, MainAxisSize, Vector2F};
-use zap_ng_ui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
-use zap_ng_ui::ui_components::components::{UiComponent as _, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::keymap::Keystroke;
+use warpui::platform::file_picker::{FilePickerConfiguration, FilePickerError};
+use warpui::prelude::{MainAxisAlignment, MainAxisSize, Vector2F};
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{UiComponent as _, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity as _, TypedActionView, View,
     ViewContext,
 };
@@ -185,7 +185,7 @@ impl ProjectSlide {
                 TextAndIcon::new(
                     TextAndIconAlignment::IconFirst,
                     selected_local_folder.to_owned(),
-                    Icon::Folder.to_zap_ng_ui_icon(theme.foreground()),
+                    Icon::Folder.to_warpui_icon(theme.foreground()),
                     MainAxisSize::Max,
                     MainAxisAlignment::Center,
                     Vector2F::new(16., 16.),
@@ -214,12 +214,11 @@ impl ProjectSlide {
                     },
                 );
 
-                let folder_icon = ConstrainedBox::new(
-                    Icon::Folder.to_zap_ng_ui_icon(theme.foreground()).finish(),
-                )
-                .with_width(16.)
-                .with_height(16.)
-                .finish();
+                let folder_icon =
+                    ConstrainedBox::new(Icon::Folder.to_warpui_icon(theme.foreground()).finish())
+                        .with_width(16.)
+                        .with_height(16.)
+                        .finish();
 
                 let folder_text = Container::new(
                     appearance
@@ -306,7 +305,7 @@ impl ProjectSlide {
         );
 
         let theme_picker_last =
-            zap_ng_core::features::FeatureFlag::ZapNewSettingsModes.is_enabled();
+            warp_core::features::FeatureFlag::OpenWarpNewSettingsModes.is_enabled();
 
         let (label, keystroke, action) = match settings {
             ProjectOnboardingSettings::Project { .. } => (
@@ -504,7 +503,7 @@ impl ProjectSlide {
         }
 
         self.onboarding_state.update(ctx, |model, ctx| {
-            if zap_ng_core::features::FeatureFlag::ZapNewSettingsModes.is_enabled() {
+            if warp_core::features::FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
                 model.next(ctx);
             } else {
                 model.complete(ctx);
@@ -515,7 +514,7 @@ impl ProjectSlide {
     fn skip(&mut self, ctx: &mut ViewContext<Self>) {
         self.onboarding_state.update(ctx, |model, ctx| {
             model.set_project_selected_local_folder(None, ctx);
-            if zap_ng_core::features::FeatureFlag::ZapNewSettingsModes.is_enabled() {
+            if warp_core::features::FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
                 model.next(ctx);
             } else {
                 model.complete(ctx);

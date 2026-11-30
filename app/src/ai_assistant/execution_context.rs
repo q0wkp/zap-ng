@@ -21,7 +21,7 @@ pub struct WarpAiOsContext {
 /// The execution context of the active session. This struct
 /// is sent as a JSON blob in our AI prompts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ZapNGAiExecutionContext {
+pub struct WarpAiExecutionContext {
     pub os: WarpAiOsContext,
     pub shell_name: String,
 
@@ -29,9 +29,9 @@ pub struct ZapNGAiExecutionContext {
     pub shell_version: Option<String>,
 }
 
-impl ZapNGAiExecutionContext {
+impl WarpAiExecutionContext {
     pub fn new(session: &Arc<Session>) -> Self {
-        ZapNGAiExecutionContext {
+        WarpAiExecutionContext {
             os: WarpAiOsContext {
                 category: session.host_info().os_category.clone(),
                 distribution: session.host_info().linux_distribution.clone(),
@@ -41,7 +41,7 @@ impl ZapNGAiExecutionContext {
         }
     }
 }
-impl ZapNGAiExecutionContext {
+impl WarpAiExecutionContext {
     pub fn to_json_string(&self) -> Option<String> {
         serde_json::to_string(self).ok()
     }

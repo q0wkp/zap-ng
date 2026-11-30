@@ -5,20 +5,20 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex,
     FormattedTextElement, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
     ParentElement, Radius, Shrinkable, Text, Wrap,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::prelude::Align;
-use zap_ng_ui::presenter::EventContext;
-use zap_ng_ui::text_layout::TextAlignment;
-use zap_ng_ui::{AppContext, Element};
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::prelude::Align;
+use warpui::presenter::EventContext;
+use warpui::text_layout::TextAlignment;
+use warpui::{AppContext, Element};
 
 pub(super) type ClickCallback = Box<dyn FnMut(&mut EventContext, &AppContext, Vector2F) + 'static>;
 pub(super) type HoverCallback =

@@ -13,13 +13,13 @@ use onboarding::components::onboarding_callout::{
 };
 use rust_embed::RustEmbed;
 use ui_components::Component as _;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::{AnsiColor, AnsiColors, Details, Fill, TerminalColors, ZapNGTheme};
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::elements::{Rect, Stack};
-use zap_ng_ui::fonts::{Cache, FamilyId, Weight};
-use zap_ng_ui::prelude::*;
-use zap_ng_ui::{platform, AddWindowOptions, AssetProvider, ModelContext};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::{AnsiColor, AnsiColors, Details, Fill, TerminalColors, WarpTheme};
+use warpui::color::ColorU;
+use warpui::elements::{Rect, Stack};
+use warpui::fonts::{Cache, FamilyId, Weight};
+use warpui::prelude::*;
+use warpui::{platform, AddWindowOptions, AssetProvider, ModelContext};
 
 #[derive(Clone, Copy, RustEmbed)]
 #[folder = "../../app/assets"]
@@ -120,7 +120,7 @@ impl TypedActionView for RootView {
     fn handle_action(&mut self, _action: &Self::Action, _ctx: &mut ViewContext<Self>) {}
 }
 
-fn mock_theme() -> ZapNGTheme {
+fn mock_theme() -> WarpTheme {
     let normal = AnsiColors::new(
         AnsiColor::from_u32(0x121212FF),
         AnsiColor::from_u32(0xC76156FF),
@@ -143,7 +143,7 @@ fn mock_theme() -> ZapNGTheme {
         AnsiColor::from_u32(0xFFFFFFFF),
     );
 
-    ZapNGTheme::new(
+    WarpTheme::new(
         Fill::Solid(ColorU::from_u32(0x1D2022FF)),
         ColorU::from_u32(0xE4EEF5FF),
         Fill::Solid(ColorU::from_u32(0x6C96B4FF)),
@@ -157,7 +157,7 @@ fn mock_theme() -> ZapNGTheme {
 }
 
 fn build_appearance(
-    theme: ZapNGTheme,
+    theme: WarpTheme,
     ui_font_family: FamilyId,
     ctx: &mut ModelContext<Appearance>,
 ) -> Appearance {

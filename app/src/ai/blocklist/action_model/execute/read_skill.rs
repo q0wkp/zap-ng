@@ -11,7 +11,7 @@ use ai::agent::action_result::{AnyFileContent, FileContext};
 use ai::skills::parse_skill;
 use ai::skills::SkillReference;
 use futures::future::{BoxFuture, FutureExt};
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+use warpui::{Entity, ModelContext, SingletonEntity};
 
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
 #[cfg(feature = "local_fs")]

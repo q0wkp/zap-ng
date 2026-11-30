@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_completer::completer::SuggestionTypeName;
-use zap_ng_ui::text_layout::TextStyle;
-use zap_ng_ui::App;
+use warp_completer::completer::SuggestionTypeName;
+use warpui::text_layout::TextStyle;
+use warpui::App;
 
 use crate::appearance::Appearance;
 use crate::terminal::input::decorations::InputBackgroundJobOptions;
@@ -45,7 +45,7 @@ fn test_decorations_with_multibyte_chars() {
                 .update(ctx, |sessions, _ctx| {
                     // Wait until external commands have been loaded.
                     let session = sessions.get(session_id).expect("session should exist");
-                    zap_ng_ui::r#async::block_on(session.load_external_commands());
+                    warpui::r#async::block_on(session.load_external_commands());
                 });
             session_id
         });

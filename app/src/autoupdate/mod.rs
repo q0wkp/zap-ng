@@ -23,13 +23,13 @@ use anyhow::{anyhow, Context as _, Result};
 use chrono::{DateTime, FixedOffset, NaiveDate};
 use rand::Rng as _;
 use settings::Setting as _;
-use zap_ng_core::execution_mode::AppExecutionMode;
-use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::platform::TerminationMode;
-use zap_ng_ui::r#async::Timer;
-use zap_ng_ui::windowing::state::ApplicationStage;
-use zap_ng_ui::windowing::{self, WindowManager};
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, ViewContext};
+use warp_core::execution_mode::AppExecutionMode;
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::platform::TerminationMode;
+use warpui::r#async::Timer;
+use warpui::windowing::state::ApplicationStage;
+use warpui::windowing::{self, WindowManager};
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity, ViewContext};
 
 pub use self::changelog::get_current_changelog;
 use self::channel_versions::fetch_channel_versions;
@@ -133,7 +133,7 @@ pub enum AutoupdateStage {
     },
     /// A relaunch was initiated to use the new version, but failed.
     UnableToLaunchNewVersion { new_version: VersionInfo },
-    /// A new version was installed, but ZapNG hasn't restarted yet.
+    /// A new version was installed, but Warp hasn't restarted yet.
     ///
     /// This state is used on macOS, where the update isn't fully applied until right before
     /// restarting, and once a package manager has installed the new version.
@@ -959,12 +959,12 @@ pub fn accessibility_content(
         (RequestType::ManualCheck, Ok(UpdateReady::Yes { .. })) => Some(AccessibilityContent::new(
             "Update available.",
             "Use the command palette to install and relaunch ZapNG",
-            ZapNGA11yRole::HelpRole,
+            WarpA11yRole::HelpRole,
         )),
         // Any non-successful autoupdate check
         (RequestType::ManualCheck, _) => Some(AccessibilityContent::new_without_help(
             "No updates available",
-            ZapNGA11yRole::HelpRole,
+            WarpA11yRole::HelpRole,
         )),
         _ => None,
     }
@@ -1107,7 +1107,7 @@ pub fn apply_update(
     }
 }
 
-/// Relaunch ZapNG to apply an update.
+/// Relaunch Warp to apply an update.
 ///
 /// This will:
 /// 1. Perform any last update steps.

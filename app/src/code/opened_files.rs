@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use instant::Instant;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+use warpui::{Entity, ModelContext, SingletonEntity};
 
 #[derive(Default, Clone)]
 pub struct OpenedFilesInRepo(HashMap<PathBuf, Instant>);

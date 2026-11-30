@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-//! This module defines a set of macros used to reference assets in ZapNG.
+//! This module defines a set of macros used to reference assets in Warp.
 //!
 //! The three types of assets are:
 //! - Bundled: These are always included in the app bundle. These files are located in `app/assets/bundled`.
@@ -36,7 +36,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use sha2::Digest;
 use syn::parse::Parse;
 use syn::{parse_macro_input, LitStr, Token};
-use zap_ng_util::assets::{ASSETS_DIR, ASYNC_ASSETS_DIR, BUNDLED_ASSETS_DIR, REMOTE_ASSETS_DIR};
+use warp_util::assets::{ASSETS_DIR, ASYNC_ASSETS_DIR, BUNDLED_ASSETS_DIR, REMOTE_ASSETS_DIR};
 
 struct MacroArgs {
     /// The name of the asset. E.g. `jpg/jellyfish_bg.jpg`
@@ -78,7 +78,7 @@ fn construct_bundled_asset(asset_name: &str, asset_dir: &str) -> Result<TokenStr
     if full_asset_path(asset_name, asset_dir).exists() {
         let full_location = format!("{asset_dir}/{asset_name}");
         Ok(quote! {
-            ::zap_ng_ui::assets::asset_cache::AssetSource::Bundled {
+            ::warpui::assets::asset_cache::AssetSource::Bundled {
                 path: #full_location .into(),
             }
         })
@@ -107,13 +107,13 @@ fn construct_remote_asset(asset_name: &str, asset_dir: &str) -> Result<TokenStre
     let mut hasher = sha2::Sha256::new();
     hasher.update(&contents);
     let hash: [u8; 32] = hasher.finalize().into();
-    let url = zap_ng_util::assets::hashed_asset_url(&zap_ng_util::assets::hashed_asset_path(
+    let url = warp_util::assets::hashed_asset_url(&warp_util::assets::hashed_asset_path(
         Path::new(asset_name),
         &hash,
     ));
 
     Ok(quote! {
-        ::asset_cache::url_source(::zap_ng_util::assets::make_absolute_url( #url ))
+        ::asset_cache::url_source(::warp_util::assets::make_absolute_url( #url ))
     })
 }
 

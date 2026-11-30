@@ -6,8 +6,8 @@
 use serde::{Deserialize, Serialize};
 use settings::macros::define_settings_group;
 use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
-use zap_ng_ui::units::Pixels;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warpui::units::Pixels;
+use warpui::{AppContext, SingletonEntity};
 
 use crate::settings::{AISettings, InputSettings, TerminalSpacing};
 

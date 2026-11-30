@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use zap_ng_ui::{Entity, SingletonEntity};
+use warpui::{Entity, SingletonEntity};
 
 use crate::ai::agent::conversation::{AIConversation, AIConversationId};
 use crate::ai::blocklist::history_model::convert_persisted_conversation_to_ai_conversation_with_metadata;

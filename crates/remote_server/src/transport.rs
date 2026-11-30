@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 
 use async_channel::Receiver;
-use zap_ng_ui::r#async::executor;
+use warpui::r#async::executor;
 
 use crate::client::{ClientEvent, RemoteServerClient};
 use crate::manager::RemoteServerExitStatus;

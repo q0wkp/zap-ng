@@ -14,13 +14,13 @@ use fuzzy_match::match_indices_case_insensitive;
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use regex::Regex;
-use zap_ng_ui::actions::StandardAction;
-use zap_ng_ui::keymap::{
+use warpui::actions::StandardAction;
+use warpui::keymap::{
     BindingDescription, BindingId, BindingLens, CustomTag, DescriptionContext, EditableBindingLens,
     IsBindingValid, Keystroke, Trigger,
 };
-use zap_ng_ui::platform::OperatingSystem;
-use zap_ng_ui::{Action, AppContext, SingletonEntity};
+use warpui::platform::OperatingSystem;
+use warpui::{Action, AppContext, SingletonEntity};
 
 use crate::keyboard::{remove_custom_keybinding, write_custom_keybinding, UserDefinedKeybinding};
 use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
@@ -117,9 +117,9 @@ pub enum CustomAction {
     // `cmd_or_ctrl_shift`), so Linux needs a compensating plain `ctrl-v` binding.
     #[cfg(target_os = "linux")]
     WindowsPaste,
-    /// Also applies to legacy ZapNG AI (toggles the panel)
+    /// Also applies to legacy Warp AI (toggles the panel)
     NewAgentModePane,
-    /// Also applies to legacy ZapNG AI (attaches the selection to the panel editor)
+    /// Also applies to legacy Warp AI (attaches the selection to the panel editor)
     AttachSelectionAsAgentModeContext,
     OpenAIFactCollection,
     OpenMCPServerCollection,
@@ -136,8 +136,8 @@ pub enum CustomAction {
 lazy_static! {
     /// Maps for converting from custom tags back to the action enum
     /// This layer of indirection is necessary because the UI framework can't
-    /// know about particular ZapNG specific actions, so it deals with all actions
-    /// as plain isizes.  Within ZapNG though we want to deal with them as the enum type.
+    /// know about particular Warp specific actions, so it deals with all actions
+    /// as plain isizes.  Within Warp though we want to deal with them as the enum type.
     pub static ref CUSTOM_TAG_TO_ACTION: HashMap<isize, CustomAction> = HashMap::from_iter(all::<CustomAction>().map(|action| {
         (action as isize, action)
     }));
@@ -796,7 +796,7 @@ fn materialize_description(desc: &BindingDescription, ctx: &AppContext) -> Bindi
 
 /// Possible groups a Binding can be part of. The string representation (produced in
 /// [`BindingGroup::as_str`]) is used as the group identifier within
-/// [`zap_ng_ui::keymap::FixedBinding`] or [`EditableBinding`].
+/// [`warpui::keymap::FixedBinding`] or [`EditableBinding`].
 #[derive(Copy, Clone, Debug, Sequence)]
 pub enum BindingGroup {
     Settings,
@@ -856,8 +856,8 @@ impl BindingGroup {
 /// framework and we can't easily produce the shift-modified version of the key ourselves. In this case the recommended
 /// solution is to to create separate [`Keystroke`]s for the Mac and non-Mac cases. For example:
 /// ```
-/// use zap_ng_ui::keymap::Keystroke;
-/// use zap_ng_ui::platform::OperatingSystem;
+/// use warpui::keymap::Keystroke;
+/// use warpui::platform::OperatingSystem;
 /// let keystroke = if OperatingSystem::get().is_mac() {
 ///    Keystroke::parse("cmd-[")
 /// } else {

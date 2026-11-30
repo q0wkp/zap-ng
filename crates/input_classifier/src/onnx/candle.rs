@@ -10,7 +10,7 @@ use candle_core::{IndexOp as _, Tensor};
 use candle_onnx::onnx::ModelProto;
 use prost::Message as _;
 use tokenizers::Tokenizer;
-use zap_ng_completer::ParsedTokensSnapshot;
+use warp_completer::ParsedTokensSnapshot;
 
 use super::{ClassificationResult, Model};
 

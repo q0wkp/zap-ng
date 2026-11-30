@@ -9,9 +9,9 @@
 
 use std::ops::BitOrAssign;
 
-use zap_ng_terminal::model::char_or_str::CharOrStr;
-use zap_ng_ui::text::words::is_default_word_boundary;
-use zap_ng_util::path::LineAndColumnArg;
+use warp_terminal::model::char_or_str::CharOrStr;
+use warp_util::path::LineAndColumnArg;
+use warpui::text::words::is_default_word_boundary;
 
 use super::*;
 use crate::terminal::model::blockgrid::BlockGrid;

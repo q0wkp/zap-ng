@@ -5,19 +5,19 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use vec1::{vec1, Vec1};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::builder::AnimatedButtonOptions;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::ui::builder::AnimatedButtonOptions;
+use warpui::elements::{
     Align, Border, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Icon,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::windowing::{StateEvent, WindowManager};
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::windowing::{StateEvent, WindowManager};
+use warpui::{
     AppContext, Entity, EntityId, FocusContext, ModelHandle, SingletonEntity, TypedActionView,
     View, ViewContext, ViewHandle, WindowId,
 };

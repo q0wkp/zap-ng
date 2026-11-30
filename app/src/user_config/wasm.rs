@@ -5,26 +5,26 @@
 
 use std::path::Path;
 
-use zap_ng_ui::ModelContext;
+use warpui::ModelContext;
 
 use crate::launch_configs::launch_config::LaunchConfig;
-use crate::themes::theme::ZapNGThemeConfig;
+use crate::themes::theme::WarpThemeConfig;
 use crate::workflows::workflow::Workflow;
 
-impl super::ZapNGConfig {
+impl super::WarpConfig {
     pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
         Self {
             launch_configs: Default::default(),
             tab_configs: Default::default(),
             tab_config_errors: Default::default(),
-            theme_config: ZapNGThemeConfig::new(),
+            theme_config: WarpThemeConfig::new(),
             local_user_workflows: Default::default(),
         }
     }
 }
 
 /// Loads all themes relative to the `workflow_path`.
-pub fn load_theme_configs(_theme_path: &Path) -> ZapNGThemeConfig {
+pub fn load_theme_configs(_theme_path: &Path) -> WarpThemeConfig {
     // There's no local filesystem for wasm, so we'll never be able to retrieve
     // themes from any path.
     Default::default()

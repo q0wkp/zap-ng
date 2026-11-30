@@ -4,10 +4,10 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::{vec2f, Vector2F};
-use zap_ng_ui::elements::{ScrollData, ScrollableElement, ZIndex};
-use zap_ng_ui::event::ModifiersState;
-use zap_ng_ui::units::{IntoLines, IntoPixels, Pixels};
-use zap_ng_ui::{AppContext, Element, EventContext, ModelHandle, SizeConstraint};
+use warpui::elements::{ScrollData, ScrollableElement, ZIndex};
+use warpui::event::ModifiersState;
+use warpui::units::{IntoLines, IntoPixels, Pixels};
+use warpui::{AppContext, Element, EventContext, ModelHandle, SizeConstraint};
 
 use super::block_list_element::BlockListMenuSource;
 use super::view::TerminalAction;
@@ -61,7 +61,7 @@ pub struct WaterfallGapElement {
     child_max_z_index: Option<ZIndex>,
 
     /// Standard element size and origin fields
-    origin: Option<zap_ng_ui::elements::Point>,
+    origin: Option<warpui::elements::Point>,
     size: Option<Vector2F>,
 
     inline_menu_positioner: ModelHandle<InlineMenuPositioner>,
@@ -142,8 +142,8 @@ impl WaterfallGapElement {
 impl Element for WaterfallGapElement {
     fn layout(
         &mut self,
-        constraint: zap_ng_ui::SizeConstraint,
-        ctx: &mut zap_ng_ui::LayoutContext,
+        constraint: warpui::SizeConstraint,
+        ctx: &mut warpui::LayoutContext,
         app: &AppContext,
     ) -> Vector2F {
         // To layout the gap element, we first layout the input element and then
@@ -192,13 +192,13 @@ impl Element for WaterfallGapElement {
         constraint.max
     }
 
-    fn after_layout(&mut self, ctx: &mut zap_ng_ui::AfterLayoutContext, app: &AppContext) {
+    fn after_layout(&mut self, ctx: &mut warpui::AfterLayoutContext, app: &AppContext) {
         self.input_element.after_layout(ctx, app);
         self.block_list_element.after_layout(ctx, app);
     }
 
-    fn paint(&mut self, origin: Vector2F, ctx: &mut zap_ng_ui::PaintContext, app: &AppContext) {
-        self.origin = Some(zap_ng_ui::elements::Point::from_vec2f(
+    fn paint(&mut self, origin: Vector2F, ctx: &mut warpui::PaintContext, app: &AppContext) {
+        self.origin = Some(warpui::elements::Point::from_vec2f(
             origin,
             ctx.scene.z_index(),
         ));
@@ -222,14 +222,14 @@ impl Element for WaterfallGapElement {
         self.size
     }
 
-    fn origin(&self) -> Option<zap_ng_ui::elements::Point> {
+    fn origin(&self) -> Option<warpui::elements::Point> {
         self.origin
     }
 
     fn dispatch_event(
         &mut self,
-        event: &zap_ng_ui::event::DispatchedEvent,
-        ctx: &mut zap_ng_ui::EventContext,
+        event: &warpui::event::DispatchedEvent,
+        ctx: &mut warpui::EventContext,
         app: &AppContext,
     ) -> bool {
         let mut handled = false;
@@ -241,10 +241,10 @@ impl Element for WaterfallGapElement {
                 ctx,
             );
             handled |= match event_at_z_index {
-                Some(zap_ng_ui::Event::LeftMouseDown { position, .. }) => {
+                Some(warpui::Event::LeftMouseDown { position, .. }) => {
                     self.mouse_down(*position, ctx)
                 }
-                Some(zap_ng_ui::Event::RightMouseDown { position, .. }) => {
+                Some(warpui::Event::RightMouseDown { position, .. }) => {
                     let position_in_terminal_view =
                         *position - self.origin().expect("origin set after paint").xy();
                     ctx.dispatch_typed_action(TerminalAction::BlockListContextMenu(
@@ -254,7 +254,7 @@ impl Element for WaterfallGapElement {
                     ));
                     true
                 }
-                Some(zap_ng_ui::Event::ScrollWheel {
+                Some(warpui::Event::ScrollWheel {
                     position,
                     delta,
                     precise,
@@ -269,7 +269,7 @@ impl Element for WaterfallGapElement {
 }
 
 impl ScrollableElement for WaterfallGapElement {
-    fn scroll_data(&self, app: &AppContext) -> Option<zap_ng_ui::elements::ScrollData> {
+    fn scroll_data(&self, app: &AppContext) -> Option<warpui::elements::ScrollData> {
         // You might be wondering - 'what is this blocklist top inset'?
         //
         // This is the height of the inline menu when it is open and rendered above the input.

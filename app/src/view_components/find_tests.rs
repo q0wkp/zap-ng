@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::App;
+use warp_core::ui::appearance::Appearance;
+use warpui::platform::WindowStyle;
+use warpui::App;
 
 use super::{Find, FindDirection, FindEvent, FindModel};
 use crate::auth::AuthStateProvider;
@@ -18,7 +18,7 @@ use crate::workspaces::user_workspaces::UserWorkspaces;
 
 struct MockFindModel;
 
-impl zap_ng_ui::Entity for MockFindModel {
+impl warpui::Entity for MockFindModel {
     type Event = FindEvent;
 }
 
@@ -29,7 +29,7 @@ impl FindModel for MockFindModel {
     fn match_count(&self) -> usize {
         0
     }
-    fn default_find_direction(&self, _app: &zap_ng_ui::AppContext) -> FindDirection {
+    fn default_find_direction(&self, _app: &warpui::AppContext) -> FindDirection {
         FindDirection::Down
     }
 }

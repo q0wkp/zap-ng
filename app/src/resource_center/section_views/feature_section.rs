@@ -4,14 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Align, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Hoverable, Icon,
     MouseState, MouseStateHandle, ParentElement, Shrinkable,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     Action, AppContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, WindowId,
 };
@@ -35,7 +35,7 @@ use crate::themes::theme::Fill;
 pub enum FeatureSection {
     WhatsNew,
     GettingStarted,
-    MaximizeZapNG,
+    MaximizeWarp,
     AdvancedSetup,
 }
 
@@ -44,7 +44,7 @@ impl FeatureSection {
         match self {
             FeatureSection::WhatsNew => crate::t!("resource-center-whats-new-section"),
             FeatureSection::GettingStarted => crate::t!("resource-center-getting-started-section"),
-            FeatureSection::MaximizeZapNG => crate::t!("resource-center-maximize-warp-section"),
+            FeatureSection::MaximizeWarp => crate::t!("resource-center-maximize-warp-section"),
             FeatureSection::AdvancedSetup => crate::t!("resource-center-advanced-setup-section"),
         }
     }

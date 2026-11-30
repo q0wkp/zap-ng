@@ -17,12 +17,12 @@ use pathfinder_color::ColorU;
 use rangemap::RangeMap;
 use similar::{ChangeTag, DiffOp, TextDiff};
 use string_offset::CharOffset;
-use zap_ng_core::ui::theme::{AnsiColorIdentifier, Fill};
-use zap_ng_editor::content::edit::TemporaryBlock;
-use zap_ng_editor::content::version::BufferVersion;
-use zap_ng_editor::multiline::{AnyMultilineString, MultilineStr, MultilineString, LF};
-use zap_ng_editor::render::model::{Decoration, LineCount, LineDecoration};
-use zap_ng_ui::{Entity, ModelContext};
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill};
+use warp_editor::content::edit::TemporaryBlock;
+use warp_editor::content::version::BufferVersion;
+use warp_editor::multiline::{AnyMultilineString, MultilineStr, MultilineString, LF};
+use warp_editor::render::model::{Decoration, LineCount, LineDecoration};
+use warpui::{Entity, ModelContext};
 
 use super::super::DiffResult;
 use crate::appearance::Appearance;

@@ -5,13 +5,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use regex::Regex;
-use zap_ng::integration_testing::step::new_step_with_default_assertions;
-use zap_ng::integration_testing::tab::assert_pane_title;
-use zap_ng::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
-use zap_ng::integration_testing::view_getters::{pane_group_view, workspace_view};
-use zap_ng::workspace::WorkspaceAction;
-use zap_ng_ui::integration::TestStep;
-use zap_ng_ui::{async_assert, async_assert_eq, App};
+use warp::integration_testing::step::new_step_with_default_assertions;
+use warp::integration_testing::tab::assert_pane_title;
+use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use warp::integration_testing::view_getters::{pane_group_view, workspace_view};
+use warp::workspace::WorkspaceAction;
+use warpui::integration::TestStep;
+use warpui::{async_assert, async_assert_eq, App};
 
 use super::{new_builder, Builder};
 use crate::util::write_all_rc_files_for_test;
@@ -32,10 +32,10 @@ fn open_file_tree_panel(app: &mut App) {
     });
 }
 
-/// Test that clicking a file in the file tree opens it in ZapNG's editor.
+/// Test that clicking a file in the file tree opens it in Warp's editor.
 /// This is a regression test for the bug where files were being opened in
-/// external editors instead of ZapNG's built-in editor.
-pub fn test_file_tree_opens_files_in_zap_ng() -> Builder {
+/// external editors instead of Warp's built-in editor.
+pub fn test_file_tree_opens_files_in_warp() -> Builder {
     new_builder()
         .with_setup(|utils| {
             let test_dir = utils.test_dir();
@@ -240,7 +240,7 @@ pub fn test_file_tree_non_openable_files() -> Builder {
                 .expect("Should be able to convert test dir to str");
             write_all_rc_files_for_test(&test_dir, format!("cd {dir_string}"));
 
-            // Create a binary file that shouldn't be opened in ZapNG
+            // Create a binary file that shouldn't be opened in Warp
             std::fs::write(test_dir.join("test.bin"), vec![0u8, 1, 2, 3, 255])
                 .expect("Failed to create binary file");
         })
@@ -253,7 +253,7 @@ pub fn test_file_tree_non_openable_files() -> Builder {
             new_step_with_default_assertions("Click on binary file")
                 .with_click_on_saved_position("file_tree_item:test.bin")
                 .add_assertion(|app, window_id| {
-                    // The binary file should NOT open in a new pane in ZapNG
+                    // The binary file should NOT open in a new pane in Warp
                     // It should fall back to system default behavior
                     let pane_group = pane_group_view(app, window_id, 0);
                     pane_group.read(app, |pane_group, _ctx| {

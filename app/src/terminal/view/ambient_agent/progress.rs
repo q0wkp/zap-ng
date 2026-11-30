@@ -10,14 +10,14 @@ use std::borrow::Cow;
 use std::time::Duration;
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::Icon;
+use warpui::elements::{
     Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex,
     MainAxisAlignment, MainAxisSize, OffsetPositioning, ParentElement, PositionedElementAnchor,
     PositionedElementOffsetBounds, Radius, Rect, SavePosition, Stack, Text,
 };
-use zap_ng_ui::{AppContext, Element, WindowId};
+use warpui::{AppContext, Element, WindowId};
 
 /// The state of a progress step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,7 +180,7 @@ fn render_indicator(state: ProgressStepState, appearance: &Appearance) -> Box<dy
         ProgressStepState::Completed => {
             let check_icon = ConstrainedBox::new(
                 Icon::Check
-                    .to_zap_ng_ui_icon(theme.main_text_color(background))
+                    .to_warpui_icon(theme.main_text_color(background))
                     .finish(),
             )
             .with_width(ICON_SIZE)

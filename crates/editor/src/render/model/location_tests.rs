@@ -9,10 +9,10 @@ use std::sync::Arc;
 use pathfinder_color::ColorU;
 use string_offset::CharOffset;
 use sum_tree::SumTree;
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::fonts::FamilyId;
-use zap_ng_ui::text_layout::{CaretPosition, TextFrame};
-use zap_ng_ui::units::IntoPixels;
+use warpui::assets::asset_cache::AssetSource;
+use warpui::fonts::FamilyId;
+use warpui::text_layout::{CaretPosition, TextFrame};
+use warpui::units::IntoPixels;
 
 use crate::content::text::{
     BufferBlockStyle, CodeBlockType, FormattedTable, table_cell_offset_maps,

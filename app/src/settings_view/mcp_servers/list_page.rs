@@ -12,19 +12,19 @@ use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use settings::ToggleableSetting as _;
 use strum::IntoEnumIterator;
 use uuid::Uuid;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_core::ui::appearance::AppearanceEvent;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::AppearanceEvent;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::Icon;
+use warpui::elements::{
     Align, Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     Expanded, Fill, Flex, FormattedTextElement, HighlightedHyperlink, MainAxisAlignment,
     MainAxisSize, ParentElement, Radius, Text,
 };
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::ui_components::switch::SwitchStateHandle;
-use zap_ng_ui::{
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::switch::SwitchStateHandle;
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
@@ -1475,10 +1475,10 @@ impl MCPServersListPageView {
             }
         }
 
-        // If the path is the ZapNG data directory (e.g. ~/.warp or ~/.warp_dev), set the text to
-        // "global". The ZapNG provider stores its data directory as the root path rather than the
+        // If the path is the Warp data directory (e.g. ~/.warp or ~/.warp_dev), set the text to
+        // "global". The Warp provider stores its data directory as the root path rather than the
         // home directory, unlike other providers that store the home directory directly.
-        if root_path == &crate::zap_ng_managed_paths_watcher::zap_ng_data_dir() {
+        if root_path == &crate::warp_managed_paths_watcher::warp_data_dir() {
             return Some(crate::t!("settings-mcp-list-chip-global"));
         }
 

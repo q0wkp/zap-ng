@@ -11,24 +11,24 @@ use std::collections::HashMap;
 use itertools::Itertools as _;
 use pathfinder_color::ColorU;
 use settings::Setting;
-use zap_ng_core::settings::SyncToCloud;
-use zap_ng_core::ui::color::blend::Blend;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::new_scrollable::{
+use warp_core::settings::SyncToCloud;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::new_scrollable::{
     ClippedAxisConfiguration, DualAxisConfig, SingleAxisConfig,
 };
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Align, Border, ChildView, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, Element, Empty, Expanded, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
     MouseStateHandle, NewScrollable, ParentElement, Radius, SavePosition, ScrollTarget,
     ScrollToPositionMode, Shrinkable, SizeConstraintCondition, SizeConstraintSwitch, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::button::{Button, ButtonVariant};
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::units::Pixels;
-use zap_ng_ui::{Action, AppContext, SingletonEntity, ViewContext, ViewHandle};
+use warpui::fonts::{Properties, Weight};
+use warpui::platform::Cursor;
+use warpui::ui_components::button::{Button, ButtonVariant};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::units::Pixels;
+use warpui::{Action, AppContext, SingletonEntity, ViewContext, ViewHandle};
 
 use super::about_page::AboutPageView;
 use super::ai_page::{AISettingsPageAction, AISettingsPageView};
@@ -39,8 +39,8 @@ use super::features_page::FeaturesPageView;
 use super::keybindings::KeybindingsView;
 use super::mcp_servers_page::MCPServersSettingsPageView;
 use super::network_page::NetworkPageView;
-use super::zap_ng_drive_page::ZapNGDriveSettingsPageView;
-use super::zapngify_page::ZapNGifyPageView;
+use super::warp_drive_page::WarpDriveSettingsPageView;
+use super::warpify_page::WarpifyPageView;
 use super::SettingsSection;
 use crate::appearance::Appearance;
 use crate::settings::PreferencesSettings;
@@ -104,10 +104,10 @@ pub enum SettingsPageViewHandle {
     // ZapNG Wave 6-8:`SharedBlocks` / `Referrals` variant 随 `ShowBlocksView` /
     // `ReferralsPageView` 与对应 ServerApi client trait 物理删。
     // ZapNG Wave 7-3:`CloudEnvironments` variant 随 ambient-agent UI 子系统物理删。
-    ZapNGify(ViewHandle<ZapNGifyPageView>),
+    Warpify(ViewHandle<WarpifyPageView>),
     AI(ViewHandle<AISettingsPageView>),
     MCPServers(ViewHandle<MCPServersSettingsPageView>),
-    ZapNGDrive(ViewHandle<ZapNGDriveSettingsPageView>),
+    WarpDrive(ViewHandle<WarpDriveSettingsPageView>),
     /// 全局 HTTP 代理设置页。
     Network(ViewHandle<NetworkPageView>),
     /// 云同步设置页。
@@ -126,10 +126,10 @@ impl SettingsPageViewHandle {
             // ZapNG Wave 3-1:`OzCloudAPIKeys` arm 随 `platform_page` 一同物理删。
             // ZapNG Wave 6-8:`SharedBlocks` / `Referrals` arm 随 variant 物理删。
             // ZapNG Wave 7-3:`CloudEnvironments` arm 随 ambient-agent UI 一同物理删。
-            ZapNGify(view_handle) => ChildView::new(view_handle).finish(),
+            Warpify(view_handle) => ChildView::new(view_handle).finish(),
             AI(view_handle) => ChildView::new(view_handle).finish(),
             MCPServers(view_handle) => ChildView::new(view_handle).finish(),
-            ZapNGDrive(view_handle) => ChildView::new(view_handle).finish(),
+            WarpDrive(view_handle) => ChildView::new(view_handle).finish(),
             Network(view_handle) => ChildView::new(view_handle).finish(),
             CloudSync(view_handle) => ChildView::new(view_handle).finish(),
         }
@@ -441,7 +441,7 @@ pub fn render_full_pane_width_ai_button(
                 .with_child(
                     ConstrainedBox::new(
                         Icon::ChevronRight
-                            .to_zap_ng_ui_icon(appearance.theme().main_text_color(icon_bg))
+                            .to_warpui_icon(appearance.theme().main_text_color(icon_bg))
                             .finish(),
                     )
                     .with_width(16.)
@@ -665,7 +665,7 @@ pub fn render_body_item_label_internal<T: Clone + Action>(
     if let Some(icon) = label_icon {
         label.add_child(
             Container::new(
-                ConstrainedBox::new(icon.to_zap_ng_ui_icon(label_color).finish())
+                ConstrainedBox::new(icon.to_warpui_icon(label_color).finish())
                     .with_width(16.)
                     .with_height(16.)
                     .finish(),
@@ -682,15 +682,15 @@ pub fn render_body_item_label_internal<T: Clone + Action>(
         // `additional_info` gets moved into `render_info_icon()`.
         let secondary_text_child =
             if let Some(secondary_text) = additional_info.secondary_text.clone() {
-                let zap_ng_theme = appearance.theme();
+                let warp_theme = appearance.theme();
                 Some(
                     appearance
                         .ui_builder()
                         .span(secondary_text)
                         .with_style(UiComponentStyles {
                             font_color: Some(
-                                zap_ng_theme
-                                    .sub_text_color(zap_ng_theme.surface_2())
+                                warp_theme
+                                    .sub_text_color(warp_theme.surface_2())
                                     .into_solid(),
                             ),
                             margin: Some(Coords {
@@ -863,14 +863,14 @@ pub fn render_dropdown_item_label(
     )
     .finish();
     let label = if let Some(secondary_text) = secondary_text {
-        let zap_ng_theme = appearance.theme();
+        let warp_theme = appearance.theme();
         let secondary_text_child = appearance
             .ui_builder()
             .span(secondary_text)
             .with_style(UiComponentStyles {
                 font_color: Some(
                     color_override
-                        .unwrap_or(zap_ng_theme.sub_text_color(zap_ng_theme.surface_2()))
+                        .unwrap_or(warp_theme.sub_text_color(warp_theme.surface_2()))
                         .into_solid(),
                 ),
                 margin: Some(Coords {
@@ -958,7 +958,7 @@ pub(crate) fn render_settings_info_banner(
     let icon = Container::new(
         ConstrainedBox::new(
             Icon::AlertCircle
-                .to_zap_ng_ui_icon(appearance.theme().active_ui_text_color())
+                .to_warpui_icon(appearance.theme().active_ui_text_color())
                 .finish(),
         )
         .with_width(16.)
@@ -1195,7 +1195,7 @@ where
 
 /// Structured contents of a settings tab page. This type breaks all the content into
 /// [`SettingsWidget`]s.
-pub(super) enum PageType<V: zap_ng_ui::View> {
+pub(super) enum PageType<V: warpui::View> {
     /// A page where the contents cannot be separated for showing search results. If any part
     /// matches the search query, the whole page must show. The whole page is one big
     /// [`SettingsWidget`].
@@ -1275,7 +1275,7 @@ impl From<usize> for MatchData {
     }
 }
 
-impl<V: zap_ng_ui::View> PageType<V> {
+impl<V: warpui::View> PageType<V> {
     /// A page where the contents cannot be separated for showing search results. If any part
     /// matches the search query, the whole page must show. The whole page is one big
     /// [`SettingsWidget`].
@@ -1759,7 +1759,7 @@ impl<V: zap_ng_ui::View> PageType<V> {
                 },
                 theme.nonactive_ui_detail().into(),
                 theme.active_ui_detail().into(),
-                zap_ng_ui::elements::Fill::None,
+                warpui::elements::Fill::None,
             )
             .finish(),
             vec![(
@@ -1786,7 +1786,7 @@ impl<V: zap_ng_ui::View> PageType<V> {
                     },
                     theme.nonactive_ui_detail().into(),
                     theme.active_ui_detail().into(),
-                    zap_ng_ui::elements::Fill::None,
+                    warpui::elements::Fill::None,
                 )
                 .finish(),
             )],
@@ -1810,7 +1810,7 @@ impl<V: zap_ng_ui::View> PageType<V> {
 }
 
 /// The results from a [`PageType`] with only matching [`SettingsWidget`]s.
-pub(super) enum FilteredPageType<'a, V: zap_ng_ui::View> {
+pub(super) enum FilteredPageType<'a, V: warpui::View> {
     Monolith {
         widget: Option<&'a dyn SettingsWidget<View = V>>,
         title: Option<&'static str>,
@@ -1834,13 +1834,13 @@ pub(super) enum FilteredPageType<'a, V: zap_ng_ui::View> {
 }
 
 /// A grouping of related [`SettingsWidget`]s that fall under the same sub-header.
-pub(super) struct Category<V: zap_ng_ui::View> {
+pub(super) struct Category<V: warpui::View> {
     title: &'static str,
     subtitle: Option<&'static str>,
     widgets: Vec<Box<dyn SettingsWidget<View = V>>>,
 }
 
-impl<V: zap_ng_ui::View> Category<V> {
+impl<V: warpui::View> Category<V> {
     pub(super) fn new(
         title: &'static str,
         widgets: Vec<Box<dyn SettingsWidget<View = V>>>,
@@ -1859,7 +1859,7 @@ impl<V: zap_ng_ui::View> Category<V> {
 }
 
 /// A [`Category`] with only the results which match a search query.
-pub(super) struct FilteredCategory<'a, V: zap_ng_ui::View> {
+pub(super) struct FilteredCategory<'a, V: warpui::View> {
     pub(super) title: &'static str,
     pub(super) subtitle: Option<&'static str>,
     pub(super) widgets: Vec<&'a dyn SettingsWidget<View = V>>,
@@ -1869,7 +1869,7 @@ pub(super) struct FilteredCategory<'a, V: zap_ng_ui::View> {
 /// content to match against.
 pub(super) trait SettingsWidget {
     /// Which View (settings page) this widget belongs to.
-    type View: zap_ng_ui::View;
+    type View: warpui::View;
 
     fn static_widget_id() -> &'static str
     where

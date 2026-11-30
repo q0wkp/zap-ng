@@ -19,12 +19,12 @@ use simple_logger::manager::LogManager;
 use simple_logger::SimpleLogger;
 use tokio::io::AsyncBufReadExt as _;
 use uuid::Uuid;
-use zap_ng_core::execution_mode::AppExecutionMode;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::safe_error;
-use zap_ng_core::settings::Setting as _;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{AppContext, ModelContext, SingletonEntity};
+use warp_core::execution_mode::AppExecutionMode;
+use warp_core::features::FeatureFlag;
+use warp_core::safe_error;
+use warp_core::settings::Setting as _;
+use warpui::windowing::WindowManager;
+use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use super::oauth::{self, AuthContext, FileBasedPersistedCredentialsMap, PersistedCredentialsMap};
 use super::{
@@ -160,7 +160,7 @@ fn error_to_user_message(error: &rmcp::RmcpError) -> String {
     }
 }
 
-/// An MCP server integration that ZapNG ships with bundled skills for.
+/// An MCP server integration that Warp ships with bundled skills for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpIntegration {
     Figma,
@@ -774,7 +774,7 @@ impl TemplatableMCPServerManager {
             // (repo root for project-scoped configs, ~/.warp/ or ~ for globals). This
             // matches user expectations for repo-relative commands in `.mcp.json`.
             // Cloud-templated installations (lookup returns None) are unaffected and
-            // continue to inherit ZapNG's process cwd.
+            // continue to inherit Warp's process cwd.
             if cli_server.cwd_parameter.is_none() {
                 if let Some(spawn_root) =
                     FileBasedMCPManager::as_ref(ctx).spawn_root_for_installation(installation_uuid)
@@ -2068,8 +2068,8 @@ fn make_client_info() -> rmcp::model::ClientInfo {
         protocol_version: Default::default(),
         capabilities: Default::default(),
         client_info: rmcp::model::Implementation {
-            name: zap_ng_core::channel::ChannelState::app_id().to_string(),
-            version: zap_ng_core::channel::ChannelState::app_version()
+            name: warp_core::channel::ChannelState::app_id().to_string(),
+            version: warp_core::channel::ChannelState::app_version()
                 .map(|v| v.to_string())
                 .unwrap_or_default(),
             title: None,

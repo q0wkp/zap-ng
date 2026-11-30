@@ -5,25 +5,25 @@
 
 use std::time::Duration;
 
-use zap_ng::features::FeatureFlag;
-use zap_ng::integration_testing::clipboard::write_to_clipboard;
-use zap_ng::integration_testing::input::{
+use warp::features::FeatureFlag;
+use warp::integration_testing::clipboard::write_to_clipboard;
+use warp::integration_testing::input::{
     assert_autosuggestion_state, input_contains_string, input_is_empty,
     latest_buffer_operations_are_empty, tab_completions_menu_is_open, AutosuggestionState,
 };
-use zap_ng::integration_testing::step::new_step_with_default_assertions;
-use zap_ng::integration_testing::terminal::util::{
+use warp::integration_testing::step::new_step_with_default_assertions;
+use warp::integration_testing::terminal::util::{
     current_shell_starter_and_version, ExpectedExitStatus,
 };
-use zap_ng::integration_testing::terminal::{
+use warp::integration_testing::terminal::{
     execute_command_for_single_terminal_in_tab, wait_until_bootstrapped_single_pane_for_tab,
 };
-use zap_ng::integration_testing::view_getters::{
+use warp::integration_testing::view_getters::{
     single_input_view_for_tab, single_terminal_view_for_tab,
 };
-use zap_ng::terminal::shell::ShellType;
-use zap_ng_ui::integration::TestStep;
-use zap_ng_ui::{async_assert_eq, Event};
+use warp::terminal::shell::ShellType;
+use warpui::integration::TestStep;
+use warpui::{async_assert_eq, Event};
 
 use super::new_builder;
 use crate::Builder;
@@ -192,7 +192,7 @@ pub fn test_middle_click_paste() -> Builder {
 /// Checks that the git branch prompt chip value is correctly populated.
 pub fn test_git_prompt_chips() -> Builder {
     // Note that we can't use the OUT_DIR for the temp directory
-    // here because that would put us in the zap-ng repo. We need to
+    // here because that would put us in the warp repo. We need to
     // be in a place in the filesystem that's not already a git repo.
     new_builder()
         .set_should_run_test(|| {

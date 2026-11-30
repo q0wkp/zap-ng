@@ -9,28 +9,28 @@ use std::time::Duration;
 
 use chrono::Local;
 use pathfinder_geometry::vector::{vec2f, Vector2F};
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warp_editor::editor::NavigationKey;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     resizable_state_handle, Align, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, DispatchEventResult, DragBarSide, Element, Empty, EventHandler, Fill, Flex,
     HyperlinkUrl, Icon, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
     ParentAnchor, ParentElement, PositionedElementAnchor, PositionedElementOffsetBounds, Radius,
     Resizable, ResizableStateHandle, SavePosition, Shrinkable, Stack, Text,
 };
-use zap_ng_ui::fonts::Properties;
-use zap_ng_ui::keymap::{EditableBinding, FixedBinding};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::r#async::Timer;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::Properties;
+use warpui::keymap::{EditableBinding, FixedBinding};
+use warpui::platform::Cursor;
+use warpui::presenter::ChildView;
+use warpui::r#async::Timer;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
 
-use super::execution_context::ZapNGAiExecutionContext;
+use super::execution_context::WarpAiExecutionContext;
 use super::requests::{Event as RequestsEvent, RequestStatus, Requests};
 use super::transcript::{Transcript, TranscriptEvent};
 use super::utils::{render_prepared_response_button, render_request_limit_info, TranscriptPart};
@@ -44,7 +44,7 @@ use crate::editor::{
 };
 use crate::input_suggestions::{Event as InputSuggestionsEvent, InputSuggestions};
 use crate::send_telemetry_from_ctx;
-use crate::server::telemetry::{TelemetryEvent, ZapNGAIActionType};
+use crate::server::telemetry::{TelemetryEvent, WarpAIActionType};
 use crate::terminal::resizable_data::{ModalType, ResizableData, DEFAULT_WARP_AI_WIDTH};
 use crate::ui_components::blended_colors;
 use crate::ui_components::buttons::icon_button;
@@ -140,7 +140,7 @@ pub enum AIAssistantAction {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([FixedBinding::custom(
         CustomAction::CloseCurrentSession,
@@ -222,7 +222,7 @@ impl AIAssistantPanelView {
         let resizable_data_handle = ResizableData::handle(ctx);
         let resizable_state_handle = match resizable_data_handle
             .as_ref(ctx)
-            .get_handle(ctx.window_id(), ModalType::ZapNGAIWidth)
+            .get_handle(ctx.window_id(), ModalType::WarpAIWidth)
         {
             Some(handle) => handle,
             None => {
@@ -258,7 +258,7 @@ impl AIAssistantPanelView {
             .as_ref(ctx)
             .session(window_id)
             .as_ref()
-            .map(ZapNGAiExecutionContext::new);
+            .map(WarpAiExecutionContext::new);
         self.requests_model.update(ctx, |requests, _| {
             requests.update_ai_execution_context(ai_execution_context);
         });
@@ -413,7 +413,7 @@ impl AIAssistantPanelView {
         }
 
         send_telemetry_from_ctx!(
-            TelemetryEvent::OpenedZapNGAI {
+            TelemetryEvent::OpenedWarpAI {
                 source: ask_type.into()
             },
             ctx
@@ -439,7 +439,7 @@ impl AIAssistantPanelView {
                     self.issue_request(buffer_text, ctx);
                 } else {
                     // Only send this event if the user tried to execute with a longer than permitted prompt.
-                    send_telemetry_from_ctx!(TelemetryEvent::ZapNGAICharacterLimitExceeded, ctx);
+                    send_telemetry_from_ctx!(TelemetryEvent::WarpAICharacterLimitExceeded, ctx);
                 }
                 ctx.notify();
             }
@@ -714,7 +714,7 @@ impl AIAssistantPanelView {
                         .with_style(UiComponentStyles {
                             font_family_id: Some(appearance.ui_font_family()),
                             font_size: Some(appearance.ui_font_heading_3()),
-                            font_weight: Some(zap_ng_ui::fonts::Weight::Semibold),
+                            font_weight: Some(warpui::fonts::Weight::Semibold),
                             font_color: Some(appearance.theme().active_ui_text_color().into()),
                             ..Default::default()
                         })
@@ -840,7 +840,7 @@ impl AIAssistantPanelView {
                         appearance.ui_font_body_large(),
                     )
                     .with_style(Properties {
-                        weight: zap_ng_ui::fonts::Weight::Bold,
+                        weight: warpui::fonts::Weight::Bold,
                         ..Default::default()
                     })
                     .with_color(appearance.theme().ui_error_color())
@@ -1018,8 +1018,8 @@ impl TypedActionView for AIAssistantPanelView {
             ResetContext => {
                 self.reset_context(ctx);
                 send_telemetry_from_ctx!(
-                    TelemetryEvent::ZapNGAIAction {
-                        action_type: ZapNGAIActionType::Restart
+                    TelemetryEvent::WarpAIAction {
+                        action_type: WarpAIActionType::Restart
                     },
                     ctx
                 );
@@ -1027,8 +1027,8 @@ impl TypedActionView for AIAssistantPanelView {
             CopyTranscript => {
                 self.copy_transcript(ctx);
                 send_telemetry_from_ctx!(
-                    TelemetryEvent::ZapNGAIAction {
-                        action_type: ZapNGAIActionType::CopyTranscript
+                    TelemetryEvent::WarpAIAction {
+                        action_type: WarpAIActionType::CopyTranscript
                     },
                     ctx
                 );
@@ -1038,7 +1038,7 @@ impl TypedActionView for AIAssistantPanelView {
             }
             PreparedPrompt(prompt) => {
                 self.issue_request(prompt.to_string(), ctx);
-                send_telemetry_from_ctx!(TelemetryEvent::UsedZapNGAIPreparedPrompt { prompt }, ctx);
+                send_telemetry_from_ctx!(TelemetryEvent::UsedWarpAIPreparedPrompt { prompt }, ctx);
             }
             ClickedUrl(url) => {
                 ctx.open_url(&url.url);
@@ -1047,8 +1047,8 @@ impl TypedActionView for AIAssistantPanelView {
                 ctx.clipboard()
                     .write(ClipboardContent::plain_text(content.to_string()));
                 send_telemetry_from_ctx!(
-                    TelemetryEvent::ZapNGAIAction {
-                        action_type: ZapNGAIActionType::CopyAnswer
+                    TelemetryEvent::WarpAIAction {
+                        action_type: WarpAIActionType::CopyAnswer
                     },
                     ctx
                 );
@@ -1132,7 +1132,7 @@ impl View for AIAssistantPanelView {
             .finish(),
             OffsetPositioning::offset_from_parent(
                 vec2f(0., HEADER_HEIGHT),
-                zap_ng_ui::elements::ParentOffsetBounds::Unbounded,
+                warpui::elements::ParentOffsetBounds::Unbounded,
                 ParentAnchor::TopLeft,
                 ChildAnchor::BottomLeft,
             ),

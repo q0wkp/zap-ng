@@ -5,8 +5,8 @@
 
 use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
 use itertools::Itertools;
+use warpui::{AppContext, Entity};
 use zap_ng_ssh_manager::{NodeKind, SshRepository};
-use zap_ng_ui::{AppContext, Entity};
 
 use super::SshServerSearchItem;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;

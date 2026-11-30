@@ -4,10 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::keymap::Keystroke;
+use warpui::keymap::Keystroke;
 
-/// Whether this keystroke should dispatch an action in ZapNG despite the
-/// [`zap_ng_ui::event::Event::KeyDown::is_composing`] being true.
+/// Whether this keystroke should dispatch an action in Warp despite the
+/// [`warpui::event::Event::KeyDown::is_composing`] being true.
 ///
 /// Generally, we ignore all `KeyDown` events if the `is_composing` field is true. However it's
 /// possible to have keybinding conflicts between terminal apps which use the meta key and MacOS
@@ -20,7 +20,7 @@ use zap_ng_ui::keymap::Keystroke;
 ///
 /// https://support.apple.com/guide/mac-help/enter-characters-with-accent-marks-on-mac-mh27474/mac#mchl45cdda7f
 ///
-/// This function is intended to be used when handling [`zap_ng_ui::event::Event::KeyDown`] when its
+/// This function is intended to be used when handling [`warpui::event::Event::KeyDown`] when its
 /// `is_composing` is true. Returning true _does not_ mean the keystroke is a dead key necessarily.
 /// Interpreting it that way would result in false-positives. Rather, it means the app may dispatch
 /// an action for the keystroke _despite_ the fact that `is_composing` is true.

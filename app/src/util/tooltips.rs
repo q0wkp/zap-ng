@@ -9,11 +9,11 @@
 #[cfg(feature = "local_fs")]
 use std::path::Path;
 
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Border, Container, CornerRadius, Flex, MouseStateHandle, ParentElement, Radius, Text,
 };
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, EventContext, SingletonEntity};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, EventContext, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::settings::PrivacySettings;
@@ -240,15 +240,15 @@ where
         .finish()
 }
 
-/// Returns whether "Open in ZapNG" should be offered for the given file path.
+/// Returns whether "Open in Warp" should be offered for the given file path.
 ///
 /// This checks:
-/// - Whether ZapNG is already the default editor (skip if so)
-/// - Whether this file is openable in ZapNG (skips binary files and directories)
-/// - Whether ZapNG is an OS-level default editor (skips Markdown files)
+/// - Whether Warp is already the default editor (skip if so)
+/// - Whether this file is openable in Warp (skips binary files and directories)
+/// - Whether Warp is an OS-level default editor (skips Markdown files)
 #[cfg(feature = "local_fs")]
-pub fn should_show_open_in_zap_ng_link(path: &Path, app: &AppContext) -> bool {
-    use zap_ng_ui::SingletonEntity;
+pub fn should_show_open_in_warp_link(path: &Path, app: &AppContext) -> bool {
+    use warpui::SingletonEntity;
 
     use crate::code::view::is_binary_file;
     use crate::notebooks::file::is_markdown_file;
@@ -265,6 +265,6 @@ pub fn should_show_open_in_zap_ng_link(path: &Path, app: &AppContext) -> bool {
 }
 
 #[cfg(not(feature = "local_fs"))]
-pub fn should_show_open_in_zap_ng_link(_path: &std::path::Path, _app: &AppContext) -> bool {
+pub fn should_show_open_in_warp_link(_path: &std::path::Path, _app: &AppContext) -> bool {
     false
 }

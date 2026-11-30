@@ -7,19 +7,19 @@
 use std::sync::Arc;
 
 use pathfinder_color::ColorU;
-use zap_ng_core::ui::appearance::Appearance as CoreAppearance;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::{Fill, ZapNGTheme};
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance as CoreAppearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::{Fill, WarpTheme};
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult,
     Element, EventHandler, Flex, MainAxisAlignment, MainAxisSize, ParentElement, Radius, Rect,
     Shrinkable,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{SingletonEntity, View, ViewContext, ViewHandle};
+use warpui::fonts::Weight;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{SingletonEntity, View, ViewContext, ViewHandle};
 
 use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
@@ -86,7 +86,7 @@ impl ActionButtonTheme for NotificationArtifactButtonTheme {
 }
 
 /// 用户在被截断的消息上点击展开/折叠时回调。
-pub(crate) type OnExpandClick = Box<dyn Fn(&mut zap_ng_ui::EventContext)>;
+pub(crate) type OnExpandClick = Box<dyn Fn(&mut warpui::EventContext)>;
 
 /// 渲染通知项的内层内容。
 /// 根据 `item.branch` 是否存在分发到 rich(带 branch 行) 或 simple 布局。
@@ -259,7 +259,7 @@ fn render_branch_label(branch: &str, appearance: &Appearance) -> Box<dyn Element
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(2.)
             .with_child(
-                ConstrainedBox::new(Icon::GitBranch.to_zap_ng_ui_icon(color).finish())
+                ConstrainedBox::new(Icon::GitBranch.to_warpui_icon(color).finish())
                     .with_width(10.)
                     .with_height(10.)
                     .finish(),
@@ -332,7 +332,7 @@ fn render_timestamp_with_dot(item: &NotificationItem, appearance: &Appearance) -
 fn render_expand_chevron(
     expanded: bool,
     on_click: OnExpandClick,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     let icon = if expanded {
         Icon::ChevronDown
@@ -340,7 +340,7 @@ fn render_expand_chevron(
         Icon::ChevronRight
     };
     let chevron = ConstrainedBox::new(
-        icon.to_zap_ng_ui_icon(theme.disabled_text_color(theme.surface_1()))
+        icon.to_warpui_icon(theme.disabled_text_color(theme.surface_1()))
             .finish(),
     )
     .with_width(12.)
@@ -406,7 +406,7 @@ const NOTIFICATION_AVATAR_SIZE: f32 = 32.;
 fn render_agent_avatar(
     agent: NotificationSourceAgent,
     category: NotificationCategory,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     let status = notification_category_to_conversation_status(category);
     let variant = match agent {

@@ -5,9 +5,9 @@
 
 use std::path::PathBuf;
 
-use zap_ng_ui::elements::ChildView;
-use zap_ng_ui::ui_components::components::UiComponentStyles;
-use zap_ng_ui::{AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle};
+use warpui::elements::ChildView;
+use warpui::ui_components::components::UiComponentStyles;
+use warpui::{AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle};
 
 use crate::tab_configs::PickerStyle;
 use crate::util::git::{

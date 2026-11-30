@@ -5,7 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: added tests that models and providers without an enabled field stay enabled, and that the default CLI agent follows the default session mode; renamed the Warp and Zap names to ZapNG.
 
 use chrono::Utc;
-use zap_ng_ui::{App, SingletonEntity};
+use warpui::{App, SingletonEntity};
 
 use super::*;
 use crate::ai::request_usage_model::{RequestLimitInfo, RequestLimitRefreshDuration};

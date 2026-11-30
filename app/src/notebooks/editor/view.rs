@@ -12,48 +12,46 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use markdown_parser::{parse_html, parse_markdown, FormattedText};
 use pathfinder_geometry::vector::vec2f;
 use string_offset::CharOffset;
-use zap_ng_editor::content::anchor::Anchor;
-use zap_ng_editor::content::text::{BufferTextStyle, CodeBlockType, TextStyles};
-use zap_ng_editor::content::version::BufferVersion;
-use zap_ng_editor::editor::{
-    EmbeddedItemModel, NavigationKey, RunnableCommandModel, TextDecoration,
-};
-use zap_ng_editor::model::{CoreEditorModel, RichTextEditorModel};
-use zap_ng_editor::render::element::{
+use warp_editor::content::anchor::Anchor;
+use warp_editor::content::text::{BufferTextStyle, CodeBlockType, TextStyles};
+use warp_editor::content::version::BufferVersion;
+use warp_editor::editor::{EmbeddedItemModel, NavigationKey, RunnableCommandModel, TextDecoration};
+use warp_editor::model::{CoreEditorModel, RichTextEditorModel};
+use warp_editor::render::element::{
     DisplayOptions, DisplayStateHandle, RichTextAction, RichTextElement, VerticalExpansionBehavior,
 };
-use zap_ng_editor::render::model::{BlockItem, HitTestBlockType, Location, RenderState};
-use zap_ng_editor::selection::{TextDirection, TextUnit};
-use zap_ng_ui::accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::actions::StandardAction;
-use zap_ng_ui::assets::asset_cache::{AssetCache, AssetHandle, AssetState};
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warp_editor::render::model::{BlockItem, HitTestBlockType, Location, RenderState};
+use warp_editor::selection::{TextDirection, TextUnit};
+use warp_util::path::LineAndColumnArg;
+use warp_util::user_input::UserInput;
+use warpui::accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole};
+use warpui::actions::StandardAction;
+use warpui::assets::asset_cache::{AssetCache, AssetHandle, AssetState};
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     AnchorPair, Axis, Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius,
     Dismiss, Fill, Flex, Hoverable, Icon, MouseStateHandle, OffsetPositioning, OffsetType,
     ParentAnchor, ParentElement, PositionedElementOffsetBounds, PositioningAxis, Radius,
     ScrollStateHandle, Scrollable, ScrollableElement, ScrollbarWidth, Stack, XAxisAnchor,
     YAxisAnchor,
 };
-use zap_ng_ui::event::ModifiersState;
-use zap_ng_ui::fonts::{FallbackFontEvent, FallbackFontModel};
-use zap_ng_ui::image_cache::ImageType;
-use zap_ng_ui::keymap::{EditableBinding, FixedBinding, PerPlatformKeystroke};
-use zap_ng_ui::platform::{Cursor, OperatingSystem};
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::r#async::SpawnedFutureHandle;
+use warpui::event::ModifiersState;
+use warpui::fonts::{FallbackFontEvent, FallbackFontModel};
+use warpui::image_cache::ImageType;
+use warpui::keymap::{EditableBinding, FixedBinding, PerPlatformKeystroke};
+use warpui::platform::{Cursor, OperatingSystem};
+use warpui::presenter::ChildView;
+use warpui::r#async::SpawnedFutureHandle;
 #[cfg(feature = "local_fs")]
-use zap_ng_ui::text::word_boundaries::WordBoundariesPolicy;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::units::Pixels;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{
+use warpui::text::word_boundaries::WordBoundariesPolicy;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::units::Pixels;
+use warpui::windowing::WindowManager;
+use warpui::{
     windowing, AppContext, BlurContext, CursorInfo, Element, Entity, FocusContext, ModelHandle,
     SingletonEntity, TypedActionView, View, ViewContext, ViewHandle, WeakViewHandle,
 };
-use zap_ng_util::path::LineAndColumnArg;
-use zap_ng_util::user_input::UserInput;
 
 use super::block_insertion_menu::{BlockInsertionMenuState, BlockInsertionSource};
 use super::find_bar::{FindBar, FindBarEvent, FindBarState};
@@ -79,7 +77,7 @@ use crate::util::bindings::CustomAction;
 #[cfg(feature = "local_fs")]
 use crate::util::link_detection::{detect_file_paths, get_word_range_at_offset, DetectedLinkType};
 use crate::util::tooltips::{
-    render_tooltip, should_show_open_in_zap_ng_link, TooltipLink, TooltipRedaction,
+    render_tooltip, should_show_open_in_warp_link, TooltipLink, TooltipRedaction,
 };
 use crate::view_components::DismissibleToast;
 
@@ -94,7 +92,7 @@ const MAX_EDITOR_TIP_WIDTH: f32 = 300.;
 const GUTTER_WIDTH: f32 = ICON_DIMENSIONS + 4.;
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     // Context for text entry/navigation/selection:
     // - The editor is focused
@@ -836,7 +834,7 @@ pub enum EditorViewAction {
     Redo,
     OpenBlockInsertionMenu,
     /// Insert a block of the given type after the hovered location.
-    InsertBlock(zap_ng_editor::content::text::BlockType),
+    InsertBlock(warp_editor::content::text::BlockType),
     Indent,
     Unindent,
     Tab,
@@ -867,11 +865,11 @@ pub enum EditorViewAction {
     OpenEmbeddedObjectSearch,
     RemoveEmbeddingAt(CharOffset),
     MiddleClickPaste,
-    /// Open a file. If open_in_zap_ng is true, open in ZapNG's code editor; otherwise use external editor.
+    /// Open a file. If open_in_warp is true, open in Warp's code editor; otherwise use external editor.
     OpenFile {
         path: PathBuf,
         line_and_column_num: Option<LineAndColumnArg>,
-        force_open_in_zap_ng: bool,
+        force_open_in_warp: bool,
     },
 }
 
@@ -910,7 +908,7 @@ pub enum EditorViewEvent {
     OpenFile {
         path: PathBuf,
         line_and_column_num: Option<LineAndColumnArg>,
-        force_open_in_zap_ng: bool,
+        force_open_in_warp: bool,
     },
     /// Emitted when the user runs a notebook workflow. The parent `NotebookView` is responsible
     /// for sending it to the active terminal.
@@ -991,7 +989,7 @@ struct SelectedFilePath {
 #[derive(Default)]
 struct FilePathMouseStateHandles {
     open_file_handle: MouseStateHandle,
-    open_in_zap_ng_handle: MouseStateHandle,
+    open_in_warp_handle: MouseStateHandle,
     /// Hover state of the tooltip as a whole. It has to outlive a render: with a new handle
     /// on every render, each frame reports the pointer as newly entering the tooltip, which
     /// re-renders the view again.
@@ -1843,7 +1841,7 @@ impl RichTextEditorView {
                     ctx.emit(EditorViewEvent::OpenFile {
                         path: hovered_file_path.path.clone(),
                         line_and_column_num: hovered_file_path.line_and_column_num,
-                        force_open_in_zap_ng: false,
+                        force_open_in_warp: false,
                     });
                 } else {
                     self.open_file_path = Some(hovered_file_path.clone());
@@ -1982,7 +1980,7 @@ impl RichTextEditorView {
     /// Inserts a new `block_type` block after the hovered block.
     pub(super) fn insert_block(
         &mut self,
-        block_type: zap_ng_editor::content::text::BlockType,
+        block_type: warp_editor::content::text::BlockType,
         ctx: &mut ViewContext<Self>,
     ) {
         enum InsertionMode {
@@ -2035,7 +2033,7 @@ impl RichTextEditorView {
                         model.insert_block_after(insertion_offset + 1, block_type, ctx);
                     }
                     InsertionMode::DeleteSlashAndRestyleLine(cursor_position) => match block_type {
-                        zap_ng_editor::content::text::BlockType::Item(item) => {
+                        warp_editor::content::text::BlockType::Item(item) => {
                             // Set one more offset position to the left to avoid additional linebreaks.
                             // Note: We can use `set_last_selection_head` because the menu cannot
                             // be opened when there are multiple selections.
@@ -2043,7 +2041,7 @@ impl RichTextEditorView {
                             model.insert_block_item(item, ctx);
                             model.cursor_at(cursor_position + 1, ctx);
                         }
-                        zap_ng_editor::content::text::BlockType::Text(style) => {
+                        warp_editor::content::text::BlockType::Text(style) => {
                             // Note: We can use `set_last_selection_head` because the menu cannot
                             // be opened when there are multiple selections.
                             model.set_last_selection_head(cursor_position, ctx);
@@ -2417,7 +2415,7 @@ impl RichTextEditorView {
         appearance: &Appearance,
         ctx: &AppContext,
     ) -> Box<dyn Element> {
-        use zap_ng_ui::EventContext;
+        use warpui::EventContext;
         type FilePathTooltipLinks = Vec<TooltipLink<Box<dyn Fn(&mut EventContext)>>>;
 
         let path = selected_file_path.path.clone();
@@ -2428,7 +2426,7 @@ impl RichTextEditorView {
             crate::t!("common-open-file")
         }
         .to_string();
-        let show_open_in_zap_ng = should_show_open_in_zap_ng_link(&path, ctx);
+        let show_open_in_warp = should_show_open_in_warp_link(&path, ctx);
         let path_for_primary = path.clone();
         let modifier = directly_open_link_keybinding_string();
 
@@ -2438,26 +2436,26 @@ impl RichTextEditorView {
                 ctx.dispatch_typed_action(EditorViewAction::OpenFile {
                     path: path_for_primary.clone(),
                     line_and_column_num,
-                    force_open_in_zap_ng: false,
+                    force_open_in_warp: false,
                 });
             }),
             detail: Some(format!("[{modifier} Click]")),
             mouse_state: self.file_path_mouse_states.open_file_handle.clone(),
         }];
 
-        if show_open_in_zap_ng {
-            let path_for_zap_ng = path.clone();
+        if show_open_in_warp {
+            let path_for_warp = path.clone();
             links.push(TooltipLink {
                 text: crate::t!("terminal-open-in-warp"),
                 on_click: Box::new(move |ctx: &mut EventContext| {
                     ctx.dispatch_typed_action(EditorViewAction::OpenFile {
-                        path: path_for_zap_ng.clone(),
+                        path: path_for_warp.clone(),
                         line_and_column_num,
-                        force_open_in_zap_ng: true,
+                        force_open_in_warp: true,
                     });
                 }),
                 detail: None,
-                mouse_state: self.file_path_mouse_states.open_in_zap_ng_handle.clone(),
+                mouse_state: self.file_path_mouse_states.open_in_warp_handle.clone(),
             });
         }
 
@@ -2658,7 +2656,7 @@ impl View for RichTextEditorView {
         stack.finish()
     }
 
-    fn active_cursor_position(&self, ctx: &ViewContext<Self>) -> Option<zap_ng_ui::CursorInfo> {
+    fn active_cursor_position(&self, ctx: &ViewContext<Self>) -> Option<warpui::CursorInfo> {
         let model = self.model.as_ref(ctx);
         let render_state = model.render_state().as_ref(ctx);
         let font_size = model.cursor_font_size(ctx);
@@ -2669,7 +2667,7 @@ impl View for RichTextEditorView {
             })
     }
 
-    fn keymap_context(&self, ctx: &AppContext) -> zap_ng_ui::keymap::Context {
+    fn keymap_context(&self, ctx: &AppContext) -> warpui::keymap::Context {
         let mut context = Self::default_keymap_context();
 
         if self.is_editable(ctx) {
@@ -2994,12 +2992,12 @@ impl TypedActionView for RichTextEditorView {
             OpenFile {
                 path,
                 line_and_column_num,
-                force_open_in_zap_ng,
+                force_open_in_warp,
             } => {
                 ctx.emit(EditorViewEvent::OpenFile {
                     path: path.clone(),
                     line_and_column_num: *line_and_column_num,
-                    force_open_in_zap_ng: *force_open_in_zap_ng,
+                    force_open_in_warp: *force_open_in_warp,
                 });
             }
         }
@@ -3026,13 +3024,13 @@ impl TypedActionView for RichTextEditorView {
             EditorViewAction::UserTyped(text) => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     text.clone().into_inner(),
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::Paste | EditorViewAction::MiddleClickPaste => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     format!("Pasting: {}", ctx.clipboard().read().plain_text),
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::Enter
@@ -3045,21 +3043,21 @@ impl TypedActionView for RichTextEditorView {
             | EditorViewAction::Unindent
             | EditorViewAction::Tab => ActionAccessibilityContent::from_debug(),
             EditorViewAction::ShiftTab => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Shift-tab", ZapNGA11yRole::UserAction),
+                AccessibilityContent::new_without_help("Shift-tab", WarpA11yRole::UserAction),
             ),
             EditorViewAction::EditLink | EditorViewAction::CreateOrEditLink => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     "Edit Link",
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::CopyLink => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Copy Link", ZapNGA11yRole::UserAction),
+                AccessibilityContent::new_without_help("Copy Link", WarpA11yRole::UserAction),
             ),
             EditorViewAction::OpenTooltipLink(link) => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     format!("Open link: {}", **link),
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::SecondaryLinkAction(link) => {
@@ -3069,72 +3067,72 @@ impl TypedActionView for RichTextEditorView {
                 );
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     content,
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::DeleteLineLeft => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     "Delete line left",
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::DeleteLineRight => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     "Delete line right",
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::DeleteWordLeft => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     "Delete word left",
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::DeleteWordRight => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     "Delete word right",
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
 
             EditorViewAction::CutLineLeft => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Cut line left", ZapNGA11yRole::UserAction),
+                AccessibilityContent::new_without_help("Cut line left", WarpA11yRole::UserAction),
             ),
             EditorViewAction::CutLineRight => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Cut line right", ZapNGA11yRole::UserAction),
+                AccessibilityContent::new_without_help("Cut line right", WarpA11yRole::UserAction),
             ),
             EditorViewAction::CutWordLeft => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Cut word left", ZapNGA11yRole::UserAction),
+                AccessibilityContent::new_without_help("Cut word left", WarpA11yRole::UserAction),
             ),
             EditorViewAction::CutWordRight => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Cut word right", ZapNGA11yRole::UserAction),
+                AccessibilityContent::new_without_help("Cut word right", WarpA11yRole::UserAction),
             ),
 
             EditorViewAction::ShowCharacterPalette => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     "Show character palette",
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::ShowFindBar => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Show find bar", ZapNGA11yRole::UserAction),
+                AccessibilityContent::new_without_help("Show find bar", WarpA11yRole::UserAction),
             ),
             EditorViewAction::OpenBlockInsertionMenu => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     "Open block-insertion menu",
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::OpenEmbeddedObjectSearch => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     "Open embedded object search menu",
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::InsertBlock(block_type) => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     format!("Insert {} block", BlockType::from(block_type).label()),
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::Bold => self
@@ -3161,26 +3159,23 @@ impl TypedActionView for RichTextEditorView {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new(
                     "De-select command",
                     "Switch from selecting commands to selecting text",
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::CodeBlockTypeSelectedAtOffset {
                 code_block_type, ..
             } => ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                 format!("Change code block language to {code_block_type}"),
-                ZapNGA11yRole::UserAction,
+                WarpA11yRole::UserAction,
             )),
-            EditorViewAction::CopyTextToClipboard { .. } => {
-                ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    "Copy code block",
-                    ZapNGA11yRole::UserAction,
-                ))
-            }
+            EditorViewAction::CopyTextToClipboard { .. } => ActionAccessibilityContent::Custom(
+                AccessibilityContent::new_without_help("Copy code block", WarpA11yRole::UserAction),
+            ),
             EditorViewAction::ToggleTaskList(_) => {
                 // TODO(ben): Is it useful to include the text and/or on/off state here?
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     "Toggle task list",
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::Delete
@@ -3236,7 +3231,7 @@ impl TypedActionView for RichTextEditorView {
     }
 }
 
-impl zap_ng_editor::editor::EditorView for RichTextEditorView {
+impl warp_editor::editor::EditorView for RichTextEditorView {
     type RichTextAction = EditorViewAction;
 
     fn runnable_command_at<'a>(
@@ -3340,7 +3335,7 @@ impl RichTextAction<RichTextEditorView> for EditorViewAction {
         );
         let multiselect = modifiers.alt && FeatureFlag::RichTextMultiselect.is_enabled();
 
-        // The first mouse down to bring focus to a ZapNG window will not have a corresponding mouse up.
+        // The first mouse down to bring focus to a Warp window will not have a corresponding mouse up.
         // We ignore it, and they can click again.
         if is_first_mouse {
             return None;

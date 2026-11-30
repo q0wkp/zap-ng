@@ -6,9 +6,9 @@
 use std::collections::HashMap;
 
 use settings::Setting as _;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::units::{IntoPixels, Pixels};
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity, WindowId};
+use warp_core::features::FeatureFlag;
+use warpui::units::{IntoPixels, Pixels};
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity, WindowId};
 
 use super::styles::{HEADER_BORDER, HEADER_ROW_HEIGHT};
 use crate::ai::blocklist::agent_view::AgentViewController;

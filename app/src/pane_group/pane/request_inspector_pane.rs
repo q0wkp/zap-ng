@@ -4,7 +4,7 @@
 //! The pane holding the BYOP request inspector. Not persisted: the calls it shows are those it
 //! captured while open.
 
-use zap_ng_ui::{AppContext, ModelHandle, View, ViewContext, ViewHandle};
+use warpui::{AppContext, ModelHandle, View, ViewContext, ViewHandle};
 
 use super::view::PaneView;
 use super::{

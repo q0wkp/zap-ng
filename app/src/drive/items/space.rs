@@ -4,10 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::MouseStateHandle;
-use zap_ng_ui::Element;
+use warpui::elements::MouseStateHandle;
+use warpui::Element;
 
-use super::{ZapNGDriveItem, ZapNGDriveItemId};
+use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
 use crate::cloud_object::{Space, StoredObjectMetadata};
 use crate::drive::index::DriveIndexAction;
@@ -15,18 +15,18 @@ use crate::drive::DriveObjectType;
 use crate::themes::theme::Fill;
 
 #[derive(Clone)]
-pub struct ZapNGDriveSpace {
+pub struct WarpDriveSpace {
     space: Space,
 }
 
-impl ZapNGDriveSpace {
+impl WarpDriveSpace {
     #[allow(dead_code)]
     pub fn new(space: Space) -> Self {
         Self { space }
     }
 }
 
-impl ZapNGDriveItem for ZapNGDriveSpace {
+impl WarpDriveItem for WarpDriveSpace {
     fn display_name(&self) -> Option<String> {
         None
     }
@@ -51,8 +51,8 @@ impl ZapNGDriveItem for ZapNGDriveSpace {
         None
     }
 
-    fn zap_ng_drive_id(&self) -> ZapNGDriveItemId {
-        ZapNGDriveItemId::Space(self.space)
+    fn warp_drive_id(&self) -> WarpDriveItemId {
+        WarpDriveItemId::Space(self.space)
     }
 
     fn sync_status_icon(
@@ -64,11 +64,11 @@ impl ZapNGDriveItem for ZapNGDriveSpace {
         None
     }
 
-    fn clone_box(&self) -> Box<dyn ZapNGDriveItem> {
+    fn clone_box(&self) -> Box<dyn WarpDriveItem> {
         Box::new(self.clone())
     }
 
-    fn action_summary(&self, _app: &zap_ng_ui::AppContext) -> Option<String> {
+    fn action_summary(&self, _app: &warpui::AppContext) -> Option<String> {
         None
     }
 }

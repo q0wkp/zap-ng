@@ -14,9 +14,9 @@ use futures::channel::oneshot::channel;
 use futures::future::BoxFuture;
 use tokio::sync::OnceCell;
 use vec1::vec1;
-use zap_ng_managed_secrets::client::IdentityTokenOptions;
-use zap_ng_managed_secrets::ManagedSecretManager;
-use zap_ng_ui::{ModelContext, ModelHandle, SingletonEntity};
+use warp_managed_secrets::client::IdentityTokenOptions;
+use warp_managed_secrets::ManagedSecretManager;
+use warpui::{ModelContext, ModelHandle, SingletonEntity};
 
 use crate::settings::{AISettings, AISettingsChangedEvent};
 use crate::terminal::event::{AfterBlockCompletedEvent, BlockType, UserBlockCompleted};

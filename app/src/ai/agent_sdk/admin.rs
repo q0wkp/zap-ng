@@ -4,13 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-//! General-purpose administrative commands in the ZapNG CLI.
+//! General-purpose administrative commands in the Warp CLI.
 
 use anyhow::{Context, Result};
 use serde::Serialize;
-use zap_ng_cli::agent::OutputFormat;
-use zap_ng_ui::platform::TerminationMode;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_cli::agent::OutputFormat;
+use warpui::platform::TerminationMode;
+use warpui::{AppContext, SingletonEntity};
 
 use crate::auth::{AuthStateProvider, PrincipalType};
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -33,7 +33,7 @@ struct WhoamiOutput {
 /// Singleton model that provides a `ModelContext` for the `whoami` command's async work.
 struct WhoamiRunner;
 
-impl zap_ng_ui::Entity for WhoamiRunner {
+impl warpui::Entity for WhoamiRunner {
     type Event = ();
 }
 

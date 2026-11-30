@@ -10,8 +10,8 @@ use ai::skills::{ParsedSkill, SkillProvider, SkillScope};
 use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::{DirectoryWatcher, RepoMetadataModel, RepositoryUpdate, TargetFile};
 use tempfile::TempDir;
-use zap_ng_ui::App;
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_util::standardized_path::StandardizedPath;
+use warpui::App;
 
 use super::SkillWatcher;
 use crate::ai::skills::skill_manager::SkillWatcherEvent;

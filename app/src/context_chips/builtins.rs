@@ -4,10 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-//! Context chips built into ZapNG
+//! Context chips built into Warp
 
 use chrono::Local;
-use zap_ng_util::path::user_friendly_path;
+use warp_util::path::user_friendly_path;
 
 use super::context_chip::{GeneratorContext, ShellCommand, ShellCommandGenerator};
 use super::ChipValue;
@@ -97,7 +97,7 @@ pub fn ssh_session(ctx: &GeneratorContext) -> Option<ChipValue> {
     if session.is_legacy_ssh_session()
         || matches!(
             session.session_type(),
-            crate::terminal::model::session::SessionType::ZapNGifiedRemote { .. }
+            crate::terminal::model::session::SessionType::WarpifiedRemote { .. }
         )
     {
         let user = session.user();

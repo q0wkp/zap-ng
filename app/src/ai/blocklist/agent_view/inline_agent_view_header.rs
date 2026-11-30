@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use ai::agent::action::{AIAgentActionType, ShellCommandDelay};
 use parking_lot::FairMutex;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{CornerRadius, Radius};
-use zap_ng_ui::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{CornerRadius, Radius};
+use warpui::{
     AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, View, ViewContext,
 };
 
@@ -118,7 +118,7 @@ impl View for InlineAgentViewHeader {
         };
         if is_agent_tagged_in {
             let header_background = appearance.theme().surface_2();
-            let icon = Icon::Oz.to_zap_ng_ui_icon(
+            let icon = Icon::Oz.to_warpui_icon(
                 blended_colors::text_main(appearance.theme(), header_background).into(),
             );
             let message = if let Some(command) = top_level_command.as_deref() {

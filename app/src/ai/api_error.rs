@@ -5,8 +5,8 @@
 
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
-use zap_ng_core::errors::{AnyhowErrorExt, ErrorExt};
-use zap_ng_core::register_error;
+use warp_core::errors::{AnyhowErrorExt, ErrorExt};
+use warp_core::register_error;
 
 use crate::ai::agent_providers::context_overflow::ByopContextOverflowError;
 use crate::ai::byop_compaction::commit::IncompleteSummaryError;

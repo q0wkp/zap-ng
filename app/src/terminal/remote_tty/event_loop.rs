@@ -11,8 +11,8 @@ use async_channel::Receiver;
 use futures_util::SinkExt;
 use parking_lot::FairMutex;
 use serde::Serialize;
+use warpui::{Entity, ModelContext, SingletonEntity};
 use websocket::{Message, Sink, Stream, WebSocket, WebsocketMessage as _};
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
 
 use crate::terminal::bootstrap::init_shell_script_for_shell;
 use crate::terminal::event_listener::ChannelEventListener;
@@ -181,7 +181,7 @@ impl EventLoop {
     /// Writes environment variables that should be defined in the session
     /// before bootstrapping. This is a subset of the environment variables
     /// defined in `app/src/terminal/local_tty/unix.rs` that are necessary in
-    /// order to dogfood ZapNG on Web over the remote tty.
+    /// order to dogfood Warp on Web over the remote tty.
     async fn write_env_vars(
         sink: &mut impl Sink,
         is_honor_ps1_enabled: bool,

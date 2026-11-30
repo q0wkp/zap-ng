@@ -10,8 +10,8 @@ mod model_impl;
 use chrono::TimeDelta;
 pub use helper::AIBlockModelHelper;
 pub use model_impl::*;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, ViewContext};
+use warp_core::features::FeatureFlag;
+use warpui::{AppContext, ViewContext};
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
@@ -224,7 +224,7 @@ pub trait AIBlockModel {
 
 #[cfg(any(test, feature = "integration_tests"))]
 pub mod testing {
-    use zap_ng_ui::{AppContext, ViewContext};
+    use warpui::{AppContext, ViewContext};
 
     use super::{AIBlockModel, AIBlockOutputStatus, OutputStatusUpdateCallback};
     use crate::ai::agent::conversation::AIConversationId;

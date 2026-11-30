@@ -8,7 +8,7 @@
 
 use std::path::PathBuf;
 
-use zap_ng_ui::{Entity, ModelContext};
+use warpui::{Entity, ModelContext};
 
 /// Events emitted by the ActiveFileModel.
 #[derive(Debug, Clone)]

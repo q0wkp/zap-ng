@@ -4,8 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 //! Compact free-form text input used by inline AI block actions.
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::{
+use warpui::presenter::ChildView;
+use warpui::{
     AppContext, Element, Entity, FocusContext, SingletonEntity, View, ViewContext, ViewHandle,
 };
 

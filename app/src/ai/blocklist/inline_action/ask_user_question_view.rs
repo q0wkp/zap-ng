@@ -11,18 +11,18 @@ use std::time::Duration;
 use ai::agent::action::{AskUserQuestionItem, AskUserQuestionOption, AskUserQuestionType};
 use ai::agent::action_result::{AskUserQuestionAnswerItem, AskUserQuestionResult};
 use itertools::Itertools;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::ZapNGTheme;
-use zap_ng_ui::elements::new_scrollable::SingleAxisConfig;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::WarpTheme;
+use warpui::elements::new_scrollable::SingleAxisConfig;
+use warpui::elements::{
     Border, ChildView, Clipped, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, Expanded, Fill, Flex, FormattedTextElement, MainAxisAlignment,
     MainAxisSize, MouseStateHandle, ParentElement, Radius, Text, DEFAULT_UI_LINE_HEIGHT_RATIO,
 };
-use zap_ng_ui::keymap::{FixedBinding, Keystroke};
-use zap_ng_ui::r#async::{SpawnedFutureHandle, Timer};
-use zap_ng_ui::units::Pixels;
-use zap_ng_ui::{
+use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::units::Pixels;
+use warpui::{
     AppContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
@@ -117,7 +117,7 @@ fn ask_user_question_auto_advance_enabled(is_multiselect: bool, is_last_question
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     // Scope these shortcuts to the active ask-user-question block so arrow/submit keys don't leak
     // into surrounding views.
@@ -341,7 +341,7 @@ struct AskUserQuestionInteractiveViews {
 /// Header state for the collapsed/expanded completion summary.
 struct AskUserQuestionCompletionState {
     label: String,
-    status_icon: zap_ng_ui::elements::Icon,
+    status_icon: warpui::elements::Icon,
 }
 
 /// Local questionnaire state machine used by the view.
@@ -1306,7 +1306,7 @@ impl AskUserQuestionView {
         questions: &[AskUserQuestionItem],
         answers: Option<&[AskUserQuestionAnswerItem]>,
         label: String,
-        status_icon: zap_ng_ui::elements::Icon,
+        status_icon: warpui::elements::Icon,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -1334,7 +1334,7 @@ impl AskUserQuestionView {
     fn render_question_text(
         question_text: &str,
         appearance: &Appearance,
-        theme: &ZapNGTheme,
+        theme: &WarpTheme,
     ) -> Box<dyn Element> {
         let text_color = theme.foreground().into();
         Container::new(render_text_with_markdown_support(
@@ -1358,7 +1358,7 @@ impl AskUserQuestionView {
         &self,
         question_text: &str,
         appearance: &Appearance,
-        theme: &ZapNGTheme,
+        theme: &WarpTheme,
     ) -> Box<dyn Element> {
         let body = Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
@@ -1366,7 +1366,7 @@ impl AskUserQuestionView {
             .with_child(self.render_options_list())
             .finish();
 
-        let scrollable = zap_ng_ui::elements::NewScrollable::vertical(
+        let scrollable = warpui::elements::NewScrollable::vertical(
             SingleAxisConfig::Clipped {
                 handle: self.options_scroll_state.clone(),
                 child: body,
@@ -1386,7 +1386,7 @@ impl AskUserQuestionView {
     fn render_nav_footer(
         &self,
         appearance: &Appearance,
-        theme: &ZapNGTheme,
+        theme: &WarpTheme,
         app: &AppContext,
     ) -> Box<dyn Element> {
         let counter = format!(
@@ -1481,7 +1481,7 @@ impl View for AskUserQuestionView {
         }
     }
 
-    fn keymap_context(&self, app: &AppContext) -> zap_ng_ui::keymap::Context {
+    fn keymap_context(&self, app: &AppContext) -> warpui::keymap::Context {
         let mut context = Self::default_keymap_context();
         // These context flags are what activate the fixed bindings registered in init().
         if matches!(self.session.phase(), AskUserQuestionPhase::Editing)

@@ -5,11 +5,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use ui_components::Component;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::Empty;
-use zap_ng_ui::keymap::macros::*;
-use zap_ng_ui::keymap::{FixedBinding, Keystroke};
-use zap_ng_ui::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::Empty;
+use warpui::keymap::macros::*;
+use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::{
     AppContext, Element, Entity, EventContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext,
 };

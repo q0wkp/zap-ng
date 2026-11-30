@@ -7,7 +7,7 @@
 //! Module containing the definition of a platform agnostic audible bell.
 
 use anyhow::Result;
-use zap_ng_ui::{Entity, SingletonEntity};
+use warpui::{Entity, SingletonEntity};
 
 #[cfg_attr(any(target_os = "linux", target_os = "freebsd"), path = "linux.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]

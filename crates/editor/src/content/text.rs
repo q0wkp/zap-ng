@@ -30,12 +30,12 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use string_offset::{ByteOffset, CharOffset, impl_offset};
 use sum_tree::{Cursor, SeekBias, SumTree};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::AppContext;
-use zap_ng_ui::elements::ListIndentLevel;
-use zap_ng_ui::fonts::{Properties, Style, Weight};
-use zap_ng_ui::text::BlockHeaderSize as HeaderSize;
-use zap_ng_ui::text::point::Point;
+use warp_core::features::FeatureFlag;
+use warpui::AppContext;
+use warpui::elements::ListIndentLevel;
+use warpui::fonts::{Properties, Style, Weight};
+use warpui::text::BlockHeaderSize as HeaderSize;
+use warpui::text::point::Point;
 
 use super::buffer::Buffer;
 use super::core::CursorType;

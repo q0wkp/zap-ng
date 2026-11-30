@@ -6,9 +6,9 @@
 
 use std::sync::Arc;
 
-use zap_ng_ui::integration::TestStep;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{async_assert, SingletonEntity, WindowId};
+use warpui::integration::TestStep;
+use warpui::windowing::WindowManager;
+use warpui::{async_assert, SingletonEntity, WindowId};
 
 use crate::ai::facts::view::AIFactPage;
 use crate::ai::facts::AIMemory;

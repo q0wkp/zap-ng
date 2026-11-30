@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_ui::TypedActionView;
+use warpui::TypedActionView;
 
 use super::*;
 
@@ -123,12 +123,12 @@ fn test_build_file_menu_items_zero_index() {
 /// 通过 browser 视图触发 ContextMenu 后渲染不 panic
 #[test]
 fn test_render_context_menu_via_browser() {
-    use zap_ng_core::ui::appearance::Appearance;
+    use warp_core::ui::appearance::Appearance;
 
     use crate::settings_view::keybindings::KeybindingChangedNotifier;
     use crate::test_util::settings::initialize_settings_for_tests;
 
-    zap_ng_ui::App::test((), |mut app| async move {
+    warpui::App::test((), |mut app| async move {
         initialize_settings_for_tests(&mut app);
         app.add_singleton_model(|_| Appearance::mock());
         app.add_singleton_model(|_| KeybindingChangedNotifier::mock());
@@ -137,7 +137,7 @@ fn test_render_context_menu_via_browser() {
         let temp_db = std::env::temp_dir().join("warp_sftp_ctx_test.sqlite");
         let _ = zap_ng_ssh_manager::set_database_path(temp_db);
 
-        let (_, view) = app.add_window(zap_ng_ui::platform::WindowStyle::NotStealFocus, |ctx| {
+        let (_, view) = app.add_window(warpui::platform::WindowStyle::NotStealFocus, |ctx| {
             crate::sftp_manager::browser::SftpBrowserView::new("test-node".to_string(), ctx)
         });
 

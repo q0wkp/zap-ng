@@ -44,8 +44,8 @@ pub const AI_FEATURES: &[&str] = &[
     "Agents over SSH",
 ];
 
-/// User-facing names of the ZapNG Drive features enabled when the terminal
-/// intention is selected with ZapNG Drive turned on. Shared by the login slide's
+/// User-facing names of the Warp Drive features enabled when the terminal
+/// intention is selected with Warp Drive turned on. Shared by the login slide's
 /// skip-login confirmation dialog so the list stays in sync with any future
 /// surfaces that need it.
 pub const WARP_DRIVE_FEATURES: &[&str] = &["ZapNG Drive", "Session Sharing"];
@@ -76,7 +76,7 @@ pub use model::{SelectedSettings, UICustomizationSettings};
 pub use slides::ProjectOnboardingSettings;
 pub use telemetry::OnboardingEvent;
 
-pub fn init(app: &mut zap_ng_ui::AppContext) {
+pub fn init(app: &mut warpui::AppContext) {
     agent_onboarding_view::init(app);
     callout::init(app);
 }

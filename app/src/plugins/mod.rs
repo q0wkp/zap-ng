@@ -25,10 +25,10 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Context as _, Result};
 use serde::{Deserialize, Serialize};
+use warp_core::channel::ChannelState;
+use warpui_extras::secure_storage;
 pub use zap_import::offer_zap_import;
-use zap_ng_core::channel::ChannelState;
 use zap_ng_plugin::{discover, load_order, HostDirs, HostServices, Origin, Plugin, PluginHost};
-use zap_ng_ui_extras::secure_storage;
 
 /// The file, in the plugins' working directory, of the calls to make on the next start.
 const DEFERRED_CALLS_FILE_NAME: &str = "deferred-calls.json";
@@ -38,7 +38,7 @@ const DEFERRED_CALL_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// The directory holding one working directory per plugin.
 fn work_dir() -> PathBuf {
-    zap_ng_core::paths::state_dir().join("plugins")
+    warp_core::paths::state_dir().join("plugins")
 }
 
 /// What `zap-ng.toml` says about plugins.
@@ -92,7 +92,7 @@ impl AppHostServices {
             return None;
         }
         if service == ChannelState::data_domain() {
-            Some(zap_ng_core::paths::state_dir())
+            Some(warp_core::paths::state_dir())
         } else if service == zap_import::ZAP_KEYCHAIN_SERVICE {
             dirs::home_dir().map(|home| home.join(".local/state/zap"))
         } else {
@@ -135,12 +135,12 @@ impl Plugins {
         let mut found = Vec::new();
         let sources = [
             (
-                zap_ng_core::paths::bundled_resources_dir()
+                warp_core::paths::bundled_resources_dir()
                     .map(|dir| dir.join("bundled").join("plugins")),
                 Origin::Bundled,
             ),
             (
-                zap_ng_core::paths::zap_ng_home_config_dir().map(|dir| dir.join("plugins")),
+                warp_core::paths::warp_home_config_dir().map(|dir| dir.join("plugins")),
                 Origin::User,
             ),
         ];

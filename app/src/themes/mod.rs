@@ -12,9 +12,9 @@ pub mod theme_creator_modal;
 pub mod theme_deletion_body;
 pub mod theme_deletion_modal;
 
-use zap_ng_core::ui::theme::ZapNGTheme;
+use warp_core::ui::theme::WarpTheme;
 
-pub fn onboarding_theme_picker_themes() -> [ZapNGTheme; 4] {
+pub fn onboarding_theme_picker_themes() -> [WarpTheme; 4] {
     [
         default_themes::phenomenon(),
         default_themes::dark_theme(),

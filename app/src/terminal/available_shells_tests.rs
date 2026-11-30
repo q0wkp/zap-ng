@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use zap_ng_core::features::FeatureFlag;
+use warp_core::features::FeatureFlag;
 
 use super::*;
 use crate::terminal::shell::ShellType;

@@ -5,7 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
-use zap_ng_ui::{App, SingletonEntity as _};
+use warpui::{App, SingletonEntity as _};
 
 use super::SlashCommandEntryState;
 use crate::report_if_error;

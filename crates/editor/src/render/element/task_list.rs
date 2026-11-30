@@ -4,13 +4,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Align, Border, ConstrainedBox, Container, CornerRadius, Hoverable, Icon, ListIndentLevel,
     MouseStateHandle, Radius, Rect,
 };
-use zap_ng_ui::geometry::vector::vec2f;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::{AppContext, Element, SizeConstraint, WeakViewHandle};
+use warpui::geometry::vector::vec2f;
+use warpui::platform::Cursor;
+use warpui::{AppContext, Element, SizeConstraint, WeakViewHandle};
 
 use super::paint::RenderContext;
 use super::placeholder::{self, BlockPlaceholder};
@@ -111,8 +111,8 @@ impl RenderableBlock for RenderableTaskList {
     fn layout(
         &mut self,
         model: &RenderState,
-        ctx: &mut zap_ng_ui::LayoutContext,
-        app: &zap_ng_ui::AppContext,
+        ctx: &mut warpui::LayoutContext,
+        app: &warpui::AppContext,
     ) {
         self.task_list_icon.layout(
             SizeConstraint::strict(vec2f(self.icon_size, self.icon_size)),
@@ -141,7 +141,7 @@ impl RenderableBlock for RenderableTaskList {
             })
     }
 
-    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, app: &zap_ng_ui::AppContext) {
+    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, app: &warpui::AppContext) {
         let content = model.content();
         let task_list = extract_block!(self.viewport_item, content, (block, BlockItem::TaskList{ paragraph: inner, ..}) => block.task_list(inner));
         let text_styling = &model.styles().base_text;
@@ -173,8 +173,8 @@ impl RenderableBlock for RenderableTaskList {
     fn dispatch_event(
         &mut self,
         _model: &crate::render::model::RenderState,
-        event: &zap_ng_ui::event::DispatchedEvent,
-        ctx: &mut zap_ng_ui::EventContext,
+        event: &warpui::event::DispatchedEvent,
+        ctx: &mut warpui::EventContext,
         app: &AppContext,
     ) -> bool {
         self.task_list_icon.dispatch_event(event, ctx, app)

@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{
+use warpui::elements::{
     ChildView, Container, CrossAxisAlignment, Expanded, Flex, ParentElement, Text,
 };
-use zap_ng_ui::fonts::{Properties, Style, Weight};
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Style, Weight};
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 

@@ -6,7 +6,7 @@
 
 //! Docker-sandbox-specific shell-starter types and helpers.
 //!
-//! This module owns everything specific to running a ZapNG shell inside a
+//! This module owns everything specific to running a Warp shell inside a
 //! `sbx`-managed Docker sandbox: the [`DockerSandboxShellStarter`] that
 //! carries per-instance state, the host-side mount-point layout, and the
 //! `sbx` binary resolution logic.
@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use futures::future::BoxFuture;
 use futures::FutureExt as _;
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::{AppContext, SingletonEntity as _};
+use warpui::{AppContext, SingletonEntity as _};
 
 use super::shell::DirectShellStarter;
 #[cfg(feature = "local_tty")]
@@ -41,7 +41,7 @@ const DOCKER_SANDBOX_NAME_PREFIX: &str = "warp-sandbox";
 /// Root directory on the host under which Docker-sandbox scratch files
 /// (bash init scripts, empty workspace mount points) live.
 ///
-/// Lives under the ZapNG per-user cache directory rather than `/tmp` so:
+/// Lives under the Warp per-user cache directory rather than `/tmp` so:
 /// - other users on a multi-user host can't pre-create or symlink-attack the
 ///   mount path,
 /// - file contents are protected by the user's home-directory permissions
@@ -50,14 +50,14 @@ const DOCKER_SANDBOX_NAME_PREFIX: &str = "warp-sandbox";
 ///
 /// Layout: `<cache_dir>/docker-sandbox/{init,workspace}/<sandbox_id>/`.
 fn docker_sandbox_host_root() -> PathBuf {
-    zap_ng_core::paths::cache_dir().join("docker-sandbox")
+    warp_core::paths::cache_dir().join("docker-sandbox")
 }
 
-/// Resolves the absolute path to the `sbx` CLI binary using the ZapNG
+/// Resolves the absolute path to the `sbx` CLI binary using the Warp
 /// process's `PATH`.
 ///
-/// ZapNG's process `PATH` is minimal and often misses user-shell-installed
-/// tools (e.g. homebrew on Apple Silicon when ZapNG is launched from Finder,
+/// Warp's process `PATH` is minimal and often misses user-shell-installed
+/// tools (e.g. homebrew on Apple Silicon when Warp is launched from Finder,
 /// or `~/.local/bin`). Prefer [`resolve_sbx_path_from_user_shell`], which
 /// captures the PATH from the user's interactive login shell, the same way
 /// MCP servers and LSP resolve binaries.
@@ -90,7 +90,7 @@ pub fn resolve_sbx_path_from_user_shell(
 
 /// Wraps a [`DirectShellStarter`] and adds Docker-sandbox-specific parameters.
 ///
-/// Each instance carries a unique `sandbox_id` so multiple ZapNG panes can run
+/// Each instance carries a unique `sandbox_id` so multiple Warp panes can run
 /// independent sandboxes concurrently without colliding on container name or
 /// on the host-side init / workspace mount directories. The base Docker image
 /// is threaded down from the AvailableShell used to initialize this starter
@@ -141,7 +141,7 @@ impl DockerSandboxShellStarter {
         format!("{DOCKER_SANDBOX_NAME_PREFIX}-{}", self.sandbox_id)
     }
 
-    /// Host directory where ZapNG writes this sandbox's bash init script.
+    /// Host directory where Warp writes this sandbox's bash init script.
     /// Mounted read-only into the container at the same absolute path.
     pub fn init_dir(&self) -> PathBuf {
         docker_sandbox_host_root()

@@ -23,17 +23,20 @@ use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use pathfinder_geometry::vector::vec2f;
 use rand::distributions::Alphanumeric;
 use rand::{thread_rng, Rng as _};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::platform::SessionPlatform;
-use zap_ng_core::settings::ToggleableSetting;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::color::CLAUDE_ORANGE;
-use zap_ng_core::ui::theme::color::internal_colors::{fg_overlay_6, neutral_1, neutral_4};
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_editor::content::buffer::InitialBufferState;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_ui::elements::new_scrollable::{ScrollableAppearance, SingleAxisConfig};
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::platform::SessionPlatform;
+use warp_core::settings::ToggleableSetting;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::CLAUDE_ORANGE;
+use warp_core::ui::theme::color::internal_colors::{fg_overlay_6, neutral_1, neutral_4};
+use warp_core::ui::theme::Fill;
+use warp_editor::content::buffer::InitialBufferState;
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warp_util::file::FileSaveError;
+use warp_util::path::common_path;
+use warp_util::standardized_path::StandardizedPath;
+use warpui::elements::new_scrollable::{ScrollableAppearance, SingleAxisConfig};
+use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, Clipped, ClippedScrollStateHandle, ConstrainedBox,
     Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, Empty, EventHandler, Flex,
     FormattedTextElement, HighlightedHyperlink, Hoverable, MainAxisAlignment, MainAxisSize,
@@ -42,16 +45,13 @@ use zap_ng_ui::elements::{
     SavePosition, ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Shrinkable,
     SizeConstraintCondition, SizeConstraintSwitch, Stack, Text,
 };
-use zap_ng_ui::keymap::{EditableBinding, FixedBinding, Keystroke};
-use zap_ng_ui::platform::{Cursor, OperatingSystem};
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::keymap::{EditableBinding, FixedBinding, Keystroke};
+use warpui::platform::{Cursor, OperatingSystem};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle, WeakViewHandle,
 };
-use zap_ng_util::file::FileSaveError;
-use zap_ng_util::path::common_path;
-use zap_ng_util::standardized_path::StandardizedPath;
 
 use super::malformed_line_heuristics::has_malformed_terminal_correction_signal;
 use crate::ai::agent::icons::{self, yellow_stop_icon};
@@ -153,7 +153,7 @@ lazy_static! {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([
         FixedBinding::new(
@@ -494,8 +494,8 @@ impl CodeDiffView {
                 ctx,
             )
             .with_horizontal_scrollbar_appearance(
-                zap_ng_ui::elements::new_scrollable::ScrollableAppearance::new(
-                    zap_ng_ui::elements::ScrollbarWidth::Auto,
+                warpui::elements::new_scrollable::ScrollableAppearance::new(
+                    warpui::elements::ScrollbarWidth::Auto,
                     true,
                 ),
             )
@@ -1224,7 +1224,7 @@ impl CodeDiffView {
 
     fn render_scroll_icon_for_inline_banner(&self, appearance: &Appearance) -> Box<dyn Element> {
         let background = appearance.theme().foreground();
-        let icon = zap_ng_ui::elements::Icon::new(
+        let icon = warpui::elements::Icon::new(
             Icon::ArrowDown.into(),
             appearance.theme().main_text_color(background).into_solid(),
         )
@@ -1430,7 +1430,7 @@ impl CodeDiffView {
             }
             CodeDiffState::WaitingForUser => {
                 if self.display_mode().is_inline_banner() {
-                    zap_ng_ui::elements::Icon::new(
+                    warpui::elements::Icon::new(
                         Icon::Code2.into(),
                         appearance
                             .theme()
@@ -1601,7 +1601,7 @@ impl CodeDiffView {
 
         // Renders the 'open config' button only when every MCP config file in this diff
         // belongs to the same provider. Mixed-provider diffs (e.g. editing both a Claude
-        // config and a ZapNG config at once) show no badge to avoid misleading attribution.
+        // config and a Warp config at once) show no badge to avoid misleading attribution.
         let mcp_configs: Vec<_> = file_paths
             .iter()
             .filter_map(|path| {
@@ -1930,7 +1930,7 @@ impl CodeDiffView {
                 },
                 theme.nonactive_ui_detail().into(),
                 theme.active_ui_detail().into(),
-                zap_ng_ui::elements::Fill::None,
+                warpui::elements::Fill::None,
             )
             .with_horizontal_scrollbar(ScrollableAppearance::new(ScrollbarWidth::Custom(4.), true))
             .with_propagate_mousewheel_if_not_handled(true)
@@ -2564,7 +2564,7 @@ impl View for CodeDiffView {
         root_stack.finish()
     }
 
-    fn keymap_context(&self, _app: &AppContext) -> zap_ng_ui::keymap::Context {
+    fn keymap_context(&self, _app: &AppContext) -> warpui::keymap::Context {
         let mut context = Self::default_keymap_context();
 
         if self.display_mode().is_full_pane() {
@@ -3071,7 +3071,7 @@ impl BackingView for CodeDiffView {
             title: crate::t!("ai-code-diff-requested-edit-title"),
             title_secondary: None,
             title_style: None,
-            title_clip_config: zap_ng_ui::text_layout::ClipConfig::start(),
+            title_clip_config: warpui::text_layout::ClipConfig::start(),
             title_max_width: None,
             left_of_title: None,
             right_of_title: None,

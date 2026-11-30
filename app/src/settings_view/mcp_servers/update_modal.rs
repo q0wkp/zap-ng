@@ -6,20 +6,20 @@
 
 use chrono::{Local, TimeZone};
 use uuid::Uuid;
-use zap_ng_core::ui::color::coloru_with_opacity;
-use zap_ng_core::ui::external_product_icon::ExternalProductIcon;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{
+use warp_core::ui::color::coloru_with_opacity;
+use warp_core::ui::external_product_icon::ExternalProductIcon;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
     Align, Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
     Hoverable, MainAxisAlignment, MouseStateHandle, Padding, ParentElement, Radius, Shrinkable,
     Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+use warpui::fonts::{Properties, Weight};
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::ai::mcp::{Author, MCPServerUpdate};
 use crate::appearance::Appearance;
@@ -140,7 +140,7 @@ impl UpdateModalBody {
                     let mut icon = Container::new(
                         ConstrainedBox::new(
                             Icon::X
-                                .to_zap_ng_ui_icon(theme.active_ui_text_color())
+                                .to_warpui_icon(theme.active_ui_text_color())
                                 .finish(),
                         )
                         .with_width(16.)
@@ -342,7 +342,7 @@ impl UpdateModalBody {
         let corner_down_left_icon = Container::new(
             ConstrainedBox::new(
                 Icon::CornerDownLeft
-                    .to_zap_ng_ui_icon(appearance.theme().active_ui_text_color())
+                    .to_warpui_icon(appearance.theme().active_ui_text_color())
                     .finish(),
             )
             .with_width(appearance.monospace_font_size())

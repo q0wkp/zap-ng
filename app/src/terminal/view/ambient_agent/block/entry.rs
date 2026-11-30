@@ -5,17 +5,17 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::Icon;
+use warpui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable, MainAxisSize, MouseStateHandle,
     ParentElement, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::Properties;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::prelude::{CornerRadius, Empty, Radius};
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::{
+use warpui::fonts::Properties;
+use warpui::platform::Cursor;
+use warpui::prelude::{CornerRadius, Empty, Radius};
+use warpui::text_layout::ClipConfig;
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle, WeakModelHandle,
 };
@@ -132,7 +132,7 @@ impl AmbientAgentEntryBlock {
         &self,
         appearance: &Appearance,
         app: &AppContext,
-    ) -> Box<dyn zap_ng_ui::Element> {
+    ) -> Box<dyn warpui::Element> {
         let theme = appearance.theme();
 
         let view_model = self.ambient_agent_view_model(app);
@@ -155,7 +155,7 @@ impl AmbientAgentEntryBlock {
         };
 
         Container::new(
-            ConstrainedBox::new(icon.to_zap_ng_ui_icon(color.into()).finish())
+            ConstrainedBox::new(icon.to_warpui_icon(color.into()).finish())
                 .with_width(STATUS_ICON_SIZE)
                 .with_height(STATUS_ICON_SIZE)
                 .finish(),
@@ -191,7 +191,7 @@ impl View for AmbientAgentEntryBlock {
                 )
                 .with_color(theme.main_text_color(theme.background()).into_solid())
                 .with_style(Properties {
-                    weight: zap_ng_ui::fonts::Weight::Bold,
+                    weight: warpui::fonts::Weight::Bold,
                     ..Default::default()
                 })
                 .soft_wrap(false)
@@ -232,7 +232,7 @@ impl View for AmbientAgentEntryBlock {
             .with_child(
                 ConstrainedBox::new(
                     Icon::ChevronRight
-                        .to_zap_ng_ui_icon(theme.sub_text_color(theme.background()))
+                        .to_warpui_icon(theme.sub_text_color(theme.background()))
                         .finish(),
                 )
                 .with_height(20.)

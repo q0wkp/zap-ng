@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 
-use zap_ng_ui::{Entity, SingletonEntity};
+use warpui::{Entity, SingletonEntity};
 
 use crate::client::{
     IdentityTokenOptions, ManagedSecretConfigs, ManagedSecretsClient, SecretOwner,
@@ -17,7 +17,7 @@ use crate::client::{
 use crate::envelope::UploadKey;
 use crate::{ManagedSecret, ManagedSecretValue};
 
-/// Singleton model for working with ZapNG-managed secrets.
+/// Singleton model for working with Warp-managed secrets.
 pub struct ManagedSecretManager {
     client: Arc<dyn ManagedSecretsClient>,
     actor_provider: Arc<dyn ActorProvider>,
@@ -143,7 +143,7 @@ impl ManagedSecretManager {
         }
     }
 
-    /// Get ZapNG-managed secrets scoped to the currently-executing task.
+    /// Get Warp-managed secrets scoped to the currently-executing task.
     ///
     /// This will fail if not in an ambient agent.
     pub fn get_task_secrets(

@@ -8,21 +8,21 @@ use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
 use itertools::Itertools;
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use ordered_float::OrderedFloat;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     ConstrainedBox, Container, CornerRadius, FormattedTextElement, Highlight, HighlightedHyperlink,
     MouseStateHandle, Radius, Text,
 };
-use zap_ng_ui::fonts::{Properties, Style, Weight};
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::platform::{Cursor, OperatingSystem};
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, Entity, EntityId, SingletonEntity as _};
+use warpui::fonts::{Properties, Style, Weight};
+use warpui::keymap::Keystroke;
+use warpui::platform::{Cursor, OperatingSystem};
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, Entity, EntityId, SingletonEntity as _};
 
 use super::model_spec_scores::{
     render_byop_spec_scores, render_model_spec_header, render_model_spec_scores, CostRow,
@@ -279,7 +279,7 @@ impl SearchItem for ModelSearchItem {
         let icon = self
             .provider_icon
             .unwrap_or(Icon::Oz)
-            .to_zap_ng_ui_icon(icon_color)
+            .to_warpui_icon(icon_color)
             .finish();
 
         Container::new(
@@ -297,8 +297,8 @@ impl SearchItem for ModelSearchItem {
         _highlight_state: ItemHighlightState,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        use zap_ng_ui::elements::{Flex, ParentElement as _};
-        use zap_ng_ui::prelude::CrossAxisAlignment;
+        use warpui::elements::{Flex, ParentElement as _};
+        use warpui::prelude::CrossAxisAlignment;
 
         let appearance = crate::appearance::Appearance::as_ref(app);
         let theme = appearance.theme();
@@ -338,7 +338,7 @@ impl SearchItem for ModelSearchItem {
 
         if is_using_api_key_for_provider(&self.provider, app) {
             let key_icon =
-                ConstrainedBox::new(Icon::Key.to_zap_ng_ui_icon(secondary_text_color).finish())
+                ConstrainedBox::new(Icon::Key.to_warpui_icon(secondary_text_color).finish())
                     .with_width(font_size)
                     .with_height(font_size)
                     .finish();
@@ -418,7 +418,7 @@ impl SearchItem for ModelSearchItem {
     }
 
     fn render_details(&self, app: &AppContext) -> Option<Box<dyn Element>> {
-        use zap_ng_ui::elements::{Flex, ParentElement as _};
+        use warpui::elements::{Flex, ParentElement as _};
 
         let appearance = crate::appearance::Appearance::as_ref(app);
         let theme = appearance.theme();
@@ -466,7 +466,7 @@ impl SearchItem for ModelSearchItem {
                     .on_click(|ctx, _, _| {
                         ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPageWithSearch {
                             search_query: "agent provider".to_string(),
-                            section: Some(SettingsSection::ZapNGAgent),
+                            section: Some(SettingsSection::WarpAgent),
                         });
                     })
                     .finish();
@@ -517,7 +517,7 @@ impl SearchItem for ModelSearchItem {
                 .on_click(|ctx, _, _| {
                     ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPageWithSearch {
                         search_query: "api".to_string(),
-                        section: Some(SettingsSection::ZapNGAgent),
+                        section: Some(SettingsSection::WarpAgent),
                     });
                 })
                 .finish();
@@ -567,7 +567,7 @@ impl SearchItem for ModelSearchItem {
                         "Bring your own key",
                         WorkspaceAction::ShowSettingsPageWithSearch {
                             search_query: "api".to_string(),
-                            section: Some(SettingsSection::ZapNGAgent),
+                            section: Some(SettingsSection::WarpAgent),
                         },
                     ),
                 ]
@@ -591,10 +591,10 @@ impl SearchItem for ModelSearchItem {
             .with_hyperlink_font_color(theme.accent().into_solid())
             .register_default_click_handlers_with_action_support(|hyperlink_lens, event, ctx| {
                 match hyperlink_lens {
-                    zap_ng_ui::elements::HyperlinkLens::Url(url) => {
+                    warpui::elements::HyperlinkLens::Url(url) => {
                         ctx.open_url(url);
                     }
-                    zap_ng_ui::elements::HyperlinkLens::Action(action_ref) => {
+                    warpui::elements::HyperlinkLens::Action(action_ref) => {
                         if let Some(action) = action_ref.as_any().downcast_ref::<WorkspaceAction>()
                         {
                             event.dispatch_typed_action(action.clone());
@@ -659,7 +659,7 @@ impl SearchItem for ModelSearchItem {
 }
 
 /// Returns true when a promo discount chip should be shown for a model.
-/// Discounts only apply when the user is billing through ZapNG credits,
+/// Discounts only apply when the user is billing through Warp credits,
 /// so we suppress the chip when the user is routing through their own API key.
 fn should_show_discount_chip(discount_percentage: Option<f32>, is_using_byok: bool) -> bool {
     discount_percentage.is_some_and(|p| p > 0.) && !is_using_byok

@@ -4,13 +4,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::theme::AnsiColorIdentifier;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warpui::elements::{
     ChildAnchor, ConstrainedBox, Container, CornerRadius, Empty, Fill, OffsetPositioning,
     ParentAnchor, ParentElement as _, ParentOffsetBounds, Radius, Stack,
 };
-use zap_ng_ui::ui_components::components::UiComponentStyles;
-use zap_ng_ui::Element;
+use warpui::ui_components::components::UiComponentStyles;
+use warpui::Element;
 
 use crate::appearance::Appearance;
 

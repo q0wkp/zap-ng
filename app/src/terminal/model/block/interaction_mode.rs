@@ -4,8 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use anyhow::anyhow;
-use zap_ng_terminal::model::grid::Dimensions;
-use zap_ng_terminal::model::Point;
+use warp_terminal::model::grid::Dimensions;
+use warp_terminal::model::Point;
 
 use super::{Block, SerializedAIMetadata};
 use crate::ai::agent::conversation::AIConversationId;

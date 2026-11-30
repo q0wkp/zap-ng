@@ -8,7 +8,7 @@
 //! to the host system.
 //!
 //! For example, on macOS, this module sets up integrations with
-//! Finder such that the user can open a new ZapNG tab or window
+//! Finder such that the user can open a new Warp tab or window
 //! in a given directory.
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -16,7 +16,7 @@ pub mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
 
-use zap_ng_ui::AppContext;
+use warpui::AppContext;
 
 pub fn init(_ctx: &mut AppContext) {
     log::info!("Initializing app services");

@@ -14,30 +14,28 @@ use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::{vec2f, Vector2F};
 use serde_yaml::Mapping;
 use string_offset::ByteOffset;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_editor::content::markdown::MarkdownStyle;
-use zap_ng_editor::content::text::TextStylesWithMetadata;
-use zap_ng_editor::editor::EmbeddedItemModel;
-use zap_ng_editor::extract_block;
-use zap_ng_editor::render::element::{
-    CursorData, CursorDisplayType, RenderContext, RenderableBlock,
-};
-use zap_ng_editor::render::layout::TextLayout;
-use zap_ng_editor::render::model::viewport::ViewportItem;
-use zap_ng_editor::render::model::{
+use warp_core::ui::appearance::Appearance;
+use warp_editor::content::markdown::MarkdownStyle;
+use warp_editor::content::text::TextStylesWithMetadata;
+use warp_editor::editor::EmbeddedItemModel;
+use warp_editor::extract_block;
+use warp_editor::render::element::{CursorData, CursorDisplayType, RenderContext, RenderableBlock};
+use warp_editor::render::layout::TextLayout;
+use warp_editor::render::model::viewport::ViewportItem;
+use warp_editor::render::model::{
     BlockItem, BlockSpacing, BrokenBlockEmbedding, EmbeddedItem, EmbeddedItemHTMLRepresentation,
     EmbeddedItemRichFormat, LaidOutEmbeddedItem, ParagraphStyles, RenderState,
     EMBEDDED_ITEM_FIRST_LINE_HEIGHT,
 };
-use zap_ng_editor::render::BLOCK_FOOTER_HEIGHT;
-use zap_ng_ui::elements::{Border, ConstrainedBox, CornerRadius, Empty, Margin, Padding, Radius};
-use zap_ng_ui::text_layout::TextFrame;
-use zap_ng_ui::units::{IntoPixels, Pixels};
-use zap_ng_ui::{AppContext, Element, LayoutContext, SingletonEntity, SizeConstraint};
+use warp_editor::render::BLOCK_FOOTER_HEIGHT;
+use warpui::elements::{Border, ConstrainedBox, CornerRadius, Empty, Margin, Padding, Radius};
+use warpui::text_layout::TextFrame;
+use warpui::units::{IntoPixels, Pixels};
+use warpui::{AppContext, Element, LayoutContext, SingletonEntity, SizeConstraint};
 
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::StoredObject;
-use crate::drive::cloud_object_styling::zap_ng_drive_icon_color;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::DriveObjectType;
 use crate::server::ids::{HashableId, ToServerId};
 use crate::ui_components::icons::Icon;
@@ -313,7 +311,7 @@ impl EmbeddedItem for EmbeddedWorkflow {
 
         // If the workflow is no longer accessible or is trashed, set the content to
         // an empty string. But we should still keep the HTML element formatting and
-        // attributes so we could re-parse the ID and metadata when pasted into ZapNG.
+        // attributes so we could re-parse the ID and metadata when pasted into Warp.
         let workflow_content = workflow
             .and_then(|workflow| {
                 if !workflow.is_trashed(object_store_model) {
@@ -461,16 +459,16 @@ impl RenderableEmbeddedWorkflow {
         let (icon, icon_color) = if is_agent_mode_prompt {
             (
                 Icon::Prompt,
-                zap_ng_drive_icon_color(appearance, DriveObjectType::AgentModeWorkflow),
+                warp_drive_icon_color(appearance, DriveObjectType::AgentModeWorkflow),
             )
         } else {
             (
                 Icon::Workflow,
-                zap_ng_drive_icon_color(appearance, DriveObjectType::Workflow),
+                warp_drive_icon_color(appearance, DriveObjectType::Workflow),
             )
         };
         let workflow_icon = ConstrainedBox::new(
-            icon.to_zap_ng_ui_icon(icon_color.into())
+            icon.to_warpui_icon(icon_color.into())
                 .with_opacity(1.0)
                 .finish(),
         )
@@ -619,9 +617,7 @@ impl RenderableBlock for RenderableEmbeddedWorkflow {
             );
         }
 
-        ctx.paint
-            .scene
-            .start_layer(zap_ng_ui::ClipBounds::ActiveLayer);
+        ctx.paint.scene.start_layer(warpui::ClipBounds::ActiveLayer);
 
         // Position the block footer right below the content area, flush with its right-hand edge.
         // This gives the footer some padding relative to the visible area with a background.
@@ -636,19 +632,15 @@ impl RenderableBlock for RenderableEmbeddedWorkflow {
         ctx.paint.scene.stop_layer();
     }
 
-    fn after_layout(
-        &mut self,
-        ctx: &mut zap_ng_ui::AfterLayoutContext,
-        app: &zap_ng_ui::AppContext,
-    ) {
+    fn after_layout(&mut self, ctx: &mut warpui::AfterLayoutContext, app: &warpui::AppContext) {
         self.footer.after_layout(ctx, app);
     }
 
     fn dispatch_event(
         &mut self,
-        _model: &zap_ng_editor::render::model::RenderState,
-        event: &zap_ng_ui::event::DispatchedEvent,
-        ctx: &mut zap_ng_ui::EventContext,
+        _model: &warp_editor::render::model::RenderState,
+        event: &warpui::event::DispatchedEvent,
+        ctx: &mut warpui::EventContext,
         app: &AppContext,
     ) -> bool {
         self.footer.dispatch_event(event, ctx, app)

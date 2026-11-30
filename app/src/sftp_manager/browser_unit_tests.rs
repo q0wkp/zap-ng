@@ -10,7 +10,7 @@ use super::*;
 /// of path only adds or drops the states at the end.
 #[test]
 fn test_set_current_path_keeps_a_mouse_state_per_breadcrumb_segment() {
-    zap_ng_ui::App::test((), |mut app| async move {
+    warpui::App::test((), |mut app| async move {
         crate::test_util::settings::initialize_settings_for_tests(&mut app);
         app.add_singleton_model(|_| Appearance::mock());
         app.add_singleton_model(|_| {
@@ -20,7 +20,7 @@ fn test_set_current_path_keeps_a_mouse_state_per_breadcrumb_segment() {
         let temp_db = std::env::temp_dir().join("warp_sftp_test.sqlite");
         let _ = zap_ng_ssh_manager::set_database_path(temp_db);
 
-        let (_, view) = app.add_window(zap_ng_ui::platform::WindowStyle::NotStealFocus, |ctx| {
+        let (_, view) = app.add_window(warpui::platform::WindowStyle::NotStealFocus, |ctx| {
             SftpBrowserView::new("test-node".to_string(), ctx)
         });
         view.update(&mut app, |view, _| {

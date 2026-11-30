@@ -5,10 +5,10 @@
 //! into the terminal's local shell, and answering the password prompts that follow with the
 //! credentials saved in the keychain.
 
+use warpui::{SingletonEntity, View, ViewContext, ViewHandle};
 use zap_ng_ssh_manager::{
     KeychainSecretStore, SecretKind, SshRepository, SshSecretStore, SshServerInfo,
 };
-use zap_ng_ui::{SingletonEntity, View, ViewContext, ViewHandle};
 
 use crate::settings::{AISettings, DefaultSessionMode};
 use crate::terminal::TerminalView;

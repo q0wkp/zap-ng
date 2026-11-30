@@ -8,10 +8,10 @@ use std::borrow::Cow;
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_core::ui::appearance::Appearance;
+use warpui::color::ColorU;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, SingletonEntity};
 
 use crate::auth::UserUid;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
@@ -164,11 +164,11 @@ impl PartialEq for UserKind {
     }
 }
 
-/// Identifier for an object that's shareable via the ZapNG Drive ACL model. Not all sharing in ZapNG
+/// Identifier for an object that's shareable via the Warp Drive ACL model. Not all sharing in Warp
 /// is _currently_ tied into this model (e.g. block sharing).
 #[derive(Debug, Clone)]
 pub enum ShareableObject {
-    /// A shareable ZapNG Drive object.
+    /// A shareable Warp Drive object.
     WarpDriveObject(ServerId),
 }
 

@@ -8,12 +8,12 @@ use settings::macros::define_settings_group;
 use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
 // 重导出底层 zap_ng_core 定义的 UI 字号常量,
 // 使 `crate::settings::DEFAULT_UI_FONT_SIZE` / `UI_FONT_SIZE_MIN` / `UI_FONT_SIZE_MAX` 仍可用。
-pub use zap_ng_core::ui::appearance::{DEFAULT_UI_FONT_SIZE, UI_FONT_SIZE_MAX, UI_FONT_SIZE_MIN};
-use zap_ng_core::ui::builder::MIN_FONT_SIZE;
-use zap_ng_ui::elements::{HeadingFontSizeMultipliers, DEFAULT_UI_LINE_HEIGHT_RATIO};
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::rendering::ThinStrokes;
-use zap_ng_ui::{AppContext, SingletonEntity};
+pub use warp_core::ui::appearance::{DEFAULT_UI_FONT_SIZE, UI_FONT_SIZE_MAX, UI_FONT_SIZE_MIN};
+use warp_core::ui::builder::MIN_FONT_SIZE;
+use warpui::elements::{HeadingFontSizeMultipliers, DEFAULT_UI_LINE_HEIGHT_RATIO};
+use warpui::fonts::Weight;
+use warpui::rendering::ThinStrokes;
+use warpui::{AppContext, SingletonEntity};
 
 use super::EnforceMinimumContrast as EnforceMinimumContrastEnum;
 

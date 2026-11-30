@@ -5,13 +5,11 @@
 
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
-use zap_ng_core::ui::theme::Fill;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{Align, ConstrainedBox, Flex, Highlight, ParentElement, Shrinkable, Text};
+use warpui::fonts::{Properties, Weight};
+use warpui::{AppContext, Element, SingletonEntity};
 use zap_ng_ssh_manager::{SshNode, SshServerInfo};
-use zap_ng_ui::elements::{
-    Align, ConstrainedBox, Flex, Highlight, ParentElement, Shrinkable, Text,
-};
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::search::action::search_item::styles;

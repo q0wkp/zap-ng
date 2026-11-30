@@ -4,13 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_ui::elements::new_scrollable::ScrollableAppearance;
-use zap_ng_ui::elements::ScrollbarWidth;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, TypedActionView, ViewHandle, WindowId};
-use zap_ng_util::user_input::UserInput;
+use warp_core::ui::appearance::Appearance;
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warp_util::user_input::UserInput;
+use warpui::elements::new_scrollable::ScrollableAppearance;
+use warpui::elements::ScrollbarWidth;
+use warpui::platform::WindowStyle;
+use warpui::{App, TypedActionView, ViewHandle, WindowId};
 
 use super::{CodeEditorRenderOptions, CodeEditorView, CodeEditorViewAction};
 use crate::cloud_object::model::persistence::ObjectStoreModel;

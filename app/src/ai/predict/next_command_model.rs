@@ -14,17 +14,17 @@ use futures::stream::AbortHandle;
 use itertools::Itertools;
 #[cfg_attr(not(feature = "local_fs"), allow(unused_imports))]
 use parking_lot::{FairMutex, Mutex};
-use zap_ng_completer::completer::{
+use warp_completer::completer::{
     self, expand_command_aliases, AliasExpansionResult, CompleterOptions,
     CompletionsFallbackStrategy, MatchStrategy,
 };
-use zap_ng_completer::meta::Spanned;
-use zap_ng_completer::parsers::hir::{Command, Expression, FlagType};
-use zap_ng_completer::parsers::ParsedExpression;
-use zap_ng_core::features::FeatureFlag;
+use warp_completer::meta::Spanned;
+use warp_completer::parsers::hir::{Command, Expression, FlagType};
+use warp_completer::parsers::ParsedExpression;
+use warp_core::features::FeatureFlag;
 #[cfg(feature = "local_fs")]
-use zap_ng_ui::r#async::FutureExt;
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
+use warpui::r#async::FutureExt;
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::generate_ai_input_suggestions::{
     create_generate_ai_input_suggestions_request, get_context_messages,
@@ -34,7 +34,7 @@ use crate::ai::agent::api::collect_user_rules;
 use crate::ai::agent_providers::active_ai::next_command as byop_next_command;
 use crate::ai::api_error::AIApiError;
 use crate::ai::block_context::BlockContext;
-use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
+use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::completer::SessionContext;
 use crate::report_error;
@@ -49,9 +49,9 @@ cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
         use diesel::SqliteConnection;
         use std::path::PathBuf;
-        use zap_ng_completer::completer::PathCompletionContext;
-        use zap_ng_completer::parsers::hir::ArgType;
-        use zap_ng_util::path::expand_session_home;
+        use warp_completer::completer::PathCompletionContext;
+        use warp_completer::parsers::hir::ArgType;
+        use warp_util::path::expand_session_home;
     }
 }
 
@@ -124,7 +124,7 @@ const ARG_GENERATOR_VALIDATION_TIMEOUT: Duration = Duration::from_millis(150);
 /// user waits for the suggestion.
 const MAX_HISTORY_AUTOSUGGESTION_CANDIDATES: usize = 20;
 
-pub fn is_next_command_enabled(app: &zap_ng_ui::AppContext) -> bool {
+pub fn is_next_command_enabled(app: &warpui::AppContext) -> bool {
     AISettings::as_ref(app).is_intelligent_autosuggestions_enabled(app)
         && UserWorkspaces::as_ref(app).is_next_command_enabled()
 }
@@ -358,7 +358,7 @@ impl NextCommandModel {
     fn get_next_command_context(
         terminal_model: Arc<FairMutex<TerminalModel>>,
         #[cfg(feature = "local_fs")] conn: Option<Arc<Mutex<SqliteConnection>>>,
-        ai_execution_context: ZapNGAiExecutionContext,
+        ai_execution_context: WarpAiExecutionContext,
         block_completed: &UserBlockCompleted,
     ) -> NextCommandContext {
         #[cfg_attr(not(feature = "local_fs"), allow(unused_mut))]
@@ -384,7 +384,7 @@ impl NextCommandModel {
     pub fn generate_next_command_suggestion(
         &mut self,
         block_completed: UserBlockCompleted,
-        context: ZapNGAiExecutionContext,
+        context: WarpAiExecutionContext,
         completer_data: CompleterData,
         block_context: Option<Box<BlockContext>>,
         previous_result: Option<IntelligentAutosuggestionResult>,
@@ -431,7 +431,7 @@ impl NextCommandModel {
         &mut self,
         prefix: Option<String>,
         block_completed: UserBlockCompleted,
-        context: ZapNGAiExecutionContext,
+        context: WarpAiExecutionContext,
         completer_data: CompleterData,
         block_context: Option<Box<BlockContext>>,
         previous_result: Option<IntelligentAutosuggestionResult>,

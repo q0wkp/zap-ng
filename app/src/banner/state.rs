@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::Entity;
+use warpui::Entity;
 
 #[derive(
     Debug,

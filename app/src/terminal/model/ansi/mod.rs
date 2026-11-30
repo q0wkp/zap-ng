@@ -13,7 +13,7 @@
 //! Internally, [`Performer`] delegates to finer-grained methods for handling
 //! PTY output implemented by the [`Handler`] trait -- this could be printing to
 //! the terminal, executing actions as a result of CSI or OSC sequences,
-//! executing one of ZapNG's DCS hooks, etc. [`Handler`] should be implemented by
+//! executing one of Warp's DCS hooks, etc. [`Handler`] should be implemented by
 //! an app-level model that updates the terminal's state accordingly.
 mod ansi_c_decoder;
 mod dcs_hooks;
@@ -36,9 +36,9 @@ use itertools::Itertools;
 use lazy_static::lazy_static;
 use log::debug;
 use vte::{Params, Parser as VteParser, Perform as VtePerform};
-pub use zap_ng_terminal::model::ansi::control_sequence_parameters::*;
-use zap_ng_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
-use zap_ng_ui::color::ColorU;
+pub use warp_terminal::model::ansi::control_sequence_parameters::*;
+use warp_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
+use warpui::color::ColorU;
 
 use super::kitty::parse_kitty_chunk;
 use super::terminal_model::TmuxInstallationState;
@@ -56,7 +56,7 @@ use crate::terminal::model::tmux::parser::{
 use crate::terminal::model::tmux::{format_input, ControlModeEvent};
 use crate::{safe_debug, safe_error};
 
-/// Marks an OSC as one that is sent by ZapNG logic registered in the shell.
+/// Marks an OSC as one that is sent by Warp logic registered in the shell.
 ///
 /// 9277 spells out "WARP" on a dialpad :).
 const WARP_IN_BAND_GENERATOR_OSC_MARKER: &[u8] = b"9277";
@@ -66,7 +66,7 @@ const WARP_IN_BAND_GENERATOR_END_BYTE: &[u8] = b"B";
 /// Marks an OSC that is used for messages containing shell hooks.
 const WARP_OSC_MARKER: &[u8] = b"9278";
 /// Marks an OSC that is used for resetting ConPTY's grid. This is useful for performing a series
-/// of checks ensuring that ZapNG's grids and ConPTY's grid are in sync.
+/// of checks ensuring that Warp's grids and ConPTY's grid are in sync.
 const WARP_RESET_GRID_OSC_MARKER: &[u8] = b"9279";
 
 /// The amount of time a single synchronized update can take from the time the corresponding
@@ -226,7 +226,7 @@ struct TmuxControlModeState {
 /// to issue multiple updates to the state of the PTY without causing a redraw
 /// between each update.
 ///
-/// There are two mechanisms to prevent ZapNG from falling too behind:
+/// There are two mechanisms to prevent Warp from falling too behind:
 /// 1. a timeout. After [`SYNC_OUTPUT_MAX_TIMEOUT`] has elapsed, a redraw will be forced.
 /// 2. a max buffer limit. After [`SYNC_OUTPUT_MAX_BUFFER_SIZE`] bytes have been buffered,
 ///    a redraw will be forced.
@@ -619,7 +619,7 @@ impl<'a, H: Handler + 'a, W: io::Write> Performer<'a, H, W> {
             Ok(DProtoHook::InitSubshell { value }) => self.handler.init_subshell(value),
             Ok(DProtoHook::InitSsh { value }) => self.handler.init_ssh(value),
             Ok(DProtoHook::SourcedRcFileForWarp { .. }) => {
-                // The SourcedRCFileForZapNG hook should only be emitted by the
+                // The SourcedRCFileForWarp hook should only be emitted by the
                 // shell without hex encoding. The RC file snippet given to
                 // users is not hex-encoded for the sake of transparency and
                 // debugability.
@@ -627,7 +627,7 @@ impl<'a, H: Handler + 'a, W: io::Write> Performer<'a, H, W> {
             }
             Ok(DProtoHook::FinishUpdate { value }) => self.handler.finish_update(value),
             Ok(DProtoHook::RemoteWarpificationIsUnavailable { value }) => {
-                self.handler.remote_zapngification_is_unavailable(value)
+                self.handler.remote_warpification_is_unavailable(value)
             }
             Ok(DProtoHook::SshTmuxInstaller { value }) => {
                 if let Ok(tmux_installation) = TmuxInstallationState::from_str(&value) {
@@ -1085,7 +1085,7 @@ where
                 }
             }
 
-            // Received a ZapNG OSC used for in-band generators.
+            // Received a Warp OSC used for in-band generators.
             WARP_IN_BAND_GENERATOR_OSC_MARKER => match params.get(1) {
                 Some(&WARP_IN_BAND_GENERATOR_START_BYTE) => {
                     log::info!("Received a ZapNG OSC marker for starting in-band command output.");
@@ -1099,7 +1099,7 @@ where
                 }
             },
 
-            // Received a ZapNG OSC used for shell hooks.
+            // Received a Warp OSC used for shell hooks.
             WARP_OSC_MARKER => {
                 let Some(json_marker_char) = params
                     .get(1)
@@ -1155,7 +1155,7 @@ where
                 self.handler.on_reset_grid();
             }
 
-            // Received a ZapNG OSC used for completions.
+            // Received a Warp OSC used for completions.
             WARP_COMPLETIONS_OSC_MARKER => match params.get(1) {
                 Some(&WARP_COMPLETIONS_START_BYTE) => {
                     let Some(format) = params

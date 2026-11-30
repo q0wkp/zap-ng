@@ -9,9 +9,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use zap_ng_ui::modals::{AlertDialogWithCallbacks, ModalButton};
-use zap_ng_ui::platform::TerminationMode;
-use zap_ng_ui::ViewContext;
+use warpui::modals::{AlertDialogWithCallbacks, ModalButton};
+use warpui::platform::TerminationMode;
+use warpui::ViewContext;
 
 use super::{defer_call, work_dir, DeferredCall, Plugins};
 use crate::workspace::Workspace;

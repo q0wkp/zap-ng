@@ -7,8 +7,8 @@
 pub mod settings;
 mod stack;
 
-use zap_ng_ui::keymap::EditableBinding;
-use zap_ng_ui::AppContext;
+use warpui::keymap::EditableBinding;
+use warpui::AppContext;
 
 pub use self::settings::UndoCloseSettings;
 pub use self::stack::{UndoCloseStack, UndoCloseStackEvent};

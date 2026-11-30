@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use zap_ng_ui::{Entity, SingletonEntity};
+use warpui::{Entity, SingletonEntity};
 
 #[derive(thiserror::Error, Debug)]
 pub enum TranscribeError {

@@ -8,15 +8,15 @@
 //! Repository metadata model singleton.
 //!
 //! This module provides a singleton model that manages repository metadata across
-//! all repositories tracked by ZapNG.
+//! all repositories tracked by Warp.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use futures::future::{self, BoxFuture, FutureExt as _};
-use zap_ng_core::{safe_warn, send_telemetry_from_ctx};
-use zap_ng_ui::ModelHandle;
-use zap_ng_util::sync::Condition;
+use warp_core::{safe_warn, send_telemetry_from_ctx};
+use warp_util::sync::Condition;
+use warpui::ModelHandle;
 
 /// Represents either a file or directory in a repository.
 #[derive(Debug, Clone)]
@@ -27,7 +27,7 @@ pub enum RepoContent<'a> {
 
 use std::sync::Arc;
 
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_util::standardized_path::StandardizedPath;
 
 use crate::entry::{Entry, FileId, IgnoredPathStrategy};
 use crate::repository::Repository;
@@ -38,7 +38,7 @@ cfg_if::cfg_if! {
         use notify_debouncer_full::notify::{RecursiveMode, WatchFilter};
         use crate::repositories::{DetectedRepositories, DetectedRepositoriesEvent};
         use watcher::{BulkFilesystemWatcher, BulkFilesystemWatcherEvent};
-        use zap_ng_ui::SingletonEntity as _;
+        use warpui::SingletonEntity as _;
 
         /// Duration between filesystem watch events in seconds
         const FILESYSTEM_WATCHER_DEBOUNCE_SECS: u64 = 1;
@@ -46,7 +46,7 @@ cfg_if::cfg_if! {
 }
 
 use ignore::gitignore::Gitignore;
-use zap_ng_ui::ModelContext;
+use warpui::ModelContext;
 
 use crate::file_tree_store::{
     FileTreeDirectoryEntryState, FileTreeEntry, FileTreeEntryState, FileTreeFileMetadata,
@@ -1087,7 +1087,7 @@ impl LocalRepoMetadataModel {
     }
 }
 
-impl zap_ng_ui::Entity for LocalRepoMetadataModel {
+impl warpui::Entity for LocalRepoMetadataModel {
     type Event = RepositoryMetadataEvent;
 }
 

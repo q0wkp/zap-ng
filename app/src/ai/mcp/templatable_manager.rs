@@ -24,8 +24,8 @@ use futures_util::stream::AbortHandle;
 use parking_lot::Mutex;
 use uuid::Uuid;
 #[cfg(not(target_family = "wasm"))]
-use zap_ng_ui::ModelSpawner;
-use zap_ng_ui::{Entity, SingletonEntity};
+use warpui::ModelSpawner;
+use warpui::{Entity, SingletonEntity};
 
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::mcp::templatable::TemplatableMCPServerObject;
@@ -326,7 +326,7 @@ impl TemplatableMCPServerManager {
     pub fn get_active_file_based_servers(
         &self,
         cwd: &std::path::Path,
-        app: &zap_ng_ui::AppContext,
+        app: &warpui::AppContext,
     ) -> HashMap<Uuid, &TemplatableMCPServerInfo> {
         FileBasedMCPManager::as_ref(app)
             .get_servers_for_working_directory(cwd, app)

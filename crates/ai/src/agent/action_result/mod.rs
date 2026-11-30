@@ -12,9 +12,9 @@ use std::time::SystemTime;
 
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
+use warp_core::command::ExitCode;
 use warp_multi_agent_api::apply_file_diffs_result::success::UpdatedFileContent;
-use zap_ng_core::command::ExitCode;
-use zap_ng_terminal::model::BlockId;
+use warp_terminal::model::BlockId;
 
 use crate::agent::FileLocations;
 use crate::document::{AIDocumentId, AIDocumentVersion};

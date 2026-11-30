@@ -12,18 +12,18 @@
 
 use std::time::Duration;
 
-use zap_ng::features::FeatureFlag;
-use zap_ng::integration_testing::step::new_step_with_default_assertions;
-use zap_ng::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
-use zap_ng::integration_testing::view_getters::workspace_view;
-use zap_ng_ui::async_assert;
-use zap_ng_ui::integration::TestStep;
+use warp::features::FeatureFlag;
+use warp::integration_testing::step::new_step_with_default_assertions;
+use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use warp::integration_testing::view_getters::workspace_view;
+use warpui::async_assert;
+use warpui::integration::TestStep;
 
 use super::{new_builder, Builder};
 
 /// Helper: returns the path to the TOML settings file.
 fn toml_file_path() -> std::path::PathBuf {
-    zap_ng::settings::user_preferences_toml_file_path()
+    warp::settings::user_preferences_toml_file_path()
 }
 
 // ---------------------------------------------------------------------------

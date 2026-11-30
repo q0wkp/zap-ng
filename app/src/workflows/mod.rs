@@ -5,9 +5,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use serde::{Deserialize, Serialize};
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_core::context_flag::ContextFlag;
+use warp_core::features::FeatureFlag;
+use warpui::{AppContext, SingletonEntity};
 
 pub mod categories;
 use workflow::Workflow;
@@ -27,8 +27,8 @@ pub use categories::{CategoriesView, CategoriesViewEvent, WorkflowsViewAction};
 use crate::appearance::Appearance;
 use crate::cloud_object::model::view::ObjectStoreViewModel;
 use crate::cloud_object::{GenericStoredObject, ObjectType, SerializedModel, StoredObjectModel};
-use crate::drive::items::workflow::ZapNGDriveWorkflow;
-use crate::drive::items::ZapNGDriveItem;
+use crate::drive::items::workflow::WarpDriveWorkflow;
+use crate::drive::items::WarpDriveItem;
 use crate::drive::ObjectTypeAndId;
 use crate::notebooks::{NotebookId, NotebookLocation};
 use crate::persistence::ModelEvent;
@@ -55,7 +55,7 @@ pub enum WorkflowSource {
         location: NotebookLocation,
     },
 
-    /// A hardcoded workflow type that allows ZapNG to surface features as Workflows (e.g.
+    /// A hardcoded workflow type that allows Warp to surface features as Workflows (e.g.
     /// a command to see our network log)
     App,
 }
@@ -141,7 +141,7 @@ crate::server_id_traits! { WorkflowId, "Workflow" }
 pub enum AIWorkflowOrigin {
     CommandSearch,
     AgentMode,
-    LegacyZapNGAI,
+    LegacyWarpAI,
 }
 
 /// Wrapper type for a workflow that may be saved locally or in the object store.
@@ -151,7 +151,7 @@ pub enum WorkflowType {
     Local(Workflow),
     /// Saved workflows from the local object store.
     Cloud(Box<WorkflowObject>),
-    /// Ephemeral/transient workflows created from ZapNG AI output
+    /// Ephemeral/transient workflows created from Warp AI output
     AIGenerated {
         workflow: Workflow,
         origin: AIWorkflowOrigin,
@@ -272,17 +272,17 @@ impl StoredObjectModel for WorkflowObjectModel {
         )
     }
 
-    fn renders_in_zap_ng_drive(&self) -> bool {
+    fn renders_in_warp_drive(&self) -> bool {
         true
     }
 
-    fn to_zap_ng_drive_item(
+    fn to_warp_drive_item(
         &self,
         id: SyncId,
         _appearance: &Appearance,
         workflow: &WorkflowObject,
-    ) -> Option<Box<dyn ZapNGDriveItem>> {
-        Some(Box::new(ZapNGDriveWorkflow::new(
+    ) -> Option<Box<dyn WarpDriveItem>> {
+        Some(Box::new(WarpDriveWorkflow::new(
             self.object_type_and_id(id),
             workflow.clone(),
         )))

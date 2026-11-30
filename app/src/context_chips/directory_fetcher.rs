@@ -5,11 +5,11 @@
 
 use std::cmp::Ordering;
 
-use zap_ng_completer::completer::{EngineDirEntry, EngineFileType};
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{AppContext, Entity, ModelContext};
-use zap_ng_util::file_type::is_binary_file;
-use zap_ng_util::path::expand_session_home;
+use warp_completer::completer::{EngineDirEntry, EngineFileType};
+use warp_util::file_type::is_binary_file;
+use warp_util::path::expand_session_home;
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{AppContext, Entity, ModelContext};
 
 use super::display_menu::GenericMenuItem;
 use crate::completer::SessionContext;

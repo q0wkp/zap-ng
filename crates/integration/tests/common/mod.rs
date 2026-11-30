@@ -8,13 +8,13 @@ use std::env;
 use std::process::Stdio;
 
 use command::blocking::Command;
-use zap_ng_ui::integration::RERUN_EXIT_CODE;
+use warpui::integration::RERUN_EXIT_CODE;
 
 const MAX_TEST_RUNS: usize = 10;
 
 /// Runs a single integration test.
 ///
-/// This runs the `integration` binary from the `zap-ng` crate, passing it the
+/// This runs the `integration` binary from the `warp` crate, passing it the
 /// name of the test to execute as the one positional argument.
 pub fn run_integration_test(name: &str) -> Result<(), String> {
     let mut keep_going = true;
@@ -30,7 +30,7 @@ pub fn run_integration_test(name: &str) -> Result<(), String> {
             k == "PATH"
                 // Propagate any Rust-related variables.
                 || k.starts_with("RUST_")
-                // Propagate any ZapNG-specific variables.
+                // Propagate any Warp-specific variables.
                 || k.starts_with("WARP_")
                 || k.starts_with("WARPUI_")
                 // Propagate any wgpu-specific variables.

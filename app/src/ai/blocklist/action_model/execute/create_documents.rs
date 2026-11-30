@@ -6,7 +6,7 @@
 
 use futures::future::BoxFuture;
 use futures::FutureExt;
-use zap_ng_ui::{Entity, ModelContext, ModelHandle, SingletonEntity};
+use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
 use crate::ai::agent::conversation::AIConversationId;
@@ -22,13 +22,13 @@ use crate::terminal::model::session::active_session::ActiveSession;
 
 pub struct CreateDocumentsExecutor {
     active_session: ModelHandle<ActiveSession>,
-    terminal_view_id: zap_ng_ui::EntityId,
+    terminal_view_id: warpui::EntityId,
 }
 
 impl CreateDocumentsExecutor {
     pub fn new(
         active_session: ModelHandle<ActiveSession>,
-        terminal_view_id: zap_ng_ui::EntityId,
+        terminal_view_id: warpui::EntityId,
     ) -> Self {
         Self {
             active_session,

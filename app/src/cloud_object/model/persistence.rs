@@ -11,9 +11,9 @@ use std::sync::mpsc::SyncSender;
 use chrono::{DateTime, Duration, Utc};
 use itertools::Itertools;
 use rand::Rng;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
-use zap_ng_util::sync::Condition;
+use warp_core::features::FeatureFlag;
+use warp_util::sync::Condition;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use super::generic_string_model::GenericStringObjectId;
 use crate::ai::execution_profiles::AIExecutionProfileObject;
@@ -735,7 +735,7 @@ impl ObjectStoreModel {
     pub fn num_visible_errored_objects(&self) -> usize {
         self.objects_by_id
             .values()
-            .filter(|object| object.renders_in_zap_ng_drive() && object.metadata().is_errored())
+            .filter(|object| object.renders_in_warp_drive() && object.metadata().is_errored())
             .count()
     }
 
@@ -1023,7 +1023,7 @@ impl ObjectStoreModel {
     pub fn current_revision(&self, id: &SyncId) -> Option<&Revision> {
         self.objects_by_id
             .get(&id.uid())
-            .and_then(|zap_ng_cloud_object| zap_ng_cloud_object.metadata().revision.as_ref())
+            .and_then(|warp_cloud_object| warp_cloud_object.metadata().revision.as_ref())
     }
 
     /// Returns only active (not trashed) notebooks in object store.

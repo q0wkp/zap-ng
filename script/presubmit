@@ -34,7 +34,7 @@ cargo clippy --workspace --all-targets --tests -- -D warnings
 echo "clippy succeeded..."
 
 echo "Running clang-format..."
-./script/run-clang-format.py -r --extensions 'c,h,cpp,m' ./crates/zap_ng_ui/src/ ./app/src/
+./script/run-clang-format.py -r --extensions 'c,h,cpp,m' ./crates/warpui/src/ ./app/src/
 echo "clang-format succeeded..."
 
 echo "Running wgslfmt..."

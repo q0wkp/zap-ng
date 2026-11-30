@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-//! A framework for running A/B tests within ZapNG.
+//! A framework for running A/B tests within Warp.
 //!
 //! Before starting, please read the usage guide on Notion. The guide explains
 //! some important constraints that are required for proper use of the framework
@@ -27,8 +27,8 @@ use dashmap::DashMap;
 pub use improved_palette_search_layer::{ImprovedPaletteSearch, IMPROVED_PALETTE_SEARCH_LAYER};
 use lazy_static::lazy_static;
 pub use login_layer::LOGIN_LAYER;
-use zap_ng_core::user_preferences::GetUserPreferences as _;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_core::user_preferences::GetUserPreferences as _;
+use warpui::{AppContext, SingletonEntity};
 
 use crate::auth::AuthStateProvider;
 use crate::channel::{Channel, ChannelState};

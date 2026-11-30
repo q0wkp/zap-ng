@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Context, Result};
 use command::blocking::Command;
-use zap_ng_core::channel::ChannelState;
-use zap_ng_util::path::ShellFamily;
+use warp_core::channel::ChannelState;
+use warp_util::path::ShellFamily;
 
 /// Compute the target path where the symlink should be installed, based on channel
 fn cli_install_target_path() -> PathBuf {
@@ -98,7 +98,7 @@ fn remove_file_with_admin(target: &Path) -> Result<()> {
 /// Install the CLI by creating a symlink (channel-specific target)
 ///
 /// This function:
-/// 1. Detects the current ZapNG channel and finds the appropriate binary
+/// 1. Detects the current Warp channel and finds the appropriate binary
 /// 2. Attempts to create a symlink without admin privileges first
 /// 3. Falls back to prompting for admin privileges if needed
 /// 4. Handles existing installations and edge cases

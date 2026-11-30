@@ -13,9 +13,9 @@ use chrono::{DateTime, Local};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::{vec2f, Vector2F};
-use zap_ng_core::ui::color::blend::Blend;
-use zap_ng_ui::accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::elements::{
+use warp_core::ui::color::blend::Blend;
+use warpui::accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole};
+use warpui::elements::{
     Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
     Container, CornerRadius, CrossAxisAlignment, Dismiss, DispatchEventResult, DropShadow, Element,
     EventHandler, Flex, Hoverable, Icon, MainAxisAlignment, MainAxisSize, MouseInBehavior,
@@ -23,11 +23,11 @@ use zap_ng_ui::elements::{
     PositionedElementAnchor, PositionedElementOffsetBounds, Radius, Rect, SavePosition,
     ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Shrinkable, Stack, Text,
 };
-use zap_ng_ui::fonts::{FamilyId, Properties};
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::{
+use warpui::fonts::{FamilyId, Properties};
+use warpui::keymap::FixedBinding;
+use warpui::platform::Cursor;
+use warpui::ui_components::components::UiComponent;
+use warpui::{
     Action, AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, WindowId,
 };
 
@@ -851,7 +851,7 @@ impl<A: Action + Clone> MenuItemFields<A> {
                 Shrinkable::new(
                     1.,
                     Container::new(
-                        ConstrainedBox::new(icon.to_zap_ng_ui_icon(icon_color).finish())
+                        ConstrainedBox::new(icon.to_warpui_icon(icon_color).finish())
                             .with_width(icon_size)
                             .with_height(icon_size)
                             .finish(),
@@ -1546,7 +1546,7 @@ pub enum MenuAction {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([
         FixedBinding::new(
@@ -2100,7 +2100,7 @@ impl<A: Action + Clone> SubMenu<A> {
                             ScrollbarWidth::Auto,
                             appearance.theme().nonactive_ui_detail().into(),
                             appearance.theme().active_ui_detail().into(),
-                            zap_ng_ui::elements::Fill::None,
+                            warpui::elements::Fill::None,
                         )
                         .with_overlayed_scrollbar()
                         .finish(),
@@ -2452,28 +2452,28 @@ impl<A: Action + Clone> SubMenu<A> {
                 Custom(AccessibilityContent::new(
                     menu_item,
                     instructions,
-                    ZapNGA11yRole::TextRole,
+                    WarpA11yRole::TextRole,
                 ))
             }
             OpenSubmenu => Custom(AccessibilityContent::new(
                 String::from("Submenu Expanded"),
                 "Press the right key to open the selected submenu",
-                ZapNGA11yRole::TextRole,
+                WarpA11yRole::TextRole,
             )),
             CloseSubmenu(_) => Custom(AccessibilityContent::new(
                 String::from("Submenu Closed"),
                 "Removing focus from a submenu will close the submenu",
-                ZapNGA11yRole::TextRole,
+                WarpA11yRole::TextRole,
             )),
             Close(_) => Custom(AccessibilityContent::new(
                 String::from("Menu Closed"),
                 "Press the escape key to close the menu",
-                ZapNGA11yRole::TextRole,
+                WarpA11yRole::TextRole,
             )),
             Enter => Custom(AccessibilityContent::new(
                 String::from("Action Selected"),
                 "Press the enter key to execute the selected menu item action",
-                ZapNGA11yRole::TextRole,
+                WarpA11yRole::TextRole,
             )),
             HoverSubmenuLeafNode { .. }
             | UnhoverSubmenuParent(_, _)

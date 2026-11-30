@@ -4,14 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only conditions from the debug dump; renamed the Warp and Zap names to ZapNG.
 
-//! This module contains the code path for the [`zap_ng_cli::Command::DumpDebugInfo`] subcommand.
+//! This module contains the code path for the [`warp_cli::Command::DumpDebugInfo`] subcommand.
 //!
 //! This is intended to never be used by a vast majority of users. This is only intended for users
-//! who are unable to run ZapNG and want to provide us, the dev team, with useful debugging
+//! who are unable to run Warp and want to provide us, the dev team, with useful debugging
 //! information.
 use command::blocking::Command;
-use zap_ng_core::channel::ChannelState;
-use zap_ng_ui::windowing;
+use warp_core::channel::ChannelState;
+use warpui::windowing;
 
 pub(crate) fn run() -> anyhow::Result<()> {
     println!("ZapNG version: {:?}", ChannelState::app_version());
@@ -34,7 +34,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
     #[cfg(not(target_os = "macos"))]
     {
         if let Ok(event_loop) = winit::event_loop::EventLoop::new() {
-            zap_ng_ui::rendering::wgpu::init_wgpu_instance(Box::new(
+            warpui::rendering::wgpu::init_wgpu_instance(Box::new(
                 event_loop.owned_display_handle(),
             ));
 
@@ -62,7 +62,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
         use std::ops::Deref as _;
 
         use settings::Setting as _;
-        use zap_ng_ui::rendering::GPUPowerPreference;
+        use warpui::rendering::GPUPowerPreference;
 
         use crate::settings::{
             init_private_user_preferences, PreferLowPowerGPU, PreferredGraphicsBackend,
@@ -87,7 +87,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
         println!("##################################################");
         println!("# wgpu Adapters");
         println!("##################################################");
-        zap_ng_ui::r#async::block_on(zap_ng_ui::rendering::wgpu::print_wgpu_adapters(
+        warpui::r#async::block_on(warpui::rendering::wgpu::print_wgpu_adapters(
             gpu_power_preference,
             backend_preference,
             windowing_system,

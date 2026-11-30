@@ -4,9 +4,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 // Our class for handling NSServices messages.
-@interface ZapNGServicesProvider : NSObject
+@interface WarpServicesProvider : NSObject
 @end
 
 // Functions implemented in Rust.
-id zap_ng_services_provider_custom_url_scheme();
-void zap_ng_app_open_urls(id app, id urls);
+id warp_services_provider_custom_url_scheme();
+void warp_app_open_urls(id app, id urls);

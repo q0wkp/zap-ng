@@ -5,11 +5,9 @@
 
 use std::collections::HashMap;
 
-use zap_ng_ui::elements::Empty;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{
-    App, AppContext, Element, Entity, ModelHandle, TypedActionView, View, ViewContext,
-};
+use warpui::elements::Empty;
+use warpui::platform::WindowStyle;
+use warpui::{App, AppContext, Element, Entity, ModelHandle, TypedActionView, View, ViewContext};
 
 use super::{BootstrapSessionType, SessionId, SessionInfo, Sessions, SessionsEvent};
 use crate::terminal::model::terminal_model::SubshellInitializationInfo;
@@ -118,7 +116,7 @@ fn local_ssh_command_follows_the_session_tree() {
         ssh_connection_info: parse_interactive_ssh_command(command),
     };
     let remote = |id: u64, spawning_session_id: u64| SessionInfo {
-        session_type: BootstrapSessionType::ZapNGifiedRemote,
+        session_type: BootstrapSessionType::WarpifiedRemote,
         spawning_session_id: Some(SessionId::from(spawning_session_id)),
         ..SessionInfo::new_for_test().with_id(id)
     };

@@ -21,23 +21,23 @@ use std::collections::HashMap;
 
 use pathfinder_geometry::vector::Vector2F;
 use settings::Setting;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ssh_manager::{
-    AuthType, KeychainSecretStore, NodeKind, SshNode, SshRepository, SshServerInfo,
-};
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
     AcceptedByDropTarget, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Draggable,
     DraggableState, DropTarget, DropTargetData, Element, Empty, Fill as ElementFill, Flex,
     Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
     ParentElement, ParentOffsetBounds, Radius, SavePosition, ScrollbarWidth, Stack, Text,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
+};
+use zap_ng_ssh_manager::{
+    AuthType, KeychainSecretStore, NodeKind, SshNode, SshRepository, SshServerInfo,
 };
 
 use crate::editor::{
@@ -163,8 +163,8 @@ struct CandidateRowFields<'a> {
 /// 主题色配对 —— 已导入行用 muted,普通行用 main。
 #[derive(Copy, Clone)]
 struct CandidateRowColors {
-    main: zap_ng_core::ui::theme::Fill,
-    muted: zap_ng_core::ui::theme::Fill,
+    main: warp_core::ui::theme::Fill,
+    muted: warp_core::ui::theme::Fill,
 }
 
 /// 拖拽落点 metadata。`parent_id = None` 表示拖到 panel 空白处(放回 root);
@@ -770,7 +770,7 @@ impl SshManagerPanel {
             .unwrap_or_default();
 
         let editor = ctx.add_typed_action_view(move |ctx| {
-            let appearance = zap_ng_core::ui::appearance::Appearance::as_ref(ctx);
+            let appearance = warp_core::ui::appearance::Appearance::as_ref(ctx);
             let theme = appearance.theme();
             let options = SingleLineEditorOptions {
                 is_password: false,
@@ -943,7 +943,7 @@ impl SshManagerPanel {
 
     fn render_toolbar(
         &self,
-        appearance: &zap_ng_core::ui::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let icon_color = theme.sub_text_color(theme.background());
@@ -952,7 +952,7 @@ impl SshManagerPanel {
                         state: MouseStateHandle,
                         action: SshManagerPanelAction|
          -> Box<dyn Element> {
-            let icon_el = ConstrainedBox::new(icon.to_zap_ng_ui_icon(icon_color).finish())
+            let icon_el = ConstrainedBox::new(icon.to_warpui_icon(icon_color).finish())
                 .with_width(TOOLBAR_ICON_SIZE)
                 .with_height(TOOLBAR_ICON_SIZE)
                 .finish();
@@ -1011,7 +1011,7 @@ impl SshManagerPanel {
         // 整条 toolbar:左右两端对齐(MainAxisAlignment::SpaceBetween)。
         Flex::row()
             .with_main_axis_size(MainAxisSize::Max)
-            .with_main_axis_alignment(zap_ng_ui::elements::MainAxisAlignment::SpaceBetween)
+            .with_main_axis_alignment(warpui::elements::MainAxisAlignment::SpaceBetween)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_child(left_group)
             .with_child(right_group)
@@ -1025,7 +1025,7 @@ impl SshManagerPanel {
     /// "+" 或 "Added" 徽章(PRODUCT.md decision E)。
     fn render_candidates(
         &self,
-        appearance: &zap_ng_core::ui::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
@@ -1124,7 +1124,7 @@ impl SshManagerPanel {
         path_display: &str,
         count: usize,
         can_refresh: bool,
-        appearance: &zap_ng_core::ui::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
@@ -1138,7 +1138,7 @@ impl SshManagerPanel {
         } else {
             crate::ui_components::icons::Icon::ChevronRight
         };
-        let chevron_el = ConstrainedBox::new(chevron_icon.to_zap_ng_ui_icon(icon_color).finish())
+        let chevron_el = ConstrainedBox::new(chevron_icon.to_warpui_icon(icon_color).finish())
             .with_width(ITEM_ICON_SIZE)
             .with_height(ITEM_ICON_SIZE)
             .finish();
@@ -1167,7 +1167,7 @@ impl SshManagerPanel {
         let refresh_state = self.candidates_refresh_btn.clone();
         let refresh_icon = ConstrainedBox::new(
             crate::ui_components::icons::Icon::Refresh
-                .to_zap_ng_ui_icon(icon_color)
+                .to_warpui_icon(icon_color)
                 .finish(),
         )
         .with_width(ITEM_ICON_SIZE)
@@ -1228,8 +1228,8 @@ impl SshManagerPanel {
     fn render_candidates_message(
         &self,
         text: &str,
-        color: zap_ng_core::ui::theme::Fill,
-        appearance: &zap_ng_core::ui::appearance::Appearance,
+        color: warp_core::ui::theme::Fill,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         Container::new(
             Text::new_inline(
@@ -1253,7 +1253,7 @@ impl SshManagerPanel {
         &self,
         text: &str,
         color: pathfinder_color::ColorU,
-        appearance: &zap_ng_core::ui::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         Container::new(
             Text::new_inline(
@@ -1275,7 +1275,7 @@ impl SshManagerPanel {
         &self,
         fields: CandidateRowFields<'_>,
         colors: CandidateRowColors,
-        appearance: &zap_ng_core::ui::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let CandidateRowFields {
             alias,
@@ -1287,7 +1287,7 @@ impl SshManagerPanel {
         let CandidateRowColors { main, muted } = colors;
         let theme = appearance.theme();
         let icon = crate::ui_components::icons::Icon::Key
-            .to_zap_ng_ui_icon(theme.sub_text_color(theme.background()))
+            .to_warpui_icon(theme.sub_text_color(theme.background()))
             .finish();
         let icon_el = ConstrainedBox::new(icon)
             .with_width(ITEM_ICON_SIZE)
@@ -1366,7 +1366,7 @@ impl SshManagerPanel {
         } else {
             let plus_icon = ConstrainedBox::new(
                 crate::ui_components::icons::Icon::Plus
-                    .to_zap_ng_ui_icon(theme.sub_text_color(theme.background()))
+                    .to_warpui_icon(theme.sub_text_color(theme.background()))
                     .finish(),
             )
             .with_width(ITEM_ICON_SIZE)
@@ -1427,10 +1427,7 @@ impl SshManagerPanel {
         .finish()
     }
 
-    fn render_tree(
-        &self,
-        appearance: &zap_ng_core::ui::appearance::Appearance,
-    ) -> Box<dyn Element> {
+    fn render_tree(&self, appearance: &warp_core::ui::appearance::Appearance) -> Box<dyn Element> {
         let mut col = Flex::column();
 
         if self.nodes.is_empty() {
@@ -1487,7 +1484,7 @@ impl SshManagerPanel {
     fn render_row(
         &self,
         node: &SshNode,
-        appearance: &zap_ng_core::ui::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let depth = self.depths.get(&node.id).copied().unwrap_or(0);
@@ -1503,7 +1500,7 @@ impl SshManagerPanel {
             NodeKind::Server => crate::ui_components::icons::Icon::Key,
         };
         let icon_color = theme.sub_text_color(theme.background());
-        let icon_el = ConstrainedBox::new(icon.to_zap_ng_ui_icon(icon_color).finish())
+        let icon_el = ConstrainedBox::new(icon.to_warpui_icon(icon_color).finish())
             .with_width(ITEM_ICON_SIZE)
             .with_height(ITEM_ICON_SIZE)
             .finish();
@@ -1517,7 +1514,7 @@ impl SshManagerPanel {
                 } else {
                     crate::ui_components::icons::Icon::ChevronDown
                 };
-                ConstrainedBox::new(chevron_icon.to_zap_ng_ui_icon(icon_color).finish())
+                ConstrainedBox::new(chevron_icon.to_warpui_icon(icon_color).finish())
                     .with_width(ITEM_ICON_SIZE)
                     .with_height(ITEM_ICON_SIZE)
                     .finish()
@@ -1578,7 +1575,7 @@ impl SshManagerPanel {
             )
             .with_child(chevron_el)
             .with_child(icon_el)
-            .with_child(zap_ng_ui::elements::Shrinkable::new(1.0, label_or_editor).finish())
+            .with_child(warpui::elements::Shrinkable::new(1.0, label_or_editor).finish())
             .with_main_axis_size(MainAxisSize::Max)
             .finish();
 
@@ -1635,7 +1632,7 @@ impl SshManagerPanel {
         //
         // **关键嵌套**:`DropTarget(Container(Draggable(Hoverable)))`。
         // 没有 Container 层会出 bug —— `Draggable::origin()` 返回 `child.origin()`
-        // (`crates/zap_ng_ui_core/src/elements/drag/draggable.rs:746-757`),而
+        // (`crates/warpui_core/src/elements/drag/draggable.rs:746-757`),而
         // child 在 Dragging 状态被 paint 到 drag_origin,导致 child.origin() =
         // ghost 位置。结果 DropTarget 直接套 Draggable 时,bounds 跟着 ghost
         // 跑 → drop target 永远在鼠标下,落不到别的行。Container.origin/size
@@ -1744,7 +1741,7 @@ impl SshManagerPanel {
 
     fn render_context_menu(
         &self,
-        appearance: &zap_ng_core::ui::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let items = self.context_menu_items();
@@ -1822,7 +1819,7 @@ impl SshManagerPanel {
     fn render_delete_confirmation(
         &self,
         pending: &PendingDelete,
-        appearance: &zap_ng_core::ui::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Option<Box<dyn Element>> {
         let theme = appearance.theme();
         let message = Text::new(
@@ -1948,7 +1945,7 @@ impl View for SshManagerPanel {
     fn on_focus(&mut self, _focus_ctx: &FocusContext, _ctx: &mut ViewContext<Self>) {}
 
     fn render(&self, app: &AppContext) -> Box<dyn Element> {
-        let appearance = zap_ng_core::ui::appearance::Appearance::as_ref(app);
+        let appearance = warp_core::ui::appearance::Appearance::as_ref(app);
 
         let toolbar = Container::new(self.render_toolbar(appearance))
             .with_uniform_padding(8.0)
@@ -1995,7 +1992,7 @@ impl View for SshManagerPanel {
                 .with_main_axis_size(MainAxisSize::Max)
                 .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
                 .with_child(toolbar)
-                .with_child(zap_ng_ui::elements::Shrinkable::new(1.0, scrollable_content).finish())
+                .with_child(warpui::elements::Shrinkable::new(1.0, scrollable_content).finish())
                 .finish(),
         )
         .finish();

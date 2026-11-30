@@ -27,10 +27,10 @@ use nix::pty::openpty;
 use nix::sys::termios::{self, InputFlags, SetArg};
 use serde::{Deserialize, Serialize};
 use signal_hook_mio::v1_0::Signals;
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::safe_error;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_core::channel::ChannelState;
+use warp_core::features::FeatureFlag;
+use warp_core::safe_error;
+use warpui::{AppContext, SingletonEntity};
 
 use super::event_loop::{PTY_TOKEN, SIGNALS_TOKEN};
 use super::spawner::{PtyHandle, PtySpawnInfo, PtySpawner};
@@ -386,7 +386,7 @@ fn build_host_shell_command(
     builder.env("WARP_IS_LOCAL_SHELL_SESSION", "1");
 
     // Only advertise the protocol version when the HOA notifications feature is enabled.
-    // Without it, ZapNG can't render structured CLI agent notifications,
+    // Without it, Warp can't render structured CLI agent notifications,
     // so the plugin should fall back to legacy notifications.
     if FeatureFlag::HOANotifications.is_enabled() {
         builder.env(
@@ -477,7 +477,7 @@ fn spawn_command_in_pty(
 
     // Detect isolation platform outside pre_exec, since detect() is not async-signal-safe.
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    let is_isolated = zap_ng_isolation_platform::detect().is_some();
+    let is_isolated = warp_isolation_platform::detect().is_some();
 
     unsafe {
         let fdlimit = libc::sysconf(libc::_SC_OPEN_MAX) as i32;
@@ -550,7 +550,7 @@ fn spawn_command_in_pty(
             if is_isolated {
                 // If running in a sandbox on Linux, adjust the OOM score
                 // to make the child process more likely to be killed than the parent process
-                // in case of OOM. If the ZapNG process is killed while hosting an ambient
+                // in case of OOM. If the Warp process is killed while hosting an ambient
                 // agent, its shared session will abruptly end with no user-visible error.
                 // Instead, we want to kill whatever process the agent spawned that's using
                 // lots of memory. This gives the agent a chance to gracefully fail.
@@ -922,7 +922,7 @@ fn build_docker_sandbox_command(
 ///    the sandbox.
 ///
 /// Both paths are derived from `starter.sandbox_id` so multiple concurrent
-/// ZapNG panes/sandboxes don't race on or share the same host directories.
+/// Warp panes/sandboxes don't race on or share the same host directories.
 ///
 /// The actual sandbox creation + attachment happens via
 /// `sbx run --name warp-sandbox-<id> shell WORKSPACE ... -- -c "cd /home/agent && exec bash --rcfile ..."`
@@ -930,7 +930,7 @@ fn build_docker_sandbox_command(
 ///
 /// TODO(advait): Wire up cleanup on pane close. Today, closing a Docker
 /// sandbox pane leaves behind (1) the per-sandbox host init + workspace dirs
-/// under the ZapNG cache dir, and (2) the stopped `warp-sandbox-<id>`
+/// under the Warp cache dir, and (2) the stopped `warp-sandbox-<id>`
 /// container. Both are per-sandbox so they don't clobber each other, but
 /// they accumulate over repeated sessions. The right hook is likely on the
 /// PTY/pane lifecycle (alongside `Pty::kill`) and should:
@@ -941,9 +941,9 @@ fn build_docker_sandbox_command(
 fn prepare_docker_sandbox(starter: &DockerSandboxShellStarter) -> Result<()> {
     // Build each per-sandbox subdirectory with mode 0700 so other local users
     // cannot traverse into them, which (combined with the parent living under
-    // the per-user ZapNG cache dir rather than `/tmp`) prevents the init
+    // the per-user Warp cache dir rather than `/tmp`) prevents the init
     // script from being read or symlink-attacked by anyone other than the
-    // ZapNG user. The file itself is left at the default mode so the
+    // Warp user. The file itself is left at the default mode so the
     // container's shell (which may run as a different uid than the host
     // user) can still read it via `--rcfile`.
     let mk_owner_only_dir = |path: &Path| -> Result<()> {

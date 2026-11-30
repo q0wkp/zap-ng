@@ -8,22 +8,22 @@
 // Adding this file level gate as some of the code around editability is not used in WASM yet.
 
 use pathfinder_color::ColorU;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_editor::search::{SearchEvent, Searcher};
-pub use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::elements::{
+use warp_editor::editor::NavigationKey;
+use warp_editor::search::{SearchEvent, Searcher};
+pub use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::elements::{
     Align, Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, DropShadow, Element, Flex, Hoverable, MainAxisAlignment, MouseStateHandle,
     OffsetPositioning, ParentAnchor, ParentOffsetBounds, Radius, Rect, SavePosition, Shrinkable,
     Text,
 };
-pub use zap_ng_ui::elements::{ParentElement as _, Stack};
-pub use zap_ng_ui::geometry::vector::vec2f;
-use zap_ng_ui::keymap::EditableBinding;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::components::UiComponent;
-pub use zap_ng_ui::AppContext;
-use zap_ng_ui::{
+pub use warpui::elements::{ParentElement as _, Stack};
+pub use warpui::geometry::vector::vec2f;
+use warpui::keymap::EditableBinding;
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::UiComponent;
+pub use warpui::AppContext;
+use warpui::{
     Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -114,7 +114,7 @@ pub enum FindAction {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
     app.register_editable_bindings([
         EditableBinding::new(
             "find:find_next_occurrence",
@@ -401,10 +401,10 @@ impl CodeEditorFind {
                     self.searcher.as_ref(ctx).match_count()
                 ),
                 "Use enter and shift-enter to navigate between matches. Escape to quit.",
-                ZapNGA11yRole::UserAction,
+                WarpA11yRole::UserAction,
             )
         } else {
-            AccessibilityContent::new_without_help("No results.", ZapNGA11yRole::UserAction)
+            AccessibilityContent::new_without_help("No results.", WarpA11yRole::UserAction)
         };
         ctx.emit_a11y_content(content);
     }
@@ -419,12 +419,12 @@ impl CodeEditorFind {
                     "Successfully replaced match. Selected match is {match_index} of {remaining_matches}"
                 ),
                 "Continue pressing Enter to replace more matches, or use up/down arrows to navigate.",
-                ZapNGA11yRole::UserAction,
+                WarpA11yRole::UserAction,
             )
         } else {
             AccessibilityContent::new_without_help(
                 "Successfully replaced the last match.",
-                ZapNGA11yRole::UserAction,
+                WarpA11yRole::UserAction,
             )
         };
         ctx.emit_a11y_content(content);
@@ -517,7 +517,7 @@ impl CodeEditorFind {
             };
             let icon = Container::new(
                 ConstrainedBox::new(
-                    icon.to_zap_ng_ui_icon(appearance.theme().active_ui_text_color())
+                    icon.to_warpui_icon(appearance.theme().active_ui_text_color())
                         .finish(),
                 )
                 .with_height(size)
@@ -581,7 +581,7 @@ impl CodeEditorFind {
             appearance.theme().active_ui_text_color()
         };
         Container::new(
-            ConstrainedBox::new(match_icon.to_zap_ng_ui_icon(icon_color).finish())
+            ConstrainedBox::new(match_icon.to_warpui_icon(icon_color).finish())
                 .with_height(height)
                 .with_width(height)
                 .finish(),
@@ -608,7 +608,7 @@ impl CodeEditorFind {
             appearance.theme().active_ui_text_color()
         };
         Container::new(
-            ConstrainedBox::new(Icon::Search.to_zap_ng_ui_icon(icon_color).finish())
+            ConstrainedBox::new(Icon::Search.to_warpui_icon(icon_color).finish())
                 .with_height(height)
                 .with_width(height)
                 .finish(),
@@ -635,7 +635,7 @@ impl CodeEditorFind {
         };
         Container::new(
             ConstrainedBox::new(
-                icon.to_zap_ng_ui_icon(appearance.theme().active_ui_text_color())
+                icon.to_warpui_icon(appearance.theme().active_ui_text_color())
                     .finish(),
             )
             .with_height(height)
@@ -999,7 +999,7 @@ impl View for CodeEditorFind {
         Some(AccessibilityContent::new(
             description,
             help_text,
-            ZapNGA11yRole::TextareaRole,
+            WarpA11yRole::TextareaRole,
         ))
     }
 
@@ -1012,7 +1012,7 @@ impl View for CodeEditorFind {
         }
     }
 
-    fn on_blur(&mut self, _blur_ctx: &zap_ng_ui::BlurContext, ctx: &mut ViewContext<Self>) {
+    fn on_blur(&mut self, _blur_ctx: &warpui::BlurContext, ctx: &mut ViewContext<Self>) {
         // Check if the currently focused view is one of our child components
         let focused_view_id = ctx.focused_view_id(ctx.window_id());
         let is_focus_within_find_bar = [

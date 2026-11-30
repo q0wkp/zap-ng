@@ -6,19 +6,19 @@
 
 use pathfinder_color::ColorU;
 use ui_components::{button, Component as _, Options as _};
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::shimmering_text::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::Icon;
+use warpui::elements::shimmering_text::{
     ShimmerConfig, ShimmeringTextElement, ShimmeringTextStateHandle,
 };
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Align, ConstrainedBox, Container, CrossAxisAlignment, Flex, FormattedTextElement,
     MainAxisAlignment, MainAxisSize, ParentElement,
 };
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::text_layout::TextAlignment;
-use zap_ng_ui::{
+use warpui::keymap::Keystroke;
+use warpui::text_layout::TextAlignment;
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity as _, TypedActionView, View,
     ViewContext,
 };
@@ -85,7 +85,7 @@ impl IntroSlide {
         let theme = appearance.theme();
 
         let logo_fill = internal_colors::fg_overlay_4(theme);
-        let logo = ConstrainedBox::new(Icon::ZapNGLogoLight.to_zap_ng_ui_icon(logo_fill).finish())
+        let logo = ConstrainedBox::new(Icon::WarpLogoLight.to_warpui_icon(logo_fill).finish())
             .with_width(64.)
             .with_height(64.)
             .finish();

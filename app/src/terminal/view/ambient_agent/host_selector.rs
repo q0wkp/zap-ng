@@ -8,15 +8,15 @@ use std::sync::Arc;
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     Border, ChildAnchor, ChildView, OffsetPositioning, ParentAnchor, ParentElement as _,
     ParentOffsetBounds, Stack,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
@@ -44,13 +44,13 @@ const MENU_HEADER_LABEL: &str = "Execution host";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Host {
-    ZapNG,
+    Warp,
 }
 
 impl Host {
     fn display_name(self) -> &'static str {
         match self {
-            Host::ZapNG => "ZapNG",
+            Host::Warp => "ZapNG",
         }
     }
 }
@@ -82,7 +82,7 @@ impl HostSelector {
         // field is exercised at construction time (not just written to on
         // `SelectHost`), so it stays out of clippy's `field is never read`
         // warning while still serving as the source of truth for the label.
-        let selected = Host::ZapNG;
+        let selected = Host::Warp;
 
         let button = ctx.add_typed_action_view(|_ctx| {
             ActionButton::new(selected.display_name(), NakedHeaderButtonTheme)
@@ -195,7 +195,7 @@ fn build_menu_items(
         )
     };
 
-    vec![header, item_for(Host::ZapNG)]
+    vec![header, item_for(Host::Warp)]
 }
 
 impl Entity for HostSelector {

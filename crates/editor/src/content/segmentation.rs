@@ -9,9 +9,9 @@
 
 use anyhow::anyhow;
 use string_offset::CharOffset;
-use zap_ng_ui::text::TextBuffer;
-use zap_ng_ui::text::point::Point;
-use zap_ng_ui::text::word_boundaries::WordBoundariesPolicy;
+use warpui::text::TextBuffer;
+use warpui::text::point::Point;
+use warpui::text::word_boundaries::WordBoundariesPolicy;
 
 use super::buffer::{Buffer, ToBufferCharOffset, ToBufferPoint};
 use super::cursor::BufferCursor;

@@ -11,12 +11,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rangemap::RangeSet;
 use string_offset::CharOffset;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
-use zap_ng_ui::fonts::{Properties, Style, Weight};
-use zap_ng_ui::image_cache::ImageType;
-use zap_ng_ui::text_layout::{LayoutCache, StyleAndFont, TextStyle};
-use zap_ng_ui::{App, SingletonEntity};
+use warp_core::features::FeatureFlag;
+use warpui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
+use warpui::fonts::{Properties, Style, Weight};
+use warpui::image_cache::ImageType;
+use warpui::text_layout::{LayoutCache, StyleAndFont, TextStyle};
+use warpui::{App, SingletonEntity};
 
 use super::{
     BlockLocation, LayOutArgs, LayoutTask, MAX_LAYOUT_CONTENT_CHARS_PER_PARALLEL_CHUNK,

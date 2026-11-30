@@ -5,16 +5,16 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::theme::phenomenon::PhenomenonStyle;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::phenomenon::PhenomenonStyle;
+use warp_core::ui::theme::Fill;
+use warpui::assets::asset_cache::AssetSource;
+use warpui::elements::{
     CacheOption, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, Expanded, Flex, Image, MainAxisSize, OffsetPositioning, ParentAnchor,
     ParentElement, ParentOffsetBounds, Radius, Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::{Element, ViewHandle};
+use warpui::fonts::{Properties, Weight};
+use warpui::{Element, ViewHandle};
 
 use crate::appearance::Appearance;
 use crate::ui_components::icons::Icon;
@@ -119,7 +119,7 @@ pub fn render_welcome_banner(
     for item in FEATURE_ITEMS {
         let icon_el = ConstrainedBox::new(
             item.icon
-                .to_zap_ng_ui_icon(Fill::Solid(PhenomenonStyle::modal_feature_title_text()))
+                .to_warpui_icon(Fill::Solid(PhenomenonStyle::modal_feature_title_text()))
                 .finish(),
         )
         .with_width(16.)

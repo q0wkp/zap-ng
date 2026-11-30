@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use zap_ng_editor::render::model::LineCount;
+use warp_editor::render::model::LineCount;
 
 use crate::ai::agent::DiffSetHunk;
 use crate::code_review::diff_state::{DiffLineType, FileDiff};
@@ -16,7 +16,7 @@ cfg_if::cfg_if! {
         use crate::ai::agent::{AIAgentAttachment, CurrentHead, DiffBase};
         use crate::ai::blocklist::BlocklistAIContextModel;
         use crate::code_review::{diff_state::DiffMode, DiffSetScope};
-        use zap_ng_ui::{AppContext, ModelHandle};
+        use warpui::{AppContext, ModelHandle};
     }
 }
 

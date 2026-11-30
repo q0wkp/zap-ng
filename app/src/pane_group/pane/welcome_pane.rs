@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use zap_ng_ui::{AppContext, ModelHandle, View, ViewContext, ViewHandle};
+use warpui::{AppContext, ModelHandle, View, ViewContext, ViewHandle};
 
 use super::PaneId;
 use crate::app_state::LeafContents;
@@ -59,7 +59,7 @@ impl PaneContent for WelcomePane {
         &self,
         _group: &PaneGroup,
         _detach_type: super::DetachType,
-        ctx: &mut zap_ng_ui::ViewContext<PaneGroup>,
+        ctx: &mut warpui::ViewContext<PaneGroup>,
     ) {
         let child = self.view.as_ref(ctx).child(ctx);
         ctx.unsubscribe_to_view(&child);
@@ -77,11 +77,11 @@ impl PaneContent for WelcomePane {
         }
     }
 
-    fn has_application_focus(&self, ctx: &mut zap_ng_ui::ViewContext<PaneGroup>) -> bool {
+    fn has_application_focus(&self, ctx: &mut warpui::ViewContext<PaneGroup>) -> bool {
         self.view.is_self_or_child_focused(ctx)
     }
 
-    fn focus(&self, ctx: &mut zap_ng_ui::ViewContext<PaneGroup>) {
+    fn focus(&self, ctx: &mut warpui::ViewContext<PaneGroup>) {
         self.view
             .as_ref(ctx)
             .child(ctx)

@@ -8,8 +8,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::elements::MouseStateHandle;
-use zap_ng_ui::{AppContext, EntityId, SingletonEntity, ViewContext, ViewHandle, WindowId};
+use warpui::elements::MouseStateHandle;
+use warpui::{AppContext, EntityId, SingletonEntity, ViewContext, ViewHandle, WindowId};
 
 use super::OneTimeModalModel;
 use crate::appearance::Appearance;
@@ -52,7 +52,7 @@ pub(super) struct WorkspaceMouseStates {
     /// Per-agent titlebar button hover states, keyed by CLIAgent serialized name.
     pub(super) cli_agent_titlebar_button_states: RefCell<HashMap<String, MouseStateHandle>>,
     #[cfg(target_family = "wasm")]
-    pub(super) zap_ng_logo: MouseStateHandle,
+    pub(super) warp_logo: MouseStateHandle,
 }
 
 #[derive(Debug)]
@@ -106,7 +106,7 @@ pub struct WorkspaceState {
     pub is_launch_config_save_modal_open: bool,
     pub is_resource_center_open: bool,
     pub is_command_search_open: bool,
-    pub is_zap_ng_drive_open: bool,
+    pub is_warp_drive_open: bool,
     pub is_ai_assistant_panel_open: bool,
     pub is_agent_management_popup_open: bool,
     pub is_auth_override_modal_open: bool,
@@ -142,7 +142,7 @@ impl WorkspaceState {
             || self.is_theme_chooser_open
             || self.is_ai_assistant_panel_open
             || self.is_workflow_modal_open
-            || self.is_zap_ng_drive_open
+            || self.is_warp_drive_open
     }
 
     pub fn is_any_non_palette_modal_open(&self, app: &AppContext) -> bool {
@@ -167,7 +167,7 @@ impl WorkspaceState {
             || self.is_remove_tab_config_dialog_open
             || {
                 let one_time_modal = OneTimeModalModel::as_ref(app);
-                one_time_modal.is_zap_ng_launch_modal_open()
+                one_time_modal.is_openwarp_launch_modal_open()
             }
     }
 
@@ -213,7 +213,7 @@ impl WorkspaceState {
     }
 
     pub fn close_all_left_panels(&mut self) {
-        self.is_zap_ng_drive_open = false;
+        self.is_warp_drive_open = false;
         self.is_theme_chooser_open = false;
     }
 
@@ -280,7 +280,7 @@ pub enum TerminalSessionFallbackBehavior {
 /// Given a [`WindowId`], see if its [`Workspace`] contains an active [`TerminalView`] and return
 /// that.
 ///
-/// Note that "active" is not the same as "focused" in ZapNG's pane management.
+/// Note that "active" is not the same as "focused" in Warp's pane management.
 pub fn active_terminal_in_window<T, F>(
     window_id: WindowId,
     ctx: &mut AppContext,
@@ -355,7 +355,7 @@ pub fn get_context_target_terminal_view(
         })
 }
 
-pub fn get_terminal_background_fill(app: &AppContext) -> zap_ng_ui::elements::Fill {
+pub fn get_terminal_background_fill(app: &AppContext) -> warpui::elements::Fill {
     let theme = Appearance::as_ref(app).theme();
     let terminal_opacity = get_terminal_background_opacity(app);
     theme.background().with_opacity(terminal_opacity).into()

@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::prelude::ChildView;
-use zap_ng_ui::{Element, EntityId, View, ViewContext, ViewHandle};
+use warpui::prelude::ChildView;
+use warpui::{Element, EntityId, View, ViewContext, ViewHandle};
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::AIAgentExchangeId;
@@ -18,12 +18,12 @@ use crate::terminal::model::rich_content::RichContentType;
 use crate::terminal::model::terminal_model::BlockIndex;
 use crate::terminal::ssh::error::SshErrorBlock;
 use crate::terminal::ssh::install_tmux::SshInstallTmuxBlock;
-use crate::terminal::ssh::zapngify::SshZapNGifyBlock;
+use crate::terminal::ssh::warpify::SshWarpifyBlock;
 use crate::terminal::view::ambient_agent::AmbientAgentEntryBlock;
 use crate::terminal::view::block_onboarding::onboarding_agentic_suggestions_block::OnboardingAgenticSuggestionsBlock;
 use crate::terminal::view::ssh_remote_server_choice_view::SshRemoteServerChoiceView;
 use crate::terminal::view::ssh_remote_server_failed_banner::SshRemoteServerFailedBanner;
-use crate::terminal::zapngify::success_block::ZapNGifySuccessBlock;
+use crate::terminal::warpify::success_block::WarpifySuccessBlock;
 use crate::terminal::TerminalView;
 
 /// Specifies where to insert rich content in the blocklist.
@@ -210,8 +210,8 @@ pub enum RichContentMetadata {
     EnvVarCollectionBlock {
         env_var_collection_block_handle: ViewHandle<EnvVarCollectionBlock>,
     },
-    SshZapNGifyBlock {
-        ssh_zapngify_block_handle: ViewHandle<SshZapNGifyBlock>,
+    SshWarpifyBlock {
+        ssh_warpify_block_handle: ViewHandle<SshWarpifyBlock>,
     },
     SshInstallTmuxBlock {
         ssh_install_tmux_block_handle: ViewHandle<SshInstallTmuxBlock>,
@@ -225,8 +225,8 @@ pub enum RichContentMetadata {
     SshRemoteServerFailedBanner {
         handle: ViewHandle<SshRemoteServerFailedBanner>,
     },
-    ZapNGifySuccessBlock {
-        bootstrap_success_block_handle: ViewHandle<ZapNGifySuccessBlock>,
+    WarpifySuccessBlock {
+        bootstrap_success_block_handle: ViewHandle<WarpifySuccessBlock>,
     },
     AgentViewEntry(AgentViewEntryMetadata),
     AmbientAgentBlock {

@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-//! ZapNG UI Components module contains functions and structs that implement our internal components
+//! Warp UI Components module contains functions and structs that implement our internal components
 //! used for the apps design (our buttons with styling, headers and panels etc.) as well definition
-//! of colors (aka blended colors from the figma designs derived from ZapNG theme) and icons used
+//! of colors (aka blended colors from the figma designs derived from Warp theme) and icons used
 //! within the app.
 pub(crate) mod agent_icon;
 pub(crate) mod avatar;
@@ -24,6 +24,6 @@ pub mod spinner;
 pub mod tab_selector;
 pub(crate) mod window_focus_dimming;
 
-pub use zap_ng_core::ui::icons;
+pub use warp_core::ui::icons;
 
 const BORDER_RADIUS: f32 = 4.;

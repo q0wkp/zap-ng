@@ -66,10 +66,10 @@ pub enum CommandSearchItemAction {
     /// The user requested to run the AI query search item with this query text.
     RunAIQuery(String),
 
-    /// The user accepted the search item to open ZapNG AI.
-    ZapNGAI,
+    /// The user accepted the search item to open Warp AI.
+    WarpAI,
 
-    /// The user accepted the search item to translate the query to a command using ZapNG AI.
+    /// The user accepted the search item to translate the query to a command using Warp AI.
     TranslateUsingWarpAI,
 }
 

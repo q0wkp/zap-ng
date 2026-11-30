@@ -10,7 +10,7 @@
 //! by the server after processing watcher events and consumed by the client
 //! to update its [`RemoteRepoMetadataModel`](crate::remote_model::RemoteRepoMetadataModel).
 
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_util::standardized_path::StandardizedPath;
 
 use crate::entry::{DirectoryEntry, Entry, FileMetadata};
 

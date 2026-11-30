@@ -12,11 +12,11 @@ use pathfinder_color::ColorU;
 use serde::Serialize;
 use strum_macros::EnumIter;
 use thiserror::Error;
-use zap_ng_core::ui::color::hex_color::HexColorError as UiHexColorError;
-use zap_ng_core::ui::theme::{AnsiColors, ZapNGTheme};
-use zap_ng_ui::fonts::FontInfo;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::DisplayIdx;
+use warp_core::ui::color::hex_color::HexColorError as UiHexColorError;
+use warp_core::ui::theme::{AnsiColors, WarpTheme};
+use warpui::fonts::FontInfo;
+use warpui::keymap::Keystroke;
+use warpui::DisplayIdx;
 
 use super::alacritty_parser::AlacrittyConfig;
 #[cfg(target_os = "macos")]
@@ -32,8 +32,8 @@ use crate::{themes::theme_creator_body::ThemeCreatorBody, user_config};
 
 #[derive(Debug)]
 pub enum ThemeType {
-    LightAndDark { light: ZapNGTheme, dark: ZapNGTheme },
-    Single(ZapNGTheme),
+    LightAndDark { light: WarpTheme, dark: WarpTheme },
+    Single(WarpTheme),
 }
 
 #[derive(Clone, Debug)]
@@ -398,7 +398,7 @@ pub trait ParseableConfig: PartialEq + Sized + Send {
     /// Reads the file at the given path into the struct implementing ParseableConfig.
     async fn from_file(path: PathBuf) -> Result<Vec<Self>, ConfigError>;
 
-    /// Creates a ZapNG-readable `Config`. Sets corresponding errors if values have
+    /// Creates a Warp-readable `Config`. Sets corresponding errors if values have
     /// not been configured from the default.
     fn parse(self, fonts: &[FontInfo]) -> Config;
 

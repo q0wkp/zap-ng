@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use itertools::Itertools;
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::{BlockListFindRun, BlockListMatch};
 use crate::terminal::block_filter::BlockFilterQuery;

@@ -11,7 +11,7 @@ use ai::diff_validation::{DiffDelta, ParsedDiff, V4AHunk};
 use async_io::block_on;
 use tempfile::NamedTempFile;
 use vec1::vec1;
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::*;
 use crate::ai::agent::{AIIdentifiers, FileEdit};

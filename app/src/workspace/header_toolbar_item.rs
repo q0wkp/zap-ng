@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use settings::Setting as _;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warpui::{AppContext, SingletonEntity};
 
 use crate::features::FeatureFlag;
 use crate::settings::AISettings;

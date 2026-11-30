@@ -6,7 +6,7 @@
 
 use settings::macros::define_settings_group;
 use settings::{SupportedPlatforms, SyncToCloud};
-use zap_ng_ui::platform::GraphicsBackend;
+use warpui::platform::GraphicsBackend;
 
 define_settings_group!(GPUSettings, settings: [
     prefer_low_power_gpu: PreferLowPowerGPU {

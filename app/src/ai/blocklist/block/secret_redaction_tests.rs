@@ -6,8 +6,8 @@
 
 use regex::Regex;
 use serial_test::serial;
-use zap_ng_ui::elements::Text;
-use zap_ng_ui::fonts::FamilyId;
+use warpui::elements::Text;
+use warpui::fonts::FamilyId;
 
 use super::*;
 use crate::ai::agent::{AIAgentOutputMessage, AIAgentText, MessageId};

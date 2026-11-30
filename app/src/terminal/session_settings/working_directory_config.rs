@@ -160,7 +160,7 @@ impl WorkingDirectoryConfig {
     pub fn update_and_save_value<F>(
         &mut self,
         update_fn: F,
-        ctx: &mut zap_ng_ui::ModelContext<<Self as Setting>::Group>,
+        ctx: &mut warpui::ModelContext<<Self as Setting>::Group>,
     ) -> anyhow::Result<()>
     where
         F: FnOnce(&mut <Self as Setting>::Value),

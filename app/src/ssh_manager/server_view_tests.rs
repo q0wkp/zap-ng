@@ -7,9 +7,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, WindowId, WindowInvalidation};
+use warp_core::ui::appearance::Appearance;
+use warpui::platform::WindowStyle;
+use warpui::{App, WindowId, WindowInvalidation};
 
 /// resolve_test_password 单元测试
 /// author: logic

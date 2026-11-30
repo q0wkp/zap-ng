@@ -6,17 +6,15 @@
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::Icon;
+use warpui::elements::{
     Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
     MainAxisAlignment, ParentElement as _, Radius, Shrinkable,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::ui_components::components::{
-    BorderStyle, Coords, UiComponent as _, UiComponentStyles,
-};
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::ui_components::components::{BorderStyle, Coords, UiComponent as _, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, FocusContext, SingletonEntity as _, TypedActionView, View,
     ViewContext, ViewHandle,
 };
@@ -166,7 +164,7 @@ impl View for GlowingEditor {
         let agent_icon = Container::new(
             ConstrainedBox::new(
                 Icon::AgentMode
-                    .to_zap_ng_ui_icon(theme.sub_text_color(theme.background()))
+                    .to_warpui_icon(theme.sub_text_color(theme.background()))
                     .finish(),
             )
             .with_height(font_size)

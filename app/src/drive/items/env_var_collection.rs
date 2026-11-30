@@ -5,13 +5,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use itertools::Itertools;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_ui::elements::{Clipped, Container, Flex, MouseStateHandle, ParentElement};
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use warp_core::context_flag::ContextFlag;
+use warpui::elements::{Clipped, Container, Flex, MouseStateHandle, ParentElement};
+use warpui::fonts::Weight;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
-use super::{ZapNGDriveItem, ZapNGDriveItemId};
+use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
 use crate::cloud_object::model::actions::{ObjectActionType, ObjectActions};
 use crate::cloud_object::StoredObjectMetadata;
@@ -21,12 +21,12 @@ use crate::env_vars::{EnvVarCollectionObject, EnvVarValue};
 use crate::themes::theme::Fill;
 
 #[derive(Clone)]
-pub struct ZapNGDriveEnvVarCollection {
+pub struct WarpDriveEnvVarCollection {
     id: ObjectTypeAndId,
     env_var_collection: EnvVarCollectionObject,
 }
 
-impl ZapNGDriveEnvVarCollection {
+impl WarpDriveEnvVarCollection {
     pub fn new(id: ObjectTypeAndId, env_var_collection: EnvVarCollectionObject) -> Self {
         Self {
             id,
@@ -35,7 +35,7 @@ impl ZapNGDriveEnvVarCollection {
     }
 }
 
-impl ZapNGDriveItem for ZapNGDriveEnvVarCollection {
+impl WarpDriveItem for WarpDriveEnvVarCollection {
     fn display_name(&self) -> Option<String> {
         self.env_var_collection.model().string_model.title.clone()
     }
@@ -155,8 +155,8 @@ impl ZapNGDriveItem for ZapNGDriveEnvVarCollection {
         Some(text.finish())
     }
 
-    fn zap_ng_drive_id(&self) -> ZapNGDriveItemId {
-        ZapNGDriveItemId::Object(self.id)
+    fn warp_drive_id(&self) -> WarpDriveItemId {
+        WarpDriveItemId::Object(self.id)
     }
 
     fn sync_status_icon(
@@ -176,7 +176,7 @@ impl ZapNGDriveItem for ZapNGDriveEnvVarCollection {
             .get_action_history_summary_for_action_type(&self.id.uid(), ObjectActionType::Execute)
     }
 
-    fn clone_box(&self) -> Box<dyn ZapNGDriveItem> {
+    fn clone_box(&self) -> Box<dyn WarpDriveItem> {
         Box::new(self.clone())
     }
 }

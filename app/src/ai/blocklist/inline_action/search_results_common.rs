@@ -4,16 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::shimmering_text::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::shimmering_text::{
     ShimmerConfig, ShimmeringTextElement, ShimmeringTextStateHandle,
 };
-use zap_ng_ui::elements::{
+use warpui::elements::{
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Element, Flex, MainAxisAlignment,
     MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::{AppContext, EventContext, SingletonEntity};
+use warpui::platform::Cursor;
+use warpui::{AppContext, EventContext, SingletonEntity};
 
 use super::inline_action_header::{
     ICON_MARGIN, INLINE_ACTION_HEADER_VERTICAL_PADDING, INLINE_ACTION_HORIZONTAL_PADDING,
@@ -26,7 +26,7 @@ pub fn render_search_results_header(
     title_text: String,
     right_label_text: String,
     is_expanded: bool,
-    mouse_state: zap_ng_ui::elements::MouseStateHandle,
+    mouse_state: warpui::elements::MouseStateHandle,
     on_toggle: impl Fn(&mut EventContext) + 'static,
     app: &AppContext,
 ) -> Box<dyn Element> {
@@ -42,7 +42,7 @@ pub fn render_search_results_header(
     // Left side: icon + title
     let mut left_side = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
     let search_icon = ConstrainedBox::new(
-        zap_ng_ui::elements::Icon::new(
+        warpui::elements::Icon::new(
             Icon::SearchSmall.into(),
             appearance.theme().main_text_color(header_background),
         )
@@ -79,7 +79,7 @@ pub fn render_search_results_header(
     right_side.add_child(Container::new(right_label).with_margin_right(8.).finish());
 
     let chevron_icon = ConstrainedBox::new(
-        zap_ng_ui::elements::Icon::new(
+        warpui::elements::Icon::new(
             if is_expanded {
                 Icon::ChevronDown.into()
             } else {
@@ -105,7 +105,7 @@ pub fn render_search_results_header(
         })
         .finish();
 
-    zap_ng_ui::elements::Hoverable::new(mouse_state, |_| inner)
+    warpui::elements::Hoverable::new(mouse_state, |_| inner)
         .on_click(move |ctx, _, _| {
             on_toggle(ctx);
         })
@@ -125,7 +125,7 @@ pub fn render_results_body_container(body: Box<dyn Element>, app: &AppContext) -
 
 pub fn render_loading_header(
     text: String,
-    icon: zap_ng_ui::elements::Icon,
+    icon: warpui::elements::Icon,
     app: &AppContext,
 ) -> Box<dyn Element> {
     // 旧签名 fallback:不传 shimmer handle 时退化为静态 Text。
@@ -139,7 +139,7 @@ pub fn render_loading_header(
 /// 会让 animation_start_time 永远归零、动画不动)。
 pub fn render_loading_header_shimmer(
     text: String,
-    icon: zap_ng_ui::elements::Icon,
+    icon: warpui::elements::Icon,
     shimmer_handle: ShimmeringTextStateHandle,
     app: &AppContext,
 ) -> Box<dyn Element> {
@@ -170,11 +170,11 @@ pub fn render_loading_header_animated(
 /// 卡片用删除线表达"这个操作没发生过 / 被驳回"的视觉语义。
 pub fn render_terminal_header_strikethrough(
     text: String,
-    icon: zap_ng_ui::elements::Icon,
+    icon: warpui::elements::Icon,
     app: &AppContext,
 ) -> Box<dyn Element> {
-    use zap_ng_ui::elements::{Highlight, HighlightedRange};
-    use zap_ng_ui::text_layout::TextStyle;
+    use warpui::elements::{Highlight, HighlightedRange};
+    use warpui::text_layout::TextStyle;
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
     let header_background = theme.surface_2();
@@ -225,7 +225,7 @@ pub fn render_terminal_header_strikethrough(
 }
 
 enum IconOrSpinner {
-    Icon(zap_ng_ui::elements::Icon),
+    Icon(warpui::elements::Icon),
     Spinner(SpinnerStateHandle),
 }
 
@@ -248,7 +248,7 @@ fn render_loading_header_inner(
         IconOrSpinner::Spinner(spinner_state) => {
             // Spinner 颜色对齐原 yellow_running_icon:Yellow ANSI。
             // 颜色直接复用 sub_text_color 在 surface_2 上的视觉(浅黄/橙)避免对比过强。
-            use zap_ng_core::ui::theme::AnsiColorIdentifier;
+            use warp_core::ui::theme::AnsiColorIdentifier;
             let color = AnsiColorIdentifier::Yellow.to_ansi_color(&theme.terminal_colors().normal);
             Box::new(BrailleSpinner::new(
                 appearance.ui_font_family(),

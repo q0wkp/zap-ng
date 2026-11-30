@@ -16,8 +16,8 @@ use enclose::enclose;
 use futures::StreamExt;
 use rand::prelude::StdRng;
 use test::Network;
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::{App, ModelHandle};
+use warpui::color::ColorU;
+use warpui::{App, ModelHandle};
 
 use super::*;
 use crate::editor::soft_wrap::ClampDirection;

@@ -7,12 +7,12 @@
 use chrono::{DateTime, Local};
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
-use zap_ng_core::command::ExitCode;
-use zap_ng_ui::elements::{
+use warp_core::command::ExitCode;
+use warpui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, Icon, ParentElement, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use warpui::fonts::{Properties, Weight};
+use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;

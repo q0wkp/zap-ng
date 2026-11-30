@@ -6,9 +6,9 @@
 
 use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::RepoMetadataModel;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::{App, Element, Entity, TypedActionView, View, ViewHandle, WindowId};
+use warpui::platform::WindowStyle;
+use warpui::presenter::ChildView;
+use warpui::{App, Element, Entity, TypedActionView, View, ViewHandle, WindowId};
 
 use super::{create_editable_comment_markdown_editor, create_readonly_comment_markdown_editor};
 use crate::appearance::Appearance;
@@ -42,7 +42,7 @@ impl View for TestView {
         "CommentEditorTestView"
     }
 
-    fn render(&self, _app: &zap_ng_ui::AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, _app: &warpui::AppContext) -> Box<dyn warpui::Element> {
         ChildView::new(&self.editor).finish()
     }
 }

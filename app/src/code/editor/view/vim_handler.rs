@@ -9,15 +9,15 @@ use vim::vim::{
     InsertPosition, LineMotion, ModeTransition, MotionType, TextObjectType, VimHandler, VimMode,
     VimMotion, VimOperand, VimOperator, VimTextObject, WordMotion,
 };
-use zap_ng_editor::content::buffer::{
+use warp_editor::content::buffer::{
     AutoScrollBehavior, BufferEditAction, EditOrigin, SelectionOffsets, ToBufferCharOffset as _,
     VimInsertPoint,
 };
-use zap_ng_editor::model::{CoreEditorModel, PlainTextEditorModel};
-use zap_ng_editor::selection::{TextDirection, TextUnit};
-use zap_ng_ui::text::point::Point;
-use zap_ng_ui::units::IntoPixels;
-use zap_ng_ui::{SingletonEntity, ViewContext};
+use warp_editor::model::{CoreEditorModel, PlainTextEditorModel};
+use warp_editor::selection::{TextDirection, TextUnit};
+use warpui::text::point::Point;
+use warpui::units::IntoPixels;
+use warpui::{SingletonEntity, ViewContext};
 
 use super::{CodeEditorEvent, CodeEditorView};
 use crate::code::editor::find::view::Event as FindViewEvent;
@@ -157,7 +157,7 @@ impl VimHandler for CodeEditorView {
     ) {
         // Selection logic is almost the same for all operators, so capture that in a closure first.
         let selection_change =
-            |model: &mut CodeEditorModel, ctx: &mut zap_ng_ui::ModelContext<CodeEditorModel>| {
+            |model: &mut CodeEditorModel, ctx: &mut warpui::ModelContext<CodeEditorModel>| {
                 match operand {
                     VimOperand::Motion {
                         motion,

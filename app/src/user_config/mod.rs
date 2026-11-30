@@ -20,12 +20,12 @@ pub(crate) use imp::load_tab_configs;
 pub use imp::load_workflows;
 pub use imp::{load_launch_configs, load_theme_configs};
 use lazy_static::lazy_static;
-use zap_ng_core::ui::theme::ZapNGTheme;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+use warp_core::ui::theme::WarpTheme;
+use warpui::{Entity, ModelContext, SingletonEntity};
 
 use crate::launch_configs::launch_config::LaunchConfig;
 use crate::tab_configs::{TabConfig, TabConfigError};
-use crate::themes::theme::{ThemeKind, ZapNGThemeConfig};
+use crate::themes::theme::{ThemeKind, WarpThemeConfig};
 use crate::workflows::workflow::Workflow;
 
 lazy_static! {
@@ -51,12 +51,12 @@ lazy_static! {
 #          commands:
 #            - exec: code .
 ",
-        zap_ng_core::paths::home_relative_path(&crate::user_config::launch_configs_dir())
+        warp_core::paths::home_relative_path(&crate::user_config::launch_configs_dir())
     );
 }
 
 #[derive(Clone)]
-pub enum ZapNGConfigUpdateEvent {
+pub enum WarpConfigUpdateEvent {
     Themes,
     #[cfg_attr(not(feature = "local_fs"), expect(dead_code))]
     LocalUserWorkflows,
@@ -85,24 +85,24 @@ pub enum ZapNGConfigUpdateEvent {
 /// tab configs, etc.) and, on platforms where it differs, `config_local_dir()`
 /// (`settings.toml`, `keybindings.yaml`, `user_preferences.json`).
 #[derive(Default)]
-pub struct ZapNGConfig {
+pub struct WarpConfig {
     launch_configs: Vec<LaunchConfig>,
     tab_configs: Vec<TabConfig>,
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     tab_config_errors: Vec<TabConfigError>,
-    theme_config: ZapNGThemeConfig,
+    theme_config: WarpThemeConfig,
     local_user_workflows: Vec<Workflow>,
 }
 
-/// Platform-independent parts of ZapNGConfig.
+/// Platform-independent parts of WarpConfig.
 ///
 /// Additional platform-dependent functionality can be found in impl blocks
 /// in native.rs and wasm.rs.
-impl ZapNGConfig {
+impl WarpConfig {
     #[cfg(test)]
     pub fn mock(_ctx: &mut ModelContext<Self>) -> Self {
         Self {
-            theme_config: ZapNGThemeConfig::new(),
+            theme_config: WarpThemeConfig::new(),
             ..Default::default()
         }
     }
@@ -115,7 +115,7 @@ impl ZapNGConfig {
         &self.tab_configs
     }
 
-    pub fn theme_config(&self) -> &ZapNGThemeConfig {
+    pub fn theme_config(&self) -> &WarpThemeConfig {
         &self.theme_config
     }
 
@@ -123,7 +123,7 @@ impl ZapNGConfig {
         &self.local_user_workflows
     }
 
-    /// Saving the newly created launch configuration to the ZapNGConfig that we currently
+    /// Saving the newly created launch configuration to the WarpConfig that we currently
     /// have.
     pub fn append_launch_config(
         &mut self,
@@ -132,27 +132,27 @@ impl ZapNGConfig {
     ) {
         if !self.launch_configs.contains(launch_config) {
             self.launch_configs.push(launch_config.to_owned());
-            ctx.emit(ZapNGConfigUpdateEvent::LaunchConfigs);
+            ctx.emit(WarpConfigUpdateEvent::LaunchConfigs);
         }
     }
 
     pub fn update_theme_config(
         &mut self,
-        theme_config: ZapNGThemeConfig,
+        theme_config: WarpThemeConfig,
         ctx: &mut ModelContext<Self>,
     ) {
         self.theme_config = theme_config;
-        ctx.emit(ZapNGConfigUpdateEvent::Themes);
+        ctx.emit(WarpConfigUpdateEvent::Themes);
     }
 
     pub fn add_new_theme_to_config(
         &mut self,
         theme_name: ThemeKind,
-        theme: ZapNGTheme,
+        theme: WarpTheme,
         ctx: &mut ModelContext<Self>,
     ) {
         self.theme_config.add_new_theme(theme_name, theme);
-        ctx.emit(ZapNGConfigUpdateEvent::Themes);
+        ctx.emit(WarpConfigUpdateEvent::Themes);
     }
 
     /// Eagerly removes a tab config by its source path and emits a `TabConfigs` event.
@@ -164,19 +164,19 @@ impl ZapNGConfig {
         self.tab_configs
             .retain(|c| c.source_path.as_deref() != Some(path));
         if self.tab_configs.len() != before {
-            ctx.emit(ZapNGConfigUpdateEvent::TabConfigs);
+            ctx.emit(WarpConfigUpdateEvent::TabConfigs);
         }
     }
 }
 
 /// Returns the base directory in which all of the user's data is stored.
 fn base_dir() -> PathBuf {
-    zap_ng_core::paths::data_dir()
+    warp_core::paths::data_dir()
 }
 
 /// Returns the path to the directory containing the user's custom themes.
 pub fn themes_dir() -> PathBuf {
-    zap_ng_core::paths::themes_dir()
+    warp_core::paths::themes_dir()
 }
 
 /// Returns the path to the directory containing the user's custom workflows.
@@ -198,13 +198,13 @@ pub fn tab_configs_dir() -> PathBuf {
 }
 
 /// Returns the path to the directory containing the built-in default tab configs.
-/// These are shipped with ZapNG and user-editable (ZapNG does not overwrite modifications).
+/// These are shipped with Warp and user-editable (Warp does not overwrite modifications).
 #[cfg_attr(target_family = "wasm", expect(dead_code))]
 pub fn default_tab_configs_dir() -> PathBuf {
     base_dir().join("default_tab_configs")
 }
 
-/// Returns whether the path points to a tab config TOML file under one of ZapNG's
+/// Returns whether the path points to a tab config TOML file under one of Warp's
 /// tab config directories.
 #[cfg(feature = "local_fs")]
 pub fn is_tab_config_toml(path: &Path) -> bool {
@@ -396,11 +396,11 @@ pub(crate) fn find_unused_worktree_config_path(dir: &Path, branch_name: &str) ->
     }
 }
 
-impl Entity for ZapNGConfig {
-    type Event = ZapNGConfigUpdateEvent;
+impl Entity for WarpConfig {
+    type Event = WarpConfigUpdateEvent;
 }
 
-impl SingletonEntity for ZapNGConfig {}
+impl SingletonEntity for WarpConfig {}
 
 #[cfg(test)]
 #[path = "mod_tests.rs"]

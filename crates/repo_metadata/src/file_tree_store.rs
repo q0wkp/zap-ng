@@ -8,8 +8,8 @@ mod file_tree_state;
 use std::sync::Arc;
 
 use ignore::gitignore::Gitignore;
-use zap_ng_ui::ModelHandle;
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_util::standardized_path::StandardizedPath;
+use warpui::ModelHandle;
 
 use crate::file_tree_store::file_tree_state::FileTreeMapStore;
 use crate::{BuildTreeError, Entry, FileId, FileMetadata, Repository};

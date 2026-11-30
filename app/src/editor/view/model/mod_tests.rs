@@ -5,8 +5,8 @@
 
 use string_offset::{ByteOffset, CharOffset};
 use vec1::vec1;
-use zap_ng_ui::text_layout::TextStyle;
-use zap_ng_ui::App;
+use warpui::text_layout::TextStyle;
+use warpui::App;
 
 use super::{EditOrigin, EditorModel, Edits, InteractionState, UpdateBufferOption};
 use crate::editor::{EditorSnapshot, PlainTextEditorViewAction, TextRun, ValidInputType};

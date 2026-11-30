@@ -20,11 +20,11 @@ pub use convert_from::{
 };
 use futures_lite::Stream;
 use serde::Serialize;
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::execution_mode::AppExecutionMode;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::user_preferences::GetUserPreferences;
-use zap_ng_ui::{AppContext, EntityId, SingletonEntity as _};
+use warp_core::channel::ChannelState;
+use warp_core::execution_mode::AppExecutionMode;
+use warp_core::features::FeatureFlag;
+use warp_core::user_preferences::GetUserPreferences;
+use warpui::{AppContext, EntityId, SingletonEntity as _};
 
 use super::{AIAgentInput, MCPContext, MCPServer, RequestMetadata, RunningCommand, Suggestions};
 use crate::ai::agent::conversation::AIConversationId;
@@ -107,7 +107,7 @@ pub struct RequestParams {
     /// ZapNG BYOP: the active profile's prompt choices, read once in `new()` so that the
     /// system prompt and the title prompt of this request follow the same profile.
     pub prompt_overrides: PromptOverrides,
-    pub zap_ng_drive_context_enabled: bool,
+    pub warp_drive_context_enabled: bool,
     pub context_window_limit: Option<u32>,
     pub mcp_context: Option<MCPContext>,
     pub planning_enabled: bool,
@@ -115,7 +115,7 @@ pub struct RequestParams {
 
     /// User-provided API keys for AI providers (BYO API Key).
     pub api_keys: Option<warp_multi_agent_api::request::settings::ApiKeys>,
-    pub allow_use_of_zap_ng_credits_with_byok: bool,
+    pub allow_use_of_warp_credits_with_byok: bool,
     pub autonomy_level: warp_multi_agent_api::AutonomyLevel,
     pub isolation_level: warp_multi_agent_api::IsolationLevel,
     pub web_search_enabled: bool,
@@ -229,13 +229,13 @@ impl RequestParams {
             is_memory_enabled: false,
             user_rules: Vec::new(),
             prompt_overrides: PromptOverrides::default(),
-            zap_ng_drive_context_enabled: false,
+            warp_drive_context_enabled: false,
             context_window_limit: None,
             mcp_context: None,
             planning_enabled: true,
             should_redact_secrets: false,
             api_keys: None,
-            allow_use_of_zap_ng_credits_with_byok: false,
+            allow_use_of_warp_credits_with_byok: false,
             autonomy_level: warp_multi_agent_api::AutonomyLevel::Supervised,
             isolation_level: warp_multi_agent_api::IsolationLevel::None,
             web_search_enabled: false,
@@ -267,7 +267,7 @@ impl RequestParams {
     ) -> Self {
         let ai_settings = AISettings::as_ref(app);
         let is_memory_enabled = ai_settings.is_memory_enabled(app);
-        let zap_ng_drive_context_enabled = ai_settings.is_zap_ng_drive_context_enabled(app);
+        let warp_drive_context_enabled = ai_settings.is_warp_drive_context_enabled(app);
 
         // ZapNG BYOP 修复 Issue #116:gate 在 `is_memory_enabled`,具体收集逻辑
         // 抽到 `collect_user_rules` 纯函数,只接 `&ObjectStoreModel` 入参以便测试,
@@ -351,8 +351,8 @@ impl RequestParams {
             user_workspaces.is_byo_api_key_enabled(),
             user_workspaces.is_aws_bedrock_credentials_enabled(app),
         );
-        let allow_use_of_zap_ng_credits_with_byok =
-            *AISettings::as_ref(app).can_use_zap_ng_credits_with_byok;
+        let allow_use_of_warp_credits_with_byok =
+            *AISettings::as_ref(app).can_use_warp_credits_with_byok;
 
         let app_execution_mode = AppExecutionMode::as_ref(app);
         let autonomy_level = if app_execution_mode.is_autonomous() {
@@ -438,12 +438,12 @@ impl RequestParams {
             is_memory_enabled,
             user_rules,
             prompt_overrides,
-            zap_ng_drive_context_enabled,
+            warp_drive_context_enabled,
             mcp_context,
             planning_enabled: true,
             should_redact_secrets,
             api_keys,
-            allow_use_of_zap_ng_credits_with_byok,
+            allow_use_of_warp_credits_with_byok,
             autonomy_level,
             isolation_level,
             web_search_enabled,

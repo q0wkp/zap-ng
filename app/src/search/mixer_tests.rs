@@ -8,8 +8,8 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use ordered_float::OrderedFloat;
-use zap_ng_ui::r#async::Timer;
-use zap_ng_ui::{App, AppContext, Element};
+use warpui::r#async::Timer;
+use warpui::{App, AppContext, Element};
 
 use super::*;
 use crate::auth::{AuthManager, AuthStateProvider};

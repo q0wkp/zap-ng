@@ -5,9 +5,9 @@
 
 use std::sync::Arc;
 
-use zap_ng_ui::elements::ListIndentLevel;
-use zap_ng_ui::geometry::vector::vec2f;
-use zap_ng_ui::text_layout::TextFrame;
+use warpui::elements::ListIndentLevel;
+use warpui::geometry::vector::vec2f;
+use warpui::text_layout::TextFrame;
 
 use super::RenderableBlock;
 use super::paint::RenderContext;
@@ -45,8 +45,8 @@ impl RenderableBlock for RenderableOrderedListItem {
     fn layout(
         &mut self,
         model: &RenderState,
-        ctx: &mut zap_ng_ui::LayoutContext,
-        app: &zap_ng_ui::AppContext,
+        ctx: &mut warpui::LayoutContext,
+        app: &warpui::AppContext,
     ) {
         let text_layout = TextLayout::from_layout_context(ctx, app, model);
         let block_style = BufferBlockStyle::OrderedList {
@@ -76,12 +76,7 @@ impl RenderableBlock for RenderableOrderedListItem {
             });
     }
 
-    fn paint(
-        &mut self,
-        model: &RenderState,
-        ctx: &mut RenderContext,
-        _app: &zap_ng_ui::AppContext,
-    ) {
+    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, _app: &warpui::AppContext) {
         let content = model.content();
         let paragraph = extract_block!(self.viewport_item, content, (block, BlockItem::OrderedList{ paragraph: inner, ..}) => block.ordered_list(inner));
 

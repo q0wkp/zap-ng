@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::RepoMetadataModel;
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::*;
 use crate::code::opened_files::OpenedFilesModel;

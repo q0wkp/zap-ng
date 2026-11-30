@@ -11,7 +11,7 @@
 //! author: logic
 //! date: 2026-05-26
 
-use zap_ng_ui::{AppContext, ModelHandle, View, ViewContext, ViewHandle};
+use warpui::{AppContext, ModelHandle, View, ViewContext, ViewHandle};
 
 use super::{DetachType, PaneId, ShareableLink, ShareableLinkError};
 use crate::app_state::LeafContents;

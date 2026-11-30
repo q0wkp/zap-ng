@@ -16,16 +16,16 @@
 
 use std::path::{Path, PathBuf};
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::ZapNGTheme;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::WarpTheme;
+use warp_core::ui::Icon;
+use warpui::elements::{
     Border, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Fill, Flex,
     MainAxisAlignment, MainAxisSize, ParentElement, Shrinkable,
 };
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
@@ -132,11 +132,11 @@ impl CodeFooterView {
         });
     }
 
-    fn render_tab_config_info_icon(theme: &ZapNGTheme) -> Box<dyn Element> {
+    fn render_tab_config_info_icon(theme: &WarpTheme) -> Box<dyn Element> {
         Container::new(
             ConstrainedBox::new(
                 Icon::Info
-                    .to_zap_ng_ui_icon(theme.active_ui_text_color())
+                    .to_warpui_icon(theme.active_ui_text_color())
                     .finish(),
             )
             .with_width(12.)
@@ -148,7 +148,7 @@ impl CodeFooterView {
     }
 
     fn render_status_text(
-        theme: &ZapNGTheme,
+        theme: &WarpTheme,
         appearance: &Appearance,
         message: String,
     ) -> Box<dyn Element> {

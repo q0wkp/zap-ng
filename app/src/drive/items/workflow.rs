@@ -4,13 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_ui::elements::{Container, Flex, MouseStateHandle, ParentElement};
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use warp_core::context_flag::ContextFlag;
+use warpui::elements::{Container, Flex, MouseStateHandle, ParentElement};
+use warpui::fonts::Weight;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
-use super::{ZapNGDriveItem, ZapNGDriveItemId};
+use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
 use crate::cloud_object::model::actions::{ObjectActionType, ObjectActions};
 use crate::cloud_object::StoredObjectMetadata;
@@ -20,18 +20,18 @@ use crate::themes::theme::Fill;
 use crate::workflows::{WorkflowObject, WorkflowViewMode};
 
 #[derive(Clone)]
-pub struct ZapNGDriveWorkflow {
+pub struct WarpDriveWorkflow {
     id: ObjectTypeAndId,
     workflow: WorkflowObject,
 }
 
-impl ZapNGDriveWorkflow {
+impl WarpDriveWorkflow {
     pub fn new(id: ObjectTypeAndId, workflow: WorkflowObject) -> Self {
         Self { id, workflow }
     }
 }
 
-impl ZapNGDriveItem for ZapNGDriveWorkflow {
+impl WarpDriveItem for WarpDriveWorkflow {
     fn display_name(&self) -> Option<String> {
         if self.workflow.model().data.name().is_empty() {
             None
@@ -70,8 +70,8 @@ impl ZapNGDriveItem for ZapNGDriveWorkflow {
     }
 
     fn preview(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
-        let mut modal = Flex::column()
-            .with_cross_axis_alignment(zap_ng_ui::elements::CrossAxisAlignment::Stretch);
+        let mut modal =
+            Flex::column().with_cross_axis_alignment(warpui::elements::CrossAxisAlignment::Stretch);
 
         let mut text = Flex::column()
             .with_child(Container::new(self.render_workflow_name(appearance)).finish());
@@ -111,8 +111,8 @@ impl ZapNGDriveItem for ZapNGDriveWorkflow {
         Some(modal.finish())
     }
 
-    fn zap_ng_drive_id(&self) -> ZapNGDriveItemId {
-        ZapNGDriveItemId::Object(self.id)
+    fn warp_drive_id(&self) -> WarpDriveItemId {
+        WarpDriveItemId::Object(self.id)
     }
 
     fn sync_status_icon(
@@ -133,12 +133,12 @@ impl ZapNGDriveItem for ZapNGDriveWorkflow {
             .get_action_history_summary_for_action_type(&self.id.uid(), ObjectActionType::Execute)
     }
 
-    fn clone_box(&self) -> Box<dyn ZapNGDriveItem> {
+    fn clone_box(&self) -> Box<dyn WarpDriveItem> {
         Box::new(self.clone())
     }
 }
 
-impl ZapNGDriveWorkflow {
+impl WarpDriveWorkflow {
     fn render_workflow_name(&self, appearance: &Appearance) -> Box<dyn Element> {
         appearance
             .ui_builder()

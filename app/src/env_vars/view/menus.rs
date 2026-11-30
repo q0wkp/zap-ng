@@ -5,9 +5,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_ui::keymap::Trigger;
-use zap_ng_ui::{SingletonEntity, ViewContext, ViewHandle};
+use warp_core::context_flag::ContextFlag;
+use warpui::keymap::Trigger;
+use warpui::{SingletonEntity, ViewContext, ViewHandle};
 
 use super::env_var_collection::{EnvVarCollectionAction, EnvVarCollectionView, VariableRowIndex};
 use crate::cloud_object::update_manager::UpdateManager;

@@ -8,12 +8,12 @@
 use std::sync::mpsc::SyncSender;
 
 #[cfg(feature = "local_tty")]
-use zap_ng_ui::geometry::vector::Vector2F;
+use warpui::geometry::vector::Vector2F;
 #[cfg(feature = "local_tty")]
-use zap_ng_ui::ModelHandle;
-use zap_ng_ui::ViewContext;
+use warpui::ModelHandle;
+use warpui::ViewContext;
 #[cfg(not(target_family = "wasm"))]
-use zap_ng_ui::ViewHandle;
+use warpui::ViewHandle;
 
 use super::TerminalView;
 #[cfg(feature = "local_tty")]

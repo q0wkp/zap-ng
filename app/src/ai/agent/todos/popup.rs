@@ -4,16 +4,16 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, Dismiss, DropShadow, Empty, Expanded, Flex, MainAxisSize, ParentElement,
     Radius, SavePosition, ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::{FamilyId, Properties, Weight};
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::{
+use warpui::fonts::{FamilyId, Properties, Weight};
+use warpui::keymap::FixedBinding;
+use warpui::{
     AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext,
 };
@@ -52,7 +52,7 @@ struct Styles {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([FixedBinding::new(
         "escape",
@@ -126,9 +126,9 @@ impl AgentTodosPopupView {
 
     fn render_header(
         &self,
-        app: &zap_ng_ui::AppContext,
+        app: &warpui::AppContext,
         todo_list: &AIAgentTodoList,
-    ) -> Box<dyn zap_ng_ui::Element> {
+    ) -> Box<dyn warpui::Element> {
         let appearance = Appearance::as_ref(app);
         let styles = self.styles(appearance);
         let theme = appearance.theme();
@@ -161,7 +161,7 @@ impl View for AgentTodosPopupView {
         "AgentTodosPopup"
     }
 
-    fn render(&self, app: &zap_ng_ui::AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, app: &warpui::AppContext) -> Box<dyn warpui::Element> {
         let Some(todo_list) = self
             .ai_context_model
             .as_ref(app)
@@ -273,7 +273,7 @@ impl View for AgentTodosPopupView {
             ScrollbarWidth::Auto,
             theme.nonactive_ui_detail().into(),
             theme.active_ui_detail().into(),
-            zap_ng_ui::elements::Fill::None,
+            warpui::elements::Fill::None,
         )
         .with_overlayed_scrollbar()
         .finish();

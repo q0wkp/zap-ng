@@ -7,15 +7,15 @@
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, DraggableState, Flex, Hoverable,
     MouseStateHandle, OffsetPositioning, ParentElement, ParentOffsetBounds, Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::{Action, Element};
+use warpui::fonts::{Properties, Weight};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::UiComponent;
+use warpui::{Action, Element};
 
 use super::context_chip::ContextChip;
 use super::display_chip::{chip_container, udi_font_size};
@@ -133,7 +133,7 @@ impl Renderer {
         let button = Hoverable::new(self.remove_button_state_handle.clone(), |_| {
             ConstrainedBox::new(
                 icons::Icon::X
-                    .to_zap_ng_ui_icon(appearance.theme().ui_error_color().into())
+                    .to_warpui_icon(appearance.theme().ui_error_color().into())
                     .finish(),
             )
             .with_height(icon_size)
@@ -163,7 +163,7 @@ impl Renderer {
         if let Some(icon) = self.kind.udi_icon() {
             content.add_child(
                 Container::new(
-                    ConstrainedBox::new(icon.to_zap_ng_ui_icon(Fill::Solid(color)).finish())
+                    ConstrainedBox::new(icon.to_warpui_icon(Fill::Solid(color)).finish())
                         .with_height(font_size)
                         .with_width(font_size)
                         .finish(),
@@ -213,8 +213,8 @@ impl Renderer {
                 OffsetPositioning::offset_from_parent(
                     vec2f(0., -2.5 * font_size),
                     ParentOffsetBounds::Unbounded,
-                    zap_ng_ui::elements::ParentAnchor::Center,
-                    zap_ng_ui::elements::ChildAnchor::Center,
+                    warpui::elements::ParentAnchor::Center,
+                    warpui::elements::ChildAnchor::Center,
                 ),
             );
             stack.finish()

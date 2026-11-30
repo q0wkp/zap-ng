@@ -5,8 +5,8 @@
 
 use std::collections::HashSet;
 
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, EntityId, SingletonEntity};
+use warp_core::features::FeatureFlag;
+use warpui::{AppContext, EntityId, SingletonEntity};
 
 use super::History;
 use crate::ai::blocklist::{BlocklistAIHistoryModel, InputConfig};

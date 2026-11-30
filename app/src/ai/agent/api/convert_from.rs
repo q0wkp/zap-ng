@@ -11,8 +11,8 @@ use std::time::Duration;
 use ai::agent::convert::ToolToAIAgentActionError;
 use ai::agent::UnknownCitationTypeError;
 use api::ask_user_question::question::QuestionType;
+use warp_core::channel::ChannelState;
 use warp_multi_agent_api as api;
-use zap_ng_core::channel::ChannelState;
 
 use crate::ai::agent::api::convert_conversation::{
     convert_input_context, convert_tool_call_result_to_input,
@@ -667,7 +667,7 @@ impl ConvertAPIToolCallToAIAgentAction for api::message::ToolCall {
                         }
                     }
                     Some(Metadata::WarpDocumentationSearch(_)) => {
-                        SubagentType::ZapNGDocumentationSearch
+                        SubagentType::WarpDocumentationSearch
                     }
                     None => SubagentType::Unknown,
                 };

@@ -19,17 +19,17 @@ pub(crate) use driver::harness::{
 };
 pub use driver::AgentDriver;
 use driver::AgentDriverError;
-use zap_ng_cli::agent::{
+use warp_cli::agent::{
     AgentCommand, AgentProfileCommand, Harness, OutputFormat, Prompt, RunAgentArgs,
 };
-use zap_ng_cli::mcp::MCPCommand;
-use zap_ng_cli::model::ModelCommand;
-use zap_ng_cli::{CliCommand, GlobalOptions};
-use zap_ng_core::features::FeatureFlag;
+use warp_cli::mcp::MCPCommand;
+use warp_cli::model::ModelCommand;
+use warp_cli::{CliCommand, GlobalOptions};
+use warp_core::features::FeatureFlag;
 #[cfg(not(target_family = "wasm"))]
-use zap_ng_logging::log_file_path;
-use zap_ng_ui::platform::TerminationMode;
-use zap_ng_ui::{AppContext, ModelSpawner, SingletonEntity};
+use warp_logging::log_file_path;
+use warpui::platform::TerminationMode;
+use warpui::{AppContext, ModelSpawner, SingletonEntity};
 
 use crate::ai::agent_sdk::driver::harness::{harness_kind, HarnessKind};
 use crate::ai::agent_sdk::driver::{AgentDriverOptions, AgentRunPrompt, Task};
@@ -74,7 +74,7 @@ fn maybe_warn_team_api_key(ctx: &AppContext) {
     );
 }
 
-/// Run a ZapNG CLI command.
+/// Run a Warp CLI command.
 pub fn run(
     ctx: &mut AppContext,
     command: CliCommand,
@@ -306,11 +306,11 @@ fn resolve_prompt(prompt: &Prompt, ctx: &AppContext) -> Result<String, AgentDriv
 /// requires spawning an async task, which requires a ModelContext.
 struct AgentDriverRunner;
 
-impl zap_ng_ui::Entity for AgentDriverRunner {
+impl warpui::Entity for AgentDriverRunner {
     type Event = ();
 }
 
-impl zap_ng_ui::SingletonEntity for AgentDriverRunner {}
+impl warpui::SingletonEntity for AgentDriverRunner {}
 
 impl AgentDriverRunner {
     async fn setup_and_run_driver(
@@ -321,15 +321,15 @@ impl AgentDriverRunner {
         // Ensure we've synced team state before starting the driver.
         Self::refresh_team_metadata(&foreground).await?;
 
-        // Wait for ZapNG Drive to sync before building the task config, since
+        // Wait for Warp Drive to sync before building the task config, since
         // prompt resolution (SavedPrompt -> workflow lookup) depends on it.
         if foreground
-            .spawn(|_, ctx| common::refresh_zap_ng_drive(ctx))
+            .spawn(|_, ctx| common::refresh_warp_drive(ctx))
             .await?
             .await
             .is_err()
         {
-            return Err(AgentDriverError::ZapNGDriveSyncFailed);
+            return Err(AgentDriverError::WarpDriveSyncFailed);
         }
 
         let result: Result<(), AgentDriverError> = async {
@@ -604,9 +604,9 @@ fn launch_command(
     dispatch_command(ctx, command, global_options)
 }
 
-/// Check if we're running within ZapNG (for example, if this is an invocation of the ZapNG CLI
-/// within a ZapNG terminal session).
-pub fn is_running_in_zap_ng() -> bool {
+/// Check if we're running within Warp (for example, if this is an invocation of the Warp CLI
+/// within a Warp terminal session).
+pub fn is_running_in_warp() -> bool {
     std::env::var("TERM_PROGRAM")
         .map(|v| v == "WarpTerminal")
         .unwrap_or(false)

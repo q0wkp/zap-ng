@@ -16,11 +16,11 @@ use aho_corasick::{AhoCorasick, MatchKind};
 use anyhow::{anyhow, Context};
 #[cfg(feature = "local_fs")]
 use futures::AsyncWriteExt;
-use zap_ng_ui::platform::file_picker::FilePickerError;
-use zap_ng_ui::platform::{FilePickerConfiguration, OperatingSystem};
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, WindowId};
-use zap_ng_util::path::ShellFamily;
+use warp_util::path::ShellFamily;
+use warpui::platform::file_picker::FilePickerError;
+use warpui::platform::{FilePickerConfiguration, OperatingSystem};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity, WindowId};
 
 use super::ObjectTypeAndId;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
@@ -35,7 +35,7 @@ use crate::{
     workspace::WorkspaceAction,
 };
 
-/// Singleton model for exporting from ZapNG Drive.
+/// Singleton model for exporting from Warp Drive.
 pub struct ExportManager {
     exports: HashMap<ExportId, Export>,
 }
@@ -58,7 +58,7 @@ pub enum ExportEvent {
     Completed { id: ExportId, path: PathBuf },
 }
 
-/// A single ZapNG Drive export.
+/// A single Warp Drive export.
 struct Export {
     /// The ID of the window that started this export, for showing toasts.
     window_id: WindowId,

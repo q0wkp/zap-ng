@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{Border, CornerRadius, ListIndentLevel, Radius, Rect};
-use zap_ng_ui::geometry::vector::vec2f;
-use zap_ng_ui::{Element, SizeConstraint};
+use warpui::elements::{Border, CornerRadius, ListIndentLevel, Radius, Rect};
+use warpui::geometry::vector::vec2f;
+use warpui::{Element, SizeConstraint};
 
 use super::RenderableBlock;
 use super::paint::RenderContext;
@@ -66,8 +66,8 @@ impl RenderableBlock for RenderableBulletList {
     fn layout(
         &mut self,
         model: &RenderState,
-        ctx: &mut zap_ng_ui::LayoutContext,
-        app: &zap_ng_ui::AppContext,
+        ctx: &mut warpui::LayoutContext,
+        app: &warpui::AppContext,
     ) {
         self.bullet_point.layout(
             SizeConstraint::strict(vec2f(self.bullet_size, self.bullet_size)),
@@ -87,7 +87,7 @@ impl RenderableBlock for RenderableBulletList {
             })
     }
 
-    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, app: &zap_ng_ui::AppContext) {
+    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, app: &warpui::AppContext) {
         let content = model.content();
         let unordered_list = extract_block!(self.viewport_item, content, (block, BlockItem::UnorderedList{ paragraph: inner, ..}) => block.unordered_list(inner));
 

@@ -14,11 +14,11 @@ use ai::skills::{
     SkillReference,
 };
 pub use file_watchers::{extract_skill_parent_directory, SkillWatcher, SkillWatcherEvent};
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::{report_error, safe_warn};
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
+use warp_core::channel::ChannelState;
+use warp_core::features::FeatureFlag;
+use warp_core::ui::icons::Icon;
+use warp_core::{report_error, safe_warn};
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::SkillDescriptor;
 use crate::ai::mcp::{McpIntegration, TemplatableMCPServerManager};
@@ -102,7 +102,7 @@ pub struct SkillManager {
     /// Reverse lookup: skill name → set of paths with that name.
     /// This allows efficient lookup by skill name without scanning all paths.
     skills_by_name: HashMap<String, HashSet<PathBuf>>,
-    /// Skills bundled into ZapNG, each with activation condition and icon.
+    /// Skills bundled into Warp, each with activation condition and icon.
     bundled_skills: HashMap<String, BundledSkill>,
     #[allow(dead_code)]
     skill_watcher: ModelHandle<SkillWatcher>, // Can't remove this or it'll get cleaned up after new()
@@ -514,9 +514,9 @@ impl SkillManager {
         }
     }
 
-    /// Load skill definitions bundled with ZapNG.
+    /// Load skill definitions bundled with Warp.
     async fn load_bundled_skills() -> HashMap<String, BundledSkill> {
-        let Some(resources_dir) = zap_ng_core::paths::bundled_resources_dir() else {
+        let Some(resources_dir) = warp_core::paths::bundled_resources_dir() else {
             return HashMap::new();
         };
         let skills_dir = resources_dir.join("bundled").join("skills");
@@ -538,7 +538,7 @@ impl SkillManager {
 
     /// Load Figma-specific bundled skills from the `figma/` subdirectory.
     async fn load_figma_skills() -> HashMap<String, BundledSkill> {
-        let Some(resources_dir) = zap_ng_core::paths::bundled_resources_dir() else {
+        let Some(resources_dir) = warp_core::paths::bundled_resources_dir() else {
             return HashMap::new();
         };
         let figma_skills_dir = resources_dir
@@ -622,7 +622,7 @@ async fn read_bundled_skills(skills_dir: &Path) -> HashMap<String, ParsedSkill> 
 /// Supported variables:
 /// - `{{warp_server_url}}` - Empty in ZapNG; retained for bundled skill compatibility.
 /// - `{{warp_cli_binary_name}}` - The CLI binary name (e.g., `warp` or `warp-cli`)
-/// - `{{warp_url_scheme}}` - The URL scheme (e.g., `zap-ng`, `warpdev`, `warppreview`)
+/// - `{{warp_url_scheme}}` - The URL scheme (e.g., `warp`, `warpdev`, `warppreview`)
 /// - `{{settings_schema_path}}` - Path to the bundled JSON settings schema
 /// - `{{settings_file_path}}` - Path to the user's settings TOML file
 /// - `{{keybindings_file_path}}` - Path to the user's keybindings YAML file
@@ -650,7 +650,7 @@ fn build_bundled_skill_context() -> HashMap<String, String> {
     .collect();
 
     if let Some(schema_path) =
-        zap_ng_core::paths::bundled_resources_dir().map(|dir| dir.join("settings_schema.json"))
+        warp_core::paths::bundled_resources_dir().map(|dir| dir.join("settings_schema.json"))
     {
         context.insert(
             "settings_schema_path".to_owned(),
@@ -663,11 +663,11 @@ fn build_bundled_skill_context() -> HashMap<String, String> {
 
 /// Returns the icon for a bundled skill, given its directory-based ID.
 /// Skills with a known brand (e.g. `pr-comments` → GitHub) get a
-/// branded icon; everything else falls back to the ZapNG logo.
+/// branded icon; everything else falls back to the Warp logo.
 fn icon_for_bundled_skill(skill_id: &str) -> Icon {
     match skill_id {
         "pr-comments" => Icon::Github,
-        _ => Icon::ZapNGLogoLight,
+        _ => Icon::WarpLogoLight,
     }
 }
 

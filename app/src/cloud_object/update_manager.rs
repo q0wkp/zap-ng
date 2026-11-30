@@ -12,8 +12,8 @@ use futures::channel::oneshot::{self, Receiver};
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use regex::Regex;
-use zap_ng_ui::r#async::FutureId;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use warpui::r#async::FutureId;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::ai::execution_profiles::{AIExecutionProfile, AIExecutionProfileObjectModel};
 use crate::ai::facts::{AIFact, AIFactObjectModel};

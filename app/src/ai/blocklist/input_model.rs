@@ -20,9 +20,9 @@ use instant::Instant;
 use parking_lot::FairMutex;
 use serde::{Deserialize, Serialize};
 use settings::Setting as _;
-use zap_ng_completer::completer::CompletionContext;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
+use warp_completer::completer::CompletionContext;
+use warp_core::features::FeatureFlag;
+use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::agent_view::{AgentViewController, AgentViewControllerEvent, AgentViewEntryOrigin};
 use super::context_model::BlocklistAIContextModel;
@@ -716,7 +716,7 @@ impl BlocklistAIInputModel {
                     futures_lite::future::yield_now().await;
 
                     let input =
-                        zap_ng_completer::util::expand_aliases(input, &completion_context).await;
+                        warp_completer::util::expand_aliases(input, &completion_context).await;
 
                     futures_lite::future::yield_now().await;
 

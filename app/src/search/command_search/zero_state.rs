@@ -6,16 +6,16 @@
 use std::collections::HashMap;
 
 use lazy_static::lazy_static;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
     Container, CornerRadius, Flex, Hoverable, MouseStateHandle, ParentElement, Radius, Text, Wrap,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+use warpui::platform::Cursor;
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::appearance::Appearance;
-use crate::drive::settings::{ZapNGDriveSettings, ZapNGDriveSettingsChangedEvent};
+use crate::drive::settings::{WarpDriveSettings, WarpDriveSettingsChangedEvent};
 use crate::search::{FilterChipRenderer, QueryFilter};
 use crate::settings::{AISettings, AISettingsChangedEvent};
 
@@ -61,8 +61,8 @@ impl CommandSearchZeroStateView {
             }
         });
 
-        ctx.subscribe_to_model(&ZapNGDriveSettings::handle(ctx), |_, _, event, ctx| {
-            if let ZapNGDriveSettingsChangedEvent::EnableWarpDrive { .. } = event {
+        ctx.subscribe_to_model(&WarpDriveSettings::handle(ctx), |_, _, event, ctx| {
+            if let WarpDriveSettingsChangedEvent::EnableWarpDrive { .. } = event {
                 ctx.notify();
             }
         });
@@ -192,7 +192,7 @@ impl View for CommandSearchZeroStateView {
         "CommandSearchZeroStateView"
     }
 
-    fn render(&self, app: &AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, app: &AppContext) -> Box<dyn warpui::Element> {
         let appearance = Appearance::as_ref(app);
 
         let command_search_text = Container::new(
@@ -300,7 +300,7 @@ fn valid_query_filters(app: &AppContext) -> Vec<QueryFilter> {
         filters.push(QueryFilter::PromptHistory);
     }
 
-    if ZapNGDriveSettings::is_zap_ng_drive_enabled(app) {
+    if WarpDriveSettings::is_warp_drive_enabled(app) {
         filters.extend([QueryFilter::Workflows, QueryFilter::Notebooks]);
 
         filters.push(QueryFilter::EnvironmentVariables);

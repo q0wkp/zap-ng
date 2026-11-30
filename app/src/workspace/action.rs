@@ -9,12 +9,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ui_components::lightbox;
-use zap_ng_ui::accessibility::AccessibilityVerbosity;
-use zap_ng_ui::geometry::rect::RectF;
-use zap_ng_ui::geometry::vector::Vector2F;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::{EntityId, WindowId};
-use zap_ng_util::path::LineAndColumnArg;
+use warp_util::path::LineAndColumnArg;
+use warpui::accessibility::AccessibilityVerbosity;
+use warpui::geometry::rect::RectF;
+use warpui::geometry::vector::Vector2F;
+use warpui::platform::Cursor;
+use warpui::{EntityId, WindowId};
 
 use super::global_actions::{ForkFromExchange, ForkedConversationDestination};
 use super::tab_settings::{
@@ -28,7 +28,7 @@ use crate::ai::agent::AIAgentExchangeId;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
 use crate::auth::LoginGatedFeature;
-use crate::drive::items::ZapNGDriveItemId;
+use crate::drive::items::WarpDriveItemId;
 use crate::drive::ObjectTypeAndId;
 use crate::palette::PaletteMode;
 use crate::prompt::editor_modal::OpenSource as PromptEditorOpenSource;
@@ -232,7 +232,7 @@ pub enum WorkspaceAction {
     ToggleErrorUnderlining,
     ToggleSyntaxHighlighting,
     CheckForUpdate,
-    ExportAllZapNGDriveObjects,
+    ExportAllWarpDriveObjects,
     SetA11yVerbosityLevel(AccessibilityVerbosity),
     ToggleNotifications,
     ToggleTabColor {
@@ -263,15 +263,15 @@ pub enum WorkspaceAction {
         tab_position: RectF,
     },
     DropTab,
-    /// Toggles the left panel. In Code Mode V1 this toggles ZapNG Drive.
+    /// Toggles the left panel. In Code Mode V1 this toggles Warp Drive.
     /// In Code Mode V2 this toggles the left panel which contains both the project explorer and
-    /// ZapNG Drive. This happens as explicit action from the user.
+    /// Warp Drive. This happens as explicit action from the user.
     ToggleLeftPanel,
-    /// Toggles directly to the ZapNG Drive tab of the left panel in Code Mode V2
+    /// Toggles directly to the Warp Drive tab of the left panel in Code Mode V2
     ToggleWarpDrive,
-    /// Unconditionally opens ZapNG Drive. This is used in the case of user lifecycle
+    /// Unconditionally opens Warp Drive. This is used in the case of user lifecycle
     /// events like new user onboarding or when the user joins a team.
-    ZapNGDrive,
+    WarpDrive,
     /// Toggles the right panel. This happens as an explicit action from the user.
     ToggleRightPanel,
     /// Opens the code review panel (right panel) without toggling. If already open,
@@ -330,7 +330,7 @@ pub enum WorkspaceAction {
     },
     // 去中心化分支:`Reauth` / `SignupAnonymousUser` / `SignInAnonymousWebUser` 已删除。
     OpenLink(String),
-    /// On WASM, opens a given URL in the desktop ZapNG app (if installed) or redirects to download page.
+    /// On WASM, opens a given URL in the desktop Warp app (if installed) or redirects to download page.
     #[cfg(target_family = "wasm")]
     OpenLinkOnDesktop(url::Url),
     ReopenClosedSession,
@@ -343,7 +343,7 @@ pub enum WorkspaceAction {
     /// Moves focus to the panel on the right
     FocusRightPanel,
     /// An action to view a newly created/edited workflow in WD from the toast
-    ViewObjectInZapNGDrive(ZapNGDriveItemId),
+    ViewObjectInWarpDrive(WarpDriveItemId),
     UndoTrash(ObjectTypeAndId),
     /// Open a local path in the file explorer.
     OpenInExplorer {
@@ -355,7 +355,7 @@ pub enum WorkspaceAction {
     },
     TerminateApp,
     CloseWindow,
-    /// Help the user call the ZapNG executable with the [`crate::args::DEBUG_DUMP_FLAG`].
+    /// Help the user call the Warp executable with the [`crate::args::DEBUG_DUMP_FLAG`].
     DumpDebugInfo,
     /// Log review comment send eligibility for panes in the active tab.
     LogReviewCommentSendStatusForActiveTab,
@@ -486,10 +486,10 @@ pub enum WorkspaceAction {
     QueuePromptForConversation {
         prompt: String,
     },
-    /// Install the ZapNG CLI command to /usr/local/bin
+    /// Install the Warp CLI command to /usr/local/bin
     #[cfg(target_os = "macos")]
     InstallCLI,
-    /// Uninstall the ZapNG CLI command from /usr/local/bin
+    /// Uninstall the Warp CLI command from /usr/local/bin
     #[cfg(target_os = "macos")]
     UninstallCLI,
     UndoRevertInCodeReviewPane {
@@ -534,16 +534,16 @@ pub enum WorkspaceAction {
     DebugResetAwsBedrockLoginBannerDismissed,
     /// Open the ZapNG Launch Modal (for debugging)
     #[cfg(debug_assertions)]
-    OpenZapNGLaunchModal,
+    OpenWarpLaunchModal,
     /// Reset the ZapNG launch modal dismissed state (for debugging)
     #[cfg(debug_assertions)]
-    ResetZapNGLaunchModalState,
+    ResetOpenWarpLaunchModalState,
     /// Install the opencode-warp plugin from GitHub into the global opencode config.
     #[cfg(debug_assertions)]
-    InstallOpenCodeZapNGPlugin,
+    InstallOpenCodeWarpPlugin,
     /// Use a local checkout of the opencode-warp plugin (for testing/development).
     #[cfg(debug_assertions)]
-    UseLocalOpenCodeZapNGPlugin,
+    UseLocalOpenCodeWarpPlugin,
     /// Take a process sample of the app (equivalent to Activity Monitor > Sample Process).
     #[cfg(target_os = "macos")]
     SampleProcess,
@@ -724,7 +724,7 @@ impl WorkspaceAction {
             | CopyVersion(_)
             | DownloadNewVersion
             | ConfigureKeybindingSettings { .. }
-            | ExportAllZapNGDriveObjects
+            | ExportAllWarpDriveObjects
             | ShowSettings
             | ShowSettingsPage(_)
             | ShowSettingsPageWithSearch { .. }
@@ -779,7 +779,7 @@ impl WorkspaceAction {
             | StartTabDrag
             | ToggleLeftPanel
             | ToggleWarpDrive
-            | ZapNGDrive
+            | WarpDrive
             | ClosePanel
             | ToggleRightPanel
             | OpenCodeReviewPanel(..)
@@ -834,7 +834,7 @@ impl WorkspaceAction {
             | QueuePromptForConversation { .. }
             | UndoTrash(_)
             | OpenFilePath { .. }
-            | ViewObjectInZapNGDrive(_)
+            | ViewObjectInWarpDrive(_)
             | TerminateApp
             | TabHoverWidthStart { .. }
             | TabHoverWidthEnd
@@ -881,10 +881,10 @@ impl WorkspaceAction {
             ToggleConversationTranscriptDetailsPanel => false,
             #[cfg(debug_assertions)]
             DebugResetAwsBedrockLoginBannerDismissed
-            | OpenZapNGLaunchModal
-            | ResetZapNGLaunchModalState
-            | InstallOpenCodeZapNGPlugin
-            | UseLocalOpenCodeZapNGPlugin => false,
+            | OpenWarpLaunchModal
+            | ResetOpenWarpLaunchModalState
+            | InstallOpenCodeWarpPlugin
+            | UseLocalOpenCodeWarpPlugin => false,
             #[cfg(not(target_family = "wasm"))]
             ViewLogs => false,
             #[cfg(not(target_family = "wasm"))]

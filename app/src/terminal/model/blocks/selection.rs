@@ -11,11 +11,11 @@ use std::ops::RangeInclusive;
 
 use sum_tree::SeekBias;
 use vec1::{vec1, Vec1};
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_terminal::model::grid::CellType;
-use zap_ng_ui::text::{IsRect, SelectionType};
-use zap_ng_ui::units::{IntoLines as _, Lines};
-use zap_ng_ui::{AppContext, EntityId, ViewAsRef as _};
+use warp_core::semantic_selection::SemanticSelection;
+use warp_terminal::model::grid::CellType;
+use warpui::text::{IsRect, SelectionType};
+use warpui::units::{IntoLines as _, Lines};
+use warpui::{AppContext, EntityId, ViewAsRef as _};
 
 use super::{
     BlockHeight, BlockHeightItem, BlockHeightSummary, BlockList, BlockListPoint, RichContentItem,
@@ -27,7 +27,7 @@ use crate::terminal::model::block::BlockSection;
 use crate::terminal::model::index::{Direction, Point, Side};
 use crate::terminal::model::selection::{ExpandedSelectionRange, Selection, SelectionDirection};
 use crate::terminal::model::terminal_model::{BlockIndex, WithinBlock};
-use crate::terminal::zapngify::success_block::ZapNGifySuccessBlock;
+use crate::terminal::warpify::success_block::WarpifySuccessBlock;
 use crate::terminal::GridType;
 
 /// A selection that can span multiple blocks (and thus grids). Here row is the number of lines from
@@ -954,13 +954,12 @@ impl BlockList {
                             }
 
                             if let Some(active_window_id) = app.windows().active_window() {
-                                if let Some(ssh_block) = app.view_with_id::<ZapNGifySuccessBlock>(
-                                    active_window_id,
-                                    *view_id,
-                                ) {
-                                    let zapngify_success_block = app.view(&ssh_block);
+                                if let Some(ssh_block) = app
+                                    .view_with_id::<WarpifySuccessBlock>(active_window_id, *view_id)
+                                {
+                                    let warpify_success_block = app.view(&ssh_block);
                                     if let Some(selected_text) =
-                                        zapngify_success_block.selected_text()
+                                        warpify_success_block.selected_text()
                                     {
                                         selected_texts.push(selected_text);
                                     }
@@ -1075,10 +1074,10 @@ impl BlockList {
                         }
 
                         if let Some(ssh_block) =
-                            app.view_with_id::<ZapNGifySuccessBlock>(active_window_id, view_id)
+                            app.view_with_id::<WarpifySuccessBlock>(active_window_id, view_id)
                         {
-                            let zapngify_success_block = app.view(&ssh_block);
-                            if let Some(selected_text) = zapngify_success_block.selected_text() {
+                            let warpify_success_block = app.view(&ssh_block);
+                            if let Some(selected_text) = warpify_success_block.selected_text() {
                                 selected_texts.push(selected_text);
                             }
                         }

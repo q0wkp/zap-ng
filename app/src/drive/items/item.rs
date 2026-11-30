@@ -6,21 +6,21 @@
 
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_ui::elements::{
+use warpui::elements::{
     AcceptedByDropTarget, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, Draggable, DraggableState, DropShadow, Empty, Flex, Hoverable,
     MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
     ParentOffsetBounds, Radius, SavePosition, Shrinkable, SizeConstraintCondition,
     SizeConstraintSwitch, Stack,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::presenter::PositionCache;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::ui_components::text::Span;
-use zap_ng_ui::{AppContext, Element, SingletonEntity, ViewHandle};
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::presenter::PositionCache;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::ui_components::text::Span;
+use warpui::{AppContext, Element, SingletonEntity, ViewHandle};
 
-use super::ZapNGDriveItemId;
+use super::WarpDriveItemId;
 use crate::appearance::Appearance;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::model::view::ObjectStoreViewModel;
@@ -32,7 +32,7 @@ use crate::drive::index::{
     DRIVE_INDEX_VIEW_POSITION_ID, FOLDER_DEPTH_INDENT, INDEX_CONTENT_MARGIN_LEFT, ITEM_FONT_SIZE,
     ITEM_MARGIN_BOTTOM, ITEM_PADDING_HORIZONTAL, ITEM_PADDING_VERTICAL,
 };
-use crate::drive::items::ZapNGDriveItem;
+use crate::drive::items::WarpDriveItem;
 use crate::drive::panel::WARP_DRIVE_POSITION_ID;
 use crate::drive::ObjectTypeAndId;
 use crate::menu::Menu;
@@ -70,10 +70,10 @@ pub struct ItemStates {
     pub item_sync_icon_hover_state: MouseStateHandle,
 }
 
-struct ZapNGDriveItemStyles {
+struct WarpDriveItemStyles {
     // Height of each item
     item_height: f32,
-    /// Default styles of the ZapNGDriveItem
+    /// Default styles of the WarpDriveItem
     default: UiComponentStyles,
     /// On top of the default styles, active contains extra styling for when the item is being dragged
     dragged: UiComponentStyles,
@@ -81,7 +81,7 @@ struct ZapNGDriveItemStyles {
     hovered: UiComponentStyles,
 }
 
-impl ZapNGDriveItemStyles {
+impl WarpDriveItemStyles {
     fn merge(self, style: UiComponentStyles) -> Self {
         Self {
             default: self.default.merge(style),
@@ -89,11 +89,11 @@ impl ZapNGDriveItemStyles {
         }
     }
 
-    fn default(appearance: &Appearance) -> ZapNGDriveItemStyles {
+    fn default(appearance: &Appearance) -> WarpDriveItemStyles {
         let theme = appearance.theme();
         let item_height = ITEM_FONT_SIZE * 2.0 - ITEM_MARGIN_BOTTOM;
         let background = theme.background();
-        ZapNGDriveItemStyles {
+        WarpDriveItemStyles {
             item_height,
             default: UiComponentStyles::default()
                 .set_font_color(blended_colors::text_sub(theme, background))
@@ -104,7 +104,7 @@ impl ZapNGDriveItemStyles {
                 .set_font_size(ITEM_FONT_SIZE)
                 .set_font_color(theme.foreground().into())
                 .set_background(
-                    zap_ng_core::ui::theme::color::internal_colors::fg_overlay_4(theme).into(),
+                    warp_core::ui::theme::color::internal_colors::fg_overlay_4(theme).into(),
                 )
                 .set_border_color(theme.accent().into()),
             hovered: UiComponentStyles::default()
@@ -112,19 +112,19 @@ impl ZapNGDriveItemStyles {
                 .set_font_size(ITEM_FONT_SIZE)
                 .set_font_color(blended_colors::text_main(theme, background))
                 .set_background(
-                    zap_ng_core::ui::theme::color::internal_colors::fg_overlay_2(theme).into(),
+                    warp_core::ui::theme::color::internal_colors::fg_overlay_2(theme).into(),
                 ),
         }
     }
 }
 
-/// A UI wrapper around a row in zap-ng drive that holds important UI state for the row and implements
-/// a unified look for all rows in zap-ng drive, like padding and hover states.
+/// A UI wrapper around a row in warp drive that holds important UI state for the row and implements
+/// a unified look for all rows in warp drive, like padding and hover states.
 ///
 /// The item-specific information like icon, name, click_action, and preview modal are abstracted as much as
-/// possible into the ZapNGDriveType enum.
-pub struct ZapNGDriveRow<'a> {
-    item: Box<dyn ZapNGDriveItem>,
+/// possible into the WarpDriveType enum.
+pub struct WarpDriveRow<'a> {
+    item: Box<dyn WarpDriveItem>,
     space: Space,
     item_states: ItemStates,
     overflow_button: Box<dyn Element>,
@@ -133,7 +133,7 @@ pub struct ZapNGDriveRow<'a> {
     folder_depth: usize,
     sync_icon: Option<Box<dyn Element>>,
     can_move: bool,
-    styles: ZapNGDriveItemStyles,
+    styles: WarpDriveItemStyles,
     menu_open: bool,
     share_dialog_open: bool,
     is_selected: bool,
@@ -142,10 +142,10 @@ pub struct ZapNGDriveRow<'a> {
     appearance: &'a Appearance,
 }
 
-impl<'a> ZapNGDriveRow<'a> {
+impl<'a> WarpDriveRow<'a> {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        item: Box<dyn ZapNGDriveItem>,
+        item: Box<dyn WarpDriveItem>,
         item_states: ItemStates,
         space: Space,
         folder_depth: usize,
@@ -160,7 +160,7 @@ impl<'a> ZapNGDriveRow<'a> {
         menu_direction: MenuDirection,
         appearance: &'a Appearance,
     ) -> Option<Self> {
-        let zap_ng_drive_item_id = item.zap_ng_drive_id();
+        let warp_drive_item_id = item.warp_drive_id();
         let overflow_button = match has_menu_items {
             true => {
                 if is_focused || item_states.draggable_state.is_dragging() {
@@ -171,7 +171,7 @@ impl<'a> ZapNGDriveRow<'a> {
                                 ctx.dispatch_typed_action(
                                     DriveIndexAction::ToggleItemOverflowMenu {
                                         space,
-                                        zap_ng_drive_item_id,
+                                        warp_drive_item_id,
                                     },
                                 );
                             },
@@ -194,7 +194,7 @@ impl<'a> ZapNGDriveRow<'a> {
                                 ctx.dispatch_typed_action(
                                     DriveIndexAction::ToggleItemOverflowMenu {
                                         space,
-                                        zap_ng_drive_item_id,
+                                        warp_drive_item_id,
                                     },
                                 );
                             },
@@ -229,7 +229,7 @@ impl<'a> ZapNGDriveRow<'a> {
             folder_depth,
             sync_icon,
             can_move,
-            styles: ZapNGDriveItemStyles::default(appearance),
+            styles: WarpDriveItemStyles::default(appearance),
             menu_open,
             share_dialog_open,
             is_selected,
@@ -256,7 +256,7 @@ impl<'a> ZapNGDriveRow<'a> {
         menu_direction: MenuDirection,
         appearance: &'a Appearance,
     ) -> Option<Self> {
-        let item = object.to_zap_ng_drive_item(appearance)?;
+        let item = object.to_warp_drive_item(appearance)?;
         Self::new(
             item,
             item_states,
@@ -423,7 +423,7 @@ impl<'a> ZapNGDriveRow<'a> {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Option<Box<dyn Element>> {
-        let ZapNGDriveItemId::Object(object_id) = self.item.zap_ng_drive_id() else {
+        let WarpDriveItemId::Object(object_id) = self.item.warp_drive_id() else {
             return None;
         };
 
@@ -457,7 +457,7 @@ impl<'a> ZapNGDriveRow<'a> {
         let text_color = appearance.theme().sub_text_color(background);
 
         let icon = Container::new(
-            ConstrainedBox::new(Icon::Users.to_zap_ng_ui_icon(text_color).finish())
+            ConstrainedBox::new(Icon::Users.to_warpui_icon(text_color).finish())
                 .with_height(15.)
                 .with_width(15.)
                 .finish(),
@@ -505,7 +505,7 @@ impl<'a> ZapNGDriveRow<'a> {
                             Container::new(
                                 ConstrainedBox::new(
                                     Icon::Clock
-                                        .to_zap_ng_ui_icon(
+                                        .to_warpui_icon(
                                             appearance
                                                 .theme()
                                                 .sub_text_color(appearance.theme().surface_2()),
@@ -583,7 +583,7 @@ impl<'a> ZapNGDriveRow<'a> {
             });
 
             Container::new(
-                ConstrainedBox::new(chevron_icon.to_zap_ng_ui_icon(icon_color.into()).finish())
+                ConstrainedBox::new(chevron_icon.to_warpui_icon(icon_color.into()).finish())
                     .with_width(16.)
                     .with_height(16.)
                     .finish(),
@@ -603,11 +603,9 @@ impl<'a> ZapNGDriveRow<'a> {
     }
 
     fn render_icon(&self, style: UiComponentStyles) -> Box<dyn Element> {
-        let icon_to_render = match self.item.zap_ng_drive_id() {
+        let icon_to_render = match self.item.warp_drive_id() {
             // This sets the icon color of folders correctly in color contrast cases, e.g. being dragged or focused
-            ZapNGDriveItemId::Object(ObjectTypeAndId::Folder(_))
-                if style == self.styles.dragged =>
-            {
+            WarpDriveItemId::Object(ObjectTypeAndId::Folder(_)) if style == self.styles.dragged => {
                 self.item
                     .icon(self.appearance, Some(style.font_color.unwrap().into()))
             }
@@ -629,8 +627,8 @@ impl<'a> ZapNGDriveRow<'a> {
     }
 
     fn render_secondary_icon(&self, style: UiComponentStyles) -> Box<dyn Element> {
-        let icon_to_render = match self.item.zap_ng_drive_id() {
-            ZapNGDriveItemId::Object(ObjectTypeAndId::Folder(_)) => self
+        let icon_to_render = match self.item.warp_drive_id() {
+            WarpDriveItemId::Object(ObjectTypeAndId::Folder(_)) => self
                 .item
                 .secondary_icon(Some(style.font_color.unwrap().into())),
             _ => self.item.secondary_icon(None),
@@ -675,11 +673,11 @@ impl<'a> ZapNGDriveRow<'a> {
 
         let action = self.item.click_action();
         let space = self.space;
-        let zap_ng_drive_item_id = self.item.zap_ng_drive_id();
-        match zap_ng_drive_item_id {
-            ZapNGDriveItemId::Object(_)
-            | ZapNGDriveItemId::AIFactCollection
-            | ZapNGDriveItemId::MCPServerCollection => {
+        let warp_drive_item_id = self.item.warp_drive_id();
+        match warp_drive_item_id {
+            WarpDriveItemId::Object(_)
+            | WarpDriveItemId::AIFactCollection
+            | WarpDriveItemId::MCPServerCollection => {
                 Hoverable::new(self.item_states.item_mouse_state.clone(), move |_| {
                     Container::new(
                         Flex::row()
@@ -701,7 +699,7 @@ impl<'a> ZapNGDriveRow<'a> {
                 .on_right_click(move |ctx, _, _| {
                     ctx.dispatch_typed_action(DriveIndexAction::ToggleItemOverflowMenu {
                         space,
-                        zap_ng_drive_item_id,
+                        warp_drive_item_id,
                     });
                 })
                 .finish()
@@ -711,7 +709,7 @@ impl<'a> ZapNGDriveRow<'a> {
     }
 }
 
-/// Generate a callback for calculating the Drag bounds within ZapNG Drive
+/// Generate a callback for calculating the Drag bounds within Warp Drive
 fn drag_bounds_callback() -> impl Fn(&PositionCache, Vector2F) -> Option<RectF> {
     move |position_cache, window: Vector2F| {
         let drive_index = position_cache.get_position(WARP_DRIVE_POSITION_ID)?;
@@ -722,7 +720,7 @@ fn drag_bounds_callback() -> impl Fn(&PositionCache, Vector2F) -> Option<RectF> 
     }
 }
 
-impl UiComponent for ZapNGDriveRow<'_> {
+impl UiComponent for WarpDriveRow<'_> {
     type ElementType = SavePosition;
 
     fn build(self) -> Self::ElementType {
@@ -823,8 +821,8 @@ impl UiComponent for ZapNGDriveRow<'_> {
         .with_cursor(Cursor::PointingHand)
         .finish();
 
-        match self.item.zap_ng_drive_id() {
-            ZapNGDriveItemId::Object(item) => {
+        match self.item.warp_drive_id() {
+            WarpDriveItemId::Object(item) => {
                 let save_position_child = match self.can_move {
                     true => {
                         Draggable::new(self.item_states.draggable_state, hoverable_item)
@@ -918,13 +916,13 @@ impl UiComponent for ZapNGDriveRow<'_> {
                 };
                 SavePosition::new(
                     save_position_child,
-                    &self.item.zap_ng_drive_id().drive_row_position_id(),
+                    &self.item.warp_drive_id().drive_row_position_id(),
                 )
             }
-            ZapNGDriveItemId::AIFactCollection | ZapNGDriveItemId::MCPServerCollection => {
+            WarpDriveItemId::AIFactCollection | WarpDriveItemId::MCPServerCollection => {
                 SavePosition::new(
                     hoverable_item,
-                    &self.item.zap_ng_drive_id().drive_row_position_id(),
+                    &self.item.warp_drive_id().drive_row_position_id(),
                 )
             }
             _ => unreachable!(),

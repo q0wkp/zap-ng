@@ -6,11 +6,11 @@
 use std::collections::HashSet;
 
 use pathfinder_geometry::rect::RectF;
-use zap_ng_ui::elements::DraggableState;
-use zap_ng_ui::geometry::vector::{vec2f, Vector2F};
-use zap_ng_ui::platform::TerminationMode;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity, WindowId};
+use warpui::elements::DraggableState;
+use warpui::geometry::vector::{vec2f, Vector2F};
+use warpui::platform::TerminationMode;
+use warpui::windowing::WindowManager;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity, WindowId};
 
 /// Singleton model that owns all cross-window tab drag state.
 ///

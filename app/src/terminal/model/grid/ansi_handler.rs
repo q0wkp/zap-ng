@@ -24,12 +24,12 @@ use pathfinder_geometry::vector::Vector2F;
 use rand::Rng;
 use tab_stops::TabStops;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_terminal::model::ansi::CharsetIndex;
-use zap_ng_terminal::model::grid::cell;
-use zap_ng_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
-use zap_ng_ui::image_cache::{resize_dimensions, FitType};
+use warp_core::channel::ChannelState;
+use warp_core::features::FeatureFlag;
+use warp_terminal::model::ansi::CharsetIndex;
+use warp_terminal::model::grid::cell;
+use warp_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
+use warpui::image_cache::{resize_dimensions, FitType};
 
 use super::{AbsolutePoint, FullGridClearBehavior, GridHandler, PerformResetGridChecks, TermMode};
 use crate::server::telemetry::ImageProtocol;
@@ -95,7 +95,7 @@ pub(super) struct State {
     pub obfuscate_secrets: ObfuscateSecrets,
 
     /// Whether this Grid is in a shell context which supports handling the emoji presentation selector
-    /// correctly. Notably, Zsh does NOT support this well in bracketed paste mode (which we use for all ZapNG
+    /// correctly. Notably, Zsh does NOT support this well in bracketed paste mode (which we use for all Warp
     /// commands), which can lead to cursor misalignment issues.
     pub supports_emoji_presentation_selector: bool,
 
@@ -409,7 +409,7 @@ impl ansi::Handler for GridHandler {
                 // was introduced[2] - version 277.
                 //
                 // Since we didn't want to claim xterm functionalities that we haven't yet implemented in
-                // ZapNG, rather than passing the higher `Pv` value, we decided to use one of the
+                // Warp, rather than passing the higher `Pv` value, we decided to use one of the
                 // hardcoded ones. `0;95;0` is set what iTerm2 sends.
 
                 // [1] https://github.com/vim/vim/blob/20c370d9f2ee89cb854054edf71f5004f6efff77/src/term.c#L4630
@@ -1136,7 +1136,7 @@ impl ansi::Handler for GridHandler {
         self.grid.cursor.charsets[index] = charset;
     }
 
-    fn set_color(&mut self, _: usize, _: zap_ng_ui::color::ColorU) {
+    fn set_color(&mut self, _: usize, _: warpui::color::ColorU) {
         log::error!("Handler method GridHandler::set_color should never be called. This should be handled by TerminalModel.");
     }
 

@@ -8,12 +8,12 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use mermaid_to_svg::MermaidTheme;
-use zap_ng_ui::assets::asset_cache::{
+use warpui::assets::asset_cache::{
     AssetCache, AssetSource, AssetState, AsyncAssetId, AsyncAssetType,
 };
-use zap_ng_ui::image_cache::ImageType;
-use zap_ng_ui::units::{IntoPixels, Pixels};
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warpui::image_cache::ImageType;
+use warpui::units::{IntoPixels, Pixels};
+use warpui::{AppContext, SingletonEntity};
 
 use crate::render::layout::TextLayout;
 use crate::render::model::{BlockSpacing, ImageBlockConfig};

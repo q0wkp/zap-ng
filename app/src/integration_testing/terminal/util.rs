@@ -11,7 +11,7 @@ use command::blocking::Command;
 use rand::distributions::Alphanumeric;
 use rand::{thread_rng, Rng};
 use regex::Regex;
-use zap_ng_core::command::ExitCode;
+use warp_core::command::ExitCode;
 
 use crate::terminal::local_tty::shell::{DirectShellStarter, ShellStarter, ShellStarterSource};
 use crate::terminal::shell;

@@ -5,12 +5,12 @@
 
 use std::ops::Range;
 
-use zap_ng_ui::elements::Point;
-use zap_ng_ui::event::DispatchedEvent;
-use zap_ng_ui::geometry::rect::RectF;
-use zap_ng_ui::geometry::vector::Vector2F;
-use zap_ng_ui::units::IntoPixels;
-use zap_ng_ui::{
+use warpui::elements::Point;
+use warpui::event::DispatchedEvent;
+use warpui::geometry::rect::RectF;
+use warpui::geometry::vector::Vector2F;
+use warpui::units::IntoPixels;
+use warpui::{
     AfterLayoutContext, AppContext, Element, EventContext, LayoutContext, ModelHandle,
     PaintContext, SizeConstraint, WeakViewHandle,
 };

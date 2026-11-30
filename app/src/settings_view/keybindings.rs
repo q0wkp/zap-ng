@@ -7,20 +7,20 @@
 use std::collections::HashMap;
 
 use itertools::Itertools;
-use zap_ng_core::ui::color::blend::Blend;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
     Align, Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
     CornerRadius, CrossAxisAlignment, DispatchEventResult, Empty, EventHandler, Fill, Flex,
     Hoverable, MouseState, MouseStateHandle, ParentElement, Radius, SavePosition, ScrollbarWidth,
     Shrinkable, Text, Wrap,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::keymap::{DescriptionContext, Keystroke, Trigger};
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::units::Pixels;
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::keymap::{DescriptionContext, Keystroke, Trigger};
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::units::Pixels;
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
@@ -274,7 +274,7 @@ impl KeybindingRow {
         background: Option<Fill>,
         has_conflicting_binding: bool,
         appearance: &Appearance,
-        text_color_override: Option<zap_ng_ui::prelude::ColorU>,
+        text_color_override: Option<warpui::prelude::ColorU>,
     ) -> Box<dyn Element> {
         let binding = &self.binding;
         let keystroke = match binding.trigger.clone() {
@@ -405,7 +405,7 @@ impl KeybindingRow {
                                 .with_margin_right(CLEAR_CANCEL_BUTTONS_SPACING)
                                 .finish(),
                         )
-                        .with_cross_axis_alignment(zap_ng_ui::elements::CrossAxisAlignment::Center)
+                        .with_cross_axis_alignment(warpui::elements::CrossAxisAlignment::Center)
                         .finish(),
                 )
                 .finish(),

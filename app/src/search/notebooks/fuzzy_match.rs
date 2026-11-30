@@ -6,8 +6,8 @@
 
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
-use zap_ng_ui::elements::{Highlight, Text};
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warpui::elements::{Highlight, Text};
+use warpui::{AppContext, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::cloud_object::StoredObject;

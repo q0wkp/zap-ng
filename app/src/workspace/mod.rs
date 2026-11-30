@@ -43,11 +43,11 @@ pub use view::{
     Workspace, NEW_SESSION_MENU_BUTTON_POSITION_ID, NEW_TAB_BUTTON_POSITION_ID,
     PANEL_HEADER_HEIGHT, TAB_BAR_HEIGHT, TOTAL_TAB_BAR_HEIGHT, WORKSPACE_PADDING,
 };
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_ui::accessibility::AccessibilityVerbosity;
-use zap_ng_ui::elements::DropTargetData;
-use zap_ng_ui::keymap::{BindingDescription, EditableBinding, FixedBinding};
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_core::context_flag::ContextFlag;
+use warpui::accessibility::AccessibilityVerbosity;
+use warpui::elements::DropTargetData;
+use warpui::keymap::{BindingDescription, EditableBinding, FixedBinding};
+use warpui::{AppContext, SingletonEntity};
 
 use crate::ai::skills::SkillManager;
 use crate::ai::AIRequestUsageModel;
@@ -63,8 +63,8 @@ use crate::util::bindings::{self, cmd_or_ctrl_shift, is_binding_pty_compliant, C
 use crate::{code, modal, notebooks, tab_configs};
 
 // Helper function to access panel header corner radius from other modules
-pub fn panel_header_corner_radius() -> zap_ng_ui::elements::CornerRadius {
-    zap_ng_ui::elements::CornerRadius::with_top(zap_ng_ui::elements::Radius::Pixels(8.))
+pub fn panel_header_corner_radius() -> warpui::elements::CornerRadius {
+    warpui::elements::CornerRadius::with_top(warpui::elements::Radius::Pixels(8.))
 }
 
 /// Returns `true` when `WorkspaceAction::SendFeedback` will launch the guided
@@ -100,7 +100,7 @@ use crate::workspace::view::{
 pub fn init(app: &mut AppContext) {
     app.add_singleton_model(|_| WorkspaceRegistry::new());
     app.add_singleton_model(|_| cross_window_tab_drag::CrossWindowTabDrag::new());
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
     app.register_binding_validator::<Workspace>(is_binding_pty_compliant);
 
     modal::init(app);
@@ -112,7 +112,7 @@ pub fn init(app: &mut AppContext) {
     crate::tab_configs::remove_confirmation_dialog::init(app);
     hoa_onboarding::init(app);
     tab_configs::session_config_modal::init(app);
-    view::zap_ng_launch_modal::init(app);
+    view::openwarp_launch_modal::init(app);
     view::codex_modal::init(app);
     view::global_search::view::GlobalSearchView::init(app);
     view::right_panel::RightPanelView::init(app);
@@ -191,25 +191,25 @@ pub fn init(app: &mut AppContext) {
                 EditableBinding::new(
                     "workspace:open_zap_ng_launch_modal",
                     crate::t!("keybinding-desc-workspace-open-zap-ng-launch-modal"),
-                    WorkspaceAction::OpenZapNGLaunchModal,
+                    WorkspaceAction::OpenWarpLaunchModal,
                 )
                 .with_context_predicate(id!("Workspace")),
                 EditableBinding::new(
                     "workspace:reset_zap_ng_launch_modal_state",
                     crate::t!("keybinding-desc-workspace-reset-zap-ng-launch-modal-state"),
-                    WorkspaceAction::ResetZapNGLaunchModalState,
+                    WorkspaceAction::ResetOpenWarpLaunchModalState,
                 )
                 .with_context_predicate(id!("Workspace")),
                 EditableBinding::new(
                     "workspace:install_opencode_warp_plugin",
                     crate::t!("keybinding-desc-workspace-install-opencode-warp-plugin"),
-                    WorkspaceAction::InstallOpenCodeZapNGPlugin,
+                    WorkspaceAction::InstallOpenCodeWarpPlugin,
                 )
                 .with_context_predicate(id!("Workspace")),
                 EditableBinding::new(
                     "workspace:use_local_opencode_warp_plugin",
                     crate::t!("keybinding-desc-workspace-use-local-opencode-warp-plugin"),
-                    WorkspaceAction::UseLocalOpenCodeZapNGPlugin,
+                    WorkspaceAction::UseLocalOpenCodeWarpPlugin,
                 )
                 .with_context_predicate(id!("Workspace")),
                 EditableBinding::new(
@@ -1083,7 +1083,7 @@ pub fn init(app: &mut AppContext) {
         app.register_editable_bindings([EditableBinding::new(
             "workspace:export_all_warp_drive_objects",
             crate::t!("keybinding-desc-workspace-export-all-warp-drive-objects"),
-            WorkspaceAction::ExportAllZapNGDriveObjects,
+            WorkspaceAction::ExportAllWarpDriveObjects,
         )
         .with_group(bindings::BindingGroup::Settings.as_str())
         .with_context_predicate(id!("Workspace") & id!(flags::ENABLE_WARP_DRIVE))]);
@@ -1162,7 +1162,7 @@ pub fn init(app: &mut AppContext) {
         .with_context_predicate(id!("Workspace") & id!(flags::IS_ANY_AI_ENABLED))
         .with_group(bindings::BindingGroup::WarpAi.as_str())
         // We use the same custom action as AM so that we don't have
-        // two mac menu items for AM vs ZapNG AI since they are mutually exclusive.
+        // two mac menu items for AM vs Warp AI since they are mutually exclusive.
         .with_custom_action(CustomAction::NewAgentModePane),
     ]);
 
@@ -1308,7 +1308,7 @@ pub fn init(app: &mut AppContext) {
 }
 
 fn add_open_setting_pages_as_editable_binding(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     // Add the ability to open setting modals to the command palette.
     app.register_editable_bindings([
@@ -1380,14 +1380,14 @@ fn add_open_setting_pages_as_editable_binding(app: &mut AppContext) {
                     bindings::MAC_MENUS_CONTEXT,
                     crate::t!("keybinding-desc-workspace-show-settings-warpify-menu"),
                 ),
-            WorkspaceAction::ShowSettingsPage(SettingsSection::ZapNGify),
+            WorkspaceAction::ShowSettingsPage(SettingsSection::Warpify),
         )
         .with_group(bindings::BindingGroup::Settings.as_str())
         .with_context_predicate(id!("Workspace")),
         EditableBinding::new(
             "workspace:show_ai_settings_page",
             BindingDescription::new(crate::t!("keybinding-desc-workspace-show-settings-ai")),
-            WorkspaceAction::ShowSettingsPage(SettingsSection::ZapNGAgent),
+            WorkspaceAction::ShowSettingsPage(SettingsSection::WarpAgent),
         )
         .with_enabled(|| FeatureFlag::AgentMode.is_enabled())
         .with_group(bindings::BindingGroup::Settings.as_str())
@@ -1424,7 +1424,7 @@ fn add_open_setting_pages_as_editable_binding(app: &mut AppContext) {
 }
 
 fn add_overflow_menu_items_as_editable_binding(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     // Add the ability to open all overflow menu items to the command palette.
     // 去中心化分支:"Invite People..." 命令对应 ShowReferralSettingsPage,已删除。

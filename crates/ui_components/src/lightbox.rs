@@ -6,15 +6,15 @@
 use std::sync::Arc;
 
 use pathfinder_geometry::vector::{Vector2F, vec2f};
-use zap_ng_core::ui::Icon;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::elements::{
+use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+use warpui::assets::asset_cache::AssetSource;
+use warpui::elements::{
     CacheOption, Dismiss, DispatchEventResult, EventHandler, Image, Shrinkable,
 };
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::prelude::stack::*;
-use zap_ng_ui::prelude::*;
+use warpui::keymap::Keystroke;
+use warpui::prelude::stack::*;
+use warpui::prelude::*;
 
 use crate::{Component, Options as _, button};
 

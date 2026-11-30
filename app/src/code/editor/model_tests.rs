@@ -8,11 +8,11 @@ use std::path::Path;
 
 use futures::channel::oneshot;
 use vec1::vec1;
-use zap_ng_editor::content::buffer::{InitialBufferState, SelectionOffsets};
-use zap_ng_editor::multiline::MultilineString;
-use zap_ng_ui::text::point::Point;
-use zap_ng_ui::App;
-use zap_ng_util::content_version::ContentVersion;
+use warp_editor::content::buffer::{InitialBufferState, SelectionOffsets};
+use warp_editor::multiline::MultilineString;
+use warp_util::content_version::ContentVersion;
+use warpui::text::point::Point;
+use warpui::App;
 
 use super::*;
 use crate::code::editor::line::EditorLineLocation;

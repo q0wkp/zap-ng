@@ -49,7 +49,7 @@ impl FindableRichContentView for AIBlock {
     fn run_find(
         &mut self,
         options: &FindOptions,
-        ctx: &mut zap_ng_ui::ViewContext<Self>,
+        ctx: &mut warpui::ViewContext<Self>,
     ) -> Vec<RichContentMatchId> {
         self.clear_matches(ctx);
 
@@ -131,7 +131,7 @@ impl FindableRichContentView for AIBlock {
         new_match_ids
     }
 
-    fn clear_matches(&mut self, ctx: &mut zap_ng_ui::ViewContext<Self>) {
+    fn clear_matches(&mut self, ctx: &mut warpui::ViewContext<Self>) {
         self.find_state.matches.clear();
         ctx.notify();
     }

@@ -8,7 +8,7 @@ use std::ops::Range;
 
 use ai::diff_validation::DiffDelta;
 use chrono::Local;
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::*;
 use crate::ai::agent::conversation::AIConversationId;

@@ -18,10 +18,10 @@ mod package_installers;
 pub(crate) use history::UpArrowHistoryConfig;
 pub use history::{History, HistoryEntry, HistoryEvent, ShellHost};
 pub use view::{Event, TerminalView};
-pub use zap_ng_terminal::shell::{self, ShellLaunchData};
-use zap_ng_ui::geometry::vector::Vector2F;
-use zap_ng_ui::units::{IntoPixels, Lines, Pixels};
-use zap_ng_ui::{AppContext, WindowId};
+pub use warp_terminal::shell::{self, ShellLaunchData};
+use warpui::geometry::vector::Vector2F;
+use warpui::units::{IntoPixels, Lines, Pixels};
+use warpui::{AppContext, WindowId};
 mod block_list_settings;
 
 mod alias;
@@ -82,9 +82,9 @@ pub mod ssh;
 pub mod terminal_manager;
 mod terminal_size_element;
 pub mod view;
+pub mod warpify;
 mod waterfall_gap_element;
 mod writeable_pty;
-pub mod zapngify;
 pub mod zmx;
 
 pub mod cli_agent;
@@ -367,7 +367,7 @@ impl SizeInfo {
     }
 
     /// Create SizeInfo for a [`TerminalModel`] instance that doesn't have font metrics,
-    /// which comes from either a headless ZapNG instance or tests.
+    /// which comes from either a headless Warp instance or tests.
     pub fn new_without_font_metrics(rows: usize, cols: usize) -> Self {
         let width = cols as f32;
         let height = rows as f32;

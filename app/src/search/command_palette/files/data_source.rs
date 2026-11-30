@@ -14,8 +14,8 @@ use futures_lite::FutureExt;
 use fuzzy_match::FuzzyMatchResult;
 use instant::Instant;
 use itertools::Itertools;
-use zap_ng_ui::{AppContext, Entity, SingletonEntity};
-use zap_ng_util::path::CleanPathResult;
+use warp_util::path::CleanPathResult;
+use warpui::{AppContext, Entity, SingletonEntity};
 
 use super::search_item::{CreateFileSearchItem, FileSearchItem};
 use crate::code::opened_files::OpenedFilesModel;
@@ -31,7 +31,7 @@ const MAX_RESULTS: usize = 100;
 enum FileRanking {
     None,
     ChangedInGit,
-    OpenedInZapNG { timestamp: Instant },
+    OpenedInWarp { timestamp: Instant },
 }
 
 pub struct FileDataSource {
@@ -160,7 +160,7 @@ impl FileDataSource {
                         .as_ref()
                         .and_then(|opened_files| opened_files.get(&PathBuf::from(&item.path)))
                     {
-                        file_ranking = FileRanking::OpenedInZapNG {
+                        file_ranking = FileRanking::OpenedInWarp {
                             timestamp: *last_opened_timestamp,
                         };
                     }

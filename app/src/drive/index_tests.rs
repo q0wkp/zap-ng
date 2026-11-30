@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{AddSingletonModel, App, SingletonEntity, TypedActionView, ViewHandle};
+use warp_core::ui::appearance::Appearance;
+use warpui::platform::WindowStyle;
+use warpui::{AddSingletonModel, App, SingletonEntity, TypedActionView, ViewHandle};
 
 use super::{DriveIndex, DriveIndexAction};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
@@ -16,7 +16,7 @@ use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::model::view::ObjectStoreViewModel;
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::cloud_object::{ObjectType, Owner, Space, StoredObjectSyncStatus};
-use crate::drive::items::ZapNGDriveItemId;
+use crate::drive::items::WarpDriveItemId;
 use crate::drive::ObjectTypeAndId;
 use crate::menu::MenuItem;
 use crate::network::NetworkStatus;
@@ -94,7 +94,7 @@ fn create_notebook(app: &mut App) -> SyncId {
 fn set_object_in_error(app: &mut App, object_type_and_id: &ObjectTypeAndId) {
     ObjectStoreModel::handle(app).update(
         app,
-        |object_store_model, _ctx: &mut zap_ng_ui::ModelContext<'_, ObjectStoreModel>| {
+        |object_store_model, _ctx: &mut warpui::ModelContext<'_, ObjectStoreModel>| {
             if let Some(object) = object_store_model.get_mut_by_uid(&object_type_and_id.uid()) {
                 object.set_pending_content_changes_status(StoredObjectSyncStatus::Errored);
             }
@@ -118,11 +118,11 @@ fn test_retry_menu_item_visibility() {
         let sync_id = create_workflow(&mut app);
         let object_type_and_id: ObjectTypeAndId =
             ObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Workflow);
-        let zap_ng_drive_item_id = ZapNGDriveItemId::Object(object_type_and_id);
+        let warp_drive_item_id = WarpDriveItemId::Object(object_type_and_id);
 
         // by default, it doesn't show up
         index.update(&mut app, |index, ctx| {
-            let menu_items = index.menu_items(&Space::Personal, &zap_ng_drive_item_id, ctx);
+            let menu_items = index.menu_items(&Space::Personal, &warp_drive_item_id, ctx);
             let labels: Vec<&str> = menu_items.iter().map(label_for_menu_item).collect();
             assert_eq!(
                 labels,
@@ -133,7 +133,7 @@ fn test_retry_menu_item_visibility() {
         // when the object is in error, it should show up
         set_object_in_error(&mut app, &object_type_and_id);
         index.update(&mut app, |index, ctx| {
-            let menu_items = index.menu_items(&Space::Personal, &zap_ng_drive_item_id, ctx);
+            let menu_items = index.menu_items(&Space::Personal, &warp_drive_item_id, ctx);
             let labels: Vec<&str> = menu_items.iter().map(label_for_menu_item).collect();
             assert_eq!(
                 labels,
@@ -153,7 +153,7 @@ fn test_retry_menu_item_visibility() {
             network_status.reachability_changed(false, ctx);
         });
         index.update(&mut app, |index, ctx| {
-            let menu_items = index.menu_items(&Space::Personal, &zap_ng_drive_item_id, ctx);
+            let menu_items = index.menu_items(&Space::Personal, &warp_drive_item_id, ctx);
             let labels: Vec<&str> = menu_items.iter().map(label_for_menu_item).collect();
             assert_eq!(
                 labels,
@@ -193,7 +193,7 @@ fn test_retry_menu_item_logic() {
 }
 
 #[test]
-fn test_zap_ng_drive_navigation_states() {
+fn test_warp_drive_navigation_states() {
     use crate::drive::index::DriveIndexAction;
     App::test((), |mut app| async move {
         initialize_app(&mut app);
@@ -218,7 +218,7 @@ fn test_zap_ng_drive_navigation_states() {
         index.read(&app, |index, _| {
             assert_eq!(
                 index.selected,
-                Some(ZapNGDriveItemId::Object(object_type_and_id)),
+                Some(WarpDriveItemId::Object(object_type_and_id)),
                 "Expect selected to have correct value"
             );
         });

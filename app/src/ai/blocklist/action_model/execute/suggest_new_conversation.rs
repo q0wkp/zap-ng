@@ -6,7 +6,7 @@
 
 use futures::future::BoxFuture;
 use futures::FutureExt;
-use zap_ng_ui::{Entity, ModelContext};
+use warpui::{Entity, ModelContext};
 
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
 use crate::ai::agent::{

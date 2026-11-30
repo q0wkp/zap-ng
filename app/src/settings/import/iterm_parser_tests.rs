@@ -7,9 +7,9 @@ use async_io::block_on;
 use pathfinder_color::ColorU;
 use plist::{Dictionary, Value};
 use virtual_fs::{Stub, VirtualFS};
-use zap_ng_core::ui::theme::{Fill, ZapNGTheme};
-use zap_ng_ui::fonts::FontInfo;
-use zap_ng_ui::keymap::Keystroke;
+use warp_core::ui::theme::{Fill, WarpTheme};
+use warpui::fonts::FontInfo;
+use warpui::keymap::Keystroke;
 
 use super::{color_dictionary_to_coloru, ITermTheme, ITermThemeType};
 use crate::settings::import::config::{
@@ -112,9 +112,9 @@ fn test_color_dictionary_to_coloru() {
 }
 
 #[test]
-fn test_into_zap_ng_theme_valid() {
-    let theme: ZapNGTheme = solarized_dark_theme()
-        .into_zap_ng_theme("", &default_dark_theme())
+fn test_into_warp_theme_valid() {
+    let theme: WarpTheme = solarized_dark_theme()
+        .into_warp_theme("", &default_dark_theme())
         .expect("Should be able to convert into WarpTheme");
     assert_eq!(
         theme.accent(),
@@ -146,9 +146,9 @@ fn test_into_zap_ng_theme_valid() {
 }
 
 #[test]
-fn test_into_zap_ng_theme_invalid() {
+fn test_into_warp_theme_invalid() {
     default_dark_theme()
-        .into_zap_ng_theme("", &default_dark_theme())
+        .into_warp_theme("", &default_dark_theme())
         .expect_err("Should return an error if the theme is not sufficiently configured.");
 }
 
@@ -178,14 +178,14 @@ fn test_import_from_file() {
 
         let config = profile.parse(&[]);
 
-        let ThemeType::Single(ref zap_ng_theme) =
+        let ThemeType::Single(ref warp_theme) =
             config.theme.value().as_ref().expect("Should import theme!")
         else {
             panic!("Should have read a single theme!")
         };
 
         assert_eq!(
-            zap_ng_theme.accent(),
+            warp_theme.accent(),
             Fill::Solid(ColorU {
                 r: 255,
                 g: 165,
@@ -194,7 +194,7 @@ fn test_import_from_file() {
             })
         );
         assert_eq!(
-            zap_ng_theme.background(),
+            warp_theme.background(),
             Fill::Solid(ColorU {
                 r: 0,
                 g: 0,
@@ -203,7 +203,7 @@ fn test_import_from_file() {
             })
         );
         assert_eq!(
-            zap_ng_theme.foreground(),
+            warp_theme.foreground(),
             Fill::Solid(ColorU {
                 r: 187,
                 g: 187,
@@ -299,14 +299,14 @@ fn test_parse_font_without_size() {
 
 #[test]
 fn test_parse_font_with_default_size() {
-    let zap_ng_default_profile = ITermProfile {
+    let warp_default_profile = ITermProfile {
         font_name: Some("CourierNewPSMT".to_string()),
         font_size: Some("13".to_string()),
         ..Default::default()
     };
     let fonts = courier_new();
     assert_eq!(
-        *zap_ng_default_profile
+        *warp_default_profile
             .remove_default_values()
             .parse(&fonts)
             .font
@@ -338,7 +338,7 @@ fn test_parse_font_with_default_size() {
 
 #[test]
 fn test_parse_font_with_default_font() {
-    let zap_ng_default_profile = ITermProfile {
+    let warp_default_profile = ITermProfile {
         font_name: Some("Hack".to_string()),
         font_size: Some("16".to_string()),
         ..Default::default()
@@ -349,7 +349,7 @@ fn test_parse_font_with_default_font() {
         is_monospace: false,
     }];
     assert_eq!(
-        *zap_ng_default_profile
+        *warp_default_profile
             .remove_default_values()
             .parse(&fonts)
             .font

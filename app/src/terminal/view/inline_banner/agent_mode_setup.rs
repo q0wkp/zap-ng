@@ -6,8 +6,8 @@
 
 use std::path::PathBuf;
 
-use zap_ng_ui::elements::{MouseStateHandle, Text};
-use zap_ng_ui::Element;
+use warpui::elements::{MouseStateHandle, Text};
+use warpui::Element;
 
 use super::{
     render_inline_block_list_banner, InlineBannerButtonState, InlineBannerCloseButton,

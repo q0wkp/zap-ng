@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use zap_ng_util::file_type::is_markdown_file;
+use warp_util::file_type::is_markdown_file;
 
 use super::*;
 

@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-//! This module contains all code relevant to Agent Predict within ZapNG.
+//! This module contains all code relevant to Agent Predict within Warp.
 //!
-//! Agent Predict attempts to predict the next action the user will take in ZapNG.
+//! Agent Predict attempts to predict the next action the user will take in Warp.
 
 pub(crate) mod generate_ai_input_suggestions;
 pub(crate) mod generate_am_query_suggestions;

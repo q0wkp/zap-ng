@@ -20,13 +20,13 @@
 use std::path::Path;
 
 use fuzzy_match::FuzzyMatchResult;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     Container, CrossAxisAlignment, Flex, Highlight, MainAxisSize, ParentElement, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::text_layout::{ClipConfig, ClipDirection, ClipStyle};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use warpui::fonts::{Properties, Weight};
+use warpui::text_layout::{ClipConfig, ClipDirection, ClipStyle};
+use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::search::ai_context_menu::safe_truncate;

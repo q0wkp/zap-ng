@@ -7,10 +7,10 @@
 use std::sync::Arc;
 
 use ai::document::AIDocumentId;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::ui::theme::AnsiColorIdentifier;
-use zap_ng_ui::elements::{ChildView, Element, Empty, ParentElement, Wrap};
-use zap_ng_ui::{AppContext, Entity, TypedActionView, View, ViewContext, ViewHandle};
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warpui::elements::{ChildView, Element, Empty, ParentElement, Wrap};
+use warpui::{AppContext, Entity, TypedActionView, View, ViewContext, ViewHandle};
 
 use super::Artifact;
 use crate::terminal::input::MenuPositioning;

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fs, io};
 
-use zap_ng_util::path::{CleanPathResult, LineAndColumnArg};
+use warp_util::path::{CleanPathResult, LineAndColumnArg};
 
 pub use self::external_editor::{open_file_path_in_external_editor, open_file_path_with_editor};
 use crate::terminal::model::grid::grid_handler::{ContainsPoint, Link};

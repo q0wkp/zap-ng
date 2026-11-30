@@ -9,19 +9,19 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::icons;
-use zap_ng_core::ui::icons::ICON_DIMENSIONS;
-use zap_ng_core::ui::theme::Fill as ThemeFill;
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warp_core::ui::icons;
+use warp_core::ui::icons::ICON_DIMENSIONS;
+use warp_core::ui::theme::Fill as ThemeFill;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, Hoverable,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentElement,
     PositionedElementAnchor, PositionedElementOffsetBounds, SavePosition, Stack,
 };
-use zap_ng_ui::keymap::{EditableBinding, FixedBinding};
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::{
+use warpui::keymap::{EditableBinding, FixedBinding};
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::components::UiComponent;
+use warpui::{
     id, AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
@@ -33,7 +33,7 @@ use crate::ai::document::ai_document_model::{
     AIDocumentUpdateSource, AIDocumentUserEditStatus, AIDocumentVersion,
 };
 use crate::appearance::Appearance;
-use crate::drive::items::ZapNGDriveItemId;
+use crate::drive::items::WarpDriveItemId;
 use crate::editor::InteractionState;
 use crate::menu::{Menu, MenuItem, MenuItemFields};
 use crate::notebooks::editor::model::NotebooksEditorModel;
@@ -81,7 +81,7 @@ pub fn init(app: &mut AppContext) {
 }
 
 #[cfg(feature = "local_fs")]
-use zap_ng_util::path::LineAndColumnArg;
+use warp_util::path::LineAndColumnArg;
 
 #[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
@@ -98,12 +98,12 @@ pub enum AIDocumentAction {
     SelectVersion(AIDocumentVersion),
     Export,
     OpenVersionMenu,
-    CreateZapNGDriveNotebook,
+    CreateWarpDriveNotebook,
     RevertToDocumentVersion,
     SendUpdatedPlan,
     CopyLink(String),
     CopyPlanId,
-    ShowInZapNGDrive,
+    ShowInWarpDrive,
     AttachToActiveSession,
 }
 
@@ -111,9 +111,9 @@ pub enum AIDocumentAction {
 pub enum AIDocumentEvent {
     Pane(PaneEvent),
     CloseRequested,
-    ViewInWarpDrive(ZapNGDriveItemId),
+    ViewInWarpDrive(WarpDriveItemId),
     #[cfg(feature = "local_fs")]
-    OpenCodeInZapNG {
+    OpenCodeInWarp {
         source: CodeSource,
         layout: EditorLayout,
         line_col: Option<LineAndColumnArg>,
@@ -356,7 +356,7 @@ impl AIDocumentView {
             pane_config.refresh_pane_header_overflow_menu_items(ctx)
         });
 
-        // Create sync button mouse state (for ZapNG Drive syncing)
+        // Create sync button mouse state (for Warp Drive syncing)
         let sync_button_mouse_state = MouseStateHandle::default();
 
         // Create Update Agent button
@@ -607,7 +607,7 @@ impl AIDocumentView {
                             Hoverable::new(synced_status_mouse_state, move |state| {
                                 let icon = {
                                     let icon_elem = Icon::RefreshCw04
-                                        .to_zap_ng_ui_icon(ThemeFill::Solid(color))
+                                        .to_warpui_icon(ThemeFill::Solid(color))
                                         .finish();
                                     ConstrainedBox::new(icon_elem)
                                         .with_width(16.)
@@ -623,8 +623,8 @@ impl AIDocumentView {
                                         tooltip,
                                         OffsetPositioning::offset_from_parent(
                                             vec2f(0., 4.),
-                                            zap_ng_ui::elements::ParentOffsetBounds::WindowByPosition,
-                                            zap_ng_ui::elements::ParentAnchor::BottomRight,
+                                            warpui::elements::ParentOffsetBounds::WindowByPosition,
+                                            warpui::elements::ParentAnchor::BottomRight,
                                             ChildAnchor::TopRight,
                                         ),
                                     );
@@ -832,21 +832,21 @@ impl AIDocumentView {
             EditorViewEvent::OpenFile {
                 path,
                 line_and_column_num,
-                force_open_in_zap_ng,
+                force_open_in_warp,
             } => {
                 use crate::util::file::external_editor::EditorSettings;
                 use crate::util::openable_file_type::{
                     is_supported_image_file, resolve_file_target,
                 };
 
-                if *force_open_in_zap_ng {
+                if *force_open_in_warp {
                     let layout = *EditorSettings::as_ref(ctx).open_file_layout;
                     let source = CodeSource::Link {
                         path: path.clone(),
                         range_start: *line_and_column_num,
                         range_end: None,
                     };
-                    ctx.emit(AIDocumentEvent::OpenCodeInZapNG {
+                    ctx.emit(AIDocumentEvent::OpenCodeInWarp {
                         source,
                         layout,
                         line_col: *line_and_column_num,
@@ -875,7 +875,7 @@ impl AIDocumentView {
     }
 
     /// Bind the underlying editor model to the given window, enabling render/event processing.
-    pub fn bind_window(&self, window_id: zap_ng_ui::WindowId, ctx: &mut ViewContext<Self>) {
+    pub fn bind_window(&self, window_id: warpui::WindowId, ctx: &mut ViewContext<Self>) {
         self.editor.update(ctx, |editor_view, ctx| {
             editor_view
                 .model()
@@ -883,7 +883,7 @@ impl AIDocumentView {
         });
     }
 
-    fn create_zap_ng_drive_notebook(&self, _ctx: &mut ViewContext<Self>) {
+    fn create_warp_drive_notebook(&self, _ctx: &mut ViewContext<Self>) {
         // ZapNG 本地化:plan 不再推送到云 notebook,菜单中这条入口已下架,
         // 仅保留 enum 变体以防旧 keybinding 配置恶性反序列化;这里 no-op。
         log::debug!("AIDocumentAction::CreateWarpDriveNotebook is a no-op in openWarp");
@@ -892,7 +892,7 @@ impl AIDocumentView {
     /// Export the current content as a markdown file.
     #[cfg(feature = "local_fs")]
     fn export(&self, ctx: &mut ViewContext<Self>) {
-        use zap_ng_ui::platform::SaveFilePickerConfiguration;
+        use warpui::platform::SaveFilePickerConfiguration;
 
         use crate::drive::export::safe_filename;
         let markdown = self.editor.as_ref(ctx).markdown_unescaped(ctx);
@@ -950,7 +950,7 @@ impl View for AIDocumentView {
         "AIDocumentView"
     }
 
-    fn render(&self, _app: &AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, _app: &AppContext) -> Box<dyn warpui::Element> {
         let editor = Container::new(ChildView::new(&self.editor).finish())
             .with_padding_left(8.)
             .with_padding_right(8.)
@@ -987,7 +987,7 @@ impl TypedActionView for AIDocumentView {
                 self.refresh(ctx);
             }
             AIDocumentAction::Export => self.export(ctx),
-            AIDocumentAction::CreateZapNGDriveNotebook => self.create_zap_ng_drive_notebook(ctx),
+            AIDocumentAction::CreateWarpDriveNotebook => self.create_warp_drive_notebook(ctx),
             AIDocumentAction::CopyLink(link) => {
                 send_telemetry_from_ctx!(
                     TelemetryEvent::ObjectLinkCopied { link: link.clone() },
@@ -1104,7 +1104,7 @@ impl TypedActionView for AIDocumentView {
                 // Update UI to reflect the new query
                 self.update_header_buttons(ctx);
             }
-            AIDocumentAction::ShowInZapNGDrive => {
+            AIDocumentAction::ShowInWarpDrive => {
                 // ZapNG 本地化:plan 不再同步到云 Drive,原本发 ViewInWarpDrive
                 // 事件跳到云 notebook 步路已完全不可达。仅保留 enum 变体防旧
                 // keybinding 反序列化崩,这里 no-op。

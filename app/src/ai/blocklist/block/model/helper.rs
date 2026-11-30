@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added lookup of the collapsed marker that stands for a BYOP compaction summary message; renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{AppContext, EntityId, ModelHandle, SingletonEntity};
+use warpui::{AppContext, EntityId, ModelHandle, SingletonEntity};
 
 use super::AIBlockModel;
 use crate::ai::agent::conversation::AIConversation;

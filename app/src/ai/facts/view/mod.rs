@@ -9,12 +9,12 @@
 // 整体移除并精简 imports。Pane 容器视图本身保留,负责在 Rules / RuleEditor 两页之间切换。
 use std::path::PathBuf;
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
     Align, ChildView, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, Flex,
     MainAxisSize, ParentElement, ScrollbarWidth,
 };
-use zap_ng_ui::{
+use warpui::{
     AppContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
@@ -228,7 +228,7 @@ impl View for AIFactView {
             ScrollbarWidth::Auto,
             appearance.theme().nonactive_ui_detail().into(),
             appearance.theme().active_ui_detail().into(),
-            zap_ng_ui::elements::Fill::None,
+            warpui::elements::Fill::None,
         )
         .finish()
     }
@@ -258,16 +258,16 @@ impl BackingView for AIFactView {
     fn handle_pane_header_overflow_menu_action(
         &mut self,
         _action: &Self::PaneHeaderOverflowMenuAction,
-        _ctx: &mut zap_ng_ui::ViewContext<Self>,
+        _ctx: &mut warpui::ViewContext<Self>,
     ) {
         self.handle_action(_action, _ctx)
     }
 
-    fn close(&mut self, ctx: &mut zap_ng_ui::ViewContext<Self>) {
+    fn close(&mut self, ctx: &mut warpui::ViewContext<Self>) {
         ctx.emit(AIFactViewEvent::Pane(PaneEvent::Close));
     }
 
-    fn focus_contents(&mut self, ctx: &mut zap_ng_ui::ViewContext<Self>) {
+    fn focus_contents(&mut self, ctx: &mut warpui::ViewContext<Self>) {
         self.focus(ctx);
     }
 

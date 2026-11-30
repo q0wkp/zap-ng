@@ -15,19 +15,19 @@ use diesel::SqliteConnection;
 use parking_lot::Mutex;
 use pathfinder_geometry::vector::vec2f;
 use uuid::Uuid;
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_editor::content::buffer::InitialBufferState;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_ui::elements::{
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_editor::content::buffer::InitialBufferState;
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warpui::elements::{
     Border, ChildAnchor, ChildView, Container, CornerRadius, CrossAxisAlignment, Flex,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
     ParentElement, ParentOffsetBounds, Radius, Shrinkable, Stack, Text,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::{
+use warpui::platform::Cursor;
+use warpui::ui_components::components::UiComponent;
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
@@ -158,8 +158,8 @@ impl MCPServersEditPageView {
                 ctx,
             )
             .with_horizontal_scrollbar_appearance(
-                zap_ng_ui::elements::new_scrollable::ScrollableAppearance::new(
-                    zap_ng_ui::elements::ScrollbarWidth::Auto,
+                warpui::elements::new_scrollable::ScrollableAppearance::new(
+                    warpui::elements::ScrollbarWidth::Auto,
                     true,
                 ),
             );

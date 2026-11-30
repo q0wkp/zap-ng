@@ -16,9 +16,9 @@ pub use assertions::*;
 pub use step::*;
 pub use user_defaults::*;
 pub use util::*;
-use zap_ng_ui::integration::PersistedDataMap;
-pub use zap_ng_ui::integration::RUNTIME_TAG_FAILURE_REASON;
-use zap_ng_ui::{App, SingletonEntity as _, WindowId};
+use warpui::integration::PersistedDataMap;
+pub use warpui::integration::RUNTIME_TAG_FAILURE_REASON;
+use warpui::{App, SingletonEntity as _, WindowId};
 
 use crate::ai::agent::{AIAgentActionType, AIAgentOutputStatus, FinishedAIAgentOutput};
 pub use crate::ai::blocklist::agent_view::AgentViewState;

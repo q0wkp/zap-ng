@@ -6,8 +6,8 @@
 use std::borrow::Cow;
 
 use itertools::Itertools;
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_util::path::ShellFamily;
+use warp_util::path::ShellFamily;
+use warpui::clipboard::ClipboardContent;
 
 /// Returns a string representation of the ClipboardContent with any paths properly escaped if there is a known shell. If not, do not escape the paths.
 pub fn clipboard_content_with_escaped_paths(

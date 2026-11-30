@@ -10,30 +10,30 @@ use std::path::{Path, PathBuf};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::channel::{Channel, ChannelState};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::icons::ICON_DIMENSIONS;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
+use warp_core::channel::{Channel, ChannelState};
+use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::ICON_DIMENSIONS;
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warp_util::path::LineAndColumnArg;
 #[cfg(feature = "local_fs")]
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     AcceptedByDropTarget, Align, Border, ChildAnchor, ChildView, Clipped, ConstrainedBox,
     Container, CornerRadius, CrossAxisAlignment, Draggable, DraggableState, DropTarget, Empty,
     Expanded, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
     OffsetPositioning, Padding, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Rect,
     SavePosition, Shrinkable, Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Style, Weight};
-use zap_ng_ui::keymap::EditableBinding;
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Style, Weight};
+use warpui::keymap::EditableBinding;
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::UiComponent;
+use warpui::{
     id, AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle, WindowId,
 };
-use zap_ng_util::path::LineAndColumnArg;
 
 use super::buffer_location::BufferLocation;
 use super::diff_viewer::DiffViewer;
@@ -513,8 +513,8 @@ impl CodeView {
                             ctx,
                         )
                         .with_horizontal_scrollbar_appearance(
-                            zap_ng_ui::elements::new_scrollable::ScrollableAppearance::new(
-                                zap_ng_ui::elements::ScrollbarWidth::Auto,
+                            warpui::elements::new_scrollable::ScrollableAppearance::new(
+                                warpui::elements::ScrollbarWidth::Auto,
                                 true,
                             ),
                         )
@@ -557,8 +557,8 @@ impl CodeView {
                             ctx,
                         )
                         .with_horizontal_scrollbar_appearance(
-                            zap_ng_ui::elements::new_scrollable::ScrollableAppearance::new(
-                                zap_ng_ui::elements::ScrollbarWidth::Auto,
+                            warpui::elements::new_scrollable::ScrollableAppearance::new(
+                                warpui::elements::ScrollbarWidth::Auto,
                                 true,
                             ),
                         )
@@ -600,8 +600,8 @@ impl CodeView {
                 ctx,
             )
             .with_horizontal_scrollbar_appearance(
-                zap_ng_ui::elements::new_scrollable::ScrollableAppearance::new(
-                    zap_ng_ui::elements::ScrollbarWidth::Auto,
+                warpui::elements::new_scrollable::ScrollableAppearance::new(
+                    warpui::elements::ScrollbarWidth::Auto,
                     true,
                 ),
             )

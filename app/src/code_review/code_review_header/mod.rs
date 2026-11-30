@@ -7,18 +7,18 @@
 mod header_revamp;
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warpui::elements::{
     Align, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CrossAxisAlignment, Flex,
     Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
     ParentElement, ParentOffsetBounds, Shrinkable, SizeConstraintCondition, SizeConstraintSwitch,
     Stack,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element, ModelHandle, ViewHandle};
+use warpui::fonts::{Properties, Weight};
+use warpui::platform::Cursor;
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, ModelHandle, ViewHandle};
 
 use crate::appearance::Appearance;
 use crate::code_review::code_review_view::{
@@ -269,7 +269,7 @@ impl CodeReviewHeader {
         let header_text = Self::get_header_text(diff_state_model, app);
 
         Container::new(
-            zap_ng_ui::elements::Text::new_inline(
+            warpui::elements::Text::new_inline(
                 header_text,
                 appearance.ui_font_family(),
                 appearance.ui_font_subheading(),
@@ -327,7 +327,7 @@ impl CodeReviewHeader {
                 TextAndIcon::new(
                     TextAndIconAlignment::IconFirst,
                     "Discard all".to_string(),
-                    Icon::ReverseLeft.to_zap_ng_ui_icon(zap_ng_core::ui::theme::Fill::Solid(
+                    Icon::ReverseLeft.to_warpui_icon(warp_core::ui::theme::Fill::Solid(
                         sub_text_color.into_solid(),
                     )),
                     MainAxisSize::Min,
@@ -423,7 +423,7 @@ impl CodeReviewHeader {
             .with_text_and_icon_label(TextAndIcon::new(
                 TextAndIconAlignment::IconFirst,
                 "",
-                Icon::Paperclip.to_zap_ng_ui_icon(zap_ng_core::ui::theme::Fill::Solid(
+                Icon::Paperclip.to_warpui_icon(warp_core::ui::theme::Fill::Solid(
                     theme.main_text_color(theme.background()).into(),
                 )),
                 MainAxisSize::Min,
@@ -443,9 +443,7 @@ impl CodeReviewHeader {
                     .build()
                     .finish()
             })
-            .with_tooltip_position(
-                zap_ng_ui::ui_components::button::ButtonTooltipPosition::AboveLeft,
-            )
+            .with_tooltip_position(warpui::ui_components::button::ButtonTooltipPosition::AboveLeft)
             .build()
             .on_click(|ctx, _, _| {
                 ctx.dispatch_typed_action(CodeReviewAction::AddDiffSetAsContext(
@@ -470,8 +468,8 @@ impl CodeReviewHeader {
     ) -> Box<dyn Element> {
         let button_container = Container::new(
             ConstrainedBox::new(ChildView::new(header_dropdown_button).finish())
-                .with_height(zap_ng_core::ui::icons::ICON_DIMENSIONS)
-                .with_width(zap_ng_core::ui::icons::ICON_DIMENSIONS)
+                .with_height(warp_core::ui::icons::ICON_DIMENSIONS)
+                .with_width(warp_core::ui::icons::ICON_DIMENSIONS)
                 .finish(),
         )
         .with_margin_left(4.)

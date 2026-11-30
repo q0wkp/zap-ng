@@ -4,12 +4,12 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::{vec2f, Vector2F};
-use zap_ng_ui::elements::{
+use warpui::elements::{
     AfterLayoutContext, AppContext, Element, EventContext, LayoutContext, PaintContext, Point,
     SizeConstraint,
 };
-use zap_ng_ui::event::DispatchedEvent;
-use zap_ng_ui::geometry::rect::RectF;
+use warpui::event::DispatchedEvent;
+use warpui::geometry::rect::RectF;
 
 use super::blockgrid_renderer::GridRenderParams;
 use crate::appearance::Appearance;
@@ -49,7 +49,7 @@ impl BlockGridElement {
             block_grid: block_grid.clone(),
             block_grid_params: BlockGridParams {
                 grid_render_params: GridRenderParams {
-                    zap_ng_theme: theme.clone(),
+                    warp_theme: theme.clone(),
                     font_family: appearance.monospace_font_family(),
                     font_size: appearance.monospace_font_size(),
                     font_weight: appearance.monospace_font_weight(),

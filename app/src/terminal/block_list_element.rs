@@ -17,30 +17,30 @@ use itertools::Itertools;
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
 use vec1::Vec1;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_core::ui::builder::UiBuilder;
-use zap_ng_core::ui::theme::AnsiColorIdentifier;
-use zap_ng_ui::elements::new_scrollable::{NewScrollableElement, ScrollableAxis};
-use zap_ng_ui::elements::{
+use warp_core::semantic_selection::SemanticSelection;
+use warp_core::ui::builder::UiBuilder;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_util::user_input::UserInput;
+use warpui::elements::new_scrollable::{NewScrollableElement, ScrollableAxis};
+use warpui::elements::{
     Axis, Border, ChildAnchor, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
     Hoverable, Icon, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
     ParentOffsetBounds, Point, Radius, SavePosition, ScrollData, ScrollableElement, Stack, Text,
     ZIndex,
 };
-use zap_ng_ui::event::{DispatchedEvent, KeyState, ModifiersState};
-use zap_ng_ui::fonts::{FamilyId, Properties, Weight};
-use zap_ng_ui::geometry::rect::RectF;
-use zap_ng_ui::geometry::vector::{vec2f, Vector2F};
-use zap_ng_ui::platform::keyboard::KeyCode;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::text::SelectionType;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::units::{IntoLines, IntoPixels, Lines, Pixels};
-use zap_ng_ui::{
+use warpui::event::{DispatchedEvent, KeyState, ModifiersState};
+use warpui::fonts::{FamilyId, Properties, Weight};
+use warpui::geometry::rect::RectF;
+use warpui::geometry::vector::{vec2f, Vector2F};
+use warpui::platform::keyboard::KeyCode;
+use warpui::platform::Cursor;
+use warpui::text::SelectionType;
+use warpui::ui_components::components::UiComponent;
+use warpui::units::{IntoLines, IntoPixels, Lines, Pixels};
+use warpui::{
     AfterLayoutContext, AppContext, ClipBounds, Element, EntityId, Event, EventContext,
     LayoutContext, ModelHandle, PaintContext, SingletonEntity as _, SizeConstraint,
 };
-use zap_ng_util::user_input::UserInput;
 
 use super::block_list_viewport::{ClampingMode, InputMode, ScrollPosition, ViewportState};
 use super::blockgrid_renderer::GridRenderParams;
@@ -63,14 +63,14 @@ use super::view::{
     BlocklistAIRenderContext, InlineBannerId, RichContentMetadata, SeparatorId,
     SharedSessionBanners, TerminalEditor, TerminalViewRenderContext, BLOCK_BANNER_HEIGHT,
 };
-use super::zapngify::render::{draw_flag_pole, render_subshell_flag};
+use super::warpify::render::{draw_flag_pole, render_subshell_flag};
 use super::{heights_approx_eq, TerminalModel, HEIGHT_FUDGE_FACTOR_LINES};
 use crate::ai::blocklist::agent_view::{agent_view_bg_fill, AgentViewState};
 use crate::ai::blocklist::block::cli::CLI_SUBAGENT_MIN_RESIZABLE_WIDTH;
 use crate::ai::blocklist::{ai_brand_color, ATTACH_AS_AGENT_MODE_CONTEXT_TEXT};
 use crate::ai_assistant::{AI_ASSISTANT_SVG_PATH, ASK_AI_ASSISTANT_TEXT};
 use crate::appearance::Appearance;
-use crate::drive::settings::ZapNGDriveSettings;
+use crate::drive::settings::WarpDriveSettings;
 use crate::features::FeatureFlag;
 use crate::pane_group::SplitPaneState;
 use crate::settings::{
@@ -93,9 +93,9 @@ use crate::terminal::model::terminal_model::BlockIndex;
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::terminal::shared_session::protocol::{ParticipantId, Selection};
 use crate::terminal::view::TerminalAction;
-use crate::terminal::zapngify::SubshellSource;
+use crate::terminal::warpify::SubshellSource;
 use crate::terminal::{grid_renderer, SizeInfo};
-use crate::themes::theme::{Fill, ZapNGTheme};
+use crate::themes::theme::{Fill, WarpTheme};
 use crate::ui_components::{self, icons as UIIcon};
 use crate::util::color::Opacity;
 
@@ -656,7 +656,7 @@ pub struct BlockListElement {
     font_size: f32,
     font_weight: Weight,
     line_height_ratio: f32,
-    zap_ng_theme: ZapNGTheme,
+    warp_theme: WarpTheme,
     ui_builder: UiBuilder,
     block_borders_enabled: bool,
     overflow_offset: f32,
@@ -738,7 +738,7 @@ pub struct BlockListElement {
     use_ligature_rendering: bool,
 
     /// When true, suppresses cursor rendering for CLI agents when rich input is open. For agents that draw their own cursor (SHOW_CURSOR off),
-    /// the cursor cell is skipped. For agents that let ZapNG draw the cursor
+    /// the cursor cell is skipped. For agents that let Warp draw the cursor
     /// (SHOW_CURSOR on), the `draw_cursor` call and cursor contrast colouring
     /// are suppressed instead.
     hide_cursor_cell: bool,
@@ -979,7 +979,7 @@ impl BlockListElement {
             font_size: appearance.monospace_font_size(),
             font_weight: appearance.monospace_font_weight(),
             line_height_ratio: appearance.ui_builder().line_height_ratio(),
-            zap_ng_theme: appearance.theme().clone(),
+            warp_theme: appearance.theme().clone(),
             ui_builder: appearance.ui_builder().clone(),
             block_borders_enabled: terminal_spacing.block_borders_enabled,
             overflow_offset: terminal_spacing.overflow_offset,
@@ -1121,8 +1121,8 @@ impl BlockListElement {
     ) -> Self {
         self.hovered_block_index = Some(block_index);
         let icon_color = self
-            .zap_ng_theme
-            .sub_text_color(self.zap_ng_theme.surface_2())
+            .warp_theme
+            .sub_text_color(self.warp_theme.surface_2())
             .into_solid();
 
         let icon = Container::new(
@@ -1140,7 +1140,7 @@ impl BlockListElement {
                     false,
                     true,
                     self.mouse_states.overflow_menu_button_mouse_state.clone(),
-                    &self.zap_ng_theme,
+                    &self.warp_theme,
                     &self.ui_builder,
                     move |ctx, _, _| {
                         ctx.dispatch_typed_action(TerminalAction::BlockListContextMenu(
@@ -1176,9 +1176,9 @@ impl BlockListElement {
                 self.mouse_states.snackbar_toggle_button_mouse_state.clone(),
                 |state| {
                     let background = if state.is_clicked() || state.is_hovered() {
-                        self.zap_ng_theme.surface_2()
+                        self.warp_theme.surface_2()
                     } else {
-                        self.zap_ng_theme.surface_1()
+                        self.warp_theme.surface_1()
                     };
                     icon.with_corner_radius(rounded_corners)
                         .with_background(background)
@@ -1195,11 +1195,11 @@ impl BlockListElement {
             let icon = Container::new(
                 ConstrainedBox::new(if FeatureFlag::AgentView.is_enabled() {
                     UIIcon::Icon::Paperclip
-                        .to_zap_ng_ui_icon(icon_color.into())
+                        .to_warpui_icon(icon_color.into())
                         .finish()
                 } else if FeatureFlag::AgentMode.is_enabled() {
                     UIIcon::Icon::Stars
-                        .to_zap_ng_ui_icon(icon_color.into())
+                        .to_warpui_icon(icon_color.into())
                         .finish()
                 } else {
                     Icon::new(AI_ASSISTANT_SVG_PATH, icon_color).finish()
@@ -1245,7 +1245,7 @@ impl BlockListElement {
                 false,
                 true,
                 self.mouse_states.ai_assistant_button_mouse_state.clone(),
-                &self.zap_ng_theme,
+                &self.warp_theme,
                 &self.ui_builder,
                 move |ctx: &mut EventContext, _, _| {
                     if let Some(action) = ai_button_action.clone() {
@@ -1257,12 +1257,12 @@ impl BlockListElement {
         }
 
         if FeatureFlag::BlockToolbeltSaveAsWorkflow.is_enabled()
-            && ZapNGDriveSettings::is_zap_ng_drive_enabled(app)
+            && WarpDriveSettings::is_warp_drive_enabled(app)
         {
             let icon = Container::new(
                 ConstrainedBox::new(
                     ui_components::icons::Icon::Save
-                        .to_zap_ng_ui_icon(icon_color.into())
+                        .to_warpui_icon(icon_color.into())
                         .finish(),
                 )
                 .with_height(16.)
@@ -1290,7 +1290,7 @@ impl BlockListElement {
                     self.mouse_states
                         .save_as_workflow_button_mouse_state
                         .clone(),
-                    &self.zap_ng_theme,
+                    &self.warp_theme,
                     &self.ui_builder,
                     move |ctx: &mut EventContext, _, _| {
                         ctx.dispatch_typed_action(TerminalAction::OpenWorkflowModalForBlock(
@@ -1310,7 +1310,7 @@ impl BlockListElement {
                     self.mouse_states
                         .save_as_workflow_button_mouse_state
                         .clone(),
-                    &self.zap_ng_theme,
+                    &self.warp_theme,
                     &self.ui_builder,
                     move |ctx: &mut EventContext, _, _| {
                         ctx.dispatch_typed_action(TerminalAction::OpenWorkflowModalForBlock(
@@ -1337,7 +1337,7 @@ impl BlockListElement {
     }
 
     /// We only want to process control characters here and return `false` for everything else.
-    /// That way, we'll receive a `zap_ng_ui::Event::TypedCharacters` event for printable characters.
+    /// That way, we'll receive a `warpui::Event::TypedCharacters` event for printable characters.
     /// So `TerminalAction::KeyDown` is for control characters only while
     /// `TerminalAction::TypedCharacters` is for characters that can go into the editor.
     fn key_down(&mut self, chars: &str, ctx: &mut EventContext) -> bool {
@@ -1631,7 +1631,7 @@ impl BlockListElement {
                                 .is_some_and(|block| block.is_active_and_long_running());
 
                             // On mobile, request soft keyboard so users can input
-                            if zap_ng_ui::platform::is_mobile_device() && on_long_running_block {
+                            if warpui::platform::is_mobile_device() && on_long_running_block {
                                 ctx.request_soft_keyboard();
                             }
 
@@ -2416,7 +2416,7 @@ impl BlockListElement {
         block: &Block,
         is_selected_by_anyone: bool,
         bounds: RectF,
-        zap_ng_theme: &ZapNGTheme,
+        warp_theme: &WarpTheme,
         block_borders_enabled: bool,
         snackbar_header: &Option<SnackbarHeader>,
         ai_render_context: &BlocklistAIRenderContext,
@@ -2433,7 +2433,7 @@ impl BlockListElement {
                     grid_origin,
                     Vector2F::new(bounds.width(), block_height),
                 ))
-                .with_background(zap_ng_theme.restored_blocks_overlay());
+                .with_background(warp_theme.restored_blocks_overlay());
         }
 
         // Update the background for the current active long running command when the inline agent view is active.
@@ -2449,7 +2449,7 @@ impl BlockListElement {
         let mut did_render_ai_stripe = false;
         if !FeatureFlag::AgentView.is_enabled() {
             if let Some(ai_context_stripe_color) =
-                ai_render_context.context_color_for_block(block, zap_ng_theme)
+                ai_render_context.context_color_for_block(block, warp_theme)
             {
                 draw_flag_pole(grid_origin, block_height, ai_context_stripe_color, ctx);
                 did_render_ai_stripe = true;
@@ -2462,13 +2462,13 @@ impl BlockListElement {
                     grid_origin,
                     Vector2F::new(bounds.width(), block_height),
                 ))
-                .with_background(zap_ng_theme.failed_block_color().with_opacity(10));
+                .with_background(warp_theme.failed_block_color().with_opacity(10));
 
             if !is_selected_by_anyone && !did_render_ai_stripe {
                 draw_flag_pole(
                     grid_origin,
                     block_height,
-                    zap_ng_theme.failed_block_color(),
+                    warp_theme.failed_block_color(),
                     ctx,
                 );
             }
@@ -2482,7 +2482,7 @@ impl BlockListElement {
                 ctx.scene
                     .draw_rect_with_hit_recording(header_rect)
                     .with_background(
-                        zap_ng_theme
+                        warp_theme
                             .accent_overlay()
                             .with_opacity(SNACKBAR_HOVER_OPACITY),
                     );
@@ -2496,7 +2496,7 @@ impl BlockListElement {
                         vec2f(header_rect.min_x(), header_rect.max_y() - 1.0),
                         vec2f(header_rect.width(), 1.0),
                     ))
-                    .with_background(zap_ng_theme.outline());
+                    .with_background(warp_theme.outline());
             }
         }
     }
@@ -2511,7 +2511,7 @@ impl BlockListElement {
             vec2f(block_grid_params.bounds.width(), 1.),
         ));
 
-        rect.with_background(block_grid_params.grid_render_params.zap_ng_theme.outline());
+        rect.with_background(block_grid_params.grid_render_params.warp_theme.outline());
     }
 
     // TODO(alokedesai): Clean this up even more by pulling out parameters into various structs.
@@ -2547,7 +2547,7 @@ impl BlockListElement {
             block,
             is_current_block_selected_by_anyone,
             block_grid_params.bounds,
-            &block_grid_params.grid_render_params.zap_ng_theme,
+            &block_grid_params.grid_render_params.warp_theme,
             block_borders_enabled,
             snackbar_header,
             ai_render_context,
@@ -2606,7 +2606,7 @@ impl BlockListElement {
             }
         }
 
-        // If ZapNG prompt (non-PS1) is being used, the command is drawn below the prompt,
+        // If Warp prompt (non-PS1) is being used, the command is drawn below the prompt,
         // hence we account for the prompt's vertical offset.
         let prompt_vertical_offset_px = if !block.honor_ps1() {
             cell_size_height * (block.command_padding_top() + block.prompt_height()).as_f64() as f32
@@ -2676,7 +2676,7 @@ impl BlockListElement {
                 None,
                 block_grid_params
                     .grid_render_params
-                    .zap_ng_theme
+                    .warp_theme
                     .cursor()
                     .into(),
                 app,
@@ -2763,9 +2763,9 @@ impl BlockListElement {
             if block.is_active_and_long_running()
             // Check if the "hide cursor" escape sequence is present.
             && block.is_mode_set(TermMode::SHOW_CURSOR)
-            // Don't draw the ZapNG cursor when rich input is hiding
+            // Don't draw the Warp cursor when rich input is hiding
             // the CLI agent's cursor cell — agents like OpenCode and Codex
-            // rely on ZapNG's cursor, so we suppress it here too.
+            // rely on Warp's cursor, so we suppress it here too.
             && !block_grid_params.grid_render_params.hide_cursor_cell
             {
                 block.output_grid().draw_cursor(
@@ -2779,17 +2779,17 @@ impl BlockListElement {
                             .to_ansi_color(
                                 &block_grid_params
                                     .grid_render_params
-                                    .zap_ng_theme
+                                    .warp_theme
                                     .terminal_colors()
                                     .normal,
                             )
                             .into()
                     } else if block.is_agent_in_control() {
-                        ai_brand_color(&block_grid_params.grid_render_params.zap_ng_theme)
+                        ai_brand_color(&block_grid_params.grid_render_params.warp_theme)
                     } else {
                         block_grid_params
                             .grid_render_params
-                            .zap_ng_theme
+                            .warp_theme
                             .cursor()
                             .into()
                     },
@@ -3388,7 +3388,7 @@ impl Element for BlockListElement {
                                             command,
                                             self.font_family,
                                             self.font_size,
-                                            &self.zap_ng_theme,
+                                            &self.warp_theme,
                                         );
                                         flag_element.layout(constraint, ctx, app);
                                         subshell_flags.insert(block_index, flag_element);
@@ -3472,8 +3472,8 @@ impl Element for BlockListElement {
                         )
                         .with_style(Properties::default().weight(self.font_weight))
                         .with_color(
-                            self.zap_ng_theme
-                                .main_text_color(self.zap_ng_theme.background())
+                            self.warp_theme
+                                .main_text_color(self.warp_theme.background())
                                 .into_solid(),
                         )
                         .finish(),
@@ -3624,8 +3624,8 @@ impl Element for BlockListElement {
                     let mut element = Text::new_inline(text, self.ui_font_family, self.font_size)
                         .with_style(Properties::default().weight(self.font_weight))
                         .with_color(
-                            self.zap_ng_theme
-                                .sub_text_color(self.zap_ng_theme.background())
+                            self.warp_theme
+                                .sub_text_color(self.warp_theme.background())
                                 .into(),
                         )
                         .finish();
@@ -3772,7 +3772,7 @@ impl Element for BlockListElement {
         let obfuscate_secrets = get_secret_obfuscation_mode(app);
 
         let grid_render_params = GridRenderParams {
-            zap_ng_theme: self.zap_ng_theme.clone(),
+            warp_theme: self.warp_theme.clone(),
             font_family: self.font_family,
             font_size: self.font_size,
             font_weight: self.font_weight,
@@ -3916,10 +3916,10 @@ impl Element for BlockListElement {
                                 ),
                             ))
                             .with_background(if can_be_ai_context {
-                                self.zap_ng_theme
+                                self.warp_theme
                                     .block_selection_as_context_background_color()
                             } else {
-                                self.zap_ng_theme.block_selection_color()
+                                self.warp_theme.block_selection_color()
                             })
                             .with_border(
                                 Border::new(border_info.border_width)
@@ -3930,9 +3930,9 @@ impl Element for BlockListElement {
                                         true,
                                     )
                                     .with_border_fill(if can_be_ai_context {
-                                        self.zap_ng_theme.block_selection_as_context_border_color()
+                                        self.warp_theme.block_selection_as_context_border_color()
                                     } else {
-                                        self.zap_ng_theme.accent()
+                                        self.warp_theme.accent()
                                     }),
                             );
                     }
@@ -4030,7 +4030,7 @@ impl Element for BlockListElement {
                         draw_flag_pole(
                             header_origin.min(grid_origin),
                             block_pixel_height,
-                            self.zap_ng_theme.subshell_background(),
+                            self.warp_theme.subshell_background(),
                             ctx,
                         );
                     }
@@ -4156,7 +4156,7 @@ impl Element for BlockListElement {
                                 None => 0.,
                             },
                             // Otherwise, we need to measure the prompt grid(s). Grids
-                            // aren't zap_ng_ui::Elements, and hence their width isn't
+                            // aren't warpui::Elements, and hence their width isn't
                             // straightforward to measure. We'll use the column index of the
                             // right-most non-empty cell as a proxy for width.
                             None => {
@@ -4183,7 +4183,7 @@ impl Element for BlockListElement {
                                     block_menu_rect_origin,
                                     block_menu_rect_size,
                                 ))
-                                .with_background(self.zap_ng_theme.surface_1())
+                                .with_background(self.warp_theme.surface_1())
                                 .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
                         } else if prompt_max_x > bookmark_button_origin.x()
                             || prompt_max_x > filter_button_origin.x()
@@ -4210,7 +4210,7 @@ impl Element for BlockListElement {
                                     background_origin,
                                     background_rect_size,
                                 ))
-                                .with_background(self.zap_ng_theme.surface_1())
+                                .with_background(self.warp_theme.surface_1())
                                 .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
                         }
                     }
@@ -4287,7 +4287,7 @@ impl Element for BlockListElement {
                         vec2f(self.bounds.unwrap().width(), 1.),
                     ));
                     if self.block_borders_enabled {
-                        rect.with_background(self.zap_ng_theme.outline());
+                        rect.with_background(self.warp_theme.outline());
                     }
 
                     draw_border_above_block = true;
@@ -4304,13 +4304,13 @@ impl Element for BlockListElement {
                         grid_origin,
                         vec2f(bounds.width(), 1.),
                     ));
-                    border.with_background(self.zap_ng_theme.outline());
+                    border.with_background(self.warp_theme.outline());
 
                     let rect = ctx.scene.draw_rect_with_hit_recording(RectF::new(
                         grid_origin,
                         vec2f(bounds.width(), *height),
                     ));
-                    rect.with_background(self.zap_ng_theme.restored_blocks_overlay());
+                    rect.with_background(self.warp_theme.restored_blocks_overlay());
 
                     // Offset the text by the half of the remaining space between the separator height
                     // and the font line height to center it vertically.
@@ -4380,7 +4380,7 @@ impl Element for BlockListElement {
                             .get(view_id)
                             .and_then(|metadata| {
                                 ai_render_context
-                                    .context_color_for_rich_content(metadata, &self.zap_ng_theme)
+                                    .context_color_for_rich_content(metadata, &self.warp_theme)
                             })
                         {
                             ctx.scene.start_layer(ClipBounds::ActiveLayer);
@@ -4414,11 +4414,11 @@ impl Element for BlockListElement {
                 .borrow()
                 .has_pending_context_selected_text
             {
-                self.zap_ng_theme
+                self.warp_theme
                     .text_selection_as_context_color()
                     .into_solid()
             } else {
-                self.zap_ng_theme.text_selection_color().into_solid()
+                self.warp_theme.text_selection_color().into_solid()
             };
 
             for current_range in selection_ranges {
@@ -4839,7 +4839,7 @@ pub fn render_hoverable_block_button<F>(
     should_ignore_mouse_events: bool,
     should_allow_action: bool,
     mouse_state: MouseStateHandle,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
     ui_builder: &UiBuilder,
     on_click: F,
 ) -> Box<dyn Element>

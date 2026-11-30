@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use input_classifier::{HeuristicClassifier, InputClassifier};
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+use warpui::{Entity, ModelContext, SingletonEntity};
 
 pub struct InputClassifierModel {
     pub classifier: Arc<dyn InputClassifier>,
@@ -56,10 +56,10 @@ impl SingletonEntity for InputClassifierModel {}
 
 #[cfg(feature = "nld_fasttext_model")]
 /// Returns true iff the NLD classifier model is enabled.
-pub fn is_nld_classifier_enabled(ctx: &zap_ng_ui::AppContext) -> bool {
-    use zap_ng_core::channel::ChannelState;
-    use zap_ng_core::features::FeatureFlag;
-    use zap_ng_core::user_preferences::GetUserPreferences as _;
+pub fn is_nld_classifier_enabled(ctx: &warpui::AppContext) -> bool {
+    use warp_core::channel::ChannelState;
+    use warp_core::features::FeatureFlag;
+    use warp_core::user_preferences::GetUserPreferences as _;
 
     if ChannelState::channel().is_dogfood() {
         // The `EnableNLDClassifierModel` can be used to force enable / disable

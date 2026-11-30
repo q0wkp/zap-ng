@@ -12,17 +12,17 @@ use instant::{Duration, Instant};
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     DropShadow, Empty, Expanded, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
     MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement as _, ParentOffsetBounds,
     Percentage, PositionedElementAnchor, PositionedElementOffsetBounds, Radius, Rect, SavePosition,
     Stack, Text, DEFAULT_UI_LINE_HEIGHT_RATIO,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::{
+use warpui::platform::Cursor;
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::components::UiComponent;
+use warpui::{
     AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity as _, TypedActionView,
     View, ViewContext, ViewHandle,
 };
@@ -30,10 +30,10 @@ use zap_ng_ui::{
 const SIDECAR_HORIZONTAL_GAP: f32 = 8.;
 const SIDECAR_POSITION_ID: &str = "model_sidecar_panel";
 
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::color::{coloru_with_opacity, Opacity};
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::Fill;
+use warp_core::features::FeatureFlag;
+use warp_core::ui::color::{coloru_with_opacity, Opacity};
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::Fill;
 
 use crate::ai::blocklist::prompt::PromptIconButtonTheme;
 use crate::ai::blocklist::{
@@ -82,7 +82,7 @@ const MAX_PROFILE_NAME_WIDTH_SCALE_FACTOR: f32 = 10.0;
 
 const PROFILE_SELECTOR_POSITION_ID: &str = "profile_selector";
 
-pub fn calculate_scaled_font_size(appearance: &zap_ng_core::ui::appearance::Appearance) -> f32 {
+pub fn calculate_scaled_font_size(appearance: &warp_core::ui::appearance::Appearance) -> f32 {
     if FeatureFlag::AgentView.is_enabled() {
         udi_font_size(appearance)
     } else {
@@ -91,9 +91,7 @@ pub fn calculate_scaled_font_size(appearance: &zap_ng_core::ui::appearance::Appe
 }
 
 /// Calculate the maximum width for profile name text (we will clip to this width)
-pub fn calculate_max_profile_name_width(
-    appearance: &zap_ng_core::ui::appearance::Appearance,
-) -> f32 {
+pub fn calculate_max_profile_name_width(appearance: &warp_core::ui::appearance::Appearance) -> f32 {
     let scaled_font_size = calculate_scaled_font_size(appearance);
     scaled_font_size * MAX_PROFILE_NAME_WIDTH_SCALE_FACTOR
 }
@@ -142,10 +140,10 @@ impl ActionButtonTheme for SelectorChipTheme {
         }
     }
 
-    fn font_properties(&self) -> Option<zap_ng_ui::fonts::Properties> {
+    fn font_properties(&self) -> Option<warpui::fonts::Properties> {
         if false {
-            Some(zap_ng_ui::fonts::Properties {
-                weight: zap_ng_ui::fonts::Weight::Semibold,
+            Some(warpui::fonts::Properties {
+                weight: warpui::fonts::Weight::Semibold,
                 ..Default::default()
             })
         } else {
@@ -434,7 +432,7 @@ impl ProfileModelSelector {
                     llm_preferences.hide_llm_popup(terminal_view_id);
                 } else if config.input_type.is_ai() {
                     ctx.spawn(
-                        zap_ng_ui::r#async::Timer::after(NEW_MODEL_CHOICES_POPUP_DELAY),
+                        warpui::r#async::Timer::after(NEW_MODEL_CHOICES_POPUP_DELAY),
                         |_, _, ctx| {
                             ctx.notify();
                         },
@@ -514,7 +512,7 @@ impl ProfileModelSelector {
                 .on_click(|ctx| {
                     ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPageWithSearch {
                         search_query: "api".to_string(),
-                        section: Some(SettingsSection::ZapNGAgent),
+                        section: Some(SettingsSection::WarpAgent),
                     });
                 })
         });
@@ -1289,7 +1287,7 @@ impl ProfileModelSelector {
         let (vertical_padding, horizontal_padding) = self.get_padding_values(scaled_font_size);
 
         let profile_icon = Icon::Psychology
-            .to_zap_ng_ui_icon(Fill::Solid(text_color))
+            .to_warpui_icon(Fill::Solid(text_color))
             .finish();
 
         let max_label_width = calculate_max_profile_name_width(appearance);
@@ -1420,7 +1418,7 @@ impl ProfileModelSelector {
         let mut content = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
         if is_lrc {
             let terminal_icon = Icon::Terminal
-                .to_zap_ng_ui_icon(Fill::Solid(text_color))
+                .to_warpui_icon(Fill::Solid(text_color))
                 .finish();
             content = content.with_child(
                 Container::new(
@@ -1441,7 +1439,7 @@ impl ProfileModelSelector {
         // (when enabled, clicking opens the inline model selector instead of a dropdown).
         if has_edit_access && !FeatureFlag::InlineMenuHeaders.is_enabled() {
             let chevron_icon = Icon::ChevronDown
-                .to_zap_ng_ui_icon(Fill::Solid(text_color))
+                .to_warpui_icon(Fill::Solid(text_color))
                 .finish();
 
             content = content.with_child(

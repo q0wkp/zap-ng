@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use uuid::Uuid;
+use warp_core::features::FeatureFlag;
 use warp_multi_agent_api as api;
-use zap_ng_core::features::FeatureFlag;
 
 use crate::agent::action::{
     AIAgentActionType, AIAgentPtyWriteMode, CommentSide, FileEdit, InsertReviewComment,

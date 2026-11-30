@@ -6,9 +6,9 @@
 
 use enum_iterator::Sequence;
 use serde::{Deserialize, Serialize};
-use zap_ng_core::channel::{Channel, ChannelState};
-use zap_ng_core::settings::macros::define_settings_group;
-use zap_ng_core::settings::{SupportedPlatforms, SyncToCloud};
+use warp_core::channel::{Channel, ChannelState};
+use warp_core::settings::macros::define_settings_group;
+use warp_core::settings::{SupportedPlatforms, SyncToCloud};
 
 /// The app icon to use (mac-only).
 ///
@@ -45,7 +45,7 @@ pub enum AppIcon {
     Classic3,
     #[schemars(description = "Comets")]
     Comets,
-    /// Cow icon, for Code on ZapNG launch.
+    /// Cow icon, for Code on Warp launch.
     #[schemars(description = "Cow")]
     Cow,
     #[schemars(description = "Glass Sky")]

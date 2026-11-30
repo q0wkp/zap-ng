@@ -7,13 +7,13 @@
 use std::net::SocketAddr;
 
 use tower_http::trace::TraceLayer;
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
+use warpui::{Entity, ModelContext, SingletonEntity};
 
-// Spells "ZapNG" - should hopefully not conflict with other ports.
+// Spells "Warp" - should hopefully not conflict with other ports.
 // Does not conflict with known ports on https://en.wikipedia.org/wiki/List_of_TCP_and_UDP_port_numbers
 const PORT: u16 = 9277;
 
-/// A singleton model for the small HTTP server that is run by the ZapNG client.
+/// A singleton model for the small HTTP server that is run by the Warp client.
 pub struct HttpServer {
     /// The tokio runtime that the HTTP server runs on.
     ///

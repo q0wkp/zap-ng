@@ -10,7 +10,7 @@ mod screenshot;
 mod util;
 
 use async_trait::async_trait;
-use zap_ng_ui::r#async::Timer;
+use warpui::r#async::Timer;
 
 use crate::{Action, ActionResult, Options};
 

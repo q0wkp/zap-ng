@@ -26,8 +26,8 @@ pub use telemetry::{
     RequestFileEditsTelemetryEvent,
 };
 use vec1::{vec1, Vec1};
-use zap_ng_core::send_telemetry_from_ctx;
-use zap_ng_ui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity as _};
+use warp_core::send_telemetry_from_ctx;
+use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity as _};
 
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
 use crate::ai::agent::conversation::AIConversationId;
@@ -339,7 +339,7 @@ impl RequestFileEditsExecutor {
         // Set the session type so save/delete/create routes through the
         // correct FileModel backend.
         let diff_session_type = match self.active_session.as_ref(ctx).session_type(ctx) {
-            Some(SessionType::ZapNGifiedRemote {
+            Some(SessionType::WarpifiedRemote {
                 host_id: Some(host_id),
             }) => DiffSessionType::Remote(host_id.clone()),
             _ => DiffSessionType::Local,

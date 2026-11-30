@@ -24,24 +24,24 @@ use settings::Setting as _;
 use tree::DEFAULT_FLEX_VALUE;
 use url::Url;
 use uuid::Uuid;
-use zap_ng_cli::agent::Harness;
-use zap_ng_core::command::ExitCode;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::HostId;
-use zap_ng_terminal::shell::{ShellName, ShellType};
-use zap_ng_ui::elements::{
+use warp_cli::agent::Harness;
+use warp_core::command::ExitCode;
+use warp_core::context_flag::ContextFlag;
+use warp_core::HostId;
+use warp_terminal::shell::{ShellName, ShellType};
+#[cfg(feature = "local_fs")]
+use warp_util::path::LineAndColumnArg;
+use warpui::elements::{
     ChildView, CrossAxisAlignment, DispatchEventResult, Element, EventHandler, Flex, MainAxisSize,
     ParentElement, Shrinkable, Stack,
 };
-use zap_ng_ui::keymap::{Context, EditableBinding, FixedBinding};
-use zap_ng_ui::notification::NotificationSendError;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{
+use warpui::keymap::{Context, EditableBinding, FixedBinding};
+use warpui::notification::NotificationSendError;
+use warpui::windowing::WindowManager;
+use warpui::{
     AppContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle, WindowId,
 };
-#[cfg(feature = "local_fs")]
-use zap_ng_util::path::LineAndColumnArg;
 
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::{AIAgentHarness, AIConversation, AIConversationId};
@@ -81,8 +81,8 @@ use crate::code::editor_management::CodeSource;
 use crate::code::view::{CodeView, CodeViewAction};
 use crate::code_review::comments::{AttachedReviewComment, PendingImportedReviewComment};
 use crate::code_review::diff_state::DiffMode;
-use crate::drive::items::ZapNGDriveItemId;
-use crate::drive::{ObjectTypeAndId, ZapNGDriveObjectArgs};
+use crate::drive::items::WarpDriveItemId;
+use crate::drive::{ObjectTypeAndId, OpenWarpDriveObjectArgs};
 use crate::env_vars::EnvVarCollectionType;
 use crate::features::FeatureFlag;
 use crate::launch_configs::launch_config::{self, PaneMode, PaneTemplateType};
@@ -263,7 +263,7 @@ enum PaneRemovalReason {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
     app.register_binding_validator::<PaneGroup>(is_binding_pty_compliant);
 
     self::pane::init(app);
@@ -471,24 +471,24 @@ pub enum Event {
     OpenPromptEditor,
     OpenAgentToolbarEditor,
     OpenCLIAgentToolbarEditor,
-    /// tell the workspace to open a file within ZapNG.
-    OpenFileInZapNG {
+    /// tell the workspace to open a file within Warp.
+    OpenFileInWarp {
         /// The file path to open.
         path: PathBuf,
         /// The session that the path was opened from.
         session: Arc<Session>,
     },
-    ZapNGDriveLink {
-        open_zap_ng_drive_args: ZapNGDriveObjectArgs,
+    OpenWarpDriveLink {
+        open_warp_drive_args: OpenWarpDriveObjectArgs,
     },
     #[cfg(feature = "local_fs")]
-    OpenCodeInZapNG {
+    OpenCodeInWarp {
         source: CodeSource,
         layout: crate::util::file::external_editor::settings::EditorLayout,
         line_col: Option<LineAndColumnArg>,
     },
     #[cfg(feature = "local_fs")]
-    PreviewCodeInZapNG {
+    PreviewCodeInWarp {
         source: CodeSource,
     },
     OpenCodeDiff {
@@ -527,7 +527,7 @@ pub enum Event {
     FocusPaneInWorkspace {
         locator: PaneViewLocator,
     },
-    ViewInWarpDrive(ZapNGDriveItemId),
+    ViewInWarpDrive(WarpDriveItemId),
     MoveToSpace {
         object_type_and_id: ObjectTypeAndId,
         space: Space,
@@ -554,7 +554,7 @@ pub enum Event {
     },
     /// Clears the hovered tab index so it no longer appears as highlighted drop target
     ClearHoveredTabIndex,
-    ZapNGDriveObjectInPane(ObjectUid),
+    OpenWarpDriveObjectInPane(ObjectUid),
     OpenSuggestedAgentModeWorkflowModal {
         workflow_and_id: SuggestedAgentModeWorkflowAndId,
     },
@@ -2305,7 +2305,7 @@ impl PaneGroup {
     }
 
     /// Send prompt change bindkey events to all terminal sessions in this pane group. This
-    /// is used for intra-session prompt switching between ZapNG prompt and PS1.
+    /// is used for intra-session prompt switching between Warp prompt and PS1.
     #[cfg_attr(not(feature = "local_tty"), allow(unused_variables))]
     pub fn send_prompt_change_bindkey_to_all_sessions(
         &self,
@@ -2326,7 +2326,7 @@ impl PaneGroup {
                                 if honor_ps1 {
                                     manager.send_switch_to_ps1_bindkey(ctx);
                                 } else {
-                                    manager.send_switch_to_zap_ng_prompt_bindkey(ctx);
+                                    manager.send_switch_to_warp_prompt_bindkey(ctx);
                                 }
                             }
                         });
@@ -3256,7 +3256,7 @@ impl PaneGroup {
 
         let _ = ambient_agent_task_id;
 
-        // Insert the conversation ended tombstone (includes Open in ZapNG button on WASM).
+        // Insert the conversation ended tombstone (includes Open in Warp button on WASM).
         if terminal_manager.is_some() {
             terminal_view.update(ctx, |view, ctx| {
                 view.insert_conversation_ended_tombstone(ctx);
@@ -4990,7 +4990,7 @@ impl PaneGroup {
         });
 
         let terminal_view = terminal_manager.as_ref(ctx).view();
-        // Insert the conversation ended tombstone (includes Open in ZapNG button on WASM)
+        // Insert the conversation ended tombstone (includes Open in Warp button on WASM)
         terminal_view.update(ctx, |view, ctx| {
             view.insert_conversation_ended_tombstone(ctx);
         });

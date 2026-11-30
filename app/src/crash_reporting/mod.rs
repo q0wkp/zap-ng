@@ -18,12 +18,12 @@ use lazy_static::lazy_static;
 pub use local_minidump::run_server as run_minidump_server;
 use parking_lot::RwLock;
 use regex::Regex;
-use zap_ng_core::channel::Channel;
-use zap_ng_ui::r#async::block_on;
-use zap_ng_ui::rendering::GPUDeviceInfo;
-use zap_ng_ui::windowing::state::ApplicationStage;
-use zap_ng_ui::windowing::{self, StateEvent, WindowManager};
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_core::channel::Channel;
+use warpui::r#async::block_on;
+use warpui::rendering::GPUDeviceInfo;
+use warpui::windowing::state::ApplicationStage;
+use warpui::windowing::{self, StateEvent, WindowManager};
+use warpui::{AppContext, SingletonEntity};
 
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::channel::ChannelState;

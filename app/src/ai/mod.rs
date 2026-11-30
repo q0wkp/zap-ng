@@ -5,9 +5,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 //! This module should houses all horizontal/cross-cutting AI functionality throughout
-//! ZapNG (including Agent Mode).
+//! Warp (including Agent Mode).
 //!
-//! The side panel ZapNG AI implementation lives in `super::ai_assistant`.
+//! The side panel Warp AI implementation lives in `super::ai_assistant`.
 pub(crate) mod agent;
 pub(crate) mod agent_conversations_model;
 pub(crate) mod agent_events;
@@ -41,7 +41,7 @@ pub(crate) mod skills;
 pub(crate) mod voice;
 pub use agent_tips::*;
 pub use request_usage_model::*;
-use zap_ng_ui::AppContext;
+use warpui::AppContext;
 #[cfg(not(target_family = "wasm"))]
 pub mod agent_sdk;
 // ZapNG Wave 7-3:`ambient_agent_settings` 随 ambient-agent UI 子系统物理删。

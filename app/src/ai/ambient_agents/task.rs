@@ -9,10 +9,10 @@
 use anyhow::anyhow;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use zap_ng_cli::agent::Harness;
-use zap_ng_core::report_error;
-use zap_ng_core::ui::theme::ZapNGTheme;
-use zap_ng_ui::color::ColorU;
+use warp_cli::agent::Harness;
+use warp_core::report_error;
+use warp_core::ui::theme::WarpTheme;
+use warpui::color::ColorU;
 
 use super::AmbientAgentTaskId;
 use crate::ai::artifacts::{deserialize_artifacts, Artifact};
@@ -57,7 +57,7 @@ pub struct AgentConfigSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer_use_enabled: Option<bool>,
     /// Execution harness for the agent run.
-    /// If None, we use ZapNG's default ("oz").
+    /// If None, we use Warp's default ("oz").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness: Option<HarnessConfig>,
     /// Authentication secrets for third-party harnesses.
@@ -362,7 +362,7 @@ impl AmbientAgentTaskState {
         }
     }
 
-    pub fn status_icon_and_color(&self, theme: &ZapNGTheme) -> (Icon, ColorU) {
+    pub fn status_icon_and_color(&self, theme: &WarpTheme) -> (Icon, ColorU) {
         match self {
             AmbientAgentTaskState::Queued
             | AmbientAgentTaskState::Pending

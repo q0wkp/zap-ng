@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_ui::text::SelectionType;
-use zap_ng_ui::App;
+use warp_core::semantic_selection::SemanticSelection;
+use warpui::text::SelectionType;
+use warpui::App;
 
 use crate::terminal::block_filter::BlockFilterQuery;
 use crate::terminal::event_listener::ChannelEventListener;

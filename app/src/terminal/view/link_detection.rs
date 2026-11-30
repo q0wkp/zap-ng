@@ -7,8 +7,8 @@
 use std::ops::Deref;
 
 use serde::{Serialize, Serializer};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ViewContext;
+use warpui::platform::Cursor;
+use warpui::ViewContext;
 
 use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::{LinkOpenMethod, TelemetryEvent};
@@ -27,8 +27,8 @@ cfg_if::cfg_if! {
             util::openable_file_type::FileTarget,
         };
         use std::path::PathBuf;
-        use zap_ng_util::path::CleanPathResult;
-        use zap_ng_util::path::LineAndColumnArg;
+        use warp_util::path::CleanPathResult;
+        use warp_util::path::LineAndColumnArg;
     }
 }
 
@@ -474,11 +474,11 @@ impl super::TerminalView {
     fn session_is_remote(
         &self,
         session_id: Option<crate::terminal::model::session::SessionId>,
-        ctx: &zap_ng_ui::AppContext,
+        ctx: &warpui::AppContext,
     ) -> bool {
         #[cfg(all(feature = "local_tty", not(target_family = "wasm")))]
         {
-            use zap_ng_ui::SingletonEntity as _;
+            use warpui::SingletonEntity as _;
 
             use crate::features::FeatureFlag;
             use crate::remote_server::manager::RemoteServerManager;
@@ -518,7 +518,7 @@ impl super::TerminalView {
         use std::path::PathBuf;
         use std::sync::Arc;
 
-        use zap_ng_ui::SingletonEntity as _;
+        use warpui::SingletonEntity as _;
 
         use crate::remote_server::manager::RemoteServerManager;
         use crate::util::file::{LinkValidationContext, RemoteDirListing};

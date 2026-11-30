@@ -14,11 +14,11 @@ use ai::skills::SkillProvider;
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
 pub(crate) use saved_prompts::*;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::Icon as ZapNGIcon;
-use zap_ng_ui::fonts::FamilyId;
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
+use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::Icon as WarpIcon;
+use warpui::fonts::FamilyId;
+use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 pub use zero_state::*;
 
 use super::AcceptSlashCommandOrSavedPrompt;
@@ -288,7 +288,7 @@ impl SyncDataSource for SlashCommandDataSource {
     fn run_query(
         &self,
         query: &Query,
-        app: &zap_ng_ui::AppContext,
+        app: &warpui::AppContext,
     ) -> Result<Vec<QueryResult<Self::Action>>, DataSourceRunErrorWrapper> {
         if query.text.is_empty() {
             return Ok(vec![]);
@@ -453,13 +453,13 @@ impl InlineItem {
             override_icon
         } else {
             match skill.provider {
-                SkillProvider::Warp => ZapNGIcon::ZapNG,
-                SkillProvider::Claude => ZapNGIcon::ClaudeLogo,
-                SkillProvider::Codex => ZapNGIcon::OpenAILogo,
-                SkillProvider::Gemini => ZapNGIcon::GeminiLogo,
-                SkillProvider::Droid => ZapNGIcon::DroidLogo,
-                SkillProvider::OpenCode => ZapNGIcon::OpenCodeLogo,
-                _ => ZapNGIcon::ZapNG,
+                SkillProvider::Warp => WarpIcon::Warp,
+                SkillProvider::Claude => WarpIcon::ClaudeLogo,
+                SkillProvider::Codex => WarpIcon::OpenAILogo,
+                SkillProvider::Gemini => WarpIcon::GeminiLogo,
+                SkillProvider::Droid => WarpIcon::DroidLogo,
+                SkillProvider::OpenCode => WarpIcon::OpenCodeLogo,
+                _ => WarpIcon::Warp,
             }
         };
 

@@ -5,11 +5,11 @@
 
 use std::borrow::Cow;
 
-use zap_ng_core::ui::Icon;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::fonts;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::prelude::stack;
+use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+use warpui::fonts;
+use warpui::keymap::Keystroke;
+use warpui::prelude::stack;
 
 use super::Theme;
 use crate::{keyboard_shortcut, tooltip};

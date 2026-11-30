@@ -13,8 +13,8 @@ use indexmap::IndexSet;
 #[cfg(feature = "local_fs")]
 use repo_metadata::repositories::DetectedRepositories;
 #[cfg(feature = "local_fs")]
-use zap_ng_ui::{AppContext, SingletonEntity as _};
-use zap_ng_ui::{Entity, EntityId, ModelContext, ModelHandle, ViewHandle};
+use warpui::{AppContext, SingletonEntity as _};
+use warpui::{Entity, EntityId, ModelContext, ModelHandle, ViewHandle};
 
 use crate::code::buffer_location::BufferLocation;
 #[cfg(feature = "local_fs")]

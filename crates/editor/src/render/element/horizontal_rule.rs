@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{CornerRadius, Radius};
-use zap_ng_ui::geometry::rect::RectF;
-use zap_ng_ui::geometry::vector::{Vector2F, vec2f};
+use warpui::elements::{CornerRadius, Radius};
+use warpui::geometry::rect::RectF;
+use warpui::geometry::vector::{Vector2F, vec2f};
 
 use super::{RenderContext, RenderableBlock};
 use crate::extract_block;
@@ -74,17 +74,12 @@ impl RenderableBlock for HorizontalRule {
     fn layout(
         &mut self,
         _model: &RenderState,
-        _ctx: &mut zap_ng_ui::LayoutContext,
-        _app: &zap_ng_ui::AppContext,
+        _ctx: &mut warpui::LayoutContext,
+        _app: &warpui::AppContext,
     ) {
     }
 
-    fn paint(
-        &mut self,
-        model: &RenderState,
-        ctx: &mut RenderContext,
-        _app: &zap_ng_ui::AppContext,
-    ) {
+    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, _app: &warpui::AppContext) {
         let content = model.content();
         let horizontal_rule = extract_block!(self.viewport_item, content, (block, BlockItem::HorizontalRule(rule)) => block.horizontal_rule(rule));
 

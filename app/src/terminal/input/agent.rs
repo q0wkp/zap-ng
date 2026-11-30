@@ -4,12 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::settings::Setting;
-use zap_ng_ui::elements::{
+use warp_core::settings::Setting;
+use warpui::elements::{
     Border, Container, DropTarget, Element, Flex, Hoverable, ParentElement, SavePosition, Stack,
 };
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::{AppContext, SingletonEntity as _};
+use warpui::presenter::ChildView;
+use warpui::{AppContext, SingletonEntity as _};
 
 use super::common::{
     add_command_xray_overlay, add_input_suggestions_overlays, add_voltron_overlay,
@@ -256,11 +256,11 @@ impl Input {
 
 pub mod styles {
     use pathfinder_color::ColorU;
-    use zap_ng_core::ui::theme::ZapNGTheme;
+    use warp_core::ui::theme::WarpTheme;
 
     use crate::ui_components::blended_colors;
 
-    pub fn default_border_color(theme: &ZapNGTheme) -> ColorU {
+    pub fn default_border_color(theme: &WarpTheme) -> ColorU {
         blended_colors::neutral_2(theme)
     }
 }

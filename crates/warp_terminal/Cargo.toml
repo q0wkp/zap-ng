@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+[package]
+authors = ["Warp Team <dev@warp.dev>"]
+edition = "2021"
+name = "zap_ng_terminal"
+publish.workspace = true
+license.workspace = true
+
+[lib]
+# The code names this crate as Warp does; the package keeps the project's name.
+name = "warp_terminal"
+
+[dependencies]
+anyhow.workspace = true
+bitflags.workspace = true
+bitflags-serde-legacy.workspace = true
+cfg-if.workspace = true
+channel_versions.workspace = true
+command-corrections.workspace = true
+enum-iterator.workspace = true
+get-size.workspace = true
+itertools.workspace = true
+lazy_static.workspace = true
+log.workspace = true
+pathfinder_color.workspace = true
+regex.workspace = true
+serde.workspace = true
+smol_str.workspace = true
+string-offset.workspace = true
+static_assertions.workspace = true
+thiserror.workspace = true
+typed-path.workspace = true
+unicode-width.workspace = true
+uuid.workspace = true
+version-compare.workspace = true
+vte.workspace = true
+zap_ng_completer.workspace = true
+zap_ng_core.workspace = true
+zap_ng_util.workspace = true
+zap_ng_ui.workspace = true
+
+[dev-dependencies]
+unicode-segmentation = "1.11.0"
+
+[features]
+test-util = []

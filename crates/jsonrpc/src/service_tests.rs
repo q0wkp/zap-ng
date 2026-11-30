@@ -8,7 +8,7 @@ mod service_tests {
     use std::sync::{Arc, Mutex};
 
     use async_trait::async_trait;
-    use zap_ng_ui::r#async::executor::Background;
+    use warpui::r#async::executor::Background;
 
     use crate::{JsonRpcService, Transport};
 

@@ -6,10 +6,10 @@
 
 use std::path::PathBuf;
 
-use zap_ng_ui::elements::{Border, ChildView, Container, Hoverable, MouseStateHandle, Text};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::UiComponentStyles;
-use zap_ng_ui::{
+use warpui::elements::{Border, ChildView, Container, Hoverable, MouseStateHandle, Text};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::UiComponentStyles;
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 

@@ -5,7 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use fuzzy_match::FuzzyMatchResult;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warpui::{AppContext, SingletonEntity};
 
 use super::search_item::NotebookSearchItem;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
@@ -159,6 +159,6 @@ impl SyncDataSource for NotebookDataSource {
     }
 }
 
-impl zap_ng_ui::Entity for NotebookDataSource {
+impl warpui::Entity for NotebookDataSource {
     type Event = ();
 }

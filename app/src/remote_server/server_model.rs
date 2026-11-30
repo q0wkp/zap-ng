@@ -11,15 +11,15 @@ use std::sync::Arc;
 
 use repo_metadata::repositories::{DetectedRepositories, RepoDetectionSource};
 use repo_metadata::{RepoMetadataEvent, RepoMetadataModel, RepositoryIdentifier};
-use zap_ng_core::channel::ChannelState;
-use zap_ng_core::{safe_error, SessionId};
-use zap_ng_files::{FileModel, FileModelEvent};
-use zap_ng_ui::platform::TerminationMode;
-use zap_ng_ui::r#async::{Spawnable, SpawnableOutput, SpawnedFutureHandle};
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
-use zap_ng_util::content_version::ContentVersion;
-use zap_ng_util::file::FileId;
-use zap_ng_util::standardized_path::StandardizedPath;
+use warp_core::channel::ChannelState;
+use warp_core::{safe_error, SessionId};
+use warp_files::{FileModel, FileModelEvent};
+use warp_util::content_version::ContentVersion;
+use warp_util::file::FileId;
+use warp_util::standardized_path::StandardizedPath;
+use warpui::platform::TerminationMode;
+use warpui::r#async::{Spawnable, SpawnableOutput, SpawnedFutureHandle};
+use warpui::{Entity, ModelContext, SingletonEntity};
 
 use super::proto::{
     client_message, delete_file_response, rename_file_response, run_command_response,
@@ -191,7 +191,7 @@ pub struct ServerModel {
     /// Per-connection outbound channels, keyed by `ConnectionId`.
     ///
     /// The daemon can serve multiple proxy connections simultaneously — one
-    /// per SSH session / ZapNG tab connecting to this host.  Each entry maps
+    /// per SSH session / Warp tab connecting to this host.  Each entry maps
     /// a connection's `Uuid` to the channel the connection task drains to
     /// write `ServerMessage`s back to its proxy.
     connection_senders: HashMap<ConnectionId, async_channel::Sender<ServerMessage>>,

@@ -16,13 +16,13 @@ use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::{vec2f, Vector2F};
 use settings::Setting as _;
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::ui::color::blend::Blend;
-use zap_ng_core::ui::color::coloru_with_opacity;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::{AnsiColorIdentifier, Fill as ZapNGThemeFill, ZapNGTheme};
-use zap_ng_core::ui::Icon as ZapNGIcon;
-use zap_ng_ui::elements::{
+use warp_core::context_flag::ContextFlag;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::color::coloru_with_opacity;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill as WarpThemeFill, WarpTheme};
+use warp_core::ui::Icon as WarpIcon;
+use warpui::elements::{
     resizable_state_handle, Border, ChildAnchor, Clipped, ClippedScrollStateHandle,
     ClippedScrollable, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     DispatchEventResult, DragAxis, DragBarSide, Draggable, DropShadow, DropTarget, Element, Empty,
@@ -32,13 +32,13 @@ use zap_ng_ui::elements::{
     ResizableStateHandle, SavePosition, ScrollTarget, ScrollToPositionMode, ScrollbarWidth,
     Shrinkable, Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::prelude::Align;
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::ui_components::text_input::TextInput;
-use zap_ng_ui::{AppContext, EntityId, SingletonEntity, ViewHandle, WindowId};
+use warpui::fonts::{Properties, Weight};
+use warpui::platform::Cursor;
+use warpui::prelude::Align;
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::ui_components::text_input::TextInput;
+use warpui::{AppContext, EntityId, SingletonEntity, ViewHandle, WindowId};
 
 use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::conversation_status_ui::render_status_element;
@@ -47,7 +47,7 @@ use crate::code::editor::{add_color, remove_color};
 use crate::code::icon_from_file_path;
 use crate::context_chips::display_chip::GitLineChanges;
 use crate::context_chips::github_pr_display_text_from_url;
-use crate::drive::cloud_object_styling::zap_ng_drive_icon_color;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::DriveObjectType;
 use crate::editor::EditorView;
 use crate::pane_group::pane::IPaneType;
@@ -246,13 +246,13 @@ enum TerminalPrimaryLineFont {
     Monospace,
 }
 
-fn oz_icon_fill(theme: &ZapNGTheme) -> ZapNGThemeFill {
+fn oz_icon_fill(theme: &WarpTheme) -> WarpThemeFill {
     theme.main_text_color(theme.background())
 }
 
 fn render_pane_icon_with_status(
     variant: IconWithStatusVariant,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     render_icon_with_status(
         variant,
@@ -277,7 +277,7 @@ fn pane_row_background(
     is_selected: bool,
     is_hovered: bool,
     is_being_dragged: bool,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Option<ThemeFill> {
     if let Some(color) = pane_color {
         let opacity = if is_selected || is_hovered {
@@ -300,7 +300,7 @@ fn render_pane_row_element(
     padding: Padding,
     defer_events_to_children: bool,
     content: Box<dyn Element>,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     let detail_target = supports_vertical_tabs_detail_sidecar(&props.typed).then(|| {
         detail_target_for_hovered_row(
@@ -1158,7 +1158,7 @@ fn vertical_tabs_tab_bar_location(insert_index: usize, tab_count: usize) -> TabB
     }
 }
 
-fn render_vertical_tab_hover_indicator(theme: &ZapNGTheme) -> Box<dyn Element> {
+fn render_vertical_tab_hover_indicator(theme: &WarpTheme) -> Box<dyn Element> {
     ConstrainedBox::new(
         Container::new(Empty::new().finish())
             .with_background(ThemeFill::Solid(theme.accent().into()))
@@ -1189,7 +1189,7 @@ fn render_vertical_tab_insertion_target(
     insert_index: usize,
     tab_count: usize,
     is_drag_target: bool,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     let content = if is_drag_target {
         render_vertical_tab_hover_indicator(theme)
@@ -1214,7 +1214,7 @@ fn add_vertical_tab_insertion_target_overlay(
     is_drag_target: bool,
     parent_anchor: ParentAnchor,
     child_anchor: ChildAnchor,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) {
     stack.add_positioned_overlay_child(
         render_vertical_tab_insertion_target(insert_index, tab_count, is_drag_target, theme),
@@ -1237,7 +1237,7 @@ fn render_control_bar(
     let theme = appearance.theme();
     let sub_text = theme.sub_text_color(theme.background());
 
-    let search_icon = ConstrainedBox::new(ZapNGIcon::Search.to_zap_ng_ui_icon(sub_text).finish())
+    let search_icon = ConstrainedBox::new(WarpIcon::Search.to_warpui_icon(sub_text).finish())
         .with_width(SEARCH_ICON_SIZE)
         .with_height(SEARCH_ICON_SIZE)
         .finish();
@@ -1298,38 +1298,38 @@ fn render_detail_kind_badge_icon(
                 let color = session
                     .agent
                     .brand_color()
-                    .map(ZapNGThemeFill::Solid)
+                    .map(WarpThemeFill::Solid)
                     .unwrap_or_else(|| theme.accent());
                 return render_cli_agent_logo(session.agent, color, disabled_text);
             }
 
             let icon = if terminal_view.is_ambient_agent_session(app) {
-                ZapNGIcon::OzCloud
+                WarpIcon::OzCloud
             } else if terminal_view
                 .selected_conversation_display_title(app)
                 .is_some()
             {
-                ZapNGIcon::Oz
+                WarpIcon::Oz
             } else {
-                ZapNGIcon::Terminal
+                WarpIcon::Terminal
             };
             let color = match icon {
-                ZapNGIcon::Oz | ZapNGIcon::OzCloud => oz_icon_fill(theme),
-                ZapNGIcon::Terminal => disabled_text,
+                WarpIcon::Oz | WarpIcon::OzCloud => oz_icon_fill(theme),
+                WarpIcon::Terminal => disabled_text,
                 _ => sub_text,
             };
-            icon.to_zap_ng_ui_icon(color).finish()
+            icon.to_warpui_icon(color).finish()
         }
         TypedPane::Code(_) => icon_from_file_path(&props.title, appearance)
-            .unwrap_or_else(|| ZapNGIcon::Code2.to_zap_ng_ui_icon(sub_text).finish()),
+            .unwrap_or_else(|| WarpIcon::Code2.to_warpui_icon(sub_text).finish()),
         typed => {
             let fill = typed
-                .zap_ng_drive_object_type()
+                .warp_drive_object_type()
                 .map(|object_type| {
-                    ZapNGThemeFill::Solid(zap_ng_drive_icon_color(appearance, object_type))
+                    WarpThemeFill::Solid(warp_drive_icon_color(appearance, object_type))
                 })
                 .unwrap_or(sub_text);
-            typed.icon().to_zap_ng_ui_icon(fill).finish()
+            typed.icon().to_warpui_icon(fill).finish()
         }
     }
 }
@@ -1348,8 +1348,8 @@ fn render_settings_button(
         state.settings_button_mouse_state.clone(),
         move |hover_state| {
             let icon = ConstrainedBox::new(
-                ZapNGIcon::Settings
-                    .to_zap_ng_ui_icon(if is_popup_open { main_text } else { sub_text })
+                WarpIcon::Settings
+                    .to_warpui_icon(if is_popup_open { main_text } else { sub_text })
                     .finish(),
             )
             .with_width(16.)
@@ -2197,20 +2197,16 @@ fn render_group_action_buttons(
     action_buttons_mouse_state: MouseStateHandle,
     kebab_mouse_state: MouseStateHandle,
     close_mouse_state: MouseStateHandle,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     let meta_color = theme.sub_text_color(theme.background());
 
     let kebab_button = Hoverable::new(kebab_mouse_state, move |button_state| {
         let mut container = Container::new(
-            ConstrainedBox::new(
-                ZapNGIcon::DotsVertical
-                    .to_zap_ng_ui_icon(meta_color)
-                    .finish(),
-            )
-            .with_width(GROUP_ACTION_BUTTON_ICON_SIZE)
-            .with_height(GROUP_ACTION_BUTTON_ICON_SIZE)
-            .finish(),
+            ConstrainedBox::new(WarpIcon::DotsVertical.to_warpui_icon(meta_color).finish())
+                .with_width(GROUP_ACTION_BUTTON_ICON_SIZE)
+                .with_height(GROUP_ACTION_BUTTON_ICON_SIZE)
+                .finish(),
         )
         .with_padding(Padding::uniform(GROUP_ACTION_BUTTON_PADDING))
         .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
@@ -2230,7 +2226,7 @@ fn render_group_action_buttons(
 
     let close_button = Hoverable::new(close_mouse_state, move |button_state| {
         let mut container = Container::new(
-            ConstrainedBox::new(ZapNGIcon::X.to_zap_ng_ui_icon(meta_color).finish())
+            ConstrainedBox::new(WarpIcon::X.to_warpui_icon(meta_color).finish())
                 .with_width(GROUP_ACTION_BUTTON_ICON_SIZE)
                 .with_height(GROUP_ACTION_BUTTON_ICON_SIZE)
                 .finish(),
@@ -2378,8 +2374,8 @@ fn resolve_icon_with_status_variant(
     let main_text = theme.main_text_color(theme.background());
     let sub_text = theme.sub_text_color(theme.background());
 
-    let drive_color = |object_type: DriveObjectType| -> ZapNGThemeFill {
-        ZapNGThemeFill::Solid(zap_ng_drive_icon_color(appearance, object_type))
+    let drive_color = |object_type: DriveObjectType| -> WarpThemeFill {
+        WarpThemeFill::Solid(warp_drive_icon_color(appearance, object_type))
     };
 
     match typed {
@@ -2391,7 +2387,7 @@ fn resolve_icon_with_status_variant(
             } else {
                 // Plain terminal: use foreground color per design spec
                 IconWithStatusVariant::Neutral {
-                    icon: ZapNGIcon::Terminal,
+                    icon: WarpIcon::Terminal,
                     icon_color: main_text,
                 }
             }
@@ -2401,7 +2397,7 @@ fn resolve_icon_with_status_variant(
                 IconWithStatusVariant::NeutralElement { icon_element }
             } else {
                 IconWithStatusVariant::Neutral {
-                    icon: ZapNGIcon::Code2,
+                    icon: WarpIcon::Code2,
                     icon_color: sub_text,
                 }
             }
@@ -2412,7 +2408,7 @@ fn resolve_icon_with_status_variant(
             icon: typed.icon(),
             icon_color: main_text,
         },
-        // ZapNG Drive object types use their established index colors
+        // Warp Drive object types use their established index colors
         TypedPane::Notebook { is_plan } => IconWithStatusVariant::Neutral {
             icon: typed.icon(),
             icon_color: drive_color(DriveObjectType::Notebook {
@@ -2451,10 +2447,10 @@ fn has_unread_activity(_typed: &TypedPane<'_>, _app: &AppContext) -> bool {
 
 const INDICATOR_DOT_SIZE: f32 = 8.;
 
-fn render_title_indicator(theme: &ZapNGTheme) -> Box<dyn Element> {
+fn render_title_indicator(theme: &WarpTheme) -> Box<dyn Element> {
     ConstrainedBox::new(
-        ZapNGIcon::CircleFilled
-            .to_zap_ng_ui_icon(theme.accent())
+        WarpIcon::CircleFilled
+            .to_warpui_icon(theme.accent())
             .finish(),
     )
     .with_width(INDICATOR_DOT_SIZE)
@@ -2611,13 +2607,13 @@ impl TypedPane<'_> {
         }
     }
 
-    fn zap_ng_drive_object_type(&self) -> Option<DriveObjectType> {
-        typed_pane_zap_ng_drive_object_type(self)
+    fn warp_drive_object_type(&self) -> Option<DriveObjectType> {
+        typed_pane_warp_drive_object_type(self)
     }
 
     fn supports_vertical_tabs_detail_sidecar(&self) -> bool {
         matches!(self, TypedPane::Terminal(_) | TypedPane::Code(_))
-            || self.zap_ng_drive_object_type().is_some()
+            || self.warp_drive_object_type().is_some()
     }
     fn kind_label(&self) -> String {
         match self {
@@ -2664,25 +2660,25 @@ impl TypedPane<'_> {
         }
     }
 
-    fn icon(&self) -> ZapNGIcon {
+    fn icon(&self) -> WarpIcon {
         match self {
-            TypedPane::Terminal(_) => ZapNGIcon::Terminal,
-            TypedPane::Code(_) => ZapNGIcon::Code2,
-            TypedPane::CodeDiff => ZapNGIcon::Diff,
-            TypedPane::File => ZapNGIcon::File,
-            TypedPane::Notebook { is_plan: true } => ZapNGIcon::Compass,
-            TypedPane::Notebook { is_plan: false } => ZapNGIcon::Notebook,
-            TypedPane::Workflow { is_ai_prompt: true } => ZapNGIcon::Prompt,
+            TypedPane::Terminal(_) => WarpIcon::Terminal,
+            TypedPane::Code(_) => WarpIcon::Code2,
+            TypedPane::CodeDiff => WarpIcon::Diff,
+            TypedPane::File => WarpIcon::File,
+            TypedPane::Notebook { is_plan: true } => WarpIcon::Compass,
+            TypedPane::Notebook { is_plan: false } => WarpIcon::Notebook,
+            TypedPane::Workflow { is_ai_prompt: true } => WarpIcon::Prompt,
             TypedPane::Workflow {
                 is_ai_prompt: false,
-            } => ZapNGIcon::Workflow,
-            TypedPane::Settings => ZapNGIcon::Gear,
+            } => WarpIcon::Workflow,
+            TypedPane::Settings => WarpIcon::Gear,
             // ZapNG Wave 7-3:`TypedPane::EnvironmentManagement` icon arm 随 variant 物理删。
-            TypedPane::EnvVarCollection => ZapNGIcon::EnvVarCollection,
-            TypedPane::AIFact => ZapNGIcon::BookOpen,
-            TypedPane::AIDocument => ZapNGIcon::Compass,
-            TypedPane::ExecutionProfileEditor => ZapNGIcon::Lightning,
-            TypedPane::Other => ZapNGIcon::File,
+            TypedPane::EnvVarCollection => WarpIcon::EnvVarCollection,
+            TypedPane::AIFact => WarpIcon::BookOpen,
+            TypedPane::AIDocument => WarpIcon::Compass,
+            TypedPane::ExecutionProfileEditor => WarpIcon::Lightning,
+            TypedPane::Other => WarpIcon::File,
         }
     }
 }
@@ -2704,7 +2700,7 @@ fn pane_display_title_and_subtitle(
             .unwrap_or_default();
         let home_dir = dirs::home_dir();
         let home_str = home_dir.as_ref().and_then(|path| path.to_str());
-        let parent = zap_ng_util::path::user_friendly_path(&parent_raw, home_str).to_string();
+        let parent = warp_util::path::user_friendly_path(&parent_raw, home_str).to_string();
         (filename, parent)
     } else {
         (
@@ -3452,7 +3448,7 @@ fn compact_branch_subtitle_display(
 
 fn render_git_branch_text(
     branch: &str,
-    text_color: ZapNGThemeFill,
+    text_color: WarpThemeFill,
     font_size: f32,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
@@ -3460,7 +3456,7 @@ fn render_git_branch_text(
         .with_cross_axis_alignment(CrossAxisAlignment::Center)
         .with_spacing(2.)
         .with_child(
-            ConstrainedBox::new(UiIcon::GitBranch.to_zap_ng_ui_icon(text_color).finish())
+            ConstrainedBox::new(UiIcon::GitBranch.to_warpui_icon(text_color).finish())
                 .with_width(font_size - 2.)
                 .with_height(font_size - 2.)
                 .finish(),
@@ -3485,7 +3481,7 @@ enum MetadataLeftContent {
 
 fn render_text_line(
     text: &str,
-    text_color: ZapNGThemeFill,
+    text_color: WarpThemeFill,
     clip: ClipConfig,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
@@ -3518,7 +3514,7 @@ fn render_inline_tab_rename_editor(
 fn render_title_override(
     props: &PaneProps<'_>,
     font_size: f32,
-    text_color: ZapNGThemeFill,
+    text_color: WarpThemeFill,
     clip: ClipConfig,
     appearance: &Appearance,
     app: &AppContext,
@@ -3552,7 +3548,7 @@ fn render_pane_title_slot(
     props: &PaneProps<'_>,
     generated_title: impl FnOnce() -> Box<dyn Element>,
     font_size: f32,
-    text_color: ZapNGThemeFill,
+    text_color: WarpThemeFill,
     clip: ClipConfig,
     appearance: &Appearance,
     app: &AppContext,
@@ -3756,7 +3752,7 @@ fn render_summary_tab_item(
 fn render_summary_primary_label_line(
     label: &VerticalTabsSummaryPrimaryLabel,
     reserve_prefix_slot: bool,
-    text_color: ZapNGThemeFill,
+    text_color: WarpThemeFill,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     // Reserve a slot wide enough for the status pill so non-conversation lines align with
@@ -3795,7 +3791,7 @@ fn render_summary_primary_label_line(
 
 fn render_summary_overflow_line(
     hidden_count: usize,
-    text_color: ZapNGThemeFill,
+    text_color: WarpThemeFill,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     Text::new_inline(
@@ -3887,8 +3883,8 @@ fn render_summary_pane_kind_icon_circle(
     let padding = total_size * SUMMARY_INLINE_PADDING_RATIO;
     let (icon_element, background): (Box<dyn Element>, ElementFill) = match kind {
         SummaryPaneKind::OzAgent { .. } => (
-            ZapNGIcon::Oz
-                .to_zap_ng_ui_icon(oz_icon_fill(theme))
+            WarpIcon::Oz
+                .to_warpui_icon(oz_icon_fill(theme))
                 .finish(),
             theme.background().into(),
         ),
@@ -3896,7 +3892,7 @@ fn render_summary_pane_kind_icon_circle(
             let icon_color = agent.brand_icon_color();
             let icon_element = render_cli_agent_logo(
                 agent,
-                ZapNGThemeFill::Solid(icon_color),
+                WarpThemeFill::Solid(icon_color),
                 theme.sub_text_color(theme.background()),
             );
             (
@@ -3915,8 +3911,8 @@ fn render_summary_pane_kind_icon_circle(
         }
         SummaryPaneKind::Code { title } => (
             icon_from_file_path(&title, appearance).unwrap_or_else(|| {
-                ZapNGIcon::Code2
-                    .to_zap_ng_ui_icon(theme.sub_text_color(theme.background()))
+                WarpIcon::Code2
+                    .to_warpui_icon(theme.sub_text_color(theme.background()))
                     .finish()
             }),
             internal_colors::fg_overlay_2(theme).into(),
@@ -3935,7 +3931,7 @@ fn render_summary_pane_kind_icon_circle(
         | SummaryPaneKind::Other => {
             let (icon, icon_color) = summary_pane_kind_icon(kind, appearance);
             (
-                icon.to_zap_ng_ui_icon(icon_color).finish(),
+                icon.to_warpui_icon(icon_color).finish(),
                 internal_colors::fg_overlay_2(theme).into(),
             )
         }
@@ -3978,29 +3974,29 @@ fn ambient_agent_variant(kind: &SummaryPaneKind) -> Option<IconWithStatusVariant
 fn summary_pane_kind_icon(
     kind: SummaryPaneKind,
     appearance: &Appearance,
-) -> (ZapNGIcon, ZapNGThemeFill) {
+) -> (WarpIcon, WarpThemeFill) {
     let theme = appearance.theme();
     let main_text = theme.main_text_color(theme.background());
     let sub_text = theme.sub_text_color(theme.background());
-    let drive_color = |object_type: DriveObjectType| -> ZapNGThemeFill {
-        ZapNGThemeFill::Solid(zap_ng_drive_icon_color(appearance, object_type))
+    let drive_color = |object_type: DriveObjectType| -> WarpThemeFill {
+        WarpThemeFill::Solid(warp_drive_icon_color(appearance, object_type))
     };
 
     match kind {
-        SummaryPaneKind::Terminal => (ZapNGIcon::Terminal, main_text),
-        SummaryPaneKind::OzAgent { .. } => (ZapNGIcon::Oz, main_text),
+        SummaryPaneKind::Terminal => (WarpIcon::Terminal, main_text),
+        SummaryPaneKind::OzAgent { .. } => (WarpIcon::Oz, main_text),
         SummaryPaneKind::CLIAgent { agent, .. } => (
-            agent.icon().unwrap_or(ZapNGIcon::Terminal),
-            ZapNGThemeFill::Solid(agent.brand_icon_color()),
+            agent.icon().unwrap_or(WarpIcon::Terminal),
+            WarpThemeFill::Solid(agent.brand_icon_color()),
         ),
-        SummaryPaneKind::Code { .. } => (ZapNGIcon::Code2, sub_text),
-        SummaryPaneKind::CodeDiff => (ZapNGIcon::Diff, sub_text),
-        SummaryPaneKind::File => (ZapNGIcon::File, sub_text),
+        SummaryPaneKind::Code { .. } => (WarpIcon::Code2, sub_text),
+        SummaryPaneKind::CodeDiff => (WarpIcon::Diff, sub_text),
+        SummaryPaneKind::File => (WarpIcon::File, sub_text),
         SummaryPaneKind::Notebook { is_plan } => (
             if is_plan {
-                ZapNGIcon::Compass
+                WarpIcon::Compass
             } else {
-                ZapNGIcon::Notebook
+                WarpIcon::Notebook
             },
             drive_color(DriveObjectType::Notebook {
                 is_ai_document: is_plan,
@@ -4008,9 +4004,9 @@ fn summary_pane_kind_icon(
         ),
         SummaryPaneKind::Workflow { is_ai_prompt } => (
             if is_ai_prompt {
-                ZapNGIcon::Prompt
+                WarpIcon::Prompt
             } else {
-                ZapNGIcon::Workflow
+                WarpIcon::Workflow
             },
             if is_ai_prompt {
                 drive_color(DriveObjectType::AgentModeWorkflow)
@@ -4018,16 +4014,16 @@ fn summary_pane_kind_icon(
                 drive_color(DriveObjectType::Workflow)
             },
         ),
-        SummaryPaneKind::Settings => (ZapNGIcon::Gear, main_text),
+        SummaryPaneKind::Settings => (WarpIcon::Gear, main_text),
         // ZapNG Wave 7-3:`SummaryPaneKind::EnvironmentManagement` arm 随 variant 物理删。
         SummaryPaneKind::EnvVarCollection => (
-            ZapNGIcon::EnvVarCollection,
+            WarpIcon::EnvVarCollection,
             drive_color(DriveObjectType::EnvVarCollection),
         ),
-        SummaryPaneKind::AIFact => (ZapNGIcon::BookOpen, drive_color(DriveObjectType::AIFact)),
-        SummaryPaneKind::AIDocument => (ZapNGIcon::Compass, sub_text),
-        SummaryPaneKind::ExecutionProfileEditor => (ZapNGIcon::Lightning, sub_text),
-        SummaryPaneKind::Other => (ZapNGIcon::File, sub_text),
+        SummaryPaneKind::AIFact => (WarpIcon::BookOpen, drive_color(DriveObjectType::AIFact)),
+        SummaryPaneKind::AIDocument => (WarpIcon::Compass, sub_text),
+        SummaryPaneKind::ExecutionProfileEditor => (WarpIcon::Lightning, sub_text),
+        SummaryPaneKind::Other => (WarpIcon::File, sub_text),
     }
 }
 
@@ -4082,7 +4078,7 @@ fn render_summary_branch_line(
 fn render_terminal_primary_line_for_view(
     terminal_view: &TerminalView,
     appearance: &Appearance,
-    text_color: ZapNGThemeFill,
+    text_color: WarpThemeFill,
     app: &AppContext,
 ) -> Box<dyn Element> {
     let title_text = terminal_view.terminal_title_from_shell();
@@ -4118,7 +4114,7 @@ fn render_terminal_primary_line(
     primary_line: TerminalPrimaryLineData,
     terminal_view: &TerminalView,
     appearance: &Appearance,
-    text_color: ZapNGThemeFill,
+    text_color: WarpThemeFill,
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
 
@@ -4136,7 +4132,7 @@ fn render_terminal_primary_line(
             .with_child(
                 ConstrainedBox::new(
                     UiIcon::AlertTriangle
-                        .to_zap_ng_ui_icon(error_color.into())
+                        .to_warpui_icon(error_color.into())
                         .finish(),
                 )
                 .with_width(BADGE_ICON_SIZE)
@@ -4419,7 +4415,7 @@ fn render_pull_request_badge_content(label: &str, appearance: &Appearance) -> Bo
         .with_cross_axis_alignment(CrossAxisAlignment::Center)
         .with_spacing(4.)
         .with_child(
-            ConstrainedBox::new(UiIcon::Github.to_zap_ng_ui_icon(main_text_color).finish())
+            ConstrainedBox::new(UiIcon::Github.to_warpui_icon(main_text_color).finish())
                 .with_width(BADGE_ICON_SIZE)
                 .with_height(BADGE_ICON_SIZE)
                 .finish(),
@@ -4436,7 +4432,7 @@ fn compute_tab_group_color_mode(
     tab: &TabData,
     pane_group: &PaneGroup,
     visible_pane_ids: &[PaneId],
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
     app: &AppContext,
 ) -> TabGroupColorMode {
     // Manual override applies to the whole group.
@@ -4731,7 +4727,7 @@ pub(super) fn render_settings_popup(
                 Expanded::new(
                     1.,
                     render_popup_segment(
-                        ZapNGIcon::Menu01,
+                        WarpIcon::Menu01,
                         matches!(current_mode, VerticalTabsViewMode::Compact),
                         state.compact_segment_mouse_state.clone(),
                         VerticalTabsViewMode::Compact,
@@ -4745,7 +4741,7 @@ pub(super) fn render_settings_popup(
                 Expanded::new(
                     1.,
                     render_popup_segment(
-                        ZapNGIcon::Grid,
+                        WarpIcon::Grid,
                         matches!(current_mode, VerticalTabsViewMode::Expanded),
                         state.expanded_segment_mouse_state.clone(),
                         VerticalTabsViewMode::Expanded,
@@ -4770,7 +4766,7 @@ pub(super) fn render_settings_popup(
         .finish();
 
     // Divider between toggle and "Pane title as" section
-    let make_divider = |theme: &ZapNGTheme| {
+    let make_divider = |theme: &WarpTheme| {
         Container::new(
             ConstrainedBox::new(
                 Container::new(Empty::new().finish())
@@ -4971,7 +4967,7 @@ fn render_compact_subtitle_option(
     mouse_state: MouseStateHandle,
     value: VerticalTabsCompactSubtitle,
     appearance: &Appearance,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     const ICON_SIZE: f32 = 16.;
     const FONT_SIZE: f32 = 12.;
@@ -4980,7 +4976,7 @@ fn render_compact_subtitle_option(
     let main_text = theme.main_text_color(theme.background());
     Hoverable::new(mouse_state, move |hover_state| {
         let check_icon: Box<dyn Element> = if is_selected {
-            ConstrainedBox::new(ZapNGIcon::Check.to_zap_ng_ui_icon(main_text).finish())
+            ConstrainedBox::new(WarpIcon::Check.to_warpui_icon(main_text).finish())
                 .with_width(ICON_SIZE)
                 .with_height(ICON_SIZE)
                 .finish()
@@ -5023,7 +5019,7 @@ fn render_tab_item_mode_option(
     mouse_state: MouseStateHandle,
     value: VerticalTabsTabItemMode,
     appearance: &Appearance,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     const ICON_SIZE: f32 = 16.;
     const FONT_SIZE: f32 = 12.;
@@ -5032,7 +5028,7 @@ fn render_tab_item_mode_option(
     let main_text = theme.main_text_color(theme.background());
     Hoverable::new(mouse_state, move |hover_state| {
         let check_icon: Box<dyn Element> = if is_selected {
-            ConstrainedBox::new(ZapNGIcon::Check.to_zap_ng_ui_icon(main_text).finish())
+            ConstrainedBox::new(WarpIcon::Check.to_warpui_icon(main_text).finish())
                 .with_width(ICON_SIZE)
                 .with_height(ICON_SIZE)
                 .finish()
@@ -5075,7 +5071,7 @@ fn render_primary_info_option(
     mouse_state: MouseStateHandle,
     value: VerticalTabsPrimaryInfo,
     appearance: &Appearance,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     const ICON_SIZE: f32 = 16.;
     const FONT_SIZE: f32 = 12.;
@@ -5084,7 +5080,7 @@ fn render_primary_info_option(
     let main_text = theme.main_text_color(theme.background());
     Hoverable::new(mouse_state, move |hover_state| {
         let check_icon: Box<dyn Element> = if is_selected {
-            ConstrainedBox::new(ZapNGIcon::Check.to_zap_ng_ui_icon(main_text).finish())
+            ConstrainedBox::new(WarpIcon::Check.to_warpui_icon(main_text).finish())
                 .with_width(ICON_SIZE)
                 .with_height(ICON_SIZE)
                 .finish()
@@ -5133,7 +5129,7 @@ fn render_show_toggle_option(
     action: WorkspaceAction,
     info_tooltip: Option<ShowToggleInfoTooltip>,
     appearance: &Appearance,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     const ICON_SIZE: f32 = 16.;
     const FONT_SIZE: f32 = 12.;
@@ -5150,7 +5146,7 @@ fn render_show_toggle_option(
 
     Hoverable::new(mouse_state, move |hover_state| {
         let check_icon: Box<dyn Element> = if is_enabled {
-            ConstrainedBox::new(ZapNGIcon::Check.to_zap_ng_ui_icon(main_text).finish())
+            ConstrainedBox::new(WarpIcon::Check.to_warpui_icon(main_text).finish())
                 .with_width(ICON_SIZE)
                 .with_height(ICON_SIZE)
                 .finish()
@@ -5173,7 +5169,7 @@ fn render_show_toggle_option(
         {
             let builder = ui_builder.clone();
             let info_icon = Hoverable::new(info_ms, move |info_hover| {
-                let icon = ConstrainedBox::new(UiIcon::Info.to_zap_ng_ui_icon(info_color).finish())
+                let icon = ConstrainedBox::new(UiIcon::Info.to_warpui_icon(info_color).finish())
                     .with_width(INFO_ICON_SIZE)
                     .with_height(INFO_ICON_SIZE)
                     .finish();
@@ -5220,12 +5216,12 @@ fn render_show_toggle_option(
 }
 
 fn render_popup_segment(
-    icon: ZapNGIcon,
+    icon: WarpIcon,
     is_selected: bool,
     mouse_state: MouseStateHandle,
     mode: VerticalTabsViewMode,
-    theme: &ZapNGTheme,
-    icon_color: ZapNGThemeFill,
+    theme: &WarpTheme,
+    icon_color: WarpThemeFill,
 ) -> Box<dyn Element> {
     Hoverable::new(mouse_state, move |hover_state| {
         let background = if is_selected {
@@ -5238,7 +5234,7 @@ fn render_popup_segment(
 
         Container::new(
             Align::new(
-                ConstrainedBox::new(icon.to_zap_ng_ui_icon(icon_color).finish())
+                ConstrainedBox::new(icon.to_warpui_icon(icon_color).finish())
                     .with_width(COMPACT_ICON_SIZE)
                     .with_height(COMPACT_ICON_SIZE)
                     .finish(),
@@ -5263,7 +5259,7 @@ fn render_popup_text_segment(
     mouse_state: MouseStateHandle,
     granularity: VerticalTabsDisplayGranularity,
     appearance: &Appearance,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     let main_text = theme.main_text_color(theme.background());
     let sub_text = theme.sub_text_color(theme.background());
@@ -5430,25 +5426,25 @@ fn detail_sidecar_width_and_bounds(available_width: f32) -> (f32, PositionedElem
 }
 
 struct DetailSidecarTextColors {
-    main: ZapNGThemeFill,
-    sub: ZapNGThemeFill,
-    disabled: ZapNGThemeFill,
+    main: WarpThemeFill,
+    sub: WarpThemeFill,
+    disabled: WarpThemeFill,
 }
 
-fn detail_sidecar_background(theme: &ZapNGTheme) -> ColorU {
+fn detail_sidecar_background(theme: &WarpTheme) -> ColorU {
     theme
         .background()
         .blend(&internal_colors::fg_overlay_2(theme))
         .into_solid()
 }
 
-fn detail_sidecar_border_fill(theme: &ZapNGTheme) -> ThemeFill {
+fn detail_sidecar_border_fill(theme: &WarpTheme) -> ThemeFill {
     theme
         .background()
         .blend(&internal_colors::fg_overlay_4(theme))
 }
 
-fn detail_sidecar_text_colors(theme: &ZapNGTheme) -> DetailSidecarTextColors {
+fn detail_sidecar_text_colors(theme: &WarpTheme) -> DetailSidecarTextColors {
     let bg = ThemeFill::Solid(detail_sidecar_background(theme));
     DetailSidecarTextColors {
         main: theme.main_text_color(bg),
@@ -5461,7 +5457,7 @@ fn render_detail_badge(
     label: impl Into<String>,
     icon: Option<Box<dyn Element>>,
     background: Option<ThemeFill>,
-    text_color: ZapNGThemeFill,
+    text_color: WarpThemeFill,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     let mut content = Flex::row()
@@ -5504,17 +5500,14 @@ fn render_detail_status_pill(
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(4.)
             .with_child(
-                ConstrainedBox::new(
-                    icon.to_zap_ng_ui_icon(ZapNGThemeFill::Solid(color))
-                        .finish(),
-                )
-                .with_width(12.)
-                .with_height(12.)
-                .finish(),
+                ConstrainedBox::new(icon.to_warpui_icon(WarpThemeFill::Solid(color)).finish())
+                    .with_width(12.)
+                    .with_height(12.)
+                    .finish(),
             )
             .with_child(
                 Text::new_inline(status.to_string(), appearance.ui_font_family(), 10.)
-                    .with_color(ZapNGThemeFill::Solid(color).into())
+                    .with_color(WarpThemeFill::Solid(color).into())
                     .finish(),
             )
             .finish(),
@@ -5528,7 +5521,7 @@ fn render_detail_status_pill(
 fn render_detail_wrapping_text(
     text: impl Into<String>,
     font_size: f32,
-    color: ZapNGThemeFill,
+    color: WarpThemeFill,
     style: Option<Properties>,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
@@ -5543,7 +5536,7 @@ fn render_detail_wrapping_text(
 
 fn render_terminal_detail_primary_line(
     primary_line: &TerminalPrimaryLineData,
-    color: ZapNGThemeFill,
+    color: WarpThemeFill,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     let font_family = match primary_line {
@@ -5788,7 +5781,7 @@ fn render_code_detail_section(
         .finish()
 }
 
-fn render_zap_ng_drive_object_detail_section(
+fn render_warp_drive_object_detail_section(
     props: &PaneProps<'_>,
     appearance: &Appearance,
     app: &AppContext,
@@ -5823,7 +5816,7 @@ fn code_detail_kind_label(file_name: &str) -> Option<String> {
     language_by_filename(Path::new(file_name)).map(|language| language.display_name().to_string())
 }
 
-fn typed_pane_zap_ng_drive_object_type(typed: &TypedPane<'_>) -> Option<DriveObjectType> {
+fn typed_pane_warp_drive_object_type(typed: &TypedPane<'_>) -> Option<DriveObjectType> {
     match typed {
         TypedPane::Notebook { is_plan } => Some(DriveObjectType::Notebook {
             is_ai_document: *is_plan,
@@ -5865,7 +5858,7 @@ fn render_detail_section(
         | TypedPane::Workflow { .. }
         | TypedPane::EnvVarCollection
         | TypedPane::AIFact
-        | TypedPane::AIDocument => render_zap_ng_drive_object_detail_section(props, appearance, app),
+        | TypedPane::AIDocument => render_warp_drive_object_detail_section(props, appearance, app),
         TypedPane::CodeDiff
         | TypedPane::File
         | TypedPane::Settings

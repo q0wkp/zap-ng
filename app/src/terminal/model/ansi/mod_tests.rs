@@ -9,8 +9,8 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use hex;
-use zap_ng_core::command::ExitCode;
-use zap_ng_ui::color::ColorU;
+use warp_core::command::ExitCode;
+use warpui::color::ColorU;
 
 use super::*;
 use crate::terminal::model::ansi::InputBufferValue;
@@ -224,7 +224,7 @@ impl Handler for MockHandler {
         self.d_proto_hooks.push(DProtoHook::InitSsh { value: data })
     }
 
-    fn sourced_rc_file(&mut self, data: SourcedRcFileForZapNGValue) {
+    fn sourced_rc_file(&mut self, data: SourcedRcFileForWarpValue) {
         self.d_proto_hooks
             .push(DProtoHook::SourcedRcFileForWarp { value: data })
     }
@@ -748,7 +748,7 @@ fn parse_sourced_rc_file_hook() {
     match handler.d_proto_hooks.first().unwrap() {
         DProtoHook::SourcedRcFileForWarp { value } => assert_eq!(
             *value,
-            SourcedRcFileForZapNGValue {
+            SourcedRcFileForWarpValue {
                 shell: "zsh".to_owned(),
                 uname: None,
                 tmux: None,
@@ -775,7 +775,7 @@ fn parse_sourced_rc_file_hook_with_uname() {
     match handler.d_proto_hooks.first().unwrap() {
         DProtoHook::SourcedRcFileForWarp { value } => assert_eq!(
             *value,
-            SourcedRcFileForZapNGValue {
+            SourcedRcFileForWarpValue {
                 shell: "zsh".to_owned(),
                 uname: Some("Darwin".to_owned()),
                 tmux: None,

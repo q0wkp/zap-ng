@@ -6,10 +6,10 @@
 use float_cmp::ApproxEq;
 use string_offset::CharOffset;
 use sum_tree::{SeekBias, SumTree};
-use zap_ng_ui::SizeConstraint;
-use zap_ng_ui::geometry::rect::RectF;
-use zap_ng_ui::geometry::vector::{Vector2F, vec2f};
-use zap_ng_ui::units::{IntoPixels, Pixels};
+use warpui::SizeConstraint;
+use warpui::geometry::rect::RectF;
+use warpui::geometry::vector::{Vector2F, vec2f};
+use warpui::units::{IntoPixels, Pixels};
 
 use super::positioned::PositionedCursor;
 use super::{

@@ -15,18 +15,18 @@ use smol_str::SmolStr;
 use unindent::Unindent;
 #[cfg(feature = "voice_input")]
 use voice_input::VoiceInputToggledFrom;
-use watcher::HomeDirectoryWatcher;
-use workflows::workflow::{Argument, ArgumentType, Workflow};
-use workflows::{WorkflowObject, WorkflowObjectModel};
-use zap_ng_completer::completer::{
+use warp_completer::completer::{
     EngineFileType, Match, MatchStrategy, MatchedSuggestion, Priority, Suggestion,
     SuggestionResults, SuggestionType,
 };
-use zap_ng_completer::meta::Span;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::text::SelectionType;
-use zap_ng_ui::{App, ReadModel, UpdateView, WindowId};
-use zap_ng_util::user_input::UserInput;
+use warp_completer::meta::Span;
+use warp_util::user_input::UserInput;
+use warpui::platform::WindowStyle;
+use warpui::text::SelectionType;
+use warpui::{App, ReadModel, UpdateView, WindowId};
+use watcher::HomeDirectoryWatcher;
+use workflows::workflow::{Argument, ArgumentType, Workflow};
+use workflows::{WorkflowObject, WorkflowObjectModel};
 
 use super::*;
 use crate::ai::agent::DriveObjectPayload;
@@ -87,10 +87,10 @@ use crate::terminal::writeable_pty::command_history::update_command_history;
 use crate::terminal::TerminalView;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::themes::theme::AnsiColorIdentifier;
+use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
 use crate::workspace::{ActiveSession, OneTimeModalModel, ToastStack, WorkspaceRegistry};
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
 use crate::{experiments, GlobalResourceHandles, GlobalResourceHandlesProvider};
 
 pub fn initialize_app(app: &mut App) {
@@ -150,7 +150,7 @@ pub fn initialize_app(app: &mut App) {
         crate::ai::document::ai_document_model::AIDocumentModel::new_for_test()
     });
     app.add_singleton_model(HomeDirectoryWatcher::new_for_test);
-    app.add_singleton_model(ZapNGManagedPathsWatcher::new_for_testing);
+    app.add_singleton_model(WarpManagedPathsWatcher::new_for_testing);
     app.add_singleton_model(SkillManager::new);
 
     // Add GlobalResourceHandlesProvider for persistence
@@ -1150,7 +1150,7 @@ fn test_history_up_for_shared_session_executor() {
 }
 
 fn selected_inline_history_command(
-    history_menu: &zap_ng_ui::ViewHandle<super::inline_history::InlineHistoryMenuView>,
+    history_menu: &warpui::ViewHandle<super::inline_history::InlineHistoryMenuView>,
     app: &App,
 ) -> Option<String> {
     history_menu.read(app, |view, ctx| {
@@ -7294,9 +7294,9 @@ fn test_custom_terminal_page_scroll_binding_applies_when_prompt_is_focused() {
         app.update(|ctx| {
             ctx.set_custom_trigger(
                 "terminal:scroll_up_one_page".to_owned(),
-                zap_ng_ui::keymap::Trigger::Keystrokes(vec![
-                    Keystroke::parse("shift-pageup").unwrap()
-                ]),
+                warpui::keymap::Trigger::Keystrokes(
+                    vec![Keystroke::parse("shift-pageup").unwrap()],
+                ),
             );
         });
 

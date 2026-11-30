@@ -6,11 +6,11 @@
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::icons::Icon as ZapNGIcon;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::{Fill as ZapNGThemeFill, ZapNGTheme};
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::elements::{
+use warp_core::ui::icons::Icon as WarpIcon;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::{Fill as WarpThemeFill, WarpTheme};
+use warpui::assets::asset_cache::AssetSource;
+use warpui::elements::{
     CacheOption, ChildAnchor, ConstrainedBox, Container, CornerRadius, Element, Image,
     OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack,
 };
@@ -106,8 +106,8 @@ const OMP_LOGO_PATH: &str = "bundled/svg/omp.svg";
 
 pub(crate) fn render_cli_agent_logo(
     agent: CLIAgent,
-    icon_color: ZapNGThemeFill,
-    fallback_icon_color: ZapNGThemeFill,
+    icon_color: WarpThemeFill,
+    fallback_icon_color: WarpThemeFill,
 ) -> Box<dyn Element> {
     let multi_color_logo_path = match agent {
         CLIAgent::DeepSeek => Some(DEEPSEEK_LOGO_PATH),
@@ -120,10 +120,10 @@ pub(crate) fn render_cli_agent_logo(
     } else {
         agent
             .icon()
-            .map(|icon| icon.to_zap_ng_ui_icon(icon_color).finish())
+            .map(|icon| icon.to_warpui_icon(icon_color).finish())
             .unwrap_or_else(|| {
-                ZapNGIcon::Terminal
-                    .to_zap_ng_ui_icon(fallback_icon_color)
+                WarpIcon::Terminal
+                    .to_warpui_icon(fallback_icon_color)
                     .finish()
             })
     }
@@ -133,8 +133,8 @@ pub(crate) fn render_cli_agent_logo(
 pub(crate) enum IconWithStatusVariant {
     /// A generic icon with a given color on an overlay background.
     Neutral {
-        icon: ZapNGIcon,
-        icon_color: ZapNGThemeFill,
+        icon: WarpIcon,
+        icon_color: WarpThemeFill,
     },
     /// A pre-built icon element on an overlay background.
     NeutralElement { icon_element: Box<dyn Element> },
@@ -166,14 +166,14 @@ pub(crate) fn render_icon_with_status(
     variant: IconWithStatusVariant,
     total_size: f32,
     overlay_extra_overhang_ratio: f32,
-    theme: &ZapNGTheme,
-    badge_ring_background: ZapNGThemeFill,
+    theme: &WarpTheme,
+    badge_ring_background: WarpThemeFill,
 ) -> Box<dyn Element> {
     let sub_text = theme.sub_text_color(theme.background());
 
     match variant {
         IconWithStatusVariant::Neutral { icon, icon_color } => render_neutral_circle(
-            icon.to_zap_ng_ui_icon(icon_color).finish(),
+            icon.to_warpui_icon(icon_color).finish(),
             internal_colors::fg_overlay_2(theme),
             total_size,
         ),
@@ -192,13 +192,13 @@ pub(crate) fn render_icon_with_status(
             // matching the treatment used in the agent view header. Non-ambient runs
             // continue to use the plain `Oz` glyph.
             let oz_glyph = if is_ambient {
-                ZapNGIcon::OzCloud
+                WarpIcon::OzCloud
             } else {
-                ZapNGIcon::Oz
+                WarpIcon::Oz
             };
             let circle = render_circle(
                 oz_glyph
-                    .to_zap_ng_ui_icon(theme.main_text_color(theme.background()))
+                    .to_warpui_icon(theme.main_text_color(theme.background()))
                     .finish(),
                 circle_background,
                 total_size,
@@ -223,7 +223,7 @@ pub(crate) fn render_icon_with_status(
                 .unwrap_or(ColorU::new(100, 100, 100, 255));
             let icon_color = agent.brand_icon_color();
             let icon_element =
-                render_cli_agent_logo(agent, ZapNGThemeFill::Solid(icon_color), sub_text);
+                render_cli_agent_logo(agent, WarpThemeFill::Solid(icon_color), sub_text);
             // The multi-colour logos are drawn on the theme background, not a brand colour.
             let background = if matches!(
                 agent,
@@ -254,7 +254,7 @@ pub(crate) fn render_icon_with_status(
 /// `attach_status_overlay` to occupy the full `total_size` footprint.
 fn render_circle(
     icon_element: Box<dyn Element>,
-    background: ZapNGThemeFill,
+    background: WarpThemeFill,
     total_size: f32,
 ) -> Box<dyn Element> {
     let icon = icon_size(total_size);
@@ -278,7 +278,7 @@ fn render_circle(
 /// requested bounding box rather than shrinking to `circle_size(total)`.
 fn render_neutral_circle(
     icon_element: Box<dyn Element>,
-    background: ZapNGThemeFill,
+    background: WarpThemeFill,
     total_size: f32,
 ) -> Box<dyn Element> {
     let glyph = total_size * NEUTRAL_GLYPH_RATIO;
@@ -302,8 +302,8 @@ fn attach_status_overlay(
     is_ambient: bool,
     total_size: f32,
     overlay_extra_overhang_ratio: f32,
-    theme: &ZapNGTheme,
-    badge_ring_background: ZapNGThemeFill,
+    theme: &WarpTheme,
+    badge_ring_background: WarpThemeFill,
 ) -> Box<dyn Element> {
     if is_ambient {
         render_with_cloud_status_badge(
@@ -332,12 +332,12 @@ fn render_with_cloud_status_badge(
     status: Option<&ConversationStatus>,
     total_size: f32,
     overlay_extra_overhang_ratio: f32,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     let cloud_diameter = cloud_icon_size(total_size);
     let cloud = ConstrainedBox::new(
-        ZapNGIcon::CloudFilled
-            .to_zap_ng_ui_icon(ZapNGThemeFill::Solid(ColorU::white()))
+        WarpIcon::CloudFilled
+            .to_warpui_icon(WarpThemeFill::Solid(ColorU::white()))
             .finish(),
     )
     .with_width(cloud_diameter)
@@ -348,13 +348,11 @@ fn render_with_cloud_status_badge(
         Some(status) => {
             let (icon, color) = status.status_icon_and_color(theme);
             let inner = status_in_cloud_size(total_size);
-            let status_icon = ConstrainedBox::new(
-                icon.to_zap_ng_ui_icon(ZapNGThemeFill::Solid(color))
-                    .finish(),
-            )
-            .with_width(inner)
-            .with_height(inner)
-            .finish();
+            let status_icon =
+                ConstrainedBox::new(icon.to_warpui_icon(WarpThemeFill::Solid(color)).finish())
+                    .with_width(inner)
+                    .with_height(inner)
+                    .finish();
             let mut stack = Stack::new().with_child(cloud);
             // The CloudFilled SVG's visual center of mass sits below the container's
             // geometric center (the cloud is wider at the bottom than the top), so we
@@ -402,8 +400,8 @@ fn render_with_optional_status_badge(
     status: Option<&ConversationStatus>,
     total_size: f32,
     overlay_extra_overhang_ratio: f32,
-    theme: &ZapNGTheme,
-    badge_ring_background: ZapNGThemeFill,
+    theme: &WarpTheme,
+    badge_ring_background: WarpThemeFill,
 ) -> Box<dyn Element> {
     let Some(status) = status else {
         // No status badge: still occupy the full `total_size` footprint so the agent
@@ -417,13 +415,10 @@ fn render_with_optional_status_badge(
     let (icon, color) = status.status_icon_and_color(theme);
     let badge_icon_diameter = badge_icon_size(total_size);
     let pad = badge_padding(total_size);
-    let badge_icon = ConstrainedBox::new(
-        icon.to_zap_ng_ui_icon(ZapNGThemeFill::Solid(color))
-            .finish(),
-    )
-    .with_width(badge_icon_diameter)
-    .with_height(badge_icon_diameter)
-    .finish();
+    let badge_icon = ConstrainedBox::new(icon.to_warpui_icon(WarpThemeFill::Solid(color)).finish())
+        .with_width(badge_icon_diameter)
+        .with_height(badge_icon_diameter)
+        .finish();
     let badge = Container::new(badge_icon)
         .with_uniform_padding(pad)
         .with_corner_radius(CornerRadius::with_all(Radius::Percentage(50.)))

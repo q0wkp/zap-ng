@@ -15,7 +15,7 @@ pub use maa::{
     PassiveSuggestionsEvent as MaaPassiveSuggestionsEvent,
     PassiveSuggestionsModel as MaaPassiveSuggestionsModel,
 };
-use zap_ng_ui::ModelHandle;
+use warpui::ModelHandle;
 
 #[derive(Clone)]
 pub struct PassiveSuggestionsModels {

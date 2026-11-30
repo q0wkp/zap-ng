@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::AppContext;
+use warpui::AppContext;
 
 use super::{Space, StoredObject};
 use crate::drive::folders::FolderObject;
-use crate::drive::items::ZapNGDriveItemId;
+use crate::drive::items::WarpDriveItemId;
 use crate::drive::ObjectTypeAndId;
 use crate::ui_components::breadcrumb::Breadcrumb;
 
@@ -55,10 +55,10 @@ pub enum ContainingObjectKind {
 }
 
 impl ContainingObjectKind {
-    pub fn into_item_id(self) -> ZapNGDriveItemId {
+    pub fn into_item_id(self) -> WarpDriveItemId {
         match self {
-            ContainingObjectKind::Space(space) => ZapNGDriveItemId::Space(space),
-            ContainingObjectKind::Object(object) => ZapNGDriveItemId::Object(object),
+            ContainingObjectKind::Space(space) => WarpDriveItemId::Space(space),
+            ContainingObjectKind::Object(object) => WarpDriveItemId::Object(object),
         }
     }
 }

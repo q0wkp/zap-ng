@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use tests::buffer::RangesWhenEditing;
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::*;
 use crate::editor::tests::{sample_text, RandomCharIter};

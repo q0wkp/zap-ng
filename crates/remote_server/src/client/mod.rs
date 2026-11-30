@@ -13,8 +13,8 @@ use std::time::Duration;
 use dashmap::DashMap;
 use futures::channel::oneshot;
 use futures::io::{AsyncRead, AsyncWrite};
-use zap_ng_core::{safe_error, safe_warn, SessionId};
-use zap_ng_ui::r#async::{executor, FutureExt as _, TransportStream};
+use warp_core::{safe_error, safe_warn, SessionId};
+use warpui::r#async::{executor, FutureExt as _, TransportStream};
 
 use crate::codebase_index_proto::{
     proto_to_codebase_index_status_updated, proto_to_codebase_index_statuses_snapshot,
@@ -113,7 +113,7 @@ pub struct InitializeParams {
 /// This type does **not** own the child subprocess whose stdio backs it.
 /// For transports that spawn a subprocess (e.g. SSH), the caller is
 /// responsible for holding the `Child` for the lifetime of the session
-/// so that `kill_on_drop` fires when teardown occurs. In ZapNG this is
+/// so that `kill_on_drop` fires when teardown occurs. In Warp this is
 /// the `RemoteServerManager`, which stores the child in
 /// `RemoteSessionState` alongside the `Arc<RemoteServerClient>`. That
 /// way the child's lifetime is gated by the manager's session map
@@ -146,7 +146,7 @@ impl RemoteServerClient {
     /// The caller retains ownership of the `Child` itself. Typically the
     /// caller spawns the `Command` with `kill_on_drop(true)` and stashes
     /// the returned `Child` somewhere whose lifetime matches the
-    /// session's (in ZapNG, on the `RemoteServerManager`'s
+    /// session's (in Warp, on the `RemoteServerManager`'s
     /// `RemoteSessionState`). Dropping the `Child` there triggers
     /// SIGKILL on the subprocess, regardless of how many
     /// `Arc<RemoteServerClient>` clones are still alive.

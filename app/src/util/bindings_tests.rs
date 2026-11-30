@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: limited the paste binding tests to Linux after Windows support was dropped; renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::keymap::{EditableBinding, Keystroke, Trigger};
-use zap_ng_ui::platform::OperatingSystem;
-use zap_ng_ui::App;
+use warpui::keymap::{EditableBinding, Keystroke, Trigger};
+use warpui::platform::OperatingSystem;
+use warpui::App;
 
 use crate::terminal;
 #[cfg(target_os = "linux")]

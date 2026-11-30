@@ -5,14 +5,14 @@
 
 use std::sync::Arc;
 
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult,
     DropShadow, Empty, EventHandler, Fill as ElementFill, Flex, Hoverable, MainAxisSize,
     MouseState, MouseStateHandle, ParentElement, Radius, Shrinkable, SizeConstraintCondition,
     SizeConstraintSwitch,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::{Action, AppContext, Element, EventContext, SingletonEntity};
+use warpui::platform::Cursor;
+use warpui::{Action, AppContext, Element, EventContext, SingletonEntity};
 
 use super::data_source::QueryResult;
 use crate::appearance::Appearance;

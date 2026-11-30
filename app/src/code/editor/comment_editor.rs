@@ -8,17 +8,17 @@ use std::cell::RefCell;
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warpui::elements::{
     Border, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex,
     MainAxisAlignment, MainAxisSize, ParentElement, Radius, Shrinkable, Text,
 };
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::text_layout::ClipConfig;
-use zap_ng_ui::units::Pixels;
-use zap_ng_ui::{
+use warpui::keymap::Keystroke;
+use warpui::text_layout::ClipConfig;
+use warpui::units::Pixels;
+use warpui::{
     AppContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
@@ -333,7 +333,7 @@ impl CommentEditor {
         let theme = appearance.theme();
         let sub_text_color = theme.sub_text_color(Fill::Solid(background)).into_solid();
         let icon = Icon::Github
-            .to_zap_ng_ui_icon(Fill::Solid(sub_text_color))
+            .to_warpui_icon(Fill::Solid(sub_text_color))
             .finish();
 
         let label = Text::new(

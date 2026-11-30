@@ -10,8 +10,8 @@ use chrono::DateTime;
 use handlebars::get_arguments;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::{AppContext, SingletonEntity as _};
+use warp_core::ui::appearance::Appearance;
+use warpui::{AppContext, SingletonEntity as _};
 
 use crate::cloud_object::model::generic_string_model::{
     GenericStringModel, GenericStringObjectId, StringModel,
@@ -22,7 +22,7 @@ use crate::cloud_object::{
     GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
     UniquePer,
 };
-use crate::drive::items::ZapNGDriveItem;
+use crate::drive::items::WarpDriveItem;
 use crate::server::datetime_ext::DateTimeExt;
 use crate::server::ids::SyncId;
 
@@ -270,16 +270,16 @@ impl StringModel for TemplatableMCPServer {
         })
     }
 
-    fn renders_in_zap_ng_drive(&self) -> bool {
+    fn renders_in_warp_drive(&self) -> bool {
         false
     }
 
-    fn to_zap_ng_drive_item(
+    fn to_warp_drive_item(
         &self,
         _id: SyncId,
         _appearance: &Appearance,
         _templatable_mcp_server: &TemplatableMCPServerObject,
-    ) -> Option<Box<dyn ZapNGDriveItem>> {
+    ) -> Option<Box<dyn WarpDriveItem>> {
         None
     }
 }

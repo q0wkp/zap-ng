@@ -11,16 +11,16 @@ use std::time::Duration;
 use instant::Instant;
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
+use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
 use warp_multi_agent_api as api;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::shimmering_text::ShimmeringTextStateHandle;
-use zap_ng_ui::elements::{Border, Container, Empty, Flex, MouseStateHandle, ParentElement, Text};
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::r#async::{SpawnedFutureHandle, Timer};
-use zap_ng_ui::{
+use warpui::elements::shimmering_text::ShimmeringTextStateHandle;
+use warpui::elements::{Border, Container, Empty, Flex, MouseStateHandle, ParentElement, Text};
+use warpui::keymap::Keystroke;
+use warpui::presenter::ChildView;
+use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::{
     AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
@@ -28,9 +28,9 @@ use zap_ng_ui::{
 use super::cli_controller::{CLISubagentController, CLISubagentEvent, UserTakeOverReason};
 use super::model::{AIBlockModel, AIBlockModelImpl, AIBlockOutputStatus};
 use super::view_impl::common::{
-    render_switch_control_to_user_button, render_zapnging_indicator,
-    render_zapnging_indicator_base, ButtonProps, ForceRefreshButtonProps, MaybeShimmeringText,
-    ZapNGingIndicatorProps, ZapNGingProps, LOAD_OUTPUT_MESSAGE, WAITING_FOR_USER_INPUT_MESSAGE,
+    render_switch_control_to_user_button, render_warping_indicator, render_warping_indicator_base,
+    ButtonProps, ForceRefreshButtonProps, MaybeShimmeringText, WarpingIndicatorProps, WarpingProps,
+    LOAD_OUTPUT_MESSAGE, WAITING_FOR_USER_INPUT_MESSAGE,
 };
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
@@ -64,7 +64,7 @@ use crate::terminal::input::SET_INPUT_MODE_TERMINAL_ACTION_NAME;
 use crate::terminal::model::block::LONG_RUNNING_COMMAND_DURATION_MS;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::view::ambient_agent::{AmbientAgentViewModel, AmbientAgentViewModelEvent};
-use crate::terminal::zapngify::render::LEFT_STRIPE_WIDTH;
+use crate::terminal::warpify::render::LEFT_STRIPE_WIDTH;
 use crate::terminal::{
     TerminalModel, CANCEL_COMMAND_KEYBINDING, TOGGLE_AUTOEXECUTE_MODE_KEYBINDING,
     TOGGLE_HIDE_CLI_RESPONSES_KEYBINDING, TOGGLE_QUEUE_NEXT_PROMPT_KEYBINDING,
@@ -736,7 +736,7 @@ impl BlocklistAIStatusBar {
         }
     }
 
-    fn render_zapnging_indicator_for_latest_exchange(
+    fn render_warping_indicator_for_latest_exchange(
         &self,
         app: &AppContext,
     ) -> Option<Box<dyn Element>> {
@@ -751,12 +751,12 @@ impl BlocklistAIStatusBar {
                 .is_some_and(|metadata| {
                     !metadata.should_hide_block() && metadata.long_running_control_state().is_none()
                 });
-        let should_render_zapnging = !model.request_type(app).is_passive()
+        let should_render_warping = !model.request_type(app).is_passive()
             && !has_expanded_requested_command_with_no_subagent
             && (conversation.status().is_in_progress()
                 || (active_block.is_agent_in_control() && !active_block.is_agent_blocked()));
 
-        if !should_render_zapnging {
+        if !should_render_warping {
             return None;
         }
 
@@ -791,24 +791,24 @@ impl BlocklistAIStatusBar {
             })
             .unwrap_or((None, None));
 
-        let fallback_zapnging_text = resolve_fallback_zapnging_message(
+        let fallback_warping_text = resolve_fallback_warping_message(
             current_is_fallback,
             current_display_name,
             model.as_ref(),
             app,
         );
-        let default_zapnging_text = fallback_zapnging_text
+        let default_warping_text = fallback_warping_text
             .as_deref()
             .unwrap_or(LOAD_OUTPUT_MESSAGE)
             .to_owned();
-        let secondary_element = if fallback_zapnging_text.is_some() {
+        let secondary_element = if fallback_warping_text.is_some() {
             Some(render_fallback_explanation(model.as_ref(), app))
         } else {
             self.render_tip(app)
         };
 
-        Some(render_zapnging_indicator(
-            ZapNGingProps {
+        Some(render_warping_indicator(
+            WarpingProps {
                 model: model.as_ref(),
                 terminal_model: &terminal_model,
                 action_model: self.action_model.as_ref(app),
@@ -853,7 +853,7 @@ impl BlocklistAIStatusBar {
                     should_hide_responses,
                 )),
                 force_refresh_button,
-                default_zapnging_text,
+                default_warping_text,
                 secondary_element,
                 last_snapshot_at,
             },
@@ -887,7 +887,7 @@ fn latest_model_used_before_exchange<V: View>(
 
 fn render_agent_tip(tip: &AgentTip, app: &AppContext) -> Box<dyn Element> {
     use markdown_parser::{FormattedTextFragment, FormattedTextLine};
-    use zap_ng_ui::text_layout::ClipConfig;
+    use warpui::text_layout::ClipConfig;
 
     use crate::ai::agent_tips::AITip;
 
@@ -912,7 +912,7 @@ fn render_agent_tip(tip: &AgentTip, app: &AppContext) -> Box<dyn Element> {
 
     let formatted_text =
         markdown_parser::FormattedText::new(vec![FormattedTextLine::Line(fragments)]);
-    zap_ng_ui::elements::FormattedTextElement::new(
+    warpui::elements::FormattedTextElement::new(
         formatted_text,
         appearance.monospace_font_size() - 3.,
         appearance.ui_font_family(),
@@ -925,7 +925,7 @@ fn render_agent_tip(tip: &AgentTip, app: &AppContext) -> Box<dyn Element> {
     .set_selectable(true)
     .with_clip(ClipConfig::ellipsis())
     .register_default_click_handlers_with_action_support(move |link, evt, app| {
-        use zap_ng_ui::elements::HyperlinkLens;
+        use warpui::elements::HyperlinkLens;
         match link {
             HyperlinkLens::Url(url) => {
                 send_telemetry_from_app_ctx!(
@@ -993,7 +993,7 @@ fn render_fallback_explanation<V: View>(
 /// We skip the lookback for new user queries because the underlying model may have recovered
 /// since the previous exchange. For agent-initiated follow-up exchanges (action results, etc.)
 /// the lookback is still applied.
-fn resolve_fallback_zapnging_message<V: View>(
+fn resolve_fallback_warping_message<V: View>(
     current_is_fallback: Option<bool>,
     current_display_name: Option<String>,
     model: &dyn AIBlockModel<View = V>,
@@ -1033,7 +1033,7 @@ impl View for BlocklistAIStatusBar {
         "BlocklistAIStatusBar"
     }
 
-    fn render(&self, app: &AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, app: &AppContext) -> Box<dyn warpui::Element> {
         let appearance = Appearance::as_ref(app);
         let agent_view_controller = self.agent_view_controller.as_ref(app);
         let status_element = if self
@@ -1048,10 +1048,10 @@ impl View for BlocklistAIStatusBar {
                 .current_message()
                 .is_none()
         {
-            render_zapnging_indicator_base(
-                ZapNGingIndicatorProps {
+            render_warping_indicator_base(
+                WarpingIndicatorProps {
                     icon: Some(icons::gray_clock_icon(appearance).finish()),
-                    zapnging_indicator_text: MaybeShimmeringText::Static(
+                    warping_indicator_text: MaybeShimmeringText::Static(
                         WAITING_FOR_USER_INPUT_MESSAGE.into(),
                     ),
                     non_shimmering_text: None,
@@ -1071,14 +1071,14 @@ impl View for BlocklistAIStatusBar {
                 },
                 app,
             )
-        } else if let (Some(zapnging_indicator), true) = (
-            self.render_zapnging_indicator_for_latest_exchange(app),
+        } else if let (Some(warping_indicator), true) = (
+            self.render_warping_indicator_for_latest_exchange(app),
             self.ephemeral_message_model
                 .as_ref(app)
                 .current_message()
                 .is_none(),
         ) {
-            zapnging_indicator
+            warping_indicator
         } else if self
             .ambient_agent_view_model
             .as_ref(app)

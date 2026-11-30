@@ -16,7 +16,7 @@ publish.workspace = true
 license = "MIT AND Bitstream-Vera AND OFL-1.1 AND AGPL-3.0-only"
 
 [lib]
-name = "zap_ng"
+name = "warp"
 path = "src/lib.rs"
 
 # ZapNG 只保留两个 bin:打包用的 zap-ng,以及构建期工具 generate_settings_schema。

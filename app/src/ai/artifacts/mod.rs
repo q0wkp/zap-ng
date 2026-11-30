@@ -7,8 +7,8 @@
 use std::path::Path;
 
 use anyhow::anyhow;
+use warp_core::report_error;
 use warp_multi_agent_api as api;
-use zap_ng_core::report_error;
 
 use crate::notebooks::NotebookId;
 
@@ -21,7 +21,7 @@ pub enum Artifact {
     #[serde(rename = "PLAN")]
     Plan {
         document_uid: String,
-        /// None until the plan is synced to ZapNG Drive.
+        /// None until the plan is synced to Warp Drive.
         notebook_uid: Option<NotebookId>,
         title: Option<String>,
     },

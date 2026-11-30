@@ -13,24 +13,24 @@ use std::sync::Arc;
 use pathfinder_color::ColorU;
 #[cfg(not(target_family = "wasm"))]
 use settings::Setting as _;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::color::contrast::{
+use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::contrast::{
     foreground_color_with_minimum_contrast, MinimumAllowedContrast,
 };
-use zap_ng_core::ui::color::{coloru_with_opacity, Opacity, Rgb};
-use zap_ng_core::ui::theme;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{
+use warp_core::ui::color::{coloru_with_opacity, Opacity, Rgb};
+use warp_core::ui::theme;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
     ChildView, Clipped, Container, CornerRadius, CrossAxisAlignment, Fill, Flex, MainAxisAlignment,
     MainAxisSize, ParentElement, Radius, Rect, Shrinkable, SizeConstraintCondition,
     SizeConstraintSwitch,
 };
-use zap_ng_ui::ui_components::components::UiComponentStyles;
-use zap_ng_ui::ui_components::segmented_control::{
+use warpui::ui_components::components::UiComponentStyles;
+use warpui::ui_components::segmented_control::{
     LabelConfig, RenderableOptionConfig, SegmentedControl, SegmentedControlEvent, TooltipConfig,
 };
-use zap_ng_ui::{
+use warpui::{
     AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity as _, TypedActionView,
     View, ViewAsRef, ViewContext, ViewHandle,
 };
@@ -127,7 +127,7 @@ impl AtContextMenuDisabledReason {
             .and_then(|session_id| sessions.get(session_id))
             .map(|session| {
                 let is_ssh_session = session.is_legacy_ssh_session()
-                    || matches!(session.session_type(), SessionType::ZapNGifiedRemote { .. });
+                    || matches!(session.session_type(), SessionType::WarpifiedRemote { .. });
                 let is_subshell = session.subshell_info().is_some();
                 (is_ssh_session, is_subshell)
             })
@@ -766,7 +766,7 @@ impl View for UniversalDeveloperInputButtonBar {
         "UniversalDeveloperInputButtonBar"
     }
 
-    fn render(&self, app: &AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, app: &AppContext) -> Box<dyn warpui::Element> {
         let appearance = Appearance::as_ref(app);
         let theme = appearance.theme();
         #[cfg(feature = "voice_input")]
@@ -775,7 +775,7 @@ impl View for UniversalDeveloperInputButtonBar {
         // Helper function to create a 1px vertical divider
         let create_divider = || {
             Container::new(
-                zap_ng_ui::elements::ConstrainedBox::new(
+                warpui::elements::ConstrainedBox::new(
                     Rect::new().with_background(theme.surface_3()).finish(),
                 )
                 .with_width(1.0)
@@ -787,7 +787,7 @@ impl View for UniversalDeveloperInputButtonBar {
             .finish()
         };
 
-        let build_buttons = |model_selector_element: Box<dyn zap_ng_ui::Element>| {
+        let build_buttons = |model_selector_element: Box<dyn warpui::Element>| {
             // Create a horizontal layout with buttons arranged in a row
             let mut buttons = Flex::row()
                 .with_main_axis_size(MainAxisSize::Max)

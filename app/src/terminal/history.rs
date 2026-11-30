@@ -10,8 +10,8 @@ use std::sync::Arc;
 use chrono::{DateTime, Local, TimeZone as _};
 use futures::Future;
 use serde::{Deserialize, Serialize};
-use zap_ng_core::command::ExitCode;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use warp_core::command::ExitCode;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use super::model::block::{AgentInteractionMetadata, Block, SerializedAIMetadata, SerializedBlock};
 use super::shell::ShellType;

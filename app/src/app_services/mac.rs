@@ -5,20 +5,20 @@
 
 #[allow(deprecated)]
 use cocoa::base::id;
-use zap_ng_ui::platform::mac::make_nsstring;
+use warpui::platform::mac::make_nsstring;
 
 use crate::channel::ChannelState;
 
 extern "C" {
     /// ObjC function to create and register the NSServices provider for the
     /// application.
-    fn zap_ng_register_services_provider();
+    fn warp_register_services_provider();
 }
 
 /// Initializes application services.
 pub fn init() {
     unsafe {
-        zap_ng_register_services_provider();
+        warp_register_services_provider();
     }
 }
 
@@ -30,6 +30,6 @@ pub fn init() {
 /// an `@autoreleasepool` block. That ambient pool owns the returned NSString.
 #[allow(deprecated)]
 #[no_mangle]
-extern "C-unwind" fn zap_ng_services_provider_custom_url_scheme() -> id {
+extern "C-unwind" fn warp_services_provider_custom_url_scheme() -> id {
     make_nsstring(ChannelState::url_scheme())
 }

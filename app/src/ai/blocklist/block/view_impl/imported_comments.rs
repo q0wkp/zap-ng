@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{CrossAxisAlignment, Flex, ParentElement};
-use zap_ng_ui::prelude::ChildView;
-use zap_ng_ui::{AppContext, Element};
+use warpui::elements::{CrossAxisAlignment, Flex, ParentElement};
+use warpui::prelude::ChildView;
+use warpui::{AppContext, Element};
 
 use crate::ai::blocklist::block::ImportedCommentGroup;
 

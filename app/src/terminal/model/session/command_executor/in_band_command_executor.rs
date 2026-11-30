@@ -15,11 +15,11 @@ use async_channel::{self, Receiver, Sender};
 use async_trait::async_trait;
 use chrono::DateTime;
 use parking_lot::{Mutex, MutexGuard};
-use zap_ng_completer::completer::{CommandExitStatus, CommandOutput};
-use zap_ng_core::command::ExitCode;
-use zap_ng_terminal::model::Point;
-use zap_ng_ui::r#async::block_on;
-use zap_ng_util::on_cancel::OnCancelFutureExt;
+use warp_completer::completer::{CommandExitStatus, CommandOutput};
+use warp_core::command::ExitCode;
+use warp_terminal::model::Point;
+use warp_util::on_cancel::OnCancelFutureExt;
+use warpui::r#async::block_on;
 
 use crate::safe_info;
 use crate::server::datetime_ext::DateTimeExt;
@@ -385,8 +385,8 @@ impl CommandExecutor for InBandCommandExecutor {
     /// the `pty_controller` passed to this executor during construction.
     ///
     /// The given `command` is executed in the active session using the
-    /// `warp_run_generator_command`/`ZapNG-Run-GeneratorCommand` shell script API that is declared as
-    /// part of ZapNG's bootstrap script.
+    /// `warp_run_generator_command`/`Warp-Run-GeneratorCommand` shell script API that is declared as
+    /// part of Warp's bootstrap script.
     ///
     /// Internally, `command` is added to a queue of commands to be executed serially (this is to
     /// avoid output from multiple commands corrupting one another since the pty is a single
@@ -417,7 +417,7 @@ impl CommandExecutor for InBandCommandExecutor {
     /// "Cancels" active in-band commands.
     ///
     /// In reality, this does not cancel command execution (that is, however, actually done on the
-    /// shell side in `zap_ng_preexec`). This merely clears the running and pending command IDs from
+    /// shell side in `warp_preexec`). This merely clears the running and pending command IDs from
     /// the executor's, such that subsequently calling `handle_executed_command_event` with
     /// a cleared command ID is a no-op.
     fn cancel_active_commands(&self) {

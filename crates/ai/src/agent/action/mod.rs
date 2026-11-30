@@ -15,7 +15,7 @@ use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
 use strum_macros::EnumDiscriminants;
 use uuid::Uuid;
-use zap_ng_terminal::model::BlockId;
+use warp_terminal::model::BlockId;
 
 use crate::agent::action_result::{
     AIAgentActionResultType, AskUserQuestionResult, CallMCPToolResult, CreateDocumentsResult,
@@ -545,7 +545,7 @@ impl AIAgentPtyWriteMode {
         bytes: impl Into<Vec<u8>>,
         is_bracketed_paste_enabled: bool,
     ) -> Vec<u8> {
-        use zap_ng_terminal::model::escape_sequences;
+        use warp_terminal::model::escape_sequences;
 
         let bytes = bytes.into();
         match self {

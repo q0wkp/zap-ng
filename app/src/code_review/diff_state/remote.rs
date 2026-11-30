@@ -4,7 +4,7 @@
 //! [`LocalDiffStateModel`]. A real implementation will be added when the
 //! remote client ↔ server sync layer supports git diff data.
 
-use zap_ng_ui::ModelContext;
+use warpui::ModelContext;
 
 use super::{DiffMode, DiffState, DiffStateModelEvent, DiffStats};
 use crate::util::git::{Commit, PrInfo};
@@ -17,7 +17,7 @@ impl RemoteDiffStateModel {
     }
 }
 
-impl zap_ng_ui::Entity for RemoteDiffStateModel {
+impl warpui::Entity for RemoteDiffStateModel {
     type Event = DiffStateModelEvent;
 }
 
@@ -68,7 +68,7 @@ impl RemoteDiffStateModel {
         false
     }
 
-    pub fn is_git_operation_blocked(&self, _ctx: &zap_ng_ui::AppContext) -> bool {
+    pub fn is_git_operation_blocked(&self, _ctx: &warpui::AppContext) -> bool {
         false
     }
 

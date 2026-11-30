@@ -11,27 +11,27 @@
 //! Phase 3 起加 "连接" 按钮 → emit OpenSshTerminal → SecretInjector。
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::Fill as ThemeFill;
-use zap_ng_ssh_manager::{
-    AuthType, ConnectionStatus, KeychainSecretStore, NodeKind, OneKeyCredentialKind, SecretKind,
-    SshEndpointError, SshNode, SshOneKeyCredential, SshRepository, SshSecretStore,
-    SshSecretStoreError, SshServerInfo, UnknownHostKey, ZmxSession, ZmxSessionsError,
-};
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::Fill as ThemeFill;
+use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Element, Fill, Flex,
     Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
     ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth, Shrinkable, Stack, Text, Wrap,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::platform::{Cursor, FilePickerConfiguration};
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::platform::{Cursor, FilePickerConfiguration};
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
+};
+use zap_ng_ssh_manager::{
+    AuthType, ConnectionStatus, KeychainSecretStore, NodeKind, OneKeyCredentialKind, SecretKind,
+    SshEndpointError, SshNode, SshOneKeyCredential, SshRepository, SshSecretStore,
+    SshSecretStoreError, SshServerInfo, UnknownHostKey, ZmxSession, ZmxSessionsError,
 };
 use zeroize::Zeroizing;
 
@@ -1414,7 +1414,7 @@ impl SshServerView {
         let icon_color = theme.sub_text_color(theme.background());
         let icon_el = ConstrainedBox::new(
             crate::ui_components::icons::Icon::Folder
-                .to_zap_ng_ui_icon(icon_color)
+                .to_warpui_icon(icon_color)
                 .finish(),
         )
         .with_width(16.0)
@@ -1430,7 +1430,7 @@ impl SshServerView {
             .with_uniform_padding(2.0)
             .with_background(theme.surface_2())
             .with_border(
-                zap_ng_ui::elements::Border::all(1.0)
+                warpui::elements::Border::all(1.0)
                     .with_border_color(internal_colors::neutral_3(theme)),
             )
             .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.0)))
@@ -1487,7 +1487,7 @@ impl SshServerView {
         let icon_color = theme.sub_text_color(theme.background());
         let icon_el = ConstrainedBox::new(
             crate::ui_components::icons::Icon::Folder
-                .to_zap_ng_ui_icon(icon_color)
+                .to_warpui_icon(icon_color)
                 .finish(),
         )
         .with_width(16.0)
@@ -1561,7 +1561,7 @@ impl SshServerView {
             .finish();
 
         let icon =
-            zap_ng_ui::elements::Icon::new("bundled/svg/refresh.svg", theme.active_ui_text_color());
+            warpui::elements::Icon::new("bundled/svg/refresh.svg", theme.active_ui_text_color());
         let list_button = appearance
             .ui_builder()
             .button(ButtonVariant::Secondary, self.zmx_list_btn_state.clone())
@@ -2058,7 +2058,7 @@ impl SshServerView {
             appearance,
         );
         let icon =
-            zap_ng_ui::elements::Icon::new("bundled/svg/gear.svg", theme.active_ui_text_color());
+            warpui::elements::Icon::new("bundled/svg/gear.svg", theme.active_ui_text_color());
         let manager_button = appearance
             .ui_builder()
             .button(
@@ -2254,7 +2254,7 @@ impl SshServerView {
                 ButtonVariant::Text,
                 self.onekey_manager_close_btn_state.clone(),
             )
-            .with_icon_label(zap_ng_ui::elements::Icon::new(
+            .with_icon_label(warpui::elements::Icon::new(
                 "bundled/svg/x-close.svg",
                 theme.active_ui_text_color(),
             ))

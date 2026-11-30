@@ -5,8 +5,8 @@
 
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
-use zap_ng_ui::elements::{ConstrainedBox, Container, Icon, Text};
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use warpui::elements::{ConstrainedBox, Container, Icon, Text};
+use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
@@ -57,9 +57,9 @@ impl SearchItem for CommandSearchItem {
         )
         .with_color(highlight_state.main_text_fill(appearance).into_solid())
         .with_single_highlight(
-            zap_ng_ui::elements::Highlight::new()
+            warpui::elements::Highlight::new()
                 .with_properties(
-                    zap_ng_ui::fonts::Properties::default().weight(zap_ng_ui::fonts::Weight::Bold),
+                    warpui::fonts::Properties::default().weight(warpui::fonts::Weight::Bold),
                 )
                 .with_foreground_color(highlight_state.main_text_fill(appearance).into_solid()),
             self.match_result.matched_indices.clone(),

@@ -9,11 +9,11 @@
 use std::collections::HashMap;
 
 use settings::Setting as _;
-use zap_ng::features::FeatureFlag;
-use zap_ng::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
-use zap_ng::settings::{BlockVisibilitySettings, ScrollSettings};
-use zap_ng_ui::integration::AssertionOutcome;
-use zap_ng_ui::{async_assert, async_assert_eq, SingletonEntity};
+use warp::features::FeatureFlag;
+use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use warp::settings::{BlockVisibilitySettings, ScrollSettings};
+use warpui::integration::AssertionOutcome;
+use warpui::{async_assert, async_assert_eq, SingletonEntity};
 
 use super::{new_builder, Builder};
 
@@ -70,7 +70,7 @@ pub fn test_settings_file_migration_from_native_store() -> Builder {
                 .add_named_assertion(
                     "TOML settings file should contain the migrated settings",
                     move |_app, _window_id| {
-                        let toml_path = zap_ng::settings::user_preferences_toml_file_path();
+                        let toml_path = warp::settings::user_preferences_toml_file_path();
                         let contents = match std::fs::read_to_string(&toml_path) {
                             Ok(c) => c,
                             Err(err) => {

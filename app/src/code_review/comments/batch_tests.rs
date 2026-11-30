@@ -4,8 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use chrono::Local;
-use zap_ng_editor::render::model::LineCount;
-use zap_ng_ui::App;
+use warp_editor::render::model::LineCount;
+use warpui::App;
 
 use crate::code::editor::line::EditorLineLocation;
 use crate::code_review::comments::{

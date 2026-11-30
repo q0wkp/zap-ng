@@ -7,15 +7,15 @@
 use std::sync::Arc;
 
 use string_offset::CharOffset;
-use zap_ng_editor::model::CoreEditorModel;
-use zap_ng_ui::integration::TestStep;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{async_assert, App, SingletonEntity, ViewHandle, WindowId};
+use warp_editor::model::CoreEditorModel;
+use warpui::integration::TestStep;
+use warpui::windowing::WindowManager;
+use warpui::{async_assert, App, SingletonEntity, ViewHandle, WindowId};
 
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::cloud_object::{Space, StoredObjectEventEntrypoint};
-use crate::drive::ZapNGDriveObjectSettings;
+use crate::drive::OpenWarpDriveObjectSettings;
 use crate::integration_testing::view_getters::{notebook_view, workspace_view};
 use crate::notebooks::manager::NotebookSource;
 use crate::server::ids::{ClientId, SyncId};
@@ -85,7 +85,7 @@ pub fn open_notebook(window_key: impl Into<String>, notebook_key: impl Into<Stri
             WindowManager::as_ref(ctx).show_window_and_focus_app(*window_id);
             workspace.open_notebook(
                 &NotebookSource::Existing(*notebook_id),
-                &ZapNGDriveObjectSettings::default(),
+                &OpenWarpDriveObjectSettings::default(),
                 ctx,
                 true,
             );

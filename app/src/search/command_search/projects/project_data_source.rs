@@ -5,7 +5,7 @@
 
 use fuzzy_match::match_indices_case_insensitive;
 use itertools::Itertools;
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::ProjectSearchItem;
 use crate::projects::ProjectManagementModel;

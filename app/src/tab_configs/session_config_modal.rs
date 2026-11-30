@@ -7,16 +7,16 @@
 use std::path::PathBuf;
 
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_ui::elements::{
+use warpui::elements::{
     ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex,
     FormattedTextElement, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
     ParentOffsetBounds, Stack,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::keymap::macros::id;
-use zap_ng_ui::keymap::{FixedBinding, Keystroke};
-use zap_ng_ui::platform::file_picker::FilePickerConfiguration;
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::keymap::macros::id;
+use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::platform::file_picker::FilePickerConfiguration;
+use warpui::{
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -29,7 +29,7 @@ use crate::view_components::action_button::{
     ActionButton, ButtonSize, KeystrokeSource, NakedTheme, PrimaryTheme,
 };
 
-pub fn init(app: &mut zap_ng_ui::AppContext) {
+pub fn init(app: &mut warpui::AppContext) {
     app.register_fixed_bindings([FixedBinding::new(
         "enter",
         SessionConfigModalAction::Submit,
@@ -43,7 +43,7 @@ const SECTION_GAP: f32 = 16.;
 pub enum SessionConfigModalAction {
     SelectSessionType(usize),
     OpenDirectoryPicker,
-    DirectorySelected(Result<String, zap_ng_ui::platform::file_picker::FilePickerError>),
+    DirectorySelected(Result<String, warpui::platform::file_picker::FilePickerError>),
     ToggleWorktree,
     ToggleAutogenerateWorktreeBranchName,
     Submit,

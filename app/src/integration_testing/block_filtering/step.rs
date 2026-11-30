@@ -5,8 +5,8 @@
 
 use std::time::Duration;
 
-use zap_ng_ui::integration::{AssertionCallback, TestStep};
-use zap_ng_ui::{async_assert, async_assert_eq};
+use warpui::integration::{AssertionCallback, TestStep};
+use warpui::{async_assert, async_assert_eq};
 
 use crate::integration_testing::step::new_step_with_default_assertions;
 use crate::integration_testing::terminal::util::ExpectedExitStatus;

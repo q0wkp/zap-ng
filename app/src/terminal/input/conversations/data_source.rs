@@ -7,7 +7,7 @@
 
 use itertools::Itertools;
 use ordered_float::OrderedFloat;
-use zap_ng_ui::{AppContext, Entity, ModelHandle};
+use warpui::{AppContext, Entity, ModelHandle};
 
 use crate::ai::blocklist::agent_view::AgentViewController;
 use crate::ai::conversation_navigation::ConversationNavigationData;

@@ -73,8 +73,8 @@ impl CompactionConfig {
     /// - `byop_compaction_reserved` → `reserved`(0 → None,走 min(20_000, max_output))
     /// - `byop_compaction_model_provider_id` + `byop_compaction_model_id` → `compaction_model`
     ///   (任一为空 → None,回退到 conversation 当前 model)
-    pub fn from_settings(app: &zap_ng_ui::AppContext) -> Self {
-        use zap_ng_ui::SingletonEntity as _;
+    pub fn from_settings(app: &warpui::AppContext) -> Self {
+        use warpui::SingletonEntity as _;
 
         use crate::settings::AISettings;
         let s = AISettings::as_ref(app);

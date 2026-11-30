@@ -67,7 +67,7 @@ impl DebugSettings {
     pub fn should_show_memory_stats(&self) -> bool {
         // We only want to show memory stats in dogfood and not in tests.
         *self.show_memory_stats.value()
-            && zap_ng_core::channel::ChannelState::enable_debug_features()
+            && warp_core::channel::ChannelState::enable_debug_features()
             && !cfg!(test)
     }
 }

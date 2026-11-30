@@ -75,8 +75,8 @@ fn get_binary_confidence_color(is_correct: bool, is_low_confidence: bool) -> Str
 use input_classifier::FasttextClassifier;
 #[cfg(feature = "onnx")]
 use input_classifier::{OnnxClassifier, OnnxModel};
-use zap_ng_completer::ParsedTokensSnapshot;
-use zap_ng_completer::util::parse_current_commands_and_tokens;
+use warp_completer::ParsedTokensSnapshot;
+use warp_completer::util::parse_current_commands_and_tokens;
 
 #[derive(Parser)]
 struct InputSource {

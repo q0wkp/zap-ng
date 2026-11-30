@@ -6,9 +6,9 @@
 
 //! UI state for the ambient agent progress/loading screen.
 
-use zap_ng_ui::elements::shimmering_text::ShimmeringTextStateHandle;
-use zap_ng_ui::elements::{MouseStateHandle, SelectionHandle};
-use zap_ng_ui::ModelHandle;
+use warpui::elements::shimmering_text::ShimmeringTextStateHandle;
+use warpui::elements::{MouseStateHandle, SelectionHandle};
+use warpui::ModelHandle;
 
 use crate::ai::agent_tips::AITipModel;
 use crate::terminal::view::ambient_agent::model::AmbientAgentViewModel;
@@ -35,7 +35,7 @@ pub struct AmbientAgentProgressUIState {
 
 impl AmbientAgentProgressUIState {
     /// Creates a new ambient agent progress UI state with initialized handles.
-    pub fn new(ctx: &mut zap_ng_ui::ModelContext<AmbientAgentViewModel>) -> Self {
+    pub fn new(ctx: &mut warpui::ModelContext<AmbientAgentViewModel>) -> Self {
         let tip_model = ctx.add_model(|_ctx| {
             use crate::terminal::view::ambient_agent;
             AITipModel::new(ambient_agent::get_ambient_agent_tips())

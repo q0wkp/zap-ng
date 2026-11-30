@@ -6,8 +6,8 @@
 
 use futures::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
-use zap_ng_core::SessionId;
-use zap_ng_ui::r#async::executor;
+use warp_core::SessionId;
+use warpui::r#async::executor;
 
 use super::*;
 use crate::proto::{

@@ -7,8 +7,8 @@
 use byte_unit::Byte;
 use instant::Duration;
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::keymap::ContextPredicate;
-use zap_ng_ui::{id, AppContext};
+use warpui::keymap::ContextPredicate;
+use warpui::{id, AppContext};
 
 use crate::editor::{InteractionState, ReplicaId};
 
@@ -245,7 +245,7 @@ impl SharedSessionScrollbackType {
 
 #[cfg(not(test))]
 pub fn max_session_size(ctx: &AppContext) -> Byte {
-    use zap_ng_ui::SingletonEntity;
+    use warpui::SingletonEntity;
 
     use crate::workspaces::user_workspaces::UserWorkspaces;
 

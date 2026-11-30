@@ -10,9 +10,9 @@ use std::time::Duration;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use itertools::Itertools;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::r#async::FutureExt as AsyncFutureExt;
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
+use warp_core::features::FeatureFlag;
+use warpui::r#async::FutureExt as AsyncFutureExt;
+use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{

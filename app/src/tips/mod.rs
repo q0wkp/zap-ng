@@ -4,8 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::AppContext;
+use warpui::keymap::Keystroke;
+use warpui::AppContext;
 
 pub mod tip_view;
 pub use tip_view::{TipsEvent, TipsView};

@@ -13,12 +13,12 @@ pub use header::PaneHeaderAction::CustomAction as PaneHeaderCustomAction;
 pub use header_content::{
     HeaderContent, HeaderRenderContext, StandardHeader, StandardHeaderOptions,
 };
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Border, Container, DropTarget, DropTargetData, Flex, MainAxisSize, ParentElement, SavePosition,
     Shrinkable,
 };
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::{
+use warpui::presenter::ChildView;
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -401,7 +401,7 @@ impl<P: BackingView> View for PaneView<P> {
         .finish()
     }
 
-    fn keymap_context(&self, _ctx: &AppContext) -> zap_ng_ui::keymap::Context {
+    fn keymap_context(&self, _ctx: &AppContext) -> warpui::keymap::Context {
         Self::default_keymap_context()
     }
 }

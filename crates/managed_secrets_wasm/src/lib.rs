@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warp_managed_secrets::{ManagedSecretValue, UploadKey, init_envelope};
 use wasm_bindgen::prelude::*;
-use zap_ng_managed_secrets::{ManagedSecretValue, UploadKey, init_envelope};
 
 /// Called once when the WASM module is instantiated.
 #[wasm_bindgen(start)]

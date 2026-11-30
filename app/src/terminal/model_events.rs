@@ -8,11 +8,11 @@ use std::sync::Arc;
 
 use async_channel::Receiver;
 use instant::Instant;
-use zap_ng_ui::{Entity, ModelContext, ModelHandle, SingletonEntity};
+use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::event::{BootstrappedEvent, SshLoginStatus};
 use super::model::ansi;
-use super::model::ansi::{FinishUpdateValue, ZapNGificationUnavailableReason};
+use super::model::ansi::{FinishUpdateValue, WarpificationUnavailableReason};
 use super::model::block::BlockId;
 use super::model::completions::ShellCompletion;
 use super::model::session::{IsLegacySSHSession, SessionId, SessionInfo};
@@ -188,8 +188,7 @@ impl ModelEventDispatcher {
                 context,
             }) => {
                 {
-                    if let Some(TmuxControlModeContext::ZapNGInitiatedForSsh(control_mode)) =
-                        context
+                    if let Some(TmuxControlModeContext::WarpInitiatedForSsh(control_mode)) = context
                     {
                         let duration_ms = Instant::now()
                             .duration_since(control_mode.start_time)
@@ -197,7 +196,7 @@ impl ModelEventDispatcher {
                             // Clip large durations to u64::MAX
                             .min(u64::MAX as u128) as u64;
                         send_telemetry_from_ctx!(
-                            TelemetryEvent::SshTmuxZapNGificationSuccess {
+                            TelemetryEvent::SshTmuxWarpificationSuccess {
                                 duration_ms,
                                 tmux_installation: control_mode.tmux_installation,
                             },
@@ -423,7 +422,7 @@ pub enum ModelEvent {
     /// A line such as "Last login: Wed Oct 30" for example indicates login is complete. This is
     /// useful for detecting when an ssh session becomes ready for warpification.
     DetectedEndOfSshLogin(SshLoginStatus),
-    RemoteWarpificationIsUnavailable(ZapNGificationUnavailableReason),
+    RemoteWarpificationIsUnavailable(WarpificationUnavailableReason),
     SshTmuxInstaller(TmuxInstallationState),
     TmuxInstallFailed {
         line: String,
@@ -435,8 +434,8 @@ pub enum ModelEvent {
     InitSsh(InitSshEvent),
     /// Emitted when the active block's prompt has been updated.
     PromptUpdated,
-    /// Emitted when the honor_ps1 state of the shell is out-of-sync with ZapNG's settings.
-    /// This can happen in cases such as when the user changes between PS1 and ZapNG prompt inside
+    /// Emitted when the honor_ps1 state of the shell is out-of-sync with Warp's settings.
+    /// This can happen in cases such as when the user changes between PS1 and Warp prompt inside
     /// of an SSH session (the bindkeys are sent to the SSH session but not the local session, so
     /// they are out-of-sync when the user exits SSH).
     HonorPS1OutOfSync,

@@ -6,17 +6,17 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use zap_ng_core::ui::Icon;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{
+use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Element, Flex,
     ParentElement, Radius, Shrinkable,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::prelude::{MainAxisAlignment, MainAxisSize, Text};
-use zap_ng_ui::{AppContext, EventContext};
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::Keystroke;
+use warpui::prelude::{MainAxisAlignment, MainAxisSize, Text};
+use warpui::{AppContext, EventContext};
 
 use crate::{Component, Options as _, Renderable, button};
 

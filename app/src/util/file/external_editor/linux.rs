@@ -11,8 +11,8 @@ use std::sync::OnceLock;
 
 use command::blocking::Command;
 use freedesktop_desktop_entry::DesktopEntry;
-use zap_ng_ui::AppContext;
-use zap_ng_util::path::LineAndColumnArg;
+use warp_util::path::LineAndColumnArg;
+use warpui::AppContext;
 
 use super::Editor;
 

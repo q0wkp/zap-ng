@@ -25,7 +25,7 @@ mod mac {
     use libc::{setlocale, LC_ALL, LC_CTYPE};
     use objc::runtime::Object;
     use objc::{class, msg_send, sel, sel_impl};
-    use zap_ng_ui::platform::mac::utils::nsstring_as_str;
+    use warpui::platform::mac::utils::nsstring_as_str;
 
     use super::*;
 

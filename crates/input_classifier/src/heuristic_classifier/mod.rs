@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use async_trait::async_trait;
 use itertools::Itertools as _;
 use natural_language_detection::natural_language_words_score;
-use zap_ng_completer::ParsedTokensSnapshot;
+use warp_completer::ParsedTokensSnapshot;
 
 use crate::parser::parse_query_into_tokens;
 use crate::util::{
@@ -72,7 +72,7 @@ impl InputClassifier for HeuristicClassifier {
 
     async fn classify_input(
         &self,
-        input: zap_ng_completer::ParsedTokensSnapshot,
+        input: warp_completer::ParsedTokensSnapshot,
         context: &Context,
     ) -> anyhow::Result<super::ClassificationResult> {
         if contains_cjk(input.buffer_text.as_str()) {

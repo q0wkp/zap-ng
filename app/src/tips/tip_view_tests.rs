@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{ChildView, Empty, SavePosition};
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, ViewHandle};
+use warpui::elements::{ChildView, Empty, SavePosition};
+use warpui::platform::WindowStyle;
+use warpui::{App, ViewHandle};
 
 use super::*;
 

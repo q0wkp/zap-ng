@@ -6,7 +6,7 @@
 
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warpui::{AppContext, SingletonEntity};
 
 use super::current_prompt::CurrentPrompt;
 use super::prompt::Prompt;
@@ -20,7 +20,7 @@ pub struct PromptSnapshot {
     chips: Vec<ChipResult>,
 
     same_line_prompt_enabled: bool,
-    /// The separator to use as a trailing character at the end of ZapNG prompt, if any.
+    /// The separator to use as a trailing character at the end of Warp prompt, if any.
     separator: WarpPromptSeparator,
 }
 

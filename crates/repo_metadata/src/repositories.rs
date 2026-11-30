@@ -11,10 +11,10 @@ use std::path::{Path, PathBuf};
 use futures::future::{ready, Either};
 #[cfg(test)]
 use virtual_fs::{Stub, VirtualFS};
+use warp_util::standardized_path::StandardizedPath;
 #[cfg(test)]
-use zap_ng_ui::r#async::FutureId;
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
-use zap_ng_util::standardized_path::StandardizedPath;
+use warpui::r#async::FutureId;
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use crate::{DirectoryWatcher, Repository};
 

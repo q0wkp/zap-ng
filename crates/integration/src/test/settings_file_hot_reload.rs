@@ -8,23 +8,23 @@
 //!
 //! Verifies that changes to `settings.toml` on disk are picked up by the
 //! filesystem watcher and pushed into the in-memory setting models, on every
-//! platform where ZapNG watches `config_local_dir()`.
+//! platform where Warp watches `config_local_dir()`.
 
 use std::time::Duration;
 
 use settings::Setting as _;
-use zap_ng::features::FeatureFlag;
-use zap_ng::integration_testing::step::new_step_with_default_assertions;
-use zap_ng::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
-use zap_ng::settings::FontSettings;
-use zap_ng_ui::integration::TestStep;
-use zap_ng_ui::{async_assert_eq, SingletonEntity};
+use warp::features::FeatureFlag;
+use warp::integration_testing::step::new_step_with_default_assertions;
+use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use warp::settings::FontSettings;
+use warpui::integration::TestStep;
+use warpui::{async_assert_eq, SingletonEntity};
 
 use super::{new_builder, Builder};
 
 /// Helper: returns the path to the TOML settings file.
 fn toml_file_path() -> std::path::PathBuf {
-    zap_ng::settings::user_preferences_toml_file_path()
+    warp::settings::user_preferences_toml_file_path()
 }
 
 /// Verifies the full settings hot-reload pipeline end-to-end: the filesystem

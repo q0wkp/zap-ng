@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use nix::sys::termios::{self, Termios};
 use nix::Result;
-use zap_ng_ui::{Entity, ModelContext};
+use warpui::{Entity, ModelContext};
 
 /// The default amount of time we wait before polling the terminal attributes again.
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -56,7 +56,7 @@ impl TerminalAttributesPoller {
         let fd = self.fd;
         ctx.spawn(
             async move {
-                zap_ng_ui::r#async::Timer::after(POLL_INTERVAL).await;
+                warpui::r#async::Timer::after(POLL_INTERVAL).await;
                 fetch_termial_attributes(fd)
             },
             move |me, termios, ctx| {

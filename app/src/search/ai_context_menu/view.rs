@@ -14,17 +14,17 @@ use async_channel::Sender;
 use itertools::Itertools;
 #[cfg(not(target_family = "wasm"))]
 use repo_metadata::repositories::DetectedRepositories;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warpui::elements::{
     AnchorPair, Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     Dismiss, Empty, Fill, Flex, Hoverable, Icon, MouseStateHandle, OffsetPositioning, OffsetType,
     ParentElement, PositionedElementOffsetBounds, PositioningAxis, Radius, SavePosition,
     ScrollStateHandle, Scrollable, ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text,
     UniformList, UniformListState, XAxisAnchor, YAxisAnchor,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::windowing::WindowManager;
-use zap_ng_ui::{
+use warpui::platform::Cursor;
+use warpui::windowing::WindowManager;
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle, WeakViewHandle,
 };
@@ -32,7 +32,7 @@ use zap_ng_ui::{
 use super::styles;
 use crate::appearance::Appearance;
 use crate::debounce::debounce;
-use crate::drive::settings::ZapNGDriveSettings;
+use crate::drive::settings::WarpDriveSettings;
 #[cfg(not(target_family = "wasm"))]
 use crate::search::ai_context_menu::blocks::data_source::BlockDataSource;
 #[cfg(not(target_family = "wasm"))]
@@ -374,7 +374,7 @@ impl AIContextMenu {
         is_cli_agent_input: bool,
         app: &AppContext,
     ) -> Vec<AIContextMenuCategory> {
-        let show_zap_ng_drive = ZapNGDriveSettings::is_zap_ng_drive_enabled(app);
+        let show_warp_drive = WarpDriveSettings::is_warp_drive_enabled(app);
 
         // Compute once — used by CLI agent, AI-mode, and terminal-mode branches.
         let is_active_dir_in_git_repo = {
@@ -416,7 +416,7 @@ impl AIContextMenu {
         // For ambient agent sessions, only show limited categories
         if is_in_ambient_agent {
             let mut categories = vec![];
-            if show_zap_ng_drive {
+            if show_warp_drive {
                 if FeatureFlag::DriveObjectsAsContext.is_enabled() {
                     categories.push(AIContextMenuCategory::Workflows);
                     categories.push(AIContextMenuCategory::Notebooks);
@@ -444,7 +444,7 @@ impl AIContextMenu {
             }
             categories.push(AIContextMenuCategory::Blocks);
             // ZapNG:Code 分类随 outline 下线同步推退,不再 push。
-            if show_zap_ng_drive && FeatureFlag::DriveObjectsAsContext.is_enabled() {
+            if show_warp_drive && FeatureFlag::DriveObjectsAsContext.is_enabled() {
                 categories.push(AIContextMenuCategory::Workflows);
                 categories.push(AIContextMenuCategory::Notebooks);
                 categories.push(AIContextMenuCategory::Plans);
@@ -458,7 +458,7 @@ impl AIContextMenu {
             if FeatureFlag::ConversationsAsContext.is_enabled() {
                 categories.push(AIContextMenuCategory::Conversations);
             }
-            if show_zap_ng_drive {
+            if show_warp_drive {
                 categories.push(AIContextMenuCategory::Rules);
             }
             categories.push(AIContextMenuCategory::Skills);

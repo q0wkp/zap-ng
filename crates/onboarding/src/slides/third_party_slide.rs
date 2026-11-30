@@ -5,18 +5,18 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use ui_components::{button, Component as _, Options as _};
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
     ClippedScrollStateHandle, Container, CrossAxisAlignment, Flex, FormattedTextElement,
     MainAxisSize, MouseStateHandle, ParentElement,
 };
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::prelude::Align;
-use zap_ng_ui::text_layout::TextAlignment;
-use zap_ng_ui::ui_components::components::{UiComponent as _, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::Weight;
+use warpui::keymap::Keystroke;
+use warpui::prelude::Align;
+use warpui::text_layout::TextAlignment;
+use warpui::ui_components::components::{UiComponent as _, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity as _, TypedActionView, View,
     ViewContext,
 };

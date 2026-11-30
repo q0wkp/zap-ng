@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use zap_ng_core::channel::{Channel, ChannelState};
+use warp_core::channel::{Channel, ChannelState};
 
 #[cfg(not(target_family = "wasm"))]
 mod docker;
@@ -27,28 +27,28 @@ mod namespace;
 #[cfg(not(target_family = "wasm"))]
 const WARP_ISOLATION_PLATFORM_ENV: &str = "WARP_ISOLATION_PLATFORM";
 
-/// Environment variable containing the generic ZapNG-managed workload token that we use
+/// Environment variable containing the generic Warp-managed workload token that we use
 /// for isolation platforms that don't issue their own tokens.
 #[cfg(not(target_family = "wasm"))]
 const WARP_WORKLOAD_TOKEN_ENV: &str = "WARP_WORKLOAD_TOKEN";
 
-/// A kind of isolation platform. For our usage, isolation platforms are different ways where ZapNG
+/// A kind of isolation platform. For our usage, isolation platforms are different ways where Warp
 /// can be sandboxed, such as VMs, containers, or cloud hosts. This may also include weaker forms
 /// of sandboxing such as Git worktrees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum IsolationPlatformType {
-    /// ZapNG is running within a Docker container. Note that this does *not* mean this is a ZapNG-hosted
+    /// Warp is running within a Docker container. Note that this does *not* mean this is a Warp-hosted
     /// Docker Sandboxes environment. Instead, it's likely a self-hosted agent.
     #[cfg(not(target_family = "wasm"))]
     Docker,
-    /// ZapNG is running within a Docker Sandbox, likely as a ZapNG-hosted agent.
+    /// Warp is running within a Docker Sandbox, likely as a Warp-hosted agent.
     #[cfg(not(target_family = "wasm"))]
     DockerSandbox,
-    /// ZapNG is running within a Kubernetes pod, likely as a self-hosted agent.
+    /// Warp is running within a Kubernetes pod, likely as a self-hosted agent.
     #[cfg(not(target_family = "wasm"))]
     Kubernetes,
-    /// ZapNG is running within a Namespace instance, likely as a ZapNG-hosted agent.
+    /// Warp is running within a Namespace instance, likely as a Warp-hosted agent.
     #[cfg(not(target_family = "wasm"))]
     Namespace,
 }

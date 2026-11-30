@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::safe_info;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::{Entity, ModelContext, ModelHandle, ViewContext};
+use warp_core::safe_info;
+use warpui::keymap::Keystroke;
+use warpui::{Entity, ModelContext, ModelHandle, ViewContext};
 
 use crate::register::{valid_register_name, BLACK_HOLE_REGISTER};
 
@@ -1779,8 +1779,8 @@ pub struct VimState<'a> {
     pub showcmd: &'a str,
 }
 
-/// This struct is a wrapper around the VimFSA that turns it into a zap_ng_ui::Entity. We want to keep
-/// the VimFSA independent of our UI framework, so anything involving zap_ng_ui should live here
+/// This struct is a wrapper around the VimFSA that turns it into a warpui::Entity. We want to keep
+/// the VimFSA independent of our UI framework, so anything involving warpui should live here
 /// instead.
 #[derive(Default)]
 pub struct VimModel {

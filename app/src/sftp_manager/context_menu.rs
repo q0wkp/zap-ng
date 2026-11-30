@@ -10,13 +10,13 @@
 //! date: 2026-05-26
 
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Flex, Hoverable,
     MainAxisSize, MouseStateHandle, ParentElement, Radius, SavePosition, Text,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::Element;
+use warpui::platform::Cursor;
+use warpui::Element;
 
 /// 右键菜单宽度
 const CONTEXT_MENU_WIDTH: f32 = 150.0;

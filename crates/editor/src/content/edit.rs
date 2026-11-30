@@ -18,15 +18,15 @@ use rayon::iter::{IndexedParallelIterator, IntoParallelIterator, ParallelIterato
 use string_offset::{ByteOffset, CharOffset};
 use urlocator::{UrlLocation, UrlLocator};
 use vec1::Vec1;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::theme::Fill as ThemeFill;
-use zap_ng_ui::AppContext;
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::text::char_slice;
-use zap_ng_ui::text::point::Point;
-use zap_ng_ui::text_layout::{StyleAndFont, TextAlignment};
-use zap_ng_ui::units::{IntoPixels, Pixels};
+use warp_core::features::FeatureFlag;
+use warp_core::ui::theme::Fill as ThemeFill;
+use warpui::AppContext;
+use warpui::assets::asset_cache::AssetSource;
+use warpui::fonts::Weight;
+use warpui::text::char_slice;
+use warpui::text::point::Point;
+use warpui::text_layout::{StyleAndFont, TextAlignment};
+use warpui::units::{IntoPixels, Pixels};
 
 use super::buffer::{StyledBufferBlock, StyledBufferRun, StyledTextBlock};
 use super::mermaid_diagram::mermaid_diagram_layout;

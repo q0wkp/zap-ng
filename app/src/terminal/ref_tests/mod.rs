@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json as json;
-use zap_ng_ui::r#async::executor::Background;
+use warpui::r#async::executor::Background;
 
 use crate::terminal::color::Colors;
 use crate::terminal::event_listener::ChannelEventListener;
@@ -119,7 +119,7 @@ fn ref_test(dir: &Path) {
         block_padding,
         size,
         max_block_scroll_limit: history_size as usize,
-        zap_ng_prompt_height_lines: 0.1,
+        warp_prompt_height_lines: 0.1,
     };
     let mut terminal = TerminalModel::new(
         None, /* restored_blocks */

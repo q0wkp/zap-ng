@@ -5,8 +5,8 @@
 
 use std::sync::Arc;
 
-use zap_ng_ui::elements::{ChildView, Flex, ParentElement, SavePosition};
-use zap_ng_ui::{Action, Element, TypedActionView, View, ViewContext, ViewHandle};
+use warpui::elements::{ChildView, Flex, ParentElement, SavePosition};
+use warpui::{Action, Element, TypedActionView, View, ViewContext, ViewHandle};
 
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{

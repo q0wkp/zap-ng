@@ -6,13 +6,13 @@
 use std::sync::Arc;
 
 use itertools::Itertools;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::ui::Icon;
+use warpui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, ParentElement, SavePosition,
     Shrinkable, Text,
 };
-use zap_ng_ui::fonts::{Properties, Style};
-use zap_ng_ui::{Action, AppContext, Element};
+use warpui::fonts::{Properties, Style};
+use warpui::{Action, AppContext, Element};
 
 use crate::ai::llms::{is_using_api_key_for_provider, DisableReason, LLMId, LLMInfo};
 use crate::menu::{MenuItem, MenuItemFields, MenuTooltipPosition};
@@ -96,7 +96,7 @@ fn make_item_fields<A: Action + Clone>(
                 let icon_container = Container::new(
                     ConstrainedBox::new(if is_using_api_key {
                         Icon::Key
-                            .to_zap_ng_ui_icon(appearance.theme().foreground())
+                            .to_warpui_icon(appearance.theme().foreground())
                             .finish()
                     } else {
                         Empty::new().finish()

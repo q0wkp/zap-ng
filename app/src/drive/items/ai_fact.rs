@@ -4,12 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{Container, Flex, MouseStateHandle, ParentElement};
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{AppContext, Element};
+use warpui::elements::{Container, Flex, MouseStateHandle, ParentElement};
+use warpui::fonts::Weight;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element};
 
-use super::{ZapNGDriveItem, ZapNGDriveItemId};
+use super::{WarpDriveItem, WarpDriveItemId};
 use crate::ai::facts::{AIFact, AIFactObject, AIMemory};
 use crate::appearance::Appearance;
 use crate::cloud_object::StoredObjectMetadata;
@@ -18,18 +18,18 @@ use crate::drive::{DriveObjectType, ObjectTypeAndId};
 use crate::themes::theme::Fill;
 
 #[derive(Clone)]
-pub struct ZapNGDriveAIFact {
+pub struct WarpDriveAIFact {
     id: ObjectTypeAndId,
     ai_fact: AIFactObject,
 }
 
-impl ZapNGDriveAIFact {
+impl WarpDriveAIFact {
     pub fn new(id: ObjectTypeAndId, ai_fact: AIFactObject) -> Self {
         Self { id, ai_fact }
     }
 }
 
-impl ZapNGDriveItem for ZapNGDriveAIFact {
+impl WarpDriveItem for WarpDriveAIFact {
     fn display_name(&self) -> Option<String> {
         match &self.ai_fact.model().string_model {
             AIFact::Memory(AIMemory { content, name, .. }) => {
@@ -90,8 +90,8 @@ impl ZapNGDriveItem for ZapNGDriveAIFact {
         )
     }
 
-    fn zap_ng_drive_id(&self) -> ZapNGDriveItemId {
-        ZapNGDriveItemId::Object(self.id)
+    fn warp_drive_id(&self) -> WarpDriveItemId {
+        WarpDriveItemId::Object(self.id)
     }
 
     fn sync_status_icon(
@@ -111,7 +111,7 @@ impl ZapNGDriveItem for ZapNGDriveAIFact {
         None
     }
 
-    fn clone_box(&self) -> Box<dyn ZapNGDriveItem> {
+    fn clone_box(&self) -> Box<dyn WarpDriveItem> {
         Box::new(self.clone())
     }
 }

@@ -5,10 +5,10 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 //! Module to attribute AI-generated requested commands
-//! to known documents (e.g. ZapNG Drive objects).
+//! to known documents (e.g. Warp Drive objects).
 
 use markdown_parser::{parse_markdown, FormattedTextLine};
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warpui::{AppContext, SingletonEntity};
 
 use crate::ai::agent::AIAgentCitation;
 use crate::cloud_object::model::persistence::ObjectStoreModel;
@@ -28,15 +28,15 @@ pub(crate) fn is_command_copied_from_document(
 
     match document {
         AIAgentCitation::WarpDriveObject { uid } => {
-            is_command_copied_from_zap_ng_drive_object(command, uid, shell_type, ctx)
+            is_command_copied_from_warp_drive_object(command, uid, shell_type, ctx)
         }
         _ => false,
     }
 }
 
 /// Returns true iff the `command` is directly copied from the
-/// ZapNG Drive object identified by `object_uid`.
-fn is_command_copied_from_zap_ng_drive_object(
+/// Warp Drive object identified by `object_uid`.
+fn is_command_copied_from_warp_drive_object(
     command: &str,
     object_uid: &str,
     shell_type: Option<ShellType>,

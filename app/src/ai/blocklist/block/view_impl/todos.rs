@@ -6,13 +6,13 @@
 
 //! Rendering logic for todo list components in AI blocks.
 
-use zap_ng_ui::elements::{
+use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, Highlight,
     ParentElement, Radius, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::Properties;
-use zap_ng_ui::text_layout::TextStyle;
-use zap_ng_ui::{AppContext, Element, SingletonEntity};
+use warpui::fonts::Properties;
+use warpui::text_layout::TextStyle;
+use warpui::{AppContext, Element, SingletonEntity};
 
 use super::WithContentItemSpacing;
 use crate::ai::agent::conversation::{AIConversation, TodoStatus};
@@ -165,9 +165,9 @@ pub(super) fn render_completed_todo_items(
     // Create a check mark icon
     let check_icon = Container::new(
         ConstrainedBox::new(
-            zap_ng_ui::elements::Icon::new(
+            warpui::elements::Icon::new(
                 Icon::Check.into(),
-                zap_ng_core::ui::theme::Fill::Solid(sub_text_color),
+                warp_core::ui::theme::Fill::Solid(sub_text_color),
             )
             .finish(),
         )

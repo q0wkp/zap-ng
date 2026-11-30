@@ -13,10 +13,10 @@ use futures_util::future::join_all;
 use itertools::{Either, Itertools};
 use pathfinder_color::ColorU;
 use rand::Rng;
-use zap_ng_ui::assets::asset_cache::{AssetCache, AssetState};
-use zap_ng_ui::image_cache::ImageType;
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use warpui::assets::asset_cache::{AssetCache, AssetState};
+use warpui::image_cache::ImageType;
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::auth::UserUid;
 use crate::editor::{CursorColors, PeerSelectionData};

@@ -10,14 +10,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ai::diff_validation::DiffType;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_editor::content::buffer::InitialBufferState;
-use zap_ng_editor::render::model::LineCount;
-use zap_ng_ui::elements::MouseStateHandle;
-use zap_ng_ui::{
+use warp_core::ui::appearance::Appearance;
+use warp_editor::content::buffer::InitialBufferState;
+use warp_editor::render::model::LineCount;
+use warp_util::file::{FileLoadError, FileSaveError};
+use warpui::elements::MouseStateHandle;
+use warpui::{
     AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle, WindowId,
 };
-use zap_ng_util::file::{FileLoadError, FileSaveError};
 
 pub use super::diff_viewer::DisplayMode;
 use super::editor::view::CodeEditorView;
@@ -117,7 +117,7 @@ impl View for LocalCodeEditorView {
         "LocalCodeEditorView"
     }
     fn render(&self, _app: &AppContext) -> Box<dyn Element> {
-        zap_ng_ui::elements::Empty::new().finish()
+        warpui::elements::Empty::new().finish()
     }
 }
 
@@ -134,5 +134,5 @@ pub fn render_unsaved_circle_with_tooltip(
     _right_margin: f32,
     _appearance: &Appearance,
 ) -> Box<dyn Element> {
-    zap_ng_ui::elements::Empty::new().finish()
+    warpui::elements::Empty::new().finish()
 }

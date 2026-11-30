@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
-use zap_ng_completer::completer::{CommandExitStatus, CommandOutput};
-use zap_ng_core::command::ExitCode;
-use zap_ng_core::SessionId;
+use warp_completer::completer::{CommandExitStatus, CommandOutput};
+use warp_core::command::ExitCode;
+use warp_core::SessionId;
 
 use crate::remote_server::client::RemoteServerClient;
 use crate::remote_server::proto::run_command_response;
@@ -19,7 +19,7 @@ use crate::terminal::model::session::command_executor::CommandExecutor;
 use crate::terminal::shell::Shell;
 
 /// `CommandExecutor` implementation that executes commands via a persistent
-/// `zap-ng remote-server` process running on the remote host over SSH.
+/// `warp remote-server` process running on the remote host over SSH.
 ///
 /// The executor is always constructed with a live `RemoteServerClient` that
 /// was obtained from [`crate::remote_server::manager::RemoteServerManager`]

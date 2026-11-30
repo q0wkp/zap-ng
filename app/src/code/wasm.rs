@@ -7,11 +7,11 @@
 use std::path::{Path, PathBuf};
 
 use ai::diff_validation::DiffDelta;
-use zap_ng_ui::elements::{DraggableState, Empty, MouseStateHandle};
-use zap_ng_ui::{
+use warp_util::path::LineAndColumnArg;
+use warpui::elements::{DraggableState, Empty, MouseStateHandle};
+use warpui::{
     AppContext, Element, Entity, ModelHandle, TypedActionView, View, ViewContext, ViewHandle,
 };
-use zap_ng_util::path::LineAndColumnArg;
 
 use super::editor_management::CodeSource;
 use super::local_code_editor::LocalCodeEditorView;

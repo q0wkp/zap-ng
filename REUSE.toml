@@ -12,8 +12,8 @@ SPDX-License-Identifier = "AGPL-3.0-only"
 # Warp's UI framework.
 [[annotations]]
 path = [
-    "crates/zap_ng_ui/**",
-    "crates/zap_ng_ui_core/**",
+    "crates/warpui/**",
+    "crates/warpui_core/**",
 ]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc."]
 SPDX-License-Identifier = "MIT"
@@ -451,9 +451,9 @@ SPDX-License-Identifier = "AGPL-3.0-only"
 [[annotations]]
 path = [
     "app/src/terminal/ref_tests/mod.rs",
-    "crates/zap_ng_completer/src/parsers/README.md",
-    "crates/zap_ng_files/test_data/test_file.rs",
-    "crates/zap_ng_terminal/src/model/ESCAPE_SEQUENCES.md",
+    "crates/warp_completer/src/parsers/README.md",
+    "crates/warp_files/test_data/test_file.rs",
+    "crates/warp_terminal/src/model/ESCAPE_SEQUENCES.md",
 ]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
 SPDX-License-Identifier = "AGPL-3.0-only"
@@ -466,33 +466,33 @@ SPDX-License-Identifier = "AGPL-3.0-only"
 
 # Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 [[annotations]]
-path = ["crates/zap_ng_ui_core/README.md"]
+path = ["crates/warpui_core/README.md"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
 SPDX-License-Identifier = "MIT AND AGPL-3.0-only"
 
 # Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = [
-    "crates/zap_ng_ui/examples/assets/README.md",
-    "crates/zap_ng_ui/examples/assets/bundled/svg/block-bulletedlist.svg",
-    "crates/zap_ng_ui/examples/assets/bundled/svg/gear.svg",
-    "crates/zap_ng_ui/examples/assets/bundled/svg/search.svg",
-    "crates/zap_ng_ui/examples/assets/bundled/svg/user.svg",
-    "crates/zap_ng_ui/examples/assets/numbers-1000ms.gif",
-    "crates/zap_ng_ui/examples/assets/numbers-750ms.gif",
-    "crates/zap_ng_ui/examples/assets/rustyrain.gif",
-    "crates/zap_ng_ui/examples/image/loading.svg",
-    "crates/zap_ng_ui/examples/table-sample/.gitignore",
-    "crates/zap_ng_ui/examples/table-sample/WARP.md",
-    "crates/zap_ng_ui/src/platform/mac/objc/.clang-format",
-    "crates/zap_ng_ui/src/platform/mac/objc/notifications/README.md",
-    "crates/zap_ng_ui/src/platform/mac/rendering/metal/shaders/shaders.metal",
-    "crates/zap_ng_ui/src/rendering/wgpu/shaders/glyph_shader.wgsl",
-    "crates/zap_ng_ui/src/rendering/wgpu/shaders/image_shader.wgsl",
-    "crates/zap_ng_ui/src/rendering/wgpu/shaders/rect_shader.wgsl",
-    "crates/zap_ng_ui_core/src/elements/flex/WARP.md",
-    "crates/zap_ng_ui_core/test_data/animated.webp",
-    "crates/zap_ng_ui_core/test_data/local.png",
+    "crates/warpui/examples/assets/README.md",
+    "crates/warpui/examples/assets/bundled/svg/block-bulletedlist.svg",
+    "crates/warpui/examples/assets/bundled/svg/gear.svg",
+    "crates/warpui/examples/assets/bundled/svg/search.svg",
+    "crates/warpui/examples/assets/bundled/svg/user.svg",
+    "crates/warpui/examples/assets/numbers-1000ms.gif",
+    "crates/warpui/examples/assets/numbers-750ms.gif",
+    "crates/warpui/examples/assets/rustyrain.gif",
+    "crates/warpui/examples/image/loading.svg",
+    "crates/warpui/examples/table-sample/.gitignore",
+    "crates/warpui/examples/table-sample/WARP.md",
+    "crates/warpui/src/platform/mac/objc/.clang-format",
+    "crates/warpui/src/platform/mac/objc/notifications/README.md",
+    "crates/warpui/src/platform/mac/rendering/metal/shaders/shaders.metal",
+    "crates/warpui/src/rendering/wgpu/shaders/glyph_shader.wgsl",
+    "crates/warpui/src/rendering/wgpu/shaders/image_shader.wgsl",
+    "crates/warpui/src/rendering/wgpu/shaders/rect_shader.wgsl",
+    "crates/warpui_core/src/elements/flex/WARP.md",
+    "crates/warpui_core/test_data/animated.webp",
+    "crates/warpui_core/test_data/local.png",
 ]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
 SPDX-License-Identifier = "MIT AND AGPL-3.0-only"

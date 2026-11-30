@@ -5,7 +5,7 @@
 //! operations to whichever is active.
 //! All consumers should use `DiffStateModel` rather than accessing sub-models directly.
 
-use zap_ng_ui::{AppContext, ModelContext, ModelHandle};
+use warpui::{AppContext, ModelContext, ModelHandle};
 
 use crate::code::buffer_location::BufferLocation;
 use crate::util::git::{Commit, PrInfo};
@@ -31,7 +31,7 @@ pub enum DiffStateModel {
     Remote(ModelHandle<RemoteDiffStateModel>),
 }
 
-impl zap_ng_ui::Entity for DiffStateModel {
+impl warpui::Entity for DiffStateModel {
     type Event = DiffStateModelEvent;
 }
 

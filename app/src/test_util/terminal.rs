@@ -10,10 +10,10 @@ use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::watcher::DirectoryWatcher;
 #[cfg(feature = "local_fs")]
 use repo_metadata::RepoMetadataModel;
+use warp_core::ui::appearance::Appearance;
+use warpui::platform::WindowStyle;
+use warpui::{App, ViewHandle, WindowId};
 use watcher::HomeDirectoryWatcher;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, ViewHandle, WindowId};
 
 use super::settings::initialize_settings_for_tests;
 use crate::ai::agent_conversations_model::AgentConversationsModel;
@@ -51,11 +51,11 @@ use crate::terminal::resizable_data::ResizableData;
 use crate::terminal::view::inline_banner::ByoLlmAuthBannerSessionState;
 use crate::terminal::{History, TerminalView};
 use crate::undo_close::UndoCloseStack;
+use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
 use crate::workflows::local_workflows::LocalWorkflows;
 use crate::workspace::sync_inputs::SyncedInputState;
 use crate::workspace::{ActiveSession, OneTimeModalModel, WorkspaceRegistry};
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
 
 /// Initializes all of the necessary models to use a terminal view.
 pub fn initialize_app_for_terminal_view(app: &mut App) {
@@ -99,7 +99,7 @@ pub fn initialize_app_for_terminal_view(app: &mut App) {
     app.add_singleton_model(|_| GitStatusUpdateModel::new());
     // ZapNG:RepoOutlines 已删除,不再注册。
     app.add_singleton_model(HomeDirectoryWatcher::new_for_test);
-    app.add_singleton_model(ZapNGManagedPathsWatcher::new_for_testing);
+    app.add_singleton_model(WarpManagedPathsWatcher::new_for_testing);
     app.add_singleton_model(SkillManager::new);
 
     app.add_singleton_model(|_| TemplatableMCPServerManager::default());

@@ -4,10 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::MouseStateHandle;
-use zap_ng_ui::{AppContext, Element};
+use warpui::elements::MouseStateHandle;
+use warpui::{AppContext, Element};
 
-use super::{ZapNGDriveItem, ZapNGDriveItemId};
+use super::{WarpDriveItem, WarpDriveItemId};
 use crate::ai::mcp::MCPServerObject;
 use crate::appearance::Appearance;
 use crate::cloud_object::StoredObjectMetadata;
@@ -16,18 +16,18 @@ use crate::drive::{DriveObjectType, ObjectTypeAndId};
 use crate::themes::theme::Fill;
 
 #[derive(Clone)]
-pub struct ZapNGDriveMCPServer {
+pub struct WarpDriveMCPServer {
     id: ObjectTypeAndId,
     mcp_server: MCPServerObject,
 }
 
-impl ZapNGDriveMCPServer {
+impl WarpDriveMCPServer {
     pub fn new(id: ObjectTypeAndId, mcp_server: MCPServerObject) -> Self {
         Self { id, mcp_server }
     }
 }
 
-impl ZapNGDriveItem for ZapNGDriveMCPServer {
+impl WarpDriveItem for WarpDriveMCPServer {
     fn display_name(&self) -> Option<String> {
         Some(self.mcp_server.model().string_model.name.clone())
     }
@@ -52,8 +52,8 @@ impl ZapNGDriveItem for ZapNGDriveMCPServer {
         None
     }
 
-    fn zap_ng_drive_id(&self) -> ZapNGDriveItemId {
-        ZapNGDriveItemId::Object(self.id)
+    fn warp_drive_id(&self) -> WarpDriveItemId {
+        WarpDriveItemId::Object(self.id)
     }
 
     fn sync_status_icon(
@@ -72,7 +72,7 @@ impl ZapNGDriveItem for ZapNGDriveMCPServer {
         None
     }
 
-    fn clone_box(&self) -> Box<dyn ZapNGDriveItem> {
+    fn clone_box(&self) -> Box<dyn WarpDriveItem> {
         Box::new(self.clone())
     }
 }

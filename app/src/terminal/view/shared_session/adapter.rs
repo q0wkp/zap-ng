@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use chrono::{DateTime, Local};
 use markdown_parser::FormattedTextFragment;
-use zap_ng_ui::elements::MouseStateHandle;
-use zap_ng_ui::{AppContext, Element, ModelHandle, ViewContext, ViewHandle};
+use warpui::elements::MouseStateHandle;
+use warpui::{AppContext, Element, ModelHandle, ViewContext, ViewHandle};
 
 use super::sharer::Sharer;
 use super::viewer::Viewer;

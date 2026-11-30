@@ -13,7 +13,7 @@ use std::borrow::Cow;
 use anyhow::Result;
 use async_trait::async_trait;
 use rust_embed::RustEmbed;
-use zap_ng_completer::ParsedTokensSnapshot;
+use warp_completer::ParsedTokensSnapshot;
 
 use crate::parser::parse_query_into_tokens;
 use crate::util::{
@@ -122,7 +122,7 @@ impl InputClassifier for OnnxClassifier {
 
     async fn classify_input(
         &self,
-        input: zap_ng_completer::ParsedTokensSnapshot,
+        input: warp_completer::ParsedTokensSnapshot,
         _context: &Context,
     ) -> anyhow::Result<ClassificationResult> {
         // If we ever panicked while running inference, we should fall back to the heuristic classifier.

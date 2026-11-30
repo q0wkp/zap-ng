@@ -7,13 +7,13 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::Icon;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::Icon;
+use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, MainAxisSize,
     MouseStateHandle, ParentElement, Radius, Text,
 };
-use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::ai::blocklist::usage::render_context_window_usage_icon;
 use crate::ai::blocklist::view_util::format_credits;
@@ -237,12 +237,10 @@ impl ConversationUsageView {
 
                 if *is_byok {
                     model_elements.push(
-                        ConstrainedBox::new(
-                            Icon::Key.to_zap_ng_ui_icon(text_color.into()).finish(),
-                        )
-                        .with_width(font_size)
-                        .with_height(font_size)
-                        .finish(),
+                        ConstrainedBox::new(Icon::Key.to_warpui_icon(text_color.into()).finish())
+                            .with_width(font_size)
+                            .with_height(font_size)
+                            .finish(),
                     );
                     model_elements.push(
                         Container::new(

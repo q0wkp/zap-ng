@@ -9,12 +9,12 @@ use std::ops::Range;
 
 use string_offset::CharOffset;
 use vim::vim::VimMode;
-use zap_ng_core::ui::appearance::DEFAULT_UI_FONT_SIZE;
-use zap_ng_ui::PaintContext;
-use zap_ng_ui::elements::{CornerRadius, Point, Radius};
-use zap_ng_ui::geometry::rect::RectF;
-use zap_ng_ui::geometry::vector::{Vector2F, vec2f};
-use zap_ng_ui::text_layout::{Line, PaintStyleOverride, TextFrame};
+use warp_core::ui::appearance::DEFAULT_UI_FONT_SIZE;
+use warpui::PaintContext;
+use warpui::elements::{CornerRadius, Point, Radius};
+use warpui::geometry::rect::RectF;
+use warpui::geometry::vector::{Vector2F, vec2f};
+use warpui::text_layout::{Line, PaintStyleOverride, TextFrame};
 
 use crate::editor::TextDecoration;
 use crate::render::layout::line_height;

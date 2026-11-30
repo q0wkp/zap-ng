@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::integration::{AssertionCallback, AssertionWithDataCallback};
-use zap_ng_ui::{async_assert, async_assert_eq, App, ViewHandle};
+use warpui::integration::{AssertionCallback, AssertionWithDataCallback};
+use warpui::{async_assert, async_assert_eq, App, ViewHandle};
 
 use crate::integration_testing::cloud_object::assert_metadata_revision;
 use crate::integration_testing::view_getters::workflow_view;

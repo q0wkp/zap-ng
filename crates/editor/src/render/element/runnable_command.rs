@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{Border, CornerRadius, Empty, Radius};
-use zap_ng_ui::geometry::vector::vec2f;
-use zap_ng_ui::{AppContext, Element, SizeConstraint};
+use warpui::elements::{Border, CornerRadius, Empty, Radius};
+use warpui::geometry::vector::vec2f;
+use warpui::{AppContext, Element, SizeConstraint};
 
 use super::{RenderContext, RenderableBlock};
 use crate::editor::RunnableCommandModel;
@@ -47,12 +47,7 @@ impl RenderableBlock for RenderableRunnableCommand {
         &self.viewport_item
     }
 
-    fn layout(
-        &mut self,
-        _model: &RenderState,
-        ctx: &mut zap_ng_ui::LayoutContext,
-        app: &AppContext,
-    ) {
+    fn layout(&mut self, _model: &RenderState, ctx: &mut warpui::LayoutContext, app: &AppContext) {
         self.footer.layout(
             SizeConstraint::strict(vec2f(
                 self.viewport_item.content_size.x(),
@@ -91,9 +86,7 @@ impl RenderableBlock for RenderableRunnableCommand {
 
         // Place the button at a higher z-index for event handling. See the comment on
         // `RichTextElement::content_z_index` for context.
-        ctx.paint
-            .scene
-            .start_layer(zap_ng_ui::ClipBounds::ActiveLayer);
+        ctx.paint.scene.start_layer(warpui::ClipBounds::ActiveLayer);
 
         // Position the block footer right below the content area, flush with its right-hand edge.
         // This gives the footer some padding relative to the visible area with a background.
@@ -108,19 +101,15 @@ impl RenderableBlock for RenderableRunnableCommand {
         ctx.paint.scene.stop_layer();
     }
 
-    fn after_layout(
-        &mut self,
-        ctx: &mut zap_ng_ui::AfterLayoutContext,
-        app: &zap_ng_ui::AppContext,
-    ) {
+    fn after_layout(&mut self, ctx: &mut warpui::AfterLayoutContext, app: &warpui::AppContext) {
         self.footer.after_layout(ctx, app);
     }
 
     fn dispatch_event(
         &mut self,
         _model: &crate::render::model::RenderState,
-        event: &zap_ng_ui::event::DispatchedEvent,
-        ctx: &mut zap_ng_ui::EventContext,
+        event: &warpui::event::DispatchedEvent,
+        ctx: &mut warpui::EventContext,
         app: &AppContext,
     ) -> bool {
         self.footer.dispatch_event(event, ctx, app)

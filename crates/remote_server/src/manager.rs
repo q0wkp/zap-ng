@@ -14,11 +14,11 @@ use std::time::Duration;
 use repo_metadata::RepoMetadataUpdate;
 use serde::Serialize;
 #[cfg(not(target_family = "wasm"))]
-use zap_ng_core::channel::{Channel, ChannelState};
-use zap_ng_core::SessionId;
+use warp_core::channel::{Channel, ChannelState};
+use warp_core::SessionId;
 #[cfg(not(target_family = "wasm"))]
-use zap_ng_ui::r#async::FutureExt as _;
-use zap_ng_ui::{Entity, ModelContext, ModelSpawner, SingletonEntity};
+use warpui::r#async::FutureExt as _;
+use warpui::{Entity, ModelContext, ModelSpawner, SingletonEntity};
 
 use crate::auth::RemoteServerAuthContext;
 #[cfg(not(target_family = "wasm"))]
@@ -830,7 +830,7 @@ impl RemoteServerManager {
         transport: &dyn RemoteTransport,
         auth_context: &RemoteServerAuthContext,
         spawner: &ModelSpawner<Self>,
-        executor: &Arc<zap_ng_ui::r#async::executor::Background>,
+        executor: &Arc<warpui::r#async::executor::Background>,
     ) -> Result<InitializeHandshake, ConnectAndHandshakeError> {
         // Phase 1: Connect (establish streams, create client).
         let Connection {

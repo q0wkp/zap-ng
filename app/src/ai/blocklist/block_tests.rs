@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting;
-use zap_ng_ui::{App, SingletonEntity};
+use warpui::{App, SingletonEntity};
 
 use super::{CollapsibleElementState, CollapsibleExpansionState};
 use crate::settings::AISettings;

@@ -4,25 +4,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng::integration_testing::clipboard::assert_clipboard_contains_string;
-use zap_ng::integration_testing::secret_redaction::{
+use warp::integration_testing::clipboard::assert_clipboard_contains_string;
+use warp::integration_testing::secret_redaction::{
     assert_secret_tooltip_open, assert_secrets_redacted_for_ai,
 };
-use zap_ng::integration_testing::settings::{
+use warp::integration_testing::settings::{
     toggle_hide_secrets_in_block_list_setting, toggle_safe_mode_setting,
 };
-use zap_ng::integration_testing::step::new_step_with_default_assertions;
-use zap_ng::integration_testing::terminal::util::ExpectedExitStatus;
-use zap_ng::integration_testing::terminal::{
+use warp::integration_testing::step::new_step_with_default_assertions;
+use warp::integration_testing::terminal::util::ExpectedExitStatus;
+use warp::integration_testing::terminal::{
     assert_selected_block_index_is_last_renderable, execute_command_for_single_terminal_in_tab,
     initialize_secret_regexes, open_context_menu_for_selected_block, run_alt_grid_program,
     wait_until_bootstrapped_single_pane_for_tab,
 };
-use zap_ng::integration_testing::view_getters::single_terminal_view;
-use zap_ng::terminal::model::index::Point;
-use zap_ng::terminal::model::terminal_model::WithinModel;
-use zap_ng_ui::async_assert;
-use zap_ng_ui::integration::TestStep;
+use warp::integration_testing::view_getters::single_terminal_view;
+use warp::terminal::model::index::Point;
+use warp::terminal::model::terminal_model::WithinModel;
+use warpui::async_assert;
+use warpui::integration::TestStep;
 
 use super::{new_builder, Builder};
 use crate::util::skip_if_powershell_core_2303;

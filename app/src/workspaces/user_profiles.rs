@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use zap_ng_ui::{Entity, SingletonEntity};
+use warpui::{Entity, SingletonEntity};
 
 use crate::auth::UserUid;
 

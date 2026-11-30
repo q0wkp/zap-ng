@@ -14,9 +14,9 @@ use num_traits::SaturatingSub;
 use pathfinder_color::ColorU;
 use rangemap::{RangeMap, RangeSet};
 use string_offset::CharOffset;
-use zap_ng_ui::elements::Border;
-use zap_ng_ui::text_layout::PaintStyleOverride;
-use zap_ng_ui::{Action, AppContext, Element, TypedActionView, View};
+use warpui::elements::Border;
+use warpui::text_layout::PaintStyleOverride;
+use warpui::{Action, AppContext, Element, TypedActionView, View};
 
 use crate::content::version::BufferVersion;
 use crate::render::element::RichTextAction;

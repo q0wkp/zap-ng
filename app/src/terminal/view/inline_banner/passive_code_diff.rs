@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::{Border, ChildView, Container};
-use zap_ng_ui::{AppContext, Element, Entity, SingletonEntity, View, ViewHandle};
+use warpui::elements::{Border, ChildView, Container};
+use warpui::{AppContext, Element, Entity, SingletonEntity, View, ViewHandle};
 
 use crate::ai::blocklist::inline_action::code_diff_view::CodeDiffView;
 use crate::ai::blocklist::inline_action::inline_action_header::INLINE_ACTION_HORIZONTAL_PADDING;

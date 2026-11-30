@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 use settings::Setting as _;
 use vim::vim::MotionType;
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use warpui::clipboard::ClipboardContent;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::settings::AppEditorSettings;
 

@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_completer::util::parse_current_commands_and_tokens;
+use warp_completer::util::parse_current_commands_and_tokens;
 
 use super::*;
 use crate::Context;

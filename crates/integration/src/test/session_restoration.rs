@@ -5,28 +5,28 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::{RespectUserSyncSetting, SyncToCloud};
-use zap_ng::features::FeatureFlag;
-use zap_ng::integration_testing::notebook::{
+use warp::features::FeatureFlag;
+use warp::integration_testing::notebook::{
     assert_cloud_preference_exists, assert_notebook_contents, assert_notebook_metadata_revision,
 };
-use zap_ng::integration_testing::step::{
+use warp::integration_testing::step::{
     new_step_with_default_assertions, new_step_with_default_assertions_for_pane,
 };
-use zap_ng::integration_testing::tab::assert_pane_title;
-use zap_ng::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
-use zap_ng::integration_testing::view_getters::single_terminal_view_for_tab;
-use zap_ng::integration_testing::workflow::assert_workflow_metadata_revision;
-use zap_ng::integration_testing::{self};
-use zap_ng::settings::Preference;
-use zap_ng::settings_view::{SettingsSection, SettingsView};
-use zap_ng::sqlite_testing::set_user_and_hostname_for_blocks;
-use zap_ng::terminal::model::session::get_local_hostname;
-use zap_ng::terminal::model::terminal_model::BlockIndex;
-use zap_ng::terminal::shell::ShellType;
-use zap_ng::terminal::{History, ShellHost, TerminalView};
-use zap_ng::workspace::Workspace;
-use zap_ng_ui::integration::{AssertionOutcome, TestStep};
-use zap_ng_ui::{async_assert_eq, SingletonEntity, ViewHandle};
+use warp::integration_testing::tab::assert_pane_title;
+use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use warp::integration_testing::view_getters::single_terminal_view_for_tab;
+use warp::integration_testing::workflow::assert_workflow_metadata_revision;
+use warp::integration_testing::{self};
+use warp::settings::Preference;
+use warp::settings_view::{SettingsSection, SettingsView};
+use warp::sqlite_testing::set_user_and_hostname_for_blocks;
+use warp::terminal::model::session::get_local_hostname;
+use warp::terminal::model::terminal_model::BlockIndex;
+use warp::terminal::shell::ShellType;
+use warp::terminal::{History, ShellHost, TerminalView};
+use warp::workspace::Workspace;
+use warpui::integration::{AssertionOutcome, TestStep};
+use warpui::{async_assert_eq, SingletonEntity, ViewHandle};
 
 use super::{new_builder, Builder, TEST_ONLY_ASSETS};
 use crate::util::{get_local_user, tab_title_in_home_dir};

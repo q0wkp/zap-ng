@@ -40,23 +40,23 @@ use common::get_highlight_ranges_for_find_matches;
 use itertools::Itertools;
 use pathfinder_color::ColorU;
 use settings::Setting as _;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_core::ui::color::contrast::{
+use warp_core::features::FeatureFlag;
+use warp_core::semantic_selection::SemanticSelection;
+use warp_core::ui::color::contrast::{
     foreground_color_with_minimum_contrast, MinimumAllowedContrast,
 };
-use zap_ng_core::ui::color::Rgb;
-use zap_ng_core::ui::theme::{Fill, ZapNGTheme};
-use zap_ng_ui::elements::{
+use warp_core::ui::color::Rgb;
+use warp_core::ui::theme::{Fill, WarpTheme};
+use warpui::elements::{
     Align, Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Expanded,
     Flex, FormattedTextElement, Highlight, HighlightedRange, Hoverable, MainAxisAlignment,
     MainAxisSize, MouseStateHandle, ParentElement, Radius, SavePosition, SelectableArea, Text,
 };
-use zap_ng_ui::fonts::Properties;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::text_layout::TextStyle;
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::{AppContext, Element, SingletonEntity, View, ViewContext};
+use warpui::fonts::Properties;
+use warpui::platform::Cursor;
+use warpui::text_layout::TextStyle;
+use warpui::ui_components::components::UiComponent;
+use warpui::{AppContext, Element, SingletonEntity, View, ViewContext};
 
 use super::secret_redaction::SecretRedactionState;
 use super::{
@@ -95,7 +95,7 @@ use crate::workspace::WorkspaceAction;
 fn create_secret_gray_highlight() -> Highlight {
     Highlight::new().with_text_style(
         TextStyle::new()
-            .with_foreground_color(zap_ng_ui::color::ColorU::new(128, 128, 128, 255))
+            .with_foreground_color(warpui::color::ColorU::new(128, 128, 128, 255))
             .with_show_strikethrough(true),
     )
 }
@@ -134,7 +134,7 @@ fn add_slash_command_highlight(
 
         let current_properties = existing.properties();
         let mut bold_properties = current_properties;
-        bold_properties.weight = zap_ng_ui::fonts::Weight::Bold;
+        bold_properties.weight = warpui::fonts::Weight::Bold;
 
         Highlight::new()
             .with_text_style(updated_style)
@@ -142,7 +142,7 @@ fn add_slash_command_highlight(
     } else {
         // Create new highlight with default properties and bold weight
         let default_properties = Properties {
-            weight: zap_ng_ui::fonts::Weight::Bold,
+            weight: warpui::fonts::Weight::Bold,
             ..Default::default()
         };
         Highlight::new()
@@ -409,7 +409,7 @@ pub(crate) fn add_highlights_to_rich_text(
     find_context: Option<FindContext<'_>>,
     location_index: usize,
     line_count: usize,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
     is_selecting: bool,
     is_action: bool,
     app: &AppContext,
@@ -454,7 +454,7 @@ pub(crate) fn add_highlights_to_rich_text(
                     .detected_links
                     .iter()
                     .filter_map(|(range, link)| {
-                        // Stylings like [](https://example.com) would cause zap-ng to panic. We need to filter that out.
+                        // Stylings like [](https://example.com) would cause warp to panic. We need to filter that out.
                         if range.is_empty() {
                             return None;
                         }
@@ -662,20 +662,20 @@ pub fn render_citation(
         AIAgentCitation::WarpDriveObject { uid } => {
             let item = ObjectStoreModel::as_ref(app)
                 .get_by_uid(uid)?
-                .to_zap_ng_drive_item(appearance)?;
+                .to_warp_drive_item(appearance)?;
             (
                 item.icon(appearance, Some(theme.active_ui_text_color())),
                 item.display_name().unwrap_or(String::from("Untitled")),
             )
         }
-        AIAgentCitation::ZapNGDocumentation { .. } => {
-            let icon = Icon::ZapNG.to_zap_ng_ui_icon(theme.foreground()).finish();
+        AIAgentCitation::WarpDocumentation { .. } => {
+            let icon = Icon::Warp.to_warpui_icon(theme.foreground()).finish();
             let name = String::from("ZapNG Docs");
             (Some(icon), name)
         }
         AIAgentCitation::WebPage { url } => {
             let icon = Icon::LinkExternal
-                .to_zap_ng_ui_icon(theme.foreground())
+                .to_warpui_icon(theme.foreground())
                 .finish();
             let name = url.clone();
             (Some(icon), name)
@@ -779,7 +779,7 @@ pub fn render_autonomy_checkbox_setting_speedbump_footer(
                                 ctx.dispatch_typed_action(
                                     WorkspaceAction::ShowSettingsPageWithSearch {
                                         search_query: "Autonomy".to_string(),
-                                        section: Some(SettingsSection::ZapNGAgent),
+                                        section: Some(SettingsSection::WarpAgent),
                                     },
                                 );
                             })),
@@ -1206,13 +1206,13 @@ impl View for AIBlock {
         selectable.finish()
     }
 
-    fn on_focus(&mut self, focus_ctx: &zap_ng_ui::FocusContext, ctx: &mut ViewContext<Self>) {
+    fn on_focus(&mut self, focus_ctx: &warpui::FocusContext, ctx: &mut ViewContext<Self>) {
         if focus_ctx.is_self_focused() {
             self.focus_subview_if_necessary(ctx);
         }
     }
 
-    fn keymap_context(&self, app: &AppContext) -> zap_ng_ui::keymap::Context {
+    fn keymap_context(&self, app: &AppContext) -> warpui::keymap::Context {
         let mut context = Self::default_keymap_context();
 
         if self

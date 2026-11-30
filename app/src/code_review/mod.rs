@@ -30,8 +30,8 @@ pub(crate) mod file_invalidation_queue;
 use std::path::{Path, PathBuf};
 
 use code_review_view::CodeReviewAction;
-use zap_ng_ui::keymap::{EditableBinding, FixedBinding};
-use zap_ng_ui::{
+use warpui::keymap::{EditableBinding, FixedBinding};
+use warpui::{
     id, AppContext, Entity, EntityId, ModelContext, SingletonEntity, WeakViewHandle, WindowId,
 };
 

@@ -18,14 +18,14 @@ use queries::highlight_query::{HighlightQuery, InjectionHighlightQuery};
 use queries::indent_query::{indentation_delta, IndentDelta};
 use rangemap::{RangeMap, RangeSet};
 use string_offset::{ByteOffset, CharOffset};
-use zap_ng_editor::content::buffer::{Buffer, BufferSnapshot};
-use zap_ng_editor::content::edit::PreciseDelta;
-use zap_ng_editor::content::text::IndentUnit;
-use zap_ng_editor::content::version::BufferVersion;
-use zap_ng_editor::decoration::DecorationLayer;
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::text::point::Point;
-use zap_ng_ui::{AppContext, Entity, ModelContext, WeakModelHandle};
+use warp_editor::content::buffer::{Buffer, BufferSnapshot};
+use warp_editor::content::edit::PreciseDelta;
+use warp_editor::content::text::IndentUnit;
+use warp_editor::content::version::BufferVersion;
+use warp_editor::decoration::DecorationLayer;
+use warpui::color::ColorU;
+use warpui::text::point::Point;
+use warpui::{AppContext, Entity, ModelContext, WeakModelHandle};
 
 const MAX_SYNTAX_TREES: usize = 3;
 

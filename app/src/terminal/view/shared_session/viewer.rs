@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::elements::MouseStateHandle;
-use zap_ng_ui::ViewContext;
+use warpui::elements::MouseStateHandle;
+use warpui::ViewContext;
 
 use super::adapter::Participant;
 use crate::terminal::shared_session::protocol::WindowSize;

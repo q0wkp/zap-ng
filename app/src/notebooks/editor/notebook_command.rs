@@ -18,27 +18,27 @@ use syntect::easy::HighlightLines;
 use syntect::highlighting::{self, Theme, ThemeSet};
 use syntect::parsing::SyntaxSet;
 use syntect::util::LinesWithEndings;
-use zap_ng_completer::signatures::CommandRegistry;
-use zap_ng_editor::content::anchor::Anchor;
-use zap_ng_editor::content::buffer::{Buffer, BufferEvent, EditOrigin};
-use zap_ng_editor::content::selection_model::BufferSelectionModel;
-use zap_ng_editor::content::text::{
+use warp_completer::signatures::CommandRegistry;
+use warp_editor::content::anchor::Anchor;
+use warp_editor::content::buffer::{Buffer, BufferEvent, EditOrigin};
+use warp_editor::content::selection_model::BufferSelectionModel;
+use warp_editor::content::text::{
     BlockType, BufferBlockStyle, CodeBlockType, CODE_BLOCK_DEFAULT_DISPLAY_LANG,
     CODE_BLOCK_SHELL_DISPLAY_LANG,
 };
-use zap_ng_editor::editor::RunnableCommandModel;
-use zap_ng_ui::elements::{
+use warp_editor::editor::RunnableCommandModel;
+use warp_util::user_input::UserInput;
+use warpui::elements::{
     Align, Border, Container, CrossAxisAlignment, Empty, Flex, MainAxisAlignment, MouseStateHandle,
     ParentElement, Shrinkable, Text,
 };
-use zap_ng_ui::fonts::Properties;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::{
+use warpui::fonts::Properties;
+use warpui::presenter::ChildView;
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{
     AppContext, Element, Entity, ModelAsRef, ModelContext, ModelHandle, SingletonEntity,
     ViewHandle, WeakModelHandle, WindowId,
 };
-use zap_ng_util::user_input::UserInput;
 
 use super::interaction_state_model::InteractionStateModel;
 use super::keys::{custom_action_to_display, NotebookKeybindings};
@@ -595,7 +595,7 @@ impl RunnableCommandModel for NotebookCommand {
                         appearance.ui_font_size(),
                     )
                     .with_style(Properties {
-                        weight: zap_ng_ui::fonts::Weight::Light,
+                        weight: warpui::fonts::Weight::Light,
                         ..Default::default()
                     })
                     .with_color(

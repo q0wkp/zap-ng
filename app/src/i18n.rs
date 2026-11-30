@@ -85,7 +85,7 @@ pub fn init(override_locale: Option<&str>) {
 fn propagate_ui_locale(loader: &FluentLanguageLoader) {
     let langs = loader.current_languages();
     if let Some(li) = langs.first() {
-        zap_ng_ui::set_ui_locale(li.to_string());
+        warpui::set_ui_locale(li.to_string());
     }
 }
 
@@ -105,7 +105,7 @@ fn system_requested_languages() -> Vec<LanguageIdentifier> {
 fn macos_requested_languages() -> Vec<LanguageIdentifier> {
     use objc::runtime::Object;
     use objc::{class, msg_send, sel, sel_impl};
-    use zap_ng_ui::platform::mac::utils::nsstring_as_str;
+    use warpui::platform::mac::utils::nsstring_as_str;
 
     unsafe {
         let locale_class = class!(NSLocale);

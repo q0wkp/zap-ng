@@ -5,9 +5,9 @@
 
 use std::sync::Arc;
 
-use zap_ng_ui::geometry::vector::{Vector2F, vec2f};
-use zap_ng_ui::text_layout::Line;
-use zap_ng_ui::{AppContext, LayoutContext};
+use warpui::geometry::vector::{Vector2F, vec2f};
+use warpui::text_layout::Line;
+use warpui::{AppContext, LayoutContext};
 
 use super::{CursorData, RenderContext};
 use crate::content::text::BufferBlockStyle;

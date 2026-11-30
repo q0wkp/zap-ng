@@ -7,11 +7,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use pathfinder_geometry::vector::{vec2f, Vector2F};
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::new_scrollable::SingleAxisConfig;
-use zap_ng_ui::elements::{ChildView, Clipped, ClippedScrollStateHandle, ConstrainedBox, Fill};
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::new_scrollable::SingleAxisConfig;
+use warpui::elements::{ChildView, Clipped, ClippedScrollStateHandle, ConstrainedBox, Fill};
+use warpui::platform::WindowStyle;
+use warpui::{
     App, Entity, Event, Presenter, TypedActionView, View, ViewContext, ViewHandle, WindowId,
     WindowInvalidation,
 };
@@ -76,8 +76,8 @@ impl View for TestView {
         "NumberShortcutButtonsTestView"
     }
 
-    fn render(&self, _app: &zap_ng_ui::AppContext) -> Box<dyn zap_ng_ui::Element> {
-        let scrollable = zap_ng_ui::elements::NewScrollable::vertical(
+    fn render(&self, _app: &warpui::AppContext) -> Box<dyn warpui::Element> {
+        let scrollable = warpui::elements::NewScrollable::vertical(
             SingleAxisConfig::Clipped {
                 handle: self.scroll_state.clone(),
                 child: ChildView::new(&self.buttons).finish(),

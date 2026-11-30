@@ -5,10 +5,10 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use float_cmp::{approx_eq, assert_approx_eq};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::elements::DEFAULT_UI_LINE_HEIGHT_RATIO;
-use zap_ng_ui::units::IntoLines;
-use zap_ng_ui::App;
+use warp_core::features::FeatureFlag;
+use warpui::elements::DEFAULT_UI_LINE_HEIGHT_RATIO;
+use warpui::units::IntoLines;
+use warpui::App;
 
 use super::*;
 use crate::ai::agent::AIAgentActionId;
@@ -136,7 +136,7 @@ pub fn command_finished_and_precmd(block_list: &mut BlockList) {
 fn advance_to_script_execution(block_list: &mut BlockList) {
     assert!(
         block_list.bootstrap_stage == BootstrapStage::RestoreBlocks
-            || block_list.bootstrap_stage == BootstrapStage::ZapNGInput,
+            || block_list.bootstrap_stage == BootstrapStage::WarpInput,
         "Unexpected bootstrap stage: {:?}",
         block_list.bootstrap_stage
     );
@@ -149,7 +149,7 @@ fn advance_to_script_execution(block_list: &mut BlockList) {
 /// stage).
 fn advance_to_bootstrapped(block_list: &mut BlockList, data: BootstrappedValue) {
     if block_list.bootstrap_stage == BootstrapStage::RestoreBlocks
-        || block_list.bootstrap_stage == BootstrapStage::ZapNGInput
+        || block_list.bootstrap_stage == BootstrapStage::WarpInput
     {
         advance_to_script_execution(block_list);
     }
@@ -337,7 +337,7 @@ pub fn test_script_execution_block() {
         .build();
     advance_to_script_execution(&mut block_list);
 
-    // We have the `ZapNGInput` block and the current script execution block.
+    // We have the `WarpInput` block and the current script execution block.
     assert_eq!(block_list.blocks.len(), 2);
     // Ensure that script execution block has a height of 0 if nothing was added to it.
     assert!(block_list
@@ -413,7 +413,7 @@ pub fn test_restore_completed_blocks() {
         .with_restored_blocks(&restored_blocks)
         .build();
 
-    // We expect to have the two restored blocks, followed by the ZapNGInput
+    // We expect to have the two restored blocks, followed by the WarpInput
     // block.
     assert_eq!(block_list.blocks.len(), 3);
     let restored_block_height = 5.5;
@@ -477,7 +477,7 @@ pub fn test_restore_blocks_with_local_status() {
         .with_restored_blocks(&restored_blocks)
         .build();
 
-    // We should have 3 restored blocks plus the ZapNGInput block
+    // We should have 3 restored blocks plus the WarpInput block
     assert_eq!(block_list.blocks.len(), 4);
 
     // Check that the local status was preserved
@@ -515,11 +515,11 @@ pub fn test_restore_block_that_wasnt_started() {
         .build();
 
     // Non-started blocks are skipped during the restoration process, so we
-    // expect to only have one block - the ZapNGInput block.
+    // expect to only have one block - the WarpInput block.
     assert_eq!(block_list.blocks.len(), 1);
     assert_eq!(
         block_list.blocks[0].bootstrap_stage(),
-        BootstrapStage::ZapNGInput
+        BootstrapStage::WarpInput
     );
     assert_eq!(
         block_list.blocks[0].height(&AgentViewState::Inactive),
@@ -550,11 +550,11 @@ pub fn test_restore_block_that_wasnt_completed() {
         .build();
 
     // Non-completed blocks are skipped during the restoration process, so we
-    // expect to only have one block - the ZapNGInput block.
+    // expect to only have one block - the WarpInput block.
     assert_eq!(block_list.blocks.len(), 1);
     assert_eq!(
         block_list.blocks[0].bootstrap_stage(),
-        BootstrapStage::ZapNGInput
+        BootstrapStage::WarpInput
     );
     assert_lines_approx_eq!(block_list.blocks[0].height(&AgentViewState::Inactive), 0.0);
 
@@ -580,12 +580,12 @@ pub fn test_basic_bootstrapping() {
         .with_channel_event_proxy(channel_event_proxy)
         .build();
 
-    // Simulate entering the bootstrap script for ZapNGInput mode.
+    // Simulate entering the bootstrap script for WarpInput mode.
     block_list.start_active_block();
     input_string(&mut block_list, "i am the warp input");
     block_list.linefeed();
     block_list.preexec(Default::default());
-    // ZapNGInput -> ScriptExecution
+    // WarpInput -> ScriptExecution
     command_finished_and_precmd(&mut block_list);
     // ScriptExecution -> Bootstrapped
     block_list.bootstrapped(Default::default());
@@ -594,7 +594,7 @@ pub fn test_basic_bootstrapping() {
     // overall bootstrapping script.
     command_finished_and_precmd(&mut block_list);
 
-    // We have four blocks from calling `create_zap_ng_input_block` once and `block_finished` twice.
+    // We have four blocks from calling `create_warp_input_block` once and `block_finished` twice.
     assert_eq!(block_list.blocks.len(), 3);
     assert_lines_approx_eq!(block_list.blocks[0].height(&AgentViewState::Inactive), 0.0);
     assert_lines_approx_eq!(block_list.blocks[1].height(&AgentViewState::Inactive), 0.0);
@@ -1127,7 +1127,7 @@ fn test_removed_gap_with_banner() {
 }
 
 #[test]
-pub fn test_block_heights_combined_prompt_command_grid_zap_ng_prompt() {
+pub fn test_block_heights_combined_prompt_command_grid_warp_prompt() {
     let mut block_list =
         new_bootstrapped_block_list(None, None, ChannelEventListener::new_for_test());
     let bootstrapped_block_list_len = block_list.blocks().len();
@@ -1142,12 +1142,12 @@ pub fn test_block_heights_combined_prompt_command_grid_zap_ng_prompt() {
     // We created one block.
     assert_eq!(block_list.blocks.len(), bootstrapped_block_list_len + 1);
 
-    // Note that this test is using the ZapNG prompt, hence the prompt is not included in the combined grid.
+    // Note that this test is using the Warp prompt, hence the prompt is not included in the combined grid.
     assert_eq!(first_block.prompt_and_command_grid().len(), 3);
     assert_eq!(first_block.output_grid().len(), 3);
 
     // In this case, we SHOULD consider command_padding_top since we have a combined prompt/command grid BUT
-    // we have the built-in ZapNG prompt, so there's padding between that prompt and the combined grid.
+    // we have the built-in Warp prompt, so there's padding between that prompt and the combined grid.
     // The combined grid _just_ has the command in this case! The PS1 is unset!
     // Hence, we expect heights of 8.5.
     assert_lines_approx_eq!(first_block.height(&AgentViewState::Inactive), 8.5);
@@ -1189,7 +1189,7 @@ pub fn test_block_heights_combined_prompt_command_grid_ps1() {
     assert_eq!(first_block.prompt_and_command_grid().len(), 4);
     assert_eq!(first_block.output_grid().len(), 3);
 
-    // We have a 2-line prompt, adding 1 extra line to the combined grid (vs 0.6 default for ZapNG prompt).
+    // We have a 2-line prompt, adding 1 extra line to the combined grid (vs 0.6 default for Warp prompt).
     // Hence, we expect a height of 8.7 rather than 8.3.
     assert_lines_approx_eq!(first_block.height(&AgentViewState::Inactive), 8.7);
 }

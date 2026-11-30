@@ -25,14 +25,14 @@ use serde_yaml::Mapping;
 use string_offset::{ByteOffset, CharOffset};
 use sum_tree::{SeekBias, SumTree};
 use vec1::{Vec1, vec1};
-use zap_ng_core::platform::SessionPlatform;
-use zap_ng_core::safe_error;
-use zap_ng_ui::elements::ListIndentLevel;
-use zap_ng_ui::fonts::Weight;
-use zap_ng_ui::text::point::Point;
-use zap_ng_ui::text::{TextBuffer, char_slice};
-use zap_ng_ui::{AppContext, Entity, EntityId, ModelContext, ModelHandle};
-use zap_ng_util::content_version::ContentVersion;
+use warp_core::platform::SessionPlatform;
+use warp_core::safe_error;
+use warp_util::content_version::ContentVersion;
+use warpui::elements::ListIndentLevel;
+use warpui::fonts::Weight;
+use warpui::text::point::Point;
+use warpui::text::{TextBuffer, char_slice};
+use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle};
 
 use super::anchor::{Anchor, AnchorSide, Anchors};
 use super::cursor::BufferCursor;
@@ -838,7 +838,7 @@ impl Buffer {
         selection_model: ModelHandle<BufferSelectionModel>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        let parse_fn = if zap_ng_core::features::FeatureFlag::MarkdownTables.is_enabled() {
+        let parse_fn = if warp_core::features::FeatureFlag::MarkdownTables.is_enabled() {
             parse_markdown_with_gfm_tables
         } else {
             parse_markdown

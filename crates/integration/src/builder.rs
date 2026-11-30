@@ -10,10 +10,10 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::Duration;
 
-use zap_ng_ui::integration::{self, PersistedDataMap, TestDriver, TestSetupUtils, TestStep};
-use zap_ng_ui::{App, WindowId};
-use zap_ng_ui_extras::user_preferences::file_backed::FileBackedUserPreferences;
-use zap_ng_ui_extras::user_preferences::UserPreferences;
+use warpui::integration::{self, PersistedDataMap, TestDriver, TestSetupUtils, TestStep};
+use warpui::{App, WindowId};
+use warpui_extras::user_preferences::file_backed::FileBackedUserPreferences;
+use warpui_extras::user_preferences::UserPreferences;
 
 use crate::util::{set_zsh_histfile_location, write_rc_files_for_test, ShellRcType};
 
@@ -186,7 +186,7 @@ impl Builder {
 
             // Set the DISABLE_SAVE_ENV_VAR to make sure we don't write any keybinding changes to the
             // filesystem
-            utils.set_env(zap_ng::keyboard::DISABLE_SAVE_ENV_VAR, Some("true"));
+            utils.set_env(warp::keyboard::DISABLE_SAVE_ENV_VAR, Some("true"));
 
             // On Ubuntu (and possibly other Linux distros), a message is
             // printed out during shell initialization telling the user how to
@@ -206,7 +206,7 @@ impl Builder {
         // As part of initializing the test driver, $HOME gets set to a unique
         // temporary directory.  We can now construct a file containing any
         // initial user preferences that are needed for the test.
-        let file_path = zap_ng::settings::user_preferences_file_path();
+        let file_path = warp::settings::user_preferences_file_path();
         // Use println because logging may not have been initialized yet.
         println!("Initializing preferences file at {file_path:?}");
         let prefs = match FileBackedUserPreferences::new(file_path.clone()) {

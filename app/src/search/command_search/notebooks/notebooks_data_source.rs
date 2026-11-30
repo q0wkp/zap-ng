@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use futures_lite::future::yield_now;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warpui::{AppContext, SingletonEntity};
 
 use super::NotebookSearchItem;
 use crate::cloud_object::model::persistence::ObjectStoreModel;

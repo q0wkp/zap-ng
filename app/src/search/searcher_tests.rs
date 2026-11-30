@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use itertools::Itertools;
 use tantivy::tokenizer::{TextAnalyzer, Token};
-use zap_ng_ui::r#async::executor::Background;
+use warpui::r#async::executor::Background;
 
 use crate::define_search_schema;
 use crate::search::searcher::{CustomTokenizer, MIN_MEMORY_BUDGET};
@@ -48,7 +48,7 @@ fn test_tokenizer_simple() {
 }
 
 #[test]
-fn test_tokenizer_zap_ng_special_chars() {
+fn test_tokenizer_warp_special_chars() {
     // Test string includes warp-related terms with hyphen, underscore, forward slash, backslash, and colon
     let test_string = "warp-cli/launch_command:run C:\\\\Program_Files\\\\ZapNG\\\\core-engine.dll check_status:/dev/warp_drive-0";
     let tokens = token_stream_helper(test_string);

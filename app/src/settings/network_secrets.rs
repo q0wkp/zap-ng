@@ -12,8 +12,8 @@
 //! 注意:代理只有一个全局 password,因此存储里就一个 key、value 是原始 password
 //! 字符串(不再走 JSON map)。
 
-use zap_ng_ui::{Entity, ModelContext, SingletonEntity};
-use zap_ng_ui_extras::secure_storage::{self, AppContextExt};
+use warpui::{Entity, ModelContext, SingletonEntity};
+use warpui_extras::secure_storage::{self, AppContextExt};
 
 const SECURE_STORAGE_KEY: &str = "ProxyPassword";
 

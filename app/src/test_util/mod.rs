@@ -26,7 +26,7 @@ macro_rules! assert_eventually {
                 pass = true;
                 break;
             }
-            zap_ng_ui::r#async::Timer::after(std::time::Duration::from_millis(5)).await;
+            warpui::r#async::Timer::after(std::time::Duration::from_millis(5)).await;
         }
         if !pass {
             panic!("{}", format_args!($($arg)+));

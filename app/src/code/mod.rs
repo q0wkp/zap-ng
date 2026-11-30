@@ -9,9 +9,9 @@ use std::fmt::Debug;
 use std::ops::AddAssign;
 
 use pathfinder_geometry::rect::RectF;
-use zap_ng_ui::elements::DropTargetData;
-use zap_ng_ui::AppContext;
-use zap_ng_util::file::FileSaveError;
+use warp_util::file::FileSaveError;
+use warpui::elements::DropTargetData;
+use warpui::AppContext;
 
 pub mod buffer_location;
 pub mod diff_viewer;

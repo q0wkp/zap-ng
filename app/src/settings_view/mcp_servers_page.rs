@@ -7,9 +7,9 @@
 use std::collections::HashMap;
 
 use uuid::Uuid;
-use zap_ng_ui::elements::{ChildView, Container};
-use zap_ng_ui::ui_components::components::{Coords, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::elements::{ChildView, Container};
+use warpui::ui_components::components::{Coords, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
@@ -48,7 +48,7 @@ use crate::workspace::ToastStack;
 /// See `specs/GH686/product.md`.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum InstallOrigin {
-    /// Triggered by a user gesture inside ZapNG (gallery card click,
+    /// Triggered by a user gesture inside Warp (gallery card click,
     /// reinstall button, programmatic in-app flows, etc.).
     InApp,
     /// Triggered by a `warp://settings/mcp?autoinstall=...` deeplink; must be

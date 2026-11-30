@@ -6,8 +6,8 @@
 
 use std::collections::HashSet;
 
-use zap_ng_core::settings::macros::define_settings_group;
-use zap_ng_core::settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
+use warp_core::settings::macros::define_settings_group;
+use warp_core::settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
 
 use crate::banner::BannerState;
 use crate::resource_center::Tip;
@@ -86,14 +86,14 @@ define_settings_group!(GeneralSettings, settings: [
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
         private: true,
     },
-    open_in_zap_ng_banner_dismissed_for_markdown: OpenInWarpBannerDismissedMarkdown {
+    open_in_warp_banner_dismissed_for_markdown: OpenInWarpBannerDismissedMarkdown {
         type: bool,
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Never,
         private: true,
     },
-    open_in_zap_ng_banner_dismissed_for_code_and_text: OpenInWarpBannerDismissedCode {
+    open_in_warp_banner_dismissed_for_code_and_text: OpenInWarpBannerDismissedCode {
         type: bool,
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
@@ -110,7 +110,7 @@ define_settings_group!(GeneralSettings, settings: [
     // One-time flag tracking whether the ZapNG launch modal has already been
     // shown to the user. Not user-visible; modeled as a setting so it's only
     // shown once per user regardless of the number of devices they use.
-    did_check_to_trigger_zap_ng_launch_modal: DidShowZapLaunchModal {
+    did_check_to_trigger_openwarp_launch_modal: DidShowOpenWarpLaunchModal {
         type: bool,
         default: false,
         supported_platforms: SupportedPlatforms::ALL,

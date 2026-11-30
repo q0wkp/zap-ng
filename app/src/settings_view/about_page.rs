@@ -5,18 +5,16 @@
 // Modified by Tianyu (Sky) Lu in 2026: showed an install action for package-manager updates, pointed the release link at this repository, and removed the Windows install hint; renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
-use zap_ng_core::execution_mode::AppExecutionMode;
-use zap_ng_core::settings::ToggleableSetting as _;
-use zap_ng_ui::assets::asset_cache::AssetSource;
-use zap_ng_ui::elements::{
+use warp_core::execution_mode::AppExecutionMode;
+use warp_core::settings::ToggleableSetting as _;
+use warpui::assets::asset_cache::AssetSource;
+use warpui::elements::{
     Align, CacheOption, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Image,
     MainAxisAlignment, MouseStateHandle, ParentElement, Wrap,
 };
-use zap_ng_ui::ui_components::components::UiComponent;
-use zap_ng_ui::ui_components::switch::SwitchStateHandle;
-use zap_ng_ui::{
-    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
-};
+use warpui::ui_components::components::UiComponent;
+use warpui::ui_components::switch::SwitchStateHandle;
+use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 use super::settings_page::{
     render_body_item, MatchData, PageType, SettingsPageEvent, SettingsPageMeta,

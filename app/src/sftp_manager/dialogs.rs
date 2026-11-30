@@ -11,15 +11,15 @@
 
 use std::path::PathBuf;
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warpui::elements::{
     Border, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     Dismiss, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
     Radius, SavePosition, Shrinkable, Text,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::{Element, ViewHandle};
+use warpui::platform::Cursor;
+use warpui::{Element, ViewHandle};
 
 use crate::editor::EditorView;
 use crate::sftp_manager::browser::SftpBrowserAction;
@@ -88,7 +88,7 @@ fn render_icon_close_button(
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
     let icon_color = theme.sub_text_color(theme.background());
-    let icon_el = ConstrainedBox::new(Icon::X.to_zap_ng_ui_icon(icon_color).finish())
+    let icon_el = ConstrainedBox::new(Icon::X.to_warpui_icon(icon_color).finish())
         .with_width(12.0)
         .with_height(12.0)
         .finish();

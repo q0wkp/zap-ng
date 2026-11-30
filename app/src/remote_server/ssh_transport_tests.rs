@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use zap_ng_ui::r#async::BoxFuture;
+use warpui::r#async::BoxFuture;
 
 use super::*;
 fn static_auth_context() -> Arc<RemoteServerAuthContext> {

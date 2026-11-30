@@ -19,7 +19,7 @@ pub use grid_storage::*;
 pub(super) use indexing::ConvertToAbsolute;
 pub use indexing::IndexRegion;
 pub use selection_cursor::SelectionCursor;
-pub use zap_ng_terminal::model::grid::row;
+pub use warp_terminal::model::grid::row;
 
 enum CursorDirection {
     Up,

@@ -23,9 +23,9 @@ use futures_lite::future;
 use instant::Instant;
 use nix::errno::Errno;
 use nix::unistd::{fchown, getgid, getuid};
-use zap_ng_core::macos::get_bundle_path;
-use zap_ng_core::safe_error;
-use zap_ng_ui::{AppContext, ModelContext, SingletonEntity};
+use warp_core::macos::get_bundle_path;
+use warp_core::safe_error;
+use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use super::{
     github, release_assets_directory_url, DownloadProgress, DownloadReady, ProgressCallback,
@@ -49,7 +49,7 @@ const OLD_EXECUTABLE_FILE_NAME: &str = "old";
 const PERMISSIONS_TMP_FILE_NAME: &str = "permission_test";
 
 fn old_executable_file_path() -> PathBuf {
-    zap_ng_core::paths::state_dir().join(OLD_EXECUTABLE_FILE_NAME)
+    warp_core::paths::state_dir().join(OLD_EXECUTABLE_FILE_NAME)
 }
 
 /// Removes the old executable dir from the app bundle. This is necessary because after an
@@ -168,7 +168,7 @@ pub(super) fn relaunch() -> Result<()> {
     let mut open_args = format!(
         "/usr/bin/open -n {} --args {}",
         quoted_bundle,
-        zap_ng_cli::finish_update_flag(),
+        warp_cli::finish_update_flag(),
     );
     // 测试本地通道版本 JSON 时，让新启动的二进制继续引用同一个文件，
     // 以便验证自动更新后的 changelog 展示。
@@ -194,7 +194,7 @@ fn oss_open_installer() -> Result<()> {
     // 进入这条路径前 AutoupdateState.stage 必然是 UpdateReady / Updating,
     // downloaded_update.update_id 必然存在;但我们不在 stateless 函数里访问
     // AutoupdateState,改成扫描磁盘:遍历 cache_dir/autoupdate/ 找最新 dmg。
-    let mut autoupdate_dir = zap_ng_core::paths::cache_dir();
+    let mut autoupdate_dir = warp_core::paths::cache_dir();
     autoupdate_dir.push("autoupdate");
 
     let dmg = find_latest_dmg(&autoupdate_dir).ok_or_else(|| {
@@ -268,7 +268,7 @@ pub async fn cleanup(update_id: &str) {
 /// This helps prevent accumulation of old update directories from failed downloads,
 /// race conditions, or incomplete cleanups.
 pub async fn cleanup_all_except(preserve_update_id: Option<&str>) {
-    let mut autoupdate_dir = zap_ng_core::paths::cache_dir();
+    let mut autoupdate_dir = warp_core::paths::cache_dir();
     autoupdate_dir.push("autoupdate");
 
     if !autoupdate_dir.exists() {
@@ -325,7 +325,7 @@ pub async fn cleanup_all_except(preserve_update_id: Option<&str>) {
     }
 }
 
-/// Determines if the user needs authorization in order to update ZapNG.
+/// Determines if the user needs authorization in order to update Warp.
 async fn needs_authorization(bundle_path: &Path) -> Result<bool> {
     // For the bundle path itself, check permissions without creating a test file so as to not
     // interfere with code signing.
@@ -350,8 +350,8 @@ async fn needs_authorization(bundle_path: &Path) -> Result<bool> {
 }
 
 /// Determines if a directory is writable as part of an update. This means:
-/// * ZapNG can create files in the directory
-/// * ZapNG can modify the permissions of created files
+/// * Warp can create files in the directory
+/// * Warp can modify the permissions of created files
 async fn is_directory_writable(directory: &Path) -> Result<bool> {
     // Just because we have writability access does not mean we can set the correct owner/group.
     // Test if we can set the owner/group on a temporarily created file. If we can, then we can
@@ -386,14 +386,14 @@ async fn is_directory_writable(directory: &Path) -> Result<bool> {
 }
 
 /// Verifies that the staged bundle path has a valid macOS code signature, and that its
-/// team identifier matches ZapNG's team identifier.
+/// team identifier matches Warp's team identifier.
 async fn verify_code_signature(component: &str, path: &Path) -> Result<()> {
     // Verify the signature of the staged update bundle with team identifier
     let codesign_verify_output = Command::new("/usr/bin/codesign")
         .arg("-v")
         .arg(format!(
             "-R=certificate leaf[subject.OU] = \"{}\"",
-            zap_ng_core::macos::APPLE_TEAM_ID
+            warp_core::macos::APPLE_TEAM_ID
         ))
         .arg(path)
         .output()
@@ -545,7 +545,7 @@ async fn apply_update(channel: Channel, version_info: &VersionInfo, update_id: &
         .await
         .is_ok()
     {
-        // If we performed this process already but didn't relaunch ZapNG, the old executable will
+        // If we performed this process already but didn't relaunch Warp, the old executable will
         // still be located in the user application data directory.  In that case, leave it there.
         log::info!("Already autoupdated without relaunching; ignoring executable from old bundle");
     } else {
@@ -831,7 +831,7 @@ async fn download_dmg(
 }
 
 fn get_download_dir(update_id: &str) -> PathBuf {
-    let mut dir = zap_ng_core::paths::cache_dir();
+    let mut dir = warp_core::paths::cache_dir();
     dir.push("autoupdate");
     dir.push(update_id);
     dir
@@ -849,8 +849,8 @@ async fn mount_dmg(dmg_dir: &Path, update_id: &str) -> Result<PathBuf> {
     hdiutil_cmd.args(["attach", "-mountpoint"]);
     hdiutil_cmd.arg(&volume);
     // Explanation of flags:
-    // -nobrowse: Do not show the ZapNG DMG in Finder or similar apps.
-    // -noautoopen: Do not open the ZapNG DMG in Finder.
+    // -nobrowse: Do not show the Warp DMG in Finder or similar apps.
+    // -noautoopen: Do not open the Warp DMG in Finder.
     // -readonly: For safety, we mount read-only since there's no need to modify the new app version.
     // -autofsck: Ensure that the DMG contents are verified. This is on by default for quarantined images, but macOS
     //    doesn't necessarily recognize our download as such.

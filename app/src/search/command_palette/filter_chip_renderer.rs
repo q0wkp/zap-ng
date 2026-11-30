@@ -5,15 +5,15 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
-use zap_ng_ui::elements::{
+use warpui::elements::{
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable, Icon,
     MouseStateHandle, ParentElement, Radius, Text,
 };
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::{Element, EventContext};
+use warpui::platform::Cursor;
+use warpui::{Element, EventContext};
 
 use crate::appearance::Appearance;
-use crate::drive::cloud_object_styling::zap_ng_drive_icon_color;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::DriveObjectType;
 use crate::search::{FilterChipRenderer as CommonFilterChipRenderer, QueryFilter};
 use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
@@ -130,35 +130,33 @@ impl FilterChipRenderer for QueryFilter {
                 .theme()
                 .main_text_color(appearance.theme().surface_2())
                 .into_solid(),
-            QueryFilter::Workflows => {
-                zap_ng_drive_icon_color(appearance, DriveObjectType::Workflow)
-            }
-            QueryFilter::Notebooks => zap_ng_drive_icon_color(
+            QueryFilter::Workflows => warp_drive_icon_color(appearance, DriveObjectType::Workflow),
+            QueryFilter::Notebooks => warp_drive_icon_color(
                 appearance,
                 DriveObjectType::Notebook {
                     is_ai_document: false,
                 },
             ),
-            QueryFilter::Plans => zap_ng_drive_icon_color(
+            QueryFilter::Plans => warp_drive_icon_color(
                 appearance,
                 DriveObjectType::Notebook {
                     is_ai_document: true,
                 },
             ),
             QueryFilter::EnvironmentVariables => {
-                zap_ng_drive_icon_color(appearance, DriveObjectType::EnvVarCollection)
+                warp_drive_icon_color(appearance, DriveObjectType::EnvVarCollection)
             }
             QueryFilter::AgentModeWorkflows => {
-                zap_ng_drive_icon_color(appearance, DriveObjectType::AgentModeWorkflow)
+                warp_drive_icon_color(appearance, DriveObjectType::AgentModeWorkflow)
             }
         }
     }
 }
 
 mod styles {
-    use zap_ng_ui::elements::{Border, MouseState};
+    use warpui::elements::{Border, MouseState};
 
-    use crate::themes::theme::{Blend, Fill, ZapNGTheme};
+    use crate::themes::theme::{Blend, Fill, WarpTheme};
 
     /// Size of the border when the query filter is hovered.
     const HOVERED_BORDER_SIZE: f32 = 2.;
@@ -192,7 +190,7 @@ mod styles {
     }
 
     /// Returns the border that should be applied to the query filter.
-    pub fn border(mouse_state: &MouseState, theme: &ZapNGTheme) -> Border {
+    pub fn border(mouse_state: &MouseState, theme: &WarpTheme) -> Border {
         if mouse_state.is_hovered() {
             Border::all(HOVERED_BORDER_SIZE).with_border_fill(theme.accent())
         } else {
@@ -201,7 +199,7 @@ mod styles {
     }
 
     /// Returns the background [`Fill`] that should be applied to the query filter.
-    pub fn background_fill(mouse_state: &MouseState, theme: &ZapNGTheme) -> Fill {
+    pub fn background_fill(mouse_state: &MouseState, theme: &WarpTheme) -> Fill {
         if mouse_state.is_hovered() {
             theme
                 .surface_2()

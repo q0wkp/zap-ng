@@ -7,25 +7,25 @@
 use ai::LLMId;
 use pathfinder_color::ColorU;
 use ui_components::{button, Component as _, Options as _};
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     AnchorPair, Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
     CornerRadius, CrossAxisAlignment, Dismiss, Empty, Flex, FormattedTextElement, Hoverable,
-    Icon as ZapNGUiIcon, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
+    Icon as WarpUiIcon, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
     OffsetType, ParentElement, ParentOffsetBounds, PositioningAxis, Radius, SavePosition,
     ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Stack, Text, XAxisAnchor, YAxisAnchor,
 };
-use zap_ng_ui::fonts::{Properties, Weight};
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::scene::DropShadow;
-use zap_ng_ui::text_layout::TextAlignment;
-use zap_ng_ui::ui_components::components::{UiComponent as _, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::Keystroke;
+use warpui::platform::Cursor;
+use warpui::scene::DropShadow;
+use warpui::text_layout::TextAlignment;
+use warpui::ui_components::components::{UiComponent as _, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
 };
 
@@ -107,7 +107,7 @@ pub enum AgentSlideAction {
 }
 
 pub struct AgentSlide {
-    onboarding_state: zap_ng_ui::ModelHandle<OnboardingStateModel>,
+    onboarding_state: warpui::ModelHandle<OnboardingStateModel>,
 
     /// Mouse state handles for each model row.
     model_mouse_states: Vec<MouseStateHandle>,
@@ -145,7 +145,7 @@ fn sorted_models(models: &[OnboardingModelInfo]) -> Vec<OnboardingModelInfo> {
 
 impl AgentSlide {
     pub(crate) fn new(
-        onboarding_state: zap_ng_ui::ModelHandle<OnboardingStateModel>,
+        onboarding_state: warpui::ModelHandle<OnboardingStateModel>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         let model_count = onboarding_state.as_ref(ctx).models().len();
@@ -313,7 +313,7 @@ impl AgentSlide {
             .with_cross_axis_alignment(CrossAxisAlignment::Start)
             .with_child(upper_sections);
 
-        if FeatureFlag::ZapNewSettingsModes.is_enabled() {
+        if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
             let disable_oz_section = self.render_disable_oz_section(appearance, settings);
             col = col.with_child(
                 Container::new(disable_oz_section)
@@ -444,7 +444,7 @@ impl AgentSlide {
             let title_row: Box<dyn Element> = if let Some(icon) = icon {
                 const ICON_SIZE: f32 = 14.;
                 let icon_el =
-                    ConstrainedBox::new(Box::new(icon.to_zap_ng_ui_icon(title_color.into())))
+                    ConstrainedBox::new(Box::new(icon.to_warpui_icon(title_color.into())))
                         .with_width(ICON_SIZE)
                         .with_height(ICON_SIZE)
                         .finish();
@@ -458,7 +458,7 @@ impl AgentSlide {
             };
 
             // Trailing chevron icon.
-            let chevron = ConstrainedBox::new(Box::new(ZapNGUiIcon::new(
+            let chevron = ConstrainedBox::new(Box::new(WarpUiIcon::new(
                 "bundled/svg/chevron-down.svg",
                 title_color,
             )))
@@ -615,7 +615,7 @@ impl AgentSlide {
                 .finish();
 
             const ICON_SIZE: f32 = 14.;
-            let icon_el = ConstrainedBox::new(Box::new(icon.to_zap_ng_ui_icon(title_color.into())))
+            let icon_el = ConstrainedBox::new(Box::new(icon.to_warpui_icon(title_color.into())))
                 .with_width(ICON_SIZE)
                 .with_height(ICON_SIZE)
                 .finish();
@@ -915,7 +915,8 @@ impl AgentSlide {
         );
 
         let step_index = 2;
-        let step_count = if zap_ng_core::features::FeatureFlag::ZapNewSettingsModes.is_enabled() {
+        let step_count = if warp_core::features::FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
+        {
             5
         } else {
             4
@@ -932,7 +933,7 @@ impl AgentSlide {
     fn render_visual(&self, appearance: &Appearance, app: &AppContext) -> Box<dyn Element> {
         let theme = appearance.theme();
 
-        if FeatureFlag::ZapNewSettingsModes.is_enabled() {
+        if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
             let use_vertical = self
                 .onboarding_state
                 .as_ref(app)

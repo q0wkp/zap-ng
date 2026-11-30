@@ -5,9 +5,9 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
-use zap_ng_ui::integration::{AssertionCallback, AssertionOutcome};
-use zap_ng_ui::units::{IntoPixels, Lines};
-use zap_ng_ui::{async_assert, async_assert_eq, AppContext, SingletonEntity, WindowId};
+use warpui::integration::{AssertionCallback, AssertionOutcome};
+use warpui::units::{IntoPixels, Lines};
+use warpui::{async_assert, async_assert_eq, AppContext, SingletonEntity, WindowId};
 
 use crate::integration_testing::terminal::util::ExpectedOutput;
 use crate::integration_testing::view_getters::{

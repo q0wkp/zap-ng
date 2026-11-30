@@ -4,10 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::ParentElement;
-use zap_ng_ui::prelude::{Container, Empty, Flex, Text};
-use zap_ng_ui::{AppContext, Element, Entity, ModelHandle, SingletonEntity, View, ViewContext};
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::ParentElement;
+use warpui::prelude::{Container, Empty, Flex, Text};
+use warpui::{AppContext, Element, Entity, ModelHandle, SingletonEntity, View, ViewContext};
 
 use crate::ai::blocklist::block::view_impl::query::render_query;
 use crate::ai::blocklist::block::view_impl::{WithContentItemSpacing, CONTENT_VERTICAL_PADDING};

@@ -6,19 +6,19 @@
 
 use pathfinder_color::ColorU;
 use serde::Serialize;
-pub use zap_ng_ui::accessibility::{AccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::elements::{
+pub use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::elements::{
     Align, Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, DropShadow, Element, Flex, Hoverable, MouseStateHandle, OffsetPositioning,
     ParentAnchor, ParentOffsetBounds, Radius, SavePosition, Shrinkable, Text,
 };
-pub use zap_ng_ui::elements::{ParentElement as _, Stack};
-pub use zap_ng_ui::geometry::vector::vec2f;
-use zap_ng_ui::keymap::EditableBinding;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::ui_components::components::UiComponent;
-pub use zap_ng_ui::AppContext;
-use zap_ng_ui::{
+pub use warpui::elements::{ParentElement as _, Stack};
+pub use warpui::geometry::vector::vec2f;
+use warpui::keymap::EditableBinding;
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::UiComponent;
+pub use warpui::AppContext;
+use warpui::{
     Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
@@ -128,7 +128,7 @@ pub enum FindAction {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_editable_bindings([
         EditableBinding::new(
@@ -261,10 +261,10 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
                     self.model.as_ref(ctx).match_count()
                 ),
                 "Use enter and shift-enter to navigate between matches. Escape to quit.",
-                ZapNGA11yRole::UserAction,
+                WarpA11yRole::UserAction,
             )
         } else {
-            AccessibilityContent::new_without_help("No results.", ZapNGA11yRole::UserAction)
+            AccessibilityContent::new_without_help("No results.", WarpA11yRole::UserAction)
         };
         ctx.emit_a11y_content(content);
     }
@@ -366,7 +366,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
             };
             let icon = Container::new(
                 ConstrainedBox::new(
-                    icon.to_zap_ng_ui_icon(appearance.theme().active_ui_text_color())
+                    icon.to_warpui_icon(appearance.theme().active_ui_text_color())
                         .finish(),
                 )
                 .with_height(size)
@@ -430,7 +430,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
             appearance.theme().active_ui_text_color()
         };
         Container::new(
-            ConstrainedBox::new(match_icon.to_zap_ng_ui_icon(icon_color).finish())
+            ConstrainedBox::new(match_icon.to_warpui_icon(icon_color).finish())
                 .with_height(height)
                 .with_width(height)
                 .finish(),
@@ -457,7 +457,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
         Container::new(
             ConstrainedBox::new(
                 Icon::X
-                    .to_zap_ng_ui_icon(appearance.theme().active_ui_text_color())
+                    .to_warpui_icon(appearance.theme().active_ui_text_color())
                     .finish(),
             )
             .with_height(height)
@@ -507,7 +507,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> View for Find<T> {
         Some(AccessibilityContent::new(
             "Type searched phrase.",
             "Press escape to quit, use enter and shift-enter to navigate between matches",
-            ZapNGA11yRole::TextareaRole,
+            WarpA11yRole::TextareaRole,
         ))
     }
 

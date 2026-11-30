@@ -12,16 +12,16 @@
 //! without a LayoutContext. Use the exported BLOCK_BANNER_HEIGHT const when the banner height
 //! needs to be taken into account.
 
-mod zapngify;
+mod warpify;
 
-use zap_ng_ui::elements::{
+pub use warpify::*;
+use warpui::elements::{
     ConstrainedBox, Container, CornerRadius, Hoverable, MouseState, MouseStateHandle,
     ParentElement, Radius, Stack,
 };
-use zap_ng_ui::Element;
-pub use zapngify::*;
+use warpui::Element;
 
-use crate::themes::theme::ZapNGTheme;
+use crate::themes::theme::WarpTheme;
 
 const CONSTRAINED_BANNER_HEIGHT: f32 = 48.;
 const BANNER_TOP_MARGIN: f32 = 16.;
@@ -32,22 +32,22 @@ pub const BLOCK_BANNER_HEIGHT: f32 = CONSTRAINED_BANNER_HEIGHT + BANNER_TOP_MARG
 pub const BLOCK_BANNER_DESCRIPTION_MAX_HEIGHT: f32 = 24.;
 
 pub enum WithinBlockBanner {
-    ZapNGifyBanner(ZapNGifyBannerState),
+    WarpifyBanner(WarpifyBannerState),
 }
 
 impl WithinBlockBanner {
     pub fn banner_height(&self) -> f32 {
-        match self.zapngify_mode() {
-            Some(ZapNGificationMode::Ssh { .. }) => {
+        match self.warpify_mode() {
+            Some(WarpificationMode::Ssh { .. }) => {
                 BLOCK_BANNER_HEIGHT + BLOCK_BANNER_DESCRIPTION_MAX_HEIGHT
             }
-            Some(ZapNGificationMode::Subshell { .. }) | None => BLOCK_BANNER_HEIGHT,
+            Some(WarpificationMode::Subshell { .. }) | None => BLOCK_BANNER_HEIGHT,
         }
     }
 
-    pub fn zapngify_mode(&self) -> Option<&ZapNGificationMode> {
+    pub fn warpify_mode(&self) -> Option<&WarpificationMode> {
         match self {
-            WithinBlockBanner::ZapNGifyBanner(state) => Some(&state.mode),
+            WithinBlockBanner::WarpifyBanner(state) => Some(&state.mode),
         }
     }
 }
@@ -57,7 +57,7 @@ impl WithinBlockBanner {
 fn render_block_banner(
     build_child: impl FnOnce(&MouseState) -> Box<dyn Element>,
     hover_state: MouseStateHandle,
-    theme: &ZapNGTheme,
+    theme: &WarpTheme,
 ) -> Box<dyn Element> {
     Stack::new()
         .with_child(

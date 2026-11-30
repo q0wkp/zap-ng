@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::{AppContext, ModelContext, SingletonEntity};
+use warp_core::features::FeatureFlag;
+use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use super::{
     input_context_for_request, parse_context_attachments, BlocklistAIController,

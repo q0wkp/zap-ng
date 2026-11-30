@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{View, ViewContext};
+use warpui::{View, ViewContext};
 
 pub trait OnboardingSlide: View {
     fn on_up(&mut self, _ctx: &mut ViewContext<Self>) {}

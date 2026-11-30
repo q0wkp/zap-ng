@@ -14,8 +14,8 @@ use diesel::{QueryDsl, RunQueryDsl, SqliteConnection};
 use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
 use strum_macros::EnumIter;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::Icon;
 
 use crate::cloud_object::model::generic_string_model::{
     GenericStringModel, GenericStringObjectId, StringModel,
@@ -25,8 +25,8 @@ use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::{
     GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
 };
-use crate::drive::items::mcp_server::ZapNGDriveMCPServer;
-use crate::drive::items::ZapNGDriveItem;
+use crate::drive::items::mcp_server::WarpDriveMCPServer;
+use crate::drive::items::WarpDriveItem;
 use crate::drive::ObjectTypeAndId;
 #[cfg(not(target_family = "wasm"))]
 use crate::persistence::model::MCPEnvironmentVariables;
@@ -51,7 +51,7 @@ cfg_if::cfg_if! {
 
 pub(crate) fn home_config_file_path(provider: MCPProvider) -> Option<PathBuf> {
     match provider {
-        MCPProvider::ZapNG => zap_ng_core::paths::zap_ng_home_mcp_config_file_path(),
+        MCPProvider::Warp => warp_core::paths::warp_home_mcp_config_file_path(),
         _ => dirs::home_dir().map(|home_dir| home_dir.join(provider.home_config_path())),
     }
 }
@@ -67,7 +67,7 @@ cfg_if::cfg_if! {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, EnumIter)]
 pub enum MCPProvider {
-    ZapNG,
+    Warp,
     Claude,
     Codex,
     Agents,
@@ -76,7 +76,7 @@ pub enum MCPProvider {
 impl MCPProvider {
     pub fn display_name(&self) -> &str {
         match self {
-            MCPProvider::ZapNG => "ZapNG",
+            MCPProvider::Warp => "ZapNG",
             MCPProvider::Claude => "Claude",
             MCPProvider::Codex => "Codex",
             MCPProvider::Agents => "Other Agents",
@@ -85,17 +85,17 @@ impl MCPProvider {
 
     pub fn icon(&self) -> Icon {
         match self {
-            MCPProvider::ZapNG => Icon::ZapNG,
+            MCPProvider::Warp => Icon::Warp,
             MCPProvider::Claude => Icon::ClaudeLogo,
             MCPProvider::Codex => Icon::OpenAILogo,
-            MCPProvider::Agents => Icon::ZapNG,
+            MCPProvider::Agents => Icon::Warp,
         }
     }
 
     /// Returns the path of the provider's config file relative to the home directory.
     pub fn home_config_path(&self) -> &'static Path {
         match self {
-            MCPProvider::ZapNG => Path::new(".warp/.mcp.json"),
+            MCPProvider::Warp => Path::new(".warp/.mcp.json"),
             MCPProvider::Claude => Path::new(".claude.json"),
             MCPProvider::Codex => Path::new(".codex/config.toml"),
             MCPProvider::Agents => Path::new(".agents/.mcp.json"),
@@ -105,7 +105,7 @@ impl MCPProvider {
     /// Returns the path of the provider's config file relative to a project root.
     pub fn project_config_path(&self) -> &'static Path {
         match self {
-            MCPProvider::ZapNG => Path::new(".warp/.mcp.json"),
+            MCPProvider::Warp => Path::new(".warp/.mcp.json"),
             MCPProvider::Claude => Path::new(".mcp.json"),
             MCPProvider::Codex => Path::new(".codex/config.toml"),
             MCPProvider::Agents => Path::new(".agents/.mcp.json"),
@@ -149,7 +149,7 @@ mod tests;
 
 pub mod gallery;
 pub use gallery::MCPGalleryManager;
-use zap_ng_ui::{AppContext, SingletonEntity as _};
+use warpui::{AppContext, SingletonEntity as _};
 pub mod templatable;
 pub use templatable::{JsonTemplate, TemplatableMCPServer, TemplateVariable};
 pub mod logs;
@@ -309,17 +309,17 @@ impl StringModel for MCPServer {
         None
     }
 
-    fn renders_in_zap_ng_drive(&self) -> bool {
+    fn renders_in_warp_drive(&self) -> bool {
         false
     }
 
-    fn to_zap_ng_drive_item(
+    fn to_warp_drive_item(
         &self,
         id: SyncId,
         _appearance: &Appearance,
         mcp_server: &MCPServerObject,
-    ) -> Option<Box<dyn ZapNGDriveItem>> {
-        Some(Box::new(ZapNGDriveMCPServer::new(
+    ) -> Option<Box<dyn WarpDriveItem>> {
+        Some(Box::new(WarpDriveMCPServer::new(
             ObjectTypeAndId::GenericStringObject {
                 object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                 id,

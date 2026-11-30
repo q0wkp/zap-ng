@@ -8,17 +8,17 @@ use itertools::Itertools;
 use pathfinder_geometry::vector::vec2f;
 use serde::Serialize;
 use settings::Setting as _;
-use zap_ng_core::ui::theme::Fill;
-use zap_ng_ui::elements::{
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, Empty, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
     OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack,
 };
-use zap_ng_ui::keymap::FixedBinding;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::keymap::FixedBinding;
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
@@ -56,7 +56,7 @@ const DROPDOWN_WIDTH: f32 = 72.;
 const CHECKBOX_SIZE: f32 = 16.;
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([FixedBinding::new(
         "escape",
@@ -80,8 +80,8 @@ pub enum EditorModalEvent {
 struct MouseStateHandles {
     cancel_button_handle: MouseStateHandle,
     save_button_handle: MouseStateHandle,
-    restore_default_zap_ng_prompt_handle: MouseStateHandle,
-    zap_ng_prompt_mouse_state_handle: MouseStateHandle,
+    restore_default_warp_prompt_handle: MouseStateHandle,
+    warp_prompt_mouse_state_handle: MouseStateHandle,
     ps1_mouse_state_handle: MouseStateHandle,
     same_line_prompt_checkbox_state_handle: MouseStateHandle,
 }
@@ -107,11 +107,11 @@ pub struct EditorModal {
     /// used for saving changes.
     same_line_prompt_enabled: bool,
 
-    /// Dropdown to select the separator for the ZapNG prompt, in the case of
-    /// same line prompt. This separator is added at the end of the ZapNG prompt.
-    zap_ng_prompt_separator_dropdown: ViewHandle<Dropdown<EditorModalAction>>,
-    /// The separator currently selected for the ZapNG prompt.
-    zap_ng_prompt_separator: WarpPromptSeparator,
+    /// Dropdown to select the separator for the Warp prompt, in the case of
+    /// same line prompt. This separator is added at the end of the Warp prompt.
+    warp_prompt_separator_dropdown: ViewHandle<Dropdown<EditorModalAction>>,
+    /// The separator currently selected for the Warp prompt.
+    warp_prompt_separator: WarpPromptSeparator,
 
     /// True if there was any change while the modal was open.
     is_dirty: bool,
@@ -122,17 +122,17 @@ pub struct EditorModal {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PromptType {
     PS1,
-    ZapNG,
-    ZapNGDefault,
+    Warp,
+    WarpDefault,
 }
 
 impl PromptType {
-    fn zap_ng_prompt_from_settings(app: &AppContext) -> PromptType {
+    fn warp_prompt_from_settings(app: &AppContext) -> PromptType {
         let session_settings = SessionSettings::as_ref(app);
         if matches!(*session_settings.saved_prompt, PromptSelection::Default) {
-            PromptType::ZapNGDefault
+            PromptType::WarpDefault
         } else {
-            PromptType::ZapNG
+            PromptType::Warp
         }
     }
 
@@ -141,7 +141,7 @@ impl PromptType {
         if *session_settings.honor_ps1 {
             PromptType::PS1
         } else {
-            Self::zap_ng_prompt_from_settings(app)
+            Self::warp_prompt_from_settings(app)
         }
     }
 }
@@ -152,10 +152,10 @@ pub enum EditorModalAction {
     Save,
     Chip(ChipConfiguratorAction),
     UsePS1,
-    UseZapNGPrompt,
-    ResetZapNGPrompt,
+    UseWarpPrompt,
+    ResetWarpPrompt,
     ToggleSameLinePrompt,
-    SetZapNGPromptSeparator { separator: WarpPromptSeparator },
+    SetWarpPromptSeparator { separator: WarpPromptSeparator },
 }
 
 impl EditorModal {
@@ -167,40 +167,39 @@ impl EditorModal {
             .value()
             .same_line_prompt_enabled();
 
-        let zap_ng_prompt_separator = match SessionSettings::as_ref(ctx).saved_prompt.value() {
+        let warp_prompt_separator = match SessionSettings::as_ref(ctx).saved_prompt.value() {
             PromptSelection::CustomChipSelection(config) => config.separator(),
-            // If the "default ZapNG prompt" i.e. no context chips, is selected, then default to no ZapNG prompt separator.
+            // If the "default Warp prompt" i.e. no context chips, is selected, then default to no Warp prompt separator.
             _ => WarpPromptSeparator::None,
         };
-        let zap_ng_prompt_separator_label =
-            zap_ng_prompt_separator.dropdown_item_label().to_owned();
+        let warp_prompt_separator_label = warp_prompt_separator.dropdown_item_label().to_owned();
 
-        let zap_ng_prompt_separator_dropdown = ctx.add_typed_action_view(|ctx| {
+        let warp_prompt_separator_dropdown = ctx.add_typed_action_view(|ctx| {
             let mut dropdown = Dropdown::new(ctx);
             dropdown.set_top_bar_max_width(DROPDOWN_WIDTH);
             dropdown.set_menu_width(DROPDOWN_WIDTH, ctx);
             let items = vec![
                 DropdownItem::new(
                     WarpPromptSeparator::None.dropdown_item_label(),
-                    EditorModalAction::SetZapNGPromptSeparator {
+                    EditorModalAction::SetWarpPromptSeparator {
                         separator: WarpPromptSeparator::None,
                     },
                 ),
                 DropdownItem::new(
                     WarpPromptSeparator::PercentSign.dropdown_item_label(),
-                    EditorModalAction::SetZapNGPromptSeparator {
+                    EditorModalAction::SetWarpPromptSeparator {
                         separator: WarpPromptSeparator::PercentSign,
                     },
                 ),
                 DropdownItem::new(
                     WarpPromptSeparator::DollarSign.dropdown_item_label(),
-                    EditorModalAction::SetZapNGPromptSeparator {
+                    EditorModalAction::SetWarpPromptSeparator {
                         separator: WarpPromptSeparator::DollarSign,
                     },
                 ),
                 DropdownItem::new(
                     WarpPromptSeparator::ChevronSymbol.dropdown_item_label(),
-                    EditorModalAction::SetZapNGPromptSeparator {
+                    EditorModalAction::SetWarpPromptSeparator {
                         separator: WarpPromptSeparator::ChevronSymbol,
                     },
                 ),
@@ -213,7 +212,7 @@ impl EditorModal {
             }
 
             dropdown.set_items(items, ctx);
-            dropdown.set_selected_by_name(zap_ng_prompt_separator_label, ctx);
+            dropdown.set_selected_by_name(warp_prompt_separator_label, ctx);
             dropdown
         });
 
@@ -225,8 +224,8 @@ impl EditorModal {
             prompt_type,
             chip_runtime_capabilities: Default::default(),
             same_line_prompt_enabled,
-            zap_ng_prompt_separator_dropdown,
-            zap_ng_prompt_separator,
+            warp_prompt_separator_dropdown,
+            warp_prompt_separator,
         }
     }
 
@@ -287,16 +286,16 @@ impl EditorModal {
         ctx.notify();
     }
 
-    /// Updates the state of the ZapNG prompt separator dropdown to be enabled/disabled based on the current state of the modal.
-    fn update_zap_ng_separator_dropdown_state(&mut self, ctx: &mut ViewContext<Self>) {
-        // If we are using the ZapNG prompt and SLP is enabled, then we enable the dropdown. Otherwise, disable it.
+    /// Updates the state of the Warp prompt separator dropdown to be enabled/disabled based on the current state of the modal.
+    fn update_warp_separator_dropdown_state(&mut self, ctx: &mut ViewContext<Self>) {
+        // If we are using the Warp prompt and SLP is enabled, then we enable the dropdown. Otherwise, disable it.
         if self.prompt_type != PromptType::PS1 && self.same_line_prompt_enabled {
-            self.zap_ng_prompt_separator_dropdown
+            self.warp_prompt_separator_dropdown
                 .update(ctx, |dropdown, ctx| {
                     dropdown.set_enabled(ctx);
                 });
         } else {
-            self.zap_ng_prompt_separator_dropdown
+            self.warp_prompt_separator_dropdown
                 .update(ctx, |dropdown, ctx| {
                     dropdown.set_disabled(ctx);
                 });
@@ -307,17 +306,17 @@ impl EditorModal {
         if self.is_dirty {
             match self.prompt_type {
                 PromptType::PS1 => {
-                    // TODO: we need to stop the ZapNG prompt generators from running at this point
+                    // TODO: we need to stop the Warp prompt generators from running at this point
                     SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
                         report_if_error!(settings.honor_ps1.set_value(true, ctx));
                     });
                 }
-                PromptType::ZapNGDefault => {
+                PromptType::WarpDefault => {
                     Prompt::handle(ctx).update(ctx, |prompt, ctx| {
                         report_if_error!(prompt.reset(ctx));
                     });
                 }
-                PromptType::ZapNG => {
+                PromptType::Warp => {
                     let new_setup = self
                         .chip_configurator
                         .used_chips
@@ -341,7 +340,7 @@ impl EditorModal {
                         report_if_error!(prompt.update(
                             new_setup,
                             self.same_line_prompt_enabled,
-                            self.zap_ng_prompt_separator,
+                            self.warp_prompt_separator,
                             ctx
                         ));
                     });
@@ -350,8 +349,8 @@ impl EditorModal {
 
             let prompt_info = match self.prompt_type {
                 PromptType::PS1 => PromptChoice::PS1,
-                PromptType::ZapNGDefault => PromptChoice::Default,
-                PromptType::ZapNG => PromptChoice::Custom {
+                PromptType::WarpDefault => PromptChoice::Default,
+                PromptType::Warp => PromptChoice::Custom {
                     builtin_chips: self
                         .chip_configurator
                         .used_chips
@@ -398,33 +397,33 @@ impl TypedActionView for EditorModal {
                 let mutated = self.chip_configurator.handle_action(chip_action, ctx);
                 if mutated {
                     self.is_dirty = true;
-                    self.prompt_type = PromptType::ZapNG;
+                    self.prompt_type = PromptType::Warp;
                 }
                 ctx.notify();
             }
             Self::Action::UsePS1 => {
                 self.is_dirty = true;
                 self.prompt_type = PromptType::PS1;
-                // Disable the ZapNG separator dropdown (only applies to ZapNG prompt).
-                self.update_zap_ng_separator_dropdown_state(ctx);
+                // Disable the Warp separator dropdown (only applies to Warp prompt).
+                self.update_warp_separator_dropdown_state(ctx);
                 ctx.notify();
             }
-            Self::Action::UseZapNGPrompt => {
+            Self::Action::UseWarpPrompt => {
                 self.is_dirty = true;
-                self.prompt_type = PromptType::zap_ng_prompt_from_settings(ctx);
-                // Enable the ZapNG separator dropdown, if SLP is on.
-                self.update_zap_ng_separator_dropdown_state(ctx);
+                self.prompt_type = PromptType::warp_prompt_from_settings(ctx);
+                // Enable the Warp separator dropdown, if SLP is on.
+                self.update_warp_separator_dropdown_state(ctx);
                 ctx.notify();
             }
-            Self::Action::ResetZapNGPrompt => {
+            Self::Action::ResetWarpPrompt => {
                 self.is_dirty = true;
-                self.prompt_type = PromptType::ZapNGDefault;
+                self.prompt_type = PromptType::WarpDefault;
 
                 let default_prompt = PromptConfiguration::default_prompt();
                 self.same_line_prompt_enabled = default_prompt.same_line_prompt_enabled();
-                self.zap_ng_prompt_separator = default_prompt.separator();
-                // Disable the ZapNG separator dropdown, since SLP is off for the default ZapNG prompt.
-                self.update_zap_ng_separator_dropdown_state(ctx);
+                self.warp_prompt_separator = default_prompt.separator();
+                // Disable the Warp separator dropdown, since SLP is off for the default Warp prompt.
+                self.update_warp_separator_dropdown_state(ctx);
                 let restored_chips = default_prompt.chip_kinds();
                 self.update_used_chips(restored_chips, ctx);
                 ctx.notify();
@@ -433,16 +432,16 @@ impl TypedActionView for EditorModal {
                 self.is_dirty = true;
                 self.same_line_prompt_enabled = !self.same_line_prompt_enabled;
 
-                // In case we had previously picked default ZapNG prompt, but now the user toggled
+                // In case we had previously picked default Warp prompt, but now the user toggled
                 // same line prompt - it's no longer the default prompt.
-                self.prompt_type = PromptType::ZapNG;
+                self.prompt_type = PromptType::Warp;
 
-                self.update_zap_ng_separator_dropdown_state(ctx);
+                self.update_warp_separator_dropdown_state(ctx);
                 ctx.notify();
             }
-            Self::Action::SetZapNGPromptSeparator { separator } => {
+            Self::Action::SetWarpPromptSeparator { separator } => {
                 self.is_dirty = true;
-                self.zap_ng_prompt_separator = *separator;
+                self.warp_prompt_separator = *separator;
                 ctx.notify();
             }
         }
@@ -482,7 +481,7 @@ impl EditorModal {
             .span(crate::t!("prompt-editor-title"))
             .with_style(UiComponentStyles {
                 font_size: Some(appearance.ui_font_heading_3()),
-                font_weight: Some(zap_ng_ui::fonts::Weight::Bold),
+                font_weight: Some(warpui::fonts::Weight::Bold),
                 ..Default::default()
             })
             .build()
@@ -491,7 +490,7 @@ impl EditorModal {
 
     fn render_unused_chips(&self, appearance: &Appearance) -> Box<dyn Element> {
         self.chip_configurator.render_unused_chips_bank(
-            EditorModalAction::UseZapNGPrompt,
+            EditorModalAction::UseWarpPrompt,
             EditorModalAction::Chip,
             appearance,
         )
@@ -499,7 +498,7 @@ impl EditorModal {
 
     fn render_used_chips(&self, appearance: &Appearance) -> Box<dyn Element> {
         self.chip_configurator.render_used_drop_zone(
-            EditorModalAction::UseZapNGPrompt,
+            EditorModalAction::UseWarpPrompt,
             EditorModalAction::Chip,
             appearance,
         )
@@ -559,13 +558,13 @@ impl EditorModal {
         .finish()
     }
 
-    fn render_restore_default_zap_ng_prompt_button(
+    fn render_restore_default_warp_prompt_button(
         &self,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
         let button = Hoverable::new(
             self.mouse_state_handles
-                .restore_default_zap_ng_prompt_handle
+                .restore_default_warp_prompt_handle
                 .clone(),
             |_state| {
                 appearance
@@ -579,17 +578,17 @@ impl EditorModal {
                     .finish()
             },
         )
-        .on_click(|ctx, _, _| ctx.dispatch_typed_action(EditorModalAction::ResetZapNGPrompt))
+        .on_click(|ctx, _, _| ctx.dispatch_typed_action(EditorModalAction::ResetWarpPrompt))
         .with_cursor(Cursor::PointingHand);
 
-        if matches!(self.prompt_type, PromptType::ZapNGDefault) && !self.is_dirty {
+        if matches!(self.prompt_type, PromptType::WarpDefault) && !self.is_dirty {
             button.disable().finish()
         } else {
             button.finish()
         }
     }
 
-    // TODO: consider supporting SLP with the new ZapNG prompt.
+    // TODO: consider supporting SLP with the new Warp prompt.
     #[allow(dead_code)]
     fn render_same_line_prompt_section(&self, appearance: &Appearance) -> Box<dyn Element> {
         let label = appearance
@@ -645,14 +644,14 @@ impl EditorModal {
                 .finish(),
             )
             .with_child(
-                Container::new(ChildView::new(&self.zap_ng_prompt_separator_dropdown).finish())
+                Container::new(ChildView::new(&self.warp_prompt_separator_dropdown).finish())
                     .with_margin_left(DROPDOWN_LABEL_MARGIN_RIGHT)
                     .finish(),
             )
             .finish()
     }
 
-    fn render_zap_ng_prompt_section(&self, appearance: &Appearance) -> Box<dyn Element> {
+    fn render_warp_prompt_section(&self, appearance: &Appearance) -> Box<dyn Element> {
         let body = Flex::column()
             .with_child(
                 Container::new(self.render_unused_chips(appearance))
@@ -673,30 +672,27 @@ impl EditorModal {
                     .span(crate::t!("prompt-editor-warp-prompt-section"))
                     .with_style(UiComponentStyles {
                         font_size: Some(appearance.ui_font_subheading()),
-                        font_weight: Some(zap_ng_ui::fonts::Weight::Semibold),
+                        font_weight: Some(warpui::fonts::Weight::Semibold),
                         ..Default::default()
                     })
                     .build()
                     .finish(),
             )
-            .with_child(self.render_restore_default_zap_ng_prompt_button(appearance))
+            .with_child(self.render_restore_default_warp_prompt_button(appearance))
             .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
             .with_main_axis_size(MainAxisSize::Max)
             .finish();
 
         self.render_prompt_section(
             appearance,
-            matches!(
-                self.prompt_type,
-                PromptType::ZapNG | PromptType::ZapNGDefault
-            ),
+            matches!(self.prompt_type, PromptType::Warp | PromptType::WarpDefault),
             header_row,
             None,
             body,
             self.mouse_state_handles
-                .zap_ng_prompt_mouse_state_handle
+                .warp_prompt_mouse_state_handle
                 .clone(),
-            EditorModalAction::UseZapNGPrompt,
+            EditorModalAction::UseWarpPrompt,
         )
     }
 
@@ -725,7 +721,7 @@ impl EditorModal {
             .span(crate::t!("prompt-editor-shell-prompt-section"))
             .with_style(UiComponentStyles {
                 font_size: Some(appearance.ui_font_subheading()),
-                font_weight: Some(zap_ng_ui::fonts::Weight::Semibold),
+                font_weight: Some(warpui::fonts::Weight::Semibold),
                 ..Default::default()
             })
             .build()
@@ -792,9 +788,9 @@ impl EditorModal {
 
         // We disable the save button in a couple of cases:
         // - there are no changes
-        // - the ZapNG prompt is used but there are no chips selected
+        // - the Warp prompt is used but there are no chips selected
         let save_disabled = !self.is_dirty
-            || (matches!(self.prompt_type, PromptType::ZapNG)
+            || (matches!(self.prompt_type, PromptType::Warp)
                 && self.chip_configurator.used_chips.is_empty());
         let save_button = self.render_primary_button(
             crate::t!("prompt-editor-save-changes"),
@@ -843,7 +839,7 @@ impl View for EditorModal {
             ConstrainedBox::new(
                 column
                     .with_child(
-                        Container::new(self.render_zap_ng_prompt_section(appearance))
+                        Container::new(self.render_warp_prompt_section(appearance))
                             .with_margin_bottom(MARGIN_BETWEEN_MODAL_SECTIONS)
                             .finish(),
                     )

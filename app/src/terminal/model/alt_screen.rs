@@ -13,10 +13,10 @@ use num_traits::Float as _;
 use parking_lot::Mutex;
 use pathfinder_color::ColorU;
 use vec1::Vec1;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
-use zap_ng_ui::text::SelectionType;
-use zap_ng_ui::units::Lines;
+use warp_core::semantic_selection::SemanticSelection;
+use warp_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
+use warpui::text::SelectionType;
+use warpui::units::Lines;
 
 use super::find::RegexDFAs;
 use super::grid::RespectDisplayedOutput;

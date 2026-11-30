@@ -12,13 +12,13 @@ use itertools::Itertools as _;
 use strum::IntoEnumIterator;
 use strum_macros::EnumIter;
 use version_compare::Version;
-use zap_ng::integration_testing::terminal::util::{
+use warp::integration_testing::terminal::util::{
     current_shell_starter_and_version, default_histfile_directory, ExpectedOutput,
 };
-use zap_ng::integration_testing::view_getters;
-use zap_ng::terminal::shell;
-use zap_ng::terminal::shell::ShellType;
-use zap_ng_ui::{App, WindowId};
+use warp::integration_testing::view_getters;
+use warp::terminal::shell;
+use warp::terminal::shell::ShellType;
+use warpui::{App, WindowId};
 
 use crate::builder::cargo_target_tmpdir;
 
@@ -128,7 +128,7 @@ pub fn write_rc_files_for_test<P, C>(
     }
 }
 
-/// Writes the same `rc_contents` for all possible shell types supported by ZapNG.
+/// Writes the same `rc_contents` for all possible shell types supported by Warp.
 pub fn write_all_rc_files_for_test<P, C>(dir: P, rc_contents: C)
 where
     P: AsRef<Path>,

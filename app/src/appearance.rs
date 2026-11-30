@@ -5,8 +5,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
-use zap_ng_ui::fonts::FamilyId;
-use zap_ng_ui::{
+use warpui::fonts::FamilyId;
+use warpui::{
     AddSingletonModel, AppContext, AssetProvider, Entity, ModelContext, SingletonEntity, WindowId,
 };
 
@@ -18,22 +18,22 @@ mod macos_app_icon {
         base::{id, nil},
     };
     pub use objc::{class, msg_send, sel, sel_impl};
-    pub use zap_ng_core::channel::{Channel, ChannelState};
-    pub use zap_ng_ui::platform::mac::{make_nsstring, AutoreleasePoolGuard};
+    pub use warp_core::channel::{Channel, ChannelState};
+    pub use warpui::platform::mac::{make_nsstring, AutoreleasePoolGuard};
 
     pub use crate::settings::app_icon::{AppIcon, AppIconSettings, AppIconSettingsChangedEvent};
 }
 use anyhow::anyhow;
 #[cfg(target_os = "macos")]
 use macos_app_icon::*;
-pub use zap_ng_core::ui::appearance::{Appearance, AppearanceEvent};
+pub use warp_core::ui::appearance::{Appearance, AppearanceEvent};
 
 use crate::settings::font::heading_font_size_multipliers_from_settings;
 use crate::settings::{
     active_theme_kind, FontSettings, FontSettingsChangedEvent, MonospaceFontSize, Settings,
     ThemeSettings, UI_FONT_SIZE_MAX, UI_FONT_SIZE_MIN,
 };
-use crate::themes::theme::{ThemeKind, ZapNGTheme};
+use crate::themes::theme::{ThemeKind, WarpTheme};
 use crate::ASSETS;
 
 /// Manages the state of the app-wide Appearance settings, it is responsible
@@ -43,7 +43,7 @@ use crate::ASSETS;
 pub struct AppearanceManager {
     // The transient theme is a theme that is set by the user but not saved
     // as a setting. It is used when the user is actively choosing a theme.
-    transient_theme: Option<ZapNGTheme>,
+    transient_theme: Option<WarpTheme>,
 
     #[cfg(target_os = "macos")]
     app_icon_at_startup: AppIcon,
@@ -343,7 +343,7 @@ impl Entity for AppearanceManager {
 impl SingletonEntity for AppearanceManager {}
 
 fn load_default_monospace_font_family(ctx: &mut AppContext) -> anyhow::Result<FamilyId> {
-    zap_ng_ui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
+    warpui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
         let default_monospace_font_family = font_cache.load_family_from_bytes(
             "Hack",
             vec![
@@ -370,7 +370,7 @@ fn load_default_monospace_font_family(ctx: &mut AppContext) -> anyhow::Result<Fa
 }
 
 fn load_default_ui_font_family(ctx: &mut AppContext) -> anyhow::Result<FamilyId> {
-    zap_ng_ui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
+    warpui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
         font_cache.load_family_from_bytes(
             "Roboto",
             vec![
@@ -396,7 +396,7 @@ fn load_default_ui_font_family(ctx: &mut AppContext) -> anyhow::Result<FamilyId>
 }
 
 fn load_password_font_family(ctx: &mut AppContext) -> anyhow::Result<FamilyId> {
-    zap_ng_ui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
+    warpui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
         font_cache.load_family_from_bytes(
             "PasswordCircle",
             vec![ASSETS.get("bundled/fonts/password.ttf")?.to_vec()],
@@ -416,11 +416,10 @@ fn get_or_load_font_family(_font_name: &str, _ctx: &mut AppContext) -> Option<Fa
 /// the font cache in case we are using a pre-bundled font like Hack.
 /// Then we fall back to loading a system font.
 fn get_or_load_font_family(font_name: &str, ctx: &mut AppContext) -> Option<FamilyId> {
-    zap_ng_ui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
+    warpui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
         match font_cache.get_or_load_system_font(font_name) {
             Ok(family) => {
-                let font_id =
-                    font_cache.select_font(family, zap_ng_ui::fonts::Properties::default());
+                let font_id = font_cache.select_font(family, warpui::fonts::Properties::default());
 
                 // Validate that the font contains the `m` glyph since this is assumed in
                 // various parts of the code. We already do this when surfacing fonts in the font
@@ -517,10 +516,10 @@ fn build_appearance(ctx: &mut AppContext) -> Appearance {
 }
 
 #[cfg(target_family = "wasm")]
-fn emit_theme_background_event(theme: &ZapNGTheme) {
+fn emit_theme_background_event(theme: &WarpTheme) {
     let bg = theme.background().into_solid();
     let color = format!("#{:02x}{:02x}{:02x}", bg.r, bg.g, bg.b);
-    crate::platform::wasm::emit_event(crate::platform::wasm::ZapNGEvent::ThemeBackgroundChanged {
+    crate::platform::wasm::emit_event(crate::platform::wasm::WarpEvent::ThemeBackgroundChanged {
         color,
     });
 }

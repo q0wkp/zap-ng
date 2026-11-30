@@ -14,10 +14,10 @@
 use std::any::Any;
 use std::path::PathBuf;
 
-use zap_ng_ui::elements::Point;
-use zap_ng_ui::event::DispatchedEvent;
-use zap_ng_ui::geometry::vector::Vector2F;
-use zap_ng_ui::{
+use warpui::elements::Point;
+use warpui::event::DispatchedEvent;
+use warpui::geometry::vector::Vector2F;
+use warpui::{
     AfterLayoutContext, AppContext, Element, Event, EventContext, LayoutContext, PaintContext,
     SizeConstraint,
 };
@@ -62,7 +62,7 @@ impl Element for SftpDropTargetElement {
         self.child.origin()
     }
 
-    fn bounds(&self) -> Option<zap_ng_ui::geometry::rect::RectF> {
+    fn bounds(&self) -> Option<warpui::geometry::rect::RectF> {
         self.child.bounds()
     }
 

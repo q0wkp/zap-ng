@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use chrono::{Duration, Utc};
-use zap_ng_cli::agent::Harness;
+use warp_cli::agent::Harness;
 
 use super::TombstoneDisplayData;
 use crate::ai::ambient_agents::task::{

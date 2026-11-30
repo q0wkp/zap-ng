@@ -16,16 +16,16 @@ use parking_lot::{FairMutex, RwLock};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use settings::Setting as _;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_core::report_error;
-use zap_ng_core::semantic_selection::SemanticSelection;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_editor::content::buffer::InitialBufferState;
-use zap_ng_editor::render::element::VerticalExpansionBehavior;
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::new_scrollable::SingleAxisConfig;
-use zap_ng_ui::elements::{
+use warp_core::features::FeatureFlag;
+use warp_core::report_error;
+use warp_core::semantic_selection::SemanticSelection;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_editor::content::buffer::InitialBufferState;
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::new_scrollable::SingleAxisConfig;
+use warpui::elements::{
     resizable_state_handle, Border, ChildAnchor, ChildView, ClippedScrollStateHandle,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, DragBarSide,
     DropShadow, Empty, EventHandler, Expanded, Fill, Flex, FormattedTextElement, Highlight,
@@ -35,13 +35,13 @@ use zap_ng_ui::elements::{
     ScrollTarget, ScrollToPositionMode, SelectableArea, SelectionHandle, Shrinkable,
     SizeConstraintCondition, SizeConstraintSwitch, Stack, Text,
 };
-use zap_ng_ui::fonts::{Properties, Style, Weight};
-use zap_ng_ui::keymap::{EditableBinding, Keystroke};
-use zap_ng_ui::platform::{Cursor, OperatingSystem};
-use zap_ng_ui::r#async::{SpawnedFutureHandle, Timer};
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::units::IntoPixels;
-use zap_ng_ui::{
+use warpui::fonts::{Properties, Style, Weight};
+use warpui::keymap::{EditableBinding, Keystroke};
+use warpui::platform::{Cursor, OperatingSystem};
+use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::units::IntoPixels;
+use warpui::{
     AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
@@ -291,8 +291,8 @@ const HAS_PENDING_NON_TRANSFER_CONTROL_ACTION_CONTEXT_KEY: &str =
 const BLOCKED_ACTION_MESSAGE_FOR_TRANSFER_CONTROL: &str = "Agent is asking you to take control.";
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
-    use zap_ng_ui::keymap::FixedBinding;
+    use warpui::keymap::macros::*;
+    use warpui::keymap::FixedBinding;
 
     app.register_fixed_bindings([
         FixedBinding::new(
@@ -1435,7 +1435,7 @@ impl View for CLISubagentView {
         "CLISubagentView"
     }
 
-    fn render(&self, app: &zap_ng_ui::AppContext) -> Box<dyn zap_ng_ui::Element> {
+    fn render(&self, app: &warpui::AppContext) -> Box<dyn warpui::Element> {
         let terminal_model = self.terminal_model.lock();
         let Some(block) = terminal_model.block_list().block_with_id(&self.block_id) else {
             return Empty::new().finish();
@@ -2054,7 +2054,7 @@ impl View for CLISubagentView {
             .finish()
     }
 
-    fn keymap_context(&self, app: &AppContext) -> zap_ng_ui::keymap::Context {
+    fn keymap_context(&self, app: &AppContext) -> warpui::keymap::Context {
         let mut context = Self::default_keymap_context();
         if self.mode == CLISubagentViewMode::RestoredReadOnly {
             return context;
@@ -2259,7 +2259,7 @@ fn render_action(action: AIAgentActionType, app: &AppContext) -> Option<Box<dyn 
 
     let icon = Container::new(
         ConstrainedBox::new(
-            zap_ng_ui::elements::Icon::new(icon.into(), internal_colors::neutral_5(theme)).finish(),
+            warpui::elements::Icon::new(icon.into(), internal_colors::neutral_5(theme)).finish(),
         )
         .with_width(icon_size(app))
         .with_height(icon_size(app))
@@ -2301,7 +2301,7 @@ fn render_web_search(query: Option<String>, app: &AppContext) -> Box<dyn Element
 
     let icon = Container::new(
         ConstrainedBox::new(
-            zap_ng_ui::elements::Icon::new(Icon::Search.into(), internal_colors::neutral_5(theme))
+            warpui::elements::Icon::new(Icon::Search.into(), internal_colors::neutral_5(theme))
                 .finish(),
         )
         .with_width(icon_size(app))
@@ -2518,7 +2518,7 @@ fn render_permissions_speedbump(
     .with_hyperlink_font_color(blended_colors::accent_fg_strong(theme).into())
     .register_default_click_handlers(|_, ctx, _| {
         ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPage(
-            SettingsSection::ZapNGAgent,
+            SettingsSection::WarpAgent,
         ));
     })
     .finish();

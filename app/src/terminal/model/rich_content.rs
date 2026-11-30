@@ -9,7 +9,7 @@
 pub enum RichContentType {
     AIBlock,
     EnterAgentView,
-    ZapNGifySuccessBlock,
+    WarpifySuccessBlock,
     InlineAgentViewHeader,
     AgentViewZeroState,
     TerminalViewZeroState,

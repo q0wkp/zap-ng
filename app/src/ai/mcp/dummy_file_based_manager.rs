@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use super::MCPProvider;
 use crate::ai::mcp::templatable_installation::TemplatableMCPServerInstallation;

@@ -10,19 +10,19 @@ use std::sync::Arc;
 
 use markdown_parser::markdown_parser::CODE_BLOCK_DEFAULT_MARKDOWN_LANG;
 use pathfinder_color::ColorU;
-use zap_ng_core::ui::builder::CHECK_SVG_PATH;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_editor::content::text::{
+use warp_core::ui::builder::CHECK_SVG_PATH;
+use warp_core::ui::theme::color::internal_colors;
+use warp_editor::content::text::{
     BlockHeaderSize, BlockType as ContentBlockType, BufferBlockStyle, CodeBlockType,
 };
-use zap_ng_editor::render::model::{
+use warp_editor::render::model::{
     BrokenLinkStyle, CheckBoxStyle, EmbeddedItem, HorizontalRuleStyle, InlineCodeStyle,
     ParagraphStyles, RichTextStyles, TableStyle, PARAGRAPH_MIN_HEIGHT,
 };
-use zap_ng_ui::elements::Border;
-use zap_ng_ui::fonts::FamilyId;
-use zap_ng_ui::ui_components::checkbox::HOVER_BACKGROUND_COLOR;
-use zap_ng_util::user_input::UserInput;
+use warp_util::user_input::UserInput;
+use warpui::elements::Border;
+use warpui::fonts::FamilyId;
+use warpui::ui_components::checkbox::HOVER_BACKGROUND_COLOR;
 
 use crate::appearance::Appearance;
 use crate::notebooks::editor::embedded_item::EmbeddedWorkflow;
@@ -45,7 +45,7 @@ mod omnibar;
 pub mod view;
 
 pub use block_insertion_menu::BlockInsertionSource;
-use zap_ng_ui::elements::ListIndentLevel;
+use warpui::elements::ListIndentLevel;
 
 const NOTEBOOK_LINE_HEIGHT_RATIO: f32 = 1.6;
 const NOTEBOOK_BASELINE_RATIO: f32 = 0.7;
@@ -335,7 +335,7 @@ impl<'a> From<&'a BufferBlockStyle> for BlockType {
 /// Wrapper around the shared [`Workflow`] type with additional context for workflows contained
 /// within a notebook.
 ///
-/// This may be a command block that's part of the notebook text, or an embedded ZapNG Drive workflow.
+/// This may be a command block that's part of the notebook text, or an embedded Warp Drive workflow.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NotebookWorkflow {
     /// Definition of the workflow itself.

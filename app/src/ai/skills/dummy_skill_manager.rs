@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use ai::skills::{ParsedSkill, SkillProvider, SkillReference, SkillScope};
-use zap_ng_ui::{AppContext, Entity, ModelContext, SingletonEntity};
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::ai::skills::SkillDescriptor;
 

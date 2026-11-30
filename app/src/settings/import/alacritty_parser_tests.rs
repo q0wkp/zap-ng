@@ -5,8 +5,8 @@
 
 use async_io::block_on;
 use virtual_fs::{Stub, VirtualFS};
-use zap_ng_core::ui::color::hex_color::coloru_from_hex_string;
-use zap_ng_core::ui::theme::AnsiColor;
+use warp_core::ui::color::hex_color::coloru_from_hex_string;
+use warp_core::ui::theme::AnsiColor;
 
 use super::{
     AlacrittyColors, AlacrittyConfig, AlacrittyTheme, PrimaryAlacrittyColors, RecursivelyParseable,

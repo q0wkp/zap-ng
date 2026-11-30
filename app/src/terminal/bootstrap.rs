@@ -9,12 +9,12 @@ use std::borrow::Cow;
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use memo_map::MemoMap;
-use zap_ng_ui::{AppContext, AssetProvider, SingletonEntity};
+use warpui::{AppContext, AssetProvider, SingletonEntity};
 
 #[cfg(feature = "local_fs")]
 use super::{
     model::session::{BootstrapSessionType, SessionInfo},
-    zapngify::settings::{PIPENV_SUBSHELL_COMMAND_REGEX, POETRY_SUBSHELL_COMMAND_REGEX},
+    warpify::settings::{PIPENV_SUBSHELL_COMMAND_REGEX, POETRY_SUBSHELL_COMMAND_REGEX},
 };
 use crate::env_vars::EnvVar;
 use crate::terminal::session_settings::SessionSettings;
@@ -43,7 +43,7 @@ pub fn is_container_subshell(session_info: &SessionInfo) -> bool {
     })
 }
 
-/// Returns `true` if ZapNG should use an RC-file based bootstrap (e.g. dump the bootstrap script to
+/// Returns `true` if Warp should use an RC-file based bootstrap (e.g. dump the bootstrap script to
 /// a temp file and `source` it) for a newly spawned session with the given `shell_type`, and
 /// associated `session_type` and `subshell_initialization_info`.
 ///
@@ -92,7 +92,7 @@ pub fn should_use_rc_file_bootstrap_method(
                 || is_poetry_subshell
                 || (is_pipenv_subshell && shell_type == ShellType::Zsh)
         }
-        BootstrapSessionType::ZapNGifiedRemote => false,
+        BootstrapSessionType::WarpifiedRemote => false,
     }
 }
 

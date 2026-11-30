@@ -10,7 +10,7 @@ use std::time::Duration;
 use chrono::{DateTime, Local, TimeZone, Utc};
 use itertools::Itertools;
 use warp_multi_agent_api as api;
-use zap_ng_ui::{App, EntityId};
+use warpui::{App, EntityId};
 
 use super::{
     convert_persisted_conversation_to_ai_conversation_with_metadata, AIConversationMetadata,

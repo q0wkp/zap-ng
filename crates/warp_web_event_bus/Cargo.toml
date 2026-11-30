@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+[package]
+name = "zap_ng_web_event_bus"
+edition = "2024"
+publish.workspace = true
+license.workspace = true
+
+[lib]
+name = "warp_web_event_bus"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { workspace = true }
+wasm-bindgen = { workspace = true }
+serde-wasm-bindgen = "0.6.5"
+js-sys = "0.3.63"
+log = { workspace = true }

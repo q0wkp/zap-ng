@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use url::Url;
-use zap_ng_ui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
+use warpui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
 
 use super::super::{DefaultSessionModeBehavior, Direction};
 use super::view::PaneView;
@@ -18,8 +18,8 @@ use super::{
 };
 use crate::app_state::{LeafContents, NotebookPaneSnapshot};
 use crate::cloud_object::Space;
-use crate::drive::items::ZapNGDriveItemId;
-use crate::drive::{ObjectTypeAndId, ZapNGDriveObjectSettings};
+use crate::drive::items::WarpDriveItemId;
+use crate::drive::{ObjectTypeAndId, OpenWarpDriveObjectSettings};
 use crate::notebooks::link::{LinkEvent, NotebookLinks};
 use crate::notebooks::manager::{NotebookManager, NotebookSource};
 use crate::notebooks::notebook::{NotebookEvent, NotebookView};
@@ -49,7 +49,7 @@ impl NotebookPane {
     /// Restore a notebook pane given its cloud notebook ID.
     pub fn restore(
         notebook_id: Option<SyncId>,
-        settings: &ZapNGDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         ctx: &mut ViewContext<PaneGroup>,
     ) -> anyhow::Result<Self> {
         let window_id = ctx.window_id();
@@ -83,7 +83,7 @@ impl PaneContent for NotebookPane {
         let notebook_id = self.notebook_view(app).as_ref(app).notebook_id(app);
         LeafContents::Notebook(NotebookPaneSnapshot::NotebookObject {
             notebook_id,
-            settings: ZapNGDriveObjectSettings::default(),
+            settings: OpenWarpDriveObjectSettings::default(),
         })
     }
 
@@ -180,15 +180,15 @@ pub(super) fn subscribe_to_link_model(
     ctx.subscribe_to_model(handle, move |pane_group, _, event, ctx| match event {
         LinkEvent::OpenFileNotebook { path, session } => {
             // Opening local files is delegated to the parent workspace.
-            ctx.emit(crate::pane_group::Event::OpenFileInZapNG {
+            ctx.emit(crate::pane_group::Event::OpenFileInWarp {
                 path: path.clone(),
                 session: session.clone(),
             })
         }
-        LinkEvent::ZapNGDriveLink {
-            open_zap_ng_drive_args,
-        } => ctx.emit(crate::pane_group::Event::ZapNGDriveLink {
-            open_zap_ng_drive_args: open_zap_ng_drive_args.clone(),
+        LinkEvent::OpenWarpDriveLink {
+            open_warp_drive_args,
+        } => ctx.emit(crate::pane_group::Event::OpenWarpDriveLink {
+            open_warp_drive_args: open_warp_drive_args.clone(),
         }),
         LinkEvent::StartLocalSession { path } => {
             pane_group.add_session_in_directory(
@@ -207,7 +207,7 @@ pub(super) fn subscribe_to_link_model(
             target,
             line_col,
         } => {
-            // Emit event to workspace to handle opening in ZapNG
+            // Emit event to workspace to handle opening in Warp
             ctx.emit(crate::pane_group::Event::OpenFileWithTarget {
                 path: path.clone(),
                 target: target.clone(),
@@ -232,7 +232,7 @@ fn handle_notebook_event(
         NotebookEvent::EditWorkflow(id) => {
             ctx.emit(crate::pane_group::Event::OpenCloudWorkflowForEdit(*id))
         }
-        NotebookEvent::ViewInWarpDrive(id) => view_in_zap_ng_drive(*id, ctx),
+        NotebookEvent::ViewInWarpDrive(id) => view_in_warp_drive(*id, ctx),
         NotebookEvent::MoveToSpace {
             object_type_and_id,
             new_space,
@@ -263,7 +263,7 @@ fn run_notebook_workflow(
     });
 }
 
-fn view_in_zap_ng_drive(id: ZapNGDriveItemId, ctx: &mut ViewContext<PaneGroup>) {
+fn view_in_warp_drive(id: WarpDriveItemId, ctx: &mut ViewContext<PaneGroup>) {
     ctx.emit(crate::pane_group::Event::ViewInWarpDrive(id))
 }
 

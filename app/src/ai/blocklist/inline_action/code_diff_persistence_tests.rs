@@ -1,9 +1,9 @@
 use std::fs;
 
 use ai::diff_validation::DiffDelta;
-use zap_ng_files::FileModel;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, ReadView};
+use warp_files::FileModel;
+use warpui::platform::WindowStyle;
+use warpui::{App, ReadView};
 
 use super::*;
 use crate::notebooks::editor::keys::NotebookKeybindings;

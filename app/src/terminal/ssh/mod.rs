@@ -10,6 +10,6 @@ pub mod install_tmux;
 pub mod root_access;
 pub mod ssh_detection;
 pub mod util;
-pub mod zapngify;
+pub mod warpify;
 
 pub const SSH_WARPIFY_TIMEOUT_DURATION: Duration = Duration::from_secs(8);

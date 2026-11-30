@@ -60,46 +60,46 @@ use settings::{Setting as _, ToggleableSetting};
 use string_offset::{ByteOffset, CharOffset};
 use vec1::Vec1;
 use vim::vim::{VimHandler, VimMode};
-use zap_ng_completer::completer::{
+use warp_completer::completer::{
     self, CompleterOptions, CompletionContext, CompletionsFallbackStrategy, Description, Match,
     MatchStrategy, MatchType, PathSeparators, SuggestionResults,
 };
-use zap_ng_completer::meta::{HasSpan, Spanned};
-use zap_ng_completer::parsers::simple::command_at_cursor_position;
-use zap_ng_completer::parsers::LiteCommand;
-use zap_ng_completer::signatures::CommandRegistry;
-use zap_ng_completer::util::parse_current_commands_and_tokens;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_core::ui::theme::AnsiColorIdentifier;
-use zap_ng_core::user_preferences::GetUserPreferences as _;
-use zap_ng_editor::editor::NavigationKey;
-use zap_ng_ui::accessibility::{AccessibilityContent, ActionAccessibilityContent, ZapNGA11yRole};
-use zap_ng_ui::clipboard::{ClipboardContent, ImageData};
-use zap_ng_ui::clipboard_utils::CLIPBOARD_IMAGE_MIME_TYPES;
-use zap_ng_ui::color::ColorU;
-use zap_ng_ui::elements::{
+use warp_completer::meta::{HasSpan, Spanned};
+use warp_completer::parsers::simple::command_at_cursor_position;
+use warp_completer::parsers::LiteCommand;
+use warp_completer::signatures::CommandRegistry;
+use warp_completer::util::parse_current_commands_and_tokens;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_core::user_preferences::GetUserPreferences as _;
+use warp_editor::editor::NavigationKey;
+use warp_util::path::ShellFamily;
+use warpui::accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole};
+use warpui::clipboard::{ClipboardContent, ImageData};
+use warpui::clipboard_utils::CLIPBOARD_IMAGE_MIME_TYPES;
+use warpui::color::ColorU;
+use warpui::elements::{
     resizable_state_handle, Align, AnchorPair, ChildAnchor, Clipped, ConstrainedBox, Container,
     CornerRadius, CrossAxisAlignment, DispatchEventResult, DropTargetData, Element, EventHandler,
     Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, OffsetType,
     ParentAnchor, ParentElement, PositionedElementOffsetBounds, PositioningAxis, Radius,
     ResizableStateHandle, SavePosition, SelectionHandle, Text, Wrap, XAxisAnchor, YAxisAnchor,
 };
-pub use zap_ng_ui::elements::{ParentElement as _, Stack};
-pub use zap_ng_ui::geometry::vector::{vec2f, Vector2F};
-use zap_ng_ui::keymap::{BindingDescription, EditableBinding, FixedBinding, Keystroke};
-use zap_ng_ui::platform::OperatingSystem;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::r#async::SpawnedFutureHandle;
-use zap_ng_ui::text_layout::TextStyle;
-use zap_ng_ui::ui_components::chip::Chip;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use zap_ng_ui::units::IntoPixels;
-pub use zap_ng_ui::WindowId;
-use zap_ng_ui::{
+pub use warpui::elements::{ParentElement as _, Stack};
+pub use warpui::geometry::vector::{vec2f, Vector2F};
+use warpui::keymap::{BindingDescription, EditableBinding, FixedBinding, Keystroke};
+use warpui::platform::OperatingSystem;
+use warpui::presenter::ChildView;
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::text_layout::TextStyle;
+use warpui::ui_components::chip::Chip;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::units::IntoPixels;
+pub use warpui::WindowId;
+use warpui::{
     end_trace, start_trace, AppContext, Entity, EntityId, FocusContext, ModelAsRef, ModelHandle,
     SingletonEntity, TypedActionView, View, ViewContext, ViewHandle, WeakViewHandle,
 };
-use zap_ng_util::path::ShellFamily;
 
 use self::decorations::InputBackgroundJobOptions;
 use super::alias::is_expandable_alias;
@@ -134,7 +134,7 @@ use super::view::inline_banner::{
 use super::view::{
     ExecuteCommandEvent, SyncInputType, TerminalAction, PADDING_LEFT as TERMINAL_VIEW_PADDING_LEFT,
 };
-use super::zapngify::SubshellSource;
+use super::warpify::SubshellSource;
 use super::{prompt, History, HistoryEntry, SizeInfo, TerminalModel, UpArrowHistoryConfig};
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::AIConversationId;
@@ -176,7 +176,7 @@ use crate::ai::predict::prompt_suggestions::{
 };
 use crate::ai::skills::{SkillManager, SkillOpenOrigin, SkillTelemetryEvent};
 use crate::ai::AIRequestUsageModel;
-use crate::ai_assistant::execution_context::ZapNGAiExecutionContext;
+use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::appearance::{Appearance, AppearanceEvent};
 use crate::channel::{Channel, ChannelState};
 use crate::cloud_object::model::actions::ObjectActionType;
@@ -278,7 +278,7 @@ use crate::terminal::view::CodeDiffAction;
 use crate::terminal::CLIAgent;
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
-use crate::user_config::ZapNGConfig;
+use crate::user_config::WarpConfig;
 use crate::util::bindings::{self, keybinding_name_to_normalized_string, CustomAction};
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor;
@@ -817,7 +817,7 @@ struct ViewerCommandExecutionRequest {
 /// Where a command execution request originates from.
 #[derive(Clone)]
 pub enum CommandExecutionSource {
-    /// A non-shared command execution request from ZapNG AI++.
+    /// A non-shared command execution request from Warp AI++.
     /// Shared commands use the SharedSession variant instead.
     AI {
         /// Metadata associated with the execution.
@@ -946,7 +946,7 @@ pub enum Event {
     CtrlEnter,
     OpenSettings(SettingsSection),
     #[cfg(feature = "local_fs")]
-    OpenCodeInZapNG {
+    OpenCodeInWarp {
         source: CodeSource,
         layout: external_editor::settings::EditorLayout,
     },
@@ -1676,7 +1676,7 @@ impl DeferredRemoteOperations {
 }
 
 pub fn init(app: &mut AppContext) {
-    use zap_ng_ui::keymap::macros::*;
+    use warpui::keymap::macros::*;
 
     if cfg!(feature = "integration_tests") {
         app.register_fixed_bindings([
@@ -2588,7 +2588,7 @@ impl Input {
             .app_workflows()
             .cloned()
             .collect_vec();
-        let local_user_workflows = ZapNGConfig::as_ref(ctx).local_user_workflows().clone();
+        let local_user_workflows = WarpConfig::as_ref(ctx).local_user_workflows().clone();
 
         let workflows_search_view = ctx.add_typed_action_view(|ctx| {
             workflows::CategoriesView::new(local_user_workflows, app_workflows, ctx)
@@ -4910,7 +4910,7 @@ impl Input {
                 range_end: None,
             };
             // Emit an event to create a new code pane
-            ctx.emit(Event::OpenCodeInZapNG {
+            ctx.emit(Event::OpenCodeInWarp {
                 source: code_source,
                 layout: *external_editor::EditorSettings::as_ref(ctx)
                     .open_file_layout
@@ -5050,7 +5050,7 @@ impl Input {
             }
             (InputType::AI, _) => {
                 // Follow the `agent_indicator` pattern (see `app/src/tab.rs`):
-                //  * `None` (no conversation, empty, passive, or untitled) => new conversation => "ZapNG anything"
+                //  * `None` (no conversation, empty, passive, or untitled) => new conversation => "Warp anything"
                 //  * `InProgress`                                           => agent running    => "Steer"
                 //  * Any other status                                       => finished         => "Ask a follow up"
                 match self
@@ -5392,7 +5392,7 @@ impl Input {
         });
     }
 
-    /// Predicts the next action using an AI model and past context on blocks within ZapNG.
+    /// Predicts the next action using an AI model and past context on blocks within Warp.
     /// Populates the autosuggestion with the predicted action, if any. Otherwise, falls back to
     /// existing autosuggestion logic.
     #[cfg_attr(target_family = "wasm", allow(unused_variables))]
@@ -5431,7 +5431,7 @@ impl Input {
         let Some(session) = self.active_session(ctx) else {
             return;
         };
-        let context = ZapNGAiExecutionContext::new(&session);
+        let context = WarpAiExecutionContext::new(&session);
         let completer_data = self.completer_data();
         let block_context = Some(BlockContext::from_completed_block(&block_completed));
         let previous_result = self.last_intelligent_autosuggestion_result.take();
@@ -6525,7 +6525,7 @@ impl Input {
         ctx.emit_a11y_content(AccessibilityContent::new(
             accessibility_text,
             "Press shift-tab to select the next workflow argument",
-            ZapNGA11yRole::UserAction,
+            WarpA11yRole::UserAction,
         ));
 
         // Only highlight an argument and show enum suggestions if history suggestions are not active
@@ -6550,7 +6550,7 @@ impl Input {
             .string_model;
 
         if shell_type == ShellType::Fish {
-            // ZapNG currently doesn't support newlines in Fish, just prepend the vars
+            // Warp currently doesn't support newlines in Fish, just prepend the vars
             let mut command = env_vars.export_variables_for_shell(ShellType::Fish);
             command.push(' ');
             Some(command)
@@ -6877,7 +6877,7 @@ impl Input {
 
                 ctx.emit_a11y_content(AccessibilityContent::new_without_help(
                     format!("Executed: {command}"),
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ));
             }
             InputSuggestionsEvent::CloseSuggestion {
@@ -7907,7 +7907,7 @@ impl Input {
             let Some(session) = self.active_session(ctx) else {
                 return;
             };
-            let context = ZapNGAiExecutionContext::new(&session);
+            let context = WarpAiExecutionContext::new(&session);
             if let Some(last_user_block_completed) =
                 completer_data.last_user_block_completed.clone()
             {
@@ -8967,8 +8967,7 @@ impl Input {
                             // the completions finish quickly, since that causes a jittery UX.
                             let _ = ctx.spawn(
                                 async move {
-                                    zap_ng_ui::r#async::Timer::after(Duration::from_millis(750))
-                                        .await;
+                                    warpui::r#async::Timer::after(Duration::from_millis(750)).await;
                                     old_buffer_text_original
                                 },
                                 move |input, old_buffer_text_original, ctx| {
@@ -9579,7 +9578,7 @@ impl Input {
                                         let absolute_path = git_repo_path.join(file_path);
 
                                         // Try to get relative path if it's shorter
-                                        let relative_path = zap_ng_util::path::to_relative_path(
+                                        let relative_path = warp_util::path::to_relative_path(
                                             &absolute_path,
                                             Path::new(pwd),
                                         );
@@ -9675,10 +9674,8 @@ impl Input {
                 // If any attachment failed, insert all dropped image paths as text.
                 if num_attached < image_filepaths.len() {
                     let shell_family = self.editor.read(ctx, |editor, _| editor.shell_family());
-                    let paths_str = zap_ng_ui::clipboard_utils::escaped_paths_str(
-                        image_filepaths,
-                        shell_family,
-                    );
+                    let paths_str =
+                        warpui::clipboard_utils::escaped_paths_str(image_filepaths, shell_family);
 
                     self.editor.update(ctx, |editor, ctx| {
                         editor.user_insert(&paths_str, ctx);
@@ -9722,7 +9719,7 @@ impl Input {
 
         // Check if we should insert clipboard text in advance
         let mut already_inserted_text = false;
-        if zap_ng_ui::clipboard::should_insert_text_on_paste(&content) {
+        if warpui::clipboard::should_insert_text_on_paste(&content) {
             self.insert_clipboard_text_content(ctx, content.clone());
             already_inserted_text = true;
         }
@@ -9734,7 +9731,7 @@ impl Input {
             self.handle_pasted_image_data(content.clone(), ctx) == 0
         } else if content.num_paths() > 0 {
             // Else, we check the pasted file paths for any images.
-            let image_filepaths = zap_ng_ui::clipboard_utils::get_image_filepaths_from_paths(
+            let image_filepaths = warpui::clipboard_utils::get_image_filepaths_from_paths(
                 content.paths.as_deref().unwrap_or(&[]),
             );
             let num_images_expected = image_filepaths.len();
@@ -10477,7 +10474,7 @@ impl Input {
             && CLIAgentSessionsModel::as_ref(ctx).is_input_open(self.terminal_view_id)
             && !self
                 .active_session(ctx)
-                .is_some_and(|s| matches!(s.session_type(), SessionType::ZapNGifiedRemote { .. }));
+                .is_some_and(|s| matches!(s.session_type(), SessionType::WarpifiedRemote { .. }));
 
         // If the cursor is in a valid completion position, go into CompletionSuggestions mode
         if (is_command_grid_active || is_cli_agent_shell_mode) && self.can_query_history(ctx) {
@@ -11170,7 +11167,7 @@ impl Input {
             if let Some(a11y_text) = self.selected_workflow_a11y_text(ctx) {
                 ctx.emit_a11y_content(AccessibilityContent::new_without_help(
                     a11y_text,
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ));
             }
         } else {
@@ -11252,7 +11249,7 @@ impl Input {
             if trigger == CommandXRayTrigger::Keystroke {
                 ctx.emit_a11y_content(AccessibilityContent::new_without_help(
                     description.a11y_text(),
-                    ZapNGA11yRole::UserAction,
+                    WarpA11yRole::UserAction,
                 ));
             }
             ctx.notify();
@@ -12157,7 +12154,7 @@ impl Input {
         let Some(session) = self.active_session(ctx) else {
             return;
         };
-        let context = ZapNGAiExecutionContext::new(&session);
+        let context = WarpAiExecutionContext::new(&session);
 
         // BYOP 路径:替换 ServerApi::predict_am_queries 为 BYOP one-shot completion。
         let last_block = crate::ai::agent_providers::active_ai::LastBlockSnippet {
@@ -12511,7 +12508,7 @@ impl Input {
         if let Some(workflow_state) = self.workflows_state.selected_workflow_state.as_ref() {
             if let WorkflowType::Cloud(workflow) = &workflow_state.workflow_type {
                 send_telemetry_from_ctx!(
-                    TelemetryEvent::ExecutedZapNGDrivePrompt {
+                    TelemetryEvent::ExecutedWarpDrivePrompt {
                         id: workflow.id.into_server().map(Into::into),
                         selection_source: workflow_state.workflow_selection_source,
                     },
@@ -13028,7 +13025,7 @@ impl Input {
                                 .cloned(),
                             workflow_selection_source: selected_workflow_state
                                 .workflow_selection_source,
-                            // This is only `Some()` for ZapNGDrive workflows; we don't track
+                            // This is only `Some()` for WarpDrive workflows; we don't track
                             // ID for execution of local workflows because they have no such
                             // unique ID.
                             workflow_id: selected_workflow_state.workflow_type.server_id(),
@@ -13395,7 +13392,7 @@ impl Input {
                 ..Default::default()
             },
         )
-        .with_icon(icon.to_zap_ng_ui_icon(
+        .with_icon(icon.to_warpui_icon(
             blended_colors::text_main(appearance.theme(), appearance.theme().background()).into(),
         ))
         .with_close_button(close_button)
@@ -13635,7 +13632,7 @@ impl TypedActionView for Input {
                     translate_input_key(INPUT_A11Y_LABEL_KEY),
                     // TODO (a11y) use bindings from user settings
                     translate_input_key(INPUT_A11Y_HELPER_KEY),
-                    ZapNGA11yRole::TextareaRole,
+                    WarpA11yRole::TextareaRole,
                 ))
             }
             _ => ActionAccessibilityContent::Empty,
@@ -13840,7 +13837,7 @@ impl View for Input {
             translate_input_key(INPUT_A11Y_LABEL_KEY),
             // TODO (a11y) use bindings from user settings
             translate_input_key(INPUT_A11Y_HELPER_KEY),
-            ZapNGA11yRole::TextareaRole,
+            WarpA11yRole::TextareaRole,
         ))
     }
 
@@ -13863,7 +13860,7 @@ impl View for Input {
         }
     }
 
-    fn keymap_context(&self, app: &AppContext) -> zap_ng_ui::keymap::Context {
+    fn keymap_context(&self, app: &AppContext) -> warpui::keymap::Context {
         let mut ctx = Self::default_keymap_context();
         let ai_settings = AISettings::as_ref(app);
 

@@ -5,12 +5,12 @@
 
 use std::sync::Arc;
 
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::*;
 
 fn initialize_app(app: &App) {
-    app.add_singleton_model(ZapNGConfig::mock);
+    app.add_singleton_model(WarpConfig::mock);
 }
 
 #[test]

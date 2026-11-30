@@ -12,9 +12,9 @@ mod view;
 
 use pathfinder_color::ColorU;
 pub use view::{InlineConversationMenuEvent, InlineConversationMenuView};
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::SingletonEntity;
+use warp_core::ui::appearance::Appearance;
+use warpui::keymap::Keystroke;
+use warpui::SingletonEntity;
 
 use crate::ai::conversation_navigation::ConversationNavigationData;
 use crate::terminal::input::inline_menu::{

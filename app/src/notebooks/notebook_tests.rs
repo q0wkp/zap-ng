@@ -8,12 +8,12 @@ use std::sync::Arc;
 
 use chrono::{Duration, Utc};
 use futures_util::future::BoxFuture;
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_editor::editor::EditorView;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::presenter::ChildView;
-use zap_ng_ui::r#async::Timer;
-use zap_ng_ui::{
+use warp_core::ui::appearance::Appearance;
+use warp_editor::editor::EditorView;
+use warpui::platform::WindowStyle;
+use warpui::presenter::ChildView;
+use warpui::r#async::Timer;
+use warpui::{
     AddSingletonModel, App, AppContext, Element, Entity, SingletonEntity, TypedActionView, View,
     ViewHandle, WindowId,
 };
@@ -25,7 +25,7 @@ use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::model::view::{Editor, EditorState, ObjectStoreViewModel};
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::cloud_object::{Owner, StoredObjectMetadata, StoredObjectPermissions};
-use crate::drive::ZapNGDriveObjectSettings;
+use crate::drive::OpenWarpDriveObjectSettings;
 use crate::editor::{DisplayPoint, EditorAction, SelectAction};
 use crate::network::NetworkStatus;
 use crate::notebooks::active_notebook_data::Mode;
@@ -123,7 +123,7 @@ fn open_notebook(
     notebook: NotebookObject,
 ) -> BoxFuture<'static, ()> {
     let load_future = handle.update(app, |view, ctx| {
-        view.load(notebook, &ZapNGDriveObjectSettings::default(), ctx)
+        view.load(notebook, &OpenWarpDriveObjectSettings::default(), ctx)
     });
     app.update(|ctx| ctx.await_spawned_future(load_future.future_id()))
 }
@@ -441,7 +441,7 @@ fn test_not_eager_baton_grab_different_editor() {
 }
 
 /// Test to make sure we do not eagerly enter edit mode when another editor took the baton
-/// while ZapNG was closed.
+/// while Warp was closed.
 #[test]
 fn test_baton_grab_editor_changed_offline() {
     App::test((), |mut app| async move {

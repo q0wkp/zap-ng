@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use anyhow::Error;
-use zap_ng_ui::App;
+use warpui::App;
 
 use super::*;
 use crate::editor::tests::sample_text;

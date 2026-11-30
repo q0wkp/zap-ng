@@ -3,13 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
     Border, Container, CrossAxisAlignment, Element, Empty, Fill, Flex, MouseStateHandle,
     ParentElement,
 };
-use zap_ng_ui::ui_components::button::ButtonVariant;
-use zap_ng_ui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 
 use crate::ui_components::blended_colors;
 
@@ -37,7 +37,7 @@ pub fn render_tab_selector<F>(
 where
     // The on select function will take in the click event context and the selected label,
     // and will then presumably change the passed in selected label.
-    F: Fn(&str, &mut zap_ng_ui::EventContext) + 'static + Clone,
+    F: Fn(&str, &mut warpui::EventContext) + 'static + Clone,
 {
     let mut tabs_row = Flex::row()
         .with_spacing(12.)

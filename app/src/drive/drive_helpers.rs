@@ -4,13 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_ui::{SingletonEntity, ViewContext};
+use warpui::{SingletonEntity, ViewContext};
 
 use crate::auth::{AuthManager, AuthStateProvider};
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType, Space};
 
-pub fn has_feature_gated_anonymous_user_reached_notebook_limit<V: zap_ng_ui::View>(
+pub fn has_feature_gated_anonymous_user_reached_notebook_limit<V: warpui::View>(
     ctx: &mut ViewContext<V>,
 ) -> bool {
     let count = ObjectStoreModel::handle(ctx).read(ctx, |model, ctx| {
@@ -33,7 +33,7 @@ pub fn has_feature_gated_anonymous_user_reached_notebook_limit<V: zap_ng_ui::Vie
     false
 }
 
-pub fn has_feature_gated_anonymous_user_reached_workflow_limit<V: zap_ng_ui::View>(
+pub fn has_feature_gated_anonymous_user_reached_workflow_limit<V: warpui::View>(
     ctx: &mut ViewContext<V>,
 ) -> bool {
     let count = ObjectStoreModel::handle(ctx).read(ctx, |model, ctx| {
@@ -56,7 +56,7 @@ pub fn has_feature_gated_anonymous_user_reached_workflow_limit<V: zap_ng_ui::Vie
     false
 }
 
-pub fn has_feature_gated_anonymous_user_reached_env_var_limit<V: zap_ng_ui::View>(
+pub fn has_feature_gated_anonymous_user_reached_env_var_limit<V: warpui::View>(
     ctx: &mut ViewContext<V>,
 ) -> bool {
     let count = ObjectStoreModel::handle(ctx).read(ctx, |model, ctx| {

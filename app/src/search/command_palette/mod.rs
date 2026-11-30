@@ -19,7 +19,7 @@ pub mod separator_search_item;
 pub mod ssh_servers;
 pub mod tabs;
 pub mod view;
-pub mod zap_ng_drive;
+pub mod warp_drive;
 mod zero_state;
 
 use filter_chip_renderer::FilterChipRenderer;

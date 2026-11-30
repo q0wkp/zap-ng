@@ -17,8 +17,8 @@ use async_broadcast::InactiveReceiver;
 use parking_lot::{FairMutex, Mutex};
 use pathfinder_geometry::vector::Vector2F;
 use settings::Setting as _;
-use zap_ng_ui::r#async::executor::Background;
-use zap_ng_ui::{AppContext, ModelContext, ModelHandle, SingletonEntity, ViewHandle, WindowId};
+use warpui::r#async::executor::Background;
+use warpui::{AppContext, ModelContext, ModelHandle, SingletonEntity, ViewHandle, WindowId};
 #[cfg(unix)]
 use {
     super::terminal_attributes::TerminalAttributesPoller,
@@ -57,13 +57,13 @@ use crate::terminal::shell::ShellName;
 use crate::terminal::view::ConversationRestorationInNewPaneType;
 #[cfg(unix)]
 use crate::terminal::view::Event as TerminalViewEvent;
+use crate::terminal::warpify::settings::WarpifySettings;
 use crate::terminal::writeable_pty::pty_controller::{EventLoopSendError, EventLoopSender};
 use crate::terminal::writeable_pty::terminal_manager_util::{
     init_pty_controller_model, init_remote_server_controller, wire_up_pty_controller_with_view,
     wire_up_remote_server_controller_with_view,
 };
 use crate::terminal::writeable_pty::{self, Message};
-use crate::terminal::zapngify::settings::ZapNGifySettings;
 use crate::terminal::{
     terminal_manager, ShellLaunchData, ShellLaunchState, TerminalManager as _, TerminalModel,
     TerminalView, PTY_READS_BROADCAST_CHANNEL_SIZE,
@@ -523,12 +523,12 @@ impl TerminalManager {
         });
     }
 
-    /// Sends bindkey to notify shell process to switch to ZapNG prompt logic for prompt
+    /// Sends bindkey to notify shell process to switch to Warp prompt logic for prompt
     /// with the combined prompt/command grid (we unset the PS1, but save the value for potential
     /// future restoration).
-    pub fn send_switch_to_zap_ng_prompt_bindkey(&self, app_ctx: &mut AppContext) {
+    pub fn send_switch_to_warp_prompt_bindkey(&self, app_ctx: &mut AppContext) {
         self.pty_controller.update(app_ctx, |pty_controller, ctx| {
-            pty_controller.send_switch_to_zap_ng_prompt_bindkey(ctx);
+            pty_controller.send_switch_to_warp_prompt_bindkey(ctx);
         });
     }
 
@@ -578,10 +578,10 @@ impl TerminalManager {
 
         // The TMUX SSH wrapper supercedes the original ControlMaster wrapper.
         let enable_ssh_wrapper = if FeatureFlag::SSHTmuxWrapper.is_enabled() {
-            *ZapNGifySettings::as_ref(ctx)
-                .enable_ssh_zapngification
+            *WarpifySettings::as_ref(ctx)
+                .enable_ssh_warpification
                 .value()
-                && !*ZapNGifySettings::as_ref(ctx).use_ssh_tmux_wrapper.value()
+                && !*WarpifySettings::as_ref(ctx).use_ssh_tmux_wrapper.value()
         } else {
             *SshSettings::as_ref(ctx).enable_legacy_ssh_wrapper.value()
         };

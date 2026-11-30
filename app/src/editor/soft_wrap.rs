@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use anyhow::anyhow;
 use parking_lot::Mutex;
-use zap_ng_ui::text_layout;
+use warpui::text_layout;
 
 use crate::editor::view::DisplayPoint;
 use crate::editor::Point;

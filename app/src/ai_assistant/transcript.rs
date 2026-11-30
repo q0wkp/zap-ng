@@ -8,20 +8,20 @@ use markdown_parser::markdown_parser::RUNNABLE_BLOCK_MARKDOWN_LANG;
 use markdown_parser::CodeBlockText;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use zap_ng_core::ui::builder::AnimatedButtonOptions;
-use zap_ng_ui::clipboard::ClipboardContent;
-use zap_ng_ui::elements::{
+use warp_core::ui::builder::AnimatedButtonOptions;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
     Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
     Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, EventHandler, Expanded, Fill,
     Flex, FormattedTextElement, HyperlinkUrl, Icon, MainAxisAlignment, MainAxisSize,
     MouseStateHandle, ParentAnchor, ParentElement, Radius, SavePosition, ScrollbarWidth,
     Shrinkable, Stack, Text, Wrap,
 };
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::units::{IntoPixels, Pixels};
-use zap_ng_ui::{
+use warpui::keymap::Keystroke;
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::units::{IntoPixels, Pixels};
+use warpui::{
     AppContext, BlurContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity,
     TypedActionView, View, ViewContext, WeakViewHandle,
 };
@@ -36,7 +36,7 @@ use super::utils::{
 use super::AI_ASSISTANT_SVG_PATH;
 use crate::appearance::Appearance;
 use crate::send_telemetry_from_ctx;
-use crate::server::telemetry::{SaveAsWorkflowModalSource, TelemetryEvent, ZapNGAIActionType};
+use crate::server::telemetry::{SaveAsWorkflowModalSource, TelemetryEvent, WarpAIActionType};
 use crate::ui_components::blended_colors;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
@@ -147,8 +147,8 @@ impl TypedActionView for Transcript {
                     ctx.clipboard().write(ClipboardContent::plain_text(answer));
                 }
                 send_telemetry_from_ctx!(
-                    TelemetryEvent::ZapNGAIAction {
-                        action_type: ZapNGAIActionType::CopyAnswer
+                    TelemetryEvent::WarpAIAction {
+                        action_type: WarpAIActionType::CopyAnswer
                     },
                     ctx
                 );
@@ -204,8 +204,8 @@ impl Transcript {
         }
 
         send_telemetry_from_ctx!(
-            TelemetryEvent::ZapNGAIAction {
-                action_type: ZapNGAIActionType::CopyCode
+            TelemetryEvent::WarpAIAction {
+                action_type: WarpAIActionType::CopyCode
             },
             ctx
         );
@@ -218,8 +218,8 @@ impl Transcript {
     ) {
         ctx.emit(TranscriptEvent::PasteInTerminalInput { code_block_index });
         send_telemetry_from_ctx!(
-            TelemetryEvent::ZapNGAIAction {
-                action_type: ZapNGAIActionType::InsertIntoInput
+            TelemetryEvent::WarpAIAction {
+                action_type: WarpAIActionType::InsertIntoInput
             },
             ctx
         );

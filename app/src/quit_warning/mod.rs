@@ -8,8 +8,8 @@ use std::fmt::Write;
 
 use itertools::Itertools;
 use settings::ToggleableSetting as _;
-use zap_ng_ui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
-use zap_ng_ui::{AppContext, EntityId, SingletonEntity, ViewContext, WeakViewHandle, WindowId};
+use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
+use warpui::{AppContext, EntityId, SingletonEntity, ViewContext, WeakViewHandle, WindowId};
 
 use crate::code::editor_management::{CodeEditorStatus, CodeEditorSummary};
 use crate::pane_group::{CodePane, PaneGroup, PaneId, TerminalPane};
@@ -475,7 +475,7 @@ impl<'a> QuitWarningDialog<'a> {
             not(target_family = "wasm"),
             any(target_os = "linux", target_os = "freebsd")
         )) {
-            // Find a window to show the ZapNG-native modal in. If there is no active window, use
+            // Find a window to show the Warp-native modal in. If there is no active window, use
             // one of the windows with a running process.
             let window_id_to_focus = ctx
                 .windows()

@@ -12,8 +12,8 @@ use anyhow::{Context, Result};
 pub use fold_map::BufferRows;
 use fold_map::FoldMap;
 use string_offset::CharOffset;
-use zap_ng_ui::text::point::Point;
-use zap_ng_ui::{AppContext, Entity, ModelContext, ModelHandle};
+use warpui::text::point::Point;
+use warpui::{AppContext, Entity, ModelContext, ModelHandle};
 
 use super::buffer::{self, Anchor, Buffer, Edit, StylizedChar, ToCharOffset, ToPoint};
 use crate::editor::soft_wrap::{self, DisplayPointAndClampDirection, SoftWrapPoint, SoftWrapState};

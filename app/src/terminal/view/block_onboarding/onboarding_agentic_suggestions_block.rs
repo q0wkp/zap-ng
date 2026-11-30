@@ -9,17 +9,17 @@ use markdown_parser::weight::CustomWeight;
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::theme::color::internal_colors;
-use zap_ng_ui::elements::{
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex,
     FormattedTextElement, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
     ParentElement, Radius, Text, Wrap,
 };
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::platform::Cursor;
-use zap_ng_ui::ui_components::components::{UiComponent, UiComponentStyles};
-use zap_ng_ui::{
+use warpui::keymap::Keystroke;
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     WeakViewHandle,
 };
@@ -442,7 +442,7 @@ impl OnboardingAgenticSuggestionsBlock {
                 self.agent_suggestions[index]
                     .0
                     .icon
-                    .to_zap_ng_ui_icon(main_text_color)
+                    .to_warpui_icon(main_text_color)
                     .finish(),
             )
             .with_height(KEYBOARD_ICON_SIZE)
@@ -524,7 +524,7 @@ impl OnboardingAgenticSuggestionsBlock {
                         // Use a more muted background for disabled state
                         theme.surface_1()
                     } else {
-                        zap_ng_core::ui::theme::Fill::Solid(internal_colors::neutral_1(theme))
+                        warp_core::ui::theme::Fill::Solid(internal_colors::neutral_1(theme))
                     };
 
                     let mut button_content =
@@ -639,7 +639,7 @@ impl OnboardingAgenticSuggestionsBlock {
                         Container::new(
                             ConstrainedBox::new(
                                 UIIcon::Icon::Loading
-                                    .to_zap_ng_ui_icon(ai_brand_color(appearance.theme()).into())
+                                    .to_warpui_icon(ai_brand_color(appearance.theme()).into())
                                     .finish(),
                             )
                             .with_height(icon_size)

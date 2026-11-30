@@ -12,11 +12,11 @@ use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::watcher::DirectoryWatcher;
 #[cfg(feature = "local_fs")]
 use repo_metadata::RepoMetadataModel;
-use zap_ng_core::ui::appearance::Appearance;
+use warp_core::ui::appearance::Appearance;
 #[cfg(feature = "local_fs")]
-use zap_ng_files::FileModel;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{App, SingletonEntity, View};
+use warp_files::FileModel;
+use warpui::platform::WindowStyle;
+use warpui::{App, SingletonEntity, View};
 
 use super::{FileNotebookAction, FileNotebookView, FileState};
 use crate::auth::{AuthManager, AuthStateProvider};
@@ -190,14 +190,14 @@ fn test_load_static() {
 #[cfg(feature = "local_fs")]
 #[test]
 fn test_reload_and_discard_after_failed_open() {
-    use zap_ng_ui::TypedActionView;
+    use warpui::TypedActionView;
 
     /// Opens the notebook's current file and waits for the read to settle.
     async fn await_open(
-        app: &mut zap_ng_ui::App,
-        handle: &zap_ng_ui::ViewHandle<FileNotebookView>,
-        open: impl FnOnce(&mut FileNotebookView, &mut zap_ng_ui::ViewContext<FileNotebookView>),
-    ) -> zap_ng_util::file::FileId {
+        app: &mut warpui::App,
+        handle: &warpui::ViewHandle<FileNotebookView>,
+        open: impl FnOnce(&mut FileNotebookView, &mut warpui::ViewContext<FileNotebookView>),
+    ) -> warp_util::file::FileId {
         let (file_id, future) = handle.update(app, |file_notebook, ctx| {
             open(file_notebook, ctx);
             let file_id = file_notebook.file_id.expect("File should have a file_id");

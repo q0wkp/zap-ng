@@ -6,7 +6,7 @@
 use std::ops::Range;
 
 use string_offset::CharOffset;
-use zap_ng_ui::text::TextBuffer;
+use warpui::text::TextBuffer;
 
 use crate::vim::WordType;
 use crate::word_iterator::CharacterKind;

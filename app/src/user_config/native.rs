@@ -10,27 +10,27 @@ use std::{fs, io};
 use anyhow::{anyhow, Result};
 use itertools::Itertools;
 use repo_metadata::RepositoryUpdate;
-use zap_ng_ui::{ModelContext, SingletonEntity};
+use warpui::{ModelContext, SingletonEntity};
 
 use super::util::{
     for_each_dir_entry, has_name, is_config_file, parse_multi_launch_config_dir_entry,
     parse_multi_workflow_dir_entry, parse_single_theme_dir_entry, parse_tab_config_dir_entry,
 };
 use super::{
-    launch_configs_dir, tab_configs_dir, themes_dir, workflows_dir, ZapNGConfigUpdateEvent,
+    launch_configs_dir, tab_configs_dir, themes_dir, workflows_dir, WarpConfigUpdateEvent,
     LAUNCH_CONFIG_COMMENT,
 };
 use crate::features::FeatureFlag;
 use crate::launch_configs::launch_config::LaunchConfig;
 use crate::tab_configs::{TabConfig, TabConfigError};
-use crate::themes::theme::ZapNGThemeConfig;
-use crate::workflows::workflow::Workflow;
-use crate::zap_ng_managed_paths_watcher::{
-    repository_update_touches_path, repository_update_touches_prefix, ZapNGManagedPathsWatcher,
-    ZapNGManagedPathsWatcherEvent,
+use crate::themes::theme::WarpThemeConfig;
+use crate::warp_managed_paths_watcher::{
+    repository_update_touches_path, repository_update_touches_prefix, WarpManagedPathsWatcher,
+    WarpManagedPathsWatcherEvent,
 };
+use crate::workflows::workflow::Workflow;
 
-impl super::ZapNGConfig {
+impl super::WarpConfig {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         // Load launch configs, and workflows from disk asynchronously on a background
         // thread.
@@ -42,7 +42,7 @@ impl super::ZapNGConfig {
             async move { load_launch_configs(&launch_configs_dir()) },
             |me, launch_configs, ctx| {
                 me.launch_configs = launch_configs;
-                ctx.emit(ZapNGConfigUpdateEvent::LaunchConfigs);
+                ctx.emit(WarpConfigUpdateEvent::LaunchConfigs);
             },
         );
         if FeatureFlag::TabConfigs.is_enabled() {
@@ -51,7 +51,7 @@ impl super::ZapNGConfig {
                 |me, (tab_configs, tab_config_errors), ctx| {
                     me.tab_configs = tab_configs;
                     me.tab_config_errors = tab_config_errors;
-                    ctx.emit(ZapNGConfigUpdateEvent::TabConfigs);
+                    ctx.emit(WarpConfigUpdateEvent::TabConfigs);
                     // Don't emit TabConfigErrors on startup — the error toast
                     // should only appear when the user saves a config file,
                     // not on app restart.
@@ -62,12 +62,12 @@ impl super::ZapNGConfig {
             async move { load_workflows(&workflows_dir()) },
             |me, user_workflows, ctx| {
                 me.local_user_workflows = user_workflows;
-                ctx.emit(ZapNGConfigUpdateEvent::LocalUserWorkflows);
+                ctx.emit(WarpConfigUpdateEvent::LocalUserWorkflows);
             },
         );
         ctx.subscribe_to_model(
-            &ZapNGManagedPathsWatcher::handle(ctx),
-            Self::handle_zap_ng_managed_paths_event,
+            &WarpManagedPathsWatcher::handle(ctx),
+            Self::handle_warp_managed_paths_event,
         );
 
         Self {
@@ -76,12 +76,12 @@ impl super::ZapNGConfig {
         }
     }
 
-    fn handle_zap_ng_managed_paths_event(
+    fn handle_warp_managed_paths_event(
         &mut self,
-        event: &ZapNGManagedPathsWatcherEvent,
+        event: &WarpManagedPathsWatcherEvent,
         ctx: &mut ModelContext<Self>,
     ) {
-        let ZapNGManagedPathsWatcherEvent::FilesChanged(update) = event;
+        let WarpManagedPathsWatcherEvent::FilesChanged(update) = event;
 
         if update_touches_dir(update, &themes_dir()) {
             let theme_dir = themes_dir();
@@ -89,7 +89,7 @@ impl super::ZapNGConfig {
                 async move { load_theme_configs(&theme_dir) },
                 |me, theme_config, ctx| {
                     me.theme_config = theme_config;
-                    ctx.emit(ZapNGConfigUpdateEvent::Themes);
+                    ctx.emit(WarpConfigUpdateEvent::Themes);
                 },
             );
         }
@@ -100,7 +100,7 @@ impl super::ZapNGConfig {
                 async move { load_workflows(&workflow_dir) },
                 |me, workflows, ctx| {
                     me.local_user_workflows = workflows;
-                    ctx.emit(ZapNGConfigUpdateEvent::LocalUserWorkflows);
+                    ctx.emit(WarpConfigUpdateEvent::LocalUserWorkflows);
                 },
             );
         }
@@ -111,7 +111,7 @@ impl super::ZapNGConfig {
                 async move { load_launch_configs(&launch_config_dir) },
                 |me, launch_configs, ctx| {
                     me.launch_configs = launch_configs;
-                    ctx.emit(ZapNGConfigUpdateEvent::LaunchConfigs);
+                    ctx.emit(WarpConfigUpdateEvent::LaunchConfigs);
                 },
             );
         }
@@ -123,9 +123,9 @@ impl super::ZapNGConfig {
                 |me, (configs, errors), ctx| {
                     me.tab_configs = configs;
                     me.tab_config_errors = errors.clone();
-                    ctx.emit(ZapNGConfigUpdateEvent::TabConfigs);
+                    ctx.emit(WarpConfigUpdateEvent::TabConfigs);
                     if !errors.is_empty() {
-                        ctx.emit(ZapNGConfigUpdateEvent::TabConfigErrors(errors));
+                        ctx.emit(WarpConfigUpdateEvent::TabConfigErrors(errors));
                     }
                 },
             );
@@ -138,7 +138,7 @@ impl super::ZapNGConfig {
                     &crate::settings::zap_ng_file::zap_ng_settings_file_path(),
                 ))
         {
-            ctx.emit(ZapNGConfigUpdateEvent::Settings);
+            ctx.emit(WarpConfigUpdateEvent::Settings);
         }
     }
 
@@ -172,8 +172,8 @@ impl super::ZapNGConfig {
     }
 }
 
-pub fn load_theme_configs(theme_path: &Path) -> ZapNGThemeConfig {
-    let mut theme_configs = ZapNGThemeConfig::new();
+pub fn load_theme_configs(theme_path: &Path) -> WarpThemeConfig {
+    let mut theme_configs = WarpThemeConfig::new();
     for_each_dir_entry(theme_path, parse_single_theme_dir_entry)
         .into_iter()
         .for_each(|(theme_name, theme)| theme_configs.add_new_theme(theme_name, theme));

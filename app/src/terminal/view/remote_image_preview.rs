@@ -14,11 +14,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use remote_server::proto::{read_image_thumbnail_response, ImageFileVersion};
-use zap_ng_core::HostId;
-use zap_ng_ui::assets::asset_cache::{AssetCache, AssetSource};
-use zap_ng_ui::image_cache::ImageType;
-use zap_ng_ui::r#async::Timer;
-use zap_ng_ui::{SingletonEntity, ViewContext};
+use warp_core::HostId;
+use warpui::assets::asset_cache::{AssetCache, AssetSource};
+use warpui::image_cache::ImageType;
+use warpui::r#async::Timer;
+use warpui::{SingletonEntity, ViewContext};
 
 use super::tooltips::{
     image_preview_size, LinkImagePreview, IMAGE_PREVIEW_MAX_HEIGHT, IMAGE_PREVIEW_MAX_WIDTH,

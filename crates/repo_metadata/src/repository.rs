@@ -15,11 +15,11 @@ use std::time::Duration;
 use futures::future::ready;
 #[cfg(feature = "local_fs")]
 use ignore::gitignore::Gitignore;
-use zap_ng_ui::r#async::{BoxFuture, SpawnedFutureHandle};
+use warp_util::standardized_path::StandardizedPath;
+use warpui::r#async::{BoxFuture, SpawnedFutureHandle};
 #[cfg(feature = "local_fs")]
-use zap_ng_ui::SingletonEntity;
-use zap_ng_ui::{Entity, ModelContext, ModelHandle};
-use zap_ng_util::standardized_path::StandardizedPath;
+use warpui::SingletonEntity;
+use warpui::{Entity, ModelContext, ModelHandle};
 
 #[cfg(feature = "local_fs")]
 use crate::watcher::DirectoryWatcher;
@@ -61,7 +61,7 @@ pub struct StartWatching {
     pub registration_future: BoxFuture<'static, Result<(), RepoMetadataError>>,
 }
 
-/// Model for tracking a code repository that ZapNG is aware of.
+/// Model for tracking a code repository that Warp is aware of.
 pub struct Repository {
     /// The root directory of the repository.
     root_dir: StandardizedPath,
@@ -465,7 +465,7 @@ where
                                 let st = state.lock().unwrap();
                                 st.version
                             };
-                            zap_ng_ui::r#async::Timer::after(wait).await;
+                            warpui::r#async::Timer::after(wait).await;
 
                             // If version unchanged, we're quiet; flush pending and exit loop.
                             let maybe_merged = {

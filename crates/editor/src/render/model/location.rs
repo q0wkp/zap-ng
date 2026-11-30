@@ -8,7 +8,7 @@
 use num_traits::SaturatingSub;
 use string_offset::CharOffset;
 use sum_tree::SeekBias;
-use zap_ng_ui::units::{IntoPixels, Pixels};
+use warpui::units::{IntoPixels, Pixels};
 
 use super::positioned::{Positioned, PositionedCursor};
 use super::{

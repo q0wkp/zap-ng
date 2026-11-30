@@ -8,10 +8,10 @@ use std::fs;
 use criterion::{Criterion, criterion_group, criterion_main};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
-use zap_ng_editor::content::buffer::Buffer;
-use zap_ng_editor::content::selection_model::BufferSelectionModel;
-use zap_ng_editor::content::text::IndentBehavior;
-use zap_ng_ui::{App, ModelHandle};
+use warp_editor::content::buffer::Buffer;
+use warp_editor::content::selection_model::BufferSelectionModel;
+use warp_editor::content::text::IndentBehavior;
+use warpui::{App, ModelHandle};
 
 const EDIT_SAMPLE_SIZE: usize = 10;
 const MAX_EDIT_REPLACEMENT_LENGTH: usize = 20;

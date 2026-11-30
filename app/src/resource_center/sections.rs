@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_core::context_flag::ContextFlag;
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::ViewContext;
+use warp_core::context_flag::ContextFlag;
+use warp_core::features::FeatureFlag;
+use warpui::ViewContext;
 
 use super::{
     ContentItem, ContentSectionData, FeatureItem, FeatureSection, FeatureSectionData,
@@ -57,11 +57,11 @@ pub fn sections(ctx: &mut ViewContext<ResourceCenterMainView>) -> Vec<Section> {
     };
     sections.push(Section::Feature(get_started));
 
-    let maximize_zap_ng = FeatureSectionData {
-        section_name: FeatureSection::MaximizeZapNG,
-        items: maximize_zap_ng_items(ctx),
+    let maximize_warp = FeatureSectionData {
+        section_name: FeatureSection::MaximizeWarp,
+        items: maximize_warp_items(ctx),
     };
-    sections.push(Section::Feature(maximize_zap_ng));
+    sections.push(Section::Feature(maximize_warp));
 
     let advanced_setup = ContentSectionData {
         section_name: FeatureSection::AdvancedSetup,
@@ -91,17 +91,17 @@ pub fn sections(ctx: &mut ViewContext<ResourceCenterMainView>) -> Vec<Section> {
     sections
 }
 
-fn maximize_zap_ng_items(ctx: &mut ViewContext<ResourceCenterMainView>) -> Vec<FeatureItem> {
-    let mut maximize_zap_ng_items = vec![];
+fn maximize_warp_items(ctx: &mut ViewContext<ResourceCenterMainView>) -> Vec<FeatureItem> {
+    let mut maximize_warp_items = vec![];
 
-    maximize_zap_ng_items.push(FeatureItem::new(
+    maximize_warp_items.push(FeatureItem::new(
         crate::t!("resource-center-command-search-title"),
         crate::t!("resource-center-command-search-description"),
         Tip::Action(TipAction::CommandSearch),
         ctx,
     ));
 
-    maximize_zap_ng_items.push(FeatureItem::new(
+    maximize_warp_items.push(FeatureItem::new(
         crate::t!("resource-center-ai-command-search-title"),
         crate::t!("resource-center-ai-command-search-description"),
         Tip::Action(TipAction::AiCommandSearch),
@@ -109,7 +109,7 @@ fn maximize_zap_ng_items(ctx: &mut ViewContext<ResourceCenterMainView>) -> Vec<F
     ));
 
     if ContextFlag::CreateNewSession.is_enabled() {
-        maximize_zap_ng_items.push(FeatureItem::new(
+        maximize_warp_items.push(FeatureItem::new(
             crate::t!("resource-center-split-panes-title"),
             crate::t!("resource-center-split-panes-description"),
             Tip::Action(TipAction::SplitPane),
@@ -118,7 +118,7 @@ fn maximize_zap_ng_items(ctx: &mut ViewContext<ResourceCenterMainView>) -> Vec<F
     }
 
     if ContextFlag::LaunchConfigurations.is_enabled() {
-        maximize_zap_ng_items.push(FeatureItem::new(
+        maximize_warp_items.push(FeatureItem::new(
             crate::t!("resource-center-launch-configuration-title"),
             crate::t!("resource-center-launch-configuration-description"),
             Tip::Action(TipAction::SaveNewLaunchConfig),
@@ -126,5 +126,5 @@ fn maximize_zap_ng_items(ctx: &mut ViewContext<ResourceCenterMainView>) -> Vec<F
         ));
     }
 
-    maximize_zap_ng_items
+    maximize_warp_items
 }

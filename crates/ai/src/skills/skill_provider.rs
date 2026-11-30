@@ -6,7 +6,7 @@
 
 //! Skill provider definitions and utilities.
 //!
-//! This module defines the supported skill providers (i.e. Agents, Claude, Codex, ZapNG) and their
+//! This module defines the supported skill providers (i.e. Agents, Claude, Codex, Warp) and their
 //! associated skills directory paths. It provides utilities for looking up providers
 //! from paths and vice versa.
 use std::path::{Path, PathBuf};
@@ -15,11 +15,11 @@ use std::sync::LazyLock;
 use dirs::home_dir;
 use serde::{Deserialize, Serialize};
 use strum_macros::{Display, EnumString, VariantNames};
-use zap_ng_core::ui::color::CLAUDE_ORANGE;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_core::ui::theme::Fill;
+use warp_core::ui::color::CLAUDE_ORANGE;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
 
-/// Represents a skill provider/origin (Agents, Claude, Codex, or ZapNG).
+/// Represents a skill provider/origin (Agents, Claude, Codex, or Warp).
 #[derive(
     Debug,
     Clone,
@@ -65,7 +65,7 @@ pub enum SkillScope {
     /// Skills from a project directory (e.g., `./repo/.agents/skills`).
     #[default]
     Project,
-    /// Bundled skills distributed with ZapNG.
+    /// Bundled skills distributed with Warp.
     Bundled,
 }
 
@@ -89,7 +89,7 @@ impl SkillProvider {
             | SkillProvider::Agents
             | SkillProvider::Cursor
             | SkillProvider::Copilot
-            | SkillProvider::Github => Icon::ZapNGLogoLight,
+            | SkillProvider::Github => Icon::WarpLogoLight,
         }
     }
 
@@ -162,7 +162,7 @@ pub fn provider_rank(provider: SkillProvider) -> usize {
 
 pub fn home_skills_path(provider: SkillProvider) -> Option<PathBuf> {
     if provider == SkillProvider::Warp {
-        return zap_ng_core::paths::zap_ng_home_skills_dir();
+        return warp_core::paths::warp_home_skills_dir();
     }
     let definition = SKILL_PROVIDER_DEFINITIONS
         .iter()

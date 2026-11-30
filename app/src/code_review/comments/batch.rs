@@ -6,9 +6,9 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_editor::render::model::LineCount;
-use zap_ng_ui::{Entity, ModelContext};
+use warp_core::features::FeatureFlag;
+use warp_editor::render::model::LineCount;
+use warpui::{Entity, ModelContext};
 
 use super::{
     AttachedReviewComment, AttachedReviewCommentTarget, CommentId, PendingImportedReviewComment,

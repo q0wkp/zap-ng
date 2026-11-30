@@ -12,7 +12,7 @@ use warp_multi_agent_api as api;
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
 pub enum AIAgentCitation {
     WarpDriveObject { uid: String },
-    ZapNGDocumentation { path: String },
+    WarpDocumentation { path: String },
     WebPage { url: String },
 }
 
@@ -22,7 +22,7 @@ impl Display for AIAgentCitation {
             AIAgentCitation::WarpDriveObject { uid } => {
                 write!(f, "ZapNG Drive Object: {uid}")
             }
-            AIAgentCitation::ZapNGDocumentation { path } => {
+            AIAgentCitation::WarpDocumentation { path } => {
                 write!(f, "ZapNG Documentation: {path}")
             }
             AIAgentCitation::WebPage { url } => {
@@ -51,7 +51,7 @@ impl TryFrom<api::Citation> for AIAgentCitation {
             | api::DocumentType::Rule => Ok(AIAgentCitation::WarpDriveObject {
                 uid: citation.document_id,
             }),
-            api::DocumentType::WarpDocumentation => Ok(AIAgentCitation::ZapNGDocumentation {
+            api::DocumentType::WarpDocumentation => Ok(AIAgentCitation::WarpDocumentation {
                 path: citation.document_id,
             }),
             api::DocumentType::WebPage => Ok(AIAgentCitation::WebPage {

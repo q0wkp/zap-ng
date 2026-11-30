@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use zap_ng_ui::{Entity, EntityId, ModelContext, SingletonEntity, ViewHandle, WindowId};
+use warpui::{Entity, EntityId, ModelContext, SingletonEntity, ViewHandle, WindowId};
 
 use crate::ai::facts::AIFactView;
 use crate::pane_group::{AIFactPane, PaneContent};

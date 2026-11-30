@@ -5,8 +5,8 @@
 
 use std::ops::{Index, IndexMut, Range, RangeFrom, RangeFull, RangeTo};
 
-use zap_ng_terminal::model::grid::cell::Cell;
-use zap_ng_terminal::model::grid::row::Row;
+use warp_terminal::model::grid::cell::Cell;
+use warp_terminal::model::grid::row::Row;
 
 use super::grid_handler::GridHandler;
 use super::GridStorage;

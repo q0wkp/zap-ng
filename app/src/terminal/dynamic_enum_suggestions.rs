@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use zap_ng_completer::completer::{CommandOutput, GeneratorContext};
+use warp_completer::completer::{CommandOutput, GeneratorContext};
 
 use crate::completer::SessionContext;
 
@@ -22,7 +22,7 @@ pub(crate) async fn run_dynamic_enum_command(
 /// trims each row and splits on newlines.
 fn parse_dynamic_command(output: &CommandOutput) -> anyhow::Result<Vec<String>> {
     match output.status {
-        zap_ng_completer::completer::CommandExitStatus::Success => {
+        warp_completer::completer::CommandExitStatus::Success => {
             let output = String::from_utf8_lossy(output.output());
             let cleaned_output: Vec<String> = output
                 .split("\n")
@@ -31,7 +31,7 @@ fn parse_dynamic_command(output: &CommandOutput) -> anyhow::Result<Vec<String>> 
                 .collect();
             Ok(cleaned_output)
         }
-        zap_ng_completer::completer::CommandExitStatus::Failure => {
+        warp_completer::completer::CommandExitStatus::Failure => {
             Err(anyhow::anyhow!("Command exited with failure code"))
         }
     }

@@ -14,9 +14,9 @@ use repo_metadata::watcher::DirectoryWatcher;
 #[cfg(feature = "local_fs")]
 use repo_metadata::RepoMetadataModel;
 use terminal::view::ActiveSessionState;
+use warpui::platform::WindowStyle;
+use warpui::{AddSingletonModel, App, ViewHandle};
 use watcher::HomeDirectoryWatcher;
-use zap_ng_ui::platform::WindowStyle;
-use zap_ng_ui::{AddSingletonModel, App, ViewHandle};
 
 use super::*;
 use crate::ai::agent_conversations_model::AgentConversationsModel;
@@ -62,10 +62,10 @@ use crate::test_util::settings::initialize_settings_for_tests;
 use crate::undo_close::UndoCloseSettings;
 #[cfg(feature = "local_fs")]
 use crate::user_config::tab_configs_dir;
+use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
 use crate::workflows::local_workflows::LocalWorkflows;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::zap_ng_managed_paths_watcher::ZapNGManagedPathsWatcher;
 use crate::{experiments, workspace, GlobalResourceHandlesProvider, ObjectActions};
 
 fn initialize_app(app: &mut App) {
@@ -124,7 +124,7 @@ fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| DetectedRepositories::default());
     app.add_singleton_model(HomeDirectoryWatcher::new_for_test);
     app.add_singleton_model(DirectoryWatcher::new);
-    app.add_singleton_model(ZapNGManagedPathsWatcher::new_for_testing);
+    app.add_singleton_model(WarpManagedPathsWatcher::new_for_testing);
     app.add_singleton_model(FileMCPWatcher::new);
     app.add_singleton_model(|_| FileBasedMCPManager::default());
 
@@ -175,7 +175,7 @@ fn initialize_app(app: &mut App) {
     // binding descriptions eagerly, and `workspace:send_feedback`'s dynamic
     // label calls `is_feedback_skill_available`, which reads `SkillManager`.
     // Registered after `HomeDirectoryWatcher`, `DirectoryWatcher`,
-    // `ZapNGManagedPathsWatcher`, `DetectedRepositories`, and `RepoMetadataModel`
+    // `WarpManagedPathsWatcher`, `DetectedRepositories`, and `RepoMetadataModel`
     // because `SkillWatcher::new` subscribes to all of them.
     app.add_singleton_model(SkillManager::new);
 
@@ -299,7 +299,7 @@ fn test_worktree_sidecar_search_editor_enter_executes_selection() {
 /// RAII guard that removes tab config TOML files whose name starts with
 /// `prefix` from `~/.warp/tab_configs/` on drop. Because `Drop` runs even
 /// when a test panics, this prevents stale worktree configs from leaking
-/// into ZapNG dev.
+/// into Warp dev.
 #[cfg(feature = "local_fs")]
 struct TabConfigCleanupGuard {
     prefix: &'static str,
@@ -742,7 +742,7 @@ fn test_notebook_pane_tracking() {
                     owner: Owner::mock_current_user(),
                     initial_folder_id: None,
                 },
-                &ZapNGDriveObjectSettings::default(),
+                &OpenWarpDriveObjectSettings::default(),
                 ctx,
                 true,
             );
@@ -782,7 +782,7 @@ fn test_notebook_pane_tracking() {
             // Re-opening the notebook should not create a new view.
             workspace.open_notebook(
                 &NotebookSource::Existing(notebook_id),
-                &ZapNGDriveObjectSettings::default(),
+                &OpenWarpDriveObjectSettings::default(),
                 ctx,
                 true,
             );
@@ -893,20 +893,20 @@ fn test_terminal_model_isnt_leaked() {
 }
 
 #[test]
-fn test_open_or_toggle_zap_ng_drive() {
+fn test_open_or_toggle_warp_drive() {
     App::test((), |mut app| async move {
         initialize_app(&mut app);
 
         let workspace = mock_workspace(&mut app);
         workspace.update(&mut app, |workspace, ctx| {
-            // First, unconditionally open ZapNG Drive as a system action. WD should be open and welcome tips should not have opening zap-ng drive.
-            workspace.open_or_toggle_zap_ng_drive(
+            // First, unconditionally open Warp Drive as a system action. WD should be open and welcome tips should not have opening warp drive.
+            workspace.open_or_toggle_warp_drive(
                 false, /* toggle */
                 false, /* explicit_user_action */
                 ctx,
             );
             assert!(
-                workspace.current_workspace_state.is_zap_ng_drive_open,
+                workspace.current_workspace_state.is_warp_drive_open,
                 "ZapNG Drive should be open"
             );
             assert!(
@@ -918,14 +918,14 @@ fn test_open_or_toggle_zap_ng_drive() {
                 "ZapNG drive welcome tip should not be completed"
             );
 
-            // Next, toggle zap-ng drive as a user action. WD should be closed and tip should not be filled out.
-            workspace.open_or_toggle_zap_ng_drive(
+            // Next, toggle warp drive as a user action. WD should be closed and tip should not be filled out.
+            workspace.open_or_toggle_warp_drive(
                 true, /* toggle */
                 true, /* explicit_user_action */
                 ctx,
             );
             assert!(
-                !workspace.current_workspace_state.is_zap_ng_drive_open,
+                !workspace.current_workspace_state.is_warp_drive_open,
                 "ZapNG Drive should be closed"
             );
             assert!(
@@ -937,14 +937,14 @@ fn test_open_or_toggle_zap_ng_drive() {
                 "ZapNG drive welcome tip should not be completed"
             );
 
-            // Finally, toggle zap-ng drive again as a user action. WD should be open and tip filled out.
-            workspace.open_or_toggle_zap_ng_drive(
+            // Finally, toggle warp drive again as a user action. WD should be open and tip filled out.
+            workspace.open_or_toggle_warp_drive(
                 true, /* toggle */
                 true, /* explicit_user_action */
                 ctx,
             );
             assert!(
-                workspace.current_workspace_state.is_zap_ng_drive_open,
+                workspace.current_workspace_state.is_warp_drive_open,
                 "ZapNG Drive should be open"
             );
             assert!(
@@ -1018,7 +1018,7 @@ fn test_switch_focus_panels() {
 
         // Shift focus from terminal to left panel when WD is open
         workspace.update(&mut app, |view, ctx| {
-            view.current_workspace_state.is_zap_ng_drive_open = true;
+            view.current_workspace_state.is_warp_drive_open = true;
             view.focus_left_panel(ctx);
         });
         workspace.update(&mut app, |view, ctx| {

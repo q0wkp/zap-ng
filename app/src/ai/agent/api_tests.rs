@@ -10,7 +10,7 @@
 //! `data_source_tests.rs` 的样板。
 
 use settings::manager::SettingsManager;
-use zap_ng_ui::{App, SingletonEntity};
+use warpui::{App, SingletonEntity};
 
 use super::collect_user_rules;
 use crate::ai::facts::{AIFact, AIFactObject, AIFactObjectModel, AIMemory};

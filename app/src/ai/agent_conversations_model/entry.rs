@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
-use zap_ng_cli::agent::Harness;
-use zap_ng_ui::{AppContext, SingletonEntity};
+use warp_cli::agent::Harness;
+use warpui::{AppContext, SingletonEntity};
 
 use super::{
     artifacts_match_filter, AgentManagementFilters, AgentRunDisplayStatus, ArtifactFilter,

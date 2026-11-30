@@ -5,11 +5,11 @@
 
 use std::borrow::Cow;
 
-use zap_ng_core::ui::appearance::Appearance;
-use zap_ng_core::ui::icons::Icon;
-use zap_ng_ui::keymap::Keystroke;
-use zap_ng_ui::platform::OperatingSystem;
-use zap_ng_ui::prelude::*;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warpui::keymap::Keystroke;
+use warpui::platform::OperatingSystem;
+use warpui::prelude::*;
 
 use crate::Component;
 

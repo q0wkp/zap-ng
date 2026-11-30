@@ -6,8 +6,8 @@
 
 //! Shared message producers for displaying attached blocks/text context.
 
-use zap_ng_core::features::FeatureFlag;
-use zap_ng_ui::keymap::Keystroke;
+use warp_core::features::FeatureFlag;
+use warpui::keymap::Keystroke;
 
 use crate::ai::blocklist::agent_view::{AgentMessageBarMouseStates, AgentViewController};
 use crate::ai::blocklist::{BlocklistAIContextModel, BlocklistAIInputModel};

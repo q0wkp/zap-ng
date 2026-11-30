@@ -6,20 +6,20 @@
 use super::{get_provider_for_path, home_skills_path, SkillProvider};
 
 #[test]
-fn zap_ng_home_skills_path_uses_zap_ng_home_path() {
+fn warp_home_skills_path_uses_warp_home_path() {
     assert_eq!(
         home_skills_path(SkillProvider::Warp),
-        zap_ng_core::paths::zap_ng_home_skills_dir()
+        warp_core::paths::warp_home_skills_dir()
     );
 }
 
 #[test]
 fn zap_ng_home_skill_path_uses_zap_ng_provider() {
-    let Some(zap_ng_home_skills_dir) = zap_ng_core::paths::zap_ng_home_skills_dir() else {
+    let Some(warp_home_skills_dir) = warp_core::paths::warp_home_skills_dir() else {
         eprintln!("Skipping test: home directory not available");
         return;
     };
-    let path = zap_ng_home_skills_dir.join("my-skill").join("SKILL.md");
+    let path = warp_home_skills_dir.join("my-skill").join("SKILL.md");
 
     assert_eq!(get_provider_for_path(&path), Some(SkillProvider::Warp));
 }

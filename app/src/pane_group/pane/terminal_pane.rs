@@ -9,9 +9,9 @@ use std::sync::mpsc::SyncSender;
 
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine as _;
+use warp_core::execution_mode::AppExecutionMode;
 use warp_multi_agent_api as multi_agent_api;
-use zap_ng_core::execution_mode::AppExecutionMode;
-use zap_ng_ui::{
+use warpui::{
     AppContext, EntityId, ModelHandle, SingletonEntity, ViewContext, ViewHandle, WindowId,
 };
 
@@ -665,21 +665,21 @@ fn handle_terminal_view_event(
             Event::OpenCLIAgentToolbarEditor => {
                 ctx.emit(pane_group::Event::OpenCLIAgentToolbarEditor);
             }
-            Event::OpenFileInZapNG { path, session } => {
-                ctx.emit(pane_group::Event::OpenFileInZapNG {
+            Event::OpenFileInWarp { path, session } => {
+                ctx.emit(pane_group::Event::OpenFileInWarp {
                     path: path.clone(),
                     session: session.clone(),
                 });
             }
             #[cfg(feature = "local_fs")]
-            Event::PreviewCodeInZapNG { source } => {
-                ctx.emit(pane_group::Event::PreviewCodeInZapNG {
+            Event::PreviewCodeInWarp { source } => {
+                ctx.emit(pane_group::Event::PreviewCodeInWarp {
                     source: source.clone(),
                 });
             }
             #[cfg(feature = "local_fs")]
-            Event::OpenCodeInZapNG { source, layout } => {
-                ctx.emit(pane_group::Event::OpenCodeInZapNG {
+            Event::OpenCodeInWarp { source, layout } => {
+                ctx.emit(pane_group::Event::OpenCodeInWarp {
                     source: source.clone(),
                     layout: *layout,
                     line_col: if let CodeSource::Link { range_start, .. } = source {
@@ -724,8 +724,8 @@ fn handle_terminal_view_event(
                 group.focus_pane(terminal_pane_id.into(), true, ctx);
                 ctx.emit(pane_group::Event::FocusPaneGroup);
             }
-            Event::ZapNGDriveObjectInPane(uid) => {
-                ctx.emit(pane_group::Event::ZapNGDriveObjectInPane(uid.clone()));
+            Event::OpenWarpDriveObjectInPane(uid) => {
+                ctx.emit(pane_group::Event::OpenWarpDriveObjectInPane(uid.clone()));
             }
             Event::OpenSuggestedAgentModeWorkflowModal { workflow_and_id } => {
                 ctx.emit(pane_group::Event::OpenSuggestedAgentModeWorkflowModal {

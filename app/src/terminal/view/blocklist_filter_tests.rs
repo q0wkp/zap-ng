@@ -39,14 +39,14 @@ fn create_restored_conversation(
 }
 
 #[test]
-fn test_should_show_task_in_blocklist_hides_zap_ng_docs_subagent_task() {
+fn test_should_show_task_in_blocklist_hides_warp_docs_subagent_task() {
     let conversation = create_restored_conversation(
         api::message::tool_call::subagent::Metadata::WarpDocumentationSearch(()),
     );
 
     let subtask = conversation
         .all_tasks()
-        .find(|task| task.is_zap_ng_documentation_search_subagent())
+        .find(|task| task.is_warp_documentation_search_subagent())
         .expect("warp docs subagent task should exist");
 
     assert!(!should_show_task_in_blocklist(subtask));
@@ -67,7 +67,7 @@ fn test_should_show_task_in_blocklist_hides_conversation_search_subagent_task() 
 }
 
 #[test]
-fn test_exchanges_for_blocklist_excludes_zap_ng_docs_subagent_exchanges() {
+fn test_exchanges_for_blocklist_excludes_warp_docs_subagent_exchanges() {
     let conversation = create_restored_conversation(
         api::message::tool_call::subagent::Metadata::WarpDocumentationSearch(()),
     );

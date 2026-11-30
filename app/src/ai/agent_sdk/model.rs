@@ -7,10 +7,10 @@ use std::collections::BTreeSet;
 
 use comfy_table::Cell;
 use serde::Serialize;
-use zap_ng_cli::model::ModelCommand;
-use zap_ng_cli::GlobalOptions;
-use zap_ng_ui::platform::TerminationMode;
-use zap_ng_ui::{AppContext, ModelContext, SingletonEntity};
+use warp_cli::model::ModelCommand;
+use warp_cli::GlobalOptions;
+use warpui::platform::TerminationMode;
+use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use crate::ai::agent_sdk::output::{self, TableFormat};
 use crate::ai::llms::LLMPreferences;
@@ -67,7 +67,7 @@ impl ModelCommandRunner {
     }
 }
 
-impl zap_ng_ui::Entity for ModelCommandRunner {
+impl warpui::Entity for ModelCommandRunner {
     type Event = ();
 }
 

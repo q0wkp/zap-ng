@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use parking_lot::FairMutex;
 use pathfinder_geometry::vector::Vector2F;
-use zap_ng_ui::{AppContext, ModelHandle, ViewHandle, WindowId};
+use warpui::{AppContext, ModelHandle, ViewHandle, WindowId};
 
 use super::event_listener::ChannelEventListener;
 use super::model::session::Sessions;
@@ -129,8 +129,8 @@ impl TerminalManager for MockTerminalManager {
 
 #[cfg(test)]
 mod testing {
-    use zap_ng_ui::platform::WindowStyle;
-    use zap_ng_ui::{App, Element};
+    use warpui::platform::WindowStyle;
+    use warpui::{App, Element};
 
     use super::*;
     use crate::terminal::shell::{ShellName, ShellType};
@@ -140,21 +140,21 @@ mod testing {
         terminal_view: ViewHandle<TerminalView>,
     }
 
-    impl zap_ng_ui::Entity for TerminalRootView {
+    impl warpui::Entity for TerminalRootView {
         type Event = ();
     }
 
-    impl zap_ng_ui::View for TerminalRootView {
+    impl warpui::View for TerminalRootView {
         fn ui_name() -> &'static str {
             "TerminalRootView"
         }
 
-        fn render(&self, _app: &zap_ng_ui::AppContext) -> Box<dyn zap_ng_ui::Element> {
-            zap_ng_ui::elements::ChildView::new(&self.terminal_view).finish()
+        fn render(&self, _app: &warpui::AppContext) -> Box<dyn warpui::Element> {
+            warpui::elements::ChildView::new(&self.terminal_view).finish()
         }
     }
 
-    impl zap_ng_ui::TypedActionView for TerminalRootView {
+    impl warpui::TypedActionView for TerminalRootView {
         type Action = ();
     }
 
