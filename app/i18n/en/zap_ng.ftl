@@ -3898,3 +3898,7 @@ zap-import-offer-title = Import from Zap?
 zap-import-offer-body = A Zap install was found on this computer. ZapNG can copy its settings, files, history and saved keys. Zap itself is not changed. ZapNG will quit to do this; open it again to finish. Settings and data ZapNG already has are replaced.
 zap-import-offer-accept = Import and Quit
 zap-import-offer-decline = Not Now
+zap-import-offer-sync-body = Zap synced to a gist described ZAP_CONFIG. ZapNG names its gist ZAP_NG_CONFIG, so its sync does not find what Zap synced unless that gist is copied or renamed. Copying leaves Zap's sync working; renaming makes the gist ZapNG's alone, and Zap no longer finds it. Without the sync, its tokens are not imported.
+zap-import-offer-sync-copy = Import, Copy the Synced Gist
+zap-import-offer-sync-rename = Import, Rename the Synced Gist
+zap-import-offer-sync-leave = Import Without the Sync

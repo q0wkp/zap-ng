@@ -14,6 +14,6 @@ pub mod sync_engine;
 pub mod types;
 
 pub use crypto::CryptoError;
-pub use gist_client::{GistClient, GistClientError, GistNames, GistOps, ZAP_GIST};
+pub use gist_client::{GistClient, GistClientError, GistNames, GistOps, Takeover, ZAP_GIST};
 pub use sync_engine::{SyncDataProvider, SyncEngine};
 pub use types::*;

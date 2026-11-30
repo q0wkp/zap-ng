@@ -38,13 +38,81 @@ const DETECT_TIMEOUT: Duration = Duration::from_secs(60);
 /// Whether a window of this run already looks for a Zap install.
 static OFFERED_THIS_RUN: AtomicBool = AtomicBool::new(false);
 
-/// The file that says a Zap install was imported here.
-const IMPORTED_FILE_NAME: &str = "imported";
+/// The key Zap kept the tokens of its sync under, in its keychain service.
+const SYNC_TOKENS_KEY: &str = "CloudSyncTokens";
 
-/// Whether a Zap install was imported on this computer. The gist Zap synced to is then taken
-/// over at the first sync, where the account has none of ZapNG's yet.
-pub fn zap_was_imported() -> bool {
-    work_dir().join(PLUGIN_ID).join(IMPORTED_FILE_NAME).exists()
+/// The file that holds what the user chose to do with the gist Zap synced to.
+const GIST_CHOICE_FILE_NAME: &str = "gist-choice";
+
+fn gist_choice_file() -> std::path::PathBuf {
+    work_dir().join(PLUGIN_ID).join(GIST_CHOICE_FILE_NAME)
+}
+
+/// What the user chose, when importing, to do with the gist Zap synced to: ZapNG names its gist
+/// otherwise, so it only finds what Zap synced when that gist is renamed or copied. `None` when
+/// nothing was imported or the sync was left out.
+pub fn zap_gist_takeover() -> Option<zap_ng_sync::Takeover> {
+    match std::fs::read_to_string(gist_choice_file()).ok()?.trim() {
+        "rename" => Some(zap_ng_sync::Takeover::Rename),
+        "copy" => Some(zap_ng_sync::Takeover::Copy),
+        _ => None,
+    }
+}
+
+/// What to do with Zap's sync when importing.
+#[derive(Clone, Copy)]
+enum SyncChoice {
+    /// Zap had no sync set up: nothing to choose.
+    NoSync,
+    /// A gist of ZapNG's own is made from Zap's.
+    Copy,
+    /// Zap's gist becomes ZapNG's.
+    Rename,
+    /// The tokens of the sync are not imported.
+    Leave,
+}
+
+/// Whether Zap has the tokens of a sync saved.
+fn zap_has_sync() -> bool {
+    use zap_ng_plugin::HostServices as _;
+    matches!(
+        super::AppHostServices.read_secret(ZAP_KEYCHAIN_SERVICE, SYNC_TOKENS_KEY),
+        Ok(Some(tokens)) if !tokens.trim().is_empty() && tokens.trim() != "{}"
+    )
+}
+
+/// Leaves the import for the next start and quits, with what was chosen for the sync.
+fn start_import(choice: SyncChoice, app: &mut warpui::AppContext) {
+    mark_asked();
+    let (gist_choice, skip_secrets): (Option<&str>, &[&str]) = match choice {
+        SyncChoice::NoSync => (None, &[]),
+        SyncChoice::Copy => (Some("copy"), &[]),
+        SyncChoice::Rename => (Some("rename"), &[]),
+        SyncChoice::Leave => (None, &[SYNC_TOKENS_KEY]),
+    };
+    if let Some(gist_choice) = gist_choice {
+        let path = gist_choice_file();
+        let result = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, gist_choice));
+        if let Err(error) = result {
+            log::warn!("Can't write {}: {error}", path.display());
+        }
+    }
+    let payload = serde_json::json!({
+        "settings_routes": crate::settings::zap_ng_file::ZAP_NG_SETTINGS,
+        "settings_values": ZAP_SETTING_VALUES,
+        "skip_secrets": skip_secrets,
+    });
+    match defer_call(DeferredCall {
+        plugin: PLUGIN_ID.to_owned(),
+        hook: "import".to_owned(),
+        payload: payload.to_string(),
+    }) {
+        Ok(()) => app.terminate_app(TerminationMode::ForceTerminate, None),
+        Err(error) => log::warn!("Can't leave the import for the next start: {error:#}"),
+    }
 }
 
 /// The file that says an import has run and the SSH manager's secrets are still to be copied.
@@ -58,18 +126,14 @@ fn ssh_secrets_pending_file() -> std::path::PathBuf {
 
 /// Notes that the import has run. The SSH manager's secrets are keyed by the servers of the
 /// imported database, which is not open yet, so they are copied later in the start.
-pub(super) fn mark_imported() {
-    for path in [
-        ssh_secrets_pending_file(),
-        work_dir().join(PLUGIN_ID).join(IMPORTED_FILE_NAME),
-    ] {
-        let result = path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&path, ""));
-        if let Err(error) = result {
-            log::warn!("Can't write {}: {error}", path.display());
-        }
+pub(super) fn mark_ssh_secrets_pending() {
+    let path = ssh_secrets_pending_file();
+    let result = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&path, ""));
+    if let Err(error) = result {
+        log::warn!("Can't write {}: {error}", path.display());
     }
 }
 
@@ -140,38 +204,56 @@ pub fn offer_zap_import(ctx: &mut ViewContext<Workspace>) {
     if OFFERED_THIS_RUN.swap(true, Ordering::Relaxed) || asked_file().exists() {
         return;
     }
-    ctx.spawn(async { detect() }, |workspace, found, ctx| {
-        let Some(found) = found else { return };
-        if found.is_empty() {
-            // Nothing to import, and nothing to look for on the starts to come.
-            mark_asked();
-            return;
-        }
-        let dialog = AlertDialogWithCallbacks::for_app(
-            crate::t!("zap-import-offer-title"),
-            crate::t!("zap-import-offer-body"),
-            vec![
-                ModalButton::for_app(crate::t!("zap-import-offer-accept"), |app| {
-                    mark_asked();
-                    let payload = serde_json::json!({
-                        "settings_routes": crate::settings::zap_ng_file::ZAP_NG_SETTINGS,
-                        "settings_values": ZAP_SETTING_VALUES,
-                    });
-                    match defer_call(DeferredCall {
-                        plugin: PLUGIN_ID.to_owned(),
-                        hook: "import".to_owned(),
-                        payload: payload.to_string(),
-                    }) {
-                        Ok(()) => app.terminate_app(TerminationMode::ForceTerminate, None),
-                        Err(error) => {
-                            log::warn!("Can't leave the import for the next start: {error:#}")
-                        }
-                    }
-                }),
-                ModalButton::for_app(crate::t!("zap-import-offer-decline"), |_| mark_asked()),
-            ],
-            |_| {},
-        );
-        workspace.show_native_modal(dialog, ctx);
-    });
+    ctx.spawn(
+        async { detect().map(|found| (found, zap_has_sync())) },
+        |workspace, found, ctx| {
+            let Some((found, has_sync)) = found else {
+                return;
+            };
+            if found.is_empty() {
+                // Nothing to import, and nothing to look for on the starts to come.
+                mark_asked();
+                return;
+            }
+            let decline =
+                ModalButton::for_app(crate::t!("zap-import-offer-decline"), |_| mark_asked());
+            let dialog = if has_sync {
+                // ZapNG names its gist otherwise than Zap, so the user says what becomes of it.
+                AlertDialogWithCallbacks::for_app(
+                    crate::t!("zap-import-offer-title"),
+                    format!(
+                        "{}\n\n{}",
+                        crate::t!("zap-import-offer-body"),
+                        crate::t!("zap-import-offer-sync-body")
+                    ),
+                    vec![
+                        ModalButton::for_app(crate::t!("zap-import-offer-sync-copy"), |app| {
+                            start_import(SyncChoice::Copy, app)
+                        }),
+                        ModalButton::for_app(crate::t!("zap-import-offer-sync-rename"), |app| {
+                            start_import(SyncChoice::Rename, app)
+                        }),
+                        ModalButton::for_app(crate::t!("zap-import-offer-sync-leave"), |app| {
+                            start_import(SyncChoice::Leave, app)
+                        }),
+                        decline,
+                    ],
+                    |_| {},
+                )
+            } else {
+                AlertDialogWithCallbacks::for_app(
+                    crate::t!("zap-import-offer-title"),
+                    crate::t!("zap-import-offer-body"),
+                    vec![
+                        ModalButton::for_app(crate::t!("zap-import-offer-accept"), |app| {
+                            start_import(SyncChoice::NoSync, app)
+                        }),
+                        decline,
+                    ],
+                    |_| {},
+                )
+            };
+            workspace.show_native_modal(dialog, ctx);
+        },
+    );
 }

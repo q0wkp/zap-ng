@@ -46,6 +46,9 @@ mod guest {
         /// `settings.toml`, the value Zap wrote and the value ZapNG reads.
         #[serde(default)]
         settings_values: Vec<(String, String, String)>,
+        /// The secrets the user chose not to import.
+        #[serde(default)]
+        skip_secrets: Vec<String>,
     }
 
     struct ImportZap;
@@ -67,6 +70,9 @@ mod guest {
                         &request.settings_values,
                     );
                     for key in SECRET_KEYS {
+                        if request.skip_secrets.iter().any(|skipped| skipped == key) {
+                            continue;
+                        }
                         match host::read_secret(ZAP_KEYCHAIN_SERVICE, key) {
                             Ok(Some(value)) => match host::write_secret(key, &value) {
                                 Ok(()) => report.secrets += 1,

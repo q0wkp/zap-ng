@@ -38,6 +38,16 @@ pub const ZAP_GIST: GistNames = GistNames {
     filename: "zap_config.json",
 };
 
+/// How the gist of the program we take over from becomes ours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Takeover {
+    /// The gist itself gets our description and file name. The other program no longer finds
+    /// it.
+    Rename,
+    /// A gist of our own is made with its content. The other program keeps its gist.
+    Copy,
+}
+
 /// What a page of the account's gists holds for us.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Picked {
@@ -142,8 +152,8 @@ pub trait GistOps: Send + Sync {
 /// Gist API 客户端，支持 GitHub 和 Gitee
 pub struct GistClient {
     client: Client,
-    /// The gist of another program that becomes ours when we have none yet.
-    adopt: Option<GistNames>,
+    /// The gist of another program we take over when we have none yet, and how.
+    takeover: Option<(GistNames, Takeover)>,
 }
 
 impl GistClient {
@@ -159,14 +169,15 @@ impl GistClient {
             .expect("failed to build reqwest client for GistClient");
         Self {
             client,
-            adopt: None,
+            takeover: None,
         }
     }
 
     /// Makes the client take over the gist `names` describes when the account has none of ours:
-    /// what was synced there is ours from then on. For the first sync after an import.
-    pub fn adopting(mut self, names: GistNames) -> Self {
-        self.adopt = Some(names);
+    /// what was synced there is ours from then on. For the first sync after an import, when the
+    /// user chose this.
+    pub fn taking_over(mut self, names: GistNames, how: Takeover) -> Self {
+        self.takeover = Some((names, how));
         self
     }
 
@@ -244,16 +255,13 @@ impl GistClient {
             let gists: Vec<GistEntry> = resp.json().await?;
 
             if gists.is_empty() {
-                return match (theirs, self.adopt) {
-                    (Some(gist_id), Some(names)) => {
-                        self.adopt_gist(platform, token, &gist_id, names).await?;
-                        Ok(Some(gist_id))
-                    }
-                    _ => Ok(None),
+                return match theirs {
+                    Some(gist_id) => self.take_over(platform, token, gist_id).await,
+                    None => Ok(None),
                 };
             }
 
-            match pick_gist(&gists, self.adopt) {
+            match pick_gist(&gists, self.takeover.map(|(names, _)| names)) {
                 Picked::Ours(id) => return Ok(Some(id)),
                 // Ours may still be on a later page.
                 Picked::Theirs(id) => theirs = theirs.or(Some(id)),
@@ -265,11 +273,37 @@ impl GistClient {
         log::warn!(
             "find_gist: 已翻 {FIND_GIST_MAX_PAGES} 页仍未找到 {GIST_DESCRIPTION},放弃以避免死循环 / rate limit"
         );
-        if let (Some(gist_id), Some(names)) = (theirs, self.adopt) {
-            self.adopt_gist(platform, token, &gist_id, names).await?;
-            return Ok(Some(gist_id));
+        if let Some(gist_id) = theirs {
+            return self.take_over(platform, token, gist_id).await;
         }
         Ok(None)
+    }
+
+    /// Makes the other program's gist ours the way that was chosen, and returns our gist's id.
+    async fn take_over(
+        &self,
+        platform: SyncPlatform,
+        token: &str,
+        gist_id: String,
+    ) -> Result<Option<String>, GistClientError> {
+        match self.takeover {
+            Some((names, Takeover::Rename)) => {
+                self.adopt_gist(platform, token, &gist_id, names).await?;
+                Ok(Some(gist_id))
+            }
+            Some((names, Takeover::Copy)) => {
+                let content = self
+                    .get_file_content(platform, token, &gist_id, names.filename)
+                    .await?;
+                let ours = self.create_gist(platform, token, &content).await?;
+                log::info!(
+                    "Copied the gist {gist_id} ({}) to {ours}",
+                    names.description
+                );
+                Ok(Some(ours))
+            }
+            None => Ok(None),
+        }
     }
 
     /// Gives the gist of another program our description and file name.

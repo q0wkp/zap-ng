@@ -3727,3 +3727,7 @@ zap-import-offer-title = Zap からインポートしますか？
 zap-import-offer-body = このコンピューターに Zap のインストールが見つかりました。ZapNG はその設定、ファイル、履歴、保存済みのキーをコピーできます。Zap 自体は変更されません。インポートのために ZapNG を終了します。もう一度開くと完了します。ZapNG に既にある設定とデータは置き換えられます。
 zap-import-offer-accept = インポートして終了
 zap-import-offer-decline = 今はしない
+zap-import-offer-sync-body = Zap は説明が ZAP_CONFIG の gist に同期していました。ZapNG の gist は ZAP_NG_CONFIG という名前なので、その gist をコピーするか名前を変えない限り、ZapNG の同期は Zap が同期したデータを見つけられません。コピーすると Zap の同期はそのまま使えます。名前を変えると gist は ZapNG 専用になり、Zap からは見つからなくなります。同期をインポートしない場合、同期のトークンはインポートされません。
+zap-import-offer-sync-copy = インポートし、同期の gist をコピー
+zap-import-offer-sync-rename = インポートし、同期の gist の名前を変更
+zap-import-offer-sync-leave = 同期を除いてインポート

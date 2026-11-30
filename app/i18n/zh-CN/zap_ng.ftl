@@ -3809,3 +3809,7 @@ zap-import-offer-title = 从 Zap 导入？
 zap-import-offer-body = 在这台电脑上发现了 Zap 的安装。ZapNG 可以把它的设置、文件、历史记录和已保存的密钥复制过来，Zap 本身不会被改动。导入需要先退出 ZapNG，再次打开后完成。ZapNG 已有的设置和数据会被替换。
 zap-import-offer-accept = 导入并退出
 zap-import-offer-decline = 暂不导入
+zap-import-offer-sync-body = Zap 把数据同步到描述为 ZAP_CONFIG 的 gist。ZapNG 的 gist 叫 ZAP_NG_CONFIG，所以不复制或改名的话，ZapNG 的云同步找不到 Zap 同步过的数据。复制一份：Zap 那边的同步照常可用；改名：这个 gist 只归 ZapNG 使用，Zap 将找不到它。不导入同步：同步的令牌不会被导入。
+zap-import-offer-sync-copy = 导入，并复制一份同步的 gist
+zap-import-offer-sync-rename = 导入，并把同步的 gist 改名
+zap-import-offer-sync-leave = 导入，但不导入同步

@@ -66,14 +66,13 @@ fn localize_sync_error(error: &SyncEngineError) -> String {
 }
 
 /// 同 [`localize_sync_error`],但针对 Gist 客户端错误(token 校验路径直接展示给用户)。
-/// The engine that syncs with the account's gist. After an import of a Zap install, the gist Zap
-/// synced to becomes ZapNG's at the first sync.
+/// The engine that syncs with the account's gist. Where the user chose so when importing a Zap
+/// install, the gist Zap synced to is renamed or copied to be ZapNG's at the first sync.
 fn sync_engine() -> SyncEngine<GistClient> {
     let client = GistClient::new();
-    SyncEngine::with_client(if crate::plugins::zap_was_imported() {
-        client.adopting(zap_ng_sync::ZAP_GIST)
-    } else {
-        client
+    SyncEngine::with_client(match crate::plugins::zap_gist_takeover() {
+        Some(how) => client.taking_over(zap_ng_sync::ZAP_GIST, how),
+        None => client,
     })
 }
 
