@@ -377,7 +377,7 @@ impl Entity for OpenWarpLaunchModal {
 
 impl View for OpenWarpLaunchModal {
     fn ui_name() -> &'static str {
-        "ZapLaunchModal"
+        "OpenWarpLaunchModal"
     }
 
     fn on_focus(&mut self, _focus_ctx: &warpui::FocusContext, ctx: &mut ViewContext<Self>) {

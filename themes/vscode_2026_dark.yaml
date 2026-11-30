@@ -1,9 +1,9 @@
 # VS Code 2026 Dark (从 vscode 源码迁移)
 # 配色源: vscode/extensions/theme-defaults/themes/2026-dark.json
-# 安装方式 (openWarp OSS):
+# 安装方式 (ZapNG OSS):
 #   将本文件复制到 ~/.zap-ng/themes/vscode_2026_dark.yaml (macOS)
 #   或 ${XDG_DATA_HOME:-~/.local/share}/zap-ng/themes/vscode_2026_dark.yaml (Linux)
-#   重启 openWarp 后, 在 Settings → Appearance → Themes 选择 "VS Code 2026 Dark"
+#   重启 ZapNG 后, 在 Settings → Appearance → Themes 选择 "VS Code 2026 Dark"
 ---
 name: VS Code 2026 Dark
 background: '#191A1B'

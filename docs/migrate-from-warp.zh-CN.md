@@ -5,11 +5,7 @@
 本文给希望把**设置类配置**(自定义快捷键、主题、工作流、MCP 配置等)从历史安装
 带到 ZapNG 的用户。
 
-可能的"源端"有两种,**两者的安全等级不同**,本文分两节说明。如果两边都有,
-**请先迁 OpenWarp,再考虑迁 Warp**。
-
-1. **OpenWarp** —— ZapNG 自己之前的名字。
-2. **上游 [Warp](https://github.com/warpdotdev/warp)** —— ZapNG 所 fork 的项目。
+源端是**上游 [Warp](https://github.com/warpdotdev/warp)**,即 ZapNG 所 fork 的项目。
 
 本文**有意不覆盖**命令历史、SQLite 数据库、Drive 对象,以及任何凭证。这些要么
 绑定到本机(Keychain / libsecret),要么 schema 与对方强耦合,跨过来
@@ -19,14 +15,13 @@
 
 ## 磁盘布局总览
 
-ZapNG(以及 OpenWarp / 上游 Warp)把磁盘状态分成**三类目录**:
+ZapNG(以及上游 Warp)把磁盘状态分成**三类目录**:
 
 - **config** —— `settings.toml`、`keybindings.yaml`
 - **data** —— `themes/`、`workflows/`、`launch_configurations/`、`tab_configs/`
 - **home dotfile** —— `.mcp.json`、`skills/`
 
-macOS 上三类目录都收敛到同一个 home dotfile 目录(`~/.warp/`、`~/.openwarp/`
-或 `~/.zap-ng/`);Linux 上按 XDG 规范分到**三个不同的位置**。下面的迁移脚本会按
+macOS 上三类目录都收敛到同一个 home dotfile 目录(`~/.warp/` 或 `~/.zap-ng/`);Linux 上按 XDG 规范分到**三个不同的位置**。下面的迁移脚本会按
 平台把每个文件放到正确的目标。
 
 ### ZapNG 目标路径
@@ -36,14 +31,6 @@ macOS 上三类目录都收敛到同一个 home dotfile 目录(`~/.warp/`、`~/.
 | config | `~/.zap-ng/` | `${XDG_CONFIG_HOME:-~/.config}/zap-ng/` |
 | data | `~/.zap-ng/` | `${XDG_DATA_HOME:-~/.local/share}/zap-ng/` |
 | home dotfile | `~/.zap-ng/` | `~/.zap-ng/` |
-
-### OpenWarp 源路径
-
-| 类别 | macOS | Linux |
-|---|---|---|
-| config | `~/.openwarp/` | `${XDG_CONFIG_HOME:-~/.config}/openwarp/` |
-| data | `~/.openwarp/` | `${XDG_DATA_HOME:-~/.local/share}/openwarp/` |
-| home dotfile | `~/.openwarp/` | `~/.openwarp/` |
 
 ### 上游 Warp 源路径
 
@@ -58,77 +45,7 @@ macOS 上三类目录都收敛到同一个 home dotfile 目录(`~/.warp/`、`~/.
 
 ---
 
-## 1. 从 OpenWarp 迁过来(老用户推荐路径)
-
-OpenWarp 就是改名前的 ZapNG。改名提交(`feat: rename project Warp/OpenWarp → ZapNG`)
-只改了标识符与磁盘路径名,**配置文件的格式和 schema 完全没变**,下面这些文件
-可以直接拷过来。
-
-### 可以拷的内容
-
-| 文件 / 目录 | 类别 | 控制什么 |
-|---|---|---|
-| `settings.toml` | config | 公开设置(TOML 设置文件)。 |
-| `keybindings.yaml` | config | 自定义快捷键。 |
-| `themes/` | data | 自定义主题。 |
-| `workflows/` | data | 自定义 workflow。 |
-| `launch_configurations/` | data | Launch 配置。 |
-| `tab_configs/` | data | Tab 配置。 |
-| `.mcp.json` | home dotfile | MCP server 配置。 |
-| `skills/` | home dotfile | Agent skills。 |
-
-### 操作步骤
-
-> 拷贝前**关掉 ZapNG**,以免有进程持有这些文件。
-
-**macOS**
-
-```sh
-mkdir -p "$HOME/.zap-ng"
-for f in settings.toml keybindings.yaml themes workflows launch_configurations tab_configs skills .mcp.json; do
-  if [ -e "$HOME/.openwarp/$f" ] && [ ! -e "$HOME/.zap-ng/$f" ]; then
-    cp -R "$HOME/.openwarp/$f" "$HOME/.zap-ng/$f"
-  fi
-done
-```
-
-**Linux**
-
-```sh
-src_config="${XDG_CONFIG_HOME:-$HOME/.config}/openwarp"
-src_data="${XDG_DATA_HOME:-$HOME/.local/share}/openwarp"
-src_home="$HOME/.openwarp"
-
-dst_config="${XDG_CONFIG_HOME:-$HOME/.config}/zap-ng"
-dst_data="${XDG_DATA_HOME:-$HOME/.local/share}/zap-ng"
-dst_home="$HOME/.zap-ng"
-mkdir -p "$dst_config" "$dst_data" "$dst_home"
-
-copy() {
-  if [ -e "$1/$3" ] && [ ! -e "$2/$3" ]; then
-    cp -R "$1/$3" "$2/$3"
-  fi
-}
-
-copy "$src_config" "$dst_config" settings.toml
-copy "$src_config" "$dst_config" keybindings.yaml
-copy "$src_data"   "$dst_data"   themes
-copy "$src_data"   "$dst_data"   workflows
-copy "$src_data"   "$dst_data"   launch_configurations
-copy "$src_data"   "$dst_data"   tab_configs
-copy "$src_home"   "$dst_home"   .mcp.json
-copy "$src_home"   "$dst_home"   skills
-```
-
-`[ ! -e ... ]` / `-not (Test-Path $to)` 这层守卫是为了避免覆盖你已经在 ZapNG
-里改过的内容。如果你就是想让 OpenWarp 的值覆盖掉 ZapNG,去掉它即可。
-
-确认 ZapNG 一切正常之后,可以删掉上面那些 OpenWarp 目录来回收空间。它们已经不会
-被任何程序使用了。
-
----
-
-## 2. 从上游 Warp 迁过来
+## 从上游 Warp 迁过来
 
 上游 Warp 是另一个独立产品,有自己的磁盘身份(见上面"上游 Warp 源路径"表)。
 ZapNG 编译时 channel = `Oss`,对应独立的 app id(`dev.q0wkp.zapng`)和按平台分开的
@@ -238,4 +155,4 @@ rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/zap-ng"
 rm -rf "$HOME/.zap-ng"
 ```
 
-OpenWarp 与 Warp 的源端目录都不会被本指南改动。
+Warp 的源端目录不会被本指南改动。

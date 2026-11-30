@@ -14,7 +14,7 @@ use crate::ai::agent_providers::oneshot::{build_oneshot_request, OneshotConfig, 
 use crate::settings::{AgentProviderApiType, ReasoningEffortSetting};
 
 /// A value the custom regex set by [`SecretPattern`] detects.
-pub(in crate::ai::agent_providers) const SECRET: &str = "zap-test-secret-314159";
+pub(in crate::ai::agent_providers) const SECRET: &str = "zap-ng-test-secret-314159";
 
 /// [`SECRET`] as redaction leaves it.
 fn masked() -> String {
@@ -32,7 +32,7 @@ pub(in crate::ai::agent_providers) struct SecretPattern(
 impl SecretPattern {
     pub(in crate::ai::agent_providers) fn set() -> Self {
         let guard = crate::terminal::model::secrets::lock_secret_regexes_for_test();
-        let regex = regex::Regex::new(r"zap-test-secret-[0-9]{6}").expect("valid regex");
+        let regex = regex::Regex::new(r"zap-ng-test-secret-[0-9]{6}").expect("valid regex");
         crate::terminal::model::set_user_and_enterprise_secret_regexes(
             [&regex],
             std::iter::empty(),

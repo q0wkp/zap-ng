@@ -10,10 +10,10 @@ case "$1" in
     # and compares it with the key the server offered, so answering with the fingerprint the
     # user confirmed accepts that key and no other. Without one, refuse, and hand the prompt
     # (which names the fingerprint) back through ssh's standard error.
-    if [ -n "$ZAP_SSH_ASKPASS_HOST_KEY" ]; then
-        printf '%s\n' "$ZAP_SSH_ASKPASS_HOST_KEY"
+    if [ -n "$ZAP_NG_SSH_ASKPASS_HOST_KEY" ]; then
+        printf '%s\n' "$ZAP_NG_SSH_ASKPASS_HOST_KEY"
     else
-        printf '%s\n%s\n%s\n' ZAP_SSH_HOST_KEY_PROMPT_BEGIN "$1" ZAP_SSH_HOST_KEY_PROMPT_END >&2
+        printf '%s\n%s\n%s\n' ZAP_NG_SSH_HOST_KEY_PROMPT_BEGIN "$1" ZAP_NG_SSH_HOST_KEY_PROMPT_END >&2
         echo no
     fi
     ;;
@@ -22,12 +22,12 @@ case "$1" in
     echo no
     ;;
 "Enter passphrase for "*)
-    [ "$ZAP_SSH_ASKPASS_SECRET_KIND" = passphrase ] || exit 1
-    printf '%s\n' "$ZAP_SSH_ASKPASS_SECRET"
+    [ "$ZAP_NG_SSH_ASKPASS_SECRET_KIND" = passphrase ] || exit 1
+    printf '%s\n' "$ZAP_NG_SSH_ASKPASS_SECRET"
     ;;
 *"'s password: ")
-    [ "$ZAP_SSH_ASKPASS_SECRET_KIND" = password ] || exit 1
-    printf '%s\n' "$ZAP_SSH_ASKPASS_SECRET"
+    [ "$ZAP_NG_SSH_ASKPASS_SECRET_KIND" = password ] || exit 1
+    printf '%s\n' "$ZAP_NG_SSH_ASKPASS_SECRET"
     ;;
 *)
     exit 1

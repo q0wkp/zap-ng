@@ -886,7 +886,7 @@ impl AIDocumentView {
     fn create_warp_drive_notebook(&self, _ctx: &mut ViewContext<Self>) {
         // ZapNG 本地化:plan 不再推送到云 notebook,菜单中这条入口已下架,
         // 仅保留 enum 变体以防旧 keybinding 配置恶性反序列化;这里 no-op。
-        log::debug!("AIDocumentAction::CreateWarpDriveNotebook is a no-op in openWarp");
+        log::debug!("AIDocumentAction::CreateWarpDriveNotebook is a no-op in ZapNG");
     }
 
     /// Export the current content as a markdown file.
@@ -1108,7 +1108,7 @@ impl TypedActionView for AIDocumentView {
                 // ZapNG 本地化:plan 不再同步到云 Drive,原本发 ViewInWarpDrive
                 // 事件跳到云 notebook 步路已完全不可达。仅保留 enum 变体防旧
                 // keybinding 反序列化崩,这里 no-op。
-                log::debug!("AIDocumentAction::ShowInWarpDrive is a no-op in openWarp");
+                log::debug!("AIDocumentAction::ShowInWarpDrive is a no-op in ZapNG");
             }
             AIDocumentAction::AttachToActiveSession => {
                 ctx.emit(AIDocumentEvent::AttachPlanAsContext(self.document_id));

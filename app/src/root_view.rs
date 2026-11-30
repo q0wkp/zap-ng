@@ -1455,7 +1455,7 @@ impl RootView {
                 if #[cfg(target_family = "wasm")] {
                     AuthOnboardingState::WebImport(AuthOnboardingTarget::Workspace(workspace_args.into()))
                 } else {
-                    // When ZapNewSettingsModes is enabled, show onboarding before login for
+                    // When OpenWarpNewSettingsModes is enabled, show onboarding before login for
                     // users who haven't completed it yet (tracked via a local UserPreferences key).
                     let has_completed_local_onboarding = FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
                         && has_completed_local_onboarding(ctx);

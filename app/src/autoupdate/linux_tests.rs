@@ -6,7 +6,7 @@ use std::fs;
 use super::*;
 
 /// The metadata Pacstall 6.3.8 wrote for q0wkp/pkgs' `zmx-bin`, with its names changed to ZapNG's.
-const ZAP_DEB_METADATA: &str = r#"_name="zap-ng-deb"
+const ZAP_NG_DEB_METADATA: &str = r#"_name="zap-ng-deb"
 _version="2026.07.09.2.mod.2-pacstall1"
 _install_size="180 MB"
 _date="Sat Nov  7 07:32:44 PM EST 2026"
@@ -20,7 +20,7 @@ _remotebranch="main"
 #[test]
 fn test_parse_pacstall_metadata() {
     assert_eq!(
-        parse_pacstall_metadata(ZAP_DEB_METADATA, "zap-ng-deb".to_owned()),
+        parse_pacstall_metadata(ZAP_NG_DEB_METADATA, "zap-ng-deb".to_owned()),
         ("zap-ng-deb".to_owned(), "zap-ng".to_owned())
     );
     // Without `_gives`, the dpkg package has the Pacstall package's name.
@@ -47,7 +47,7 @@ fn test_pacstall_package_for() {
     .unwrap();
     assert_eq!(pacstall_package_for("zap-ng", dir.path()), None);
 
-    fs::write(dir.path().join("zap-ng-deb"), ZAP_DEB_METADATA).unwrap();
+    fs::write(dir.path().join("zap-ng-deb"), ZAP_NG_DEB_METADATA).unwrap();
     assert_eq!(
         pacstall_package_for("zap-ng", dir.path()),
         Some("zap-ng-deb".to_owned())

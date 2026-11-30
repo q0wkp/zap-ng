@@ -198,10 +198,10 @@ fn oss_open_installer() -> Result<()> {
     autoupdate_dir.push("autoupdate");
 
     let dmg = find_latest_dmg(&autoupdate_dir).ok_or_else(|| {
-        anyhow!("openWarp: could not find the downloaded dmg (directory: {autoupdate_dir:?})")
+        anyhow!("ZapNG: could not find the downloaded dmg (directory: {autoupdate_dir:?})")
     })?;
 
-    log::info!("openWarp: 准备打开安装 dmg {dmg:?}");
+    log::info!("ZapNG: 准备打开安装 dmg {dmg:?}");
 
     let pid = std::process::id();
     let quoted_dmg = shell_escape::escape(dmg.to_string_lossy());
@@ -463,7 +463,7 @@ async fn oss_download_dmg(
     on_progress: ProgressCallback,
 ) -> Result<DownloadReady> {
     log::info!(
-        "openWarp: 下载更新 dmg, version {} on channel {channel}",
+        "ZapNG: 下载更新 dmg, version {} on channel {channel}",
         &version_info.version
     );
 
@@ -879,7 +879,7 @@ fn update_url(channel: Channel, version: &str) -> String {
                 return found.browser_download_url.clone();
             }
             log::warn!(
-                "openWarp: cached release tag {} 没有名为 {asset} 的资产,回退到 tag URL",
+                "ZapNG: cached release tag {} 没有名为 {asset} 的资产,回退到 tag URL",
                 release.tag_name
             );
         }

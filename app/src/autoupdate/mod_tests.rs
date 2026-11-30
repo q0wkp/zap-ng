@@ -626,7 +626,7 @@ fn test_should_update() {
             let result = autoupdate.should_update(version, "oss_same_version".to_string());
             assert!(
                 matches!(result, UpdateReady::No),
-                "openWarp 仅 v 前缀差异应识别为已是最新,实际: {result:?}"
+                "ZapNG 仅 v 前缀差异应识别为已是最新,实际: {result:?}"
             );
 
             // Test 7: 反向(本地不带 v、远端带 v)同样应识别为同版本

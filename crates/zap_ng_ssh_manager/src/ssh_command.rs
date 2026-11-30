@@ -290,13 +290,13 @@ impl AskpassSecretKind {
 }
 
 /// The environment variables the askpass helper reads.
-const ASKPASS_SECRET_ENV: &str = "ZAP_SSH_ASKPASS_SECRET";
-const ASKPASS_SECRET_KIND_ENV: &str = "ZAP_SSH_ASKPASS_SECRET_KIND";
-const ASKPASS_HOST_KEY_ENV: &str = "ZAP_SSH_ASKPASS_HOST_KEY";
+const ASKPASS_SECRET_ENV: &str = "ZAP_NG_SSH_ASKPASS_SECRET";
+const ASKPASS_SECRET_KIND_ENV: &str = "ZAP_NG_SSH_ASKPASS_SECRET_KIND";
+const ASKPASS_HOST_KEY_ENV: &str = "ZAP_NG_SSH_ASKPASS_HOST_KEY";
 
 /// The lines the askpass helper puts around ssh's host key question on standard error.
-const HOST_KEY_PROMPT_BEGIN: &str = "ZAP_SSH_HOST_KEY_PROMPT_BEGIN";
-const HOST_KEY_PROMPT_END: &str = "ZAP_SSH_HOST_KEY_PROMPT_END";
+const HOST_KEY_PROMPT_BEGIN: &str = "ZAP_NG_SSH_HOST_KEY_PROMPT_BEGIN";
+const HOST_KEY_PROMPT_END: &str = "ZAP_NG_SSH_HOST_KEY_PROMPT_END";
 
 const ASKPASS_SCRIPT: &str = include_str!("askpass.sh");
 
@@ -346,12 +346,12 @@ fn is_host_key_fingerprint(value: &str) -> bool {
 /// Finds the host key question the askpass helper handed back in ssh's standard error:
 ///
 /// ```text
-/// ZAP_SSH_HOST_KEY_PROMPT_BEGIN
+/// ZAP_NG_SSH_HOST_KEY_PROMPT_BEGIN
 /// The authenticity of host 'example.com (203.0.113.7)' can't be established.
 /// ED25519 key fingerprint is SHA256:....
 /// This key is not known by any other names.
 /// Are you sure you want to continue connecting (yes/no/[fingerprint])?
-/// ZAP_SSH_HOST_KEY_PROMPT_END
+/// ZAP_NG_SSH_HOST_KEY_PROMPT_END
 /// ```
 fn parse_unknown_host_key(stderr: &str) -> Option<UnknownHostKey> {
     stderr

@@ -24,13 +24,13 @@ fn entry(
 fn rebases_loaded_directory_entries_to_parent_depth() {
     let entries = vec![
         entry(
-            "/root/.openwarp/remote-server/warp-oss",
+            "/root/.zap-ng/remote-server/warp-oss",
             "warp-oss",
             FileSystemEntryKind::File,
             0,
         ),
         entry(
-            "/root/.openwarp/remote-server/logs",
+            "/root/.zap-ng/remote-server/logs",
             "logs",
             FileSystemEntryKind::Directory,
             0,
@@ -96,13 +96,13 @@ fn rebuild_entries_hides_listing_when_current_directory_uses_wrong_depth() {
 #[test]
 fn rebuild_entries_does_not_promote_loaded_children_to_roots() {
     let root = entry(
-        "/root/.openwarp/remote-server",
+        "/root/.zap-ng/remote-server",
         "remote-server",
         FileSystemEntryKind::Directory,
         0,
     );
     let child = entry(
-        "/root/.openwarp/remote-server/warp-oss",
+        "/root/.zap-ng/remote-server/warp-oss",
         "warp-oss",
         FileSystemEntryKind::File,
         0,
@@ -124,8 +124,8 @@ fn rebuild_entries_does_not_promote_loaded_children_to_roots() {
             .map(|entry| (entry.path.as_str(), entry.depth))
             .collect::<Vec<_>>(),
         vec![
-            ("/root/.openwarp/remote-server", 0),
-            ("/root/.openwarp/remote-server/warp-oss", 1),
+            ("/root/.zap-ng/remote-server", 0),
+            ("/root/.zap-ng/remote-server/warp-oss", 1),
         ]
     );
 }
@@ -146,13 +146,13 @@ fn selected_index_navigation_stays_in_bounds() {
 fn selected_index_preserves_matching_path_after_rebuild() {
     let entries = vec![
         entry(
-            "/root/.openwarp",
-            ".openwarp",
+            "/root/.zap-ng",
+            ".zap-ng",
             FileSystemEntryKind::Directory,
             0,
         ),
         entry(
-            "/root/.openwarp/remote-server",
+            "/root/.zap-ng/remote-server",
             "remote-server",
             FileSystemEntryKind::Directory,
             1,
@@ -160,7 +160,7 @@ fn selected_index_preserves_matching_path_after_rebuild() {
     ];
 
     assert_eq!(
-        selected_index_after_rebuild(&entries, Some("/root/.openwarp/remote-server"), Some(0)),
+        selected_index_after_rebuild(&entries, Some("/root/.zap-ng/remote-server"), Some(0)),
         Some(1)
     );
 }
@@ -254,14 +254,14 @@ fn clear_context_menu_state_removes_items_and_selection() {
 #[test]
 fn selected_index_falls_back_when_collapsed_child_disappears() {
     let entries = vec![entry(
-        "/root/.openwarp",
-        ".openwarp",
+        "/root/.zap-ng",
+        ".zap-ng",
         FileSystemEntryKind::Directory,
         0,
     )];
 
     assert_eq!(
-        selected_index_after_rebuild(&entries, Some("/root/.openwarp/remote-server"), Some(4),),
+        selected_index_after_rebuild(&entries, Some("/root/.zap-ng/remote-server"), Some(4),),
         Some(0)
     );
 }

@@ -508,7 +508,7 @@ impl CustomizeUISlide {
     ];
 
     /// Returns the image path for the current visual state.
-    /// When `ZapNewSettingsModes` is enabled, assets depend on the tab layout setting.
+    /// When `OpenWarpNewSettingsModes` is enabled, assets depend on the tab layout setting.
     fn visual_image_path(
         selected_setting: Option<SettingCard>,
         hovered_chip: Option<ToolsPanelSubSetting>,

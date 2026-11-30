@@ -25,15 +25,14 @@ fn test_search_cjk_literal() {
     // CJK literal search
     App::test((), |mut app| async move {
         let (buffer, _selection) = Buffer::mock_from_markdown(
-            "Zap 是基于 Zap 的社区分支，保留账户与同步能力。",
+            "ZapNG 是基于 Warp 的社区分支，保留账户与同步能力。",
             None,
             Box::new(|_, _| IndentBehavior::Ignore),
             &mut app,
         );
         buffer.read(&app, |buffer, _| {
             // The buffer always starts with a block marker at char 0, so the text begins at
-            // offset 1: `账户` lands at 21..23 (verified against the engine). This expectation
-            // was stale after the OpenWarp→Zap rename shortened the fixture string.
+            // offset 1: `账户` lands at 24..26 (verified against the engine).
             assert_matches(
                 buffer,
                 &SearchConfig {
@@ -43,7 +42,7 @@ fn test_search_cjk_literal() {
                     skip_hidden: false,
                     hidden_ranges: None,
                 },
-                [(21, 23, "账户")],
+                [(24, 26, "账户")],
             );
         });
     });

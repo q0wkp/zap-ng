@@ -119,7 +119,7 @@ const COMMANDS_COUNT_LIMIT: i64 = 10000;
 use crate::persistence::cloud_objects::{upsert_stored_object, StoredObjectId};
 
 const WARP_SQLITE_FILE_NAME: &str = "warp.sqlite";
-const ZAP_APP_GROUP_SQLITE_MIGRATION_MARKER: &str = ".zap-ng-app-group-sqlite-migrated";
+const ZAP_NG_APP_GROUP_SQLITE_MIGRATION_MARKER: &str = ".zap-ng-app-group-sqlite-migrated";
 #[cfg(target_os = "macos")]
 const WARP_APP_GROUP_ID: &str = "2BBY89MBSN.dev.warp";
 
@@ -475,7 +475,7 @@ fn migrate_zap_ng_app_group_sqlite_if_needed(target_db: &Path, legacy_dir: &Path
         return Ok(());
     };
 
-    let marker = target_dir.join(ZAP_APP_GROUP_SQLITE_MIGRATION_MARKER);
+    let marker = target_dir.join(ZAP_NG_APP_GROUP_SQLITE_MIGRATION_MARKER);
     if marker.exists() {
         return Ok(());
     }

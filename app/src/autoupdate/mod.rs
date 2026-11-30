@@ -56,16 +56,16 @@ pub(crate) fn verify_oss_asset_sha256(
     asset_name: &str,
 ) -> anyhow::Result<()> {
     let Some(release) = github::cached_release() else {
-        log::info!("openWarp: 没有 cached release,跳过 SHA-256 校验");
+        log::info!("ZapNG: 没有 cached release,跳过 SHA-256 校验");
         return Ok(());
     };
     let Some(asset) = release.find_asset(asset_name) else {
-        log::warn!("openWarp: cached release 中找不到 {asset_name},跳过 SHA-256 校验");
+        log::warn!("ZapNG: cached release 中找不到 {asset_name},跳过 SHA-256 校验");
         return Ok(());
     };
     let Some(expected) = asset.sha256_hex() else {
         log::info!(
-            "openWarp: asset {asset_name} 没有可识别的 digest(可能是 sha256 之外的算法),跳过校验"
+            "ZapNG: asset {asset_name} 没有可识别的 digest(可能是 sha256 之外的算法),跳过校验"
         );
         return Ok(());
     };
@@ -86,7 +86,7 @@ pub(crate) fn verify_oss_asset_sha256(
     }
     let actual = format!("{:x}", hasher.finalize());
     if actual == expected {
-        log::info!("openWarp: SHA-256 校验通过 ({asset_name})");
+        log::info!("ZapNG: SHA-256 校验通过 ({asset_name})");
         Ok(())
     } else {
         Err(anyhow!(

@@ -252,7 +252,7 @@ fn init_local_crash_reporting(
     _email: Option<String>,
     _ctx: &mut AppContext,
 ) {
-    log::info!("openWarp: crash reporting 使用本地 panic 日志,不向远端上报");
+    log::info!("ZapNG: crash reporting 使用本地 panic 日志,不向远端上报");
 
     use std::sync::Once;
     static PANIC_HOOK_INSTALLED: Once = Once::new();
@@ -307,15 +307,15 @@ pub(crate) fn set_enabled(enabled: bool, ctx: &mut AppContext) {
 
 /// 子进程派生前暂停本地崩溃报告状态的兼容入口。
 pub fn suspend_crash_reporting_for_child_spawn() {
-    log::info!("openWarp: macOS 原生 crash reporter 已剥离,跳过暂停");
+    log::info!("ZapNG: macOS 原生 crash reporter 已剥离,跳过暂停");
 }
 
 pub fn resume_crash_reporting_after_child_spawn() {
-    log::info!("openWarp: macOS 原生 crash reporter 已剥离,跳过恢复");
+    log::info!("ZapNG: macOS 原生 crash reporter 已剥离,跳过恢复");
 }
 
 pub fn crash() {
-    panic!("openWarp: crash() invoked for local panic-hook smoke test");
+    panic!("ZapNG: crash() invoked for local panic-hook smoke test");
 }
 
 /// 保留公开签名给登录状态回调使用,但本地 crash reporting 不写入用户身份。

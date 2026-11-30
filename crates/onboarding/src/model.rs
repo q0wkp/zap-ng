@@ -84,7 +84,7 @@ impl SelectedSettings {
                 !agent_settings.disable_oz
             }
             SelectedSettings::Terminal { .. } => {
-                // With old onboarding (no ZapNewSettingsModes), Terminal
+                // With old onboarding (no OpenWarpNewSettingsModes), Terminal
                 // intent still leaves AI enabled; with new onboarding,
                 // Terminal intent explicitly disables AI.
                 !FeatureFlag::OpenWarpNewSettingsModes.is_enabled()

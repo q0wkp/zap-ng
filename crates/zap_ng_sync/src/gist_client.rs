@@ -16,8 +16,8 @@ use thiserror::Error;
 
 use crate::types::{GistDetail, GistEntry, SyncPlatform};
 
-const GIST_DESCRIPTION: &str = "ZAP_CONFIG";
-const GIST_FILENAME: &str = "zap_config.json";
+const GIST_DESCRIPTION: &str = "ZAP_NG_CONFIG";
+const GIST_FILENAME: &str = "zap_ng_config.json";
 /// HTTP 整体请求超时（含 connect + read），避免网络挂起让 UI 永远卡在 Syncing
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -47,7 +47,7 @@ pub trait GistOps: Send + Sync {
         token: String,
     ) -> impl std::future::Future<Output = Result<String, GistClientError>> + Send;
 
-    /// 查找 description 为 ZAP_CONFIG 的 Gist
+    /// 查找 description 为 ZAP_NG_CONFIG 的 Gist
     fn find_gist(
         &self,
         platform: SyncPlatform,
@@ -142,7 +142,7 @@ impl GistClient {
         Ok(login.to_string())
     }
 
-    /// 查找 description 为 ZAP_CONFIG 的 Gist，返回其 ID
+    /// 查找 description 为 ZAP_NG_CONFIG 的 Gist，返回其 ID
     pub async fn find_gist(
         &self,
         platform: SyncPlatform,

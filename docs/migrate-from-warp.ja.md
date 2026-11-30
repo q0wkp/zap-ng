@@ -5,13 +5,8 @@
 このガイドは、**設定系の構成**(カスタムキーバインド・テーマ・ワークフロー・
 MCP 設定など)を以前のインストールから ZapNG へ引き継ぎたい方向けです。
 
-移行元として想定されるのは 2 つあり、**両者では安全性プロファイルが異なる**ため、
-本書では別々のセクションで扱います。両方該当する場合は、**まず OpenWarp から
-移行してから** Warp の移行を検討してください。
-
-1. **OpenWarp** —— ZapNG の以前の名称。
-2. **上流の [Warp](https://github.com/warpdotdev/warp)** —— ZapNG が fork して
-   いるプロジェクト。
+移行元は**上流の [Warp](https://github.com/warpdotdev/warp)**、つまり ZapNG が fork して
+いるプロジェクトです。
 
 本書は コマンド履歴・SQLite データベース・Drive オブジェクト・認証情報の
 いずれも **意図的に対象外** としています。これらはマシン依存のストア
@@ -22,7 +17,7 @@ MCP 設定など)を以前のインストールから ZapNG へ引き継ぎた�
 
 ## ディスク上のレイアウト
 
-ZapNG(および OpenWarp / 上流 Warp も同様)はディスク上の状態を **3 種類の
+ZapNG(および上流 Warp も同様)はディスク上の状態を **3 種類の
 ディレクトリ**に分けて格納します:
 
 - **config** —— `settings.toml`、`keybindings.yaml`
@@ -30,7 +25,7 @@ ZapNG(および OpenWarp / 上流 Warp も同様)はディスク上の状態を 
 - **home dotfile** —— `.mcp.json`、`skills/`
 
 macOS では 3 カテゴリーがいずれも単一の home dotfile ディレクトリ
-(`~/.warp/`、`~/.openwarp/`、または `~/.zap-ng/`)に集約されます。Linux では
+(`~/.warp/` または `~/.zap-ng/`)に集約されます。Linux では
 XDG 規約に従って **3 つの異なる場所** に分かれます。下記の移行スクリプトは
 プラットフォームごとに各ファイルを正しい保存先に配置します。
 
@@ -41,14 +36,6 @@ XDG 規約に従って **3 つの異なる場所** に分かれます。下記�
 | config | `~/.zap-ng/` | `${XDG_CONFIG_HOME:-~/.config}/zap-ng/` |
 | data | `~/.zap-ng/` | `${XDG_DATA_HOME:-~/.local/share}/zap-ng/` |
 | home dotfile | `~/.zap-ng/` | `~/.zap-ng/` |
-
-### OpenWarp のソースパス
-
-| カテゴリー | macOS | Linux |
-|---|---|---|
-| config | `~/.openwarp/` | `${XDG_CONFIG_HOME:-~/.config}/openwarp/` |
-| data | `~/.openwarp/` | `${XDG_DATA_HOME:-~/.local/share}/openwarp/` |
-| home dotfile | `~/.openwarp/` | `~/.openwarp/` |
 
 ### 上流 Warp のソースパス
 
@@ -63,80 +50,7 @@ XDG 規約に従って **3 つの異なる場所** に分かれます。下記�
 
 ---
 
-## 1. OpenWarp からの移行(既存ユーザーの推奨経路)
-
-OpenWarp は改名前の ZapNG そのものです。改名コミット
-(`feat: rename project Warp/OpenWarp → ZapNG`)は識別子とディスク上のパス名を
-変更しただけで、**設定ファイルのフォーマットと schema は一切変わっていません**。
-下記のファイルはそのままコピーできます。
-
-### コピー対象
-
-| ファイル / ディレクトリ | カテゴリー | 役割 |
-|---|---|---|
-| `settings.toml` | config | 公開設定(TOML ベースの設定ファイル)。 |
-| `keybindings.yaml` | config | カスタムキーバインド。 |
-| `themes/` | data | カスタムテーマ。 |
-| `workflows/` | data | カスタムワークフロー。 |
-| `launch_configurations/` | data | Launch 設定。 |
-| `tab_configs/` | data | Tab 設定。 |
-| `.mcp.json` | home dotfile | MCP サーバー設定。 |
-| `skills/` | home dotfile | Agent skills。 |
-
-### 手順
-
-> コピー前に **ZapNG を終了**してください。プロセスがファイルを掴んでいると
-> 失敗します。
-
-**macOS**
-
-```sh
-mkdir -p "$HOME/.zap-ng"
-for f in settings.toml keybindings.yaml themes workflows launch_configurations tab_configs skills .mcp.json; do
-  if [ -e "$HOME/.openwarp/$f" ] && [ ! -e "$HOME/.zap-ng/$f" ]; then
-    cp -R "$HOME/.openwarp/$f" "$HOME/.zap-ng/$f"
-  fi
-done
-```
-
-**Linux**
-
-```sh
-src_config="${XDG_CONFIG_HOME:-$HOME/.config}/openwarp"
-src_data="${XDG_DATA_HOME:-$HOME/.local/share}/openwarp"
-src_home="$HOME/.openwarp"
-
-dst_config="${XDG_CONFIG_HOME:-$HOME/.config}/zap-ng"
-dst_data="${XDG_DATA_HOME:-$HOME/.local/share}/zap-ng"
-dst_home="$HOME/.zap-ng"
-mkdir -p "$dst_config" "$dst_data" "$dst_home"
-
-copy() {
-  if [ -e "$1/$3" ] && [ ! -e "$2/$3" ]; then
-    cp -R "$1/$3" "$2/$3"
-  fi
-}
-
-copy "$src_config" "$dst_config" settings.toml
-copy "$src_config" "$dst_config" keybindings.yaml
-copy "$src_data"   "$dst_data"   themes
-copy "$src_data"   "$dst_data"   workflows
-copy "$src_data"   "$dst_data"   launch_configurations
-copy "$src_data"   "$dst_data"   tab_configs
-copy "$src_home"   "$dst_home"   .mcp.json
-copy "$src_home"   "$dst_home"   skills
-```
-
-`[ ! -e ... ]` / `-not (Test-Path $to)` のガードは、ZapNG 側で既にカスタマイズ
-した内容を上書きしないためのものです。OpenWarp の値で上書きしたい場合は外して
-ください。
-
-ZapNG が問題なく動くことを確認したら、上記の OpenWarp ディレクトリを削除して
-ディスク領域を回収できます。もう誰も使っていません。
-
----
-
-## 2. 上流 Warp からの移行
+## 上流 Warp からの移行
 
 上流 Warp は独立した別プロダクトで、独自のディスク上アイデンティティを持ち
 ます(上の「上流 Warp のソースパス」表を参照)。ZapNG はビルド時の channel が
@@ -253,4 +167,4 @@ rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/zap-ng"
 rm -rf "$HOME/.zap-ng"
 ```
 
-OpenWarp および Warp のソースディレクトリは、いずれも本ガイドからは変更されません。
+Warp のソースディレクトリは本ガイドからは変更されません。

@@ -116,7 +116,7 @@ mod appimage {
                     found.browser_download_url.clone()
                 } else {
                     log::warn!(
-                        "openWarp: cached release tag {} 没有名为 {asset} 的资产,回退到 tag URL",
+                        "ZapNG: cached release tag {} 没有名为 {asset} 的资产,回退到 tag URL",
                         release.tag_name
                     );
                     format!(
@@ -525,7 +525,7 @@ impl PackageManager {
     /// 把"用户应该跑的升级命令"写到日志里,方便从日志查问题。
     fn log_upgrade_hint(&self) {
         let hint = self.upgrade_hint();
-        log::info!("openWarp upgrade hint ({self}): {hint}");
+        log::info!("ZapNG upgrade hint ({self}): {hint}");
     }
 }
 

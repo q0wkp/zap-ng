@@ -13951,7 +13951,7 @@ impl Workspace {
             if let (Some(sid), Some(cwd), Some(s)) =
                 (session_id, pwd.clone(), server_file_browser_session)
             {
-                // 加上 `ServerFileBrowser` 守卫,确保该功能被 `ZAP_UNSTABLE_FEATURES`
+                // 加上 `ServerFileBrowser` 守卫,确保该功能被 `ZAP_NG_UNSTABLE_FEATURES`
                 // 关闭时不要在 SSH 会话激活后偷偷拉取远程目录,避免任何相关后台活动。
                 if is_remote
                     && FeatureFlag::ServerFileBrowser.is_enabled()
@@ -20561,7 +20561,7 @@ impl TypedActionView for Workspace {
 
                                 if ChannelState::channel().is_dogfood() {
                                     log::info!(
-                                        "openWarp: dev performance sample saved locally at {output_path}"
+                                        "ZapNG: dev performance sample saved locally at {output_path}"
                                     );
                                 }
 

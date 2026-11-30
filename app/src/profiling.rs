@@ -77,7 +77,7 @@ pub async fn dump_jemalloc_heap_profile(memory_breakdown: serde_json::Value) {
     match result {
         Ok(profile_data) => {
             log::warn!(
-                "openWarp: 检测到内存使用异常(heap profile 大小 {} bytes,memory breakdown: {})",
+                "ZapNG: 检测到内存使用异常(heap profile 大小 {} bytes,memory breakdown: {})",
                 profile_data.len(),
                 memory_breakdown
             );

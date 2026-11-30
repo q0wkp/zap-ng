@@ -375,7 +375,7 @@ fn is_warp_bundle(bundle_id: &str) -> bool {
     AppId::parse(bundle_id)
         .map(|id| {
             id.qualifier() == "dev"
-                && (matches!(id.organization(), "warp" | "zap")
+                && (id.organization() == "warp"
                     || (id.organization() == "q0wkp" && id.application_name().starts_with("zapng")))
         })
         .unwrap_or(false)

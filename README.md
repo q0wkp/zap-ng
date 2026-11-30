@@ -42,7 +42,7 @@ ZapNG aims to be a superset of Warp, apart from the Warp features Zap removed on
 - **Plugins**: WebAssembly components that run in a sandbox. See [Plugins](#plugins).
 - **Import from Zap**: see [Importing from Zap](#importing-from-zap).
 - **Interface languages**: English, Chinese, Japanese and Russian.
-- **Fixes from Warp**: fixes Warp made after Zap forked from it are ported; [CHANGES.csv](CHANGES.csv) lists them.
+- **Fixes from Warp**: fixes Warp made after ZapNG forked from it are ported; [CHANGES.csv](CHANGES.csv) lists them.
 
 <!-- ## Installation: to be written once the packages carry the new name. -->
 
