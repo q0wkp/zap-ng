@@ -26,6 +26,8 @@ pub use crate::util::openable_file_type::EditorLayout;
 )]
 pub enum EditorChoice {
     SystemDefault,
+    // The settings file writes this variant as zap_ng; the schema's own snake_case would be zap_n_g.
+    #[schemars(rename = "zap_ng")]
     ZapNG,
     EnvEditor,
     #[schemars(description = "A specific external code editor.")]
