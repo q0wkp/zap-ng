@@ -76,11 +76,18 @@ use input_classifier::{OnnxClassifier, OnnxModel};
 use warp_completer::ParsedTokensSnapshot;
 use warp_completer::util::parse_current_commands_and_tokens;
 
-// Pick the ONNX model whose bytes are actually embedded in the binary
-#[cfg(feature = "nld_classifier_v1")]
-const DEFAULT_ONNX_MODEL: OnnxModel = OnnxModel::BertTinyV1;
-#[cfg(all(not(feature = "nld_classifier_v1"), feature = "nld_classifier_v2"))]
-const DEFAULT_ONNX_MODEL: OnnxModel = OnnxModel::BertTinyV2;
+#[cfg(feature = "onnx")]
+fn default_onnx_model() -> Option<OnnxModel> {
+    cfg_if::cfg_if! {
+        if #[cfg(feature = "nld_classifier_v1")] {
+            Some(OnnxModel::BertTinyV1)
+        } else if #[cfg(feature = "nld_classifier_v2")] {
+            Some(OnnxModel::BertTinyV2)
+        } else {
+            None
+        }
+    }
+}
 
 #[derive(Parser)]
 struct InputSource {
@@ -157,7 +164,11 @@ fn create_classifiers(args: &Args) -> Vec<(&'static str, Box<dyn InputClassifier
 
     #[cfg(feature = "onnx")]
     if args.onnx || use_all {
-        match OnnxClassifier::new(DEFAULT_ONNX_MODEL) {
+        let Some(model) = default_onnx_model() else {
+            eprintln!("Warning: No ONNX model feature is enabled for the ONNX classifier");
+            return classifiers;
+        };
+        match OnnxClassifier::new(model) {
             Ok(classifier) => {
                 classifiers.push(("onnx", Box::new(classifier)));
             }
