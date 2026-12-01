@@ -14,6 +14,7 @@ use markdown_parser::parse_markdown;
 use parking_lot::FairMutex;
 use settings::Setting as _;
 use warp_core::ui::Icon;
+use warp_errors::report_if_error;
 use warpui::elements::{
     Container, CornerRadius, CrossAxisAlignment, Expanded, Flex, FormattedTextElement,
     MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
@@ -34,7 +35,6 @@ use crate::ai::blocklist::agent_view::{
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::conversation_navigation::ConversationNavigationData;
 use crate::appearance::Appearance;
-use crate::report_if_error;
 use crate::settings::{InputSettings, InputSettingsChangedEvent};
 use crate::terminal::event::BlockType;
 use crate::terminal::input::message_bar::common::render_standard_message;

@@ -13,6 +13,7 @@ use chrono::{DateTime, Local, TimeDelta};
 use futures::channel::oneshot;
 use futures_util::StreamExt;
 use uuid::Uuid;
+use warp_errors::report_error;
 use warp_multi_agent_api::response_event;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
@@ -23,7 +24,7 @@ use crate::ai::api_error::AIApiError;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::byop_readiness::BlockedByopReadinessError;
 use crate::network::NetworkStatus;
-use crate::{report_error, send_telemetry_from_ctx};
+use crate::send_telemetry_from_ctx;
 
 /// BYOP 路径的请求分流参数。从 LLMId、settings、conversation 中提取后
 /// 一次性塞给 spawn closure(ctx 不能跨 await 边界)。

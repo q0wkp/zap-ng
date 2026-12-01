@@ -74,6 +74,7 @@ use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::AnsiColorIdentifier;
 use warp_core::user_preferences::GetUserPreferences as _;
 use warp_editor::editor::NavigationKey;
+use warp_errors::report_if_error;
 use warp_util::path::ShellFamily;
 use warpui::accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole};
 use warpui::clipboard::{ClipboardContent, ImageData};
@@ -312,7 +313,7 @@ use crate::workspace::{
 };
 #[allow(unused_imports)]
 use crate::ASSETS;
-use crate::{cmd_or_ctrl_shift, report_if_error, send_telemetry_from_ctx, AgentModeEntrypoint};
+use crate::{cmd_or_ctrl_shift, send_telemetry_from_ctx, AgentModeEntrypoint};
 
 /// Drop target data for dropping content on the [`Input`].
 #[derive(Debug, Clone)]

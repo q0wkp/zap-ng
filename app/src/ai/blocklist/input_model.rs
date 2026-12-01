@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use settings::Setting as _;
 use warp_completer::completer::CompletionContext;
 use warp_core::features::FeatureFlag;
+use warp_errors::report_if_error;
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::agent_view::{AgentViewController, AgentViewControllerEvent, AgentViewEntryOrigin};
@@ -36,7 +37,7 @@ use crate::terminal::input::decorations::ParsedTokensSnapshot;
 use crate::terminal::model::rich_content::RichContentType;
 use crate::terminal::model::session::SessionId;
 use crate::terminal::{History, TerminalModel};
-use crate::{report_if_error, send_telemetry_from_ctx, PrivacySettings, TelemetryEvent};
+use crate::{send_telemetry_from_ctx, PrivacySettings, TelemetryEvent};
 
 /// Cutoff score for deciding an user input matches a history command entry.
 const HISTORY_ENTRY_MATCH_CUTOFF: f32 = 0.9;

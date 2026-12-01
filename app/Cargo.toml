@@ -216,6 +216,7 @@ warp-workflows.workspace = true
 zap_ng_assets.workspace = true
 zap_ng_completer.workspace = true
 zap_ng_core.workspace = true
+zap_ng_errors = { workspace = true, features = ["reqwest-errors"] }
 zap_ng_editor.workspace = true
 zap_ng_search_core.workspace = true
 zap_ng_ssh_manager.workspace = true
@@ -284,6 +285,7 @@ winit = { workspace = true }
 wgpu.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+zap_ng_errors = { workspace = true, features = ["tokio-errors", "websocket-errors"] }
 zap_ng_plugin = { path = "../crates/zap_ng_plugin" }
 app-installation-detection.workspace = true
 async-io.workspace = true
@@ -427,6 +429,7 @@ crash_reporting = [
     "dep:minidumper",
     "dep:crash-handler",
     "zap_ng_logging/crash_reporting",
+    "zap_ng_errors/crash_reporting",
     "ai/crash_reporting",
 ]
 default = [

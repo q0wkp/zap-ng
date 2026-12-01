@@ -705,7 +705,7 @@ impl SessionInfo {
                 }
             }
             Err(e) => {
-                crate::report_error!(e);
+                warp_errors::report_error!(e);
                 BootstrapSessionType::Local
             }
         }

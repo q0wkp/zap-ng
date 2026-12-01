@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use settings::Setting;
+use warp_errors::report_if_error;
 use warpui::elements::{
     Align, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, MainAxisAlignment,
     MainAxisSize, MouseStateHandle, ParentElement, Text,
@@ -30,7 +31,6 @@ use super::settings_page::{
 use super::SettingsSection;
 use crate::appearance::Appearance;
 use crate::editor::{EditorView, InteractionState, SingleLineEditorOptions, TextOptions};
-use crate::report_if_error;
 use crate::settings::network::{NetworkSettings, ProxyMode};
 use crate::settings::network_secrets::ProxyCredentials;
 use crate::view_components::dropdown::{Dropdown, DropdownItem};

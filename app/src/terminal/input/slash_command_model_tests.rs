@@ -5,12 +5,12 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
+use warp_errors::report_if_error;
 use warpui::{App, SingletonEntity as _};
 
 use super::SlashCommandEntryState;
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::{QueuedQuery, QueuedQueryModel, QueuedQueryOrigin};
-use crate::report_if_error;
 use crate::search::slash_command_menu::static_commands::commands;
 use crate::settings::AISettings;
 use crate::terminal::input::slash_commands::SlashCommandDataSource as _;

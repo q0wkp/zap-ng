@@ -686,7 +686,7 @@ async fn download_and_extract_binary(
     // updates.
     if let Err(err) = unmount_dmg(mountpoint).await {
         let err = err.context("Error unmounting dmg for update");
-        crate::report_error!(&err);
+        warp_errors::report_error!(&err);
     }
 
     // Ensure that the new app we just downloaded has both integrity (e.g. no corrupted files)

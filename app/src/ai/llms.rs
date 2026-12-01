@@ -1048,7 +1048,7 @@ impl LLMPreferences {
 
         // 始终写 byop_last_used_model_id(即便 changed=false 也覆盖一遍,统一新 tab 行为)。
         // picker 显式切换 = 用户最强意图,新 tab/重启都应沿用。
-        use warp_core::errors::report_if_error;
+        use warp_errors::report_if_error;
         let llm_id_str = preferred_llm_id.as_str().to_owned();
         crate::settings::AISettings::handle(ctx).update(ctx, |settings, ctx| {
             if settings.byop_last_used_model_id.to_string() != llm_id_str {
@@ -1347,7 +1347,7 @@ impl LLMPreferences {
             .insert((api_type, model_id.to_owned()), effort);
 
         // 同步写 AISettings.byop_last_used_reasoning(per-(api_type, model))。
-        use warp_core::errors::report_if_error;
+        use warp_errors::report_if_error;
         let key = crate::settings::BYOPLastUsedReasoningMap::make_key(api_type, model_id);
         crate::settings::AISettings::handle(ctx).update(ctx, |settings, ctx| {
             let mut map = settings.byop_last_used_reasoning.value().0.clone();

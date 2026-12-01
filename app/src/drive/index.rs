@@ -15,6 +15,7 @@ use pathfinder_geometry::vector::{vec2f, Vector2F};
 use url::Url;
 use warp_core::context_flag::ContextFlag;
 use warp_core::settings::Setting;
+use warp_errors::report_if_error;
 use warp_util::sync::Condition;
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::{
@@ -89,7 +90,7 @@ use crate::workflows::{CloudWorkflow, WorkflowViewMode};
 use crate::workspace::active_terminal_in_window;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::WorkspaceUid;
-use crate::{report_if_error, send_telemetry_from_ctx, ObjectActions};
+use crate::{send_telemetry_from_ctx, ObjectActions};
 
 // Team zero state consts
 const HINT_HORIZONTAL_PADDING: f32 = 18.;

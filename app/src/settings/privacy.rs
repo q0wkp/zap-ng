@@ -13,13 +13,12 @@ use serde::{Deserialize, Serialize};
 use settings::macros::{define_settings_group, maybe_define_setting, register_settings_events};
 use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
 use warp_core::features::FeatureFlag;
-use warp_core::report_if_error;
+use warp_errors::{report_error, report_if_error};
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel};
 
 use crate::ai::blocklist::telemetry_banner::should_collect_ai_ugc_telemetry;
 use crate::auth::{AuthState, AuthStateProvider, SyncedUserSettings};
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::report_error;
 // ZapNG Wave 3-1:`AuthClient` trait + `MockAuthClient` 随 server_api/auth.rs
 // 整件物理删,`SyncedUserSettings` 迁到 `crate::auth`。
 // ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用 ——

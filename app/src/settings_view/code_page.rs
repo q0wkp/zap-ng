@@ -15,8 +15,8 @@ use std::path::PathBuf;
 
 use ai::project_context::model::{ProjectContextModel, ProjectContextModelEvent};
 use warp_core::features::FeatureFlag;
-use warp_core::report_if_error;
 use warp_core::settings::ToggleableSetting as _;
+use warp_errors::report_if_error;
 use warpui::elements::{ChildView, Element, Empty};
 use warpui::keymap::ContextPredicate;
 use warpui::ui_components::components::UiComponent;

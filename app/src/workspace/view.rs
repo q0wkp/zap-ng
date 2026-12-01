@@ -74,6 +74,7 @@ use warp_core::ui::Icon;
 use warp_core::user_preferences::GetUserPreferences as _;
 use warp_core::HostId;
 use warp_editor::editor::NavigationKey;
+use warp_errors::report_if_error;
 use warp_util::path::{user_friendly_path, LineAndColumnArg};
 use warpui::accessibility::{
     AccessibilityContent, AccessibilityVerbosity, ActionAccessibilityContent, WarpA11yRole,
@@ -450,8 +451,8 @@ use crate::workspace::view::right_panel::{RightPanelEvent, RightPanelView};
 use crate::workspace::{ForkFromExchange, ForkedConversationDestination};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{
-    autoupdate, report_if_error, send_telemetry_from_ctx, settings, BlocklistAIHistoryModel,
-    GlobalResourceHandles, TelemetryEvent,
+    autoupdate, send_telemetry_from_ctx, settings, BlocklistAIHistoryModel, GlobalResourceHandles,
+    TelemetryEvent,
 };
 
 /// The padding that should be applied to the workspace as a whole.

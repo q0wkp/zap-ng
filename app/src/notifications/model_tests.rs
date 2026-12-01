@@ -4,6 +4,7 @@
 
 use settings::Setting as _;
 use warp_core::features::FeatureFlag;
+use warp_errors::report_if_error;
 use warpui::{App, EntityId, ModelHandle, SingletonEntity};
 
 use super::NotificationsModel;
@@ -14,7 +15,7 @@ use crate::notifications::item::{
 use crate::settings::AISettings;
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::{report_if_error, BlocklistAIHistoryModel};
+use crate::BlocklistAIHistoryModel;
 
 fn setup_app(
     app: &mut App,

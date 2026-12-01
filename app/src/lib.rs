@@ -194,7 +194,6 @@ use settings::{ExtraMetaKeys, PrivacySettings};
 use terminal::input;
 use terminal::session_settings::SessionSettings;
 use url::Url;
-pub use warp_core::errors::{report_error, report_if_error};
 use warp_core::execution_mode::{AppExecutionMode, ExecutionMode};
 // Re-export the debounce function to simplify imports.
 pub use warp_core::r#async::debounce;
@@ -206,6 +205,7 @@ pub use warp_core::{
     send_telemetry_from_ctx, send_telemetry_on_executor, send_telemetry_sync_from_app_ctx,
     send_telemetry_sync_from_ctx,
 };
+use warp_errors::{report_error, report_if_error};
 #[cfg(feature = "local_fs")]
 use warp_files::FileModel;
 use warp_logging::LogDestination;

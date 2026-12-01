@@ -6617,6 +6617,7 @@ dependencies = [
  "serde_urlencoded",
  "wasm-bindgen-futures",
  "zap_ng_core",
+ "zap_ng_errors",
 ]
 
 [[package]]
@@ -17123,6 +17124,7 @@ dependencies = [
  "zap_ng_core",
  "zap_ng_drive_client",
  "zap_ng_editor",
+ "zap_ng_errors",
  "zap_ng_files",
  "zap_ng_isolation_platform",
  "zap_ng_logging",
