@@ -29,9 +29,8 @@ use warpui::r#async::{FutureExt, TimeoutError};
 use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
 use crate::ai::agent::{
-    AIAgentExchange, AIAgentInput, AIAgentOutput, AIAgentOutputStatus,
-    CancellationReason, FinishedAIAgentOutput, RenderableAIError,
-    TransientNetworkErrorKind,
+    AIAgentExchange, AIAgentInput, AIAgentOutput, AIAgentOutputStatus, CancellationReason,
+    FinishedAIAgentOutput, RenderableAIError, TransientNetworkErrorKind,
 };
 use crate::ai::agent_events::DisabledAgentEventStreamClient;
 use crate::ai::agent_sdk::driver::harness::{
@@ -73,7 +72,6 @@ const HARNESS_SAVE_INTERVAL: Duration = Duration::from_secs(30);
 /// Timeout for individual harness auth preflight commands.
 const PREFLIGHT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const WARP_DRIVE_SYNC_TIMEOUT: Duration = Duration::from_secs(60);
-const SETUP_FAILED_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
 /// Maximum time to wait for an automatic error resume before propagating the error.
 /// If no follow-up status arrives within this window, the driver terminates with the
 /// original error so the CLI does not hang indefinitely.
@@ -303,7 +301,10 @@ pub enum AgentDriverError {
     #[error("Saved prompt not found for id {0}")]
     AIWorkflowNotFound(String),
     #[error("Terminal bootstrap failed")]
-    BootstrapFailed,
+    BootstrapFailed {
+        #[source]
+        error: terminal::BootstrapError,
+    },
     #[error("Error syncing ZapNG Drive")]
     WarpDriveSyncFailed,
     #[error("Requested environment not found: {0}")]
@@ -425,7 +426,7 @@ impl AgentDriver {
         )?;
 
         // Subscribe to TerminalDriver events for task-specific handling.
-        ctx.subscribe_to_model(&terminal_driver, |me, event, _| {
+        ctx.subscribe_to_model(&terminal_driver, |me, _, event, _| {
             me.handle_terminal_driver_event(event);
         });
 
@@ -455,7 +456,6 @@ impl AgentDriver {
     ) -> impl Future<Output = Result<(), AgentDriverError>> {
         let (tx, rx) = oneshot::channel();
         let foreground = ctx.spawner();
-        let idle_on_complete = self.idle_on_complete;
 
         ctx.spawn(
             async move {
@@ -482,19 +482,6 @@ impl AgentDriver {
                     Err(AgentDriverError::InvalidRuntimeState)
                 }
             };
-
-            if let (Some(_task_id), Err(err)) = (task_id, &result) {
-                // Keep the session alive after environment setup failures so
-                // the viewer can connect, receive scrollback, and see the error.
-                if let (Some(idle_timeout), true) = (
-                    idle_on_complete,
-                    matches!(err, AgentDriverError::EnvironmentSetupFailed(_)),
-                ) {
-                    let timeout = idle_timeout.min(SETUP_FAILED_IDLE_TIMEOUT);
-                    log::info!("Environment setup failed; keeping session alive for {timeout:?}");
-                    warpui::r#async::Timer::after(timeout).await;
-                }
-            }
 
             result
         }
@@ -682,12 +669,11 @@ impl AgentDriver {
         let failed_for_subscription = Arc::clone(&failed);
 
         let templatable_mcp_manager = TemplatableMCPServerManager::handle(ctx);
-        let manager_clone = templatable_mcp_manager.clone();
 
         // Clear any stale subscription left behind by a previous wait that
         // timed out, so it can't tear down this wait's subscription.
         ctx.unsubscribe_from_model(&templatable_mcp_manager);
-        ctx.subscribe_to_model(&templatable_mcp_manager, move |_me, event, ctx| {
+        ctx.subscribe_to_model(&templatable_mcp_manager, move |_me, manager, event, ctx| {
             let TemplatableMCPServerManagerEvent::StateChanged { uuid, state } = event else {
                 return;
             };
@@ -724,7 +710,7 @@ impl AgentDriver {
                 if let Some(sender) = tx.take() {
                     let _ = sender.send(());
                 }
-                ctx.unsubscribe_from_model(&manager_clone);
+                ctx.unsubscribe_from_model(&manager);
             }
         });
 
@@ -949,30 +935,33 @@ impl AgentDriver {
         let mut tx = Some(tx);
 
         let templatable_manager_handle = TemplatableMCPServerManager::handle(ctx);
-        let manager_clone = templatable_manager_handle.clone();
-
-        ctx.subscribe_to_model(&templatable_manager_handle, move |_me, event, ctx| {
-            if let TemplatableMCPServerManagerEvent::StateChanged { uuid, state } = event {
-                if !pending_uuids.contains(uuid) {
-                    return;
-                }
-                match state {
-                    MCPServerState::Running | MCPServerState::FailedToStart => {
-                        pending_uuids.remove(uuid);
-                    }
-                    _ => {
+        ctx.subscribe_to_model(
+            &templatable_manager_handle,
+            move |_me, manager, event, ctx| {
+                if let TemplatableMCPServerManagerEvent::StateChanged { uuid, state } = event {
+                    if !pending_uuids.contains(uuid) {
                         return;
                     }
-                }
-                if pending_uuids.is_empty() {
-                    log::info!("All file-based MCP servers reached a terminal state; proceeding");
-                    if let Some(sender) = tx.take() {
-                        let _ = sender.send(());
+                    match state {
+                        MCPServerState::Running | MCPServerState::FailedToStart => {
+                            pending_uuids.remove(uuid);
+                        }
+                        _ => {
+                            return;
+                        }
                     }
-                    ctx.unsubscribe_from_model(&manager_clone);
+                    if pending_uuids.is_empty() {
+                        log::info!(
+                            "All file-based MCP servers reached a terminal state; proceeding"
+                        );
+                        if let Some(sender) = tx.take() {
+                            let _ = sender.send(());
+                        }
+                        ctx.unsubscribe_from_model(&manager);
+                    }
                 }
-            }
-        });
+            },
+        );
 
         Either::Left(async move {
             match rx.with_timeout(MCP_SERVER_STARTUP_TIMEOUT).await {
@@ -1020,11 +1009,11 @@ impl AgentDriver {
         foreground
             .spawn(|me, ctx| {
                 me.terminal_driver
-                    .as_ref(ctx)
-                    .wait_for_session_bootstrapped()
+                    .update(ctx, |driver, _| driver.wait_for_session_bootstrapped())
             })
             .await?
-            .await?;
+            .await
+            .map_err(|error| AgentDriverError::BootstrapFailed { error })?;
 
         // For the Oz harness only: set up MCP servers, model overrides, and profile information.
         if matches!(task.harness, HarnessKind::Oz) {
@@ -1536,7 +1525,7 @@ impl AgentDriver {
         let conversation_id_cell = Arc::new(Mutex::new(Option::<String>::None));
         let conversation_id_cell_for_handler = Arc::clone(&conversation_id_cell);
 
-        ctx.subscribe_to_model(&history_model_handle, move |me, event, ctx| {
+        ctx.subscribe_to_model(&history_model_handle, move |me, _, event, ctx| {
             if event.terminal_view_id().is_some_and(|id| id != terminal_id) {
                 return;
             }
@@ -1804,7 +1793,7 @@ impl AgentDriver {
 
         ctx.subscribe_to_model(
             &CLIAgentSessionsModel::handle(ctx),
-            move |me, event, ctx| match event {
+            move |me, _, event, ctx| match event {
                 CLIAgentSessionsModelEvent::StatusChanged {
                     terminal_view_id: event_tid,
                     status,

@@ -299,8 +299,9 @@ if [[ -z $WARP_BOOTSTRAPPED ]]; then
       # previously run user command (as opposed to any of the commands executed
       # in this function below).
       local exit_code=$?
+      local next_block_id="precmd-$WARP_SESSION_ID-$((block_id++))"
 
-      warp_send_json_message "{\"hook\": \"CommandFinished\", \"value\": {\"exit_code\": $exit_code, \"next_block_id\": \"precmd-$WARP_SESSION_ID-$((block_id++))\", \"session_id\": $WARP_SESSION_ID}}"
+      warp_send_json_message "{\"hook\": \"CommandFinished\", \"value\": {\"exit_code\": $exit_code, \"next_block_id\": \"$next_block_id\", \"session_id\": $WARP_SESSION_ID}}"
       warp_maybe_send_reset_grid_osc
 
       # If this is being called for a generator command, short circuit and send an unpopulated
@@ -313,6 +314,8 @@ if [[ -z $WARP_BOOTSTRAPPED ]]; then
 
         _WARP_GENERATOR_COMMAND=""
         warp_send_json_message "{\"hook\": \"Precmd\", \"value\": {
+        \"exit_code\": $exit_code,
+        \"next_block_id\": \"$next_block_id\",
         \"pwd\": \"\",
         \"ps1\": \"\",
         \"git_head\": \"\",
@@ -489,6 +492,8 @@ if [[ -z $WARP_BOOTSTRAPPED ]]; then
       fi
 
       local escaped_json="{\"hook\": \"Precmd\", \"value\": {
+      \"exit_code\": $exit_code,
+      \"next_block_id\": \"$next_block_id\",
       \"pwd\": \"$escaped_pwd\",
       \"ps1\": \"\",
       \"honor_ps1\": $honor_ps1,
@@ -959,6 +964,40 @@ if [[ -z $WARP_BOOTSTRAPPED ]]; then
                   fi
               fi
           fi
+          # Optionally attach to an existing ControlMaster the user already
+          # runs for this destination instead of creating our own. Resolve
+          # the user's configured ControlPath with `ssh -G` (which expands
+          # tokens like %h/%p/%r/%C into a literal path), then verify the
+          # master is alive with `ssh -O check`. Both probes are local-only
+          # commands. On any failure we fall back to creating a Warp-owned
+          # master, preserving the existing behavior.
+          local control_path="$SSH_SOCKET_DIR/$WARP_SESSION_ID"
+          local control_master_mode="yes"
+          local external_control_master="false"
+          if [[ "$WARP_SSH_REUSE_CONTROL_MASTER" == "1" ]]; then
+              local user_control_path=$(command ssh -G "${@:1}" 2>/dev/null | command -p sed -n 's/^controlpath //p')
+              case "$user_control_path" in
+                  "" | none)
+                      # No ControlPath configured for this destination.
+                      ;;
+                  *[![:alnum:]._/~@:+,-]*)
+                      # The resolved path contains characters we cannot safely
+                      # embed in the SSH hook JSON below (e.g. an unexpanded %
+                      # token, quotes, or whitespace); fall back to a
+                      # Warp-owned master.
+                      ;;
+                  *)
+                      if command ssh -O check -o ControlPath="$user_control_path" "${@:1}" >/dev/null 2>&1; then
+                          # A live master exists: multiplex through it and let
+                          # the client know Warp does not own it.
+                          control_path="$user_control_path"
+                          control_master_mode="no"
+                          external_control_master="true"
+                      fi
+                      ;;
+              esac
+          fi
+
           # Keep remote commands up-to-date with shell.rs & bash.sh.
           # Note that in this command, we're passing a string to the remote shell. Any variable expansions need to be
           # escaped with "''" to avoid the local shell from expanding them before they're passed to the remote shell.
@@ -966,7 +1005,7 @@ if [[ -z $WARP_BOOTSTRAPPED ]]; then
           # determine what shell is the login shell on the remote machine.  We perform a preliminary check to see if
           # the remote shell is the Bourne shell to avoid asking it to parse later lines that use syntax it doesn't
           # support.
-          command ssh -o ControlMaster=yes -o ControlPath=$SSH_SOCKET_DIR/$WARP_SESSION_ID \
+          command ssh -o ControlMaster=$control_master_mode -o ControlPath="$control_path" \
           "${keepalive_options[@]}" -t "${@:1}" \
 "
 export TERM_PROGRAM='WarpTerminal'
@@ -977,7 +1016,7 @@ export WARP_IS_SSH='1'
 test -n '$WARP_CLIENT_VERSION' && export WARP_CLIENT_VERSION='$WARP_CLIENT_VERSION'
 # Only forward the protocol version if it was set locally (i.e. the HOANotifications feature flag is on).
 test -n '$WARP_CLI_AGENT_PROTOCOL_VERSION' && export WARP_CLI_AGENT_PROTOCOL_VERSION='$WARP_CLI_AGENT_PROTOCOL_VERSION'
-hook="'$(printf "{\"hook\": \"SSH\", \"value\": {\"socket_path\": \"'$SSH_SOCKET_DIR/$WARP_SESSION_ID'\", \"remote_shell\": \"%s\", \"session_id\": '"$WARP_SESSION_ID"', \"remote_session_id\": '"$remote_session_id"'}}" "${SHELL##*/}" | command -p od -An -v -tx1 | command -p tr -d " \n")'"
+hook="'$(printf "{\"hook\": \"SSH\", \"value\": {\"socket_path\": \"'$control_path'\", \"remote_shell\": \"%s\", \"session_id\": '"$WARP_SESSION_ID"', \"remote_session_id\": '"$remote_session_id"', \"external_control_master\": '"$external_control_master"'}}" "${SHELL##*/}" | command -p od -An -v -tx1 | command -p tr -d " \n")'"
 printf '$OSC_START$DCS_JSON_MARKER$OSC_PARAM_SEPARATOR%s$OSC_END' "'$hook'"
 
 if test "'"${SHELL##*/}" != "bash" -a "${SHELL##*/}" != "zsh"'"; then

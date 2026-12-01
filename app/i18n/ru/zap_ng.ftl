@@ -1418,6 +1418,7 @@ settings-appearance-theme-sync-os-description = Автоматически пе�
 settings-appearance-custom-icon-label = Настройте иконку приложения
 settings-appearance-custom-icon-bundle-warning = Для изменения иконки приложения требуется собранная версия приложения (bundle).
 settings-appearance-custom-icon-restart-warning = Возможно, потребуется перезапустить ZapNG, чтобы MacOS применил выбранный стиль иконки.
+settings-appearance-show-dock-icon = Показывать ZapNG в Dock
 
 # Window widgets
 settings-appearance-window-custom-size-label = Открывать новые окна с заданным размером
@@ -1860,6 +1861,14 @@ keybinding-desc-workspace-toggle-resource-center = Переключить цен
 keybinding-desc-workspace-export-all-warp-drive-objects = Экспортировать все объекты ZapNG Drive
 keybinding-desc-workspace-install-cli = Установить команду Oz CLI
 keybinding-desc-workspace-uninstall-cli = Удалить команду Oz CLI
+keybinding-desc-workspace-install-control-cli = Установить команду ZapNG control CLI
+keybinding-desc-workspace-uninstall-control-cli = Удалить команду ZapNG control CLI
+control-cli-installed-toast = ZapNG control CLI установлен. Теперь можно запускать '{ $command }' из командной строки.
+control-cli-install-failed = Не удалось установить команду ZapNG control
+control-cli-uninstalled-toast = Команда ZapNG control удалена.
+control-cli-uninstall-failed = Не удалось удалить команду ZapNG control
+settings-scripting-control-cli-title = Команда ZapNG control CLI
+settings-scripting-control-cli-description = Установите команду { $command }, чтобы управлять ZapNG скриптами из терминала.
 
 # AI assistant / agents
 keybinding-desc-workspace-toggle-ai-assistant = Переключить ZapNG AI
@@ -3146,6 +3155,8 @@ global-search-description = Поиск по файлам во всех теку�
 global-search-unavailable-title = Глобальный поиск недоступен
 global-search-unavailable-description = Для глобального поиска требуется доступ к локальному рабочему пространству. Откройте новую сессию или перейдите к активной сессии для просмотра.
 global-search-remote-description = Для глобального поиска требуется доступ к локальному рабочему пространству, что не поддерживается в удаленных сессиях
+global-search-remote-loading-title = Подключение к удалённой сессии
+global-search-remote-loading-description = Глобальный поиск станет доступен после установления соединения.
 global-search-failed = Не удалось выполнить глобальный поиск.
 
 # Wasm NUX dialog (app/src/wasm_nux_dialog.rs)
@@ -3407,16 +3418,20 @@ agent-message-bar-again-send-to-agent = еще раз, чтобы отправи
 
 onboarding-intention-title = Добро пожаловать в ZapNG
 onboarding-intention-subtitle = Как вы хотите работать?
-onboarding-intention-agent-title = Работайте быстрее с AI-агентами
-onboarding-intention-agent-description = Опыт с приоритетом агентов и поддержкой терминала лучшего класса. Получите терминальные и агентные AI-функции для разработки, такие как:
+onboarding-intention-agent-title = Работайте быстрее с агентами
+onboarding-intention-agent-description = AI-функции для ускорения работы в терминале и рабочих процессов с агентами:
 onboarding-intention-terminal-title = Просто пользоваться терминалом
 onboarding-intention-terminal-badge = Без AI-функций
 onboarding-intention-terminal-description = Современный терминал, оптимизированный для скорости, контекста и контроля, без AI.
 onboarding-ai-feature-warp-agents = Агенты ZapNG
+onboarding-ai-feature-frontier-models = Передовые и открытые модели с агентом ZapNG
+onboarding-ai-feature-fix-terminal-errors = Автоматическая диагностика и исправление ошибок терминала
+onboarding-ai-feature-agentic-control = Агентское управление долго выполняющимися командами и TUI
+onboarding-ai-feature-code-diffs = Просмотр диффов кода и отправка комментариев агентам
 onboarding-ai-feature-oz-cloud-agents-platform = Платформа локальных агентов Oz
 onboarding-ai-feature-next-command-predictions = Предсказание следующей команды
 onboarding-ai-feature-prompt-suggestions = Подсказки промптов
-onboarding-ai-feature-remote-control-agents = Удаленное управление с Claude Code, Codex и другими агентами
+onboarding-ai-feature-remote-control-agents = Удалённое управление Claude Code, Codex и другими агентами
 onboarding-ai-feature-agents-over-ssh = Агенты по SSH
 onboarding-agent-title = Настройте своего агента ZapNG
 onboarding-agent-subtitle = Выберите параметры агента в приложении по умолчанию.

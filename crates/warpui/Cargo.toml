@@ -27,6 +27,8 @@ fontkit-rasterizer = []
 traces = ["zap_ng_ui_core/traces"]
 # Feature enabled only when app is compiled for integration tests.
 integration_tests = ["zap_ng_ui_core/integration_tests"]
+# See warpui_core's defer_scene_build feature.
+defer_scene_build = ["zap_ng_ui_core/defer_scene_build"]
 # If enabled, writes named telemetry events to the info log.  Should never be
 # enabled in release builds without a PII audit of telemetry data.
 log_named_telemetry_events = ["zap_ng_ui_core/log_named_telemetry_events"]

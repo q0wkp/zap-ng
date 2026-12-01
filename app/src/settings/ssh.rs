@@ -9,18 +9,6 @@ use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
 
 define_settings_group!(SshSettings,
     settings: [
-        // NOTE: the storage key and TOML path retain the historical "legacy" naming for
-        // backwards compatibility with existing user settings; do not rename them.
-        enable_ssh_wrapper: EnableSshWrapper {
-            type: bool,
-            default: true,
-            supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-            private: false,
-            storage_key: "EnableSSHWrapper",
-            toml_path: "warpify.ssh.enable_legacy_ssh_wrapper",
-            description: "Whether Warp's SSH wrapper is enabled for SSH sessions.",
-        },
         enable_ssh_auto_discovery: EnableSshAutoDiscovery {
             type: bool,
             default: true,
@@ -50,6 +38,16 @@ define_settings_group!(SshSettings,
             storage_key: "SplitPaneOnSameSshHost",
             toml_path: "warpify.ssh.split_pane_on_same_host",
             description: "Whether splitting a pane whose shell is in an SSH session opens the new pane on the same host, by running the same ssh command (or connecting through the SSH manager with the server's saved credentials) and then changing to the same directory there. Splitting with a chosen shell always opens a local shell.",
+        },
+        reuse_existing_control_master: ReuseExistingSshControlMaster {
+            type: bool,
+            default: false,
+            supported_platforms: SupportedPlatforms::ALL,
+            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            private: false,
+            storage_key: "ReuseExistingSshControlMaster",
+            toml_path: "warpify.ssh.reuse_existing_control_master",
+            description: "Whether the legacy SSH wrapper attaches to an existing SSH ControlMaster for the destination host instead of always creating its own.",
         },
     ]
 );

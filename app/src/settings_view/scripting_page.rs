@@ -3,7 +3,13 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use settings::Setting as _;
+#[cfg(target_os = "macos")]
+use warp_core::channel::ChannelState;
 use warpui::elements::{ChildView, Element, MouseStateHandle};
+#[cfg(target_os = "macos")]
+use warpui::ui_components::button::ButtonVariant;
+#[cfg(target_os = "macos")]
+use warpui::ui_components::components::UiComponent;
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 use super::settings_page::{
@@ -15,17 +21,25 @@ use crate::appearance::Appearance;
 use crate::features::FeatureFlag;
 use crate::report_if_error;
 use crate::settings::{LocalControlMode, LocalControlModeSetting, LocalControlSettings};
+#[cfg(target_os = "macos")]
+use crate::view_components::DismissibleToast;
 use crate::view_components::{Dropdown, DropdownItem};
+#[cfg(target_os = "macos")]
+use crate::workspace::{cli_install, ToastStack};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ScriptingSettingsPageAction {
     SetLocalControlMode(LocalControlMode),
+    #[cfg(target_os = "macos")]
+    InstallWarpControlCli,
 }
 
 pub struct ScriptingSettingsPageView {
     page: PageType<Self>,
     local_only_icon_tooltip_states: RefCell<HashMap<String, MouseStateHandle>>,
     local_control_mode_dropdown: ViewHandle<Dropdown<ScriptingSettingsPageAction>>,
+    #[cfg(target_os = "macos")]
+    warpctrl_installing: bool,
 }
 
 impl ScriptingSettingsPageView {
@@ -47,13 +61,21 @@ impl ScriptingSettingsPageView {
             });
         }
 
+        #[cfg(target_os = "macos")]
+        let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
+            Box::new(WarpControlCliInstallWidget::default()),
+            Box::new(LocalControlModeWidget),
+        ];
+        #[cfg(not(target_os = "macos"))]
+        let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
+            vec![Box::new(LocalControlModeWidget)];
+
         Self {
-            page: PageType::new_uncategorized(
-                vec![Box::new(LocalControlModeWidget)],
-                Some("Scripting"),
-            ),
+            page: PageType::new_uncategorized(widgets, Some("Scripting")),
             local_only_icon_tooltip_states: RefCell::new(HashMap::new()),
             local_control_mode_dropdown,
+            #[cfg(target_os = "macos")]
+            warpctrl_installing: false,
         }
     }
 
@@ -81,6 +103,50 @@ impl ScriptingSettingsPageView {
             );
         });
     }
+
+    #[cfg(target_os = "macos")]
+    fn install_warpctrl(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.warpctrl_installing || cli_install::is_warpctrl_installed() {
+            return;
+        }
+
+        self.warpctrl_installing = true;
+        ctx.notify();
+        let window_id = ctx.window_id();
+        ctx.spawn(
+            async { cli_install::install_warpctrl() },
+            move |view, result, ctx| {
+                view.warpctrl_installing = false;
+                match result {
+                    Ok(()) => {
+                        let command_name = ChannelState::channel().warpctrl_command_name();
+                        let message =
+                            crate::t!("control-cli-installed-toast", command = command_name);
+                        ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
+                            toast_stack.add_ephemeral_toast(
+                                DismissibleToast::success(message),
+                                window_id,
+                                ctx,
+                            );
+                        });
+                    }
+                    Err(error) => {
+                        let message =
+                            format!("{}: {error}", crate::t!("control-cli-install-failed"));
+                        log::warn!("{message}");
+                        ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
+                            toast_stack.add_persistent_toast(
+                                DismissibleToast::error(message),
+                                window_id,
+                                ctx,
+                            );
+                        });
+                    }
+                }
+                ctx.notify();
+            },
+        );
+    }
 }
 
 impl Entity for ScriptingSettingsPageView {
@@ -98,6 +164,8 @@ impl TypedActionView for ScriptingSettingsPageView {
                 });
                 ctx.notify();
             }
+            #[cfg(target_os = "macos")]
+            ScriptingSettingsPageAction::InstallWarpControlCli => self.install_warpctrl(ctx),
         }
     }
 }
@@ -140,6 +208,70 @@ impl From<ViewHandle<ScriptingSettingsPageView>> for SettingsPageViewHandle {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+struct WarpControlCliInstallWidget {
+    install_button_mouse_state: MouseStateHandle,
+}
+
+#[cfg(target_os = "macos")]
+impl SettingsWidget for WarpControlCliInstallWidget {
+    type View = ScriptingSettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "warp control cli command warpctrl install scripting"
+    }
+
+    fn render(
+        &self,
+        view: &Self::View,
+        appearance: &Appearance,
+        _app: &AppContext,
+    ) -> Box<dyn Element> {
+        let installed = cli_install::is_warpctrl_installed();
+        let disabled = view.warpctrl_installing || installed;
+        let label = if view.warpctrl_installing {
+            "Installing…"
+        } else if installed {
+            "Installed"
+        } else {
+            "Install"
+        };
+        let mut button = appearance
+            .ui_builder()
+            .button(
+                ButtonVariant::Secondary,
+                self.install_button_mouse_state.clone(),
+            )
+            .with_text_label(label.to_owned());
+        if disabled {
+            button = button.disabled();
+        }
+        let button = if disabled {
+            button.build().finish()
+        } else {
+            button
+                .build()
+                .on_click(|ctx, _, _| {
+                    ctx.dispatch_typed_action(ScriptingSettingsPageAction::InstallWarpControlCli);
+                })
+                .finish()
+        };
+
+        render_body_item::<ScriptingSettingsPageAction>(
+            crate::t!("settings-scripting-control-cli-title"),
+            None,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            button,
+            Some(crate::t!(
+                "settings-scripting-control-cli-description",
+                command = ChannelState::channel().warpctrl_command_name()
+            )),
+        )
+    }
+}
 struct LocalControlModeWidget;
 
 impl SettingsWidget for LocalControlModeWidget {
@@ -167,7 +299,7 @@ impl SettingsWidget for LocalControlModeWidget {
             ToggleState::Enabled,
             appearance,
             ChildView::new(&view.local_control_mode_dropdown).finish(),
-            Some("zapngctrl allows for scripting ZapNG's UI.  Use with care.'".to_owned()),
+            Some("zapngctrl allows for scripting ZapNG's UI. Use with care.".to_owned()),
         )
     }
 }

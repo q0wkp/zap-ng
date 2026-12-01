@@ -95,7 +95,7 @@ fn not_installed_when_plugins_key_missing() {
 }
 
 /// Tests `ClaudeCodePluginManager::is_installed` end-to-end by pointing
-/// `CLAUDE_HOME` at a temp directory with a valid installed_plugins.json.
+/// `CLAUDE_CONFIG_DIR` at a temp directory with a valid installed_plugins.json.
 #[test]
 #[serial_test::serial]
 fn is_installed_via_trait_with_claude_home_env() {
@@ -114,9 +114,9 @@ fn is_installed_via_trait_with_claude_home_env() {
     )
     .unwrap();
 
-    std::env::set_var("CLAUDE_HOME", dir.path());
+    std::env::set_var("CLAUDE_CONFIG_DIR", dir.path());
     let result = ClaudeCodePluginManager::new(None, None, None).is_installed();
-    std::env::remove_var("CLAUDE_HOME");
+    std::env::remove_var("CLAUDE_CONFIG_DIR");
 
     assert!(result);
 }
@@ -126,9 +126,9 @@ fn is_installed_via_trait_with_claude_home_env() {
 fn not_installed_via_trait_when_claude_home_empty() {
     let dir = tempfile::tempdir().unwrap();
 
-    std::env::set_var("CLAUDE_HOME", dir.path());
+    std::env::set_var("CLAUDE_CONFIG_DIR", dir.path());
     let result = ClaudeCodePluginManager::new(None, None, None).is_installed();
-    std::env::remove_var("CLAUDE_HOME");
+    std::env::remove_var("CLAUDE_CONFIG_DIR");
 
     assert!(!result);
 }

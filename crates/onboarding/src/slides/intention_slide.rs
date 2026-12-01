@@ -211,7 +211,7 @@ impl IntentionSlide {
                 .ui_builder()
                 .paragraph(localized(
                     "onboarding-intention-agent-title",
-                    "Build faster with AI agents",
+                    "Build faster with agents",
                 ))
                 .with_style(UiComponentStyles {
                     font_size: Some(16.),
@@ -252,7 +252,7 @@ impl IntentionSlide {
         let description = FormattedTextElement::from_str(
             localized(
                 "onboarding-intention-agent-description",
-                "An agent-first experience with best in class terminal support. Get terminal and agent driven development AI features like:",
+                "Get AI features to accelerate terminal and agent-driven workflows:",
             ),
             appearance.ui_font_family(),
             14.,
@@ -265,22 +265,25 @@ impl IntentionSlide {
 
         let checklist = {
             let items = [
-                localized("onboarding-ai-feature-warp-agents", "ZapNG agents"),
                 localized(
-                    "onboarding-ai-feature-oz-cloud-agents-platform",
-                    "Oz local agents platform",
+                    "onboarding-ai-feature-frontier-models",
+                    "Use frontier and open-weight models with ZapNG Agent",
                 ),
                 localized(
-                    "onboarding-ai-feature-next-command-predictions",
-                    "Next command predictions",
+                    "onboarding-ai-feature-fix-terminal-errors",
+                    "Automatically diagnose and fix terminal errors",
                 ),
                 localized(
-                    "onboarding-ai-feature-prompt-suggestions",
-                    "Prompt suggestions",
+                    "onboarding-ai-feature-agentic-control",
+                    "Agentic control of long-running commands and TUIs",
+                ),
+                localized(
+                    "onboarding-ai-feature-code-diffs",
+                    "Review code diffs and send comments directly to agents",
                 ),
                 localized(
                     "onboarding-ai-feature-remote-control-agents",
-                    "Remote control with Claude Code, Codex, and other agents",
+                    "Remote control for Claude Code, Codex, and other agents",
                 ),
                 localized("onboarding-ai-feature-agents-over-ssh", "Agents over SSH"),
             ];

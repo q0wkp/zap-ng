@@ -19,6 +19,7 @@ pub mod spawner;
 #[cfg(unix)]
 pub mod terminal_attributes;
 pub mod terminal_manager;
+mod terminal_view_adaptor;
 #[cfg(unix)]
 mod unix;
 
@@ -32,6 +33,9 @@ use serde::{Deserialize, Serialize};
 use shell::ShellStarter;
 
 pub use self::terminal_manager::{get_shell_starter, TerminalManager};
+pub(crate) use self::terminal_view_adaptor::{
+    create_terminal_view_surface, terminal_view_restored_blocks, TerminalViewSurfaceConfig,
+};
 #[cfg(unix)]
 pub use self::unix::*;
 use super::SizeInfo;
@@ -95,6 +99,11 @@ pub struct PtyOptions {
     // Refers to the original SSH wrapper that uses ControlMaster and
     // requires overwriting the user's SSH command at the shell layer.
     pub enable_ssh_wrapper: bool,
+    /// Whether the legacy SSH wrapper should attach to an existing
+    /// ControlMaster for the destination host (discovered via `ssh -G` and
+    /// verified with `ssh -O check`) instead of always creating its own.
+    #[serde(default)]
+    pub reuse_ssh_control_master: bool,
     pub shell_debug_mode: bool,
     pub honor_ps1: bool,
     /// Whether the Node.js Version context chip is enabled for this session. When

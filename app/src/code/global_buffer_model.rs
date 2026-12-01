@@ -218,6 +218,7 @@ pub enum GlobalBufferModelEvent {
     },
     FileSaved {
         file_id: FileId,
+        content_version: ContentVersion,
     },
     FailedToSave {
         file_id: FileId,
@@ -225,9 +226,7 @@ pub enum GlobalBufferModelEvent {
     },
     /// A remote buffer update conflicted with local edits.
     /// The UI should present a resolution dialog.
-    RemoteBufferConflict {
-        file_id: FileId,
-    },
+    RemoteBufferConflict { file_id: FileId },
     /// A server-local buffer was updated from a file-watcher event.
     /// Carries the incremental diff edits for the ServerModel to push
     /// to connected clients as `BufferUpdatedPush`.
@@ -281,7 +280,9 @@ pub struct GlobalBufferModel {
 impl GlobalBufferModel {
     pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
         #[cfg(feature = "local_fs")]
-        _ctx.subscribe_to_model(&FileModel::handle(_ctx), Self::handle_file_model_events);
+        _ctx.subscribe_to_model(&FileModel::handle(_ctx), |me, _, event, ctx| {
+            me.handle_file_model_events(event, ctx)
+        });
 
         Self {
             location_to_id: BiMap::new(),
@@ -301,7 +302,7 @@ impl GlobalBufferModel {
     pub fn subscribe_to_remote_server_manager(ctx: &mut ModelContext<Self>) {
         use remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
         let mgr = RemoteServerManager::handle(ctx);
-        ctx.subscribe_to_model(&mgr, |me, event, ctx| {
+        ctx.subscribe_to_model(&mgr, |me, _, event, ctx| {
             if let RemoteServerManagerEvent::BufferUpdated {
                 host_id,
                 path,
@@ -743,7 +744,10 @@ impl GlobalBufferModel {
                 if let Some(state) = self.buffers.get_mut(id) {
                     state.set_base_content_version(*version);
                 }
-                ctx.emit(GlobalBufferModelEvent::FileSaved { file_id: *id });
+                ctx.emit(GlobalBufferModelEvent::FileSaved {
+                    file_id: *id,
+                    content_version: *version,
+                });
             }
             FileModelEvent::FailedToSave { id, error } => {
                 ctx.emit(GlobalBufferModelEvent::FailedToSave {
@@ -1176,7 +1180,7 @@ impl GlobalBufferModel {
             };
             if let Some(client) = client_for_sub {
                 let path_for_edit = path_str.clone();
-                ctx.subscribe_to_model(&buffer, move |me, event, ctx| {
+                ctx.subscribe_to_model(&buffer, move |me, _, event, ctx| {
                     if let BufferEvent::ContentChanged { delta, origin, .. } = event {
                         // Skip server-originated changes to prevent echo loop.
                         // Server pushes applied via insert_at_char_offset_ranges
@@ -1620,7 +1624,12 @@ impl GlobalBufferModel {
     /// `ContentChanged` 的订阅)实时同步过用户编辑,这里只需发一个 `SaveBuffer`
     /// 触发 daemon 落盘。请求成功后 emit `FileSaved`,让编辑器/标签更新已保存状态。
     #[cfg(feature = "local_tty")]
-    pub fn save_remote_buffer(&mut self, file_id: FileId, ctx: &mut ModelContext<Self>) {
+    pub fn save_remote_buffer(
+        &mut self,
+        file_id: FileId,
+        content_version: ContentVersion,
+        ctx: &mut ModelContext<Self>,
+    ) {
         let Some(LocalOrRemotePath::Remote(remote_path)) =
             self.location_to_id.get_by_right(&file_id).cloned()
         else {
@@ -1667,7 +1676,10 @@ impl GlobalBufferModel {
                     use remote_server::proto::save_buffer_response::Result as SaveResult;
                     match response.result {
                         Some(SaveResult::Success(_)) | None => {
-                            ctx.emit(GlobalBufferModelEvent::FileSaved { file_id });
+                            ctx.emit(GlobalBufferModelEvent::FileSaved {
+                                file_id,
+                                content_version,
+                            });
                         }
                         Some(SaveResult::Error(err)) => {
                             // 把远端保存失败上抛给编辑器,显示失败提示。

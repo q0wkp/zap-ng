@@ -274,7 +274,8 @@ impl LocalCodeEditorView {
     }
 
     fn perform_save(&mut self, file_id: FileId, ctx: &mut ViewContext<Self>) {
-        self.base_content_version = Some(self.editor.as_ref(ctx).version(ctx));
+        let content_version = self.editor.as_ref(ctx).version(ctx);
+        self.base_content_version = Some(content_version);
 
         // 远端 SSH 文件:走 buffer-sync 的 `SaveBuffer` 协议落盘。不能用下面的本地
         // `FileModel` 路径 —— Remote buffer 没有本地路径,会得到 `NoFilePath`。
@@ -285,8 +286,9 @@ impl LocalCodeEditorView {
                 .as_ref(ctx)
                 .is_remote(file_id);
             if is_remote {
-                GlobalBufferModel::handle(ctx)
-                    .update(ctx, |model, ctx| model.save_remote_buffer(file_id, ctx));
+                GlobalBufferModel::handle(ctx).update(ctx, |model, ctx| {
+                    model.save_remote_buffer(file_id, content_version, ctx)
+                });
                 return;
             }
         }
@@ -553,7 +555,6 @@ impl LocalCodeEditorView {
             if event.file_id() != file_id {
                 return;
             }
-            me.update_diff_hunk_gutter_buttons(ctx);
             match event {
                 GlobalBufferModelEvent::BufferLoaded {
                     content_version, ..
@@ -565,11 +566,11 @@ impl LocalCodeEditorView {
                     if me.base_content_version.is_some() {
                         me.base_content_version = Some(*content_version);
                         ctx.notify();
-                        return;
+                    } else {
+                        me.base_content_version = Some(*content_version);
+                        me.on_file_loaded(ctx);
+                        ctx.emit(LocalCodeEditorEvent::FileLoaded);
                     }
-                    me.base_content_version = Some(*content_version);
-                    me.on_file_loaded(ctx);
-                    ctx.emit(LocalCodeEditorEvent::FileLoaded);
                 }
                 GlobalBufferModelEvent::FailedToLoad { error, .. } => {
                     me.is_new_file = true;
@@ -589,7 +590,10 @@ impl LocalCodeEditorView {
                         me.base_content_version = Some(*content_version);
                     }
                 }
-                GlobalBufferModelEvent::FileSaved { .. } => {
+                GlobalBufferModelEvent::FileSaved {
+                    content_version, ..
+                } => {
+                    me.base_content_version = Some(*content_version);
                     me.has_remote_conflict = false;
                     ctx.emit(LocalCodeEditorEvent::FileSaved);
                 }
@@ -607,6 +611,8 @@ impl LocalCodeEditorView {
                     // Not relevant for local code editors.
                 }
             }
+
+            me.update_diff_hunk_gutter_buttons(ctx);
         });
     }
 

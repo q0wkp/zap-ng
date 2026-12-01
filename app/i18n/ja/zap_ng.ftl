@@ -1357,6 +1357,7 @@ settings-appearance-theme-sync-os-description = システムに合わせてラ�
 settings-appearance-custom-icon-label = アプリアイコンをカスタマイズ
 settings-appearance-custom-icon-bundle-warning = アプリアイコンの変更にはアプリがバンドルされている必要があります。
 settings-appearance-custom-icon-restart-warning = MacOS で希望のアイコンスタイルを適用するには ZapNG の再起動が必要な場合があります。
+settings-appearance-show-dock-icon = ZapNG を Dock に表示
 
 # Window widgets
 settings-appearance-window-custom-size-label = カスタムサイズで新規ウィンドウを開く
@@ -1793,6 +1794,14 @@ keybinding-desc-workspace-toggle-resource-center = リソースセンターを�
 keybinding-desc-workspace-export-all-warp-drive-objects = すべての ZapNG Drive オブジェクトをエクスポート
 keybinding-desc-workspace-install-cli = Oz CLI コマンドをインストール
 keybinding-desc-workspace-uninstall-cli = Oz CLI コマンドをアンインストール
+keybinding-desc-workspace-install-control-cli = ZapNG コントロール CLI コマンドをインストール
+keybinding-desc-workspace-uninstall-control-cli = ZapNG コントロール CLI コマンドをアンインストール
+control-cli-installed-toast = ZapNG コントロール CLI をインストールしました。コマンドラインから '{ $command }' を実行できます。
+control-cli-install-failed = ZapNG コントロールコマンドのインストールに失敗しました
+control-cli-uninstalled-toast = ZapNG コントロールコマンドをアンインストールしました。
+control-cli-uninstall-failed = ZapNG コントロールコマンドのアンインストールに失敗しました
+settings-scripting-control-cli-title = ZapNG コントロール CLI コマンド
+settings-scripting-control-cli-description = ターミナルから ZapNG をスクリプトで操作する { $command } コマンドをインストールします。
 
 # AI assistant / agents
 keybinding-desc-workspace-toggle-ai-assistant = ZapNG AI を切り替え
@@ -2962,6 +2971,8 @@ global-search-description = 現在のディレクトリ全体のファイル内�
 global-search-unavailable-title = グローバル検索を利用できません
 global-search-unavailable-description = グローバル検索にはローカルワークスペースへのアクセスが必要です。新しいセッションを開くか、アクティブなセッションに移動してください。
 global-search-remote-description = グローバル検索にはローカルワークスペースへのアクセスが必要で、リモートセッションでは未対応です
+global-search-remote-loading-title = リモートセッションに接続中
+global-search-remote-loading-description = 接続が完了するとグローバル検索が利用可能になります。
 global-search-failed = グローバル検索に失敗しました。
 
 # Wasm NUX dialog (app/src/wasm_nux_dialog.rs)
@@ -3211,16 +3222,20 @@ agent-message-bar-again-send-to-agent = 再度押すとエージェントに送�
 
 onboarding-intention-title = ZapNG へようこそ
 onboarding-intention-subtitle = どのように作業しますか？
-onboarding-intention-agent-title = AI エージェントでより速く開発する
-onboarding-intention-agent-description = クラス最高のターミナルサポートを備えたエージェントファースト体験。次のようなターミナル/エージェント駆動の AI 機能を利用できます:
+onboarding-intention-agent-title = エージェントでより速く開発する
+onboarding-intention-agent-description = ターミナルとエージェント駆動のワークフローを加速する AI 機能を利用できます:
 onboarding-intention-terminal-title = ターミナルとして使う
 onboarding-intention-terminal-badge = AI 機能なし
 onboarding-intention-terminal-description = AI を使わず、速度・コンテキスト・コントロールに最適化されたモダンなターミナル。
 onboarding-ai-feature-warp-agents = ZapNG エージェント
+onboarding-ai-feature-frontier-models = フロンティアモデルとオープンウェイトモデルを ZapNG エージェントで利用
+onboarding-ai-feature-fix-terminal-errors = ターミナルエラーを自動的に診断して修正
+onboarding-ai-feature-agentic-control = 長時間実行されるコマンドや TUI をエージェントが操作
+onboarding-ai-feature-code-diffs = コードの差分をレビューし、コメントを直接エージェントに送信
 onboarding-ai-feature-oz-cloud-agents-platform = Oz ローカルエージェントプラットフォーム
 onboarding-ai-feature-next-command-predictions = 次コマンド予測
 onboarding-ai-feature-prompt-suggestions = プロンプト候補
-onboarding-ai-feature-remote-control-agents = Claude Code、Codex、その他エージェントによるリモートコントロール
+onboarding-ai-feature-remote-control-agents = Claude Code、Codex、その他のエージェントのリモートコントロール
 onboarding-ai-feature-agents-over-ssh = SSH 経由のエージェント
 onboarding-agent-title = ZapNG エージェントをカスタマイズ
 onboarding-agent-subtitle = アプリ内エージェントの既定値を選択します。

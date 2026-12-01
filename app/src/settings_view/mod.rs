@@ -90,6 +90,7 @@ pub mod pane_manager;
 // ZapNG Wave 6-8:`referrals_page` / `show_blocks_view` 随 `ReferralsClient` /
 // `BlockClient` trait 物理删 —— 两个页面全部 stub Err / 空列表,本地无价值。
 mod scripting_page;
+mod set_default_model_modal;
 mod settings_file_footer;
 pub(crate) mod settings_page;
 // ZapNG Wave 7-3:`telemetry` 随唯一 variant `EnvironmentsPageOpened` (ambient-agent UI)
@@ -377,6 +378,7 @@ pub mod flags {
     pub const SSH_AUTO_DISCOVERY_CONTEXT_FLAG: &str = "SSH_Auto_Discovery";
     pub const SSH_DEFAULT_KEEPALIVE_CONTEXT_FLAG: &str = "SSH_Default_Keepalive";
     pub const SPLIT_PANE_ON_SAME_SSH_HOST_CONTEXT_FLAG: &str = "Split_Pane_On_Same_SSH_Host";
+    pub const SSH_REUSE_CONTROL_MASTER_CONTEXT_FLAG: &str = "SSH_Reuse_Control_Master";
     pub const NOTIFICATIONS_CONTEXT_FLAG: &str = "Notifications_Enabled";
     pub const LINK_TOOLTIP_CONTEXT_FLAG: &str = "Link_Tooltip";
     pub const COMPACT_MODE_CONTEXT_FLAG: &str = "Compact_Mode_Enabled";
@@ -423,6 +425,9 @@ pub mod flags {
     pub const THINKING_DISPLAY_NEVER_SHOW: &str = "Thinking_Display_NeverShow";
     pub const PROMPT_SUBMISSION_INTERRUPT: &str = "Prompt_Submission_Interrupt";
     pub const PROMPT_SUBMISSION_QUEUE: &str = "Prompt_Submission_Queue";
+    pub const LRC_SUBMISSION_SEND_IMMEDIATELY: &str = "LRC_Submission_Send_Immediately";
+    pub const LRC_SUBMISSION_QUEUE_UNTIL_COMMAND_COMPLETES: &str =
+        "LRC_Submission_Queue_Until_Command_Completes";
     pub const SHOW_TERMINAL_INPUT_MESSAGE_LINE_FLAG: &str = "Show_Terminal_Input_Message_Line";
     pub const PRESERVE_INPUT_FOCUS_ON_BLOCK_SELECTION_FLAG: &str =
         "Preserve_Input_Focus_On_Block_Selection";
@@ -1730,6 +1735,7 @@ impl SettingsView {
 
     fn handle_ai_page_event(&mut self, event: &AISettingsPageEvent, ctx: &mut ViewContext<Self>) {
         match event {
+            AISettingsPageEvent::ShowModal | AISettingsPageEvent::HideModal => ctx.notify(),
             AISettingsPageEvent::FocusModal => ctx.focus(&self.search_editor),
             AISettingsPageEvent::OpenAIFactCollection => {
                 ctx.emit(SettingsViewEvent::OpenAIFactCollection)
@@ -2081,6 +2087,9 @@ impl SettingsView {
         match page_handle {
             // ZapNG Wave 3-1:`OzCloudAPIKeys` modal arm 随 UI 一同物理删。
             SettingsPageViewHandle::MCPServers(view) => {
+                view.read(app, |view, _| view.get_modal_content(app))
+            }
+            SettingsPageViewHandle::AI(view) => {
                 view.read(app, |view, _| view.get_modal_content(app))
             }
             // CloudSync 模态在页面内通过 Stack 自渲染居中,这里不接管

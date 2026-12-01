@@ -1466,6 +1466,7 @@ settings-appearance-theme-sync-os-description = Automatically switch between lig
 settings-appearance-custom-icon-label = Customize your app icon
 settings-appearance-custom-icon-bundle-warning = Changing the app icon requires the app to be bundled.
 settings-appearance-custom-icon-restart-warning = You may need to restart ZapNG for MacOS to apply the preferred icon style.
+settings-appearance-show-dock-icon = Show ZapNG in Dock
 
 # Window widgets
 settings-appearance-window-custom-size-label = Open new windows with custom size
@@ -1919,6 +1920,14 @@ keybinding-desc-workspace-toggle-resource-center = Toggle resource center
 keybinding-desc-workspace-export-all-warp-drive-objects = Export all ZapNG Drive objects
 keybinding-desc-workspace-install-cli = Install Oz CLI command
 keybinding-desc-workspace-uninstall-cli = Uninstall Oz CLI command
+keybinding-desc-workspace-install-control-cli = Install ZapNG control CLI command
+keybinding-desc-workspace-uninstall-control-cli = Uninstall ZapNG control CLI command
+control-cli-installed-toast = Installed the ZapNG control CLI. You can now run '{ $command }' from the command line.
+control-cli-install-failed = Failed to install the ZapNG control command
+control-cli-uninstalled-toast = Uninstalled the ZapNG control command.
+control-cli-uninstall-failed = Failed to uninstall the ZapNG control command
+settings-scripting-control-cli-title = ZapNG control CLI command
+settings-scripting-control-cli-description = Install the { $command } command to script ZapNG from your terminal.
 
 # AI assistant / agents
 keybinding-desc-workspace-toggle-ai-assistant = Toggle ZapNG AI
@@ -3201,6 +3210,8 @@ global-search-description = Search in files across your current directories.
 global-search-unavailable-title = Global search unavailable
 global-search-unavailable-description = Global search requires access to your local workspace. Open a new session or navigate to an active session to view.
 global-search-remote-description = Global search requires access to your local workspace, which isn't supported in remote sessions
+global-search-remote-loading-title = Connecting to remote session
+global-search-remote-loading-description = Global search will be available once the connection is ready.
 global-search-failed = Global search failed.
 
 # Wasm NUX dialog (app/src/wasm_nux_dialog.rs)
@@ -3450,16 +3461,20 @@ agent-message-bar-again-send-to-agent = again to send to agent
 
 onboarding-intention-title = Welcome to ZapNG
 onboarding-intention-subtitle = How do you want to work?
-onboarding-intention-agent-title = Build faster with AI agents
-onboarding-intention-agent-description = An agent-first experience with best in class terminal support. Get terminal and agent driven development AI features like:
+onboarding-intention-agent-title = Build faster with agents
+onboarding-intention-agent-description = Get AI features to accelerate terminal and agent-driven workflows:
 onboarding-intention-terminal-title = Just use the terminal
 onboarding-intention-terminal-badge = No AI features
 onboarding-intention-terminal-description = A modern terminal optimized for speed, context, and control without AI.
 onboarding-ai-feature-warp-agents = ZapNG agents
+onboarding-ai-feature-frontier-models = Use frontier and open-weight models with ZapNG Agent
+onboarding-ai-feature-fix-terminal-errors = Automatically diagnose and fix terminal errors
+onboarding-ai-feature-agentic-control = Agentic control of long-running commands and TUIs
+onboarding-ai-feature-code-diffs = Review code diffs and send comments directly to agents
 onboarding-ai-feature-oz-cloud-agents-platform = Oz local agents platform
 onboarding-ai-feature-next-command-predictions = Next command predictions
 onboarding-ai-feature-prompt-suggestions = Prompt suggestions
-onboarding-ai-feature-remote-control-agents = Remote control with Claude Code, Codex, and other agents
+onboarding-ai-feature-remote-control-agents = Remote control for Claude Code, Codex, and other agents
 onboarding-ai-feature-agents-over-ssh = Agents over SSH
 onboarding-agent-title = Customize your ZapNG Agent
 onboarding-agent-subtitle = Select your in-app agent's defaults.

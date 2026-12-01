@@ -346,10 +346,18 @@ fn pane_row_background(
     is_in_multi_selection: bool,
     is_hovered: bool,
     is_being_dragged: bool,
+    in_colored_group: bool,
     theme: &WarpTheme,
 ) -> Option<ThemeFill> {
     if let Some(color) = pane_color {
-        let opacity = if is_selected || is_hovered || is_in_multi_selection {
+        let is_highlighted = is_selected || is_hovered || is_in_multi_selection;
+        // Member of a colored group: the group container already paints this
+        // color behind the row at idle, so stay transparent at rest to avoid
+        // double-tinting that makes the row look lighter than the container.
+        if in_colored_group && !is_highlighted {
+            return None;
+        }
+        let opacity = if is_highlighted {
             TAB_COLOR_HOVER_OPACITY
         } else {
             TAB_COLOR_OPACITY
@@ -400,6 +408,7 @@ fn render_pane_row_element(
         is_in_multi_selection,
         is_in_multi_tab_selection,
         pane_color,
+        in_colored_group,
         badge_mouse_states: _,
         detail_hover_state,
         display_granularity: _,
@@ -432,6 +441,7 @@ fn render_pane_row_element(
             is_in_multi_selection,
             state.is_hovered(),
             is_being_dragged,
+            in_colored_group,
             theme,
         ) {
             container = container.with_background(background);
@@ -696,6 +706,10 @@ pub(super) struct VerticalTabsPanelState {
     pane_row_mouse_states: RefCell<HashMap<PaneId, MouseStateHandle>>,
     pane_title_mouse_states: RefCell<HashMap<PaneId, MouseStateHandle>>,
     pane_badge_mouse_states: RefCell<HashMap<PaneId, PaneRowBadgeMouseStates>>,
+    /// Hover states for the clickable GitHub PR chips on a Summary-mode tab card,
+    /// keyed by the card's representative pane id. A card can show multiple branch
+    /// lines (one per repo/branch), so each entry holds one handle per branch line.
+    summary_pr_badge_mouse_states: RefCell<HashMap<PaneId, Vec<MouseStateHandle>>>,
     detail_pane_badge_mouse_states: RefCell<HashMap<PaneId, PaneRowBadgeMouseStates>>,
     detail_scroll_state: ClippedScrollStateHandle,
     detail_sidecar_mouse_state: MouseStateHandle,
@@ -733,6 +747,7 @@ impl Default for VerticalTabsPanelState {
             pane_row_mouse_states: RefCell::default(),
             pane_title_mouse_states: RefCell::default(),
             pane_badge_mouse_states: RefCell::default(),
+            summary_pr_badge_mouse_states: RefCell::default(),
             detail_pane_badge_mouse_states: RefCell::default(),
             detail_scroll_state: ClippedScrollStateHandle::default(),
             detail_sidecar_mouse_state: Default::default(),
@@ -833,6 +848,10 @@ struct PaneProps<'a> {
     /// otherwise the single-pane menu.
     is_in_multi_tab_selection: bool,
     pane_color: Option<ThemeFill>,
+    /// True when this row is a member of a colored group whose container paints
+    /// the group color behind it. Suppresses the row's own idle color tint so it
+    /// blends into the container instead of double-tinting at rest.
+    in_colored_group: bool,
     badge_mouse_states: PaneRowBadgeMouseStates,
     detail_hover_state: VerticalTabsDetailHoverState,
     display_granularity: VerticalTabsDisplayGranularity,
@@ -922,6 +941,9 @@ struct VerticalTabsSummaryBranchEntry {
     branch_name: String,
     diff_stats: Option<GitLineChanges>,
     pull_request_label: Option<String>,
+    /// Full PR URL backing the chip, used to open the PR in the browser when the
+    /// chip is clicked. Paired with `pull_request_label` (the display text).
+    pull_request_url: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1079,6 +1101,9 @@ fn coalesce_summary_branch_entries(
             }
             if existing.pull_request_label.is_none() {
                 existing.pull_request_label = entry.pull_request_label;
+            }
+            if existing.pull_request_url.is_none() {
+                existing.pull_request_url = entry.pull_request_url;
             }
         } else {
             indices.insert(key, coalesced.len());
@@ -1950,6 +1975,10 @@ fn render_groups(
         .borrow_mut()
         .retain(|id, _| all_pane_ids.contains(id));
     state
+        .summary_pr_badge_mouse_states
+        .borrow_mut()
+        .retain(|id, _| all_pane_ids.contains(id));
+    state
         .pane_title_mouse_states
         .borrow_mut()
         .retain(|id, _| all_pane_ids.contains(id));
@@ -2078,8 +2107,23 @@ fn render_tab_group_internal(
     // Captured into row/group right-click closures so they can pick between
     // the single-pane menu and the multi-tab selection menu.
     let is_in_multi_tab_selection = workspace.is_tab_in_multi_tab_selection(tab_index);
-    let color_mode = compute_tab_group_color_mode(tab, pane_group, &visible_pane_ids, theme, app);
+    let tab_group_for_color = tab.group_id.and_then(|gid| workspace.tab_groups.get(&gid));
+    let color_mode = compute_tab_group_color_mode(
+        tab,
+        pane_group,
+        &visible_pane_ids,
+        theme,
+        tab_group_for_color,
+        app,
+    );
     let per_pane_colors = color_mode.into_per_pane_colors(&visible_pane_ids);
+    // Members of a colored group blend into the group container's colored
+    // background; suppress each member row's own idle color tint so it doesn't
+    // double-tint on top of the container at rest.
+    let in_colored_group = in_tab_group
+        && tab_group_for_color
+            .and_then(|group| group.color.resolve(None))
+            .is_some();
     let is_being_renamed = is_active && workspace.current_workspace_state.is_tab_being_renamed();
     let rename_editor = workspace.tab_rename_editor.clone();
     let has_custom_title = pane_group.custom_title(app).is_some();
@@ -2138,7 +2182,21 @@ fn render_tab_group_internal(
                     .entry(*pane_id)
                     .or_default()
                     .clone();
-                let Some(pane_props) = PaneProps::new(
+                // One persistent hover handle per branch line so each PR chip
+                // highlights independently across frames.
+                let branch_line_count = summary
+                    .as_ref()
+                    .map(|summary| summary.branch_entries.len())
+                    .unwrap_or(0);
+                let pr_badge_mouse_states = {
+                    let mut map = state.summary_pr_badge_mouse_states.borrow_mut();
+                    let handles = map.entry(*pane_id).or_default();
+                    while handles.len() < branch_line_count {
+                        handles.push(MouseStateHandle::default());
+                    }
+                    handles[..branch_line_count].to_vec()
+                };
+                let Some(mut pane_props) = PaneProps::new(
                     pane_group,
                     *pane_id,
                     pane_group_id,
@@ -2167,12 +2225,14 @@ fn render_tab_group_internal(
                 ) else {
                     return Empty::new().finish();
                 };
+                pane_props.in_colored_group = in_colored_group;
                 rows.add_child(render_summary_tab_item(
                     pane_props,
                     summary
                         .as_ref()
                         .expect("summary data must exist in summary mode"),
                     summary_pane_kind_icons,
+                    &pr_badge_mouse_states,
                     app,
                 ));
                 return rows.finish();
@@ -2231,6 +2291,7 @@ fn render_tab_group_internal(
                         is_last: row_idx + 1 == total_rows,
                     };
                 }
+                pane_props.in_colored_group = in_colored_group;
                 let view_mode = *TabSettings::as_ref(app).vertical_tabs_view_mode.value();
                 let row = match view_mode {
                     VerticalTabsViewMode::Compact => render_compact_pane_row(pane_props, app),
@@ -2788,6 +2849,12 @@ fn render_grouped_tabs_header(
         .with_child(action_buttons)
         .finish();
 
+    // Resolve the group's color so the header tints to match its member tabs.
+    let group_color_fill: Option<ThemeFill> = group
+        .color
+        .resolve(None)
+        .map(|c| c.to_ansi_color(&theme.terminal_colors().normal).into());
+
     let mut hoverable = Hoverable::new(mouse_states.header.clone(), move |state| {
         let border_fill = if is_header_selected {
             internal_colors::fg_overlay_3(theme)
@@ -2798,7 +2865,15 @@ fn render_grouped_tabs_header(
             .with_padding(Padding::uniform(GROUP_HORIZONTAL_PADDING))
             .with_corner_radius(CornerRadius::with_all(Radius::Pixels(ROW_CORNER_RADIUS)))
             .with_border(Border::all(1.).with_border_fill(border_fill));
-        if is_header_selected || state.is_hovered() {
+        if let Some(color) = group_color_fill {
+            // Colored group: the group container paints the idle color behind the
+            // header, so only tint on hover/selected. Painting the idle color
+            // here too would double-tint and make the header look a shade lighter
+            // than the container.
+            if is_header_selected || state.is_hovered() {
+                container = container.with_background(color.with_opacity(TAB_COLOR_HOVER_OPACITY));
+            }
+        } else if is_header_selected || state.is_hovered() {
             container = container.with_background(internal_colors::fg_overlay_2(theme));
         }
         let header = container.finish();
@@ -2838,6 +2913,10 @@ fn render_grouped_tabs_header(
         ctx.dispatch_typed_action(WorkspaceAction::ToggleTabGroupCollapsed(group_id));
     });
     hoverable = hoverable.on_double_click(move |ctx, _, _| {
+        // The first click of a double-click already toggled the group's collapsed
+        // state via `on_click`. Undo that toggle so double-clicking to rename leaves
+        // the group's expanded/collapsed state unchanged.
+        ctx.dispatch_typed_action(WorkspaceAction::ToggleTabGroupCollapsed(group_id));
         ctx.dispatch_typed_action(WorkspaceAction::RenameTabGroup(group_id));
     });
     hoverable = hoverable.on_right_click(move |ctx, _, position| {
@@ -2849,8 +2928,9 @@ fn render_grouped_tabs_header(
     hoverable.finish()
 }
 
-/// Renders a tab group: pane-like header followed by indented member rows. Background only paints
-/// on hover or when a member is active.
+/// Renders a tab group: pane-like header followed by indented member rows. A colored group fills
+/// the container with the group color so the header and member rows blend into one colored block; an
+/// uncolored group only paints its background on hover or when a member is active.
 fn render_grouped_tab_container(
     state: &VerticalTabsPanelState,
     workspace: &Workspace,
@@ -2959,7 +3039,17 @@ fn render_grouped_tab_container(
             }
         }
 
-        let background = if hover_state.is_hovered() || any_member_active {
+        // When the group is colored, back the container with the group color at
+        // the same idle opacity a member row uses, so member rows blend into the
+        // container and the group reads as one colored block. Fall back to the
+        // neutral hover/active highlight when the group has no color.
+        let group_color_fill: Option<ThemeFill> = group
+            .color
+            .resolve(None)
+            .map(|c| c.to_ansi_color(&theme.terminal_colors().normal).into());
+        let background = if let Some(color) = group_color_fill {
+            color.with_opacity(TAB_COLOR_OPACITY)
+        } else if hover_state.is_hovered() || any_member_active {
             internal_colors::fg_overlay_1(theme)
         } else {
             ThemeFill::Solid(ColorU::transparent_black())
@@ -2967,18 +3057,34 @@ fn render_grouped_tab_container(
 
         // Pane view: uniform `GROUP_HORIZONTAL_PADDING` matches ungrouped-tab body padding.
         // Tab view: only apply bottom padding when expanded so a collapsed group has no trailing band.
+        // Expanded tab grou[s] have equal padding on the bottom and right edge.
         let mut padding = Padding::uniform(0.);
         if needs_outer_horizontal_padding {
             padding = Padding::uniform(GROUP_HORIZONTAL_PADDING);
+            if !is_collapsed {
+                padding = padding.with_bottom(GROUP_HORIZONTAL_PADDING + TAB_GROUP_CONTENT_INSET);
+            }
         } else if !is_collapsed {
             padding = padding.with_bottom(TAB_GROUP_CONTENT_INSET);
         }
 
-        Container::new(content.finish())
+        let mut container = Container::new(content.finish())
             .with_padding(padding)
-            .with_background(background)
-            .with_corner_radius(CornerRadius::with_all(Radius::Pixels(ROW_CORNER_RADIUS)))
-            .finish()
+            .with_background(background);
+        if needs_outer_horizontal_padding {
+            // Pane view: match regular tab containers — flat corners with a top
+            // divider (plus a bottom divider when this is the last item) rather
+            // than a rounded card.
+            container = container.with_border(
+                Border::new(1.)
+                    .with_sides(true, false, last_member_after_index.is_some(), false)
+                    .with_border_fill(internal_colors::fg_overlay_1(theme)),
+            );
+        } else {
+            container = container
+                .with_corner_radius(CornerRadius::with_all(Radius::Pixels(ROW_CORNER_RADIUS)));
+        }
+        container.finish()
     })
     // Right-click on group chrome (not member rows) opens the group menu.
     .on_right_click(move |ctx, _, position| {
@@ -3534,15 +3640,16 @@ fn build_vertical_tabs_summary_data(
                         .current_git_branch(app)
                         .and_then(|branch| normalize_summary_text(&branch)),
                 ) {
+                    let pull_request_url = terminal_view.current_pull_request_url(app);
                     branch_entries.push(VerticalTabsSummaryBranchEntry {
                         repo_path,
                         branch_name,
                         diff_stats: terminal_view.current_diff_line_changes(app),
-                        pull_request_label: terminal_view
-                            .current_pull_request_url(app)
+                        pull_request_label: pull_request_url
                             .as_deref()
                             .map(terminal_pull_request_badge_label)
                             .and_then(|label| normalize_summary_text(&label)),
+                        pull_request_url,
                     });
                 }
             }
@@ -3655,6 +3762,7 @@ impl<'a> PaneProps<'a> {
             is_in_multi_selection,
             is_in_multi_tab_selection,
             pane_color: pane_row_state.pane_color,
+            in_colored_group: false,
             badge_mouse_states: pane_row_state.badge_mouse_states,
             detail_hover_state,
             display_granularity,
@@ -4365,6 +4473,7 @@ fn render_summary_tab_item(
     props: PaneProps<'_>,
     summary: &VerticalTabsSummaryData,
     summary_pane_kind_icons: Option<SummaryPaneKindIcons>,
+    pr_badge_mouse_states: &[MouseStateHandle],
     app: &AppContext,
 ) -> Box<dyn Element> {
     // Region caps for v2 per-line rendering: each region shows at most 3 visible lines
@@ -4519,11 +4628,22 @@ fn render_summary_tab_item(
     }
 
     // Branch region. Each branch line gets the existing 4px top margin from APP-3875.
-    for branch_entry in summary.branch_entries.iter().take(MAX_VISIBLE_BRANCH_LINES) {
+    let pr_chip_entrypoint = chip_entrypoint_for_granularity(props.display_granularity);
+    for (idx, branch_entry) in summary
+        .branch_entries
+        .iter()
+        .take(MAX_VISIBLE_BRANCH_LINES)
+        .enumerate()
+    {
         text_col.add_child(
-            Container::new(render_summary_branch_line(branch_entry, appearance))
-                .with_margin_top(REGION_GAP)
-                .finish(),
+            Container::new(render_summary_branch_line(
+                branch_entry,
+                pr_badge_mouse_states.get(idx).cloned(),
+                pr_chip_entrypoint,
+                appearance,
+            ))
+            .with_margin_top(REGION_GAP)
+            .finish(),
         );
     }
 
@@ -4833,6 +4953,8 @@ fn summary_pane_kind_icon(
 
 fn render_summary_branch_line(
     entry: &VerticalTabsSummaryBranchEntry,
+    pr_badge_mouse_state: Option<MouseStateHandle>,
+    pr_chip_entrypoint: VerticalTabsChipEntrypoint,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
@@ -4859,7 +4981,23 @@ fn render_summary_branch_line(
         ));
         has_right_badges = true;
     }
-    if let Some(pull_request_label) = &entry.pull_request_label {
+    // Prefer the clickable PR badge (opens the PR in the browser) when we have both
+    // the URL and a persistent hover handle for it; fall back to the passive badge
+    // (label only) so the chip still renders even if either is missing.
+    if let (Some(pull_request_label), Some(pull_request_url), Some(mouse_state)) = (
+        entry.pull_request_label.as_ref(),
+        entry.pull_request_url.as_ref(),
+        pr_badge_mouse_state,
+    ) {
+        right_badges.add_child(render_terminal_pull_request_badge(
+            pull_request_label.clone(),
+            pull_request_url.clone(),
+            pr_chip_entrypoint,
+            mouse_state,
+            appearance,
+        ));
+        has_right_badges = true;
+    } else if let Some(pull_request_label) = &entry.pull_request_label {
         right_badges.add_child(render_passive_terminal_pull_request_badge(
             pull_request_label,
             appearance,
@@ -5232,16 +5370,33 @@ fn render_pull_request_badge_content(label: &str, appearance: &Appearance) -> Bo
         .finish()
 }
 
+/// Resolves the rendered color mode for a tab's panes. A tab in a `tab_group`
+/// is fully colored by that group: the group's color applies uniformly, and a
+/// group with no color (the default for a fresh group) renders its members with
+/// no color, ignoring each member's own selected/directory color. An ungrouped
+/// tab uses its own `selected_color`, falling through to per-pane directory
+/// colors when unset.
 fn compute_tab_group_color_mode(
     tab: &TabData,
     pane_group: &PaneGroup,
     visible_pane_ids: &[PaneId],
     theme: &WarpTheme,
+    tab_group: Option<&TabGroup>,
     app: &AppContext,
 ) -> TabGroupColorMode {
-    // Manual override applies to the whole group.
-    if tab.selected_color != SelectedTabColor::Unset {
-        return match tab.color() {
+    // A grouped tab's color is fully owned by its group.
+    if let Some(group) = tab_group {
+        return match group.color.resolve(None) {
+            Some(color) => TabGroupColorMode::Uniform(
+                color.to_ansi_color(&theme.terminal_colors().normal).into(),
+            ),
+            None => TabGroupColorMode::None,
+        };
+    }
+
+    // Ungrouped tab: a manual color override applies to the whole tab.
+    if !matches!(tab.selected_color, SelectedTabColor::Unset) {
+        return match tab.selected_color.resolve(tab.default_directory_color) {
             Some(color) => TabGroupColorMode::Uniform(
                 color.to_ansi_color(&theme.terminal_colors().normal).into(),
             ),

@@ -24,8 +24,9 @@ use super::{
     display_query_without_context_references, find_output_cut, image_tooltip_handles_for_group,
     inline_image_source_label, is_supported_blocklist_image_source, lightbox_trigger_for_section,
     query_context_references, query_prefix_highlight_len, render_scrollable_collapsible_content,
-    should_render_query_and_header, text_sections_with_indices, CollapsibleElementState,
-    CollapsibleExpansionState, OutputCut, QueryContextReference, VisualMarkdownLightboxCollection,
+    should_render_query_and_header, text_sections_with_indices, warping_footer_height,
+    CollapsibleElementState, CollapsibleExpansionState, OutputCut, QueryContextReference,
+    VisualMarkdownLightboxCollection,
 };
 use crate::ai::agent::{
     AIAgentAttachment, AIAgentInput, AIAgentTextSection, AgentOutputImage, AgentOutputImageLayout,
@@ -323,6 +324,26 @@ fn render_scrollable_collapsible_content_returns_none_when_collapsed() {
         content.is_none(),
         "Expected no rendered content when collapsible state is collapsed",
     );
+}
+
+#[test]
+fn warping_footer_height_reserves_a_line_for_the_secondary_element() {
+    // Regression: the warping indicator's footer is a fixed-height, clipped
+    // container. When an agent tip (or fallback-model explanation) is present it
+    // renders on a second line, so the footer must be taller than the
+    // single-line case — otherwise the clip (added to keep action chips from
+    // overflowing narrow panes) hides the tip entirely.
+    let font_size = 13.;
+    let without_tip = warping_footer_height(font_size, false);
+    let with_tip = warping_footer_height(font_size, true);
+
+    assert!(
+        with_tip > without_tip,
+        "footer with a secondary element ({with_tip}) should be taller than without ({without_tip})",
+    );
+    // The extra room must cover the secondary line: its font size
+    // (monospace_font_size - 3) plus the 1px top margin on the tip container.
+    assert_eq!(with_tip - without_tip, (font_size - 3.) + 1.);
 }
 
 #[test]

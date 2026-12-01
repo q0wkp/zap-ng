@@ -1245,13 +1245,10 @@ impl View for AIBlock {
         let mut selectable = SelectableArea::new(
             self.state_handles.selection_handle.clone(),
             move |selection_args, ctx, _| {
-                let selection = selection_args.selection;
-                if let Some(selection) =
-                    selection.as_ref().filter(|selection| !selection.is_empty())
-                {
-                    ctx.dispatch_typed_action(AIBlockAction::CopyOnSelect(selection.clone()));
-                }
-                *selected_text.write() = selection;
+                *selected_text.write() = selection_args
+                    .selection
+                    .filter(|selection| !selection.is_empty());
+                ctx.dispatch_typed_action(AIBlockAction::SelectText);
             },
             SavePosition::new(content.finish(), self.saved_position_id().as_str()).finish(),
         )

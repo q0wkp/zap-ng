@@ -540,6 +540,7 @@ fn parse_dcs_ssh() {
                 remote_shell: "zsh".to_string(),
                 session_id: Some(167303092612201),
                 remote_session_id: Some(167303092612202),
+                external_control_master: false,
             }
         ),
         _ => panic!("incorrect dcs value"),
@@ -547,7 +548,39 @@ fn parse_dcs_ssh() {
 }
 
 #[test]
-fn parse_dcs_precmd() {
+fn parse_dcs_ssh_with_external_control_master() {
+    let bytes = hex_encoded_dcs_string(
+        r#"{
+                "hook": "SSH",
+                "value": {
+                    "socket_path": "/home/user/.ssh/cm-user@host:22",
+                    "remote_shell": "zsh",
+                    "session_id": 167303092612201,
+                    "remote_session_id": 167303092612202,
+                    "external_control_master": true
+                }
+            }"#,
+    );
+    let (_, handler) = parse_bytes(&bytes);
+
+    assert_eq!(handler.d_proto_hooks.len(), 1);
+    match handler.d_proto_hooks.first().unwrap() {
+        DProtoHook::SSH { value } => assert_eq!(
+            *value,
+            SSHValue {
+                socket_path: PathBuf::from("/home/user/.ssh/cm-user@host:22"),
+                remote_shell: "zsh".to_string(),
+                session_id: Some(167303092612201),
+                remote_session_id: Some(167303092612202),
+                external_control_master: true,
+            }
+        ),
+        _ => panic!("incorrect dcs value"),
+    };
+}
+
+#[test]
+fn parse_dcs_precmd_ignores_completion_fields() {
     let bytes = hex_encoded_dcs_string(
         r#"{
                 "hook": "Precmd",
@@ -560,6 +593,7 @@ fn parse_dcs_precmd() {
                     "virtual_env": "",
                     "conda_env": "numpy",
                     "exit_code": 0,
+                    "next_block_id": "block_id",
                     "session_id": 167303092612201
                 }
             }"#,
@@ -588,6 +622,21 @@ fn parse_dcs_precmd() {
         ),
         _ => panic!("incorrect dcs value"),
     };
+}
+
+#[test]
+fn pending_precmd_ignores_completion_fields() {
+    let mut hook = PendingHook::create("Precmd").unwrap();
+    hook.update("exit_code".to_owned(), "127".to_owned());
+    hook.update("next_block_id".to_owned(), "block_id".to_owned());
+    hook.update("session_id".to_owned(), "167303092612201".to_owned());
+
+    match hook.finish() {
+        DProtoHook::Precmd { value } => {
+            assert_eq!(value.session_id, Some(167303092612201));
+        }
+        _ => panic!("incorrect dcs value"),
+    }
 }
 
 #[test]

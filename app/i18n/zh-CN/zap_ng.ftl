@@ -1443,6 +1443,7 @@ settings-appearance-theme-sync-os-description = 当系统切换浅色/深色时�
 settings-appearance-custom-icon-label = 自定义应用图标
 settings-appearance-custom-icon-bundle-warning = 修改应用图标需要应用以 bundle 形式运行。
 settings-appearance-custom-icon-restart-warning = 你可能需要重启 ZapNG 才能让 macOS 应用所选图标样式。
+settings-appearance-show-dock-icon = 在程序坞中显示 ZapNG
 
 # Window widgets
 settings-appearance-window-custom-size-label = 以自定义尺寸打开新窗口
@@ -1843,6 +1844,14 @@ keybinding-desc-workspace-toggle-resource-center = 切换资源中心
 keybinding-desc-workspace-export-all-warp-drive-objects = 导出所有 ZapNG Drive 对象
 keybinding-desc-workspace-install-cli = 安装 Oz CLI 命令
 keybinding-desc-workspace-uninstall-cli = 卸载 Oz CLI 命令
+keybinding-desc-workspace-install-control-cli = 安装 ZapNG 控制命令行工具
+keybinding-desc-workspace-uninstall-control-cli = 卸载 ZapNG 控制命令行工具
+control-cli-installed-toast = 已安装 ZapNG 控制命令行工具，现在可以在命令行中运行 '{ $command }'。
+control-cli-install-failed = 安装 ZapNG 控制命令失败
+control-cli-uninstalled-toast = 已卸载 ZapNG 控制命令。
+control-cli-uninstall-failed = 卸载 ZapNG 控制命令失败
+settings-scripting-control-cli-title = ZapNG 控制命令行工具
+settings-scripting-control-cli-description = 安装 { $command } 命令，在终端里用脚本控制 ZapNG。
 
 # AI 助手 / agent
 keybinding-desc-workspace-toggle-ai-assistant = 切换 ZapNG AI
@@ -3110,6 +3119,8 @@ global-search-description = 在当前目录的文件中搜索。
 global-search-unavailable-title = 全局搜索不可用
 global-search-unavailable-description = 全局搜索需要访问本地工作区。请打开新会话或切换到活动会话后查看。
 global-search-remote-description = 全局搜索需要访问本地工作区，远程会话不支持此功能
+global-search-remote-loading-title = 正在连接远程会话
+global-search-remote-loading-description = 连接就绪后即可使用全局搜索。
 global-search-failed = 全局搜索失败。
 
 # Wasm NUX dialog (app/src/wasm_nux_dialog.rs)
@@ -3340,16 +3351,20 @@ agent-message-bar-again-send-to-agent = 再次发送给智能体
 
 onboarding-intention-title = 欢迎使用 ZapNG
 onboarding-intention-subtitle = 你想如何工作？
-onboarding-intention-agent-title = 使用 AI 智能体更快构建
-onboarding-intention-agent-description = 以智能体优先的体验，同时保留一流终端能力。可使用这些终端与智能体驱动开发能力：
+onboarding-intention-agent-title = 使用智能体更快构建
+onboarding-intention-agent-description = 获取 AI 功能，加速终端与智能体驱动的工作流：
 onboarding-intention-terminal-title = 只使用终端
 onboarding-intention-terminal-badge = 不启用 AI 功能
 onboarding-intention-terminal-description = 现代化终端，专注速度、上下文和控制，不启用 AI。
 onboarding-ai-feature-warp-agents = ZapNG 智能体
+onboarding-ai-feature-frontier-models = 使用 ZapNG 智能体调用前沿与开放权重模型
+onboarding-ai-feature-fix-terminal-errors = 自动诊断并修复终端错误
+onboarding-ai-feature-agentic-control = 由智能体控制长时间运行的命令与 TUI
+onboarding-ai-feature-code-diffs = 审查代码差异并直接向智能体发送评论
 onboarding-ai-feature-oz-cloud-agents-platform = Oz 本地智能体平台
 onboarding-ai-feature-next-command-predictions = 下一条命令预测
 onboarding-ai-feature-prompt-suggestions = 提示词建议
-onboarding-ai-feature-remote-control-agents = 通过 Claude Code、Codex 等智能体进行远程控制
+onboarding-ai-feature-remote-control-agents = 远程控制 Claude Code、Codex 等智能体
 onboarding-ai-feature-agents-over-ssh = SSH 上的智能体
 onboarding-agent-title = 自定义你的 ZapNG 智能体
 onboarding-agent-subtitle = 选择应用内智能体的默认设置。
