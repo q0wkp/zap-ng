@@ -42,7 +42,7 @@ vte.workspace = true
 zap_ng_completer.workspace = true
 zap_ng_core.workspace = true
 zap_ng_util.workspace = true
-zap_ng_ui.workspace = true
+zap_ng_ui_core.workspace = true
 
 [dev-dependencies]
 unicode-segmentation = "1.11.0"

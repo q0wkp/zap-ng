@@ -30,7 +30,10 @@ use super::features::external_editor::ExternalEditorView;
 use super::settings_page::{
     render_body_item, MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget,
 };
-use super::{LocalOnlyIconState, SettingsAction, SettingsSection, ToggleState};
+use super::{
+    flags, LocalOnlyIconState, SettingsAction, SettingsSection, ToggleSettingActionPair,
+    ToggleState,
+};
 use crate::appearance::Appearance;
 use crate::settings::CodeSettings;
 use crate::terminal::general_settings::GeneralSettings;
@@ -210,10 +213,57 @@ impl TypedActionView for CodeSettingsPageView {
 }
 
 pub fn init_actions_from_parent_view<T: Action + Clone>(
-    _app: &mut AppContext,
-    _context: &ContextPredicate,
-    _builder: fn(SettingsAction) -> T,
+    app: &mut AppContext,
+    context: &ContextPredicate,
+    builder: fn(SettingsAction) -> T,
 ) {
+    if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
+        ToggleSettingActionPair::add_toggle_setting_action_pairs_as_bindings(
+            vec![
+                ToggleSettingActionPair::new(
+                    &crate::t!("toggle-suffix-auto-open-code-review-panel"),
+                    builder(SettingsAction::Code(
+                        CodeSettingsPageAction::ToggleAutoOpenCodeReviewPane,
+                    )),
+                    context,
+                    flags::AUTO_OPEN_CODE_REVIEW_PANE_FLAG,
+                ),
+                ToggleSettingActionPair::new(
+                    &crate::t!("toggle-suffix-code-review-button"),
+                    builder(SettingsAction::Code(
+                        CodeSettingsPageAction::ToggleCodeReviewPanel,
+                    )),
+                    context,
+                    flags::SHOW_CODE_REVIEW_BUTTON_FLAG,
+                ),
+                ToggleSettingActionPair::new(
+                    &crate::t!("toggle-suffix-code-review-diff-stats"),
+                    builder(SettingsAction::Code(
+                        CodeSettingsPageAction::ToggleShowCodeReviewDiffStats,
+                    )),
+                    context,
+                    flags::SHOW_CODE_REVIEW_DIFF_STATS_FLAG,
+                ),
+                ToggleSettingActionPair::new(
+                    &crate::t!("toggle-suffix-project-explorer"),
+                    builder(SettingsAction::Code(
+                        CodeSettingsPageAction::ToggleProjectExplorer,
+                    )),
+                    context,
+                    flags::SHOW_PROJECT_EXPLORER,
+                ),
+                ToggleSettingActionPair::new(
+                    &crate::t!("toggle-suffix-global-file-search"),
+                    builder(SettingsAction::Code(
+                        CodeSettingsPageAction::ToggleGlobalSearch,
+                    )),
+                    context,
+                    flags::SHOW_GLOBAL_SEARCH,
+                ),
+            ],
+            app,
+        );
+    }
 }
 
 #[cfg(feature = "local_fs")]

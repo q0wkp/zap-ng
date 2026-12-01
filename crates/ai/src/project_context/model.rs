@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use warpui::{Entity, ModelContext, SingletonEntity};
+use warpui_core::{Entity, ModelContext, SingletonEntity};
 
 /// 默认规则文件列表。顺序 = 优先级(靠前者优先);同目录多个文件
 /// 同时存在时 `RuleAtPath::respected_rule()` 只取优先级最高的一个。

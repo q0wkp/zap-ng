@@ -5,8 +5,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warp_core::safe_info;
-use warpui::keymap::Keystroke;
-use warpui::{Entity, ModelContext, ModelHandle, ViewContext};
+use warpui_core::keymap::Keystroke;
+use warpui_core::{Entity, ModelContext, ModelHandle, ViewContext};
 
 use crate::register::{valid_register_name, BLACK_HOLE_REGISTER};
 
@@ -1799,8 +1799,8 @@ pub struct VimState<'a> {
     pub showcmd: &'a str,
 }
 
-/// This struct is a wrapper around the VimFSA that turns it into a warpui::Entity. We want to keep
-/// the VimFSA independent of our UI framework, so anything involving warpui should live here
+/// This struct is a wrapper around the VimFSA that turns it into a warpui_core::Entity. We want to keep
+/// the VimFSA independent of our UI framework, so anything involving warpui_core should live here
 /// instead.
 #[derive(Default)]
 pub struct VimModel {

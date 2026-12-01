@@ -6,13 +6,14 @@
 
 use std::path::PathBuf;
 
+use markdown_parser::{FormattedTextFragment, FormattedTextInline};
 use prompt_overrides::PromptOverrides;
 use serde::{Deserialize, Serialize};
 use warp_core::channel::ChannelState;
 use warp_core::features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
-use super::llms::{LLMContextWindow, LLMId, LLMPreferences};
+use super::llms::{LLMContextWindow, LLMId, LLMInfo, LLMPreferences, LLMProvider};
 use crate::cloud_object::model::generic_string_model::{
     GenericStringModel, GenericStringObjectId, StringModel,
 };
@@ -27,6 +28,20 @@ use crate::settings::{
 };
 
 pub const PROFILE_NAME_MAX_LENGTH: usize = 50;
+
+/// This threshold currently only applies to GPT 5.4 and GPT 5.5 models.
+pub const LONG_CONTEXT_WARNING_THRESHOLD: u32 = 272_000;
+pub(crate) const LONG_CONTEXT_PRICING_WARNING_URL: &str =
+    "https://developers.openai.com/api/docs/pricing";
+pub(crate) fn long_context_pricing_warning_title() -> FormattedTextInline {
+    vec![
+        FormattedTextFragment::plain_text(crate::t!("settings-ai-openai-long-context-warning")),
+        FormattedTextFragment::hyperlink(
+            crate::t!("common-learn-more"),
+            LONG_CONTEXT_PRICING_WARNING_URL,
+        ),
+    ]
+}
 
 pub mod editor;
 pub mod model_menu_items;
@@ -381,17 +396,22 @@ impl AIExecutionProfile {
     }
 }
 
+/// Resolves the profile's base model, falling back to the default base model.
+fn effective_base_model<'a>(profile: &AIExecutionProfile, app: &'a AppContext) -> &'a LLMInfo {
+    let prefs = LLMPreferences::as_ref(app);
+    profile
+        .base_model
+        .as_ref()
+        .and_then(|id| prefs.get_llm_info(id))
+        .unwrap_or_else(|| prefs.get_default_base_model())
+}
+
 impl AIExecutionProfile {
     pub fn configurable_context_window(&self, app: &AppContext) -> Option<LLMContextWindow> {
-        let prefs = LLMPreferences::as_ref(app);
-        let cw = self
-            .base_model
-            .as_ref()
-            .and_then(|id| prefs.get_llm_info(id))
-            .map(|info| info.context_window.clone())
-            .unwrap_or_else(|| prefs.get_default_base_model().context_window.clone());
-        if cw.is_configurable && cw.max > 0 {
-            Some(cw)
+        let llm = effective_base_model(self, app);
+        if has_configurable_context_window(llm, FeatureFlag::ConfigurableContextWindow.is_enabled())
+        {
+            Some(llm.context_window.clone())
         } else {
             None
         }
@@ -401,6 +421,57 @@ impl AIExecutionProfile {
         let cw = self.configurable_context_window(app)?;
         Some(self.context_window_limit.unwrap_or(cw.default_max))
     }
+
+    pub fn context_window_limit_for_request(&self, app: &AppContext) -> Option<u32> {
+        let llm = effective_base_model(self, app);
+        if !has_configurable_context_window(
+            llm,
+            FeatureFlag::ConfigurableContextWindow.is_enabled(),
+        ) {
+            return None;
+        }
+
+        self.context_window_limit
+            .map(|limit| limit.clamp(llm.context_window.min, llm.context_window.max))
+    }
+
+    pub fn should_show_long_context_pricing_warning(
+        &self,
+        context_window_limit: Option<u32>,
+        app: &AppContext,
+    ) -> bool {
+        let llm = effective_base_model(self, app);
+        should_show_long_context_pricing_warning(
+            llm,
+            Some(
+                context_window_limit
+                    .or(self.context_window_limit)
+                    .unwrap_or(llm.context_window.default_max),
+            ),
+            FeatureFlag::ConfigurableContextWindow.is_enabled(),
+        )
+    }
+}
+
+pub(crate) fn has_configurable_context_window(
+    llm: &LLMInfo,
+    configurable_context_window_enabled: bool,
+) -> bool {
+    llm.context_window.is_configurable
+        && llm.context_window.max > 0
+        && (llm.provider != LLMProvider::OpenAI || configurable_context_window_enabled)
+}
+
+pub(crate) fn should_show_long_context_pricing_warning(
+    llm: &LLMInfo,
+    selected_limit: Option<u32>,
+    configurable_context_window_enabled: bool,
+) -> bool {
+    llm.provider == LLMProvider::OpenAI
+        && has_configurable_context_window(llm, configurable_context_window_enabled)
+        && selected_limit
+            .map(|limit| limit.clamp(llm.context_window.min, llm.context_window.max))
+            .is_some_and(|limit| limit > LONG_CONTEXT_WARNING_THRESHOLD)
 }
 
 pub type AIExecutionProfileObject =
@@ -465,3 +536,7 @@ impl JsonModel for AIExecutionProfile {
         JsonObjectType::AIExecutionProfile
     }
 }
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;

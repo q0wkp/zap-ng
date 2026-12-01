@@ -16,8 +16,8 @@ use futures::executor::block_on;
 use ignore::gitignore::Gitignore;
 use virtual_fs::{Stub, VirtualFS};
 use warp_util::standardized_path::StandardizedPath;
-use warpui::r#async::FutureExt as _;
-use warpui::App;
+use warpui_core::r#async::FutureExt as _;
+use warpui_core::App;
 
 use crate::entry::{DirectoryEntry, Entry, FileMetadata};
 use crate::file_tree_store::{FileTreeEntry, FileTreeEntryState, FileTreeState};
@@ -36,6 +36,7 @@ impl LocalRepoMetadataModel {
             #[cfg(feature = "local_fs")]
             watcher: Default::default(),
             emit_incremental_updates: false,
+            ignored_path_interests: Vec::new(),
         }
     }
 }
@@ -271,7 +272,7 @@ fn test_get_repo_contents() {
                     include_ignored: false,
                     filter: None,
                 };
-                let files = model
+                let result = model
                     .get_repo_contents(
                         &StandardizedPath::from_local_canonicalized(&test_repo).unwrap(),
                         args,
@@ -279,7 +280,8 @@ fn test_get_repo_contents() {
                     .unwrap();
 
                 // Should have 4 files total (file1.txt, file2.rs, file3.py, file4.md)
-                assert_eq!(files.len(), 4);
+                assert_eq!(result.contents.len(), 4);
+                assert!(!result.truncated);
 
                 // Test with non-existent repository
                 let non_existent = StandardizedPath::try_new("/non_existent_repo").unwrap();
@@ -289,7 +291,10 @@ fn test_get_repo_contents() {
                     filter: None,
                 };
                 let non_existent_result = model.get_repo_contents(&non_existent, args);
-                assert!(non_existent_result.is_none());
+                assert!(matches!(
+                    non_existent_result,
+                    Err(RepoMetadataError::RepositoryNotIndexed)
+                ));
             });
         });
     });
@@ -338,12 +343,55 @@ fn test_get_repo_contents_filter_applies_before_cap() {
     let contents = model.get_repo_contents(&repo_path, args).unwrap();
 
     // The single matching file is returned despite sorting past the noise.
-    assert_eq!(contents.len(), 1);
+    assert_eq!(contents.contents.len(), 1);
     assert!(matches!(
-        &contents[0],
+        &contents.contents[0],
         crate::RepoContent::File(file)
             if file.path.to_local_path_lossy() == base.join("needle.rs")
     ));
+}
+
+#[test]
+fn test_get_repo_contents_truncates_to_max_results() {
+    // Use an absolute base path so file metadata is valid on all platforms.
+    let base = std::env::temp_dir().join("trunc_repo");
+    let repo_path = StandardizedPath::try_from_local(&base).unwrap();
+
+    // Build a flat repo with more files than the result cap so traversal stops early.
+    let file_count = crate::local_model::MAX_REPO_CONTENTS_RESULTS + 50;
+    let children: Vec<Entry> = (0..file_count)
+        .map(|i| Entry::File(FileMetadata::new(base.join(format!("file{i}.txt")), false)))
+        .collect();
+    let root = Entry::Directory(DirectoryEntry {
+        path: repo_path.clone(),
+        children,
+        ignored: false,
+        loaded: true,
+    });
+    let state = FileTreeState::new(root, Vec::new(), None);
+
+    let mut model = LocalRepoMetadataModel::new_for_test();
+    model
+        .repositories
+        .insert(repo_path.clone(), IndexedRepoState::Indexed(state));
+
+    let result = model
+        .get_repo_contents(
+            &repo_path,
+            GetContentsArgs {
+                include_folders: false,
+                include_ignored: false,
+                filter: None,
+            },
+        )
+        .unwrap();
+
+    // The result is capped and flagged as truncated rather than erroring.
+    assert_eq!(
+        result.contents.len(),
+        crate::local_model::MAX_REPO_CONTENTS_RESULTS
+    );
+    assert!(result.truncated);
 }
 
 #[cfg(feature = "local_fs")]
@@ -611,7 +659,8 @@ fn test_get_repo_contents_include_ignored() {
                         &StandardizedPath::from_local_canonicalized(&test_repo).unwrap(),
                         args,
                     )
-                    .unwrap();
+                    .unwrap()
+                    .contents;
 
                 let paths: Vec<PathBuf> = contents
                     .iter()
@@ -644,7 +693,8 @@ fn test_get_repo_contents_include_ignored() {
                         &StandardizedPath::from_local_canonicalized(&test_repo).unwrap(),
                         args,
                     )
-                    .unwrap();
+                    .unwrap()
+                    .contents;
 
                 let paths: Vec<PathBuf> = contents
                     .iter()
@@ -784,6 +834,7 @@ fn test_update_file_tree_entry_respects_gitignore() {
         let mutations = block_on(LocalRepoMetadataModel::compute_file_tree_mutations(
             &update,
             &gitignores,
+            &[],
         ));
         LocalRepoMetadataModel::apply_file_tree_mutations(&mut root, mutations, false, false);
 
@@ -1505,6 +1556,7 @@ fn changes_named_through_a_symlinked_directory_land_under_its_target() {
                     update: RepoUpdate| {
             let mutations = block_on(LocalRepoMetadataModel::compute_file_tree_mutations(
                 &update,
+                &[],
                 &[],
             ));
             let update = LocalRepoMetadataModel::apply_file_tree_mutations(

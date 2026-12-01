@@ -31,6 +31,20 @@ pub enum CLIAgentEventType {
     Unknown(String),
 }
 
+/// How a CLI agent event reached Warp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CLIAgentEventSource {
+    /// Structured OSC 777 notification from a rich plugin.
+    RichPlugin,
+    /// Native Codex OSC 9 fallback notification.
+    CodexOsc9Fallback,
+    /// Native OSC 9 fallback notification from another agent (e.g. DeepSeek).
+    NativeOsc9Fallback,
+    /// The `PromptSubmit` ZapNG records itself when its rich input submits a prompt. It says
+    /// nothing about a plugin, so it does not mark the session as rich.
+    RichInputSubmit,
+}
+
 /// Event-specific fields that vary by event type.
 #[allow(dead_code)]
 #[derive(Debug, Clone, Default)]
@@ -55,6 +69,7 @@ pub struct CLIAgentEvent {
     pub cwd: Option<String>,
     pub project: Option<String>,
     pub payload: CLIAgentEventPayload,
+    pub source: CLIAgentEventSource,
 }
 
 /// Version-specific parsers, indexed by (version - 1).

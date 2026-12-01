@@ -45,6 +45,7 @@ use crate::terminal::CLIAgent;
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::themes::theme_chooser::ThemeChooserMode;
 use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
+use crate::workspace::tab_group::TabGroupId;
 use crate::workspace::PaneViewLocator;
 
 /// This enum determines how the search query is initialized when opening command search.
@@ -81,6 +82,27 @@ pub enum RestoreConversationLayout {
 pub enum TabContextMenuAnchor {
     Pointer(Vector2F),
     VerticalTabsKebab,
+}
+
+/// Describes how the new-session dropdown menu was opened so the renderer
+/// can pick the right anchor strategy.
+#[derive(Debug, Clone, Copy)]
+pub enum NewSessionMenuAnchor {
+    /// Menu was opened from the `+` add-tab button. When vertical tabs are
+    /// active, the renderer anchors below the button's save position;
+    /// otherwise the contained position is used directly.
+    AddTabButton(Vector2F),
+    /// Menu was opened by right-clicking the vertical tabs panel.
+    /// Always anchored at the contained pointer position.
+    Pointer(Vector2F),
+}
+
+impl NewSessionMenuAnchor {
+    pub fn position(&self) -> Vector2F {
+        match self {
+            Self::AddTabButton(position) | Self::Pointer(position) => *position,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -146,6 +168,10 @@ pub enum WorkspaceAction {
     CloseNonActiveTabs,
     CloseTabsRight(usize),
     CloseTabsRightActiveTab,
+    /// Close every tab that belongs to the given tab group.
+    CloseTabGroup(TabGroupId),
+    /// Toggle collapsed state for the given tab group.
+    ToggleTabGroupCollapsed(TabGroupId),
     AddDefaultTab,
     AddTerminalTab {
         hide_homepage: bool,
@@ -172,11 +198,11 @@ pub enum WorkspaceAction {
     /// Add a new tab running a local Docker sandbox via `sbx`.
     AddDockerSandboxTab,
     OpenNewSessionMenu {
-        position: Vector2F,
+        anchor: NewSessionMenuAnchor,
     },
     ToggleTabConfigsMenu,
     ToggleNewSessionMenu {
-        position: Vector2F,
+        anchor: NewSessionMenuAnchor,
     },
     SelectNewSessionMenuItem(NewSessionMenuItem),
     AutoupdateFailureLink,
@@ -484,10 +510,6 @@ pub enum WorkspaceAction {
         /// Optional prompt to send after summarization completes successfully.
         initial_prompt: Option<String>,
     },
-    /// Queue a prompt to be sent after the current conversation finishes.
-    QueuePromptForConversation {
-        prompt: String,
-    },
     /// Install the Warp CLI command to /usr/local/bin
     #[cfg(target_os = "macos")]
     InstallCLI,
@@ -691,6 +713,8 @@ impl WorkspaceAction {
             | CloseNonActiveTabs
             | CloseTabsRight(_)
             | CloseTabsRightActiveTab
+            | CloseTabGroup(_)
+            | ToggleTabGroupCollapsed(_)
             | ToggleTabColor { .. }
             | AddDefaultTab
             | AddTerminalTab { .. }
@@ -833,7 +857,6 @@ impl WorkspaceAction {
             | RunCommand { .. }
             | InsertInInput { .. }
             | InsertForkSlashCommand
-            | QueuePromptForConversation { .. }
             | UndoTrash(_)
             | OpenFilePath { .. }
             | ViewObjectInWarpDrive(_)

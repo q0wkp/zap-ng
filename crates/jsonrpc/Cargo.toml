@@ -18,4 +18,4 @@ futures = { workspace = true }
 log = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-zap_ng_ui = { workspace = true }
+zap_ng_ui_core = { workspace = true }

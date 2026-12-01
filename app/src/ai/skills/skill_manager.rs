@@ -18,13 +18,14 @@ use warp_core::channel::ChannelState;
 use warp_core::features::FeatureFlag;
 use warp_core::ui::icons::Icon;
 use warp_core::{report_error, safe_warn};
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::SkillDescriptor;
 use crate::ai::mcp::{McpIntegration, TemplatableMCPServerManager};
 use crate::ai::skills::skill_utils::unique_skills;
 use crate::keyboard::keybinding_file_path;
-use crate::settings::{user_preferences_toml_file_path, AISettings};
+use crate::settings::user_preferences_toml_file_path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SkillManagerEvent {
@@ -59,8 +60,6 @@ impl SkillInventoryItem {
 pub enum BundledSkillActivation {
     /// Always active.
     Always,
-    /// Active only when the built-in feedback skill setting is enabled.
-    FeedbackSkillSetting,
     /// Active only when a specific MCP server is running.
     RequiresMcp(McpIntegration),
     /// Active only when a specific file exists on disk.
@@ -71,7 +70,6 @@ impl BundledSkillActivation {
     pub fn is_enabled(&self, ctx: &AppContext) -> bool {
         match self {
             Self::Always => true,
-            Self::FeedbackSkillSetting => *AISettings::as_ref(ctx).feedback_bundled_skill_enabled,
             Self::RequiresMcp(integration) => {
                 TemplatableMCPServerManager::as_ref(ctx).is_mcp_server_running(*integration)
             }
@@ -165,7 +163,8 @@ impl SkillManager {
 
         if let Some(working_directory) = working_directory {
             let repo_root = repo_metadata::repositories::DetectedRepositories::as_ref(ctx)
-                .get_root_for_path(working_directory);
+                .get_root_for_path(&LocalOrRemotePath::Local(working_directory.to_path_buf()))
+                .and_then(|r| PathBuf::try_from(r).ok());
 
             for (dir, dir_skill_paths) in &self.directory_skills {
                 if is_home_directory(dir) {
@@ -715,7 +714,6 @@ fn icon_for_bundled_skill(skill_id: &str) -> Icon {
 /// file use `RequiresFile` so they only appear when the resource is present.
 fn activation_for_bundled_skill(skill_id: &str, resources_dir: &Path) -> BundledSkillActivation {
     match skill_id {
-        "feedback" => BundledSkillActivation::FeedbackSkillSetting,
         "modify-settings" => {
             BundledSkillActivation::RequiresFile(resources_dir.join("settings_schema.json"))
         }

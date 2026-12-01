@@ -21,12 +21,10 @@ fn ensure_crypto_provider() {
     });
 }
 
-/// 构造一个关闭原生 CA 加载的 builder,避免在难拿到系统证书的环境里 build 失败。
+/// 构造一个不加载任何内置 CA 的 builder,避免在难拿到系统证书的环境里 build 失败。
 fn test_builder() -> reqwest::ClientBuilder {
     ensure_crypto_provider();
-    reqwest::ClientBuilder::new()
-        .tls_built_in_native_certs(false)
-        .tls_built_in_root_certs(false)
+    reqwest::ClientBuilder::new().tls_certs_only(Vec::<reqwest::Certificate>::new())
 }
 
 #[test]

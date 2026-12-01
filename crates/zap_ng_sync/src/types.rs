@@ -45,7 +45,7 @@ impl SyncPlatform {
 }
 
 /// 同步结果
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum SyncResult {
     Success {
         version: i64,

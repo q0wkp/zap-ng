@@ -59,7 +59,9 @@ use crate::ui_components::icons::Icon;
 use crate::ui_components::item_highlight::{ImageOrIcon, ItemHighlightState};
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::EditorSettings;
-use crate::util::openable_file_type::{is_file_content_binary, EditorLayout, FileTarget};
+use crate::util::openable_file_type::{
+    is_file_content_binary, is_markdown_file, EditorLayout, FileTarget,
+};
 #[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::{
     resolve_file_target_to_open_in_warp, resolve_file_target_with_editor_choice,
@@ -1296,8 +1298,9 @@ impl FileTreeView {
                     remote_host_id: None,
                 });
             let root_local = root_path.to_local_path_lossy();
-            if let Some(repo_root) =
-                DetectedRepositories::as_ref(ctx).get_root_for_path(&root_local)
+            if let Some(repo_root) = DetectedRepositories::as_ref(ctx)
+                .get_root_for_path(&LocalOrRemotePath::Local(root_local))
+                .and_then(|r| PathBuf::try_from(r).ok())
             {
                 let repo_entry = {
                     let repo_metadata = RepoMetadataModel::as_ref(ctx);
@@ -2280,28 +2283,52 @@ impl FileTreeView {
 
         match item {
             FileTreeItem::File { metadata, .. } => {
-                if !is_remote {
-                    let path = metadata.path.to_local_path_lossy();
-                    self.open_file(&path, None, ctx);
-                } else {
-                    // 远端文件:图片走图片查看器,其余走 buffer-sync 协议打开。
-                    #[cfg(feature = "local_tty")]
-                    if let Some(host_id) = root_dir.remote_host_id.clone() {
-                        let remote_path = crate::code::buffer_location::RemotePath::new(
-                            host_id,
-                            (*metadata.path).clone(),
-                        );
-                        // `is_supported_image_file` 接受 `impl AsRef<Path>`,而
-                        // `metadata.path` 是 `StandardizedPath`(无 `AsRef<Path>`)——
-                        // 转成本地 PathBuf 仅为取扩展名,远端语义无关。
-                        if crate::util::openable_file_type::is_supported_image_file(
-                            metadata.path.to_local_path_lossy(),
-                        ) {
-                            ctx.emit(FileTreeEvent::OpenRemoteImage { remote_path });
-                        } else {
-                            ctx.emit(FileTreeEvent::OpenRemoteFile { remote_path });
+                if is_remote {
+                    let is_markdown = is_markdown_file(Path::new(metadata.path.as_str()));
+                    if is_markdown {
+                        // Remote Markdown opens in the rendered viewer, as local files do.
+                        if let Some(host_id) = &root_dir.remote_host_id {
+                            let remote_path = warp_util::remote_path::RemotePath::new(
+                                host_id.clone(),
+                                (*metadata.path).clone(),
+                            );
+                            #[cfg(feature = "local_fs")]
+                            let target = if *EditorSettings::as_ref(ctx).prefer_markdown_viewer {
+                                FileTarget::MarkdownViewer(EditorLayout::SplitPane)
+                            } else {
+                                FileTarget::CodeEditor(EditorLayout::SplitPane)
+                            };
+                            #[cfg(not(feature = "local_fs"))]
+                            let target = FileTarget::CodeEditor(EditorLayout::SplitPane);
+                            ctx.emit(FileTreeEvent::OpenFile {
+                                path: LocalOrRemotePath::Remote(remote_path),
+                                target,
+                                line_col: None,
+                            });
+                        }
+                    } else {
+                        // 远端文件:图片走图片查看器,其余走 buffer-sync 协议打开。
+                        #[cfg(feature = "local_tty")]
+                        if let Some(host_id) = root_dir.remote_host_id.clone() {
+                            let remote_path = crate::code::buffer_location::RemotePath::new(
+                                host_id,
+                                (*metadata.path).clone(),
+                            );
+                            // `is_supported_image_file` 接受 `impl AsRef<Path>`,而
+                            // `metadata.path` 是 `StandardizedPath`(无 `AsRef<Path>`)——
+                            // 转成本地 PathBuf 仅为取扩展名,远端语义无关。
+                            if crate::util::openable_file_type::is_supported_image_file(
+                                metadata.path.to_local_path_lossy(),
+                            ) {
+                                ctx.emit(FileTreeEvent::OpenRemoteImage { remote_path });
+                            } else {
+                                ctx.emit(FileTreeEvent::OpenRemoteFile { remote_path });
+                            }
                         }
                     }
+                } else {
+                    let path = metadata.path.to_local_path_lossy();
+                    self.open_file(&path, None, ctx);
                 }
             }
             FileTreeItem::DirectoryHeader { directory, .. } => {

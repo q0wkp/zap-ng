@@ -439,6 +439,9 @@ fn collect_prompt_context(model_id: &str, ctx: &[AIAgentContext]) -> PromptConte
                     branch: branch.clone(),
                 });
             }
+            // The repository and pull request context is sent to Warp's server; the
+            // local prompt templates have no place for it yet.
+            AIAgentContext::Repository { .. } | AIAgentContext::PullRequest { .. } => {}
             AIAgentContext::Skills { skills } => {
                 for s in skills {
                     let path = match &s.reference {

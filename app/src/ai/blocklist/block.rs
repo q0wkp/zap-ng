@@ -23,11 +23,14 @@ use std::cell::OnceCell;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(feature = "local_fs")]
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use ai::agent::action::{AskUserQuestionItem, InsertReviewComment};
+use base64::Engine as _;
 use chrono::Duration;
 use cli_controller::{CLISubagentController, CLISubagentEvent};
 use find::FindState;
@@ -50,12 +53,15 @@ use warp_editor::content::buffer::InitialBufferState;
 #[cfg(feature = "local_fs")]
 use warp_editor::content::edit::resolve_asset_source_relative_to_directory;
 use warp_editor::render::element::VerticalExpansionBehavior;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warp_util::path::ShellFamily;
+use warpui::assets::asset_cache::AssetCache;
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::{
     get_rich_content_position_id, ClippedScrollStateHandle, MainAxisAlignment, MainAxisSize,
     MouseStateHandle, SecretRange, SelectionBound, SelectionHandle, TableStateHandle,
 };
+use warpui::image_cache::ImageType;
 use warpui::keymap::FixedBinding;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::text::SelectionType;
@@ -522,7 +528,7 @@ impl ImportedCommentElementState {
 }
 
 pub(super) struct ImportedCommentGroup {
-    repo_path: PathBuf,
+    repo_path: LocalOrRemotePath,
     base_branch: Option<String>,
     cards: Vec<CommentViewCard>,
     element_states: Vec<ImportedCommentElementState>,
@@ -530,7 +536,7 @@ pub(super) struct ImportedCommentGroup {
 
 impl ImportedCommentGroup {
     fn new(
-        repo_path: PathBuf,
+        repo_path: LocalOrRemotePath,
         base_branch: Option<String>,
         cards: Vec<CommentViewCard>,
         element_states: Vec<ImportedCommentElementState>,
@@ -2490,9 +2496,8 @@ impl AIBlock {
                             .and_then(|language| language.to_extension())
                         {
                             // Since this is a code snippet, construct a fake path name for looking up the language.
-                            let fake_path_string = format!("snippet.{extension}");
-                            let fake_path = std::path::Path::new(&fake_path_string);
-                            view.set_language_with_path(fake_path, ctx);
+                            let fake_path = format!("/snippet.{extension}");
+                            view.set_language_with_local_path(Path::new(&fake_path), ctx);
                         }
                     }
                     let starting_line_number = source.as_ref().and_then(|s| {
@@ -2552,9 +2557,8 @@ impl AIBlock {
 
                     // Apply language immediately on initial creation so restored blocks get syntax highlighting.
                     if let Some(ext) = language.as_ref().and_then(|lang| lang.to_extension()) {
-                        let fake_path_string = format!("snippet.{ext}");
-                        let fake_path = std::path::Path::new(&fake_path_string);
-                        view.set_language_with_path(fake_path, ctx);
+                        let fake_path = format!("/snippet.{ext}");
+                        view.set_language_with_local_path(Path::new(&fake_path), ctx);
                     }
 
                     ctx.notify();
@@ -3724,20 +3728,17 @@ impl AIBlock {
 
     /// Handles find match focus changes by auto-expanding collapsed reasoning blocks
     /// that contain the focused match.
-    fn handle_find_match_focus_change(&mut self, ctx: &mut ViewContext<Self>) {
-        // Get the currently focused match ID from the terminal's find model
-        let focused_match_id = self
-            .find_model
-            .as_ref(ctx)
-            .block_list_find_run()
-            .and_then(|run| match run.focused_match() {
-                Some(crate::terminal::find::BlockListMatch::RichContent { match_id, .. }) => {
-                    Some(*match_id)
-                }
-                _ => None,
-            });
+    /// The number of cached find matches for this AI block. Test-only; used to
+    /// assert that find highlights are cleared when the find bar closes.
+    #[cfg(test)]
+    pub(crate) fn find_match_count(&self) -> usize {
+        self.find_state.match_count()
+    }
 
-        let Some(match_id) = focused_match_id else {
+    fn handle_find_match_focus_change(&mut self, ctx: &mut ViewContext<Self>) {
+        // Get the currently focused match ID from the terminal's find model.
+        // The helper handles both the sync and async find paths.
+        let Some(match_id) = self.find_model.as_ref(ctx).focused_rich_content_match_id() else {
             return;
         };
 
@@ -4059,24 +4060,27 @@ impl AIBlock {
     fn handle_insert_code_review_comments(
         &mut self,
         action_id: AIAgentActionId,
-        repo_path: &Path,
+        repo_path: &Path, // TODO: this should be migrated to str
         comments: &[InsertReviewComment],
         base_branch: Option<&str>,
         ctx: &mut ViewContext<Self>,
     ) {
-        // Canonicalize the repo_path to resolve case differences on case-insensitive
-        // filesystems (e.g. macOS). The action's repo_path comes from the terminal CWD
-        // which may have non-canonical casing, while the CodeReviewView's repo_path
-        // comes from git detection which canonicalizes. Without this, comment file paths
-        // won't match editor paths in relocate_comments, marking all comments as outdated.
-        let canonical_repo_path =
-            dunce::canonicalize(repo_path).unwrap_or_else(|_| repo_path.to_path_buf());
-        let repo_path = canonical_repo_path.as_path();
+        let Some(repo_location) = self
+            .active_session
+            .as_ref(ctx)
+            .location_for_path(repo_path.to_string_lossy().as_ref(), ctx)
+        else {
+            log::warn!(
+                "Cannot import review comments for repo path without an active session location: {}",
+                repo_path.display()
+            );
+            return;
+        };
 
         let raw_count = comments.len();
         let pending = convert_insert_review_comments(comments);
         let converted_count = pending.len();
-        let flattened = attach_pending_imported_comments(pending, repo_path);
+        let flattened = attach_pending_imported_comments(pending, &repo_location);
         let thread_count = flattened.len();
 
         if !self.model.is_restored() {
@@ -4092,7 +4096,9 @@ impl AIBlock {
 
         let cards: Vec<CommentViewCard> = flattened
             .into_iter()
-            .map(|comment| CommentViewCard::new(comment, true, true, None, Some(repo_path), ctx))
+            .map(|comment| {
+                CommentViewCard::new(comment, true, true, None, Some(&repo_location), ctx)
+            })
             .collect();
 
         let element_states = cards
@@ -4115,7 +4121,7 @@ impl AIBlock {
 
         self.imported_comments.insert(
             action_id,
-            ImportedCommentGroup::new(canonical_repo_path, base_branch, cards, element_states),
+            ImportedCommentGroup::new(repo_location, base_branch, cards, element_states),
         );
 
         self.update_imported_comments_disabled_state(ctx);
@@ -5020,12 +5026,12 @@ impl AIBlock {
         self.has_imported_comments
     }
 
-    /// Returns `true` if the canonicalized CWD is within any of this block's
+    /// Returns `true` if the current working directory is within any of this block's
     /// imported comment group repo roots.
-    fn cwd_matches_any_imported_comment_repo(&self, canonical_cwd: &Path) -> bool {
+    fn cwd_matches_any_imported_comment_repo(&self, cwd: &LocalOrRemotePath) -> bool {
         self.imported_comments
             .values()
-            .any(|group| canonical_cwd.starts_with(&group.repo_path))
+            .any(|group| group.repo_path.strip_repo_prefix(cwd).is_some())
     }
 
     /// Returns the repo path associated with this block's imported comments, if any.
@@ -5033,31 +5039,36 @@ impl AIBlock {
     /// All imported comment groups in a single block share the same repo
     /// (they were fetched in the same terminal context), so any group's
     /// path is representative.
-    pub(crate) fn imported_comment_repo_path(&self) -> Option<&Path> {
+    pub(crate) fn imported_comment_repo_path(&self) -> Option<&LocalOrRemotePath> {
         self.imported_comments
             .values()
             .next()
-            .map(|group| group.repo_path.as_path())
+            .map(|group| &group.repo_path)
+    }
+
+    fn current_working_directory_location(
+        &self,
+        ctx: &mut ViewContext<Self>,
+    ) -> Option<LocalOrRemotePath> {
+        self.active_session
+            .as_ref(ctx)
+            .current_working_directory_location(ctx)
     }
 
     /// Disables or enables the per-comment "Open in code review" buttons and the
     /// bulk "Open all in code review" button based on whether the current working
     /// directory is still within the imported comments' repository.
     fn update_imported_comments_disabled_state(&mut self, ctx: &mut ViewContext<Self>) {
-        let canonical_cwd = self
-            .active_session
-            .as_ref(ctx)
-            .current_working_directory()
-            .and_then(|cwd| dunce::canonicalize(cwd).ok());
+        let cwd_location = self.current_working_directory_location(ctx);
 
         if self.has_imported_comments {
-            self.update_own_imported_comments_disabled_state(canonical_cwd.as_deref(), ctx);
+            self.update_own_imported_comments_disabled_state(cwd_location.as_ref(), ctx);
         } else if self.model.is_latest_visible_exchange_in_root_task(ctx) {
             // The "Open all" button is rendered by the latest visible exchange when the
             // current thread has imported comments but this block does not own them directly.
             // Update that block's button state from its CWD so the button disables when the
             // user navigates outside the imported comments' repository.
-            self.update_open_all_button_disabled_state(canonical_cwd.as_deref(), ctx);
+            self.update_open_all_button_disabled_state(cwd_location.as_ref(), ctx);
         } else {
             return;
         }
@@ -5069,11 +5080,11 @@ impl AIBlock {
     /// imported comments. We assume all comment groups share the same repo.
     fn update_own_imported_comments_disabled_state(
         &mut self,
-        canonical_cwd: Option<&Path>,
+        cwd_location: Option<&LocalOrRemotePath>,
         ctx: &mut ViewContext<Self>,
     ) {
         let cwd_matches_repo =
-            canonical_cwd.is_some_and(|cwd| self.cwd_matches_any_imported_comment_repo(cwd));
+            cwd_location.is_some_and(|cwd| self.cwd_matches_any_imported_comment_repo(cwd));
         let should_disable = !cwd_matches_repo;
 
         for group in self.imported_comments.values() {
@@ -5081,14 +5092,14 @@ impl AIBlock {
         }
 
         let repo_path = if should_disable {
-            self.imported_comment_repo_path().map(Path::to_owned)
+            self.imported_comment_repo_path().cloned()
         } else {
             None
         };
         set_imported_comment_button_disabled(
             &self.open_all_comments_button,
             should_disable,
-            repo_path.as_deref(),
+            repo_path.as_ref(),
             ctx,
         );
     }
@@ -5098,26 +5109,24 @@ impl AIBlock {
     /// Derives the repo root from the block's CWD via `DetectedRepositories`.
     fn update_open_all_button_disabled_state(
         &self,
-        canonical_cwd: Option<&Path>,
+        cwd_location: Option<&LocalOrRemotePath>,
         ctx: &mut ViewContext<Self>,
     ) {
         #[cfg(not(target_family = "wasm"))]
-        let repo_path = self
-            .current_working_directory
-            .as_ref()
-            .and_then(|cwd| DetectedRepositories::as_ref(ctx).get_root_for_path(Path::new(cwd)));
+        let repo_path =
+            cwd_location.and_then(|cwd| DetectedRepositories::as_ref(ctx).get_root_for_path(cwd));
         #[cfg(target_family = "wasm")]
-        let repo_path = self.current_working_directory.as_ref().map(PathBuf::from);
+        let repo_path = cwd_location.cloned();
 
-        let cwd_matches_repo = match (canonical_cwd, repo_path.as_deref()) {
-            (Some(cwd), Some(rp)) => cwd.starts_with(rp),
+        let cwd_matches_repo = match (cwd_location, repo_path.as_ref()) {
+            (Some(cwd), Some(rp)) => rp.strip_repo_prefix(cwd).is_some(),
             _ => false,
         };
 
         set_imported_comment_button_disabled(
             &self.open_all_comments_button,
             !cwd_matches_repo,
-            repo_path.as_deref(),
+            repo_path.as_ref(),
             ctx,
         );
     }
@@ -5144,14 +5153,14 @@ pub(crate) struct ImportedBlockComments {
 fn set_imported_comment_button_disabled(
     handle: &ViewHandle<ActionButton>,
     should_disable: bool,
-    repo_path: Option<&Path>,
+    repo_path: Option<&LocalOrRemotePath>,
     ctx: &mut ViewContext<AIBlock>,
 ) {
     handle.update(ctx, |button, ctx| {
         button.set_disabled(should_disable, ctx);
         if should_disable {
             let tooltip = repo_path
-                .map(|path| format!("Navigate to {} to open these comments", path.display()));
+                .map(|path| format!("Navigate to {} to open these comments", path.display_path()));
             button.set_tooltip(tooltip, ctx);
         } else {
             button.set_tooltip(None::<String>, ctx);
@@ -5328,7 +5337,7 @@ pub enum AIBlockEvent {
     /// after the initial output completes.
     PassiveCodeDiffLoaded,
     OpenImportedCommentInCodeReview {
-        repo_path: PathBuf,
+        repo_path: LocalOrRemotePath,
         comment: Box<AttachedReviewComment>,
         base_branch: Option<String>,
     },
@@ -5475,6 +5484,11 @@ pub enum AIBlockAction {
     /// Open the screenshot lightbox for a UseComputer action.
     ViewScreenshot {
         action_id: AIAgentActionId,
+    },
+    /// Open the lightbox for an image attached to an already-submitted user query
+    /// rendered inside this AI block.
+    OpenSubmittedAttachmentLightbox {
+        image_index: usize,
     },
     ToggleImportedCommentCollapsed {
         action_id: AIAgentActionId,
@@ -5980,6 +5994,73 @@ impl TypedActionView for AIBlock {
             }
             AIBlockAction::ViewScreenshot { action_id: _ } => {
                 // Computer Use 已被移除,screenshot lightbox 不再可用。
+            }
+            AIBlockAction::OpenSubmittedAttachmentLightbox { image_index } => {
+                let decoded_images = self
+                    .model
+                    .inputs_to_render(ctx)
+                    .iter()
+                    .filter_map(|input| input.context())
+                    .flat_map(|contexts| contexts.iter())
+                    .filter_map(|context| match context {
+                        AIAgentContext::Image(image) => Some(image),
+                        _ => None,
+                    })
+                    .enumerate()
+                    .filter_map(|(submitted_image_index, image)| {
+                        let image_bytes =
+                            match base64::engine::general_purpose::STANDARD.decode(&image.data) {
+                                Ok(image_bytes) => image_bytes,
+                                Err(error) => {
+                                    log::warn!(
+                                        "Failed to decode submitted image attachment for lightbox: {error}"
+                                    );
+                                    return None;
+                                }
+                            };
+
+                        Some((submitted_image_index, image_bytes, image.file_name.clone()))
+                    })
+                    .collect_vec();
+                let mut images = Vec::new();
+                let mut initial_index = None;
+                for (submitted_image_index, image_bytes, file_name) in decoded_images {
+                    let asset_id = format!(
+                        "submitted-attachment-lightbox-{}-{submitted_image_index}",
+                        self.client_ids.client_exchange_id
+                    );
+                    // Raw assets are keyed by exchange/image index, so repeated opens replace the
+                    // same cache entry. `AssetCache` also enforces its raw-asset size cap when
+                    // inserting, so no lightbox-specific cleanup is needed here.
+                    AssetCache::handle(ctx).update(ctx, |asset_cache, ctx| {
+                        asset_cache.insert_raw_asset_bytes::<ImageType>(
+                            asset_id.clone(),
+                            &image_bytes,
+                            ctx,
+                        );
+                    });
+
+                    if submitted_image_index == *image_index {
+                        initial_index = Some(images.len());
+                    }
+                    images.push(ui_components::lightbox::LightboxImage {
+                        source: ui_components::lightbox::LightboxImageSource::Resolved {
+                            asset_source: warpui::assets::asset_cache::AssetSource::Raw {
+                                id: asset_id,
+                            },
+                        },
+                        description: Some(file_name),
+                    });
+                }
+
+                let Some(initial_index) = initial_index else {
+                    return;
+                };
+
+                ctx.dispatch_typed_action(&WorkspaceAction::OpenLightbox {
+                    images,
+                    initial_index,
+                });
             }
         }
         ctx.notify();

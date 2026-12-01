@@ -268,11 +268,12 @@ fn test_alias_expansion_path_skips_flag_with_value_before_subcommand() {
     let registry = create_test_command_registry([kubectl]);
     let ctx = FakeCompletionContext::new(registry).with_case_sensitivity();
 
-    let result = warpui::r#async::block_on(ctx.command_registry().signature_with_alias_expansion(
-        &["kubectl", "-n", "default", "get"],
-        true,
-        &ctx,
-    ));
+    let result =
+        warpui_core::r#async::block_on(ctx.command_registry().signature_with_alias_expansion(
+            &["kubectl", "-n", "default", "get"],
+            true,
+            &ctx,
+        ));
     let SignatureResult::Success(found_signature) = result else {
         panic!("expected SignatureResult::Success");
     };
@@ -349,7 +350,7 @@ fn test_oversized_later_token_does_not_bypass_the_length_guard() {
         .expect("global command signatures should include 'sudo'");
     let ctx =
         FakeCompletionContext::new(create_test_command_registry([sudo])).with_case_sensitivity();
-    let result = warpui::r#async::block_on(
+    let result = warpui_core::r#async::block_on(
         ctx.command_registry()
             .signature_with_alias_expansion(&tokens, false, &ctx),
     );
@@ -401,18 +402,19 @@ fn test_alias_expansion_path_skips_multiple_flags_before_subcommand() {
     let registry = create_test_command_registry([kubectl]);
     let ctx = FakeCompletionContext::new(registry).with_case_sensitivity();
 
-    let result = warpui::r#async::block_on(ctx.command_registry().signature_with_alias_expansion(
-        &[
-            "kubectl",
-            "--context",
-            "staging-cluster",
-            "-n",
-            "project1",
-            "get",
-        ],
-        true,
-        &ctx,
-    ));
+    let result =
+        warpui_core::r#async::block_on(ctx.command_registry().signature_with_alias_expansion(
+            &[
+                "kubectl",
+                "--context",
+                "staging-cluster",
+                "-n",
+                "project1",
+                "get",
+            ],
+            true,
+            &ctx,
+        ));
     let SignatureResult::Success(found_signature) = result else {
         panic!("expected SignatureResult::Success");
     };

@@ -50,7 +50,7 @@ zap_ng_core.workspace = true
 warp-command-signatures.workspace = true
 warp_multi_agent_api.workspace = true
 warp-workflows.workspace = true
-zap_ng_ui.workspace = true
+zap_ng_ui_core.workspace = true
 zap_ng_ui_extras = { workspace = true, features = [
     "user_preferences-file",
 ] }

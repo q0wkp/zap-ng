@@ -83,6 +83,7 @@ use crate::ai::skills::{
     icon_override_for_skill_name, render_skill_button, skill_path_from_file_path, SkillManager,
     SkillOpenOrigin, SkillReference, SkillTelemetryEvent,
 };
+use crate::code::buffer_location::LocalOrRemotePath;
 use crate::code::diff_viewer::{DiffViewer, DisplayMode};
 use crate::code::editor::view::{CodeEditorEvent, CodeEditorRenderOptions, CodeEditorView};
 use crate::code::editor::{add_color, remove_color};
@@ -898,15 +899,14 @@ impl CodeDiffView {
                 let file_path = diff.base.file_path.clone();
 
                 // Set up the editor buffer with the pre-loaded content.
-                let path = Path::new(&file_path);
+                let standardized_path = StandardizedPath::try_new(&file_path).ok();
                 editor.update(ctx, |editor_view, ctx| {
-                    editor_view.set_language_with_path(path, ctx);
+                    editor_view.set_language_with_local_path(Path::new(&file_path), ctx);
                     let state = InitialBufferState::plain_text(&diff.base.content);
                     editor_view.reset(state, ctx);
                 });
 
                 // Create the InlineDiffView which applies diffs to the editor buffer.
-                let standardized_path = StandardizedPath::try_new(&file_path).ok();
                 let diff_viewer = ctx.add_typed_action_view(|ctx| {
                     InlineDiffView::new(
                         editor.clone(),
@@ -2457,6 +2457,23 @@ impl CodeDiffView {
             .as_ref(app)
             .file_path()
             .map(|p| p.to_string())
+    }
+
+    /// Returns the primary file location as a `LocalOrRemotePath`,
+    /// using `diff_session_type` to correctly identify remote files.
+    pub fn primary_file_location(&self, app: &AppContext) -> Option<LocalOrRemotePath> {
+        let path_str = self.primary_file_path(app)?;
+        match &self.diff_session_type {
+            DiffSessionType::Local => Some(LocalOrRemotePath::Local(PathBuf::from(path_str))),
+            DiffSessionType::Remote(host_id) => {
+                StandardizedPath::try_new(&path_str).ok().map(|path| {
+                    LocalOrRemotePath::Remote(warp_util::remote_path::RemotePath {
+                        host_id: host_id.clone(),
+                        path,
+                    })
+                })
+            }
+        }
     }
 }
 

@@ -17,7 +17,7 @@ path = "src/bin/main.rs"
 required-features = ["bin"]
 
 [features]
-bin = ["zap_ng_ui/log_named_telemetry_events"]
+bin = ["zap_ng_ui_core/log_named_telemetry_events"]
 
 [dependencies]
 ai.workspace = true
@@ -36,4 +36,5 @@ strum_macros.workspace = true
 uuid.workspace = true
 zap_ng_core = { workspace = true }
 zap_ng_ui.workspace = true
+zap_ng_ui_core.workspace = true
 zap_ng_logging.workspace = true

@@ -6,7 +6,6 @@
 
 use std::collections::HashMap;
 
-use chrono::DateTime;
 use handlebars::get_arguments;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -23,7 +22,6 @@ use crate::cloud_object::{
     UniquePer,
 };
 use crate::drive::items::WarpDriveItem;
-use crate::server::datetime_ext::DateTimeExt;
 use crate::server::ids::SyncId;
 
 const UNIQUENESS_KEY_PREFIX: &str = "templatable_mcp_server";
@@ -198,7 +196,7 @@ impl TemplatableMCPServer {
                         json: normalized_json,
                         variables,
                     },
-                    version: DateTime::now().timestamp(),
+                    version: chrono::Local::now().timestamp(),
                     gallery_data: None,
                 }
             })

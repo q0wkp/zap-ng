@@ -17,6 +17,17 @@ fn test_git_branch_on_click_value_round_trips_through_encode_decode() {
 }
 
 #[test]
+fn test_git_branch_on_click_value_decode_uses_branch_name_for_unknown_payload() {
+    let value =
+        format!("feature-a{ENCODED_VALUE_SEPARATOR}unknown{ENCODED_VALUE_SEPARATOR}metadata");
+
+    assert_eq!(
+        GitBranchOnClickValue::decode(&value),
+        GitBranchOnClickValue::new("feature-a".to_string())
+    );
+}
+
+#[test]
 fn test_git_branch_on_click_values_resolve_linked_worktree_paths() {
     let values = Some(vec![
         "  feature-a".to_string(),

@@ -16,10 +16,10 @@ use rubato::{
     Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction,
 };
 use thiserror::Error;
-use warpui::r#async::SpawnedFutureHandle;
-use warpui::event::KeyState;
-use warpui::platform::MicrophoneAccessState;
-use warpui::{Entity, ModelContext, SingletonEntity};
+use warpui_core::r#async::SpawnedFutureHandle;
+use warpui_core::event::KeyState;
+use warpui_core::platform::MicrophoneAccessState;
+use warpui_core::{Entity, ModelContext, SingletonEntity};
 
 const DEFAULT_CHUNK_SIZE: u32 = 512;
 // We only support mono for now.
@@ -227,7 +227,7 @@ impl VoiceInput {
                         .collect();
 
                     // This is blocking, but we aren't on the main thread.
-                    let _ = warpui::r#async::block_on(audio_frame_tx.send(mono_samples));
+                    let _ = warpui_core::r#async::block_on(audio_frame_tx.send(mono_samples));
                 },
                 |err| {
                     log::error!("Error in voice input stream: {err}");

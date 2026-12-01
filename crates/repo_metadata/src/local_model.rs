@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use futures::future::{self, BoxFuture, FutureExt as _};
 use warp_core::{safe_warn, send_telemetry_from_ctx};
 use warp_util::sync::Condition;
-use warpui::ModelHandle;
+use warpui_core::ModelHandle;
 
 /// Represents either a file or directory in a repository.
 #[derive(Debug, Clone)]
@@ -27,18 +27,33 @@ pub enum RepoContent<'a> {
 
 use std::sync::Arc;
 
+/// The result of [`LocalRepoMetadataModel::get_repo_contents`].
+///
+/// The number of returned entries is capped at [`MAX_REPO_CONTENTS_RESULTS`].
+/// When the repository contains more matching entries than that cap, the
+/// returned `contents` are a partial prefix and `truncated` is `true`.
+#[derive(Debug, Default)]
+pub struct RepoContents<'a> {
+    /// The collected repository contents, capped at [`MAX_REPO_CONTENTS_RESULTS`].
+    pub contents: Vec<RepoContent<'a>>,
+    /// `true` if traversal stopped early because the maximum result size was
+    /// reached, meaning more matching entries exist than were returned.
+    pub truncated: bool,
+}
+
 use warp_util::standardized_path::StandardizedPath;
 
-use crate::entry::{BuildTreeError, Entry, FileId, IgnoredPathStrategy};
+use crate::entry::{BuildTreeError, BuildTreeOptions, Entry, FileId, IgnoredPathStrategy};
 use crate::repository::Repository;
 use crate::telemetry::RepoMetadataTelemetryEvent;
 use crate::{gitignores_for_directory, matches_gitignores, RepoMetadataError};
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
-        use notify_debouncer_full::notify::{RecursiveMode, WatchFilter};
+        use notify_debouncer_full::notify::RecursiveMode;
+        use crate::entry::repo_watch_filter;
         use crate::repositories::{DetectedRepositories, DetectedRepositoriesEvent};
         use watcher::{BulkFilesystemWatcher, BulkFilesystemWatcherEvent};
-        use warpui::SingletonEntity as _;
+        use warpui_core::SingletonEntity as _;
 
         /// Duration between filesystem watch events in seconds
         const FILESYSTEM_WATCHER_DEBOUNCE_SECS: u64 = 1;
@@ -46,7 +61,7 @@ cfg_if::cfg_if! {
 }
 
 use ignore::gitignore::Gitignore;
-use warpui::ModelContext;
+use warpui_core::ModelContext;
 
 use crate::file_tree_store::{
     FileTreeDirectoryEntryState, FileTreeEntry, FileTreeEntryState, FileTreeFileMetadata,
@@ -78,6 +93,10 @@ fn is_unsafe_watch_root(path: &Path) -> bool {
     };
     path == home.as_path() || home.starts_with(path)
 }
+
+/// Maximum number of results to return from get_repo_contents to prevent accidentally
+/// materializing the entire repository
+const MAX_REPO_CONTENTS_RESULTS: usize = 100;
 
 #[derive(Debug)]
 /// Events emitted by the LocalRepoMetadataModel.
@@ -165,6 +184,10 @@ pub struct LocalRepoMetadataModel {
     /// events after applying watcher mutations. Only the remote server
     /// variant enables this.
     emit_incremental_updates: bool,
+    /// Component-sequence paths that consumers need loaded even when ignored.
+    /// For example, a consumer can register `.foo/bar` so ignored `.foo`,
+    /// `.foo/bar`, and descendants of `.foo/bar` are loaded into the tree.
+    ignored_path_interests: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -249,6 +272,7 @@ impl LocalRepoMetadataModel {
             #[cfg(feature = "local_fs")]
             watcher: None,
             emit_incremental_updates: false,
+            ignored_path_interests: Vec::new(),
         };
         cfg_if::cfg_if! {
             if #[cfg(feature = "local_fs")] {
@@ -282,6 +306,26 @@ impl LocalRepoMetadataModel {
     /// enable this.
     pub fn set_emit_incremental_updates(&mut self, enabled: bool) {
         self.emit_incremental_updates = enabled;
+    }
+
+    /// Registers component-sequence paths that should be loaded even when ignored.
+    ///
+    /// This stays intentionally generic: consumers own the meaning of the paths,
+    /// while repo metadata only uses them to decide which ignored subtrees should
+    /// be represented eagerly instead of as lazy placeholders.
+    pub fn register_ignored_path_interests(
+        &mut self,
+        interests: impl IntoIterator<Item = PathBuf>,
+    ) {
+        for interest in interests {
+            if !self
+                .ignored_path_interests
+                .iter()
+                .any(|existing| existing == &interest)
+            {
+                self.ignored_path_interests.push(interest);
+            }
+        }
     }
 
     /// Handles events from the BulkFilesystemWatcher.
@@ -335,12 +379,14 @@ impl LocalRepoMetadataModel {
             if let Some(IndexedRepoState::Indexed(state)) = self.repositories.get_mut(&repo_path) {
                 let repo_path_clone = repo_path.clone();
                 let gitignores_clone = state.gitignores.clone();
+                let ignored_path_interests = self.ignored_path_interests.clone();
                 let lazy_load = self.lazy_loaded_paths.contains_key(&repo_path);
                 ctx.spawn(
                     async move {
                         let mutations = Self::compute_file_tree_mutations(
                             &repo_scoped_update,
                             &gitignores_clone,
+                            &ignored_path_interests,
                         )
                         .await;
                         (mutations, repo_path_clone, lazy_load)
@@ -422,13 +468,9 @@ impl LocalRepoMetadataModel {
                 if !is_unsafe_watch_root(&local_path) {
                     let watch_path = local_path.clone();
                     watcher.update(ctx, |watcher, _ctx| {
-                        use crate::entry::should_ignore_git_path;
-                        let watch_filter = WatchFilter::with_filter(Arc::new(move |watch_path| {
-                            !should_ignore_git_path(watch_path)
-                        }));
                         std::mem::drop(watcher.register_path(
                             &watch_path,
-                            watch_filter,
+                            repo_watch_filter(),
                             RecursiveMode::Recursive,
                         ));
                     });
@@ -623,6 +665,7 @@ impl LocalRepoMetadataModel {
     async fn compute_file_tree_mutations(
         update: &RepoUpdate,
         gitignores: &[Gitignore],
+        ignored_path_interests: &[PathBuf],
     ) -> Vec<FileTreeMutation> {
         let mut mutations = Vec::new();
 
@@ -648,14 +691,18 @@ impl LocalRepoMetadataModel {
                 let mut files = Vec::new();
                 let mut gitignores = gitignores.to_owned();
                 let mut file_limit = MAX_FILES_PER_REPO;
-                match Entry::build_tree(
+                match Entry::build_tree_with_ignored_path_interests_and_ancestor(
                     &tree_path,
                     &mut files,
                     &mut gitignores,
                     Some(&mut file_limit),
-                    MAX_TREE_DEPTH,
-                    0,
-                    &IgnoredPathStrategy::IncludeLazy,
+                    BuildTreeOptions {
+                        max_depth: MAX_TREE_DEPTH,
+                        current_depth: 0,
+                        ignored_path_strategy: &IgnoredPathStrategy::IncludeLazy,
+                        ignored_path_interests,
+                    },
+                    is_ignored,
                 ) {
                     Ok(subtree) => {
                         mutations.push(FileTreeMutation::AddDirectorySubtree {
@@ -938,6 +985,7 @@ impl LocalRepoMetadataModel {
         // Build the complete file tree for the repository asynchronously
         let repo_path_for_build = local_path;
         let gitignores_for_build = gitignores.clone();
+        let ignored_path_interests = self.ignored_path_interests.clone();
         let repo_path_str_for_log = std_path.to_string();
         let std_path_for_completion = std_path;
         let repository_handle_for_completion = repository_handle.clone();
@@ -953,14 +1001,17 @@ impl LocalRepoMetadataModel {
 
                 let mut file_limit = MAX_FILES_PER_REPO;
 
-                let mut build_result = Entry::build_tree(
+                let mut build_result = Entry::build_tree_with_ignored_path_interests(
                     &repo_path_for_build,
                     &mut files,
                     &mut gitignores_for_build,
                     Some(&mut file_limit),
-                    MAX_TREE_DEPTH,        // max_depth
-                    0,                 // current_depth
-                    &IgnoredPathStrategy::IncludeLazy,
+                    BuildTreeOptions {
+                        max_depth: MAX_TREE_DEPTH,
+                        current_depth: 0,
+                        ignored_path_strategy: &IgnoredPathStrategy::IncludeLazy,
+                        ignored_path_interests: &ignored_path_interests,
+                    },
                 );
 
                 // Repos with more than MAX_FILES_PER_REPO tracked files can't
@@ -975,14 +1026,17 @@ impl LocalRepoMetadataModel {
                 if matches!(build_result, Err(BuildTreeError::ExceededMaxFileLimit)) {
                     files.clear();
                     gitignores_for_build = initial_gitignores;
-                    build_result = Entry::build_tree(
+                    build_result = Entry::build_tree_with_ignored_path_interests(
                         &repo_path_for_build,
                         &mut files,
                         &mut gitignores_for_build,
                         None,
-                        1, // max_depth — only first level
-                        0,
-                        &IgnoredPathStrategy::IncludeLazy,
+                        BuildTreeOptions {
+                            max_depth: 1, // Only first level.
+                            current_depth: 0,
+                            ignored_path_strategy: &IgnoredPathStrategy::IncludeLazy,
+                            ignored_path_interests: &ignored_path_interests,
+                        },
                     );
                     if build_result.is_ok() {
                         indexed_with_limit = true;
@@ -1055,24 +1109,40 @@ impl LocalRepoMetadataModel {
     }
 
     /// Returns repository contents (files and optionally directories) in a given repository.
+    ///
+    /// At most [`MAX_REPO_CONTENTS_RESULTS`] entries are returned. When the
+    /// repository contains more matching entries, the result is truncated to
+    /// that cap and [`RepoContents::truncated`] is set to `true`.
+    ///
+    /// Returns an error if the repository is not indexed, indexing is pending, or indexing failed.
     pub fn get_repo_contents(
         &self,
         repo_path: &StandardizedPath,
         args: GetContentsArgs,
-    ) -> Option<Vec<RepoContent<'_>>> {
-        let state = match self.repositories.get(repo_path)? {
-            IndexedRepoState::Indexed(state) => state,
-            IndexedRepoState::Pending(_) => return None,
-            IndexedRepoState::Failed(_) => return None,
+    ) -> Result<RepoContents<'_>, RepoMetadataError> {
+        let state = match self.repositories.get(repo_path) {
+            Some(IndexedRepoState::Indexed(state)) => state,
+            Some(IndexedRepoState::Pending(_)) => {
+                return Err(RepoMetadataError::RepositoryIndexingPending);
+            }
+            Some(IndexedRepoState::Failed(_)) => {
+                return Err(RepoMetadataError::RepositoryIndexingFailed);
+            }
+            None => {
+                return Err(RepoMetadataError::RepositoryNotIndexed);
+            }
         };
         let mut contents = Vec::new();
-        collect_contents_recursive(
+        let truncated = collect_contents_recursive(
             &state.entry,
             state.entry.root_directory(),
             &mut contents,
             &args,
         );
-        Some(contents)
+        Ok(RepoContents {
+            contents,
+            truncated,
+        })
     }
 
     /// Change the indexing state of `repo_path` to `state`.
@@ -1126,25 +1196,34 @@ impl LocalRepoMetadataModel {
     }
 }
 
-impl warpui::Entity for LocalRepoMetadataModel {
+impl warpui_core::Entity for LocalRepoMetadataModel {
     type Event = RepositoryMetadataEvent;
 }
 
 /// Helper function to recursively collect contents (files and optionally directories) from an Entry tree.
+///
+/// Collects at most [`MAX_REPO_CONTENTS_RESULTS`] entries into `contents`.
+/// Returns `true` if traversal stopped early because that cap was reached,
+/// indicating the collected `contents` are truncated and more matching entries
+/// exist.
 pub(crate) fn collect_contents_recursive<'a>(
     entry: &'a FileTreeEntry,
     current_path: &'a StandardizedPath,
     contents: &mut Vec<RepoContent<'a>>,
     args: &GetContentsArgs,
-) {
+) -> bool {
     if !args.include_ignored && entry.ignored(current_path) {
-        return;
+        return false;
     }
 
     match entry.get(current_path) {
         Some(FileTreeEntryState::File(metadata)) => {
             let content = RepoContent::File(metadata);
             if args.filter.as_ref().is_none_or(|f| f(&content)) {
+                // Stop before exceeding the cap, reporting that results are truncated.
+                if contents.len() >= MAX_REPO_CONTENTS_RESULTS {
+                    return true;
+                }
                 contents.push(content);
             }
         }
@@ -1152,16 +1231,23 @@ pub(crate) fn collect_contents_recursive<'a>(
             if args.include_folders {
                 let content = RepoContent::Directory(dir);
                 if args.filter.as_ref().is_none_or(|f| f(&content)) {
+                    // Stop before exceeding the cap, reporting that results are truncated.
+                    if contents.len() >= MAX_REPO_CONTENTS_RESULTS {
+                        return true;
+                    }
                     contents.push(content);
                 }
             }
 
             for child in entry.child_paths(current_path) {
-                collect_contents_recursive(entry, child, contents, args);
+                if collect_contents_recursive(entry, child, contents, args) {
+                    return true;
+                }
             }
         }
         None => {}
     }
+    false
 }
 
 // Test helpers

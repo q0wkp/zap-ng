@@ -15,9 +15,9 @@ use warp::integration_testing::ssh_manager::{
     open_ssh_manager_panel, save_server, select_group_by_id, ssh_server_view,
 };
 use warp::workspace::Workspace;
-use warpui::integration::TestStep;
-use warpui::windowing::WindowManager;
-use warpui::{async_assert, SingletonEntity};
+use warpui_core::integration::TestStep;
+use warpui_core::windowing::WindowManager;
+use warpui_core::{async_assert, SingletonEntity};
 
 use crate::Builder;
 
@@ -52,7 +52,7 @@ pub fn test_ssh_server_group_dropdown() -> Builder {
             .set_timeout(std::time::Duration::from_secs(30))
             .add_named_assertion(
                 "workspace view exists",
-                Box::new(|app: &mut warpui::App, _window_id| {
+                Box::new(|app: &mut warpui_core::App, _window_id| {
                     let window_id = app.read(|ctx| {
                         WindowManager::as_ref(ctx)
                             .active_window()
@@ -125,7 +125,7 @@ pub fn test_ssh_server_group_dropdown() -> Builder {
                 .add_named_assertion("server view visible", assert_server_view_visible())
                 .add_named_assertion(
                     "current_group_id equals GroupA",
-                    Box::new(move |app: &mut warpui::App, window_id| {
+                    Box::new(move |app: &mut warpui_core::App, window_id| {
                         let expected = fa.lock().unwrap().clone();
                         let view = ssh_server_view(app, window_id);
                         let actual = view.read(app, |v, _| v.current_group_id().clone());
@@ -154,7 +154,7 @@ pub fn test_ssh_server_group_dropdown() -> Builder {
                 .set_timeout(std::time::Duration::from_secs(10))
                 .add_named_assertion(
                     "current_group_id equals GroupB",
-                    Box::new(move |app: &mut warpui::App, window_id| {
+                    Box::new(move |app: &mut warpui_core::App, window_id| {
                         let expected = fb.lock().unwrap().clone();
                         let view = ssh_server_view(app, window_id);
                         let actual = view.read(app, |v, _| v.current_group_id().clone());

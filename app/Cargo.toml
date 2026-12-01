@@ -137,7 +137,6 @@ ordered-float.workspace = true
 os_info = { version = "3.7.0", default-features = false }
 palette = { version = "0.6.0", default-features = false, features = ["std"] }
 parking_lot = { version = "0.12.1", features = ["serde"] }
-paste = "1.0"
 pathfinder_color = "0.5.0"
 pathfinder_geometry.workspace = true
 persistence.workspace = true
@@ -214,10 +213,12 @@ zap_ng_assets.workspace = true
 zap_ng_completer.workspace = true
 zap_ng_core.workspace = true
 zap_ng_editor.workspace = true
+zap_ng_search_core.workspace = true
 zap_ng_ssh_manager.workspace = true
 zap_ng_sftp = { path = "../crates/zap_ng_sftp" }
 zap_ng_util.workspace = true
 zap_ng_ui = { workspace = true, features = ["schema_gen", "settings_value"] }
+zap_ng_ui_core.workspace = true
 voice_input = { workspace = true, optional = true }
 zap_ng_ui_extras = { workspace = true, features = ["default", "user_preferences-toml"] }
 syntax_tree.workspace = true
@@ -252,7 +253,22 @@ cocoa.workspace = true
 core-foundation.workspace = true
 mach2 = "0.5"
 objc.workspace = true
-objc2-foundation = { workspace = true, features = ["NSBundle"] }
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+    "NSApplication",
+    "NSImage",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSWorkspace",
+] }
+objc2-core-foundation.workspace = true
+objc2-foundation = { workspace = true, features = [
+    "NSBundle",
+    "NSLocale",
+    "NSPathUtilities",
+    "NSString",
+    "NSURL",
+] }
 permissions = "0.4.1"
 pprof = { workspace = true, optional = true, features = ["frame-pointer"] }
 security-framework-sys = "2.0.0"
@@ -287,10 +303,10 @@ aws-credential-types = "1"
 aws-sdk-sts = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
 aws-types = "1"
 
+mcp.workspace = true
 rmcp = { workspace = true, features = [
     "auth",
     "transport-streamable-http-client-reqwest",
-    "transport-sse-client-reqwest",
     "transport-child-process",
 ] }
 notify-debouncer-full.workspace = true
@@ -302,7 +318,6 @@ is_executable = "1.0.1"
 gethostname = "1.1.0"
 watcher.workspace = true
 zap_ng_files.workspace = true
-tantivy = "0.26.0"
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 console_error_panic_hook = { version = "0.1.6" }
@@ -369,6 +384,7 @@ zap_ng_core = { workspace = true, features = ["test-util"] }
 zap_ng_editor = { workspace = true, features = ["test-util"] }
 zap_ng_terminal = { workspace = true, features = ["test-util"] }
 zap_ng_ui = { workspace = true, features = ["test-util"] }
+zap_ng_ui_core = { workspace = true, features = ["test-util"] }
 zap_ng_ui_extras = { workspace = true, features = ["test-util"] }
 zap_ng_files = { workspace = true, features = ["test-util"] }
 repo_metadata = { workspace = true, features = ["test-util"] }
@@ -575,6 +591,7 @@ gui = ["voice_input"]
 onekey_prompt = []
 nld_classifier_v1 = ["input_classifier/nld_classifier_v1"]
 nld_classifier_v2 = ["input_classifier/nld_classifier_v2"]
+nld_classifier_v3 = ["input_classifier/nld_classifier_v3"]
 nld_heuristic_v1 = ["input_classifier/nld_heuristic_v1"]
 nld_heuristic_v2 = ["input_classifier/nld_heuristic_v2"]
 file_retrieval_tools = []
@@ -733,6 +750,7 @@ allow_opening_file_links_using_editor_env = []
 undo_closed_panes = []
 revert_diff_hunk = []
 code_review_save_changes = []
+remote_code_review = []
 file_tree = []
 server_file_browser = []
 code_launch_modal = []
@@ -769,6 +787,7 @@ inline_repo_menu = ["agent_view"]
 summarization_via_message_replacement = []
 inline_model_selector = ["agent_view"]
 inline_profile_selector = ["agent_view"]
+restore_prompt_on_inline_model_selector_search = []
 oz_platform_skills = []
 open_zap_ng_launch_modal = []
 new_tab_styling = []
@@ -785,6 +804,7 @@ hoa_code_review = []
 vertical_tabs = []
 vertical_tabs_summary_mode = []
 tab_configs = []
+grouped_tabs = []
 agent_harness = []
 hoa_notifications = []
 open_code_notifications = []
@@ -796,6 +816,7 @@ hoa_onboarding_flow = []
 git_operations_in_code_review = []
 hoa_remote_control = []
 codex_notifications = []
+codex_plugin = []
 configurable_context_window = []
 
 [package.metadata.bundle.bin.zap-ng]

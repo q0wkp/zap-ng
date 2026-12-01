@@ -158,7 +158,8 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             | RemoteServerManagerEvent::BufferConflictDetected { .. }
             | RemoteServerManagerEvent::DiffStateSnapshotReceived { .. }
             | RemoteServerManagerEvent::DiffStateMetadataUpdateReceived { .. }
-            | RemoteServerManagerEvent::DiffStateFileDeltaReceived { .. } => {}
+            | RemoteServerManagerEvent::DiffStateFileDeltaReceived { .. }
+            | RemoteServerManagerEvent::GetBranchesResponse { .. } => {}
         });
 
         Self {
@@ -189,6 +190,14 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             return;
         };
         let session_id = info.session_id;
+        let label = if info.user.is_empty() {
+            info.hostname.clone()
+        } else {
+            format!("{}@{}", info.user, info.hostname)
+        };
+        RemoteServerManager::handle(ctx).update(ctx, |mgr, _| {
+            mgr.set_session_label(session_id, label);
+        });
         let socket_path = socket_path.clone();
         debug_assert!(matches!(self.state, SshInitState::Idle));
         match std::mem::replace(&mut self.state, SshInitState::Idle) {
@@ -535,6 +544,43 @@ impl<T: EventLoopSender> RemoteServerController<T> {
     }
 }
 
+fn connection_label_for_session_info(session_info: &SessionInfo) -> String {
+    let ssh_host = session_info
+        .subshell_info
+        .as_ref()
+        .and_then(|info| info.ssh_connection_info.as_ref())
+        .and_then(|ssh| ssh.host.as_deref());
+
+    connection_label_from_session_hosts(&session_info.user, &session_info.hostname, ssh_host)
+}
+
+fn connection_label_from_session_hosts(
+    user: &str,
+    hostname: &str,
+    ssh_host: Option<&str>,
+) -> String {
+    let host = ssh_host
+        .filter(|host| !host.is_empty())
+        .map(connection_label_from_ssh_host)
+        .or_else(|| (!hostname.is_empty()).then(|| hostname.to_string()));
+
+    connection_label_from_user_and_host(user, host.as_deref())
+}
+
+fn connection_label_from_user_and_host(user: &str, host: Option<&str>) -> String {
+    match (user.is_empty(), host.filter(|host| !host.is_empty())) {
+        (false, Some(host)) => format!("{user}@{host}"),
+        (false, None) => user.to_string(),
+        (true, Some(host)) => host.to_string(),
+        (true, None) => "Remote host".to_string(),
+    }
+}
+
+fn connection_label_from_ssh_host(host: &str) -> String {
+    host.rsplit_once('@')
+        .map_or(host, |(_user, host)| host)
+        .to_string()
+}
 /// Describes a [`RemoteLibc`] as a short string for telemetry.
 fn describe_libc(libc: &RemoteLibc) -> String {
     match libc {
@@ -571,3 +617,7 @@ fn send_unsupported_telemetry<T: EventLoopSender>(
         ctx
     );
 }
+
+#[cfg(test)]
+#[path = "remote_server_controller_tests.rs"]
+mod tests;

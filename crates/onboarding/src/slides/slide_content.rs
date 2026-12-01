@@ -4,11 +4,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warp_core::ui::appearance::Appearance;
-use warpui::elements::{
+use warpui_core::elements::{
     Align, ClippedScrollStateHandle, ClippedScrollable, Container, CrossAxisAlignment, Flex,
     MainAxisSize, ParentElement, ScrollbarWidth, Shrinkable,
 };
-use warpui::Element;
+use warpui_core::Element;
 
 pub fn onboarding_slide_content(
     children: Vec<Box<dyn Element>>,

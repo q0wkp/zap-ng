@@ -5,6 +5,7 @@
 
 pub mod app_id;
 pub mod assertions;
+pub mod r#async;
 pub mod channel;
 pub mod command;
 pub mod context_flag;

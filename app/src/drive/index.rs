@@ -183,7 +183,7 @@ pub enum DriveIndexSection {
     Space(Space),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum DriveIndexAction {
     OpenObject(ObjectTypeAndId),
     OpenWorkflowInPane {

@@ -16,4 +16,4 @@ log.workspace = true
 tokio.workspace = true
 tower.workspace = true
 tower-http = { workspace = true, features = ["trace", "cors"] } 
-zap_ng_ui.workspace = true
+zap_ng_ui_core.workspace = true

@@ -163,7 +163,7 @@ impl MCPServersEditPageView {
                     true,
                 ),
             );
-            editor.set_language_with_path(Path::new("mcp.json"), ctx);
+            editor.set_language_with_local_path(Path::new("/mcp.json"), ctx);
             editor
         });
 
@@ -787,6 +787,19 @@ impl TypedActionView for MCPServersEditPageView {
                                 ctx,
                             );
                         });
+                        return;
+                    }
+
+                    if parsed_servers
+                        .iter()
+                        .try_for_each(|parsed_server| {
+                            self.detect_secrets_in_templatable_mcp_server(
+                                ctx,
+                                &parsed_server.templatable_mcp_server,
+                            )
+                        })
+                        .is_err()
+                    {
                         return;
                     }
 

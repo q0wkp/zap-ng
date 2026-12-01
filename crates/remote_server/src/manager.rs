@@ -5,6 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: reworded the doc comment: an old binary is now detected by what an earlier install left in the install directory; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
 #[cfg(not(target_family = "wasm"))]
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,10 +17,11 @@ use serde::Serialize;
 #[cfg(not(target_family = "wasm"))]
 use warp_core::channel::{Channel, ChannelState};
 use warp_core::SessionId;
+use warp_util::remote_path::{RemoteNavigationResult, RemotePath};
 use warp_util::standardized_path::StandardizedPath;
 #[cfg(not(target_family = "wasm"))]
-use warpui::r#async::FutureExt as _;
-use warpui::{Entity, ModelContext, ModelSpawner, SingletonEntity};
+use warpui_core::r#async::FutureExt as _;
+use warpui_core::{Entity, ModelContext, ModelSpawner, SingletonEntity};
 
 use crate::auth::RemoteServerAuthContext;
 #[cfg(not(target_family = "wasm"))]
@@ -132,6 +134,7 @@ pub enum RemoteServerOperation {
     ResolveConflict,
     GetDiffState,
     DiscardFiles,
+    GetBranches,
 }
 
 /// Classification of a remote server client error for telemetry.
@@ -449,6 +452,15 @@ pub enum RemoteServerManagerEvent {
         delta: DiffStateFileDelta,
     },
 
+    // --- Branch listing ---
+    /// Response to a `GetBranches` request.
+    GetBranchesResponse {
+        session_id: SessionId,
+        repo_path: StandardizedPath,
+        /// Branch list on success, error message on failure.
+        result: Result<Vec<crate::proto::BranchInfo>, String>,
+    },
+
     // --- Setup events ---
     /// Intermediate state change during the binary check/install flow.
     SetupStateChanged {
@@ -520,9 +532,8 @@ impl RemoteServerManagerEvent {
             | RemoteServerManagerEvent::BinaryCheckComplete { session_id, .. }
             | RemoteServerManagerEvent::BinaryInstallComplete { session_id, .. }
             | RemoteServerManagerEvent::ClientRequestFailed { session_id, .. }
-            | RemoteServerManagerEvent::ServerMessageDecodingError { session_id } => {
-                Some(*session_id)
-            }
+            | RemoteServerManagerEvent::ServerMessageDecodingError { session_id }
+            | RemoteServerManagerEvent::GetBranchesResponse { session_id, .. } => Some(*session_id),
             RemoteServerManagerEvent::HostConnected { .. }
             | RemoteServerManagerEvent::HostDisconnected { .. }
             | RemoteServerManagerEvent::RepoMetadataSnapshot { .. }
@@ -537,6 +548,17 @@ impl RemoteServerManagerEvent {
             | RemoteServerManagerEvent::DiffStateFileDeltaReceived { .. } => None,
         }
     }
+}
+
+/// Cached navigation state per session. Stores the last requested path
+/// (for dedup) and the result from the last successful response (so dedup
+/// returns a meaningful value instead of `None`).
+struct NavigationCache {
+    /// The path string last sent to `navigate_to_directory`.
+    path: String,
+    /// Populated by the spawner callback when the server responds
+    /// successfully. `None` until the first successful response.
+    result: Option<RemoteNavigationResult>,
 }
 
 /// Shell info recorded by [`RemoteServerManager::notify_session_bootstrapped`].
@@ -564,12 +586,15 @@ pub struct RemoteServerManager {
     sessions: HashMap<SessionId, RemoteSessionState>,
     /// Reverse index: host → sessions for O(1) lookup by `HostId`.
     host_to_sessions: HashMap<HostId, HashSet<SessionId>>,
+    /// User-facing connection labels by session, used for host-aware display names.
+    session_labels: HashMap<SessionId, String>,
     /// Spawner for running closures back on the main thread.
     spawner: ModelSpawner<Self>,
-    /// Last path requested per session for dedup. Avoids redundant
+    /// Per-session navigation cache for dedup. Avoids redundant
     /// `navigate_to_directory` calls when `update_active_session` fires
-    /// repeatedly for the same CWD.
-    last_navigated_path: HashMap<SessionId, String>,
+    /// repeatedly for the same CWD, and returns the cached result on
+    /// dedup so callers don't misinterpret the skip as "not a git repo".
+    last_navigation: HashMap<SessionId, NavigationCache>,
     /// Per-session shell info recorded at bootstrap time and re-sent to the
     /// remote server daemon on every (re)connect. Persists until
     /// `deregister_session`.
@@ -594,8 +619,9 @@ impl RemoteServerManager {
         Self {
             sessions: HashMap::new(),
             host_to_sessions: HashMap::new(),
+            session_labels: HashMap::new(),
             spawner: ctx.spawner(),
-            last_navigated_path: HashMap::new(),
+            last_navigation: HashMap::new(),
             session_bootstrap_info: HashMap::new(),
             auth_context: None,
             session_platforms: HashMap::new(),
@@ -1056,7 +1082,7 @@ impl RemoteServerManager {
         transport: &dyn RemoteTransport,
         auth_context: &RemoteServerAuthContext,
         spawner: &ModelSpawner<Self>,
-        executor: &Arc<warpui::r#async::executor::Background>,
+        executor: &Arc<warpui_core::r#async::executor::Background>,
     ) -> Result<InitializeHandshake, ConnectAndHandshakeError> {
         // Phase 1: Connect (establish streams, create client).
         let Connection {
@@ -1199,9 +1225,10 @@ impl RemoteServerManager {
     ///   outright. Unlike `SessionDisconnected`, this one never fires for
     ///   spontaneous drops -- only for explicit teardown.
     pub fn deregister_session(&mut self, session_id: SessionId, ctx: &mut ModelContext<Self>) {
-        self.last_navigated_path.remove(&session_id);
+        self.last_navigation.remove(&session_id);
         self.session_bootstrap_info.remove(&session_id);
         self.session_platforms.remove(&session_id);
+        self.session_labels.remove(&session_id);
 
         // Remove the session entry. Dropping the `RemoteSessionState`
         // here drops the transport's owned `Child` (if any), which
@@ -1355,44 +1382,112 @@ impl RemoteServerManager {
         self.host_to_sessions.get(host_id)
     }
 
+    /// Records the user-facing connection label for a session.
+    pub fn set_session_label(&mut self, session_id: SessionId, label: String) {
+        self.session_labels.insert(session_id, label);
+    }
+
+    /// Returns the user-facing connection label for a connected host, if one
+    /// has been recorded on any active session for that host.
+    pub fn host_label(&self, host_id: &HostId) -> Option<&str> {
+        self.host_to_sessions
+            .get(host_id)?
+            .iter()
+            .find_map(|session_id| self.session_labels.get(session_id).map(String::as_str))
+    }
+
     /// Sends a `NavigatedToDirectory` request to the remote server for
-    /// the given session and emits the response as a manager event.
+    /// the given session and returns a future that resolves with the
+    /// navigation result on success, or `None` on failure. The
+    /// `NavigatedToDirectory` event is still emitted for other
+    /// subscribers (file tree, etc.).
     ///
     /// Deduplicates: if the same `(session_id, path)` was already requested,
-    /// the call is a no-op.
+    /// returns the cached result from the last successful navigation instead
+    /// of re-issuing the request.
+    ///
+    /// Callers that don't need the result can simply drop the future.
     pub fn navigate_to_directory(
         &mut self,
         session_id: SessionId,
         path: String,
         ctx: &mut ModelContext<Self>,
-    ) {
+    ) -> impl Future<Output = Option<RemoteNavigationResult>> {
+        use futures::future::ready;
+
+        match self.navigate_to_directory_impl(session_id, path, ctx) {
+            Some(rx) => futures::future::Either::Left(async move { rx.await.ok().flatten() }),
+            None => {
+                // Dedup skip or missing client — return the cached result
+                // from the last successful navigation so callers don't
+                // misinterpret the skip as "not a git repo".
+                let cached = self
+                    .last_navigation
+                    .get(&session_id)
+                    .and_then(|c| c.result.clone());
+                futures::future::Either::Right(ready(cached))
+            }
+        }
+    }
+
+    /// Returns `Some(receiver)` when a request was dispatched, `None` when
+    /// skipped (dedup or missing client).
+    fn navigate_to_directory_impl(
+        &mut self,
+        session_id: SessionId,
+        path: String,
+        ctx: &mut ModelContext<Self>,
+    ) -> Option<futures::channel::oneshot::Receiver<Option<RemoteNavigationResult>>> {
         // Dedup: skip if this session already navigated to the same path.
-        if self.last_navigated_path.get(&session_id) == Some(&path) {
-            return;
+        if self
+            .last_navigation
+            .get(&session_id)
+            .is_some_and(|c| c.path == path)
+        {
+            return None;
         }
 
-        let Some(client) = self.client_for_session(session_id).cloned() else {
-            log::warn!(
-                "Remote server navigate_to_directory: no connected client session={session_id:?}"
-            );
-            return;
-        };
-        let Some(host_id) = self.host_id_for_session(session_id).cloned() else {
-            log::warn!("Remote server navigate_to_directory: no host_id session={session_id:?}");
-            return;
-        };
+        let client = self.client_for_session(session_id).cloned()?;
+        let host_id = self.host_id_for_session(session_id).cloned()?;
 
         // Record only after confirming the client is connected, so that a
         // retry after SessionConnected is not incorrectly deduplicated.
-        self.last_navigated_path.insert(session_id, path.clone());
+        self.last_navigation.insert(
+            session_id,
+            NavigationCache {
+                path: path.clone(),
+                result: None,
+            },
+        );
 
+        let (tx, rx) = futures::channel::oneshot::channel();
         let spawner = self.spawner.clone();
         ctx.background_executor()
             .spawn(async move {
                 match client.navigate_to_directory(path).await {
                     Ok(resp) => {
                         let _ = spawner
-                            .spawn(move |_me, ctx| {
+                            .spawn(move |me, ctx| {
+                                let Some(remote_path) = StandardizedPath::try_new(&resp.indexed_path)
+                                    .ok()
+                                    .map(|path| RemotePath::new(host_id.clone(), path))
+                                else {
+                                    log::warn!(
+                                        "Remote server dropped navigation event with invalid indexed path: \
+                                         session={session_id:?} indexed_path={}",
+                                        resp.indexed_path
+                                    );
+                                    let _ = tx.send(None);
+                                    return;
+                                };
+                                let result = RemoteNavigationResult {
+                                    remote_path: remote_path.clone(),
+                                    is_git: resp.is_git,
+                                };
+                                if let Some(cache) = me.last_navigation.get_mut(&session_id) {
+                                    cache.result = Some(result.clone());
+                                }
+                                let _ = tx.send(Some(result));
                                 ctx.emit(RemoteServerManagerEvent::NavigatedToDirectory {
                                     session_id,
                                     host_id,
@@ -1404,12 +1499,13 @@ impl RemoteServerManager {
                     }
                     Err(e) => {
                         log::warn!("Remote server navigate_to_directory failed: session={session_id:?} error={e}");
-                        // Transport-level telemetry is emitted automatically
-                        // by send_tracked_request via ClientEvent::RequestFailed.
+                        let _ = tx.send(None);
                     }
                 }
             })
             .detach();
+
+        Some(rx)
     }
 
     /// Sends a `SessionBootstrapped` notification to the remote server.
@@ -1443,22 +1539,29 @@ impl RemoteServerManager {
     }
 
     /// Sends a `GetDiffState` request to the remote server for the given
-    /// session and emits the snapshot response as a manager event.
+    /// host and emits the snapshot response as a manager event.
+    ///
+    /// When no session is currently connected for the host the request is
+    /// silently dropped (logged) — the caller is a session-agnostic model
+    /// whose state machine self-heals on `HostConnected`, so emitting a
+    /// synthetic error here would clobber its `Disconnected` state and
+    /// defeat the recovery path. Callers will re-issue the request once
+    /// a session to the host is established.
     pub fn get_diff_state(
         &mut self,
-        session_id: SessionId,
         host_id: HostId,
         repo_path: StandardizedPath,
         mode: DiffMode,
         ctx: &mut ModelContext<Self>,
     ) {
-        let Some(client) = self.client_for_session(session_id).cloned() else {
-            log::warn!("Remote server get_diff_state: no connected client session={session_id:?}");
+        let Some(client) = self.client_for_host(&host_id).cloned() else {
+            log::warn!("Remote server get_diff_state: no connected client host={host_id}");
             return;
         };
 
         let mode_for_event = mode.clone();
         let repo_path_for_event = repo_path.clone();
+        let host_id_for_event = host_id.clone();
         let spawner = self.spawner.clone();
         ctx.background_executor()
             .spawn(async move {
@@ -1470,7 +1573,7 @@ impl RemoteServerManager {
                         let _ = spawner
                             .spawn(move |_me, ctx| {
                                 ctx.emit(RemoteServerManagerEvent::DiffStateSnapshotReceived {
-                                    host_id,
+                                    host_id: host_id_for_event,
                                     repo_path: repo_path_for_event,
                                     mode: mode_for_event,
                                     snapshot,
@@ -1498,26 +1601,20 @@ impl RemoteServerManager {
                                 // by send_request via RequestFailedEvent.
                                 log::warn!(
                                     "Remote server get_diff_state failed: \
-                                     session={session_id:?} error={e}"
+                                     host={host_id_for_event} error={e}"
                                 );
                                 e.to_string()
                             }
                         };
-                        let error_snapshot = DiffStateSnapshot {
-                            repo_path: repo_path_for_event.to_string(),
-                            mode: Some(mode_for_event.clone()),
-                            metadata: None,
-                            state: Some(DiffState {
-                                state: Some(diff_state::State::Error(DiffStateErrorValue {
-                                    message: error_message,
-                                })),
-                            }),
-                            diffs: None,
-                        };
+                        let error_snapshot = Self::make_diff_state_error_snapshot(
+                            &repo_path_for_event,
+                            &mode_for_event,
+                            error_message,
+                        );
                         let _ = spawner
                             .spawn(move |_me, ctx| {
                                 ctx.emit(RemoteServerManagerEvent::DiffStateSnapshotReceived {
-                                    host_id,
+                                    host_id: host_id_for_event,
                                     repo_path: repo_path_for_event,
                                     mode: mode_for_event,
                                     snapshot: error_snapshot,
@@ -1530,21 +1627,87 @@ impl RemoteServerManager {
             .detach();
     }
 
+    /// Builds a `DiffStateSnapshot` carrying an `Error` state. Used by the
+    /// post-dispatch transport-error path so callers downstream of
+    /// `DiffStateSnapshotReceived` see a consistent error shape.
+    fn make_diff_state_error_snapshot(
+        repo_path: &StandardizedPath,
+        mode: &DiffMode,
+        message: String,
+    ) -> DiffStateSnapshot {
+        DiffStateSnapshot {
+            repo_path: repo_path.to_string(),
+            mode: Some(mode.clone()),
+            metadata: None,
+            state: Some(DiffState {
+                state: Some(diff_state::State::Error(DiffStateErrorValue { message })),
+            }),
+            diffs: None,
+        }
+    }
+
+    /// Sends a `GetBranches` request to the remote server for the given
+    /// host and emits the result as a manager event.
+    ///
+    /// When no session is currently connected for the host the request is
+    /// silently dropped (logged). Callers can re-issue once a session
+    /// becomes available; emitting a synthetic error response here would
+    /// only feed downstream models an empty `BranchesReceived` and isn't
+    /// useful for an event-driven state machine.
+    pub fn get_branches(
+        &mut self,
+        host_id: HostId,
+        repo_path: StandardizedPath,
+        max_branch_count: Option<u32>,
+        include_remotes: bool,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some((session_id, client)) = self
+            .any_connected_session_for_host(&host_id)
+            .map(|(sid, client)| (sid, client.clone()))
+        else {
+            log::warn!("Remote server get_branches: no connected client host={host_id}");
+            return;
+        };
+
+        let repo_path_for_event = repo_path.clone();
+        let spawner = self.spawner.clone();
+        ctx.background_executor()
+            .spawn(async move {
+                let result = client
+                    .get_branches(&repo_path, max_branch_count, include_remotes)
+                    .await
+                    .map_err(|e| e.to_string());
+                let _ = spawner
+                    .spawn(move |_me, ctx| {
+                        ctx.emit(RemoteServerManagerEvent::GetBranchesResponse {
+                            session_id,
+                            repo_path: repo_path_for_event,
+                            result,
+                        });
+                    })
+                    .await;
+            })
+            .detach();
+    }
+
     /// Sends an `UnsubscribeDiffState` notification (fire-and-forget) to the
-    /// remote server for the given session.
+    /// remote server for the given host.
+    ///
+    /// Safe no-op when no session is connected: the server already cleans up
+    /// the corresponding `(repo, mode, conn_id)` subscription when the
+    /// connection drops (see `deregister_connection` in the daemon), so the
+    /// client doesn't need to retry.
     pub fn unsubscribe_diff_state(
         &self,
-        session_id: SessionId,
-        _host_id: &HostId,
+        host_id: HostId,
         repo_path: &StandardizedPath,
         mode: DiffMode,
     ) {
-        if let Some(client) = self.client_for_session(session_id) {
+        if let Some(client) = self.client_for_host(&host_id) {
             client.unsubscribe_diff_state(repo_path, mode);
         } else {
-            log::debug!(
-                "Remote server unsubscribe_diff_state: no client for session={session_id:?}"
-            );
+            log::debug!("Remote server unsubscribe_diff_state: no client for host={host_id}");
         }
     }
 
@@ -1553,8 +1716,7 @@ impl RemoteServerManager {
     #[allow(clippy::too_many_arguments)]
     pub fn discard_files(
         &mut self,
-        session_id: SessionId,
-        _host_id: HostId,
+        host_id: HostId,
         repo_path: StandardizedPath,
         files: Vec<FileStatusInfo>,
         should_stash: bool,
@@ -1562,8 +1724,8 @@ impl RemoteServerManager {
         mode: DiffMode,
         ctx: &mut ModelContext<Self>,
     ) {
-        let Some(client) = self.client_for_session(session_id).cloned() else {
-            log::warn!("Remote server discard_files: no connected client session={session_id:?}");
+        let Some(client) = self.client_for_host(&host_id).cloned() else {
+            log::warn!("Remote server discard_files: no connected client host={host_id}");
             return;
         };
 
@@ -1577,9 +1739,7 @@ impl RemoteServerManager {
                         log::info!("Remote server discard_files succeeded");
                     }
                     Err(e) => {
-                        log::warn!(
-                            "Remote server discard_files failed: session={session_id:?} error={e}"
-                        );
+                        log::warn!("Remote server discard_files failed: host={host_id} error={e}");
                         // Transport-level telemetry is emitted automatically
                         // by send_request via RequestFailedEvent.
                     }
@@ -2010,11 +2170,10 @@ impl RemoteServerManager {
                 });
             }
 
-            // Clear last navigated path so navigate_to_directory
-            // re-fires after reconnect.
-            // We need to do this on disconnect because the cached
-            // navigated path is only deduping for the current _remote server session.
-            self.last_navigated_path.remove(&session_id);
+            // Clear navigation cache so navigate_to_directory re-fires
+            // after reconnect. The cached path only dedupes for the
+            // current remote server session.
+            self.last_navigation.remove(&session_id);
 
             self.attempt_reconnect(
                 session_id,
