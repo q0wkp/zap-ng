@@ -6446,12 +6446,15 @@ mod two_devices {
     use crate::cloud_object::model::persistence::CloudModel;
     use crate::cloud_object::{CloudObject, GenericServerObject};
     use crate::network::NetworkStatus;
+    use crate::server::cloud_objects::listener::Listener;
     use crate::server::ids::{ClientId, SyncId};
     use crate::server::sync_queue::SyncQueue;
     use crate::settings::{CloudPreferenceModel, Preference};
+    use crate::system::SystemStats;
     use crate::workflows::workflow::Workflow;
     use crate::workspaces::user_profiles::UserProfiles;
     use crate::workspaces::user_workspaces::UserWorkspaces;
+    use crate::zap_ng_drive_sync::enable_drive_sync;
 
     /// `DriveObjectClient` takes its store by value; this shares one `MemoryStore` between two
     /// devices.
@@ -6500,6 +6503,22 @@ mod two_devices {
         app.add_singleton_model(|_ctx| CloudModel::new(None, Vec::new(), None));
         app.add_singleton_model(|ctx| SyncQueue::new(Vec::new(), client.clone(), ctx));
         app.add_singleton_model(|ctx| UpdateManager::new(None, Some(client), ctx));
+    }
+
+    /// An app whose Drive sync is off: the three models are registered without a client, as at
+    /// startup.
+    fn initialize_sync_off_app(app: &mut App) {
+        app.add_singleton_model(|_| NetworkStatus::new());
+        app.add_singleton_model(|_| SystemStats::new());
+        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
+        app.add_singleton_model(AuthManager::new_for_test);
+        app.add_singleton_model(|ctx| UserWorkspaces::mock(Vec::new(), ctx));
+        app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
+        app.add_singleton_model(|_| ObjectActions::new(Vec::new()));
+        app.add_singleton_model(|_ctx| CloudModel::new(None, Vec::new(), None));
+        app.add_singleton_model(|ctx| SyncQueue::new_optional(Vec::new(), None, ctx));
+        app.add_singleton_model(|ctx| UpdateManager::new(None, None, ctx));
+        app.add_singleton_model(|ctx| Listener::new_optional(None, ctx));
     }
 
     fn create_workflow_through(app: &mut App, name: &str, command: &str) -> ClientId {
@@ -6866,6 +6885,40 @@ mod two_devices {
             )
             .expect("the stored preference is a preference");
             assert_eq!(preference.id, SyncId::ServerId(first_server_id));
+        });
+    }
+
+    #[test]
+    fn turning_sync_on_uploads_objects_created_while_it_was_off() {
+        let store = Arc::new(MemoryStore::new());
+        let device_a = device(&store);
+        let device_b = device(&store);
+
+        App::test((), |mut app| async move {
+            initialize_sync_off_app(&mut app);
+
+            create_workflow_through(&mut app, "made offline", "echo offline");
+            let offline_id = workflow_sync_id(&app, "made offline");
+            assert!(
+                matches!(offline_id, SyncId::ClientId(_)),
+                "with sync off, the object stays local"
+            );
+
+            // This is the same path the settings switch and the startup opener take.
+            app.update(|ctx| enable_drive_sync(device_a, ctx));
+            wait_for_queue(&mut app).await;
+
+            let online_id = workflow_sync_id(&app, "made offline");
+            assert!(
+                matches!(online_id, SyncId::ServerId(_)),
+                "turning sync on uploads the local object"
+            );
+            let response = device_b
+                .fetch_changed_objects(Default::default(), true)
+                .await
+                .expect("device B reads the store");
+            assert_eq!(response.updated_workflows.len(), 1);
+            assert_eq!(response.updated_workflows[0].id, online_id);
         });
     }
 }

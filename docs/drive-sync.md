@@ -49,6 +49,16 @@ On S3 the keys sit under a prefix you choose inside the bucket; on WebDAV under 
   delete (MinIO 2025-10-15): ZapNG checks the version itself just before such a write, which leaves a moment in which
   two devices writing the same object can both succeed, the later one winning.
 
+## Turning it on and off
+
+Drive sync is turned on in Settings, on the cloud sync page, with the storage, its credentials and the sync
+passphrase; "Test connection" opens the storage with them first. The credentials and the passphrase are kept in
+the system keychain, never in a settings file. ZapNG never waits for the storage while it starts: it opens it in
+the background, and when the storage cannot be reached (no network yet) it tells you once and keeps trying, with a
+growing pause of up to ten minutes. A wrong passphrase or refused credentials are reported and sync waits until
+you change the settings. Objects you made while sync was off are uploaded when you turn it on; turning it off stops
+all uploads and polling and leaves every object on your device as it is.
+
 ## What is not available
 
 Sharing (guests, link sharing, team drives) needs Warp's server and is not offered. How often an object was run

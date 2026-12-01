@@ -129,6 +129,33 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
     // Settings sync and updates.
     ("cloud_sync.auto_sync", "sync.auto_sync"),
     ("cloud_sync.sync_platform", "sync.platform"),
+    // Drive sync through the user's own storage.
+    ("cloud_sync.drive_sync.enabled", "sync.drive.enabled"),
+    ("cloud_sync.drive_sync.backend", "sync.drive.backend"),
+    (
+        "cloud_sync.drive_sync.s3_endpoint",
+        "sync.drive.s3.endpoint",
+    ),
+    ("cloud_sync.drive_sync.s3_region", "sync.drive.s3.region"),
+    ("cloud_sync.drive_sync.s3_bucket", "sync.drive.s3.bucket"),
+    ("cloud_sync.drive_sync.s3_prefix", "sync.drive.s3.prefix"),
+    (
+        "cloud_sync.drive_sync.s3_path_style",
+        "sync.drive.s3.path_style",
+    ),
+    (
+        "cloud_sync.drive_sync.s3_access_key_id",
+        "sync.drive.s3.access_key_id",
+    ),
+    ("cloud_sync.drive_sync.webdav_url", "sync.drive.webdav.url"),
+    (
+        "cloud_sync.drive_sync.webdav_username",
+        "sync.drive.webdav.username",
+    ),
+    (
+        "cloud_sync.drive_sync.gist_platform",
+        "sync.drive.gist.platform",
+    ),
     (
         "updates.automatic_updates_enabled",
         "updates.automatic_updates_enabled",

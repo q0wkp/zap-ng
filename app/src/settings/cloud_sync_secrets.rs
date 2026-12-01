@@ -22,6 +22,13 @@ const SECURE_STORAGE_KEY: &str = "CloudSyncTokens";
 pub const GITHUB_TOKEN_KEY: &str = "github_token";
 pub const GITEE_TOKEN_KEY: &str = "gitee_token";
 
+/// Drive sync keeps every secret in the keychain too: the S3 secret key, the WebDAV password,
+/// the gist token and the passphrase the store is encrypted with.
+pub const DRIVE_S3_SECRET_KEY: &str = "drive_s3_secret_key";
+pub const DRIVE_WEBDAV_PASSWORD_KEY: &str = "drive_webdav_password";
+pub const DRIVE_GIST_TOKEN_KEY: &str = "drive_gist_token";
+pub const DRIVE_PASSPHRASE_KEY: &str = "drive_passphrase";
+
 /// 当 Token 发生变化时发出
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CloudSyncTokenStoreEvent {

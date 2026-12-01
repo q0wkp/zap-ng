@@ -173,6 +173,7 @@ use crate::ai::mcp::{FileBasedMCPManager, FileMCPWatcher};
 use crate::uri::web_intent_parser::maybe_rewrite_web_url_to_intent;
 pub mod workflows;
 pub mod workspace;
+pub mod zap_ng_drive_sync;
 
 use std::borrow::Cow;
 use std::ops::Deref;
@@ -1561,13 +1562,14 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|_| AudibleBell::new());
 
     // Drive sync through the user's own storage. The three models are always registered with
-    // no client, so startup never waits for the store; when the setting is on, the store is
-    // opened in the background and handed to all three through the same path the settings page
-    // uses when the switch is turned on.
+    // no client, so startup never waits for the store; when the setting is on,
+    // `DriveSyncStartup` opens it in the background and hands it to all three through the same
+    // path the settings page uses when the switch is turned on.
     ctx.add_singleton_model(|ctx| SyncQueue::new_optional(Vec::new(), None, ctx));
     let update_manager_sender = persistence_writer.sender();
     ctx.add_singleton_model(move |ctx| UpdateManager::new(update_manager_sender, None, ctx));
     ctx.add_singleton_model(|ctx| Listener::new_optional(None, ctx));
+    ctx.add_singleton_model(crate::zap_ng_drive_sync::DriveSyncStartup::new);
 
     let toml_file_path = settings::user_preferences_toml_file_path();
     // ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。原同步器负责本地
