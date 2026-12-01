@@ -32,10 +32,13 @@ use super::SettingsSection;
 use crate::appearance::Appearance;
 use crate::editor::{EditorView, SingleLineEditorOptions, TextOptions};
 use crate::settings::{
-    CloudSyncSettings, CloudSyncTokenStore, SyncPlatformSetting, GITEE_TOKEN_KEY, GITHUB_TOKEN_KEY,
+    CloudSyncSettings, CloudSyncTokenStore, DriveSyncBackend, SyncPlatformSetting,
+    DRIVE_GIST_TOKEN_KEY, DRIVE_PASSPHRASE_KEY, DRIVE_S3_SECRET_KEY, DRIVE_WEBDAV_PASSWORD_KEY,
+    GITEE_TOKEN_KEY, GITHUB_TOKEN_KEY,
 };
 use crate::ssh_manager::{SshTreeChangedEvent, SshTreeChangedNotifier};
 use crate::view_components::dropdown::{Dropdown, DropdownItem};
+use crate::zap_ng_drive_sync::{disable_drive_sync, enable_drive_sync, DriveSyncConfig};
 
 const INPUT_AREA_MAX_WIDTH: f32 = 420.0;
 const BUTTON_PADDING: f32 = 6.0;
@@ -168,6 +171,20 @@ pub enum CloudSyncPageAction {
     CancelUploadConfirm,
     /// 切换自动同步开关
     ToggleAutoSync,
+    /// Turn Drive sync through the user's own storage on or off.
+    ToggleDriveSync,
+    /// Choose where Drive sync keeps its encrypted objects.
+    SetDriveBackend(DriveSyncBackend),
+    /// Choose the gist platform Drive sync uses, apart from the SSH host gist.
+    SetDriveGistPlatform(SyncPlatformSetting),
+    /// Write the Drive fields and keychain secrets.
+    SaveDriveSettings,
+    /// Open the configured store once, without turning sync on.
+    TestDriveConnection,
+    /// The result of opening the store from the settings page.
+    DriveConnectionTested { result: Result<String, String> },
+    /// Toggle path-style addressing for S3.
+    ToggleDriveS3PathStyle,
 }
 
 /// 云同步设置页面视图
@@ -209,6 +226,24 @@ pub struct CloudSyncPageView {
     auto_sync_switch: SwitchStateHandle,
     /// 自动同步抑制计数 — 大于 0 时跳过 SshTreeChanged 触发的自动上传，每次事件递减
     suppress_auto_upload: u8,
+    drive_switch: SwitchStateHandle,
+    drive_backend_dropdown: ViewHandle<Dropdown<CloudSyncPageAction>>,
+    drive_s3_endpoint_editor: ViewHandle<EditorView>,
+    drive_s3_region_editor: ViewHandle<EditorView>,
+    drive_s3_bucket_editor: ViewHandle<EditorView>,
+    drive_s3_prefix_editor: ViewHandle<EditorView>,
+    drive_s3_access_key_editor: ViewHandle<EditorView>,
+    drive_s3_secret_key_editor: ViewHandle<EditorView>,
+    drive_s3_path_style_switch: SwitchStateHandle,
+    drive_webdav_url_editor: ViewHandle<EditorView>,
+    drive_webdav_username_editor: ViewHandle<EditorView>,
+    drive_webdav_password_editor: ViewHandle<EditorView>,
+    drive_gist_dropdown: ViewHandle<Dropdown<CloudSyncPageAction>>,
+    drive_gist_token_editor: ViewHandle<EditorView>,
+    drive_passphrase_editor: ViewHandle<EditorView>,
+    drive_save_mouse: MouseStateHandle,
+    drive_test_mouse: MouseStateHandle,
+    drive_test_state: Option<Result<String, String>>,
 }
 
 /// 构造 Token 密码编辑器
@@ -216,11 +251,19 @@ fn build_token_editor(
     ctx: &mut ViewContext<CloudSyncPageView>,
     placeholder: &str,
 ) -> ViewHandle<EditorView> {
+    build_text_editor(ctx, placeholder, true)
+}
+
+fn build_text_editor(
+    ctx: &mut ViewContext<CloudSyncPageView>,
+    placeholder: &str,
+    is_password: bool,
+) -> ViewHandle<EditorView> {
     let placeholder = placeholder.to_string();
     ctx.add_typed_action_view(move |ctx| {
         let appearance = Appearance::as_ref(ctx);
         let options = SingleLineEditorOptions {
-            is_password: true,
+            is_password,
             text: TextOptions {
                 font_size_override: Some(appearance.ui_font_size()),
                 ..Default::default()
@@ -282,6 +325,108 @@ fn token_for_platform(ctx: &AppContext, platform: SyncPlatform) -> String {
         .to_string()
 }
 
+fn set_editor_text(
+    editor: &mut ViewHandle<EditorView>,
+    text: &str,
+    ctx: &mut ViewContext<CloudSyncPageView>,
+) {
+    editor.update(ctx, |editor, ctx| {
+        if editor.buffer_text(ctx) != text {
+            editor.set_buffer_text(text, ctx);
+        }
+    });
+}
+
+fn drive_secret(ctx: &AppContext, key: &str) -> String {
+    CloudSyncTokenStore::as_ref(ctx)
+        .get(key)
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn load_drive_settings(me: &mut CloudSyncPageView, ctx: &mut ViewContext<CloudSyncPageView>) {
+    let (
+        backend,
+        gist_platform,
+        endpoint,
+        region,
+        bucket,
+        prefix,
+        access_key,
+        webdav_url,
+        webdav_username,
+    ) = {
+        let settings = CloudSyncSettings::as_ref(ctx);
+        (
+            *settings.drive_sync_backend.value(),
+            *settings.drive_sync_gist_platform.value(),
+            settings.drive_sync_s3_endpoint.value().clone(),
+            settings.drive_sync_s3_region.value().clone(),
+            settings.drive_sync_s3_bucket.value().clone(),
+            settings.drive_sync_s3_prefix.value().clone(),
+            settings.drive_sync_s3_access_key_id.value().clone(),
+            settings.drive_sync_webdav_url.value().clone(),
+            settings.drive_sync_webdav_username.value().clone(),
+        )
+    };
+    let s3_secret = drive_secret(ctx, DRIVE_S3_SECRET_KEY);
+    let webdav_password = drive_secret(ctx, DRIVE_WEBDAV_PASSWORD_KEY);
+    let gist_token = drive_secret(ctx, DRIVE_GIST_TOKEN_KEY);
+    let passphrase = drive_secret(ctx, DRIVE_PASSPHRASE_KEY);
+
+    me.drive_backend_dropdown.update(ctx, |dropdown, ctx| {
+        dropdown.set_selected_by_name(backend.label(), ctx);
+    });
+    me.drive_gist_dropdown.update(ctx, |dropdown, ctx| {
+        dropdown.set_selected_by_name(gist_platform.label(), ctx);
+    });
+    set_editor_text(&mut me.drive_s3_endpoint_editor, &endpoint, ctx);
+    set_editor_text(&mut me.drive_s3_region_editor, &region, ctx);
+    set_editor_text(&mut me.drive_s3_bucket_editor, &bucket, ctx);
+    set_editor_text(&mut me.drive_s3_prefix_editor, &prefix, ctx);
+    set_editor_text(&mut me.drive_s3_access_key_editor, &access_key, ctx);
+    set_editor_text(&mut me.drive_s3_secret_key_editor, &s3_secret, ctx);
+    set_editor_text(&mut me.drive_webdav_url_editor, &webdav_url, ctx);
+    set_editor_text(&mut me.drive_webdav_username_editor, &webdav_username, ctx);
+    set_editor_text(&mut me.drive_webdav_password_editor, &webdav_password, ctx);
+    set_editor_text(&mut me.drive_gist_token_editor, &gist_token, ctx);
+    set_editor_text(&mut me.drive_passphrase_editor, &passphrase, ctx);
+}
+
+fn save_drive_settings(me: &mut CloudSyncPageView, ctx: &mut ViewContext<CloudSyncPageView>) {
+    let endpoint = me.drive_s3_endpoint_editor.as_ref(ctx).buffer_text(ctx);
+    let region = me.drive_s3_region_editor.as_ref(ctx).buffer_text(ctx);
+    let bucket = me.drive_s3_bucket_editor.as_ref(ctx).buffer_text(ctx);
+    let prefix = me.drive_s3_prefix_editor.as_ref(ctx).buffer_text(ctx);
+    let access_key = me.drive_s3_access_key_editor.as_ref(ctx).buffer_text(ctx);
+    let s3_secret = me.drive_s3_secret_key_editor.as_ref(ctx).buffer_text(ctx);
+    let webdav_url = me.drive_webdav_url_editor.as_ref(ctx).buffer_text(ctx);
+    let webdav_username = me.drive_webdav_username_editor.as_ref(ctx).buffer_text(ctx);
+    let webdav_password = me.drive_webdav_password_editor.as_ref(ctx).buffer_text(ctx);
+    let gist_token = me.drive_gist_token_editor.as_ref(ctx).buffer_text(ctx);
+    let passphrase = me.drive_passphrase_editor.as_ref(ctx).buffer_text(ctx);
+
+    CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+        let _ = settings.drive_sync_s3_endpoint.set_value(endpoint, ctx);
+        let _ = settings.drive_sync_s3_region.set_value(region, ctx);
+        let _ = settings.drive_sync_s3_bucket.set_value(bucket, ctx);
+        let _ = settings.drive_sync_s3_prefix.set_value(prefix, ctx);
+        let _ = settings
+            .drive_sync_s3_access_key_id
+            .set_value(access_key, ctx);
+        let _ = settings.drive_sync_webdav_url.set_value(webdav_url, ctx);
+        let _ = settings
+            .drive_sync_webdav_username
+            .set_value(webdav_username, ctx);
+    });
+    CloudSyncTokenStore::handle(ctx).update(ctx, |store: &mut CloudSyncTokenStore, ctx| {
+        store.set(DRIVE_S3_SECRET_KEY, s3_secret, ctx);
+        store.set(DRIVE_WEBDAV_PASSWORD_KEY, webdav_password, ctx);
+        store.set(DRIVE_GIST_TOKEN_KEY, gist_token, ctx);
+        store.set(DRIVE_PASSPHRASE_KEY, passphrase, ctx);
+    });
+}
+
 impl CloudSyncPageView {
     /// 创建云同步设置页面
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
@@ -291,11 +436,11 @@ impl CloudSyncPageView {
                 vec![
                     DropdownItem::new(
                         SyncPlatformSetting::GitHub.label(),
-                        CloudSyncPageAction::SetPlatform(SyncPlatformSetting::GitHub),
+                        CloudSyncPageAction::SetDriveGistPlatform(SyncPlatformSetting::GitHub),
                     ),
                     DropdownItem::new(
                         SyncPlatformSetting::Gitee.label(),
-                        CloudSyncPageAction::SetPlatform(SyncPlatformSetting::Gitee),
+                        CloudSyncPageAction::SetDriveGistPlatform(SyncPlatformSetting::Gitee),
                     ),
                 ],
                 ctx,
@@ -304,6 +449,57 @@ impl CloudSyncPageView {
 
         let token_editor =
             build_token_editor(ctx, &crate::t!("settings-cloud-sync-token-placeholder"));
+
+        let drive_backend_dropdown =
+            ctx.add_typed_action_view(Dropdown::<CloudSyncPageAction>::new);
+        drive_backend_dropdown.update(ctx, |dropdown, ctx| {
+            dropdown.set_items(
+                vec![
+                    DropdownItem::new(
+                        DriveSyncBackend::S3.label(),
+                        CloudSyncPageAction::SetDriveBackend(DriveSyncBackend::S3),
+                    ),
+                    DropdownItem::new(
+                        DriveSyncBackend::WebDav.label(),
+                        CloudSyncPageAction::SetDriveBackend(DriveSyncBackend::WebDav),
+                    ),
+                    DropdownItem::new(
+                        DriveSyncBackend::Gist.label(),
+                        CloudSyncPageAction::SetDriveBackend(DriveSyncBackend::Gist),
+                    ),
+                ],
+                ctx,
+            );
+        });
+
+        let drive_gist_dropdown = ctx.add_typed_action_view(Dropdown::<CloudSyncPageAction>::new);
+        drive_gist_dropdown.update(ctx, |dropdown, ctx| {
+            dropdown.set_items(
+                vec![
+                    DropdownItem::new(
+                        SyncPlatformSetting::GitHub.label(),
+                        CloudSyncPageAction::SetDriveGistPlatform(SyncPlatformSetting::GitHub),
+                    ),
+                    DropdownItem::new(
+                        SyncPlatformSetting::Gitee.label(),
+                        CloudSyncPageAction::SetDriveGistPlatform(SyncPlatformSetting::Gitee),
+                    ),
+                ],
+                ctx,
+            );
+        });
+
+        let drive_s3_endpoint_editor = build_text_editor(ctx, "https://...", false);
+        let drive_s3_region_editor = build_text_editor(ctx, "us-east-1", false);
+        let drive_s3_bucket_editor = build_text_editor(ctx, "bucket", false);
+        let drive_s3_prefix_editor = build_text_editor(ctx, "zap-ng", false);
+        let drive_s3_access_key_editor = build_text_editor(ctx, "AKIA...", false);
+        let drive_s3_secret_key_editor = build_text_editor(ctx, "", true);
+        let drive_webdav_url_editor = build_text_editor(ctx, "https://.../ZapNG", false);
+        let drive_webdav_username_editor = build_text_editor(ctx, "user", false);
+        let drive_webdav_password_editor = build_text_editor(ctx, "", true);
+        let drive_gist_token_editor = build_text_editor(ctx, "", true);
+        let drive_passphrase_editor = build_text_editor(ctx, "", true);
 
         ctx.subscribe_to_model(
             &CloudSyncSettings::handle(ctx),
@@ -346,7 +542,27 @@ impl CloudSyncPageView {
             auto_sync_mouse: MouseStateHandle::default(),
             auto_sync_switch: SwitchStateHandle::default(),
             suppress_auto_upload: 0,
+            drive_switch: SwitchStateHandle::default(),
+            drive_backend_dropdown,
+            drive_s3_endpoint_editor,
+            drive_s3_region_editor,
+            drive_s3_bucket_editor,
+            drive_s3_prefix_editor,
+            drive_s3_access_key_editor,
+            drive_s3_secret_key_editor,
+            drive_s3_path_style_switch: SwitchStateHandle::default(),
+            drive_webdav_url_editor,
+            drive_webdav_username_editor,
+            drive_webdav_password_editor,
+            drive_gist_dropdown,
+            drive_gist_token_editor,
+            drive_passphrase_editor,
+            drive_save_mouse: MouseStateHandle::default(),
+            drive_test_mouse: MouseStateHandle::default(),
+            drive_test_state: None,
         };
+
+        load_drive_settings(&mut me, ctx);
 
         // 订阅 SSH 树变更事件，用于自动同步上传
         ctx.subscribe_to_model(
@@ -1142,6 +1358,117 @@ impl TypedActionView for CloudSyncPageView {
                 });
                 ctx.notify();
             }
+            CloudSyncPageAction::ToggleDriveSync => {
+                let current = *CloudSyncSettings::as_ref(ctx).drive_sync_enabled.value();
+                if current {
+                    CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                        let _ = settings.drive_sync_enabled.set_value(false, ctx);
+                    });
+                    disable_drive_sync(ctx);
+                    self.drive_test_state = None;
+                    ctx.notify();
+                    return;
+                }
+                save_drive_settings(self, ctx);
+                let config = DriveSyncConfig::from_app(ctx);
+                if config.passphrase.is_empty() {
+                    self.drive_test_state = Some(Err(crate::t!(
+                        "settings-drive-sync-error-missing-passphrase"
+                    )));
+                    ctx.notify();
+                    return;
+                }
+                self.drive_test_state = Some(Ok(crate::t!("settings-drive-sync-testing")));
+                ctx.spawn(async move { config.open().await }, |view, result, ctx| {
+                    match result {
+                        Ok(client) => {
+                            CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                                let _ = settings.drive_sync_enabled.set_value(true, ctx);
+                            });
+                            enable_drive_sync(client, ctx);
+                            view.drive_test_state =
+                                Some(Ok(crate::t!("settings-drive-sync-test-success")));
+                        }
+                        Err(e) => {
+                            CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                                let _ = settings.drive_sync_enabled.set_value(false, ctx);
+                            });
+                            view.drive_test_state = Some(Err(crate::t!(
+                                "settings-drive-sync-test-failure",
+                                detail = e
+                            )));
+                        }
+                    }
+                    ctx.notify();
+                });
+                ctx.notify();
+            }
+            CloudSyncPageAction::SetDriveGistPlatform(platform) => {
+                let platform = *platform;
+                CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    let _ = settings.drive_sync_gist_platform.set_value(platform, ctx);
+                });
+                self.drive_gist_dropdown.update(ctx, |dropdown, ctx| {
+                    dropdown.set_selected_by_name(platform.label(), ctx);
+                });
+                ctx.notify();
+            }
+            CloudSyncPageAction::SetDriveBackend(backend) => {
+                let backend = *backend;
+                CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    let _ = settings.drive_sync_backend.set_value(backend, ctx);
+                });
+                self.drive_backend_dropdown.update(ctx, |dropdown, ctx| {
+                    dropdown.set_selected_by_name(backend.label(), ctx);
+                });
+                self.drive_test_state = None;
+                ctx.notify();
+            }
+            CloudSyncPageAction::SaveDriveSettings => {
+                save_drive_settings(self, ctx);
+                self.drive_test_state = Some(Ok(crate::t!("settings-drive-sync-secrets-saved")));
+                ctx.notify();
+            }
+            CloudSyncPageAction::TestDriveConnection => {
+                save_drive_settings(self, ctx);
+                let config = DriveSyncConfig::from_app(ctx);
+                if config.passphrase.is_empty() {
+                    self.drive_test_state = Some(Err(crate::t!(
+                        "settings-drive-sync-error-missing-passphrase"
+                    )));
+                    ctx.notify();
+                    return;
+                }
+                self.drive_test_state = Some(Ok(crate::t!("settings-drive-sync-testing")));
+                ctx.spawn(
+                    async move {
+                        config
+                            .open()
+                            .await
+                            .map(|_| crate::t!("settings-drive-sync-test-success"))
+                    },
+                    |view, result, ctx| {
+                        view.handle_action(
+                            &CloudSyncPageAction::DriveConnectionTested { result },
+                            ctx,
+                        );
+                    },
+                );
+                ctx.notify();
+            }
+            CloudSyncPageAction::DriveConnectionTested { result } => {
+                self.drive_test_state = Some(result.clone());
+                ctx.notify();
+            }
+            CloudSyncPageAction::ToggleDriveS3PathStyle => {
+                let current = *CloudSyncSettings::as_ref(ctx)
+                    .drive_sync_s3_path_style
+                    .value();
+                CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    let _ = settings.drive_sync_s3_path_style.set_value(!current, ctx);
+                });
+                ctx.notify();
+            }
         }
     }
 }
@@ -1185,7 +1512,7 @@ impl SettingsWidget for CloudSyncPageWidget {
     type View = CloudSyncPageView;
 
     fn search_terms(&self) -> &str {
-        "cloud sync gist github gitee backup token upload download"
+        "cloud sync gist github gitee backup token upload download drive s3 webdav storage passphrase"
     }
 
     fn render(
@@ -1326,6 +1653,256 @@ impl SettingsWidget for CloudSyncPageWidget {
             auto_sync_switch,
             Some(crate::t!("settings-cloud-sync-auto-sync-description")),
         ));
+
+        // Drive sync through the user's own storage.
+        let drive_enabled = *CloudSyncSettings::as_ref(_app).drive_sync_enabled.value();
+        let drive_backend = *CloudSyncSettings::as_ref(_app).drive_sync_backend.value();
+        content.add_child(
+            Container::new(super::settings_page::render_sub_header(
+                appearance,
+                crate::t!("settings-drive-sync-title"),
+                None,
+            ))
+            .with_margin_top(16.)
+            .finish(),
+        );
+        content.add_child(
+            Container::new(
+                Text::new(
+                    crate::t!("settings-drive-sync-description"),
+                    appearance.ui_font_family(),
+                    appearance.ui_font_body(),
+                )
+                .with_color(theme.nonactive_ui_text_color().into())
+                .finish(),
+            )
+            .with_margin_top(4.)
+            .finish(),
+        );
+
+        let drive_switch = appearance
+            .ui_builder()
+            .switch(view.drive_switch.clone())
+            .check(drive_enabled)
+            .build()
+            .on_click(move |ctx, _, _| {
+                ctx.dispatch_typed_action(CloudSyncPageAction::ToggleDriveSync);
+            })
+            .finish();
+        content.add_child(render_body_item::<CloudSyncPageAction>(
+            crate::t!("settings-drive-sync-enable-label"),
+            None::<AdditionalInfo<CloudSyncPageAction>>,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            drive_switch,
+            Some(crate::t!("settings-drive-sync-enable-description")),
+        ));
+
+        let backend_element =
+            warpui::elements::ChildView::new(&view.drive_backend_dropdown).finish();
+        content.add_child(render_body_item::<CloudSyncPageAction>(
+            crate::t!("settings-drive-sync-backend-label"),
+            None::<AdditionalInfo<CloudSyncPageAction>>,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            backend_element,
+            Some(crate::t!("settings-drive-sync-backend-description")),
+        ));
+
+        let drive_input = |editor: &ViewHandle<EditorView>| -> Box<dyn Element> {
+            appearance
+                .ui_builder()
+                .text_input(editor.clone())
+                .with_style(UiComponentStyles::default().set_width(INPUT_AREA_MAX_WIDTH))
+                .build()
+                .finish()
+        };
+
+        let drive_field = |content: &mut Flex,
+                           label: &str,
+                           description: &str,
+                           editor: &ViewHandle<EditorView>| {
+            content.add_child(render_body_item::<CloudSyncPageAction>(
+                label.to_string(),
+                None::<AdditionalInfo<CloudSyncPageAction>>,
+                LocalOnlyIconState::Hidden,
+                ToggleState::Enabled,
+                appearance,
+                drive_input(editor),
+                Some(description.to_string()),
+            ));
+        };
+
+        match drive_backend {
+            DriveSyncBackend::S3 => {
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-endpoint-label"),
+                    &crate::t!("settings-drive-sync-s3-endpoint-description"),
+                    &view.drive_s3_endpoint_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-region-label"),
+                    &crate::t!("settings-drive-sync-s3-region-description"),
+                    &view.drive_s3_region_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-bucket-label"),
+                    &crate::t!("settings-drive-sync-s3-bucket-description"),
+                    &view.drive_s3_bucket_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-prefix-label"),
+                    &crate::t!("settings-drive-sync-s3-prefix-description"),
+                    &view.drive_s3_prefix_editor,
+                );
+                let path_style = *CloudSyncSettings::as_ref(_app)
+                    .drive_sync_s3_path_style
+                    .value();
+                let path_style_switch = appearance
+                    .ui_builder()
+                    .switch(view.drive_s3_path_style_switch.clone())
+                    .check(path_style)
+                    .build()
+                    .on_click(|ctx, _, _| {
+                        ctx.dispatch_typed_action(CloudSyncPageAction::ToggleDriveS3PathStyle);
+                    })
+                    .finish();
+                content.add_child(render_body_item::<CloudSyncPageAction>(
+                    crate::t!("settings-drive-sync-s3-path-style-label"),
+                    None::<AdditionalInfo<CloudSyncPageAction>>,
+                    LocalOnlyIconState::Hidden,
+                    ToggleState::Enabled,
+                    appearance,
+                    path_style_switch,
+                    Some(crate::t!("settings-drive-sync-s3-path-style-description")),
+                ));
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-access-key-id-label"),
+                    "",
+                    &view.drive_s3_access_key_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-secret-key-label"),
+                    &crate::t!("settings-drive-sync-s3-secret-key-description"),
+                    &view.drive_s3_secret_key_editor,
+                );
+            }
+            DriveSyncBackend::WebDav => {
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-webdav-url-label"),
+                    &crate::t!("settings-drive-sync-webdav-url-description"),
+                    &view.drive_webdav_url_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-webdav-username-label"),
+                    "",
+                    &view.drive_webdav_username_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-webdav-password-label"),
+                    &crate::t!("settings-drive-sync-webdav-password-description"),
+                    &view.drive_webdav_password_editor,
+                );
+            }
+            DriveSyncBackend::Gist => {
+                let platform_element =
+                    warpui::elements::ChildView::new(&view.drive_gist_dropdown).finish();
+                content.add_child(render_body_item::<CloudSyncPageAction>(
+                    crate::t!("settings-drive-sync-gist-platform-label"),
+                    None::<AdditionalInfo<CloudSyncPageAction>>,
+                    LocalOnlyIconState::Hidden,
+                    ToggleState::Enabled,
+                    appearance,
+                    platform_element,
+                    Some(crate::t!("settings-drive-sync-gist-platform-description")),
+                ));
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-gist-token-label"),
+                    &crate::t!("settings-drive-sync-gist-token-description"),
+                    &view.drive_gist_token_editor,
+                );
+            }
+        }
+
+        drive_field(
+            &mut content,
+            &crate::t!("settings-drive-sync-passphrase-label"),
+            &crate::t!("settings-drive-sync-passphrase-description"),
+            &view.drive_passphrase_editor,
+        );
+
+        let save_drive_button = appearance
+            .ui_builder()
+            .button(ButtonVariant::Secondary, view.drive_save_mouse.clone())
+            .with_style(UiComponentStyles {
+                font_size: Some(appearance.ui_font_body()),
+                padding: Some(Coords::uniform(BUTTON_PADDING)),
+                ..Default::default()
+            })
+            .with_text_label(crate::t!("settings-drive-sync-save-secrets"))
+            .build()
+            .on_click(|ctx, _, _| {
+                ctx.dispatch_typed_action(CloudSyncPageAction::SaveDriveSettings);
+            })
+            .finish();
+        let test_drive_button = appearance
+            .ui_builder()
+            .button(ButtonVariant::Secondary, view.drive_test_mouse.clone())
+            .with_style(UiComponentStyles {
+                font_size: Some(appearance.ui_font_body()),
+                padding: Some(Coords::uniform(BUTTON_PADDING)),
+                ..Default::default()
+            })
+            .with_text_label(crate::t!("settings-drive-sync-test"))
+            .build()
+            .on_click(|ctx, _, _| {
+                ctx.dispatch_typed_action(CloudSyncPageAction::TestDriveConnection);
+            })
+            .finish();
+        content.add_child(
+            Container::new(
+                Flex::row()
+                    .with_child(save_drive_button)
+                    .with_child(
+                        Container::new(test_drive_button)
+                            .with_margin_left(8.)
+                            .finish(),
+                    )
+                    .finish(),
+            )
+            .with_margin_top(8.)
+            .finish(),
+        );
+        if let Some(result) = &view.drive_test_state {
+            let (text, color) = match result {
+                Ok(message) => (message.clone(), theme.accent().into_solid()),
+                Err(message) => (
+                    crate::t!("settings-drive-sync-test-failure", detail = message.clone()),
+                    theme.ui_error_color().into(),
+                ),
+            };
+            content.add_child(
+                Container::new(
+                    Text::new(text, appearance.ui_font_family(), appearance.ui_font_body())
+                        .with_color(color)
+                        .finish(),
+                )
+                .with_margin_top(8.)
+                .finish(),
+            );
+        }
 
         // 同步操作
         content.add_child(
