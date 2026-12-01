@@ -64,6 +64,7 @@ cfg-if.workspace = true
 channel_versions.workspace = true
 chrono.workspace = true
 clap.workspace = true
+cloud_objects.workspace = true
 command = { workspace = true }
 command-corrections.workspace = true
 computer_use.workspace = true
@@ -367,6 +368,7 @@ x11rb.workspace = true
 zbus.workspace = true
 
 [dev-dependencies]
+cloud_objects = { workspace = true, features = ["test-util"] }
 ai = { workspace = true, features = ["test-util"] }
 async-process.workspace = true
 jsonschema = { workspace = true, default-features = false }

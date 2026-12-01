@@ -2933,6 +2933,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "cloud_objects"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "derivative",
+ "itertools 0.14.0",
+ "lasso",
+ "pathfinder_geometry",
+ "schemars 1.2.1",
+ "serde",
+ "settings_value",
+ "thiserror 2.0.18",
+ "uuid",
+ "zap_ng_core",
+ "zap_ng_ui",
+]
+
+[[package]]
 name = "cmac"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -16769,6 +16788,7 @@ dependencies = [
  "channel_versions",
  "chrono",
  "clap",
+ "cloud_objects",
  "cocoa 0.26.0",
  "comfy-table",
  "command",
