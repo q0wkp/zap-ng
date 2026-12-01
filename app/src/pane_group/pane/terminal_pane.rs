@@ -19,8 +19,7 @@ use super::{
     DetachType, PaneConfiguration, PaneContent, PaneId, PaneStackEvent, PaneView, ShareableLink,
     ShareableLinkError, TerminalPaneId,
 };
-use crate::ai::blocklist::BlocklistAIHistoryEvent;
-use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::ai::blocklist::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::llms::LLMPreferences;
 use crate::ai::skills::SkillManager;
 use crate::app_state::{AmbientAgentPaneSnapshot, LeafContents, TerminalPaneSnapshot};
@@ -649,7 +648,7 @@ fn handle_terminal_view_event(
                     command.clone(),
                 ));
             }
-            Event::OpenWorkflowModalWithWorkflowObject(workflow_id) => {
+            Event::OpenWorkflowModalWithCloudWorkflow(workflow_id) => {
                 ctx.emit(pane_group::Event::OpenCloudWorkflowForEdit(*workflow_id));
             }
             Event::OpenWorkflowModalWithTemporary(workflow) => {

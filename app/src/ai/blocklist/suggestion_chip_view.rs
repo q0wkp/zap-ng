@@ -16,13 +16,13 @@ use warpui::{
 use super::suggested_agent_mode_workflow_modal::SuggestedAgentModeWorkflowAndId;
 use super::suggested_rule_modal::SuggestedRuleAndId;
 use crate::ai::agent::{SuggestedAgentModeWorkflow, SuggestedLoggingId, SuggestedRule};
-use crate::ai::facts::{AIFact, AIFactObjectModel, AIMemory};
+use crate::ai::facts::{AIFact, AIMemory, CloudAIFactModel};
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
-use crate::cloud_object::update_manager::{
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::drive::CloudObjectTypeAndId;
+use crate::server::cloud_objects::update_manager::{
     ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
 };
-use crate::drive::ObjectTypeAndId;
 use crate::server::ids::{ClientId, SyncId};
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
@@ -264,9 +264,9 @@ impl SuggestionChipView {
             me.handle_update_manager_event(event, ctx);
         });
 
-        let object_model = ObjectStoreModel::handle(ctx);
+        let object_model = CloudModel::handle(ctx);
         ctx.subscribe_to_model(&object_model, |me, _, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+            me.handle_cloud_model_event(event, ctx);
         });
     }
 
@@ -301,22 +301,22 @@ impl SuggestionChipView {
         }
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectUpdated {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+            CloudModelEvent::ObjectUpdated {
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             } => {
                 if self.sync_id.into_client() == id.into_client() {
                     self.load_suggestion(ctx);
                 }
             }
-            ObjectStoreEvent::ObjectTrashed {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+            CloudModelEvent::ObjectTrashed {
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             }
-            | ObjectStoreEvent::ObjectDeleted {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+            | CloudModelEvent::ObjectDeleted {
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             } => {
                 // If the rule or workflow has been deleted, then we should reset it such that
@@ -348,14 +348,14 @@ impl SuggestionChipView {
 
     /// Fetches the rule from the local object store, and updates the UI to reflect that.
     fn load_suggestion(&mut self, ctx: &mut ViewContext<Self>) {
-        let object_model = ObjectStoreModel::handle(ctx);
+        let object_model = CloudModel::handle(ctx);
         let tooltip = self.suggestion.tooltip();
 
         match &mut self.suggestion {
             Suggestion::Rule { .. } => {
                 if let Some(rule) = object_model
                     .as_ref(ctx)
-                    .get_object_of_type::<GenericStringObjectId, AIFactObjectModel>(&self.sync_id)
+                    .get_object_of_type::<GenericStringObjectId, CloudAIFactModel>(&self.sync_id)
                 {
                     let AIFact::Memory(AIMemory { content, .. }) =
                         rule.model().string_model.clone();
@@ -420,8 +420,8 @@ impl TypedActionView for SuggestionChipView {
         match action {
             SuggestedViewAction::ChipClicked => match &self.suggestion {
                 Suggestion::Rule { rule, .. } => {
-                    if ObjectStoreModel::as_ref(ctx)
-                        .get_object_of_type::<GenericStringObjectId, AIFactObjectModel>(
+                    if CloudModel::as_ref(ctx)
+                        .get_object_of_type::<GenericStringObjectId, CloudAIFactModel>(
                             &self.sync_id,
                         )
                         .is_some()
@@ -442,7 +442,7 @@ impl TypedActionView for SuggestionChipView {
                     }
                 }
                 Suggestion::AgentModeWorkflow { workflow, .. } => {
-                    if ObjectStoreModel::as_ref(ctx)
+                    if CloudModel::as_ref(ctx)
                         .get_workflow(&self.sync_id)
                         .is_some()
                     {

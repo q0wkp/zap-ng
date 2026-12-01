@@ -11,9 +11,9 @@ use warpui::{
     ViewHandle,
 };
 
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
-use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, StoredObject as _};
-use crate::drive::ObjectTypeAndId;
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::cloud_object::{CloudObject as _, GenericStringObjectFormat, JsonObjectType};
+use crate::drive::CloudObjectTypeAndId;
 use crate::server::ids::SyncId;
 use crate::view_components::{DropdownItem, FilterableDropdown, FilterableDropdownOrientation};
 
@@ -37,8 +37,8 @@ const DEFAULT_DROPDOWN_WIDTH: f32 = super::argument_editor::ALIAS_ARGUMENT_EDITO
 
 impl EnvVarSelector {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        ctx.subscribe_to_model(&ObjectStoreModel::handle(ctx), |me, _, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+        ctx.subscribe_to_model(&CloudModel::handle(ctx), |me, _, event, ctx| {
+            me.handle_cloud_model_event(event, ctx);
         });
 
         let dropdown = ctx.add_typed_action_view(|ctx| {
@@ -84,7 +84,7 @@ impl EnvVarSelector {
     }
 
     fn refresh_dropdown_items(&mut self, ctx: &mut ViewContext<Self>) {
-        let mut env_vars = ObjectStoreModel::as_ref(ctx)
+        let mut env_vars = CloudModel::as_ref(ctx)
             .get_all_active_env_var_collections()
             .map(|collection| (collection.display_name(), collection.sync_id()))
             .collect_vec();
@@ -104,15 +104,15 @@ impl EnvVarSelector {
         ctx.emit(EnvVarSelectorEvent::Refreshed);
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectUpdated { type_and_id, .. }
-            | ObjectStoreEvent::ObjectCreated { type_and_id }
-            | ObjectStoreEvent::ObjectUntrashed { type_and_id, .. }
-            | ObjectStoreEvent::ObjectTrashed { type_and_id, .. } => {
+            CloudModelEvent::ObjectUpdated { type_and_id, .. }
+            | CloudModelEvent::ObjectCreated { type_and_id }
+            | CloudModelEvent::ObjectUntrashed { type_and_id, .. }
+            | CloudModelEvent::ObjectTrashed { type_and_id, .. } => {
                 if matches!(
                     type_and_id,
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(
                             JsonObjectType::EnvVarCollection
                         ),

@@ -14,8 +14,8 @@ use warpui::r#async::SpawnedFutureHandle;
 use warpui::{Entity, EntityId, ModelContext, SingletonEntity, WeakViewHandle, WindowId};
 
 use super::notebook::NotebookView;
-use super::NotebookObject;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
+use super::CloudNotebook;
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::Owner;
 use crate::drive::OpenWarpDriveObjectSettings;
 use crate::pane_group::{NotebookPane, PaneContent};
@@ -75,11 +75,8 @@ pub enum NotebookSource {
 
 impl NotebookManager {
     /// Create a new [`NotebookManager`] singleton.
-    pub fn new(cached_notebooks: Vec<NotebookObject>, ctx: &mut ModelContext<Self>) -> Self {
-        ctx.subscribe_to_model(
-            &ObjectStoreModel::handle(ctx),
-            Self::handle_object_store_event,
-        );
+    pub fn new(cached_notebooks: Vec<CloudNotebook>, ctx: &mut ModelContext<Self>) -> Self {
+        ctx.subscribe_to_model(&CloudModel::handle(ctx), Self::handle_cloud_model_event);
 
         let mut raw_text_by_hashed_id: HashMap<String, NotebookRawTextStatus> = HashMap::new();
         // Parse all the cached notebook raw text
@@ -100,7 +97,7 @@ impl NotebookManager {
     }
 
     fn spawn_raw_text_parse_for_notebook(
-        notebook: NotebookObject,
+        notebook: CloudNotebook,
         ctx: &mut ModelContext<Self>,
     ) -> SpawnedFutureHandle {
         let hashed_id = notebook.id.uid();
@@ -140,12 +137,8 @@ impl NotebookManager {
         }
     }
 
-    fn handle_object_store_event(
-        &mut self,
-        event: &ObjectStoreEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if let ObjectStoreEvent::ObjectUpdated { type_and_id, .. } = event {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
+        if let CloudModelEvent::ObjectUpdated { type_and_id, .. } = event {
             if let Some(notebook_id) = type_and_id.as_notebook_id() {
                 self.update_raw_text_for_notebook(notebook_id, ctx);
             }
@@ -188,9 +181,7 @@ impl NotebookManager {
 
         match source {
             NotebookSource::Existing(notebook_id) => {
-                let notebook = ObjectStoreModel::as_ref(ctx)
-                    .get_notebook(notebook_id)
-                    .cloned();
+                let notebook = CloudModel::as_ref(ctx).get_notebook(notebook_id).cloned();
                 if let Some(notebook) = notebook {
                     view.update(ctx, |view, ctx| view.load(notebook, settings, ctx));
                 } else {
@@ -269,7 +260,7 @@ impl NotebookManager {
     /// result to the cache ones the operation has been completed.
     fn update_raw_text_for_notebook(&mut self, notebook_id: SyncId, ctx: &mut ModelContext<Self>) {
         log::debug!("Updating raw text cache for {}", notebook_id.uid());
-        let Some(notebook) = ObjectStoreModel::handle(ctx).read(ctx, |model, _| {
+        let Some(notebook) = CloudModel::handle(ctx).read(ctx, |model, _| {
             Some(model.get_notebook(&notebook_id)?.clone())
         }) else {
             return;

@@ -49,11 +49,11 @@ use crate::auth::{
 use crate::auth::{WebHandoffEvent, WebHandoffView};
 use crate::autoupdate::{AutoupdateState, AutoupdateStateEvent, RequestType, UpdateReady};
 use crate::changelog_model::ChangelogRequestType;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType};
 use crate::drive::export::ExportManager;
 use crate::drive::items::WarpDriveItemId;
-use crate::drive::{ObjectTypeAndId, OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
+use crate::drive::{CloudObjectTypeAndId, OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
 use crate::experiments::{BlockOnboarding, Experiment};
 use crate::features::FeatureFlag;
 use crate::interval_timer::IntervalTimer;
@@ -793,7 +793,7 @@ fn open_mcp_settings_in_new_window(args: &OpenMCPSettingsArgs, ctx: &mut AppCont
         if let AuthOnboardingState::Terminal(workspace_view_handle) =
             &root_view.auth_onboarding_state
         {
-            let initial_load_complete = ObjectStoreModel::as_ref(ctx).initial_load_complete();
+            let initial_load_complete = CloudModel::as_ref(ctx).initial_load_complete();
             workspace_view_handle.update(ctx, |_, ctx| {
                 let _ = ctx.spawn(initial_load_complete, move |workspace, _, ctx| {
                     workspace.open_mcp_servers_page(
@@ -814,7 +814,7 @@ fn open_codex_in_new_window(_: &(), ctx: &mut AppContext) {
         if let AuthOnboardingState::Terminal(workspace_view_handle) =
             &root_view.auth_onboarding_state
         {
-            let initial_load_complete = ObjectStoreModel::as_ref(ctx).initial_load_complete();
+            let initial_load_complete = CloudModel::as_ref(ctx).initial_load_complete();
             workspace_view_handle.update(ctx, |_, ctx| {
                 let _ = ctx.spawn(initial_load_complete, move |workspace, _, ctx| {
                     workspace.open_codex_modal(ctx)
@@ -1422,7 +1422,7 @@ impl RootView {
             me.handle_auth_manager_event(event, ctx);
         });
 
-        // ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除。
+        // ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。
         // 原 `InitialLoadCompleted` 事件用于在云端 preferences 同步完成后调用
         // `apply_onboarding_settings`,本地化场景下 onboarding 设置直接本地应用。
 
@@ -1953,7 +1953,7 @@ impl RootView {
         ctx: &mut ViewContext<Self>,
     ) -> bool {
         if let AuthOnboardingState::Terminal(handle) = &self.auth_onboarding_state {
-            let object_store_model = ObjectStoreModel::as_ref(ctx);
+            let cloud_model = CloudModel::as_ref(ctx);
 
             match arg.object_type {
                 ObjectType::Notebook => {
@@ -1986,16 +1986,13 @@ impl RootView {
                 ObjectType::GenericStringObject(GenericStringObjectFormat::Json(
                     JsonObjectType::EnvVarCollection,
                 )) => {
-                    if object_store_model
-                        .get_by_uid(&arg.server_id.uid())
-                        .is_none()
-                    {
+                    if cloud_model.get_by_uid(&arg.server_id.uid()).is_none() {
                         display_object_missing_error_in_window(ctx.window_id(), ctx);
                         return false;
                     }
 
                     let item_id =
-                        WarpDriveItemId::Object(ObjectTypeAndId::from_generic_string_object(
+                        WarpDriveItemId::Object(CloudObjectTypeAndId::from_generic_string_object(
                             GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                             SyncId::ServerId(arg.server_id),
                         ));
@@ -2009,15 +2006,12 @@ impl RootView {
                     });
                 }
                 ObjectType::Folder => {
-                    if object_store_model
-                        .get_by_uid(&arg.server_id.uid())
-                        .is_none()
-                    {
+                    if cloud_model.get_by_uid(&arg.server_id.uid()).is_none() {
                         display_object_missing_error_in_window(ctx.window_id(), ctx);
                         return false;
                     }
 
-                    let item_id = WarpDriveItemId::Object(ObjectTypeAndId::Folder(
+                    let item_id = WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(
                         SyncId::ServerId(arg.server_id),
                     ));
                     handle.update(ctx, |workspace, ctx| {
@@ -2133,7 +2127,7 @@ impl RootView {
     ) -> bool {
         if let AuthOnboardingState::Terminal(handle) = &self.auth_onboarding_state {
             let autoinstall = args.autoinstall.clone();
-            let initial_load_complete = ObjectStoreModel::as_ref(ctx).initial_load_complete();
+            let initial_load_complete = CloudModel::as_ref(ctx).initial_load_complete();
             handle.update(ctx, |_, ctx| {
                 let _ = ctx.spawn(initial_load_complete, move |workspace, _, ctx| {
                     workspace.open_mcp_servers_page(
@@ -2308,8 +2302,8 @@ impl RootView {
 
     fn export_all_warp_drive_objects(&mut self, ctx: &mut ViewContext<Self>) {
         let window_id = ctx.window_id();
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
-        let exportable_objects = object_store_model.get_all_exportable_object_ids();
+        let cloud_model = CloudModel::as_ref(ctx);
+        let exportable_objects = cloud_model.get_all_exportable_object_ids();
         ExportManager::handle(ctx).update(ctx, move |export_manager, ctx| {
             export_manager.export(window_id, &exportable_objects, ctx);
         });
@@ -2420,7 +2414,7 @@ impl RootView {
         true
     }
 
-    /// ZapNG(本地化,Phase 5):原 `handle_preferences_syncer_event` 在云端
+    /// ZapNG(本地化,Phase 5):原 `handle_cloud_preferences_syncer_event` 在云端
     /// preferences 同步初始加载完成后应用 onboarding settings,随同步器物理删除。
     /// onboarding settings 现在在 onboarding 完成时直接应用,不需要延迟到 cloud sync 后。
     /// If onboarding stored a pending tutorial (because login was required first),

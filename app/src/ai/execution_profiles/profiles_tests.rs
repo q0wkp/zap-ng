@@ -8,14 +8,14 @@ use warpui::{App, SingletonEntity};
 
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::{
-    AIExecutionProfile, AIExecutionProfileObject, AIExecutionProfileObjectModel, ActionPermission,
+    AIExecutionProfile, ActionPermission, CloudAIExecutionProfile, CloudAIExecutionProfileModel,
 };
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
-use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{StoredObjectMetadata, StoredObjectPermissions};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions};
 use crate::network::NetworkStatus;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ServerId, SyncId};
 use crate::settings::PrivacySettings;
 use crate::test_util::settings::initialize_settings_for_tests;
@@ -23,13 +23,13 @@ use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::LaunchMode;
 
 /// Install the minimal singleton graph needed to construct an
-/// `AIExecutionProfilesModel` and exercise its ObjectStoreModel interactions.
+/// `AIExecutionProfilesModel` and exercise its CloudModel interactions.
 fn install_singletons(app: &mut App, auth_state: AuthStateProvider) {
     initialize_settings_for_tests(app);
     app.add_singleton_model(|_| auth_state);
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(UpdateManager::mock);
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| TemplatableMCPServerManager::default());
     app.add_singleton_model(PrivacySettings::mock);
     app.add_singleton_model(UserWorkspaces::default_mock);
@@ -85,11 +85,11 @@ fn edits_persist_on_unsynced_default_profile_when_logged_out() {
 }
 
 /// Regression test for the "log in to an existing user after onboarding"
-/// bug. Objects restored from local storage can already exist in `ObjectStoreModel`
+/// bug. Objects restored from local storage can already exist in `CloudModel`
 /// before `AIExecutionProfilesModel` observes per-object `ObjectCreated` events.
-/// The model reconciles when it receives `ObjectStoreEvent::InitialLoadCompleted`.
+/// The model reconciles when it receives `CloudModelEvent::InitialLoadCompleted`.
 /// Without the reconciliation handler for `InitialLoadCompleted`, the
-/// existing user's default profile sits in `ObjectStoreModel` but
+/// existing user's default profile sits in `CloudModel` but
 /// `AIExecutionProfilesModel` stays in `Unsynced`, so a subsequent
 /// onboarding edit creates a duplicate cloud default profile instead of
 /// editing the existing one. This test drives that sequence and asserts
@@ -102,7 +102,7 @@ fn reconciles_unsynced_default_profile_with_cloud_after_initial_load() {
             AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
         });
 
-        // Baseline: ObjectStoreModel is empty, so the model starts Unsynced and
+        // Baseline: CloudModel is empty, so the model starts Unsynced and
         // `sync_id` is `None`.
         profile_model.read(&app, |model, ctx| {
             assert!(
@@ -117,24 +117,24 @@ fn reconciles_unsynced_default_profile_with_cloud_after_initial_load() {
         // reading that stored object after reconciliation.
         let cloud_uid = ServerId::from(42);
         let cloud_sync_id = SyncId::ServerId(cloud_uid);
-        let local_profile = AIExecutionProfile {
+        let cloud_profile = AIExecutionProfile {
             name: "Default".to_string(),
             is_default_profile: true,
             apply_code_diffs: ActionPermission::AlwaysAllow,
             ..Default::default()
         };
-        let profile_object = AIExecutionProfileObject::new(
+        let cloud_object = CloudAIExecutionProfile::new(
             cloud_sync_id,
-            AIExecutionProfileObjectModel::new(local_profile),
-            StoredObjectMetadata::mock(),
-            StoredObjectPermissions::mock_personal(),
+            CloudAIExecutionProfileModel::new(cloud_profile),
+            CloudObjectMetadata::mock(),
+            CloudObjectPermissions::mock_personal(),
         );
 
-        // Insert the object into ObjectStoreModel without per-object events and then
+        // Insert the object into CloudModel without per-object events and then
         // emit `InitialLoadCompleted` so the reconciliation handler fires.
-        ObjectStoreModel::handle(&app).update(&mut app, move |object_store_model, ctx| {
-            object_store_model.add_object(cloud_sync_id, profile_object);
-            ctx.emit(ObjectStoreEvent::InitialLoadCompleted);
+        CloudModel::handle(&app).update(&mut app, move |cloud_model, ctx| {
+            cloud_model.add_object(cloud_sync_id, cloud_object);
+            ctx.emit(CloudModelEvent::InitialLoadCompleted);
         });
 
         // The model should now be Synced with the stored profile object's sync_id,

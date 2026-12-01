@@ -12,8 +12,7 @@ use warpui::platform::Cursor;
 use warpui::{Element, EventContext};
 
 use crate::appearance::Appearance;
-use crate::search::QueryFilter;
-use crate::search::QueryFilterText;
+use crate::search::{QueryFilter, QueryFilterText};
 
 /// Trait to render a filter chip.
 pub trait FilterChipRenderer {

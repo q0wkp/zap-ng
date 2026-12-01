@@ -33,9 +33,8 @@ use crate::ai::mcp::{FileBasedMCPManager, FileMCPWatcher};
 use crate::ai::restored_conversations::RestoredAgentConversations;
 use crate::ai::skills::SkillManager;
 use crate::ai::AIRequestUsageModel;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
-use crate::cloud_object::update_manager::UpdateManager;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
 use crate::context_chips::prompt::Prompt;
 use crate::editor::Event;
 use crate::gpu_state::GPUState;
@@ -45,6 +44,7 @@ use crate::notebooks::notebook::NotebookView;
 use crate::pane_group::{Direction, PaneGroupAction, PaneId};
 use crate::pricing::PricingInfoModel;
 use crate::resource_center::Tip;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::experiments::ServerExperiments;
 use crate::settings::PrivacySettings;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
@@ -56,7 +56,7 @@ use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::history::History;
 use crate::terminal::keys::TerminalKeybindings;
 use crate::terminal::local_tty::spawner::PtySpawner;
-// ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除。
+// ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。
 use crate::terminal::shared_session::protocol::SessionSourceType;
 use crate::terminal::shared_session::SharedSessionScrollbackType;
 use crate::test_util::settings::initialize_settings_for_tests;
@@ -80,7 +80,7 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| AutoupdateState::new(Arc::new(http_client::Client::new())));
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(crate::ai::agent_providers::AgentProviderSecrets::new);
     app.add_singleton_model(crate::terminal::cli_agent::CLIAgentInstallModel::new);
@@ -93,7 +93,7 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_ctx| UserProfiles::new(Vec::new()));
     app.add_singleton_model(UpdateManager::mock);
     app.add_singleton_model(MCPGalleryManager::new);
-    app.add_singleton_model(ObjectStoreViewModel::mock);
+    app.add_singleton_model(CloudViewModel::mock);
     app.add_singleton_model(|_| Appearance::mock());
     app.add_singleton_model(AppearanceManager::new);
     app.add_singleton_model(|_| DisplayCount::mock());
@@ -113,7 +113,7 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(NotebookKeybindings::new);
     app.add_singleton_model(TerminalKeybindings::new);
     app.add_singleton_model(NotebookManager::mock);
-    // ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除,test singleton 不再需要。
+    // ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除,test singleton 不再需要。
     app.add_singleton_model(|_| BlocklistAIHistoryModel::new_for_test());
     // QueuedQueryModel subscribes to history events; register after the
     // history model is in place.
@@ -2128,7 +2128,7 @@ fn test_standard_tab_context_menu_shows_hover_only_tab_bar() {
     });
 }
 
-// 已删:test_open_ambient_agent_setup_guide_action_opens_management_view_and_is_idempotent
+// 已删:test_open_cloud_agent_setup_guide_action_opens_management_view_and_is_idempotent
 // agent_management_view 字段连同 agent setup guide 整片功能在 Phase 2c 已删。
 
 #[test]

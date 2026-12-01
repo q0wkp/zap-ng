@@ -286,9 +286,8 @@ use crate::banner::{
     DismissalType,
 };
 use crate::cloud_object::model::actions::ObjectActionType;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, StoredObject};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::{CloudObject, GenericStringObjectFormat, JsonObjectType};
 #[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
 use crate::code_review::comments::{
@@ -317,7 +316,7 @@ use crate::context_chips::prompt::PromptSelection;
 use crate::context_chips::prompt_type::PromptType;
 use crate::context_chips::ContextChipKind;
 use crate::drive::settings::WarpDriveSettings;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::editor::{
     AutosuggestionType, CrdtOperation, EditorAction, EditorView, Event as EditorEvent,
     PropagateAndNoOpEscapeKey, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
@@ -326,7 +325,7 @@ use crate::editor::{
 use crate::env_vars::env_var_collection_block::{
     EnvVarCollectionBlock, EnvVarCollectionBlockEvent,
 };
-use crate::env_vars::{EnvVar, EnvVarCollectionObject};
+use crate::env_vars::{CloudEnvVarCollection, EnvVar, EnvVarExt};
 use crate::features::FeatureFlag;
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant};
 use crate::pane_group::focus_state::PaneFocusHandle;
@@ -343,6 +342,7 @@ use crate::resource_center::{
     mark_feature_used_and_write_to_user_defaults, Tip, TipHint, TipsCompleted,
 };
 use crate::search::slash_command_menu::static_commands::commands;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ObjectUid, SyncId};
 use crate::server::telemetry::{
     self, AgentModeAttachContextMethod, AgentModeEntrypoint, AgentModeRewindEntrypoint,
@@ -1573,9 +1573,9 @@ pub struct ExecuteCommandEvent {
     pub command: String,
     pub session_id: SessionId,
 
-    /// If the command was executed from a [`WorkflowObject`], pass its ID here.
+    /// If the command was executed from a [`CloudWorkflow`], pass its ID here.
     pub workflow_id: Option<SyncId>,
-    /// If the command was executed from a [`WorkflowObject`] or WorkflowType::Local, store the
+    /// If the command was executed from a [`CloudWorkflow`] or WorkflowType::Local, store the
     /// templated command here.
     pub workflow_command: Option<String>,
 
@@ -1617,7 +1617,7 @@ pub enum Event {
     // Tell the pane group to open the workflow modal.
     OpenWorkflowModalWithCommand(String),
     // Tell the pane group to open the workflow modal with an existing cloud workflow.
-    OpenWorkflowModalWithWorkflowObject(SyncId),
+    OpenWorkflowModalWithCloudWorkflow(SyncId),
     // Tell the pane group to open the workflow modal with an unsaved workflow.
     OpenWorkflowModalWithTemporary(Box<Workflow>),
     OpenWarpDriveObjectInPane(ObjectUid),
@@ -2595,7 +2595,7 @@ pub struct TerminalView {
     ai_input_model: ModelHandle<BlocklistAIInputModel>,
     ai_context_model: ModelHandle<BlocklistAIContextModel>,
 
-    pending_env_var_collection: Option<EnvVarCollectionObject>,
+    pending_env_var_collection: Option<CloudEnvVarCollection>,
 
     ai_render_context: Rc<RefCell<BlocklistAIRenderContext>>,
 
@@ -3017,7 +3017,7 @@ impl TerminalView {
                                 && !matches!(
                                     origin,
                                     AgentViewEntryOrigin::SlashInit
-                                        | AgentViewEntryOrigin::ExternalAmbientAgent
+                                        | AgentViewEntryOrigin::ThirdPartyCloudAgent
                                 );
                             if should_insert_zero_state_block {
                                 let mut should_show_init_callout = false;
@@ -6924,7 +6924,7 @@ impl TerminalView {
                     })
                     .and_then(|citation| {
                         if let AIAgentCitation::WarpDriveObject { uid } = citation {
-                            ObjectStoreModel::as_ref(ctx).get_workflow_by_uid(&uid)
+                            CloudModel::as_ref(ctx).get_workflow_by_uid(&uid)
                         } else {
                             None
                         }
@@ -11448,7 +11448,7 @@ impl TerminalView {
 
                     // If the block was a cloud workflow, record the workflow execution as an object action.
                     if let Some(cloud_workflow_id) = cloud_workflow_id {
-                        let id_and_type = ObjectTypeAndId::Workflow(*cloud_workflow_id);
+                        let id_and_type = CloudObjectTypeAndId::Workflow(*cloud_workflow_id);
                         UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
                             update_manager.record_object_action(
                                 id_and_type,
@@ -11460,7 +11460,7 @@ impl TerminalView {
                     }
 
                     if let Some(cloud_env_var_collection_id) = cloud_env_var_collection_id {
-                        let id_and_type = ObjectTypeAndId::GenericStringObject {
+                        let id_and_type = CloudObjectTypeAndId::GenericStringObject {
                             object_type: GenericStringObjectFormat::Json(
                                 JsonObjectType::EnvVarCollection,
                             ),
@@ -16355,7 +16355,7 @@ impl TerminalView {
         workflow_id: SyncId,
         ctx: &mut ViewContext<Self>,
     ) {
-        ctx.emit(Event::OpenWorkflowModalWithWorkflowObject(workflow_id));
+        ctx.emit(Event::OpenWorkflowModalWithCloudWorkflow(workflow_id));
         ctx.notify();
     }
 
@@ -19499,7 +19499,7 @@ impl TerminalView {
                 ctx.emit(Event::OpenAIFactCollection { sync_id: *sync_id });
             }
             AIBlockEvent::OpenWorkflow { sync_id } => {
-                if let Some(object) = ObjectStoreModel::as_ref(ctx).get_workflow(sync_id) {
+                if let Some(object) = CloudModel::as_ref(ctx).get_workflow(sync_id) {
                     ctx.emit(Event::OpenWarpDriveObjectInPane(object.uid()));
                 }
             }
@@ -20389,7 +20389,7 @@ impl TerminalView {
                 }
                 self.create_and_push_docker_sandbox(ctx);
             }
-            InputEvent::ExitAmbientAgentAndStartLocalAgent { initial_prompt } => {
+            InputEvent::ExitCloudModeAndStartLocalAgent { initial_prompt } => {
                 let origin = AgentViewEntryOrigin::Input {
                     was_prompt_autodetected: false,
                 };
@@ -20409,7 +20409,7 @@ impl TerminalView {
                     // pane stack and has no parent terminal to host a local agent conversation.
                     if active_view.id() == self.id() {
                         log::warn!(
-                            "ExitAmbientAgentAndStartLocalAgent received but ambient-agent pane has no parent terminal"
+                            "ExitCloudModeAndStartLocalAgent received but ambient-agent pane has no parent terminal"
                         );
                     } else {
                         active_view.update(ctx, |view, ctx| {
@@ -20418,7 +20418,7 @@ impl TerminalView {
                     }
                 } else {
                     log::warn!(
-                        "ExitAmbientAgentAndStartLocalAgent received but no pane stack available; cannot start local agent without a parent terminal"
+                        "ExitCloudModeAndStartLocalAgent received but no pane stack available; cannot start local agent without a parent terminal"
                     );
                 }
 
@@ -24235,7 +24235,7 @@ impl TerminalView {
         collection_title: String,
         command: String,
         session_id: SessionId,
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) {
         let block_id = Uuid::new_v4().to_string();
@@ -24352,7 +24352,7 @@ impl TerminalView {
 
     pub fn invoke_environment_variables(
         &mut self,
-        cloud_env_var_collection: EnvVarCollectionObject,
+        cloud_env_var_collection: CloudEnvVarCollection,
         in_subshell: bool,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -24396,7 +24396,7 @@ impl TerminalView {
 
     fn invoke_env_vars_in_current_session(
         &mut self,
-        cloud_env_var_collection: EnvVarCollectionObject,
+        cloud_env_var_collection: CloudEnvVarCollection,
         shell_type: ShellType,
         session_id: Option<SessionId>,
         ctx: &mut ViewContext<Self>,
@@ -24440,7 +24440,7 @@ impl TerminalView {
 
     fn invoke_env_vars_in_subshell(
         &mut self,
-        cloud_env_var_collection: EnvVarCollectionObject,
+        cloud_env_var_collection: CloudEnvVarCollection,
         shell_session_info: (String, ShellType),
         window_id: WindowId,
         ctx: &mut ViewContext<Self>,
@@ -25101,7 +25101,7 @@ impl TypedActionView for TerminalView {
             | OpenWorkflowModal
             | OpenWorkflowModalForAIWorkflow(_)
             | OpenWorkflowModalForBlock(_)
-            | OpenWorkflowModalWithWorkflowObject(_)
+            | OpenWorkflowModalWithCloudWorkflow(_)
             | AskAIAssistant { .. }
             | ToggleSnackbarInActivePane
             | SetInputModeAgent
@@ -25481,7 +25481,7 @@ impl TypedActionView for TerminalView {
             OpenWorkflowModalForBlock(block_index) => {
                 self.open_workflow_modal_from_block(*block_index, ctx)
             }
-            OpenWorkflowModalWithWorkflowObject(workflow_id) => {
+            OpenWorkflowModalWithCloudWorkflow(workflow_id) => {
                 self.open_workflow_modal_with_existing(*workflow_id, ctx)
             }
             OpenBlockListContextMenu => self.open_block_list_context_menu_via_keybinding(ctx),
@@ -26801,7 +26801,7 @@ impl View for TerminalView {
         if ambient_agent_view_model.is_ambient_agent()
             && !ambient_agent_view_model.has_parent_terminal()
         {
-            context.set.insert(init::ROOT_AMBIENT_AGENT_PANE_KEY);
+            context.set.insert(init::ROOT_CLOUD_MODE_PANE_KEY);
         }
 
         if let Some(WithinBlockBanner::WarpifyBanner(state)) =

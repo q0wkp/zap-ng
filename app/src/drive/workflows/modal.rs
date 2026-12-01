@@ -38,12 +38,11 @@ use super::workflow_arg_type_helpers::{self, ArgumentEditorRowIndex};
 use crate::appearance::Appearance;
 use crate::auth::UserUid;
 use crate::cloud_object::breadcrumbs::{ContainingObject, ContainingObjectKind};
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
-use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{ObjectType, Owner, Revision, StoredObject, StoredObjectEventEntrypoint};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::cloud_object::{CloudObject, CloudObjectEventEntrypoint, ObjectType, Owner, Revision};
 use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::items::WarpDriveItemId;
-use crate::drive::{DriveObjectType, ObjectTypeAndId};
+use crate::drive::{CloudObjectTypeAndId, DriveObjectType};
 use crate::editor::{
     EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent, InteractionState,
     PlainTextEditorViewAction as EditorAction, PropagateAndNoOpNavigationKeys, TextOptions,
@@ -51,6 +50,7 @@ use crate::editor::{
 };
 use crate::menu::{Event, Menu, MenuItem, MenuItemFields};
 use crate::network::NetworkStatus;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ClientId, ServerId, SyncId};
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::ui_components::blended_colors;
@@ -60,7 +60,7 @@ use crate::ui_components::dialog::{dialog_styles, Dialog};
 use crate::ui_components::icons::{self, Icon, ICON_DIMENSIONS};
 use crate::ui_components::menu_button::{icon_button_with_context_menu, MenuDirection};
 use crate::workflows::workflow::{Argument, Workflow};
-use crate::workflows::WorkflowObject;
+use crate::workflows::CloudWorkflow;
 
 const BREADCRUMBS_VERTICAL_MARGIN: f32 = 6.;
 const MODAL_WIDTH: f32 = 900.;
@@ -244,9 +244,9 @@ impl WorkflowModal {
             me.handle_content_editor_event(event, ctx);
         });
 
-        let object_store_model = ObjectStoreModel::handle(ctx);
-        ctx.subscribe_to_model(&object_store_model, |me, _, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+        let cloud_model = CloudModel::handle(ctx);
+        ctx.subscribe_to_model(&cloud_model, |me, _, event, ctx| {
+            me.handle_cloud_model_event(event, ctx);
         });
 
         let menu = ctx.add_typed_action_view(|_ctx| {
@@ -623,13 +623,13 @@ impl WorkflowModal {
     // Identical to logic in DriveIndexAction::CopyObjectToClipboard
     fn copy_object_to_clipboard(&mut self, ctx: &mut ViewContext<Self>) {
         if let Some(workflow_id) = self.workflow_id {
-            let object_store_model = ObjectStoreModel::as_ref(ctx);
-            let object = object_store_model.get_by_uid(&workflow_id.uid());
+            let cloud_model = CloudModel::as_ref(ctx);
+            let object = cloud_model.get_by_uid(&workflow_id.uid());
 
             if let Some(object) = object {
                 match object.object_type() {
                     ObjectType::Workflow => {
-                        let workflow: Option<&WorkflowObject> = object.into();
+                        let workflow: Option<&CloudWorkflow> = object.into();
                         if let Some(workflow) = workflow {
                             let content = workflow.model().data.content().to_owned();
                             ctx.clipboard().write(ClipboardContent::plain_text(content));
@@ -654,7 +654,7 @@ impl WorkflowModal {
 
             UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
                 update_manager.trash_object(
-                    ObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
+                    CloudObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
                     ctx,
                 );
             });
@@ -734,7 +734,7 @@ impl WorkflowModal {
                         owner,
                         self.initial_folder_id,
                         ClientId::default(),
-                        StoredObjectEventEntrypoint::Unknown,
+                        CloudObjectEventEntrypoint::Unknown,
                         true,
                         ctx,
                     );
@@ -782,7 +782,7 @@ impl WorkflowModal {
     fn save_argument_objects(&self, ctx: &mut ViewContext<Self>) {
         let mut sent_requests: HashSet<SyncId> = HashSet::new();
         let owner = match (self.workflow_id, self.owner) {
-            (Some(workflow_id), None) => ObjectStoreModel::as_ref(ctx)
+            (Some(workflow_id), None) => CloudModel::as_ref(ctx)
                 .get_workflow(&workflow_id)
                 .map(|workflow| workflow.permissions.owner),
             (None, Some(owner)) => Some(owner),
@@ -873,7 +873,7 @@ impl WorkflowModal {
     // every time either the object store or workflow ID changes.
     fn compute_breadcrumbs(&mut self, ctx: &mut ViewContext<Self>) {
         self.breadcrumbs = self.workflow_id.and_then(|workflow_id| {
-            ObjectStoreModel::as_ref(ctx)
+            CloudModel::as_ref(ctx)
                 .get_workflow(&workflow_id)
                 .map(|workflow| {
                     workflow
@@ -886,29 +886,30 @@ impl WorkflowModal {
         ctx.notify()
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectMoved { type_and_id, .. }
-            | ObjectStoreEvent::ObjectPermissionsUpdated { type_and_id, .. } => {
+            CloudModelEvent::ObjectMoved { type_and_id, .. }
+            | CloudModelEvent::ObjectPermissionsUpdated { type_and_id, .. } => {
                 // Update breadcrumbs if a teammate has moved the workflow elsewhere, or if it's
                 // been shared.
                 if let Some(workflow_id) = self.workflow_id {
                     // Check that it's the currently active/open workflow
                     if *type_and_id
-                        == ObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow)
+                        == CloudObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow)
                     {
                         self.compute_breadcrumbs(ctx);
                     }
                 }
             }
-            ObjectStoreEvent::NotebookEditorChangedExternally { .. }
-            | ObjectStoreEvent::ObjectUpdated { .. }
-            | ObjectStoreEvent::ObjectTrashed { .. }
-            | ObjectStoreEvent::ObjectUntrashed { .. }
-            | ObjectStoreEvent::ObjectCreated { .. }
-            | ObjectStoreEvent::ObjectDeleted { .. }
-            | ObjectStoreEvent::ObjectForceExpanded { .. }
-            | ObjectStoreEvent::InitialLoadCompleted => {}
+            CloudModelEvent::NotebookEditorChangedFromServer { .. }
+            | CloudModelEvent::ObjectUpdated { .. }
+            | CloudModelEvent::ObjectTrashed { .. }
+            | CloudModelEvent::ObjectUntrashed { .. }
+            | CloudModelEvent::ObjectCreated { .. }
+            | CloudModelEvent::ObjectDeleted { .. }
+            | CloudModelEvent::ObjectForceExpanded { .. }
+            | CloudModelEvent::ObjectSynced { .. }
+            | CloudModelEvent::InitialLoadCompleted => {}
         }
     }
 

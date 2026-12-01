@@ -15,7 +15,23 @@ use std::{fs, thread};
 
 use ai::project_context::model::ProjectRulePath;
 use anyhow::{anyhow, bail, Context, Result};
-use chrono::{DateTime, Utc};
+use chrono::Utc;
+use cloud_object_models::folder::persistence as folder_persistence;
+use cloud_object_models::folder::persistence::upsert_folders;
+use cloud_object_models::json_model::persistence::{
+    self as generic_string_persistence, PersistedGenericStringObject,
+};
+use cloud_object_models::notebook::persistence as notebook_persistence;
+use cloud_object_models::notebook::persistence::upsert_notebooks;
+use cloud_object_models::workflow::persistence as workflow_persistence;
+use cloud_object_models::workflow::persistence::upsert_workflows;
+use cloud_object_persistence::{
+    delete_cloud_object, delete_generic_string_object, increment_retry_count,
+    load_cloud_object_read_context, mark_object_as_synced, read_time_of_next_force_object_refresh,
+    record_time_of_next_refresh, update_object_after_server_creation, update_object_metadata,
+    upsert_generic_string_objects as upsert_generic_string_object_rows,
+    GenericStringObjectPersistenceData,
+};
 use diesel::connection::{DefaultLoadingMode, SimpleConnection};
 use diesel::result::Error;
 use diesel::sqlite::SqliteConnection;
@@ -43,12 +59,11 @@ use super::block_list::{
 };
 use super::model::{
     self, ActiveMCPServer, CurrentUserInformation, MCPEnvironmentVariables, NewActiveMCPServer,
-    NewApp, NewCommand, NewFolder, NewNotebook, NewServerExperiment, NewTab, NewTabGroup, NewTeam,
-    NewWindow, NewWorkspace, NewWorkspaceTeam, ObjectMetadata, ObjectPermissions, Project, Tab,
-    TabGroup, Window, AI_DOCUMENT_PANE_KIND, AI_FACT_PANE_KIND, CODE_PANE_KIND,
-    ENV_VAR_COLLECTION_PANE_KIND, EXECUTION_PROFILE_EDITOR_PANE_KIND, MCP_SERVER_PANE_KIND,
-    NOTEBOOK_PANE_KIND, SETTINGS_PANE_KIND, TERMINAL_PANE_KIND, WELCOME_PANE_KIND,
-    WORKFLOW_PANE_KIND,
+    NewApp, NewCommand, NewServerExperiment, NewTab, NewTabGroup, NewTeam, NewWindow, NewWorkspace,
+    NewWorkspaceTeam, Project, Tab, TabGroup, Window, AI_DOCUMENT_PANE_KIND, AI_FACT_PANE_KIND,
+    CODE_PANE_KIND, ENV_VAR_COLLECTION_PANE_KIND, EXECUTION_PROFILE_EDITOR_PANE_KIND,
+    MCP_SERVER_PANE_KIND, NOTEBOOK_PANE_KIND, SETTINGS_PANE_KIND, TERMINAL_PANE_KIND,
+    WELCOME_PANE_KIND, WORKFLOW_PANE_KIND,
 };
 use super::{
     schema, BlockCompleted, FinishedCommandMetadata, ModelEvent, PersistedData,
@@ -56,14 +71,8 @@ use super::{
 };
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::document::ai_document_model::AIDocumentId;
-use crate::ai::execution_profiles::{AIExecutionProfileObject, AIExecutionProfileObjectModel};
-use crate::ai::facts::{AIFactObject, AIFactObjectModel};
-use crate::ai::mcp::templatable::{TemplatableMCPServerObject, TemplatableMCPServerObjectModel};
 use crate::ai::mcp::templatable_installation::VariableValue;
-use crate::ai::mcp::{
-    MCPServerObject, MCPServerObjectModel, TemplatableMCPServer, TemplatableMCPServerInstallation,
-};
+use crate::ai::mcp::{TemplatableMCPServer, TemplatableMCPServerInstallation};
 use crate::app_state::{
     AIFactPaneSnapshot, AmbientAgentPaneSnapshot, AppState, BranchSnapshot, CodePaneSnapShot,
     CodePaneTabSnapshot, CodeReviewPaneSnapshot, EnvVarCollectionPaneSnapshot, LeafContents,
@@ -72,41 +81,33 @@ use crate::app_state::{
     TerminalPaneSnapshot, WindowSnapshot, WorkflowPaneSnapshot,
 };
 use crate::auth::{AuthStateProvider, PersistedCurrentUserInformation, UserUid};
-use crate::cloud_object::model::actions::{ObjectAction, ObjectActionSubtype};
-use crate::cloud_object::model::generic_string_model::{GenericStringObjectId, StoredStringObject};
-use crate::cloud_object::{
-    JsonObjectType, NumInFlightRequests, ObjectIdType, ObjectType, Owner, Revision, StoredObject,
-    StoredObjectMetadata, StoredObjectPermissions, StoredObjectStatuses, StoredObjectSyncStatus,
-    GENERIC_STRING_OBJECT_PREFIX, JSON_OBJECT_PREFIX,
+use crate::cloud_object::model::actions::{
+    object_action_from_persisted, ObjectAction, ObjectActionSubtype,
 };
+use crate::cloud_object::model::generic_string_model::{CloudStringObject, GenericStringObjectId};
+use crate::cloud_object::{CloudObject, ObjectIdType};
 use crate::code::editor_management::CodeSource;
-use crate::drive::folders::{FolderId, FolderObject, FolderObjectModel};
 use crate::drive::OpenWarpDriveObjectSettings;
-use crate::env_vars::{EnvVarCollectionObject, EnvVarCollectionObjectModel};
-use crate::features::FeatureFlag;
-use crate::notebooks::{NotebookId, NotebookObject, NotebookObjectModel};
+use crate::notebooks::NotebookId;
 use crate::persistence::agent::read_agent_conversations;
 use crate::persistence::block_list::{get_all_restored_blocks, read_ai_queries};
 use crate::persistence::model::{
-    NewGenericStringObject, NewObjectStoreRefresh, NewPersistedObjectAction, NewTeamSettings,
-    ProjectRules, UserProfile, CODE_REVIEW_PANE_KIND, GET_STARTED_PANE_KIND,
+    NewPersistedObjectAction, NewTeamSettings, ProjectRules, UserProfile, CODE_REVIEW_PANE_KIND,
+    GET_STARTED_PANE_KIND,
 };
 use crate::server::experiments::ServerExperiment;
-use crate::server::ids::{ClientId, HashableId, ServerId, SyncId, ToServerId};
+use crate::server::ids::{ClientId, HashableId, ServerId, SyncId};
 use crate::server::telemetry::TelemetryEvent;
-use crate::server_time::ServerTimestamp;
-use crate::settings::cloud_preferences::{PreferenceObject, PreferenceObjectModel};
 use crate::settings_view::SettingsSection;
 use crate::suggestions::ignored_suggestions_model::SuggestionType;
 use crate::tab::SelectedTabColor;
 use crate::terminal::history::PersistedCommand;
 use crate::terminal::ShellLaunchData;
 use crate::themes::theme::AnsiColorIdentifier;
-use crate::workflows::workflow_enum::{WorkflowEnumObject, WorkflowEnumObjectModel};
-use crate::workflows::{WorkflowId, WorkflowObject, WorkflowObjectModel};
+use crate::workflows::WorkflowId;
 use crate::workspace::tab_group::TabGroupId;
 use crate::workspaces::team::Team as TeamMetadata;
-use crate::workspaces::user_profiles::UserProfileWithUID;
+use crate::workspaces::user_profiles::{user_profile_from_persistence, UserProfileWithUID};
 use crate::workspaces::workspace::{Workspace as WorkspaceMetadata, WorkspaceUid};
 use crate::{report_error, report_if_error, safe_info, send_telemetry_from_app_ctx};
 
@@ -119,17 +120,10 @@ diesel::define_sql_function! {
 const CHANNEL_SIZE: usize = 1024;
 const COMMANDS_COUNT_LIMIT: i64 = 10000;
 
-use crate::persistence::cloud_objects::{upsert_stored_object, StoredObjectId};
-
 const WARP_SQLITE_FILE_NAME: &str = "warp.sqlite";
 const ZAP_NG_APP_GROUP_SQLITE_MIGRATION_MARKER: &str = ".zap-ng-app-group-sqlite-migrated";
 #[cfg(target_os = "macos")]
 const WARP_APP_GROUP_ID: &str = "2BBY89MBSN.dev.warp";
-
-/// 删除本地 stored object 时使用的回调。入参是待删除对象的 id。
-/// 传入的 conn 已经启动 transaction。
-type DeleteCloudObjectFn =
-    Box<dyn FnOnce(&mut SqliteConnection, StoredObjectId) -> Result<(), Error>>;
 
 /// Runs any migrations and creates the Sqlite database if it doesn't exist.
 /// Reads from the sqlite database to get the app state for session restoration.
@@ -786,6 +780,22 @@ fn handle_model_event(event: ModelEvent, connection: &mut SqliteConnection) -> a
         ModelEvent::UpdateObjectMetadata { id, metadata } => {
             update_object_metadata(connection, id, metadata).context("error updating metadata")
         }
+        ModelEvent::UpdateObjectAfterServerCreation {
+            client_id,
+            server_creation_info,
+        } => update_object_after_server_creation(connection, client_id, server_creation_info)
+            .context("error executing object creation succeeded callback"),
+        ModelEvent::MarkObjectAsSynced {
+            hashed_sqlite_id,
+            revision_and_editor,
+            metadata_ts,
+        } => mark_object_as_synced(
+            connection,
+            hashed_sqlite_id,
+            revision_and_editor,
+            metadata_ts,
+        )
+        .context("error marking object as synced"),
         ModelEvent::InsertCommand { metadata } => {
             insert_command(connection, metadata).context("error inserting command")
         }
@@ -1348,7 +1358,7 @@ fn save_pane_state(
         }
         LeafContents::Notebook(notebook_snapshot) => {
             let (notebook_id, local_path) = match notebook_snapshot {
-                NotebookPaneSnapshot::NotebookObject {
+                NotebookPaneSnapshot::CloudNotebook {
                     notebook_id,
                     settings: _,
                 } => (
@@ -1403,7 +1413,7 @@ fn save_pane_state(
         }
         LeafContents::EnvVarCollection(env_var_collection_snapshot) => {
             let env_var_collection_id = match env_var_collection_snapshot {
-                EnvVarCollectionPaneSnapshot::EnvVarCollectionObject {
+                EnvVarCollectionPaneSnapshot::CloudEnvVarCollection {
                     env_var_collection_id,
                 } => env_var_collection_id
                     .map(|id| id.sqlite_uid_hash(ObjectIdType::GenericStringObject)),
@@ -1420,7 +1430,7 @@ fn save_pane_state(
         }
         LeafContents::Workflow(workflow_pane_snapshot) => {
             let workflow_id = match workflow_pane_snapshot {
-                WorkflowPaneSnapshot::WorkflowObject {
+                WorkflowPaneSnapshot::CloudWorkflow {
                     workflow_id,
                     settings: _,
                 } => workflow_id.map(|id| id.sqlite_uid_hash(ObjectIdType::Workflow)),
@@ -2089,280 +2099,21 @@ fn set_current_workspace(conn: &mut SqliteConnection, workspace_uid: WorkspaceUi
     Ok(())
 }
 
-fn increment_retry_count(
-    conn: &mut SqliteConnection,
-    server_id_string: String,
-) -> Result<(), Error> {
-    use schema::object_metadata::dsl::*;
-    conn.transaction::<(), Error, _>(|conn| {
-        diesel::update(object_metadata.filter(server_id.eq(Some(server_id_string))))
-            .set(retry_count.eq(retry_count + 1))
-            .execute(conn)?;
-        Ok(())
-    })
-}
-
-/// 删除 `sync_id` 标识的本地 stored object 的 helper。如果找到有效 object metadata row,
-/// 就调用 `delete_object_fn` 删除实际对象。
-fn delete_cloud_object(
-    conn: &mut SqliteConnection,
-    sync_id: SyncId,
-    object_id_type: ObjectIdType,
-    delete_object_fn: DeleteCloudObjectFn,
-) -> Result<(), Error> {
-    use schema::object_metadata::dsl::*;
-
-    // Filter to find metadata row.
-    // The diesel types for `filter`s are dependent on the columns being filtered
-    // so while the `hashed_sync_id` will only match one of `client_id` and `server_id`,
-    // we filter on both here for ergonomics.
-    let hashed_sync_id = sync_id.sqlite_uid_hash(object_id_type);
-    let metadata_filter = object_metadata
-        .filter(client_id.eq(Some(hashed_sync_id.as_str())))
-        .or_filter(server_id.eq(Some(hashed_sync_id.as_str())));
-
-    let metadata: ObjectMetadata = metadata_filter.first(conn)?;
-    let object_id = metadata.shareable_object_id;
-    diesel::delete(object_metadata.filter(id.eq(metadata.id))).execute(conn)?;
-    diesel::delete(
-        schema::object_permissions::dsl::object_permissions
-            .filter(schema::object_permissions::object_metadata_id.eq(metadata.id)),
-    )
-    .execute(conn)?;
-    diesel::delete(
-        schema::object_actions::dsl::object_actions
-            .filter(schema::object_actions::hashed_object_id.eq(hashed_sync_id)),
-    )
-    .execute(conn)?;
-    delete_object_fn(conn, object_id)?;
-    Ok(())
-}
-
-/// SQLite endpoint for the ObjectMetadataUpdated RTC message that updates the metadata ts and other
-/// metadata like current team_id of the object.
-fn update_object_metadata(
-    conn: &mut SqliteConnection,
-    hashed_id: String,
-    metadata: StoredObjectMetadata,
-) -> Result<(), Error> {
-    use schema::object_metadata::dsl::*;
-    let metadata_last_updated_at = metadata
-        .metadata_last_updated_ts
-        .map(|ts| ts.timestamp_micros());
-
-    let trashed_timestamp = metadata.trashed_ts.map(|ts| ts.timestamp_micros());
-    let folder_id_str = metadata
-        .folder_id
-        .map(|folder_sync_id| folder_sync_id.sqlite_uid_hash(ObjectIdType::Folder));
-
-    conn.transaction::<(), Error, _>(|conn| {
-        diesel::update(object_metadata.filter(server_id.eq(Some(hashed_id.as_str()))))
-            .set((
-                metadata_last_updated_ts.eq(metadata_last_updated_at),
-                trashed_ts.eq(trashed_timestamp),
-                folder_id.eq(folder_id_str),
-                current_editor.eq(metadata.current_editor_uid),
-            ))
-            .execute(conn)?;
-
-        Ok(())
-    })
-}
-
 fn upsert_generic_string_objects(
     conn: &mut SqliteConnection,
-    cloud_generic_string_objects: Vec<Box<dyn StoredStringObject>>,
+    cloud_generic_string_objects: Vec<Box<dyn CloudStringObject>>,
 ) -> Result<(), Error> {
-    use schema::generic_string_objects::dsl::*;
-    conn.transaction::<(), Error, _>(|conn| {
-        for object in cloud_generic_string_objects {
-            let serialized_data = Arc::new(object.serialized().take());
-            let serialized_data_clone = serialized_data.clone();
-            upsert_stored_object(
-                conn,
-                ObjectType::GenericStringObject(object.generic_string_object_format()),
-                object.id(),
-                object.metadata().clone(),
-                object.permissions().clone(),
-                Box::new(move |conn| {
-                    let new_object = NewGenericStringObject {
-                        data: serialized_data.as_ref(),
-                    };
-                    diesel::insert_into(
-                        schema::generic_string_objects::dsl::generic_string_objects,
-                    )
-                    .values(new_object)
-                    .execute(conn)?;
-                    let object_id: i32 =
-                        schema::generic_string_objects::dsl::generic_string_objects
-                            .select(schema::generic_string_objects::columns::id)
-                            .order(schema::generic_string_objects::columns::id.desc())
-                            .first(conn)?;
-                    Ok(object_id)
-                }),
-                Box::new(move |conn, object_id| {
-                    diesel::update(
-                        generic_string_objects
-                            .filter(schema::generic_string_objects::dsl::id.eq(object_id)),
-                    )
-                    .set((data.eq(serialized_data_clone.as_ref()),))
-                    .execute(conn)?;
-                    Ok(())
-                }),
-            )?
-        }
-        Ok(())
-    })
-}
-
-fn upsert_workflows(
-    conn: &mut SqliteConnection,
-    cloud_workflows: Vec<WorkflowObject>,
-) -> Result<(), Error> {
-    use schema::workflows::dsl::*;
-    conn.transaction::<(), Error, _>(|conn| {
-        // todo: wrap in an arc to avoid unnecessary cloning.
-        for workflow in cloud_workflows {
-            let workflow_id = workflow.id;
-            if let Ok(serialized_workflow) = serde_json::to_string(&workflow.model().data) {
-                let serialized_workflow_clone = serialized_workflow.clone();
-                upsert_stored_object(
-                    conn,
-                    ObjectType::Workflow,
-                    workflow_id,
-                    workflow.metadata,
-                    workflow.permissions,
-                    Box::new(move |conn| {
-                        let workflow = model::NewWorkflow {
-                            data: serialized_workflow.clone(),
-                        };
-                        diesel::insert_into(schema::workflows::dsl::workflows)
-                            .values(workflow)
-                            .execute(conn)?;
-                        let workflow_id: i32 = schema::workflows::dsl::workflows
-                            .select(schema::workflows::columns::id)
-                            .order(schema::workflows::columns::id.desc())
-                            .first(conn)?;
-                        Ok(workflow_id)
-                    }),
-                    Box::new(move |conn, workflow_id| {
-                        diesel::update(
-                            workflows.filter(schema::workflows::dsl::id.eq(workflow_id)),
-                        )
-                        .set((data.eq(serialized_workflow_clone),))
-                        .execute(conn)?;
-                        Ok(())
-                    }),
-                )?
-            }
-        }
-        Ok(())
-    })
-}
-
-fn upsert_notebooks(
-    conn: &mut SqliteConnection,
-    cloud_notebooks: Vec<NotebookObject>,
-) -> Result<(), Error> {
-    use schema::notebooks::dsl::*;
-    conn.transaction::<(), Error, _>(|conn| {
-        for notebook in cloud_notebooks {
-            // todo: wrap in an arc to avoid unnecessary cloning.
-            let notebook_clone = notebook.clone();
-            let title_clone = notebook.model().title.clone();
-            let data_clone = notebook.model().data.clone();
-            let ai_document_id_clone = notebook
-                .model()
-                .ai_document_id
-                .as_ref()
-                .map(|doc_id| doc_id.to_string());
-            upsert_stored_object(
-                conn,
-                ObjectType::Notebook,
-                notebook.id,
-                notebook.metadata,
-                notebook.permissions,
-                Box::new(move |conn| {
-                    let new_notebook = NewNotebook {
-                        title: Some(title_clone),
-                        data: Some(data_clone),
-                        ai_document_id: ai_document_id_clone,
-                    };
-                    diesel::insert_into(schema::notebooks::dsl::notebooks)
-                        .values(new_notebook)
-                        .execute(conn)?;
-                    let notebook_id: i32 = schema::notebooks::dsl::notebooks
-                        .select(schema::notebooks::columns::id)
-                        .order(schema::notebooks::columns::id.desc())
-                        .first(conn)?;
-                    Ok(notebook_id)
-                }),
-                Box::new(move |conn, notebook_id| {
-                    diesel::update(notebooks.filter(schema::notebooks::dsl::id.eq(notebook_id)))
-                        .set((
-                            title.eq(notebook_clone.model().title.clone()),
-                            data.eq(notebook_clone.model().data.clone()),
-                            ai_document_id.eq(notebook_clone
-                                .model()
-                                .ai_document_id
-                                .as_ref()
-                                .map(|doc_id| doc_id.to_string())),
-                        ))
-                        .execute(conn)?;
-                    Ok(())
-                }),
-            )?
-        }
-        Ok(())
-    })
-}
-
-fn upsert_folders(
-    conn: &mut SqliteConnection,
-    cloud_folders: Vec<FolderObject>,
-) -> Result<(), Error> {
-    use schema::folders::dsl::*;
-    conn.transaction::<(), Error, _>(|conn| {
-        for cloud_folder in cloud_folders {
-            let folder_clone = cloud_folder.clone();
-            let folder_name = cloud_folder.model().name.clone();
-            let folder_is_open = cloud_folder.model().is_open;
-            let folder_is_warp_pack = cloud_folder.model().is_warp_pack;
-            upsert_stored_object(
-                conn,
-                ObjectType::Folder,
-                cloud_folder.id,
-                cloud_folder.metadata,
-                cloud_folder.permissions,
-                Box::new(move |conn| {
-                    let new_folder = NewFolder {
-                        name: folder_name,
-                        is_open: folder_is_open,
-                        is_warp_pack: folder_is_warp_pack,
-                    };
-                    diesel::insert_into(schema::folders::dsl::folders)
-                        .values(new_folder)
-                        .execute(conn)?;
-                    let folder_id: i32 = schema::folders::dsl::folders
-                        .select(schema::folders::columns::id)
-                        .order(schema::folders::columns::id.desc())
-                        .first(conn)?;
-                    Ok(folder_id)
-                }),
-                Box::new(move |conn, folder_id| {
-                    diesel::update(folders.filter(schema::folders::dsl::id.eq(folder_id)))
-                        .set((
-                            name.eq(folder_clone.model().name.clone()),
-                            is_open.eq(folder_clone.model().is_open),
-                            is_warp_pack.eq(folder_clone.model().is_warp_pack),
-                        ))
-                        .execute(conn)?;
-                    Ok(())
-                }),
-            )?
-        }
-        Ok(())
-    })
+    let objects = cloud_generic_string_objects
+        .into_iter()
+        .map(|object| GenericStringObjectPersistenceData {
+            id: object.id(),
+            format: object.generic_string_object_format(),
+            metadata: object.metadata().clone(),
+            permissions: object.permissions().clone(),
+            data: object.serialized().take(),
+        })
+        .collect();
+    upsert_generic_string_object_rows(conn, objects)
 }
 
 /// Parse conversation IDs from JSON string.
@@ -2463,7 +2214,7 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
                     // notebook than an unreadable local file.
                     LeafContents::Notebook(match local_path {
                         Some(path) => NotebookPaneSnapshot::LocalFileNotebook { path: Some(path) },
-                        None => NotebookPaneSnapshot::NotebookObject {
+                        None => NotebookPaneSnapshot::CloudNotebook {
                             notebook_id,
                             settings: OpenWarpDriveObjectSettings::default(),
                         },
@@ -2481,7 +2232,7 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
                         })
                     });
 
-                    LeafContents::Workflow(WorkflowPaneSnapshot::WorkflowObject {
+                    LeafContents::Workflow(WorkflowPaneSnapshot::CloudWorkflow {
                         workflow_id,
                         settings: OpenWarpDriveObjectSettings::default(),
                     })
@@ -2536,7 +2287,7 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
                         });
 
                     LeafContents::EnvVarCollection(
-                        EnvVarCollectionPaneSnapshot::EnvVarCollectionObject {
+                        EnvVarCollectionPaneSnapshot::CloudEnvVarCollection {
                             env_var_collection_id,
                         },
                     )
@@ -2655,6 +2406,20 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
                 children,
             }))
         }
+    }
+}
+
+fn box_persisted_generic_string_object(
+    object: PersistedGenericStringObject,
+) -> Box<dyn CloudObject> {
+    match object {
+        PersistedGenericStringObject::Preference(object) => Box::new(object),
+        PersistedGenericStringObject::EnvVarCollection(object) => Box::new(object),
+        PersistedGenericStringObject::WorkflowEnum(object) => Box::new(object),
+        PersistedGenericStringObject::AIFact(object) => Box::new(object),
+        PersistedGenericStringObject::MCPServer(object) => Box::new(object),
+        PersistedGenericStringObject::TemplatableMCPServer(object) => Box::new(object),
+        PersistedGenericStringObject::AIExecutionProfile(object) => Box::new(object),
     }
 }
 
@@ -2866,257 +2631,27 @@ fn read_sqlite_data(
         )
         .collect();
 
-    let object_metadata =
-        schema::object_metadata::dsl::object_metadata.load::<model::ObjectMetadata>(conn)?;
-    let object_permissions = schema::object_permissions::dsl::object_permissions
-        .load::<model::ObjectPermissions>(conn)?;
-
-    // Cache metadata and permissions by id so that we aren't doing an n^2 lookups for each object type.
-    let metadata_by_id = object_metadata
-        .into_iter()
-        .map(|metadata| {
-            let object_type = if metadata
-                .object_type
-                .starts_with(GENERIC_STRING_OBJECT_PREFIX)
-            {
-                GENERIC_STRING_OBJECT_PREFIX.to_owned()
-            } else {
-                metadata.object_type.to_owned()
-            };
-            // Shareable object ids aren't unique across object types, so the object type needs to be
-            // part of the hashmap key.  For generic objects, they are all in the same table,
-            // so it's safe to use the generic prefix as part of the key.
-            ((metadata.shareable_object_id, object_type), metadata)
-        })
-        .collect::<HashMap<_, _>>();
-    let permissions_by_id = object_permissions
-        .into_iter()
-        .map(|permissions| (permissions.object_metadata_id, permissions))
-        .collect::<HashMap<_, _>>();
-
-    let mut cloud_objects: Vec<Box<dyn StoredObject>> = Vec::new();
+    let read_context = load_cloud_object_read_context(conn, current_user_id)?;
+    let mut cloud_objects: Vec<Box<dyn CloudObject>> = Vec::new();
     cloud_objects.extend(
-        schema::workflows::dsl::workflows
-            .load::<model::Workflow>(conn)?
-            .iter()
-            .filter_map(|workflow| {
-                metadata_by_id
-                    .get(&(
-                        workflow.id,
-                        ObjectType::Workflow.sqlite_object_type_as_str().to_string(),
-                    ))
-                    .and_then(|metadata| {
-                        let workflow_content = serde_json::from_str(workflow.data.as_str()).ok();
-                        let workflow_id = id_from_metadata::<WorkflowId>(metadata);
-                        let permissions = permissions_by_id.get(&metadata.id)?;
-                        let cloud_object_permissions =
-                            to_cloud_object_permissions(permissions, current_user_id)?;
-                        workflow_content
-                            .zip(workflow_id)
-                            .map(|(content, workflow_id)| {
-                                let boxed: Box<dyn StoredObject> = Box::new(WorkflowObject::new(
-                                    workflow_id,
-                                    WorkflowObjectModel::new(content),
-                                    to_cloud_object_metadata(metadata),
-                                    cloud_object_permissions,
-                                ));
-                                boxed
-                            })
-                    })
-            })
-            .collect::<Vec<_>>(),
+        workflow_persistence::read_workflows(conn, &read_context)?
+            .into_iter()
+            .map(|workflow| Box::new(workflow) as Box<dyn CloudObject>),
     );
-
     cloud_objects.extend(
-        schema::notebooks::dsl::notebooks
-            .load::<model::Notebook>(conn)?
-            .iter()
-            .filter_map(|notebook| {
-                metadata_by_id
-                    .get(&(
-                        notebook.id,
-                        ObjectType::Notebook.sqlite_object_type_as_str().to_string(),
-                    ))
-                    .and_then(|metadata| {
-                        let notebook_id = id_from_metadata::<NotebookId>(metadata);
-                        let permissions = permissions_by_id.get(&metadata.id)?;
-                        let cloud_object_permissions =
-                            to_cloud_object_permissions(permissions, current_user_id)?;
-                        notebook_id.map(|server_id| {
-                            let ai_document_id =
-                                notebook.ai_document_id.as_ref().and_then(|doc_id_str| {
-                                    AIDocumentId::try_from(doc_id_str.as_str()).ok()
-                                });
-                            let boxed: Box<dyn StoredObject> = Box::new(NotebookObject::new(
-                                server_id,
-                                NotebookObjectModel {
-                                    title: notebook.title.clone().unwrap_or_default(),
-                                    data: notebook.data.clone().unwrap_or_default(),
-                                    ai_document_id,
-                                    conversation_id: None,
-                                },
-                                to_cloud_object_metadata(metadata),
-                                cloud_object_permissions,
-                            ));
-                            boxed
-                        })
-                    })
-            })
-            .collect::<Vec<_>>(),
+        notebook_persistence::read_notebooks(conn, &read_context)?
+            .into_iter()
+            .map(|notebook| Box::new(notebook) as Box<dyn CloudObject>),
     );
-
     cloud_objects.extend(
-        schema::folders::dsl::folders
-            .load::<model::Folder>(conn)?
-            .iter()
-            .filter_map(|folder| {
-                metadata_by_id
-                    .get(&(
-                        folder.id,
-                        ObjectType::Folder.sqlite_object_type_as_str().to_string(),
-                    ))
-                    .and_then(|metadata| {
-                        let folder_id = id_from_metadata::<FolderId>(metadata);
-                        let permissions = permissions_by_id.get(&metadata.id)?;
-                        let cloud_object_permissions =
-                            to_cloud_object_permissions(permissions, current_user_id)?;
-                        folder_id.map(|server_id| {
-                            let boxed: Box<dyn StoredObject> = Box::new(FolderObject::new(
-                                server_id,
-                                FolderObjectModel {
-                                    name: folder.name.clone(),
-                                    is_open: folder.is_open,
-                                    is_warp_pack: folder.is_warp_pack,
-                                },
-                                to_cloud_object_metadata(metadata),
-                                cloud_object_permissions,
-                            ));
-                            boxed
-                        })
-                    })
-            })
-            .collect::<Vec<_>>(),
+        folder_persistence::read_folders(conn, &read_context)?
+            .into_iter()
+            .map(|folder| Box::new(folder) as Box<dyn CloudObject>),
     );
-
     cloud_objects.extend(
-        schema::generic_string_objects::dsl::generic_string_objects
-            .load::<model::GenericStringObject>(conn)?
-            .iter()
-            .filter_map(|object| {
-                metadata_by_id
-                    .get(&(object.id, GENERIC_STRING_OBJECT_PREFIX.to_owned()))
-                    .and_then(|metadata| {
-                        let object_id = id_from_metadata::<GenericStringObjectId>(metadata);
-                        let permissions = permissions_by_id.get(&metadata.id)?;
-                        let cloud_object_permissions =
-                            to_cloud_object_permissions(permissions, current_user_id)?;
-                        let json_object_type: JsonObjectType = metadata
-                            .object_type
-                            .strip_prefix(&format!(
-                                "{GENERIC_STRING_OBJECT_PREFIX}{JSON_OBJECT_PREFIX}"
-                            ))?
-                            .try_into()
-                            .ok()?;
-                        object_id.and_then(|server_id| match json_object_type {
-                            JsonObjectType::Preference => {
-                                let model = PreferenceObjectModel::deserialize_owned(&object.data);
-                                model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
-                                        Box::new(PreferenceObject::new(
-                                            server_id,
-                                            model,
-                                            to_cloud_object_metadata(metadata),
-                                            cloud_object_permissions,
-                                        ));
-                                    boxed
-                                })
-                            }
-                            JsonObjectType::EnvVarCollection => {
-                                let model =
-                                    EnvVarCollectionObjectModel::deserialize_owned(&object.data);
-                                model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
-                                        Box::new(EnvVarCollectionObject::new(
-                                            server_id,
-                                            model,
-                                            to_cloud_object_metadata(metadata),
-                                            cloud_object_permissions,
-                                        ));
-                                    boxed
-                                })
-                            }
-                            JsonObjectType::WorkflowEnum => {
-                                let model =
-                                    WorkflowEnumObjectModel::deserialize_owned(&object.data);
-                                model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
-                                        Box::new(WorkflowEnumObject::new(
-                                            server_id,
-                                            model,
-                                            to_cloud_object_metadata(metadata),
-                                            cloud_object_permissions,
-                                        ));
-                                    boxed
-                                })
-                            }
-                            JsonObjectType::AIFact => {
-                                let model = AIFactObjectModel::deserialize_owned(&object.data);
-                                model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> = Box::new(AIFactObject::new(
-                                        server_id,
-                                        model,
-                                        to_cloud_object_metadata(metadata),
-                                        cloud_object_permissions,
-                                    ));
-                                    boxed
-                                })
-                            }
-                            JsonObjectType::MCPServer => {
-                                let model = MCPServerObjectModel::deserialize_owned(&object.data);
-                                model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
-                                        Box::new(MCPServerObject::new(
-                                            server_id,
-                                            model,
-                                            to_cloud_object_metadata(metadata),
-                                            cloud_object_permissions,
-                                        ));
-                                    boxed
-                                })
-                            }
-                            JsonObjectType::TemplatableMCPServer => {
-                                let model = TemplatableMCPServerObjectModel::deserialize_owned(
-                                    &object.data,
-                                );
-                                model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
-                                        Box::new(TemplatableMCPServerObject::new(
-                                            server_id,
-                                            model,
-                                            to_cloud_object_metadata(metadata),
-                                            cloud_object_permissions,
-                                        ));
-                                    boxed
-                                })
-                            }
-                            JsonObjectType::AIExecutionProfile => {
-                                let model =
-                                    AIExecutionProfileObjectModel::deserialize_owned(&object.data);
-                                model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
-                                        Box::new(AIExecutionProfileObject::new(
-                                            server_id,
-                                            model,
-                                            to_cloud_object_metadata(metadata),
-                                            cloud_object_permissions,
-                                        ));
-                                    boxed
-                                })
-                            }
-                        })
-                    })
-            })
-            .collect::<Vec<_>>(),
+        generic_string_persistence::read_generic_string_objects(conn, &read_context)?
+            .into_iter()
+            .map(box_persisted_generic_string_object),
     );
 
     let db_teams: Vec<model::Team> = schema::teams::dsl::teams.load(conn)?;
@@ -3218,13 +2753,13 @@ fn read_sqlite_data(
     let user_profiles = schema::user_profiles::dsl::user_profiles
         .load_iter::<model::UserProfile, DefaultLoadingMode>(conn)?
         .filter_map(|user_profile| user_profile.ok())
-        .map(UserProfileWithUID::from)
+        .map(user_profile_from_persistence)
         .collect();
 
     let object_actions: Vec<ObjectAction> = schema::object_actions::dsl::object_actions
         .load_iter::<model::PersistedObjectAction, DefaultLoadingMode>(conn)?
         .filter_map(|object_action| object_action.ok()) // parse into PersistedObjectAction
-        .filter_map(|action| action.try_into().ok())
+        .filter_map(|action| object_action_from_persisted(action).ok())
         .collect();
 
     let server_experiments = schema::server_experiments::dsl::server_experiments
@@ -3247,13 +2782,7 @@ fn read_sqlite_data(
         running_mcp_servers,
     };
 
-    // Find the smallest refresh timestamp to pass into ObjectStoreModel.
-    let time_of_next_force_object_refresh: Option<DateTime<Utc>> =
-        schema::cloud_objects_refreshes::dsl::cloud_objects_refreshes
-            .load_iter::<model::ObjectStoreRefresh, DefaultLoadingMode>(conn)?
-            .filter_map(|refresh| refresh.ok())
-            .map(|refresh| refresh.time_of_next_refresh.and_utc())
-            .min();
+    let time_of_next_force_object_refresh = read_time_of_next_force_object_refresh(conn)?;
 
     let ai_queries = read_ai_queries(conn)?;
 
@@ -3282,123 +2811,6 @@ fn read_sqlite_data(
         mcp_server_installations,
         mcp_servers_to_restore,
     })
-}
-
-fn id_from_metadata<K: HashableId + ToServerId>(metadata: &ObjectMetadata) -> Option<SyncId> {
-    match (&metadata.server_id, &metadata.client_id) {
-        (Some(server_id), _) => {
-            K::from_hash(server_id).map(|id| SyncId::ServerId(id.to_server_id()))
-        }
-        (None, Some(client_id)) => ClientId::from_hash(client_id).map(SyncId::ClientId),
-        _ => None,
-    }
-}
-
-fn to_cloud_object_metadata(metadata: &ObjectMetadata) -> StoredObjectMetadata {
-    StoredObjectMetadata {
-        current_editor_uid: metadata.current_editor.clone(),
-        metadata_last_updated_ts: metadata
-            .metadata_last_updated_ts
-            .and_then(|epoch| ServerTimestamp::from_unix_timestamp_micros(epoch).ok()),
-        revision: metadata
-            .revision_ts
-            .and_then(|epoch| Revision::from_unix_timestamp_micros(epoch).ok()),
-        pending_changes_statuses: StoredObjectStatuses {
-            pending_delete: false,
-            content_sync_status: if metadata.is_pending {
-                StoredObjectSyncStatus::InFlight(NumInFlightRequests(1))
-            } else {
-                StoredObjectSyncStatus::NoLocalChanges
-            },
-            has_pending_metadata_change: false,
-            has_pending_permissions_change: false,
-            pending_untrash: false,
-        },
-        trashed_ts: metadata
-            .trashed_ts
-            .and_then(|epoch| ServerTimestamp::from_unix_timestamp_micros(epoch).ok()),
-        folder_id: metadata.folder_id.as_ref().and_then(|folder_id_str| {
-            // First, attempt to convert the string into a server id.
-            let as_server_id =
-                FolderId::from_hash(folder_id_str).map(|id| SyncId::ServerId(id.into()));
-
-            // If the string cannot be converted to server id, it may be a client id.
-            if as_server_id.is_none() {
-                ClientId::from_hash(folder_id_str).map(SyncId::ClientId)
-            } else {
-                as_server_id
-            }
-        }),
-        is_welcome_object: metadata.is_welcome_object,
-        creator_uid: metadata.creator_uid.clone(),
-        last_editor_uid: metadata.last_editor_uid.clone(),
-        last_task_run_ts: None,
-    }
-}
-
-fn to_cloud_object_permissions(
-    permissions: &ObjectPermissions,
-    default_user_id: Option<UserUid>,
-) -> Option<StoredObjectPermissions> {
-    let owner = owner_for_permissions(permissions, default_user_id)?;
-    let permissions_last_updated_ts = permissions
-        .permissions_last_updated_at
-        .and_then(|ts| ServerTimestamp::from_unix_timestamp_micros(ts).ok());
-
-    let guests = if FeatureFlag::SharedWithMe.is_enabled() {
-        permissions
-            .object_guests
-            .as_deref()
-            // If deserializing guests fails, default to None and wait for an eventual refresh.
-            .and_then(|guests| super::cloud_objects::decode_guests(guests).ok())
-            .unwrap_or_default()
-    } else {
-        Default::default()
-    };
-
-    let anyone_with_link = if FeatureFlag::SharedWithMe.is_enabled() {
-        permissions
-            .anyone_with_link_access_level
-            .as_deref()
-            .and_then(|access_level| {
-                super::cloud_objects::decode_link_sharing(
-                    access_level,
-                    permissions.anyone_with_link_source.as_deref(),
-                )
-                // If deserializing link sharing fails, default to None and wait for an
-                // eventual refresh.
-                .ok()
-            })
-    } else {
-        None
-    };
-
-    Some(StoredObjectPermissions {
-        owner,
-        permissions_last_updated_ts,
-        guests,
-        anyone_with_link,
-    })
-}
-
-fn owner_for_permissions(
-    permissions: &ObjectPermissions,
-    default_user_id: Option<UserUid>,
-) -> Option<Owner> {
-    match permissions.subject_type.as_str() {
-        "USER" => {
-            let user_uid = permissions
-                .subject_id
-                .as_deref()
-                .map(UserUid::new)
-                .or(default_user_id)?;
-            Some(Owner::User { user_uid })
-        }
-        "TEAM" => Some(Owner::Team {
-            team_uid: ServerId::from_string_lossy(&permissions.subject_uid),
-        }),
-        _ => None,
-    }
 }
 
 impl From<StartedCommandMetadata> for model::NewCommand {
@@ -3488,13 +2900,13 @@ fn upsert_user_profiles(
             // Delete any stale profile with that uid
             diesel::delete(
                 schema::user_profiles::dsl::user_profiles
-                    .filter(firebase_uid.eq(profile.local_user_uid.to_string())),
+                    .filter(firebase_uid.eq(profile.firebase_uid.to_string())),
             )
             .execute(conn)?;
 
             // Insert a new user profile row
             let new_user_profile = UserProfile {
-                firebase_uid: profile.local_user_uid.to_string(),
+                firebase_uid: profile.firebase_uid.to_string(),
                 photo_url: profile.photo_url,
                 display_name: profile.display_name,
                 email: profile.email,
@@ -3532,23 +2944,6 @@ fn clear_user_profiles(conn: &mut SqliteConnection) -> Result<(), Error> {
     conn.transaction::<(), Error, _>(|conn| {
         diesel::delete(schema::user_profiles::dsl::user_profiles).execute(conn)?;
 
-        Ok(())
-    })
-}
-
-fn record_time_of_next_refresh(
-    conn: &mut SqliteConnection,
-    timestamp: DateTime<Utc>,
-) -> Result<(), Error> {
-    use schema::cloud_objects_refreshes::dsl::*;
-    let refresh = NewObjectStoreRefresh {
-        time_of_next_refresh: timestamp.naive_utc(),
-    };
-    conn.transaction::<(), Error, _>(|conn| {
-        diesel::delete(cloud_objects_refreshes).execute(conn)?;
-        diesel::insert_into(cloud_objects_refreshes)
-            .values(refresh)
-            .execute(conn)?;
         Ok(())
     })
 }
@@ -3602,42 +2997,42 @@ fn load_active_mcp_servers(conn: &mut SqliteConnection) -> Result<Vec<uuid::Uuid
 
 /// Converts the ObjectAction type into a uniform type that can be inserted into
 /// the sqlite table.
-impl From<ObjectAction> for model::NewPersistedObjectAction {
-    fn from(action: ObjectAction) -> Self {
-        match action.action_subtype {
-            ObjectActionSubtype::SingleAction {
-                timestamp,
-                data,
-                pending,
-                processed_at_timestamp,
-            } => Self {
-                hashed_object_id: action.hashed_sqlite_id,
-                timestamp: Some(timestamp.naive_utc()),
-                action: action.action_type.to_string(),
-                data,
-                count: None,
-                oldest_timestamp: None,
-                latest_timestamp: None,
-                pending: Some(pending),
-                processed_at_timestamp: processed_at_timestamp.map(|t| t.naive_utc()),
-            },
-            ObjectActionSubtype::BundledActions {
-                count,
-                oldest_timestamp,
-                latest_timestamp,
-                latest_processed_at_timestamp,
-            } => Self {
-                hashed_object_id: action.hashed_sqlite_id,
-                timestamp: None,
-                action: action.action_type.to_string(),
-                data: None,
-                count: Some(count),
-                oldest_timestamp: Some(oldest_timestamp.naive_utc()),
-                latest_timestamp: Some(latest_timestamp.naive_utc()),
-                pending: None,
-                processed_at_timestamp: Some(latest_processed_at_timestamp.naive_utc()),
-            },
-        }
+fn new_persisted_object_action_from_object_action(
+    action: ObjectAction,
+) -> model::NewPersistedObjectAction {
+    match action.action_subtype {
+        ObjectActionSubtype::SingleAction {
+            timestamp,
+            data,
+            pending,
+            processed_at_timestamp,
+        } => model::NewPersistedObjectAction {
+            hashed_object_id: action.hashed_sqlite_id,
+            timestamp: Some(timestamp.naive_utc()),
+            action: action.action_type.to_string(),
+            data,
+            count: None,
+            oldest_timestamp: None,
+            latest_timestamp: None,
+            pending: Some(pending),
+            processed_at_timestamp: processed_at_timestamp.map(|t| t.naive_utc()),
+        },
+        ObjectActionSubtype::BundledActions {
+            count,
+            oldest_timestamp,
+            latest_timestamp,
+            latest_processed_at_timestamp,
+        } => model::NewPersistedObjectAction {
+            hashed_object_id: action.hashed_sqlite_id,
+            timestamp: None,
+            action: action.action_type.to_string(),
+            data: None,
+            count: Some(count),
+            oldest_timestamp: Some(oldest_timestamp.naive_utc()),
+            latest_timestamp: Some(latest_timestamp.naive_utc()),
+            pending: None,
+            processed_at_timestamp: Some(latest_processed_at_timestamp.naive_utc()),
+        },
     }
 }
 
@@ -3645,7 +3040,7 @@ fn insert_object_action(
     conn: &mut SqliteConnection,
     object_action: ObjectAction,
 ) -> Result<(), Error> {
-    let action: NewPersistedObjectAction = object_action.into();
+    let action = new_persisted_object_action_from_object_action(object_action);
     conn.transaction::<(), Error, _>(|conn| {
         diesel::insert_into(schema::object_actions::dsl::object_actions)
             .values(action)
@@ -3663,8 +3058,10 @@ fn sync_object_actions(
     let ids_to_delete: HashSet<String> =
         HashSet::from_iter(actions_to_sync.iter().map(|a| a.hashed_sqlite_id.clone()));
     // Insert the new ones
-    let new_actions: Vec<NewPersistedObjectAction> =
-        actions_to_sync.iter().map(|a| a.clone().into()).collect();
+    let new_actions: Vec<NewPersistedObjectAction> = actions_to_sync
+        .iter()
+        .map(|a| new_persisted_object_action_from_object_action(a.clone()))
+        .collect();
     conn.transaction::<(), Error, _>(|conn| {
         // Erase all the actions that currently have this object ID
         for hashed_sqlite_id in ids_to_delete {
@@ -3691,42 +3088,25 @@ fn delete_objects(
                     conn,
                     sync_id,
                     object_id_type,
-                    Box::new(|conn, notebook_id| {
-                        use schema::notebooks::dsl::*;
-                        diesel::delete(notebooks.filter(id.eq(notebook_id))).execute(conn)?;
-                        Ok(())
-                    }),
+                    Box::new(notebook_persistence::delete_notebook),
                 )?,
                 ObjectIdType::Workflow => delete_cloud_object(
                     conn,
                     sync_id,
                     object_id_type,
-                    Box::new(|conn, workflow_id| {
-                        use schema::workflows::dsl::*;
-                        diesel::delete(workflows.filter(id.eq(workflow_id))).execute(conn)?;
-                        Ok(())
-                    }),
+                    Box::new(workflow_persistence::delete_workflow),
                 )?,
                 ObjectIdType::Folder => delete_cloud_object(
                     conn,
                     sync_id,
                     object_id_type,
-                    Box::new(|conn, folder_id| {
-                        use schema::folders::dsl::*;
-                        diesel::delete(folders.filter(id.eq(folder_id))).execute(conn)?;
-                        Ok(())
-                    }),
+                    Box::new(folder_persistence::delete_folder),
                 )?,
                 ObjectIdType::GenericStringObject => delete_cloud_object(
                     conn,
                     sync_id,
                     object_id_type,
-                    Box::new(|conn, gso_id| {
-                        use schema::generic_string_objects::dsl::*;
-                        diesel::delete(generic_string_objects.filter(id.eq(gso_id)))
-                            .execute(conn)?;
-                        Ok(())
-                    }),
+                    Box::new(delete_generic_string_object),
                 )?,
             }
         }

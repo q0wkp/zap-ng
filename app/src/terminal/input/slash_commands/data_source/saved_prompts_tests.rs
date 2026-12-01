@@ -11,14 +11,14 @@ use ordered_float::OrderedFloat;
 use super::{fuzzy_match_saved_prompts, SavedPromptCandidate, SavedPromptsSnapshot};
 use crate::server::ids::{ClientId, SyncId};
 use crate::workflows::workflow::Workflow;
-use crate::workflows::WorkflowObjectModel;
+use crate::workflows::CloudWorkflowModel;
 
 const TEST_FONT_FAMILY: warpui::fonts::FamilyId = warpui::fonts::FamilyId(0);
 
 fn test_candidate(name: &str, query: &str) -> SavedPromptCandidate {
     SavedPromptCandidate {
         id: SyncId::ClientId(ClientId::new()),
-        model: Arc::new(WorkflowObjectModel {
+        model: Arc::new(CloudWorkflowModel {
             data: Workflow::AgentMode {
                 name: name.to_owned(),
                 query: query.to_owned(),

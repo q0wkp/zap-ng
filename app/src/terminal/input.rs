@@ -183,10 +183,9 @@ use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::appearance::{Appearance, AppearanceEvent};
 use crate::channel::{Channel, ChannelState};
 use crate::cloud_object::model::actions::ObjectActionType;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
-use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{Space, StoredObject};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
+use crate::cloud_object::{CloudObject, Space};
 #[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
 use crate::code_review::diff_state::DiffMode;
@@ -205,6 +204,7 @@ use crate::editor::{
     PropagateAndNoOpNavigationKeys, PropagateHorizontalNavigationKeys, ReplicaId, TextColors,
     TextRun, MAX_IMAGES_PER_CONVERSATION,
 };
+use crate::env_vars::EnvVarCollectionExt;
 use crate::features::FeatureFlag;
 use crate::input_suggestions::{
     Event as InputSuggestionsEvent, HistoryInputSuggestion, InputSuggestions,
@@ -223,6 +223,7 @@ use crate::search::ai_context_menu::search::is_valid_search_query;
 use crate::search::ai_context_menu::view::AIContextMenuAction;
 use crate::search::slash_command_menu::static_commands::commands::{self, COMMAND_REGISTRY};
 use crate::search::QueryFilter;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::SyncId;
 use crate::server::telemetry::{
     AICommandSearchEntrypoint, AgentModeAutoDetectionFalsePositivePayload,
@@ -1044,7 +1045,7 @@ pub enum Event {
     /// Exit ambient agent and start a new *local* agent conversation in the root terminal.
     ///
     /// If `initial_prompt` is `Some`, it should prefill the local agent prompt but not auto-send.
-    ExitAmbientAgentAndStartLocalAgent {
+    ExitCloudModeAndStartLocalAgent {
         initial_prompt: Option<String>,
     },
     ScrollToExchange {
@@ -3889,7 +3890,7 @@ impl Input {
     ) {
         let InlinePromptsMenuEvent::SelectedPrompt { id } = event;
 
-        let Some(workflow) = ObjectStoreModel::as_ref(ctx).get_workflow(id).cloned() else {
+        let Some(workflow) = CloudModel::as_ref(ctx).get_workflow(id).cloned() else {
             log::warn!("Tried to open saved prompt for id {id:?} but it does not exist");
             return;
         };
@@ -6495,7 +6496,7 @@ impl Input {
                 let workflow_id = workflow.server_id();
                 let workflow_source = *workflow_source;
                 let space: Option<TelemetrySpace> = workflow_id.and_then(|id| {
-                    ObjectStoreViewModel::as_ref(ctx)
+                    CloudViewModel::as_ref(ctx)
                         .object_space(&id.to_string(), ctx)
                         .map(Into::into)
                 });
@@ -6725,11 +6726,11 @@ impl Input {
                 });
 
                 // Get enum variants
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
+                let cloud_model = CloudModel::as_ref(ctx);
                 let enum_variants_map = argument_index_to_object_id_map
                     .iter()
                     .filter_map(|(index, object_id)| {
-                        object_store_model
+                        cloud_model
                             .get_workflow_enum(object_id)
                             .map(|workflow_enum| {
                                 workflow_enum.model().string_model.variants.clone()
@@ -6820,7 +6821,7 @@ impl Input {
     /// Builds a prefix for applying env vars to a command in the current session.
     fn env_vars_command_prefix(&self, env_vars_id: &SyncId, ctx: &AppContext) -> Option<String> {
         let shell_type = self.active_session(ctx)?.shell().shell_type();
-        let env_vars = &ObjectStoreModel::as_ref(ctx)
+        let env_vars = &CloudModel::as_ref(ctx)
             .get_env_var_collection(env_vars_id)?
             .model()
             .string_model;
@@ -6873,7 +6874,7 @@ impl Input {
                 // The ID may be `None` if the user is *clearing* environment variables.
                 if let Some(env_vars_id) = env_vars {
                     let env_vars_object =
-                        ObjectStoreModel::as_ref(ctx).get_env_var_collection(env_vars_id);
+                        CloudModel::as_ref(ctx).get_env_var_collection(env_vars_id);
                     let telemetry_metadata = EnvVarTelemetryMetadata {
                         object_id: env_vars_id.into_server().map(Into::into),
                         team_uid: env_vars_object
@@ -12152,8 +12153,7 @@ impl Input {
                 command_string.truncate(command_string.trim_end().len());
 
                 if let Some(alias) = WorkflowAliases::as_ref(ctx).match_alias(&command_string) {
-                    if let Some(workflow) =
-                        ObjectStoreModel::as_ref(ctx).get_workflow(&alias.workflow_id)
+                    if let Some(workflow) = CloudModel::as_ref(ctx).get_workflow(&alias.workflow_id)
                     {
                         let owner = workflow.clone().permissions.owner.into();
 
@@ -12371,7 +12371,7 @@ impl Input {
                     draft.truncate(draft.trim_end().len());
 
                     let is_empty = draft.trim().is_empty();
-                    ctx.emit(Event::ExitAmbientAgentAndStartLocalAgent {
+                    ctx.emit(Event::ExitCloudModeAndStartLocalAgent {
                         initial_prompt: (!is_empty).then_some(draft),
                     });
                     return;

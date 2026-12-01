@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use serde::{Deserialize, Serialize};
+pub use cloud_object_models::EnvVarSecretCommand;
 use warpui::ViewContext;
 
 use super::env_var_collection::{EnvVarCollectionView, VariableRowIndex};
@@ -12,12 +12,6 @@ use crate::env_vars::EnvVarValue;
 
 mod command_dialog_view;
 pub(super) use command_dialog_view::{EnvVarCommandDialog, EnvVarCommandDialogEvent};
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct EnvVarSecretCommand {
-    pub name: String,
-    pub command: String,
-}
 
 impl EnvVarCollectionView {
     pub(super) fn display_command_dialog(

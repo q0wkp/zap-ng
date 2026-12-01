@@ -38,7 +38,7 @@ use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
 use crate::cloud_object::{GenericStringObjectFormat, ObjectType, Space};
 #[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
-use crate::drive::{DriveSortOrder, ObjectTypeAndId};
+use crate::drive::{CloudObjectTypeAndId, DriveSortOrder};
 use crate::launch_configs::save_modal::SaveState;
 use crate::notebooks::telemetry::NotebookTelemetryAction;
 use crate::notebooks::{NotebookId, NotebookLocation};
@@ -141,13 +141,13 @@ pub enum TelemetryObjectType {
     GenericStringObject(GenericStringObjectFormat),
 }
 
-impl From<&ObjectTypeAndId> for TelemetryObjectType {
-    fn from(object_type_and_id: &ObjectTypeAndId) -> Self {
+impl From<&CloudObjectTypeAndId> for TelemetryObjectType {
+    fn from(object_type_and_id: &CloudObjectTypeAndId) -> Self {
         match object_type_and_id {
-            ObjectTypeAndId::Notebook(_) => Self::Notebook,
-            ObjectTypeAndId::Workflow(_) => Self::Workflow,
-            ObjectTypeAndId::Folder(_) => Self::Folder,
-            ObjectTypeAndId::GenericStringObject { object_type, .. } => {
+            CloudObjectTypeAndId::Notebook(_) => Self::Notebook,
+            CloudObjectTypeAndId::Workflow(_) => Self::Workflow,
+            CloudObjectTypeAndId::Folder(_) => Self::Folder,
+            CloudObjectTypeAndId::GenericStringObject { object_type, .. } => {
                 Self::GenericStringObject(*object_type)
             }
         }
@@ -1062,7 +1062,7 @@ impl From<AgentViewEntryOrigin> for TelemetryAgentViewEntryOrigin {
             AgentViewEntryOrigin::AcceptedPassiveCodeDiff => Self::AcceptedPassiveCodeDiff,
             AgentViewEntryOrigin::InlineCodeReview => Self::InlineCodeReview,
             AgentViewEntryOrigin::AmbientAgent => Self::AmbientAgent,
-            AgentViewEntryOrigin::ExternalAmbientAgent => Self::ThirdPartyAmbientAgent,
+            AgentViewEntryOrigin::ThirdPartyCloudAgent => Self::ThirdPartyAmbientAgent,
             AgentViewEntryOrigin::Cli => Self::Cli,
             AgentViewEntryOrigin::ImageAdded => Self::ImageAdded,
             AgentViewEntryOrigin::SlashCommand { .. } => Self::SlashCommand,

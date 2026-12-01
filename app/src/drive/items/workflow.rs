@@ -13,20 +13,20 @@ use warpui::{AppContext, Element, SingletonEntity};
 use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
 use crate::cloud_object::model::actions::{ObjectActionType, ObjectActions};
-use crate::cloud_object::StoredObjectMetadata;
+use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::index::DriveIndexAction;
-use crate::drive::{DriveObjectType, ObjectTypeAndId};
+use crate::drive::{CloudObjectTypeAndId, DriveObjectType};
 use crate::themes::theme::Fill;
-use crate::workflows::{WorkflowObject, WorkflowViewMode};
+use crate::workflows::{CloudWorkflow, WorkflowViewMode};
 
 #[derive(Clone)]
 pub struct WarpDriveWorkflow {
-    id: ObjectTypeAndId,
-    workflow: WorkflowObject,
+    id: CloudObjectTypeAndId,
+    workflow: CloudWorkflow,
 }
 
 impl WarpDriveWorkflow {
-    pub fn new(id: ObjectTypeAndId, workflow: WorkflowObject) -> Self {
+    pub fn new(id: CloudObjectTypeAndId, workflow: CloudWorkflow) -> Self {
         Self { id, workflow }
     }
 }
@@ -40,7 +40,7 @@ impl WarpDriveItem for WarpDriveWorkflow {
         }
     }
 
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.workflow.metadata)
     }
 

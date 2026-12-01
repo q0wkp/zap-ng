@@ -255,7 +255,7 @@ pub struct TerminalPaneSnapshot {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum NotebookPaneSnapshot {
-    NotebookObject {
+    CloudNotebook {
         /// The ID of the notebook that was open in this pane. There are 3 possibilities:
         /// 1. The pane contains a newly-created notebook that has not been edited yet. It might not
         ///    have an ID yet (client or server), so this will be `None`.
@@ -301,7 +301,7 @@ pub enum CodePaneSnapShot {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorkflowPaneSnapshot {
-    WorkflowObject {
+    CloudWorkflow {
         workflow_id: Option<SyncId>,
         // Settings for the workflow pane when it's opened (such as a folder to focus upon opening)
         settings: OpenWarpDriveObjectSettings,
@@ -310,9 +310,9 @@ pub enum WorkflowPaneSnapshot {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum EnvVarCollectionPaneSnapshot {
-    // EnvVarCollectionObject snapshots operate under the same heuristics
-    // as NotebookPaneSnapshot::NotebookObject
-    EnvVarCollectionObject {
+    // CloudEnvVarCollection snapshots operate under the same heuristics
+    // as NotebookPaneSnapshot::CloudNotebook
+    CloudEnvVarCollection {
         env_var_collection_id: Option<SyncId>,
     },
 }

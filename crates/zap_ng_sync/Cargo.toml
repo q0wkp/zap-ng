@@ -12,15 +12,23 @@ license.workspace = true
 [dependencies]
 aes-gcm = { workspace = true }
 anyhow = { workspace = true }
+aws-credential-types = "1"
+aws-sigv4 = "1.4"
 base64 = { workspace = true }
 chrono = { workspace = true }
+hex = { workspace = true }
 log = { workspace = true }
+pbkdf2 = "0.12"
+percent-encoding = "2"
+quick-xml = "0.37"
+rand = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
+url = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

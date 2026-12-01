@@ -17,20 +17,20 @@ use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::prompt_overrides::{PromptChoice, PromptSlot};
 use super::{
-    AIExecutionProfile, AIExecutionProfileObjectModel, ActionPermission, WriteToPtyPermission,
+    AIExecutionProfile, ActionPermission, CloudAIExecutionProfileModel, WriteToPtyPermission,
 };
 use crate::ai::llms::LLMId;
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, UpdateSource};
-use crate::cloud_object::update_manager::UpdateManager;
+use crate::cloud_object::model::persistence::{CloudModelEvent, UpdateSource};
 use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType};
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ClientId, SyncId};
 use crate::settings::AgentModeCommandExecutionPredicate;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::{send_telemetry_from_ctx, LaunchMode, ObjectStoreModel, TelemetryEvent};
+use crate::{send_telemetry_from_ctx, CloudModel, LaunchMode, TelemetryEvent};
 
 /// ExecutionProfileId is the identifier that users of the AIExecutionProfilesModel use
 /// to refer back to a specific profile. These are unique across the lifespan of the app.
@@ -143,12 +143,12 @@ impl AIExecutionProfilesModel {
                 let profile_id_to_sync_id: HashMap<ClientProfileId, SyncId> = HashMap::new();
                 let active_profiles_per_session: HashMap<EntityId, ClientProfileId> = HashMap::new();
             } else {
-                let object_store_model = ObjectStoreModel::handle(ctx).as_ref(ctx);
-                let all_profile_objects: Vec<&super::AIExecutionProfileObject> = object_store_model
-                    .get_all_objects_of_type::<GenericStringObjectId, AIExecutionProfileObjectModel>()
+                let cloud_model = CloudModel::handle(ctx).as_ref(ctx);
+                let all_profiles_from_cloud: Vec<&super::CloudAIExecutionProfile> = cloud_model
+                    .get_all_objects_of_type::<GenericStringObjectId, CloudAIExecutionProfileModel>()
                     .collect();
 
-                let default_profile_object: Option<&super::AIExecutionProfileObject> = all_profile_objects
+                let default_profile_from_cloud: Option<&super::CloudAIExecutionProfile> = all_profiles_from_cloud
                     .iter()
                     .find(|obj| obj.model().string_model.is_default_profile)
                     .copied();
@@ -156,16 +156,16 @@ impl AIExecutionProfilesModel {
                 let mut profile_id_to_sync_id: HashMap<ClientProfileId, SyncId> = HashMap::new();
                 let active_profiles_per_session: HashMap<EntityId, ClientProfileId> = HashMap::new();
 
-                for profile_object in all_profile_objects
+                for cloud_object in all_profiles_from_cloud
                     .iter()
                     .filter(|p| !p.model().string_model.is_default_profile)
                 {
                     let profile_id = ClientProfileId::new();
-                    profile_id_to_sync_id.insert(profile_id, profile_object.id);
+                    profile_id_to_sync_id.insert(profile_id, cloud_object.id);
                 }
 
                 let default_profile_state = match launch_mode {
-                    LaunchMode::App { .. } | LaunchMode::Test { .. } => match default_profile_object {
+                    LaunchMode::App { .. } | LaunchMode::Test { .. } => match default_profile_from_cloud {
                         Some(p) => {
                             let execution_profile_id = ClientProfileId::new();
                             profile_id_to_sync_id.insert(execution_profile_id, p.id);
@@ -175,7 +175,7 @@ impl AIExecutionProfilesModel {
                         }
                         None => DefaultProfileState::Unsynced {
                             id: ClientProfileId::new(),
-                            profile: AIExecutionProfile::create_default_from_legacy_settings(ctx),
+                            profile: super::create_default_from_legacy_settings(ctx),
                         },
                     },
                     // When running as a CLI, we ignore the GUI default and use a more permissive default.
@@ -191,7 +191,7 @@ impl AIExecutionProfilesModel {
                     // exhaustively.
                     LaunchMode::RemoteServerProxy | LaunchMode::RemoteServerDaemon { .. } => DefaultProfileState::Unsynced {
                         id: ClientProfileId::new(),
-                        profile: AIExecutionProfile::create_default_from_legacy_settings(ctx),
+                        profile: super::create_default_from_legacy_settings(ctx),
                     },
                 };
             }
@@ -202,8 +202,8 @@ impl AIExecutionProfilesModel {
         // (2) Let views subscribed to us know whenever a backing profile changes.
         // (3) Keep profile_id_to_sync_id map up to date when profiles are created/deleted remotely
         if !cfg!(feature = "agent_mode_evals") {
-            ctx.subscribe_to_model(&ObjectStoreModel::handle(ctx), |me, event, ctx| {
-                me.handle_object_store_event(event, ctx);
+            ctx.subscribe_to_model(&CloudModel::handle(ctx), |me, event, ctx| {
+                me.handle_cloud_model_event(event, ctx);
             });
         }
 
@@ -223,9 +223,9 @@ impl AIExecutionProfilesModel {
                 let sync_id_of_default_profile = *profile_id_to_sync_id
                     .get(id)
                     .expect("default profile is synced but no sync id found");
-                ctx.subscribe_to_model(&ObjectStoreModel::handle(ctx), move |me, event, _| {
-                if let ObjectStoreEvent::ObjectDeleted {
-                    type_and_id: ObjectTypeAndId::GenericStringObject {
+                ctx.subscribe_to_model(&CloudModel::handle(ctx), move |me, event, _| {
+                if let CloudModelEvent::ObjectDeleted {
+                    type_and_id: CloudObjectTypeAndId::GenericStringObject {
                         id: deleted_sync_id,
                         ..
                     },
@@ -389,9 +389,9 @@ impl AIExecutionProfilesModel {
                         data: AIExecutionProfile::default(),
                     };
                 };
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                let data = object_store_model
-                    .get_object_of_type::<GenericStringObjectId, AIExecutionProfileObjectModel>(
+                let cloud_model = CloudModel::as_ref(ctx);
+                let data = cloud_model
+                    .get_object_of_type::<GenericStringObjectId, CloudAIExecutionProfileModel>(
                         sync_id,
                     )
                     .map(|o| o.model().string_model.clone())
@@ -447,9 +447,9 @@ impl AIExecutionProfilesModel {
 
         // Handle all synced profiles (default and non-default)
         let sync_id = self.profile_id_to_sync_id.get(&profile_id)?;
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
-        let data = object_store_model
-            .get_object_of_type::<GenericStringObjectId, AIExecutionProfileObjectModel>(sync_id)
+        let cloud_model = CloudModel::as_ref(ctx);
+        let data = cloud_model
+            .get_object_of_type::<GenericStringObjectId, CloudAIExecutionProfileModel>(sync_id)
             .map(|o| o.model().string_model.clone())
             .unwrap_or_default();
 
@@ -1364,9 +1364,9 @@ impl AIExecutionProfilesModel {
 
         let mut value_changed = false;
         if let Some(sync_id) = self.profile_id_to_sync_id.get(&profile_id) {
-            let object_store_model = ObjectStoreModel::as_ref(ctx);
-            if let Some(object) = object_store_model
-                .get_object_of_type::<GenericStringObjectId, AIExecutionProfileObjectModel>(sync_id)
+            let cloud_model = CloudModel::as_ref(ctx);
+            if let Some(object) = cloud_model
+                .get_object_of_type::<GenericStringObjectId, CloudAIExecutionProfileModel>(sync_id)
             {
                 let mut data = object.model().string_model.clone();
                 // If the edit function didn't make any changes to the profile, we should exit early
@@ -1388,16 +1388,12 @@ impl AIExecutionProfilesModel {
         value_changed
     }
 
-    /// Handle ObjectStoreModel events to keep the profile_id_to_sync_id map and default profile state up to date.
-    fn handle_object_store_event(
-        &mut self,
-        event: &ObjectStoreEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    /// Handle CloudModel events to keep the profile_id_to_sync_id map and default profile state up to date.
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectCreated {
+            CloudModelEvent::ObjectCreated {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::AIExecutionProfile),
                         id,
@@ -1405,9 +1401,9 @@ impl AIExecutionProfilesModel {
             } => {
                 self.handle_ai_execution_profile_created(*id, ctx);
             }
-            ObjectStoreEvent::ObjectDeleted {
+            CloudModelEvent::ObjectDeleted {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::AIExecutionProfile),
                         id,
@@ -1416,9 +1412,9 @@ impl AIExecutionProfilesModel {
             } => {
                 self.handle_ai_execution_profile_deleted(*id, ctx);
             }
-            ObjectStoreEvent::ObjectDeleted {
+            CloudModelEvent::ObjectDeleted {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                         id: _,
                     },
@@ -1427,9 +1423,9 @@ impl AIExecutionProfilesModel {
                 // Legacy MCP servers are converted to templatable on startup;
                 // no action needed when a legacy cloud object is deleted.
             }
-            ObjectStoreEvent::ObjectUpdated {
+            CloudModelEvent::ObjectUpdated {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::AIExecutionProfile),
                         id,
@@ -1438,16 +1434,16 @@ impl AIExecutionProfilesModel {
             } => {
                 self.handle_ai_execution_profile_updated(*id, *source, ctx);
             }
-            ObjectStoreEvent::InitialLoadCompleted => {
+            CloudModelEvent::InitialLoadCompleted => {
                 self.reconcile_with_cloud_state_after_initial_load(ctx);
             }
             _ => {}
         }
     }
 
-    /// Reconcile model state with `ObjectStoreModel` once local object restore completes.
+    /// Reconcile model state with `CloudModel` once local object restore completes.
     ///
-    /// Stored objects can be present in `ObjectStoreModel` before this model observes
+    /// Stored objects can be present in `CloudModel` before this model observes
     /// per-object `ObjectCreated` events. That means the normal
     /// `handle_ai_execution_profile_created` handler may never fire for the
     /// restored default profile, and the model stays in `Unsynced` even though
@@ -1461,9 +1457,9 @@ impl AIExecutionProfilesModel {
     /// UI ends up reading a fresh client-side default with only a few fields
     /// touched.
     fn reconcile_with_cloud_state_after_initial_load(&mut self, ctx: &mut ModelContext<Self>) {
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
-        let all_profiles: Vec<(SyncId, bool)> = object_store_model
-            .get_all_objects_of_type::<GenericStringObjectId, AIExecutionProfileObjectModel>()
+        let cloud_model = CloudModel::as_ref(ctx);
+        let all_profiles: Vec<(SyncId, bool)> = cloud_model
+            .get_all_objects_of_type::<GenericStringObjectId, CloudAIExecutionProfileModel>()
             .map(|o| (o.id, o.model().string_model.is_default_profile))
             .collect();
 
@@ -1523,11 +1519,11 @@ impl AIExecutionProfilesModel {
         sync_id: SyncId,
         ctx: &mut ModelContext<Self>,
     ) {
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
-        let Some(object) = object_store_model
-            .get_object_of_type::<GenericStringObjectId, AIExecutionProfileObjectModel>(&sync_id)
+        let cloud_model = CloudModel::as_ref(ctx);
+        let Some(object) = cloud_model
+            .get_object_of_type::<GenericStringObjectId, CloudAIExecutionProfileModel>(&sync_id)
         else {
-            log::warn!("Received ObjectCreated event for AI execution profile but object not found in ObjectStoreModel: {sync_id:?}");
+            log::warn!("Received ObjectCreated event for AI execution profile but object not found in CloudModel: {sync_id:?}");
             return;
         };
 
@@ -1628,8 +1624,7 @@ impl AIExecutionProfilesModel {
 
     /// Handle deleted MCP servers by deleting its uuid from all profiles.
     fn remove_deleted_mcp_servers(&mut self, ctx: &mut ModelContext<Self>) {
-        let all_valid_uuids =
-            TemplatableMCPServerManager::get_all_templatable_mcp_server_names(ctx);
+        let all_valid_uuids = TemplatableMCPServerManager::get_all_cloud_synced_mcp_servers(ctx);
         for profile_id in self.get_all_profile_ids() {
             self.edit_profile_internal(
                 profile_id,

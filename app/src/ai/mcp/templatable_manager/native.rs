@@ -6,18 +6,19 @@
 
 use core::fmt;
 use std::collections::{HashMap, HashSet};
-use std::future::Future;
 use std::sync::Arc;
 
 use async_compat::CompatExt as _;
-use futures::FutureExt as _;
 use itertools::Itertools;
+use mcp::oauth::{
+    self, load_credentials_from_secure_storage, write_to_secure_storage, AuthContext,
+    CallbackResult, FileBasedPersistedCredentialsMap, PersistedCredentials,
+    PersistedCredentialsMap, FILE_BASED_MCP_CREDENTIALS_KEY, TEMPLATABLE_MCP_CREDENTIALS_KEY,
+};
+use mcp::runtime::{error_to_user_message, spawn_server};
 use parking_lot::Mutex;
-use rmcp::transport::ConfigureCommandExt as _;
-use rmcp::ServiceExt as _;
 use simple_logger::manager::LogManager;
-use simple_logger::SimpleLogger;
-use tokio::io::AsyncBufReadExt as _;
+use url::Url;
 use uuid::Uuid;
 use warp_core::execution_mode::AppExecutionMode;
 use warp_core::features::FeatureFlag;
@@ -26,36 +27,29 @@ use warp_core::settings::Setting as _;
 use warpui::windowing::WindowManager;
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
-use super::oauth::{self, AuthContext, FileBasedPersistedCredentialsMap, PersistedCredentialsMap};
-use super::utils::{query_resources_for, query_tools_for};
 use super::{
     MCPServerState, SpawnedServerInfo, TemplatableMCPServerInfo, TemplatableMCPServerManager,
     TemplatableMCPServerManagerEvent,
 };
 use crate::ai::mcp::file_based_manager::FileBasedMCPManagerEvent;
-use crate::ai::mcp::http_client::build_client_with_headers;
 use crate::ai::mcp::parsing::resolve_json;
-use crate::ai::mcp::templatable::{GalleryData, TemplatableMCPServerObject};
+use crate::ai::mcp::templatable::{CloudTemplatableMCPServer, GalleryData};
 use crate::ai::mcp::templatable_installation::VariableValue;
-use crate::ai::mcp::templatable_manager::oauth::{
-    load_credentials_from_secure_storage, write_to_secure_storage, FILE_BASED_MCP_CREDENTIALS_KEY,
-    TEMPLATABLE_MCP_CREDENTIALS_KEY,
-};
 use crate::ai::mcp::templatable_manager::FigmaMcpStatus;
 use crate::ai::mcp::{
-    logs, Author, FileBasedMCPManager, JsonTemplate, MCPGalleryManager, MCPServer, MCPServerObject,
-    MCPServerUpdate, ParsedTemplatableMCPServerResult, StaticEnvVar, TemplatableMCPServer,
-    TemplatableMCPServerInstallation, TransportType,
+    logs, Author, CloudMCPServer, FileBasedMCPManager, JsonTemplate, MCPGalleryManager, MCPServer,
+    MCPServerExt, MCPServerUpdate, ParsedTemplatableMCPServerResult, StaticEnvVar,
+    TemplatableMCPServer, TemplatableMCPServerInstallation, TransportType,
 };
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
-use crate::cloud_object::update_manager::{InitiatedBy, UpdateManager};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::{
-    GenericStringObjectFormat, JsonObjectType, Space, StoredObject, StoredObjectLocation,
-    StoredObjectMetadataExt,
+    CloudObject, CloudObjectLocation, CloudObjectLookup, CloudObjectMetadataExt,
+    CloudObjectUuidLookup, GenericStringObjectFormat, JsonObjectType, Space,
 };
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::persistence::ModelEvent;
+use crate::server::cloud_objects::update_manager::{InitiatedBy, UpdateManager};
 use crate::server::ids::{ClientId, ServerId, SyncId};
 use crate::server::telemetry::{
     MCPServerModel, MCPServerTelemetryError, MCPServerTelemetryTransportType,
@@ -118,53 +112,6 @@ impl fmt::Display for LegacyToTemplatableMCPConversionError {
     }
 }
 
-/// Convert an rmcp error to a user-friendly error message.
-fn error_to_user_message(error: &rmcp::RmcpError) -> String {
-    match error {
-        rmcp::RmcpError::ClientInitialize(err) => {
-            format!("Failed to initialize client: {}", err)
-        }
-        rmcp::RmcpError::ServerInitialize(err) => {
-            format!("Failed to initialize server: {}", err)
-        }
-        rmcp::RmcpError::TransportCreation { error, .. } => {
-            format!("Failed to establish connection: {}", error)
-        }
-        rmcp::RmcpError::Runtime(err) => {
-            format!("Runtime error: {}", err)
-        }
-        rmcp::RmcpError::Service(err) => match err {
-            rmcp::ServiceError::McpError(_) => {
-                "Server returned an error. Please check server logs for details.".to_string()
-            }
-            rmcp::ServiceError::TransportSend(_) => {
-                "Failed to send data to server. Connection may have been lost.".to_string()
-            }
-            rmcp::ServiceError::TransportClosed => {
-                "Connection closed unexpectedly. The server may have crashed.".to_string()
-            }
-            rmcp::ServiceError::UnexpectedResponse => {
-                "Server sent an unexpected response. The server may be incompatible.".to_string()
-            }
-            rmcp::ServiceError::Cancelled { reason } => format!(
-                "Operation was cancelled with reason: {}",
-                reason.clone().unwrap_or("Unknown reason".to_string())
-            ),
-            rmcp::ServiceError::Timeout { timeout } => {
-                format!(
-                    "Connection timed out after {} seconds. The server may be unresponsive.",
-                    timeout.as_secs()
-                )
-            }
-            _ => format!("Service error: {}", err),
-        },
-        // The enum is marked as non-exhaustive, so we need a catch-all.
-        _ => {
-            format!("Error: {error}")
-        }
-    }
-}
-
 /// An MCP server integration that Warp ships with bundled skills for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpIntegration {
@@ -176,6 +123,106 @@ impl TemplatableMCPServerManager {
     pub fn is_mcp_server_running(&self, integration: McpIntegration) -> bool {
         match integration {
             McpIntegration::Figma => self.get_figma_mcp_status() == FigmaMcpStatus::Running,
+        }
+    }
+
+    /// Handles an incoming OAuth callback URL.
+    ///
+    /// Routes the callback to the correct in-flight OAuth flow using the `state` query
+    /// parameter (the CSRF token that rmcp embedded in the authorization URL). This avoids
+    /// encoding routing data in the redirect URI, keeping it RFC 6749 §3.1.2.2 compliant.
+    pub fn handle_oauth_callback(&mut self, url: &Url) -> anyhow::Result<()> {
+        // Ensure the URL has the expected path
+        if url.path() != "/oauth2callback" {
+            anyhow::bail!(
+                "Invalid OAuth callback path: expected '/oauth2callback', got '{}'",
+                url.path()
+            );
+        }
+
+        let query_params: HashMap<_, _> = url.query_pairs().collect();
+
+        let Some(state) = query_params.get("state") else {
+            anyhow::bail!("Missing 'state' parameter in OAuth callback");
+        };
+
+        let code = query_params.get("code");
+        let error = query_params.get("error");
+
+        let result = match code {
+            Some(code) => CallbackResult::Success {
+                code: code.to_string(),
+                // Pass the state value through as the CSRF token; rmcp will validate it
+                // against the token it stored when generating the authorization URL.
+                csrf_token: state.to_string(),
+            },
+            None => CallbackResult::Error {
+                error: error.map(|e| e.to_string()),
+            },
+        };
+
+        let Some(&server_uuid) = self.pending_oauth_csrf.get(state.as_ref() as &str) else {
+            anyhow::bail!("No active OAuth flow found for state={state}");
+        };
+
+        let Some(server_info) = self.spawned_servers.get(&server_uuid) else {
+            anyhow::bail!("No spawned server found for uuid={server_uuid}");
+        };
+
+        warpui::r#async::block_on(server_info.oauth_result_tx.send(result)).map_err(|_| {
+            anyhow::anyhow!(
+                "Failed to send OAuth result to server {server_uuid} - receiver dropped"
+            )
+        })?;
+
+        self.pending_oauth_csrf.remove(state.as_ref() as &str);
+        Ok(())
+    }
+
+    fn save_credentials_to_secure_storage(
+        &mut self,
+        app: &mut warpui::AppContext,
+        installation_uuid: Uuid,
+        credentials: PersistedCredentials,
+    ) {
+        if let Some(hash) = FileBasedMCPManager::as_ref(app).get_hash_by_uuid(installation_uuid) {
+            self.file_based_server_credentials.insert(hash, credentials);
+            write_to_secure_storage(
+                app,
+                FILE_BASED_MCP_CREDENTIALS_KEY,
+                &self.file_based_server_credentials,
+            );
+            return;
+        }
+
+        if let Some(template_uuid) = self.get_template_uuid(installation_uuid) {
+            self.server_credentials.insert(template_uuid, credentials);
+            write_to_secure_storage(
+                app,
+                TEMPLATABLE_MCP_CREDENTIALS_KEY,
+                &self.server_credentials,
+            );
+        } else {
+            log::error!(
+                "Corresponding file or cloud-based server not found for installation UUID {installation_uuid}"
+            );
+        }
+    }
+
+    pub fn delete_credentials_from_secure_storage(
+        &mut self,
+        installation_uuid: Uuid,
+        app: &mut warpui::AppContext,
+    ) {
+        if let Some(template_uuid) = self.get_template_uuid(installation_uuid) {
+            self.server_credentials.remove(&template_uuid);
+            write_to_secure_storage(
+                app,
+                TEMPLATABLE_MCP_CREDENTIALS_KEY,
+                &self.server_credentials,
+            );
+        } else {
+            log::error!("No template UUID found for installation UUID {installation_uuid}");
         }
     }
 
@@ -203,47 +250,47 @@ impl TemplatableMCPServerManager {
         });
 
         // TemplatableMCPServerManager is the source of truth for templatable MCP servers stored on the cloud
-        let object_store_model = ObjectStoreModel::handle(ctx);
-        ctx.subscribe_to_model(&object_store_model, |me, event, ctx| match event {
-            ObjectStoreEvent::ObjectUpdated {
+        let cloud_model = CloudModel::handle(ctx);
+        ctx.subscribe_to_model(&cloud_model, |me, event, ctx| match event {
+            CloudModelEvent::ObjectUpdated {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
                         id: _,
                     },
                 source: _,
             }
-            | ObjectStoreEvent::ObjectTrashed {
+            | CloudModelEvent::ObjectTrashed {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
                         id: _,
                     },
                 source: _,
             }
-            | ObjectStoreEvent::ObjectUntrashed {
+            | CloudModelEvent::ObjectUntrashed {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
                         id: _,
                     },
                 source: _,
             }
-            | ObjectStoreEvent::ObjectDeleted {
+            | CloudModelEvent::ObjectDeleted {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
                         id: _,
                     },
                 folder_id: _,
             }
-            | ObjectStoreEvent::ObjectMoved {
+            | CloudModelEvent::ObjectMoved {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
                         id: _,
@@ -252,27 +299,27 @@ impl TemplatableMCPServerManager {
                 from_folder: _,
                 to_folder: _,
             } => {
-                me.refresh_server_objects(ctx);
+                me.fetch_cloud_servers(ctx);
             },
-            ObjectStoreEvent::ObjectCreated {
+            CloudModelEvent::ObjectCreated {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
                         id: new_sync_id
                     },
             } => {
                 log::debug!("A new MCP server template was found with sync id {new_sync_id}");
-                if let Some(new_server) = TemplatableMCPServerObject::get_by_id(new_sync_id, ctx) {
+                if let Some(new_server) = CloudTemplatableMCPServer::get_by_id(new_sync_id, ctx) {
                     let uuid = new_server.model().string_model.uuid;
-                    if let Some(legacy_server) = MCPServerObject::get_by_uuid(&uuid, ctx) {
+                    if let Some(legacy_server) = CloudMCPServer::get_by_uuid(&uuid, ctx) {
                         let old_sync_id = legacy_server.sync_id();
                         me.delete_legacy_mcp_server(old_sync_id, InitiatedBy::System, ctx);
                         log::info!("Successfully converted MCP server {old_sync_id} into {uuid} with sync id {new_sync_id}.");
                         ctx.emit(TemplatableMCPServerManagerEvent::LegacyServerConverted);
                     }
                 }
-                me.refresh_server_objects(ctx);
+                me.fetch_cloud_servers(ctx);
             },
             _ => {}
         });
@@ -287,7 +334,7 @@ impl TemplatableMCPServerManager {
                 });
 
         let mut me = Self {
-            templatable_mcp_server_objects: Default::default(),
+            cloud_templatable_mcp_servers: Default::default(),
             server_states: Default::default(),
             active_servers: Default::default(),
             spawned_servers: Default::default(),
@@ -302,7 +349,7 @@ impl TemplatableMCPServerManager {
             cli_spawned_server_uuids: Default::default(),
         };
 
-        me.refresh_server_objects(ctx);
+        me.fetch_cloud_servers(ctx);
 
         // If we're not in a test, try to load credentials from secure storage.
         if !cfg!(test) {
@@ -341,7 +388,7 @@ impl TemplatableMCPServerManager {
                 // Gallery-sourced installations don't have a corresponding template object
                 // and should never be treated as orphans.
                 installation.gallery_uuid().is_none()
-                    && !self.templatable_mcp_server_objects.contains_key(&installation.template_uuid())
+                    && !self.cloud_templatable_mcp_servers.contains_key(&installation.template_uuid())
             })
             .map(|(installation_uuid, installation)| {
                 log::info!("Deleting orphaned MCP server installation {installation_uuid} named {} with no corresponding template object {}", installation.templatable_mcp_server().name, installation.template_uuid());
@@ -352,29 +399,27 @@ impl TemplatableMCPServerManager {
         self.delete_templatable_mcp_server_installations(orphaned_installations, ctx);
     }
 
-    fn refresh_server_objects(&mut self, ctx: &mut ModelContext<Self>) {
-        self.templatable_mcp_server_objects = Self::load_server_objects(ctx);
+    fn fetch_cloud_servers(&mut self, ctx: &mut ModelContext<Self>) {
+        self.cloud_templatable_mcp_servers = Self::get_cloud_servers(ctx);
         self.delete_orphaned_installations(ctx);
         ctx.emit(TemplatableMCPServerManagerEvent::TemplatableMCPServersUpdated);
     }
 
-    fn load_server_objects(
-        ctx: &mut ModelContext<Self>,
-    ) -> HashMap<Uuid, TemplatableMCPServerObject> {
-        let templatable_mcp_server_objects: Vec<TemplatableMCPServerObject> =
-            TemplatableMCPServerObject::get_all(ctx);
-        templatable_mcp_server_objects
+    fn get_cloud_servers(ctx: &mut ModelContext<Self>) -> HashMap<Uuid, CloudTemplatableMCPServer> {
+        let cloud_templatable_mcp_servers: Vec<CloudTemplatableMCPServer> =
+            CloudTemplatableMCPServer::get_all(ctx);
+        cloud_templatable_mcp_servers
             .into_iter()
             .map(|server| (server.model().string_model.uuid, server))
             .collect()
     }
 
-    pub fn get_server_object(
+    pub fn get_cloud_server(
         &self,
         template_uuid: Uuid,
         _ctx: &mut ModelContext<Self>,
-    ) -> Option<&TemplatableMCPServerObject> {
-        self.templatable_mcp_server_objects.get(&template_uuid)
+    ) -> Option<&CloudTemplatableMCPServer> {
+        self.cloud_templatable_mcp_servers.get(&template_uuid)
     }
 
     pub fn is_server_installation_shared(&self, installation_uuid: Uuid, app: &AppContext) -> bool {
@@ -415,29 +460,29 @@ impl TemplatableMCPServerManager {
     }
 
     fn get_space(&self, template_uuid: Uuid, app: &AppContext) -> Option<Space> {
-        self.templatable_mcp_server_objects
+        self.cloud_templatable_mcp_servers
             .get(&template_uuid)
             .map(|template| template.space(app))
     }
 
-    /// Gets a TemplatableMCPServerObject by its UUID.
-    /// Returns the TemplatableMCPServerObject model if found, otherwise None.
-    pub fn get_templatable_mcp_server_object(
+    /// Gets a CloudTemplatableMCPServer by its UUID.
+    /// Returns the CloudTemplatableMCPServer model if found, otherwise None.
+    pub fn get_cloud_templatable_mcp_server(
         &self,
         uuid: Uuid,
-    ) -> Option<&TemplatableMCPServerObject> {
-        self.templatable_mcp_server_objects.get(&uuid)
+    ) -> Option<&CloudTemplatableMCPServer> {
+        self.cloud_templatable_mcp_servers.get(&uuid)
     }
 
     pub fn get_creator(&self, template_uuid: Uuid, app: &AppContext) -> Option<String> {
-        let server = self.get_templatable_mcp_server_object(template_uuid);
+        let server = self.get_cloud_templatable_mcp_server(template_uuid);
         server.map(|server| server.metadata().semantic_creator(app))?
     }
 
     /// Gets a TemplatableMCPServer by its UUID.
     /// Returns the TemplatableMCPServer model if found, otherwise None.
     pub fn get_templatable_mcp_server(&self, uuid: Uuid) -> Option<&TemplatableMCPServer> {
-        self.get_templatable_mcp_server_object(uuid)
+        self.get_cloud_templatable_mcp_server(uuid)
             .map(|server| &server.model().string_model)
     }
 
@@ -466,7 +511,7 @@ impl TemplatableMCPServerManager {
     }
 
     pub fn get_all_templatable_mcp_servers(&self) -> Vec<&TemplatableMCPServer> {
-        self.templatable_mcp_server_objects
+        self.cloud_templatable_mcp_servers
             .values()
             .map(|server| &server.model().string_model)
             .collect()
@@ -477,15 +522,15 @@ impl TemplatableMCPServerManager {
         template_server: TemplatableMCPServer,
         ctx: &mut ModelContext<Self>,
     ) {
-        let templatable_mcp_server_object =
-            self.get_templatable_mcp_server_object(template_server.uuid);
-        if let Some(templatable_mcp_server_object) = templatable_mcp_server_object {
+        let cloud_templatable_mcp_server =
+            self.get_cloud_templatable_mcp_server(template_server.uuid);
+        if let Some(cloud_templatable_mcp_server) = cloud_templatable_mcp_server {
             let update_manager = UpdateManager::handle(ctx);
             update_manager.update(ctx, |update_manager, ctx| {
                 update_manager.update_templatable_mcp_server(
                     template_server,
-                    templatable_mcp_server_object.id,
-                    templatable_mcp_server_object.metadata.revision.clone(),
+                    cloud_templatable_mcp_server.id,
+                    cloud_templatable_mcp_server.metadata.revision.clone(),
                     ctx,
                 );
             });
@@ -501,11 +546,11 @@ impl TemplatableMCPServerManager {
             self.delete_templatable_mcp_server_installation(installation_uuid, ctx);
         }
 
-        let templatable_mcp_server_object = self.get_templatable_mcp_server_object(uuid);
-        if let Some(templatable_mcp_server_object) = templatable_mcp_server_object {
-            let object_type_and_id = ObjectTypeAndId::GenericStringObject {
+        let cloud_templatable_mcp_server = self.get_cloud_templatable_mcp_server(uuid);
+        if let Some(cloud_templatable_mcp_server) = cloud_templatable_mcp_server {
+            let object_type_and_id = CloudObjectTypeAndId::GenericStringObject {
                 object_type: GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
-                id: templatable_mcp_server_object.id,
+                id: cloud_templatable_mcp_server.id,
             };
 
             let update_manager = UpdateManager::handle(ctx);
@@ -524,7 +569,7 @@ impl TemplatableMCPServerManager {
         // The legacy MCPServerManager no longer runs servers, so we only need
         // to delete the cloud object. OAuth credentials were already copied
         // during conversion.
-        let object_type_and_id = ObjectTypeAndId::GenericStringObject {
+        let object_type_and_id = CloudObjectTypeAndId::GenericStringObject {
             object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
             id: sync_id,
         };
@@ -545,7 +590,7 @@ impl TemplatableMCPServerManager {
     }
 
     /// Get all templatable MCP server names.
-    pub fn get_all_templatable_mcp_server_names(ctx: &AppContext) -> HashMap<Uuid, String> {
+    pub fn get_all_cloud_synced_mcp_servers(ctx: &AppContext) -> HashMap<Uuid, String> {
         TemplatableMCPServerManager::as_ref(ctx)
             .get_all_templatable_mcp_servers()
             .iter()
@@ -828,17 +873,87 @@ impl TemplatableMCPServerManager {
                 .get_hash_by_uuid(installation_uuid)
                 .is_some();
 
-        let auth_context = AuthContext {
-            oauth_result_rx,
-            spawner: ctx.spawner(),
-            uuid: installation_uuid,
-            persisted_credentials,
-            is_headless,
-            is_file_based,
-        };
-
         let server_name = server.name.clone();
         let description = installation.templatable_mcp_server().description.clone();
+        let auth_context = FeatureFlag::McpOauth.is_enabled().then(|| {
+            let persist_spawner = ctx.spawner();
+            let requires_authentication_spawner = ctx.spawner();
+            let authenticated_spawner = ctx.spawner();
+
+            AuthContext {
+                oauth_result_rx,
+                uuid: installation_uuid,
+                persisted_credentials,
+                is_headless,
+                is_file_based,
+                persist_credentials: Box::new(move |installation_uuid, credentials| {
+                    let spawner = persist_spawner.clone();
+                    Box::pin(async move {
+                        spawner
+                            .spawn(move |manager, ctx| {
+                                manager.save_credentials_to_secure_storage(
+                                    ctx,
+                                    installation_uuid,
+                                    credentials,
+                                );
+                            })
+                            .await
+                            .map_err(|err| {
+                                anyhow::anyhow!(
+                                    "Failed to persist auto-refreshed MCP credentials: {err:?}"
+                                )
+                            })?;
+                        Ok(())
+                    })
+                }),
+                requires_authentication: Box::new(move |uuid, csrf_state, auth_url| {
+                    let spawner = requires_authentication_spawner.clone();
+                    Box::pin(async move {
+                        spawner
+                            .spawn(move |manager, ctx| {
+                                if !csrf_state.is_empty() {
+                                    manager.pending_oauth_csrf.insert(csrf_state, uuid);
+                                }
+                                ctx.open_url(&auth_url);
+                                manager.change_server_state(uuid, MCPServerState::Authenticating, ctx);
+                            })
+                            .await
+                            .map_err(|err| {
+                                anyhow::anyhow!(
+                                    "Failed to emit MCP authentication-required state: {err:?}"
+                                )
+                            })?;
+                        Ok(())
+                    })
+                }),
+                authenticated: Some(Box::new(move |server_name| {
+                    let spawner = authenticated_spawner.clone();
+                    Box::pin(async move {
+                        spawner
+                            .spawn(move |_, ctx| {
+                                if let Some(active_window_id) = ctx.windows().active_window() {
+                                    ToastStack::handle(ctx).update(ctx, |stack, ctx| {
+                                        stack.add_ephemeral_toast(
+                                            DismissibleToast::default(format!(
+                                                "Successfully authenticated {server_name} MCP server"
+                                            )),
+                                            active_window_id,
+                                            ctx,
+                                        );
+                                    });
+                                }
+                            })
+                            .await
+                            .map_err(|err| {
+                                anyhow::anyhow!(
+                                    "Failed to emit MCP authenticated notification: {err:?}"
+                                )
+                            })?;
+                        Ok(())
+                    })
+                })),
+            }
+        });
 
         // Extract values from mode before moving it into the closure.
         let should_persist = mode.should_persist_running_state_to_sqlite();
@@ -862,7 +977,7 @@ impl TemplatableMCPServerManager {
 
                 let error: Option<MCPServerTelemetryError> = match server_info {
                     Ok(info) => {
-                        let peer = info.service.clone();
+                        let peer = info.peer();
                         me.active_servers.insert(installation_uuid, info);
 
                         // Clear any previous error message on successful connection.
@@ -956,7 +1071,7 @@ impl TemplatableMCPServerManager {
         if let Some(server_info) = self.active_servers.remove(&installation_uuid) {
             self.change_server_state(installation_uuid, MCPServerState::ShuttingDown, ctx);
             // Cancel the server, and emit NotRunning state once it has stopped.
-            ctx.spawn(server_info.service.cancel(), move |me, _, ctx| {
+            ctx.spawn(server_info.shutdown(), move |me, _, ctx| {
                 me.change_server_state(installation_uuid, MCPServerState::NotRunning, ctx);
                 ctx.dispatch_global_action("workspace:save_app", ());
             });
@@ -1111,7 +1226,7 @@ impl TemplatableMCPServerManager {
         ctx.notify();
     }
 
-    fn get_update_from_server_object(
+    fn get_update_from_cloud_server(
         &self,
         installation_uuid: Uuid,
         app: &AppContext,
@@ -1135,7 +1250,7 @@ impl TemplatableMCPServerManager {
             }
         };
 
-        Some(MCPServerUpdate::TemplateObject {
+        Some(MCPServerUpdate::CloudTemplate {
             publisher: author,
             new_version_ts: templatable_mcp_server.version,
             json_template: templatable_mcp_server.template.clone(),
@@ -1188,7 +1303,7 @@ impl TemplatableMCPServerManager {
 
         for (index, update) in updates.iter().enumerate() {
             let json_template = match update {
-                MCPServerUpdate::TemplateObject { json_template, .. } => json_template,
+                MCPServerUpdate::CloudTemplate { json_template, .. } => json_template,
                 MCPServerUpdate::Gallery { json_template, .. } => json_template,
             };
 
@@ -1208,16 +1323,16 @@ impl TemplatableMCPServerManager {
                 let other_update = &updates[other_template_index];
                 let should_replace = match (update, other_update) {
                     (
-                        MCPServerUpdate::TemplateObject { new_version_ts, .. },
-                        MCPServerUpdate::TemplateObject {
+                        MCPServerUpdate::CloudTemplate { new_version_ts, .. },
+                        MCPServerUpdate::CloudTemplate {
                             new_version_ts: other_new_version_ts,
                             ..
                         },
                     ) => new_version_ts > other_new_version_ts,
-                    (MCPServerUpdate::TemplateObject { .. }, MCPServerUpdate::Gallery { .. }) => {
+                    (MCPServerUpdate::CloudTemplate { .. }, MCPServerUpdate::Gallery { .. }) => {
                         false
                     }
-                    (MCPServerUpdate::Gallery { .. }, MCPServerUpdate::TemplateObject { .. }) => {
+                    (MCPServerUpdate::Gallery { .. }, MCPServerUpdate::CloudTemplate { .. }) => {
                         true
                     }
                     (
@@ -1260,7 +1375,7 @@ impl TemplatableMCPServerManager {
         app: &AppContext,
     ) -> Vec<MCPServerUpdate> {
         let options: Vec<MCPServerUpdate> = [
-            self.get_update_from_server_object(installation_uuid, app),
+            self.get_update_from_cloud_server(installation_uuid, app),
             self.get_update_from_gallery(installation_uuid, app),
         ]
         .iter()
@@ -1298,16 +1413,16 @@ impl TemplatableMCPServerManager {
     }
 
     pub fn is_authorized_editor(&self, template_uuid: Uuid, ctx: &AppContext) -> bool {
-        let templatable_mcp_server_object = self.get_templatable_mcp_server_object(template_uuid);
+        let cloud_templatable_mcp_server = self.get_cloud_templatable_mcp_server(template_uuid);
 
-        if let Some(templatable_mcp_server_object) = templatable_mcp_server_object {
+        if let Some(cloud_templatable_mcp_server) = cloud_templatable_mcp_server {
             let auth_state = AuthStateProvider::as_ref(ctx).get();
             let current_team = UserWorkspaces::as_ref(ctx).current_team();
 
             let has_admin_permissions = current_team.is_some_and(|team| {
                 team.has_admin_permissions(&auth_state.user_email().unwrap_or_default())
             });
-            let is_author = templatable_mcp_server_object.metadata().creator_uid
+            let is_author = cloud_templatable_mcp_server.metadata().creator_uid
                 == auth_state.user_id().map(|user_id| user_id.as_string());
 
             has_admin_permissions || is_author
@@ -1317,10 +1432,10 @@ impl TemplatableMCPServerManager {
     }
 
     pub fn is_author(&self, template_uuid: Uuid, ctx: &AppContext) -> bool {
-        let templatable_mcp_server_object = self.get_templatable_mcp_server_object(template_uuid);
-        if let Some(templatable_mcp_server_object) = templatable_mcp_server_object {
+        let cloud_templatable_mcp_server = self.get_cloud_templatable_mcp_server(template_uuid);
+        if let Some(cloud_templatable_mcp_server) = cloud_templatable_mcp_server {
             let auth_state = AuthStateProvider::as_ref(ctx).get();
-            templatable_mcp_server_object.metadata().creator_uid
+            cloud_templatable_mcp_server.metadata().creator_uid
                 == auth_state.user_id().map(|user_id| user_id.as_string())
         } else {
             false
@@ -1410,8 +1525,8 @@ impl TemplatableMCPServerManager {
         ctx: &mut ModelContext<Self>,
     ) {
         // Import inline because of circular dependencies
-        use crate::ai::mcp::MCPServerObject;
-        let legacy_servers = MCPServerObject::get_all(ctx);
+        use crate::ai::mcp::CloudMCPServer;
+        let legacy_servers = CloudMCPServer::get_all(ctx);
         log::info!(
             "Converting {} legacy MCP servers into templatable MCP servers",
             legacy_servers.len()
@@ -1450,13 +1565,13 @@ impl TemplatableMCPServerManager {
         ctx: &mut ModelContext<Self>,
     ) {
         let sync_id = self
-            .get_templatable_mcp_server_object(template_uuid)
+            .get_cloud_templatable_mcp_server(template_uuid)
             .map(|server| server.sync_id());
         let team_uid = TemplatableMCPServerManager::get_first_team_space_id(ctx);
 
         if let Some(sync_id) = sync_id {
             if let Some(team_uid) = team_uid {
-                let object_type_and_id = ObjectTypeAndId::GenericStringObject {
+                let object_type_and_id = CloudObjectTypeAndId::GenericStringObject {
                     object_type: GenericStringObjectFormat::Json(
                         JsonObjectType::TemplatableMCPServer,
                     ),
@@ -1465,7 +1580,7 @@ impl TemplatableMCPServerManager {
                 UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
                     update_manager.move_object_to_location(
                         object_type_and_id,
-                        StoredObjectLocation::Space(Space::Team { team_uid }),
+                        CloudObjectLocation::Space(Space::Team { team_uid }),
                         ctx,
                     );
                 });
@@ -1490,19 +1605,19 @@ impl TemplatableMCPServerManager {
         template_uuid: Uuid,
         ctx: &mut ModelContext<Self>,
     ) {
-        let templatable_mcp_server_object = self.get_templatable_mcp_server_object(template_uuid);
+        let cloud_templatable_mcp_server = self.get_cloud_templatable_mcp_server(template_uuid);
 
-        if let Some(templatable_mcp_server_object) = templatable_mcp_server_object {
-            let sync_id = templatable_mcp_server_object.sync_id();
+        if let Some(cloud_templatable_mcp_server) = cloud_templatable_mcp_server {
+            let sync_id = cloud_templatable_mcp_server.sync_id();
 
-            let object_type_and_id = ObjectTypeAndId::GenericStringObject {
+            let object_type_and_id = CloudObjectTypeAndId::GenericStringObject {
                 object_type: GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
                 id: sync_id,
             };
             UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
                 update_manager.move_object_to_location(
                     object_type_and_id,
-                    StoredObjectLocation::Space(Space::Personal),
+                    CloudObjectLocation::Space(Space::Personal),
                     ctx,
                 );
             });
@@ -1540,13 +1655,7 @@ impl TemplatableMCPServerManager {
     ) -> Option<rmcp::Peer<rmcp::RoleClient>> {
         self.active_servers
             .get(&installation_uuid)
-            .and_then(|server| {
-                if server.service.is_transport_closed() {
-                    None
-                } else {
-                    Some(server.service.clone())
-                }
-            })
+            .and_then(TemplatableMCPServerInfo::peer_if_connected)
     }
 
     /// Triggers reconnection of a server by its installation UUID.
@@ -1630,7 +1739,7 @@ impl TemplatableMCPServerManager {
         let spawner = self.spawner.as_ref()?;
         self.active_servers
             .iter()
-            .find(|(_, server)| server.tools.iter().any(|t| t.name == tool_name))
+            .find(|(_, server)| server.has_tool(&tool_name))
             .map(|(installation_uuid, _)| {
                 crate::ai::mcp::reconnecting_peer::ReconnectingPeer::new(
                     *installation_uuid,
@@ -1649,7 +1758,7 @@ impl TemplatableMCPServerManager {
     ) -> Option<crate::ai::mcp::reconnecting_peer::ReconnectingPeer> {
         let spawner = self.spawner.as_ref()?;
         let server = self.active_servers.get(&installation_id)?;
-        if server.tools.iter().any(|t| t.name == tool_name) {
+        if server.has_tool(&tool_name) {
             Some(crate::ai::mcp::reconnecting_peer::ReconnectingPeer::new(
                 installation_id,
                 spawner.clone(),
@@ -1709,406 +1818,5 @@ impl TemplatableMCPServerManager {
     pub fn has_oauth_credentials_for_file_based_server(&self, installation_hash: u64) -> bool {
         self.file_based_server_credentials
             .contains_key(&installation_hash)
-    }
-}
-
-type ReqwestHttpTransport = rmcp::transport::StreamableHttpClientTransport<reqwest::Client>;
-type ReqwestSseTransport = mcp::sse_transport::SseClientTransport<reqwest::Client>;
-
-/// Spawns a new MCP server from a given [`TransportType`].
-async fn spawn_server(
-    server_name: String,
-    description: Option<String>,
-    uuid: Uuid,
-    transport_type: TransportType,
-    logger: SimpleLogger,
-    auth_context: AuthContext,
-) -> Result<TemplatableMCPServerInfo, rmcp::RmcpError> {
-    logger.log("[note] Attention! There may be sensitive information (such as API keys) in these logs. Make sure to redact any secrets before sharing with others.".to_string());
-
-    let mut is_authenticated_transport = false;
-    let service = match transport_type {
-        TransportType::CLIServer(cli_server) => {
-            logger.log("[info] MCP: Using stdio transport".to_string());
-
-            let command = cli_server.command;
-            let args = cli_server.args;
-
-            // Capture the command and configured cwd for diagnostics before they're
-            // moved into the Command builder closure.
-            let command_for_log = command.clone();
-            let cwd_for_log = cli_server.cwd_parameter.clone();
-
-            // Try to spawn the child process.
-            // rmcp::transport::TokioChildProcess::builder 强制要求 tokio::process::Command,
-            // 无法换成 command::r#async::Command 包装版。
-            #[allow(clippy::disallowed_types)]
-            let (transport, stderr) = rmcp::transport::TokioChildProcess::builder(
-                tokio::process::Command::new(command).configure(|cmd| {
-                    cmd.args(args);
-                    if let Some(cwd) = cli_server.cwd_parameter {
-                        cmd.current_dir(cwd);
-                    }
-                    for StaticEnvVar { name, value } in cli_server.static_env_vars.iter() {
-                        if value.is_empty() {
-                            // Skip empty/unset environment variables so that, in the CLI, they can be inherited.
-                            logger.log(format!(
-                                "[warn] MCP: Skipping empty environment variable: {name}"
-                            ));
-                            continue;
-                        }
-                        cmd.env(name, value);
-                    }
-                }),
-            )
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .map_err(|err| {
-                if err.kind() == std::io::ErrorKind::NotFound {
-                    let cwd_display = cwd_for_log
-                        .as_deref()
-                        .unwrap_or("<inherited from ZapNG's process cwd>");
-                    logger.log(format!(
-                        "[error] MCP: Failed to spawn '{server_name}': command '{command_for_log}' \
-                         not found (cwd: {cwd_display}). If your MCP server depends on a specific \
-                         working directory, set the `working_directory` field in your config to \
-                         override the default."
-                    ));
-                }
-                rmcp::RmcpError::transport_creation::<rmcp::transport::TokioChildProcess>(err)
-            })?;
-
-            let pid = transport
-                .id()
-                .map(|pid| pid.to_string())
-                .unwrap_or("??".to_string());
-
-            // We always expect to have an stderr, but this is marginally safer than unwrapping.
-            if let Some(stderr) = stderr {
-                let logger = logger.clone();
-                // Spawn a background task to forward from the child process's stderr to our logger.
-                tokio::spawn(async move {
-                    let mut buf = String::new();
-                    let mut reader = tokio::io::BufReader::new(stderr);
-                    loop {
-                        match reader.read_line(&mut buf).await {
-                            // EOF.
-                            Ok(0) => return,
-                            // Read some data.
-                            Ok(_) => logger.log(format!("[info] MCP [pid: {pid}] stderr: {buf}")),
-                            // Failed to read from the child process's stderr.
-                            Err(e) => {
-                                log::error!("Failed to read stderr: {e}");
-                                return;
-                            }
-                        }
-                    }
-                });
-            }
-
-            // Wrap the transport in a logging wrapper.
-            let transport = TransportLoggingWrapper {
-                transport,
-                logger: logger.clone(),
-            };
-
-            // Create the MCP client and connect to the server.
-            Ok::<_, rmcp::RmcpError>(make_client_info().into_dyn().serve(transport).await?)
-        }
-        TransportType::ServerSentEvents(sse_server) => {
-            let headers: std::collections::HashMap<String, String> = sse_server
-                .headers
-                .iter()
-                .map(|h| (h.name.clone(), h.value.clone()))
-                .collect();
-            match determine_transport(server_name.clone(), &sse_server.url, &headers, auth_context)
-                .await
-            {
-                // TODO: these need headers also?
-                Ok(Transport::Http(Some(client))) => {
-                    is_authenticated_transport = true;
-
-                    logger.log("[info] MCP: Using Streaming HTTP transport".to_string());
-                    let transport = rmcp::transport::StreamableHttpClientTransport::with_client(
-                        client,
-                        rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig::with_uri(
-                            sse_server.url.clone(),
-                        ),
-                    );
-                    let transport = TransportLoggingWrapper {
-                        transport,
-                        logger: logger.clone(),
-                    };
-                    Ok(make_client_info().into_dyn().serve(transport).await?)
-                }
-                Ok(Transport::Http(None)) => {
-                    logger.log("[info] MCP: Using Streaming HTTP transport".to_string());
-                    let transport = if headers.is_empty() {
-                        rmcp::transport::StreamableHttpClientTransport::from_uri(
-                            sse_server.url.clone(),
-                        )
-                    } else {
-                        let client = build_client_with_headers(&headers)?;
-                        rmcp::transport::StreamableHttpClientTransport::with_client(
-                            client,
-                            rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig::with_uri(
-                                sse_server.url.clone(),
-                            ),
-                        )
-                    };
-                    let transport = TransportLoggingWrapper {
-                        transport,
-                        logger: logger.clone(),
-                    };
-                    Ok(make_client_info().into_dyn().serve(transport).await?)
-                }
-                Ok(Transport::Sse(Some(client))) => {
-                    is_authenticated_transport = true;
-
-                    logger.log("[info] MCP: Using (legacy) SSE transport (due to preflight failing with a 404)".to_string());
-                    let transport = mcp::sse_transport::SseClientTransport::start_with_client(
-                        client,
-                        mcp::sse_transport::SseClientConfig {
-                            sse_endpoint: sse_server.url.into(),
-                            ..Default::default()
-                        },
-                    )
-                    .await
-                    .map_err(rmcp::RmcpError::transport_creation::<ReqwestSseTransport>)?;
-                    let transport = TransportLoggingWrapper {
-                        transport,
-                        logger: logger.clone(),
-                    };
-                    Ok(make_client_info().into_dyn().serve(transport).await?)
-                }
-                Ok(Transport::Sse(None)) => {
-                    logger.log("[info] MCP: Using (legacy) SSE transport (due to preflight failing with a 404)".to_string());
-                    let transport = if headers.is_empty() {
-                        mcp::sse_transport::SseClientTransport::start(sse_server.url.clone())
-                            .await
-                            .map_err(|e| {
-                                rmcp::RmcpError::transport_creation::<ReqwestSseTransport>(e)
-                            })?
-                    } else {
-                        let client = build_client_with_headers(&headers)?;
-                        mcp::sse_transport::SseClientTransport::start_with_client(
-                            client,
-                            mcp::sse_transport::SseClientConfig {
-                                sse_endpoint: sse_server.url.clone().into(),
-                                ..Default::default()
-                            },
-                        )
-                        .await
-                        .map_err(rmcp::RmcpError::transport_creation::<ReqwestSseTransport>)?
-                    };
-                    let transport = TransportLoggingWrapper {
-                        transport,
-                        logger: logger.clone(),
-                    };
-                    Ok(make_client_info().into_dyn().serve(transport).await?)
-                }
-                Err(err) => {
-                    logger.log(format!(
-                        "[error] MCP: preflight connection to MCP server failed: {err:#}"
-                    ));
-                    Err(err)?
-                }
-            }
-        }
-    }?;
-
-    let server_info = service.peer_info();
-    logger.log(format!("[info] MCP: Connected to server: {server_info:#?}"));
-
-    let capabilities = server_info.map(|info| &info.capabilities);
-
-    let resources =
-        query_resources_for(capabilities, &server_name, || service.list_all_resources()).await;
-    let tools = query_tools_for(capabilities, &server_name, || service.list_all_tools()).await;
-
-    Ok(TemplatableMCPServerInfo {
-        name: server_name,
-        service,
-        resources,
-        tools,
-        installation_id: uuid,
-        description,
-        is_authenticated_transport,
-    })
-}
-
-/// The transport to use for MCP.
-enum Transport {
-    /// The HTTP transport, with an optional authenticated client.
-    Http(Option<rmcp::transport::auth::AuthClient<reqwest::Client>>),
-    /// The SSE transport, with an optional authenticated client.
-    Sse(Option<rmcp::transport::auth::AuthClient<reqwest::Client>>),
-}
-
-/// Determines which transport to use.
-///
-/// This sends a "preflight" InitializeRequest to the server to determine whether the
-/// server supports the HTTP transport (or needs to use the SSE transport), and if
-/// authentication is required.
-async fn determine_transport(
-    server_name: String,
-    url: &str,
-    headers: &std::collections::HashMap<String, String>,
-    auth_context: AuthContext,
-) -> Result<Transport, rmcp::RmcpError> {
-    use reqwest::StatusCode;
-
-    fn unexpected_error(status: reqwest::StatusCode) -> rmcp::RmcpError {
-        rmcp::RmcpError::transport_creation::<ReqwestHttpTransport>(format!(
-            "Unexpected status code: {status}"
-        ))
-    }
-    match send_initialize_request(url, headers, None).await? {
-        StatusCode::OK => Ok(Transport::Http(None)),
-        StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => Ok(Transport::Sse(None)),
-        StatusCode::UNAUTHORIZED => {
-            if !FeatureFlag::McpOauth.is_enabled() {
-                return Err(rmcp::RmcpError::transport_creation::<ReqwestHttpTransport>(
-                    "Server requires authentication, which is not yet supported.".to_string(),
-                ));
-            }
-
-            let spawner = auth_context.spawner.clone();
-            // Go through the OAuth flow to get an authenticated client.
-            // This will first attempt to use cached credentials before starting interactive OAuth.
-            let (client, did_require_login) = oauth::make_authenticated_client(url, auth_context)
-                .boxed()
-                .await
-                .map_err(rmcp::RmcpError::transport_creation::<ReqwestHttpTransport>)?;
-            let transport = match send_initialize_request(url, headers, Some(&client)).await? {
-                StatusCode::OK => Ok(Transport::Http(Some(client))),
-                StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => {
-                    Ok(Transport::Sse(Some(client)))
-                }
-                other => Err(unexpected_error(other)),
-            };
-            if transport.is_ok() && did_require_login {
-                let _ = spawner
-                    .spawn(move |_, ctx| {
-                        if let Some(active_window_id) = ctx.windows().active_window() {
-                            ToastStack::handle(ctx).update(ctx, |stack, ctx| {
-                                stack.add_ephemeral_toast(
-                                    DismissibleToast::default(format!(
-                                        "Successfully authenticated {server_name} MCP server"
-                                    )),
-                                    active_window_id,
-                                    ctx,
-                                );
-                            });
-                        }
-                    })
-                    .await;
-            }
-
-            transport
-        }
-        status => Err(unexpected_error(status)),
-    }
-}
-
-/// Sends an InitializeRequest to the server, and returns the HTTP status code from the response.
-async fn send_initialize_request(
-    url: &str,
-    headers: &std::collections::HashMap<String, String>,
-    auth_client: Option<&rmcp::transport::auth::AuthClient<reqwest::Client>>,
-) -> Result<reqwest::StatusCode, rmcp::RmcpError> {
-    use rmcp::transport::common::http_header::{EVENT_STREAM_MIME_TYPE, JSON_MIME_TYPE};
-
-    let request = rmcp::model::InitializeRequest::new(make_client_info());
-    let request = rmcp::model::ClientJsonRpcMessage::request(
-        rmcp::model::ClientRequest::InitializeRequest(request),
-        rmcp::model::RequestId::Number(0),
-    );
-
-    let mut request = build_client_with_headers(headers)?
-        .post(url)
-        .header(
-            http::header::ACCEPT,
-            [EVENT_STREAM_MIME_TYPE, JSON_MIME_TYPE].join(", "),
-        )
-        .json(&request);
-
-    if let Some(auth_client) = auth_client.as_ref() {
-        let access_token = auth_client
-            .get_access_token()
-            .await
-            .map_err(rmcp::RmcpError::transport_creation::<ReqwestHttpTransport>)?;
-        request = request.bearer_auth(access_token);
-    }
-
-    let response = request
-        .send()
-        .await
-        .map_err(rmcp::RmcpError::transport_creation::<ReqwestHttpTransport>)?;
-
-    Ok(response.status())
-}
-
-/// Creates a [`ClientInfo`] for the MCP client.
-///
-/// This tells the MCP server who we are and what capabilities we have.
-fn make_client_info() -> rmcp::model::ClientInfo {
-    rmcp::model::ClientInfo::new(
-        Default::default(),
-        rmcp::model::Implementation::new(
-            warp_core::channel::ChannelState::app_id().to_string(),
-            warp_core::channel::ChannelState::app_version()
-                .map(|v| v.to_string())
-                .unwrap_or_default(),
-        ),
-    )
-}
-
-/// A wrapper around a [`rmcp::transport::Transport`] that logs all requests and responses.
-struct TransportLoggingWrapper<T> {
-    transport: T,
-    logger: SimpleLogger,
-}
-
-impl<T: rmcp::transport::Transport<R>, R: rmcp::service::ServiceRole> rmcp::transport::Transport<R>
-    for TransportLoggingWrapper<T>
-{
-    type Error = T::Error;
-
-    fn send(
-        &mut self,
-        item: rmcp::service::TxJsonRpcMessage<R>,
-    ) -> impl Future<Output = Result<(), Self::Error>> + Send + 'static {
-        if let Ok(json) = serde_json::to_string(&item) {
-            self.logger
-                .log(format!("[info] MCP: Sending request: {json}"));
-        }
-
-        let logger = self.logger.clone();
-        self.transport.send(item).map(move |result| {
-            if let Err(e) = &result {
-                logger.log(format!("[warn] MCP: Failed to send request: {e:#}"));
-            }
-            result
-        })
-    }
-
-    fn receive(
-        &mut self,
-    ) -> impl Future<Output = Option<rmcp::service::RxJsonRpcMessage<R>>> + Send {
-        let logger = self.logger.clone();
-        async move {
-            let result = self.transport.receive().await;
-            if let Some(item) = &result {
-                if let Ok(json) = serde_json::to_string(item) {
-                    logger.log(format!("[info] MCP: Received response: {json}"));
-                }
-            }
-            result
-        }
-    }
-
-    fn close(&mut self) -> impl Future<Output = Result<(), Self::Error>> + Send {
-        self.transport.close()
     }
 }

@@ -19,6 +19,7 @@ pub use convert_from::{
     MaybeAIAgentOutputMessage, MessageToAIAgentOutputMessageError,
 };
 use futures_lite::Stream;
+use mcp::TemplatableMCPServerInfo;
 use serde::Serialize;
 use warp_core::channel::ChannelState;
 use warp_core::execution_mode::AppExecutionMode;
@@ -33,13 +34,13 @@ use crate::ai::api_error::AIApiError;
 use crate::ai::blocklist::{BlocklistAIPermissions, RequestInput, SessionContext};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::prompt_overrides::PromptOverrides;
-use crate::ai::facts::{AIFact, AIFactObjectModel};
+use crate::ai::execution_profiles::AIExecutionProfileAppExt;
+use crate::ai::facts::{AIFact, CloudAIFactModel};
 use crate::ai::llms::LLMId;
-use crate::ai::mcp::templatable_manager::TemplatableMCPServerInfo;
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::StoredObject;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::CloudObject;
 use crate::settings::AISettings;
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -98,7 +99,7 @@ pub struct RequestParams {
     pub computer_use_model: LLMId,
     pub is_memory_enabled: bool,
     /// ZapNG BYOP 专用:用户在 设置 → Agents → Rules 创建的全局 Rules
-    /// (`AIFact::Memory`)的快照,在 `new()` 中从 `ObjectStoreModel` 一次性拉取
+    /// (`AIFact::Memory`)的快照,在 `new()` 中从 `CloudModel` 一次性拉取
     /// 后随请求 plumb 到 `chat_stream::build_chat_request` → `prompt_renderer`,
     /// 由 `partials/user_rules.j2` 渲染进 system prompt。
     /// 仅在 `is_memory_enabled` 为 true 且未被 trash 时收集;为了 prompt cache
@@ -171,12 +172,10 @@ pub struct RequestParams {
 ///
 /// 不在内部判断 `is_memory_enabled`,gate 由调用方控制;这样函数可作为纯
 /// 集合逻辑独立测试,不依赖 `AISettings` 等 singleton。
-pub(crate) fn collect_user_rules(
-    object_store_model: &ObjectStoreModel,
-) -> Vec<(Option<String>, String)> {
-    let mut rules: Vec<(Option<String>, String)> = object_store_model
-        .get_all_objects_of_type::<GenericStringObjectId, AIFactObjectModel>()
-        .filter(|ai_fact| !ai_fact.is_trashed(object_store_model))
+pub(crate) fn collect_user_rules(cloud_model: &CloudModel) -> Vec<(Option<String>, String)> {
+    let mut rules: Vec<(Option<String>, String)> = cloud_model
+        .get_all_objects_of_type::<GenericStringObjectId, CloudAIFactModel>()
+        .filter(|ai_fact| !ai_fact.is_trashed(cloud_model))
         .map(|ai_fact| match &ai_fact.model().string_model {
             AIFact::Memory(memory) => (memory.name.clone(), memory.content.clone()),
         })
@@ -270,10 +269,10 @@ impl RequestParams {
         let warp_drive_context_enabled = ai_settings.is_warp_drive_context_enabled(app);
 
         // ZapNG BYOP 修复 Issue #116:gate 在 `is_memory_enabled`,具体收集逻辑
-        // 抽到 `collect_user_rules` 纯函数,只接 `&ObjectStoreModel` 入参以便测试,
+        // 抽到 `collect_user_rules` 纯函数,只接 `&CloudModel` 入参以便测试,
         // 不依赖完整 AppContext singleton 集合。
         let user_rules = if is_memory_enabled {
-            collect_user_rules(ObjectStoreModel::as_ref(app))
+            collect_user_rules(CloudModel::as_ref(app))
         } else {
             Vec::new()
         };

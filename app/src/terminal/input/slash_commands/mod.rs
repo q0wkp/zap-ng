@@ -29,7 +29,7 @@ use crate::ai::blocklist::{
     drive_object_attachment_for_reference, BeginConversationRenameError, BlocklistAIHistoryModel,
     PendingAttachment, QueuedQuery, QueuedQueryModel, QueuedQueryOrigin, SlashCommandRequest,
 };
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::ObjectType;
 use crate::code_review::telemetry_event::CodeReviewPaneEntrypoint;
 use crate::search::slash_command_menu::static_commands::commands::{self, COMMAND_REGISTRY};
@@ -294,7 +294,7 @@ impl Input {
                 ctx.notify();
             }
             SlashCommandsEvent::SelectedSavedPrompt { id } => {
-                let Some(workflow) = ObjectStoreModel::as_ref(ctx).get_workflow(id).cloned() else {
+                let Some(workflow) = CloudModel::as_ref(ctx).get_workflow(id).cloned() else {
                     log::warn!("Tried to execute workflow for id {id:?} but it does not exist");
                     return;
                 };

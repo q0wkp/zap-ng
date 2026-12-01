@@ -14,20 +14,20 @@ use warpui::{AppContext, Element, SingletonEntity};
 use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
 use crate::cloud_object::model::actions::{ObjectActionType, ObjectActions};
-use crate::cloud_object::StoredObjectMetadata;
+use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::index::DriveIndexAction;
-use crate::drive::{DriveObjectType, ObjectTypeAndId};
-use crate::env_vars::{EnvVarCollectionObject, EnvVarValue};
+use crate::drive::{CloudObjectTypeAndId, DriveObjectType};
+use crate::env_vars::{CloudEnvVarCollection, EnvVarValue};
 use crate::themes::theme::Fill;
 
 #[derive(Clone)]
 pub struct WarpDriveEnvVarCollection {
-    id: ObjectTypeAndId,
-    env_var_collection: EnvVarCollectionObject,
+    id: CloudObjectTypeAndId,
+    env_var_collection: CloudEnvVarCollection,
 }
 
 impl WarpDriveEnvVarCollection {
-    pub fn new(id: ObjectTypeAndId, env_var_collection: EnvVarCollectionObject) -> Self {
+    pub fn new(id: CloudObjectTypeAndId, env_var_collection: CloudEnvVarCollection) -> Self {
         Self {
             id,
             env_var_collection,
@@ -40,7 +40,7 @@ impl WarpDriveItem for WarpDriveEnvVarCollection {
         self.env_var_collection.model().string_model.title.clone()
     }
 
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.env_var_collection.metadata)
     }
 

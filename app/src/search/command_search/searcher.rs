@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::env_vars::EnvVarCollectionObject;
+use crate::env_vars::CloudEnvVarCollection;
 use crate::search::mixer::SearchMixer;
 use crate::server::ids::SyncId;
 use crate::terminal::history::LinkedWorkflowData;
@@ -23,10 +23,10 @@ pub struct AcceptedHistoryItem {
 /// Payload for `AcceptWorkflow`: identifies which workflow was selected.
 ///
 /// Cloud workflows carry only a `SyncId` so the handler can resolve the full
-/// object from `ObjectStoreModel` at accept time (produced by the async
+/// object from `CloudModel` at accept time (produced by the async
 /// `stored_workflows_data_source`). Local/AI-generated workflows are produced
 /// by separate sync data sources and carry owned data since they don't live
-/// in `ObjectStoreModel`.
+/// in `CloudModel`.
 #[derive(Clone, Debug)]
 pub enum AcceptedWorkflow {
     Cloud {
@@ -58,7 +58,7 @@ pub enum CommandSearchItemAction {
     AcceptNotebook(SyncId),
 
     /// The user accepted an EVC search item.
-    AcceptEnvVarCollection(Box<EnvVarCollectionObject>),
+    AcceptEnvVarCollection(Box<CloudEnvVarCollection>),
 
     /// The user accepted the AI query search item with this query text.
     AcceptAIQuery(String),

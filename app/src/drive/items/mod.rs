@@ -9,9 +9,9 @@ use warpui::{AppContext, Element};
 
 use super::cloud_object_styling::warp_drive_icon_color;
 use super::index::{warp_drive_section_header_position_id, DriveIndexAction, DriveIndexSection};
-use super::{DriveObjectType, ObjectTypeAndId};
+use super::{CloudObjectTypeAndId, DriveObjectType};
 use crate::appearance::Appearance;
-use crate::cloud_object::{Space, StoredObjectMetadata};
+use crate::cloud_object::{CloudObjectMetadata, Space};
 use crate::themes::theme::Fill;
 use crate::ui_components::icons::Icon;
 
@@ -30,7 +30,7 @@ pub trait WarpDriveItem {
     /// The display name of the item. If the item is unnamed, this may return `None` - implementations
     /// should prefer this over `Some("")`, as it lets the index view use alternate styling.
     fn display_name(&self) -> Option<String>;
-    fn metadata(&self) -> Option<&StoredObjectMetadata>;
+    fn metadata(&self) -> Option<&CloudObjectMetadata>;
     fn object_type(&self) -> Option<DriveObjectType>;
     fn secondary_icon(&self, color: Option<Fill>) -> Option<Box<dyn Element>>; // The optional icon to the right of the name
     fn click_action(&self) -> Option<DriveIndexAction>;
@@ -74,12 +74,12 @@ impl WarpDriveItemId {
     }
 }
 /// This uniquely identifies an item in Warp Drive index
-/// Includes spaces (which ObjectTypeAndId does not entail)
+/// Includes spaces (which CloudObjectTypeAndId does not entail)
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum WarpDriveItemId {
     AIFactCollection,
     MCPServerCollection,
-    Object(ObjectTypeAndId),
+    Object(CloudObjectTypeAndId),
     Space(Space),
     Trash,
 }

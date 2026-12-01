@@ -48,7 +48,7 @@ use warpui::AppContext;
 pub mod agent_sdk;
 // ZapNG Wave 7-3:`ambient_agent_settings` 随 ambient-agent UI 子系统物理删。
 // ZapNG Wave 7-2:Cloud environments 的 CLI / 表单 / 环境准备链路已删；
-// 本地对象数据类型仍暂存于此，供 ObjectStoreModel 反序列化与现有视图过滤使用。
+// 本地对象数据类型仍暂存于此，供 CloudModel 反序列化与现有视图过滤使用。
 pub mod execution_profiles;
 pub mod facts;
 // ZapNG Wave 6-8:`generate_block_title` 随 `BlockClient::generate_shared_block_title`

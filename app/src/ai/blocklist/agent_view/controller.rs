@@ -137,7 +137,7 @@ pub enum AgentViewEntryOrigin {
     AmbientAgent,
     /// Entered agent view by opening an existing non-Oz ambient agent run (live shared-session
     /// viewer or transcript viewer).
-    ExternalAmbientAgent,
+    ThirdPartyCloudAgent,
     /// Entered agent view via the CLI (e.g. `warp agent run`).
     Cli,
     /// Entered agent view by adding an image (drag-and-drop or paste).
@@ -716,7 +716,7 @@ impl AgentViewController {
                 .active_block()
                 .is_active_and_long_running()
                 && !terminal_model.is_conversation_transcript_viewer()
-                && !matches!(origin, AgentViewEntryOrigin::ExternalAmbientAgent)
+                && !matches!(origin, AgentViewEntryOrigin::ThirdPartyCloudAgent)
         };
 
         if is_long_running {

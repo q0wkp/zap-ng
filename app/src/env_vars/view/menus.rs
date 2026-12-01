@@ -10,20 +10,20 @@ use warpui::keymap::Trigger;
 use warpui::{SingletonEntity, ViewContext, ViewHandle};
 
 use super::env_var_collection::{EnvVarCollectionAction, EnvVarCollectionView, VariableRowIndex};
-use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{GenericStringObjectFormat, Space, StoredObject};
+use crate::cloud_object::{CloudObject, GenericStringObjectFormat, Space};
 use crate::drive::drive_helpers::has_feature_gated_anonymous_user_reached_env_var_limit;
 use crate::drive::export::ExportManager;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::env_vars::active_env_var_collection_data::TrashStatus;
 use crate::external_secrets::SecretManager;
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
 use crate::pane_group::PaneEvent;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::ui_components::icons::Icon;
 use crate::util::bindings::{
     keybinding_name_to_display_string, trigger_to_keystroke, CustomAction,
 };
-use crate::{AppContext, FeatureFlag, ObjectStoreModel};
+use crate::{AppContext, CloudModel, FeatureFlag};
 
 const PANE_MENU_WIDTH: f32 = 200.;
 
@@ -420,7 +420,7 @@ impl EnvVarCollectionView {
 
     pub(super) fn env_var_collection_link(&self, ctx: &AppContext) -> Option<String> {
         self.env_var_collection_id(ctx)
-            .and_then(|id| ObjectStoreModel::as_ref(ctx).get_env_var_collection(&id))
+            .and_then(|id| CloudModel::as_ref(ctx).get_env_var_collection(&id))
             .map(|env_var_collection| env_var_collection.object_link())?
     }
 
@@ -432,7 +432,7 @@ impl EnvVarCollectionView {
 
             UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
                 update_manager.untrash_object(
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(
                             crate::cloud_object::JsonObjectType::EnvVarCollection,
                         ),
@@ -451,7 +451,7 @@ impl EnvVarCollectionView {
 
             UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
                 update_manager.trash_object(
-                    ObjectTypeAndId::from_generic_string_object(
+                    CloudObjectTypeAndId::from_generic_string_object(
                         GenericStringObjectFormat::Json(
                             crate::cloud_object::JsonObjectType::EnvVarCollection,
                         ),
@@ -468,7 +468,7 @@ impl EnvVarCollectionView {
         if let Some(env_var_collection_id) = self.env_var_collection_id(ctx) {
             UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
                 update_manager.duplicate_object(
-                    &ObjectTypeAndId::from_generic_string_object(
+                    &CloudObjectTypeAndId::from_generic_string_object(
                         GenericStringObjectFormat::Json(
                             crate::cloud_object::JsonObjectType::EnvVarCollection,
                         ),
@@ -487,7 +487,7 @@ impl EnvVarCollectionView {
             ExportManager::handle(ctx).update(ctx, |export_manager, ctx| {
                 export_manager.export(
                     window_id,
-                    &[ObjectTypeAndId::from_generic_string_object(
+                    &[CloudObjectTypeAndId::from_generic_string_object(
                         GenericStringObjectFormat::Json(
                             crate::cloud_object::JsonObjectType::EnvVarCollection,
                         ),

@@ -1,19 +1,19 @@
-use crate::auth::UserUid;
-use crate::cloud_object::{ServerObjectContainer, StoredObjectGuest};
-use crate::drive::sharing::{
+use cloud_objects::auth::UserUid;
+use cloud_objects::cloud_object::{CloudObjectGuest, ServerObjectContainer};
+use cloud_objects::drive::sharing::{
     LinkSharingSubjectType, SharingAccessLevel, Subject, TeamKind, UserKind,
 };
-use crate::server::ids::ServerId;
+use cloud_objects::ids::ServerId;
 
 #[test]
 fn test_roundtrip_guests() {
     let guests = vec![
-        StoredObjectGuest {
-            subject: Subject::User(UserKind::Account(UserUid::new("local_user_uid"))),
+        CloudObjectGuest {
+            subject: Subject::User(UserKind::Account(UserUid::new("firebase_uid"))),
             access_level: SharingAccessLevel::Edit,
             source: None,
         },
-        StoredObjectGuest {
+        CloudObjectGuest {
             subject: Subject::PendingUser {
                 email: Some("pending@warp.dev".to_string()),
             },
@@ -22,7 +22,7 @@ fn test_roundtrip_guests() {
                 folder_uid: 123.into(),
             }),
         },
-        StoredObjectGuest {
+        CloudObjectGuest {
             subject: Subject::Team(TeamKind::Team {
                 team_uid: ServerId::from(99),
             }),
@@ -39,7 +39,7 @@ fn test_roundtrip_guests() {
 
 #[test]
 fn test_fail_unsupported_subjects() {
-    let result = super::encode_guests(&[StoredObjectGuest {
+    let result = super::encode_guests(&[CloudObjectGuest {
         subject: Subject::AnyoneWithLink(LinkSharingSubjectType::Anyone),
         access_level: SharingAccessLevel::View,
         source: None,

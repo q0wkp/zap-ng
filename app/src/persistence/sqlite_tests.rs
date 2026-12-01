@@ -9,6 +9,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use cloud_object_persistence::to_cloud_object_permissions;
 use diesel::connection::SimpleConnection;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
@@ -22,9 +23,9 @@ use crate::app_state::{
     AppState, CodePaneSnapShot, CodePaneTabSnapshot, LeafContents, LeafSnapshot, PaneNodeSnapshot,
     TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
 };
-use crate::cloud_object::{Owner, StoredObjectPermissions};
+use crate::cloud_object::{CloudObjectPermissions, Owner};
 use crate::code::editor_management::CodeSource;
-use crate::notebooks::{NotebookObject, NotebookObjectModel};
+use crate::notebooks::{CloudNotebook, CloudNotebookModel};
 use crate::persistence::model::ObjectPermissions;
 use crate::persistence::{BlockCompleted, ModelEvent};
 use crate::server::ids::ClientId;
@@ -37,8 +38,8 @@ use crate::workspace::tab_group::TabGroupId;
 
 #[test]
 fn test_deduplicate_snapshots() {
-    let local_notebook = NotebookObject::new_local(
-        NotebookObjectModel {
+    let local_notebook = CloudNotebook::new_local(
+        CloudNotebookModel {
             title: "Hello".to_string(),
             data: "World".to_string(),
             ai_document_id: None,
@@ -644,10 +645,10 @@ fn test_deserialize_corrupted_guests() {
     };
 
     // The overall permissions should successfully convert, minus the object guests.
-    let cloud_permissions = super::to_cloud_object_permissions(&db_permissions, None);
+    let cloud_permissions = to_cloud_object_permissions(&db_permissions, None);
     assert_eq!(
         cloud_permissions,
-        Some(StoredObjectPermissions {
+        Some(CloudObjectPermissions {
             owner: Owner::Team {
                 team_uid: crate::server::ids::ServerId::from_string_lossy("team_uid12345678912345"),
             },

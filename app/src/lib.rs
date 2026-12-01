@@ -173,6 +173,7 @@ use crate::ai::mcp::{FileBasedMCPManager, FileMCPWatcher};
 use crate::uri::web_intent_parser::maybe_rewrite_web_url_to_intent;
 pub mod workflows;
 pub mod workspace;
+pub mod zap_ng_drive_sync;
 
 use std::borrow::Cow;
 use std::ops::Deref;
@@ -232,14 +233,13 @@ use crate::app_state::AppState;
 use crate::autoupdate::{AutoupdateState, RelaunchModel};
 use crate::changelog_model::ChangelogModel;
 use crate::cloud_object::model::actions::ObjectActions;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
-use crate::cloud_object::update_manager::UpdateManager;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
 use crate::code::global_buffer_model::GlobalBufferModel;
 use crate::context_chips::prompt::Prompt;
 use crate::default_terminal::DefaultTerminal;
 use crate::drive::export::ExportManager;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::env_vars::manager::EnvVarCollectionManager;
 use crate::experiments::ImprovedPaletteSearch;
 pub use crate::global_resource_handles::{GlobalResourceHandles, GlobalResourceHandlesProvider};
@@ -247,7 +247,7 @@ use crate::gpu_state::GPUState;
 use crate::network::NetworkStatus;
 use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::notebooks::manager::NotebookManager;
-use crate::notebooks::NotebookObject;
+use crate::notebooks::CloudNotebook;
 use crate::notification::NotificationContext;
 use crate::palette::PaletteMode;
 use crate::persistence::PersistenceWriter;
@@ -255,7 +255,10 @@ use crate::projects::ProjectManagementModel;
 use crate::root_view::{
     quake_mode_window_id, quake_mode_window_is_open, OpenFromRestoredArg, OpenPath,
 };
+use crate::server::cloud_objects::listener::Listener;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::experiments::ServerExperiments;
+use crate::server::sync_queue::SyncQueue;
 pub use crate::server::telemetry::{
     AgentModeEntrypoint, AgentModeEntrypointSelectionType, TelemetryEvent,
 };
@@ -1010,7 +1013,7 @@ pub(crate) fn initialize_app(
         ctx.add_model(|_| user_defaults_on_startup.user_default_shell_unsupported_banner_state);
     // Extract the full-file parse error (if any) before the settings_file_error
     // value is moved below. Only FileParseFailed gates the broken-file guard
-    // in `initialize_preferences_syncer`; InvalidSettings means TOML
+    // in `initialize_cloud_preferences_syncer`; InvalidSettings means TOML
     // parsed but individual values were wrong, which doesn't mean local
     // state is unusable.
     let startup_toml_parse_error_for_syncer = user_defaults_on_startup
@@ -1493,14 +1496,14 @@ pub(crate) fn initialize_app(
     let notebooks = cloud_objects
         .iter()
         .filter_map(|object| {
-            let notebook: Option<&NotebookObject> = object.into();
+            let notebook: Option<&CloudNotebook> = object.into();
             notebook
         })
         .cloned()
         .collect::<Vec<_>>();
 
-    let object_store_model = ctx.add_singleton_model(|_ctx| {
-        ObjectStoreModel::new(
+    let cloud_model = ctx.add_singleton_model(|_ctx| {
+        CloudModel::new(
             persistence_writer.sender(),
             cloud_objects,
             time_of_next_force_object_refresh,
@@ -1509,9 +1512,9 @@ pub(crate) fn initialize_app(
 
     // ZapNG(Wave 4):SyncQueue 整删后,不再有 `unsynced_actions` /
     // `objects_with_pending_changes` 跟踪;本地写入即“完成”。
-    let _ = (&object_store_model, &object_actions);
-    // 保留 `ObjectTypeAndId` import 供同 crate 其他模块按 `crate::` 路径访问。
-    let _: Option<ObjectTypeAndId> = None;
+    let _ = (&cloud_model, &object_actions);
+    // 保留 `CloudObjectTypeAndId` import 供同 crate 其他模块按 `crate::` 路径访问。
+    let _: Option<CloudObjectTypeAndId> = None;
 
     timer.mark_interval_end("CLOUD_MODEL_INITIALIZED");
 
@@ -1558,11 +1561,18 @@ pub(crate) fn initialize_app(
 
     ctx.add_singleton_model(|_| AudibleBell::new());
 
-    // ZapNG:UpdateManager 只负责本地 cloud object 的内存/SQLite 同步,不再注入云端 client。
-    ctx.add_singleton_model(|ctx| UpdateManager::new(persistence_writer.sender(), ctx));
+    // Drive sync through the user's own storage. The three models are always registered with
+    // no client, so startup never waits for the store; when the setting is on,
+    // `DriveSyncStartup` opens it in the background and hands it to all three through the same
+    // path the settings page uses when the switch is turned on.
+    ctx.add_singleton_model(|ctx| SyncQueue::new_optional(Vec::new(), None, ctx));
+    let update_manager_sender = persistence_writer.sender();
+    ctx.add_singleton_model(move |ctx| UpdateManager::new(update_manager_sender, None, ctx));
+    ctx.add_singleton_model(|ctx| Listener::new_optional(None, ctx));
+    ctx.add_singleton_model(crate::zap_ng_drive_sync::DriveSyncStartup::new);
 
     let toml_file_path = settings::user_preferences_toml_file_path();
-    // ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除。原同步器负责本地
+    // ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。原同步器负责本地
     // settings.toml 与云端 preferences 双向同步,本地化场景下只保留本地 toml 加载。
     let _ = toml_file_path;
     let _ = startup_toml_parse_error_for_syncer;
@@ -1597,9 +1607,9 @@ pub(crate) fn initialize_app(
     // SkillManager is used to cache SKILL.md files for all active terminal views and their working directories
     ctx.add_singleton_model(SkillManager::new);
 
-    // ObjectStoreViewModel subscribes to UpdateManager so that it can be notified when objects are
+    // CloudViewModel subscribes to UpdateManager so that it can be notified when objects are
     // created or mutated in the local object store.
-    ctx.add_singleton_model(ObjectStoreViewModel::new);
+    ctx.add_singleton_model(CloudViewModel::new);
 
     // AIDocumentModel subscribes to UpdateManager so that it can be notified when notebooks are created locally.
     ctx.add_singleton_model(AIDocumentModel::new);

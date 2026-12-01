@@ -10,21 +10,21 @@ use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{AppContext, Element};
 
 use super::{WarpDriveItem, WarpDriveItemId};
-use crate::ai::facts::{AIFact, AIFactObject, AIMemory};
+use crate::ai::facts::{AIFact, AIMemory, CloudAIFact};
 use crate::appearance::Appearance;
-use crate::cloud_object::StoredObjectMetadata;
+use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::index::DriveIndexAction;
-use crate::drive::{DriveObjectType, ObjectTypeAndId};
+use crate::drive::{CloudObjectTypeAndId, DriveObjectType};
 use crate::themes::theme::Fill;
 
 #[derive(Clone)]
 pub struct WarpDriveAIFact {
-    id: ObjectTypeAndId,
-    ai_fact: AIFactObject,
+    id: CloudObjectTypeAndId,
+    ai_fact: CloudAIFact,
 }
 
 impl WarpDriveAIFact {
-    pub fn new(id: ObjectTypeAndId, ai_fact: AIFactObject) -> Self {
+    pub fn new(id: CloudObjectTypeAndId, ai_fact: CloudAIFact) -> Self {
         Self { id, ai_fact }
     }
 }
@@ -45,7 +45,7 @@ impl WarpDriveItem for WarpDriveAIFact {
             }
         }
     }
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.ai_fact.metadata)
     }
 

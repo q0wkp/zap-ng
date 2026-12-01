@@ -4,7 +4,7 @@ use crate::env_vars::EnvVar;
 
 #[test]
 fn test_is_command_copied_from_notebook() {
-    let notebook = NotebookObjectModel {
+    let notebook = CloudNotebookModel {
         title: String::from(""),
         data: String::from("hello world\n```\n foobar \n```\n"),
         ai_document_id: None,

@@ -37,8 +37,8 @@ use super::super::rich_text_styles;
 use super::NotebooksEditorModel;
 use crate::appearance::Appearance;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::{Revision, StoredObjectMetadata, StoredObjectPermissions};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Revision};
 use crate::editor::InteractionState;
 use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::notebooks::editor::model::DEBOUNCED_RESIZE_PERIOD;
@@ -53,7 +53,7 @@ use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::terminal::keys::TerminalKeybindings;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workflows::workflow::Workflow;
-use crate::workflows::{WorkflowId, WorkflowObject, WorkflowObjectModel};
+use crate::workflows::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 use crate::workspace::ActiveSession;
 use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider, UserWorkspaces};
 
@@ -85,7 +85,7 @@ impl TypedActionView for TestView {
 fn model_from_markdown(
     markdown: &str,
     app: &mut App,
-    should_initialize_object_store_model: bool,
+    should_initialize_cloud_model: bool,
 ) -> ModelHandle<NotebooksEditorModel> {
     let global_resources = GlobalResourceHandles::mock(app);
     app.add_singleton_model(|_| GlobalResourceHandlesProvider::new(global_resources));
@@ -98,9 +98,9 @@ fn model_from_markdown(
     app.add_singleton_model(NotebookKeybindings::new);
     app.add_singleton_model(TerminalKeybindings::new);
 
-    // In some tests, we need to initialize ObjectStoreModel first to mock some server data. In those cases, avoid mocking it a second time.
-    if should_initialize_object_store_model {
-        app.add_singleton_model(ObjectStoreModel::mock);
+    // In some tests, we need to initialize CloudModel first to mock some server data. In those cases, avoid mocking it a second time.
+    if should_initialize_cloud_model {
+        app.add_singleton_model(CloudModel::mock);
     }
 
     let (window, _) = app.add_window(WindowStyle::NotStealFocus, |ctx| {
@@ -1829,17 +1829,17 @@ fn mock_server_workflow(id: i64, app: &mut App) {
     let server_id: ServerId = id.into();
     let workflow_id: WorkflowId = server_id.into();
     let sync_id = SyncId::ServerId(workflow_id.into());
-    let mut metadata = StoredObjectMetadata::mock();
+    let mut metadata = CloudObjectMetadata::mock();
     metadata.revision = Some(Revision::now());
-    let workflow = WorkflowObject::new(
+    let workflow = CloudWorkflow::new(
         sync_id,
-        WorkflowObjectModel::new(Workflow::new(format!("w{id}"), format!("c{id}"))),
+        CloudWorkflowModel::new(Workflow::new(format!("w{id}"), format!("c{id}"))),
         metadata,
-        StoredObjectPermissions::mock_personal(),
+        CloudObjectPermissions::mock_personal(),
     );
 
-    ObjectStoreModel::handle(app).update(app, |object_store_model, _| {
-        object_store_model.add_object(sync_id, workflow);
+    CloudModel::handle(app).update(app, |cloud_model, _| {
+        cloud_model.add_object(sync_id, workflow);
     });
 }
 
@@ -1847,7 +1847,7 @@ fn mock_server_workflow(id: i64, app: &mut App) {
 fn test_interleaving_command_and_embedding() {
     App::test((), |mut app| async move {
         initialize_deps(&mut app);
-        app.add_singleton_model(ObjectStoreModel::mock);
+        app.add_singleton_model(CloudModel::mock);
 
         // IDs are padded to be length 22.
         mock_server_workflow(123, &mut app);

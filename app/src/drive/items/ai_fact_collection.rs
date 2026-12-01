@@ -9,7 +9,7 @@ use warpui::{AppContext, Element};
 
 use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
-use crate::cloud_object::StoredObjectMetadata;
+use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::index::DriveIndexAction;
 use crate::drive::DriveObjectType;
 use crate::server::ids::ClientId;
@@ -35,7 +35,7 @@ impl WarpDriveItem for WarpDriveAIFactCollection {
         Some(crate::t!("rules-collection-name"))
     }
 
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         None
     }
 

@@ -15,43 +15,33 @@ pub mod notebook;
 mod styles;
 pub mod telemetry;
 
+use std::sync::Arc;
+
+use anyhow::Result;
+use async_trait::async_trait;
+pub use cloud_object_models::{CloudNotebook, CloudNotebookModel, NotebookId, SerializedNotebook};
 use serde::{Deserialize, Serialize};
 use warpui::AppContext;
 
-use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::appearance::Appearance;
 use crate::cloud_object::{
-    GenericStoredObject, ObjectType, Owner, SerializedModel, StoredObjectModel,
+    CloudModelType, CreateCloudObjectResult, CreateObjectRequest, GenericServerObject, ObjectType,
+    Owner, Revision, SerializedModel, UpdateCloudObjectResult,
 };
 use crate::drive::items::notebook::WarpDriveNotebook;
 use crate::drive::items::WarpDriveItem;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::persistence::ModelEvent;
+use crate::server::cloud_objects::update_manager::InitiatedBy;
 use crate::server::ids::{ServerId, SyncId};
+use crate::server::sync_queue::QueueItem;
 
-/// Serialized representation of a notebook stored in local object persistence.
-/// The AIDocumentID and ConversationID stay grouped with notebook content.
-#[derive(Serialize, Deserialize)]
-pub(crate) struct SerializedNotebook {
-    pub(crate) data: String,
-    pub(crate) ai_document_id: Option<String>,
-    pub(crate) conversation_id: Option<String>,
-}
+/// `CloudNotebook` is an object-store backed notebook.
 
-/// `NotebookObject` is an object-store backed notebook.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct NotebookObjectModel {
-    pub title: String,
-    pub data: String,
-    pub ai_document_id: Option<AIDocumentId>,
-    /// This is the server-generated conversation token, not the client-side AIConversationId.
-    pub conversation_id: Option<String>,
-}
-
-pub type NotebookObject = GenericStoredObject<NotebookId, NotebookObjectModel>;
-
-impl StoredObjectModel for NotebookObjectModel {
-    type StoredObjectType = NotebookObject;
+#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+impl CloudModelType for CloudNotebookModel {
+    type CloudObjectType = CloudNotebook;
     type IdType = NotebookId;
 
     fn model_type_name(&self) -> &'static str {
@@ -66,8 +56,8 @@ impl StoredObjectModel for NotebookObjectModel {
         ObjectType::Notebook
     }
 
-    fn object_type_and_id(&self, id: SyncId) -> ObjectTypeAndId {
-        ObjectTypeAndId::Notebook(id)
+    fn object_type_and_id(&self, id: SyncId) -> CloudObjectTypeAndId {
+        CloudObjectTypeAndId::Notebook(id)
     }
 
     fn display_name(&self) -> String {
@@ -78,14 +68,53 @@ impl StoredObjectModel for NotebookObjectModel {
         name.clone_into(&mut self.title);
     }
 
-    fn upsert_event(&self, notebook: &NotebookObject) -> ModelEvent {
+    fn upsert_event(&self, notebook: &CloudNotebook) -> ModelEvent {
         ModelEvent::UpsertNotebook {
             notebook: notebook.clone(),
         }
     }
 
-    fn bulk_upsert_event(objects: &[NotebookObject]) -> ModelEvent {
+    fn bulk_upsert_event(objects: &[CloudNotebook]) -> ModelEvent {
         ModelEvent::UpsertNotebooks(objects.to_vec())
+    }
+
+    fn create_object_queue_item(
+        &self,
+        notebook: &CloudNotebook,
+        entrypoint: crate::cloud_object::CloudObjectEventEntrypoint,
+        initiated_by: InitiatedBy,
+    ) -> Option<QueueItem> {
+        if let SyncId::ClientId(client_id) = notebook.id {
+            let title = Some(notebook.model().display_name())
+                .filter(|name| !name.is_empty())
+                .map(Arc::new);
+            let serialized_model = Some(Arc::new(notebook.model().serialized()));
+            return Some(QueueItem::CreateObject {
+                object_type: self.object_type(),
+                owner: notebook.permissions.owner,
+                id: client_id,
+                title,
+                serialized_model,
+                initial_folder_id: notebook.metadata.folder_id,
+                entrypoint,
+                initiated_by,
+            });
+        }
+        None
+    }
+
+    fn update_object_queue_item(
+        &self,
+        revision_ts: Option<Revision>,
+        notebook: &CloudNotebook,
+    ) -> QueueItem {
+        QueueItem::UpdateNotebook {
+            // Note that this is intentionally a deep clone of the model because we are grabbing
+            // a snapshot to update at a moment in time.
+            model: notebook.model().clone().into(),
+            id: notebook.id,
+            revision: revision_ts.or_else(|| notebook.metadata.revision.clone()),
+        }
     }
 
     fn should_update_after_server_conflict(&self) -> bool {
@@ -102,6 +131,29 @@ impl StoredObjectModel for NotebookObjectModel {
         SerializedModel::new(json)
     }
 
+    async fn send_create_request(
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        request: CreateObjectRequest,
+    ) -> Result<CreateCloudObjectResult> {
+        object_client.create_notebook(request).await
+    }
+
+    async fn send_update_request(
+        &self,
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        server_id: ServerId,
+        revision: Option<Revision>,
+    ) -> Result<UpdateCloudObjectResult<GenericServerObject<NotebookId, Self>>> {
+        object_client
+            .update_notebook(
+                server_id.into(),
+                Some(self.title.clone()),
+                Some(self.data.clone().into()),
+                revision,
+            )
+            .await
+    }
+
     fn renders_in_warp_drive(&self) -> bool {
         true
     }
@@ -114,24 +166,13 @@ impl StoredObjectModel for NotebookObjectModel {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        notebook: &NotebookObject,
+        notebook: &CloudNotebook,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveNotebook::new(
             self.object_type_and_id(id),
             notebook.clone(),
             notebook.model().ai_document_id.is_some(),
         )))
-    }
-}
-
-/// This is the notebook_id in the database associated with this notebook.
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
-pub struct NotebookId(ServerId);
-crate::server_id_traits! { NotebookId, "Notebook" }
-
-impl From<NotebookId> for SyncId {
-    fn from(id: NotebookId) -> Self {
-        Self::ServerId(id.into())
     }
 }
 

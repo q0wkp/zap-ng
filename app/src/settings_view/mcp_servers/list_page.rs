@@ -46,9 +46,9 @@ use crate::ai::mcp::{
     TemplatableMCPServerInstallation,
 };
 use crate::appearance::Appearance;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType};
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::editor::{
     EditorView, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
 };
@@ -112,7 +112,7 @@ pub struct MCPServersListPageView {
 
 impl MCPServersListPageView {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        Self::listen_to_object_store_model_events(ctx);
+        Self::listen_to_cloud_model_events(ctx);
 
         // Subscribe to templatable MCP server manager state changes
         let templatable_manager = TemplatableMCPServerManager::handle(ctx);
@@ -245,43 +245,43 @@ impl MCPServersListPageView {
         me
     }
 
-    fn listen_to_object_store_model_events(ctx: &mut ViewContext<Self>) {
-        let object_store_model = ObjectStoreModel::handle(ctx);
-        ctx.subscribe_to_model(&object_store_model, |me, _, event, ctx| match event {
-            ObjectStoreEvent::ObjectUpdated {
+    fn listen_to_cloud_model_events(ctx: &mut ViewContext<Self>) {
+        let cloud_model = CloudModel::handle(ctx);
+        ctx.subscribe_to_model(&cloud_model, |me, _, event, ctx| match event {
+            CloudModelEvent::ObjectUpdated {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                         id: _,
                     },
                 source: _,
             }
-            | ObjectStoreEvent::ObjectTrashed {
+            | CloudModelEvent::ObjectTrashed {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                         id: _,
                     },
                 source: _,
             }
-            | ObjectStoreEvent::ObjectUntrashed {
+            | CloudModelEvent::ObjectUntrashed {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                         id: _,
                     },
                 source: _,
             }
-            | ObjectStoreEvent::ObjectCreated {
+            | CloudModelEvent::ObjectCreated {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                         id: _,
                     },
             }
-            | ObjectStoreEvent::ObjectDeleted {
+            | CloudModelEvent::ObjectDeleted {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                         id: _,
                     },
@@ -733,7 +733,7 @@ impl MCPServersListPageView {
         let local_templatable_mcp_server = installation.templatable_mcp_server();
 
         match update {
-            MCPServerUpdate::TemplateObject { .. } => {
+            MCPServerUpdate::CloudTemplate { .. } => {
                 let latest_templatable_mcp_server = TemplatableMCPServerManager::as_ref(ctx)
                     .get_templatable_mcp_server(installation.template_uuid())
                     .cloned();

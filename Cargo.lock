@@ -2933,6 +2933,68 @@ dependencies = [
 ]
 
 [[package]]
+name = "cloud_object_client"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-trait",
+ "chrono",
+ "cloud_object_models",
+ "cloud_objects",
+ "mockall",
+ "serde",
+ "serde_json",
+ "uuid",
+ "zap_ng_core",
+]
+
+[[package]]
+name = "cloud_object_models"
+version = "0.1.0"
+dependencies = [
+ "ai",
+ "anyhow",
+ "cfg-if",
+ "chrono",
+ "cloud_object_persistence",
+ "cloud_objects",
+ "diesel",
+ "handlebars",
+ "lazy_static",
+ "log",
+ "persistence",
+ "regex",
+ "schemars 1.2.1",
+ "serde",
+ "serde_json",
+ "serde_regex",
+ "settings",
+ "settings_value",
+ "uuid",
+ "warp-workflows",
+ "zap_ng_cli",
+ "zap_ng_core",
+ "zap_ng_util",
+]
+
+[[package]]
+name = "cloud_object_persistence"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bincode",
+ "chrono",
+ "cloud_objects",
+ "diesel",
+ "lazy_static",
+ "log",
+ "persistence",
+ "serde",
+ "zap_ng_core",
+]
+
+[[package]]
 name = "cloud_objects"
 version = "0.1.0"
 dependencies = [
@@ -8214,16 +8276,30 @@ dependencies = [
 name = "mcp"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-trait",
+ "cfg-if",
+ "cloud_object_models",
  "futures",
  "http 1.4.2",
+ "log",
+ "oauth2",
  "pin-project-lite",
  "reqwest",
  "rmcp",
+ "serde",
  "serde_json",
+ "simple_logger",
  "sse-stream",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "url",
+ "uuid",
+ "zap_ng_core",
+ "zap_ng_ui",
+ "zap_ng_ui_extras",
 ]
 
 [[package]]
@@ -16804,6 +16880,9 @@ dependencies = [
  "channel_versions",
  "chrono",
  "clap",
+ "cloud_object_client",
+ "cloud_object_models",
+ "cloud_object_persistence",
  "cloud_objects",
  "cocoa 0.26.0",
  "comfy-table",
@@ -17016,6 +17095,7 @@ dependencies = [
  "zap_ng_cli",
  "zap_ng_completer",
  "zap_ng_core",
+ "zap_ng_drive_client",
  "zap_ng_editor",
  "zap_ng_files",
  "zap_ng_isolation_platform",
@@ -17155,6 +17235,29 @@ dependencies = [
  "zap_ng_ui_core",
  "zap_ng_ui_extras",
  "zap_ng_util",
+]
+
+[[package]]
+name = "zap_ng_drive_client"
+version = "0.1.0"
+dependencies = [
+ "ai",
+ "anyhow",
+ "async-channel",
+ "async-io",
+ "async-trait",
+ "chrono",
+ "cloud_object_client",
+ "cloud_object_models",
+ "cloud_objects",
+ "hex",
+ "log",
+ "rand 0.8.6",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "zap_ng_sync",
 ]
 
 [[package]]
@@ -17400,9 +17503,16 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
+ "aws-credential-types",
+ "aws-sigv4",
  "base64 0.22.1",
  "chrono",
+ "hex",
  "log",
+ "pbkdf2",
+ "percent-encoding",
+ "quick-xml 0.37.5",
+ "rand 0.8.6",
  "reqwest",
  "rustls",
  "serde",
@@ -17410,6 +17520,7 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.18",
  "tokio",
+ "url",
 ]
 
 [[package]]

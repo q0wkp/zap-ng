@@ -19,8 +19,8 @@ use super::workspace::{
 use crate::ai::llms::LLMModelHost;
 use crate::auth::{UserUid, TEST_USER_UID};
 use crate::channel::ChannelState;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::{ObjectType, Owner, Space, StoredObjectEventEntrypoint};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::{CloudObjectEventEntrypoint, ObjectType, Owner, Space};
 use crate::server::ids::ServerId;
 use crate::settings::{AISettings, PrivacySettings};
 #[cfg(test)]
@@ -144,7 +144,7 @@ impl UserWorkspaces {
         ctx: &AppContext,
         new_shared_notebooks: usize,
     ) -> bool {
-        let current_shared_notebooks = ObjectStoreModel::as_ref(ctx)
+        let current_shared_notebooks = CloudModel::as_ref(ctx)
             .active_notebooks_in_space(Space::Team { team_uid }, ctx)
             .count();
 
@@ -181,7 +181,7 @@ impl UserWorkspaces {
         ctx: &AppContext,
         new_shared_workflows: usize,
     ) -> bool {
-        let current_shared_workflows = ObjectStoreModel::as_ref(ctx)
+        let current_shared_workflows = CloudModel::as_ref(ctx)
             .active_workflows_in_space(Space::Team { team_uid }, ctx)
             .count();
 
@@ -583,7 +583,7 @@ impl UserWorkspaces {
         &mut self,
         user_uid: UserUid,
         team_uid: ServerId,
-        entrypoint: StoredObjectEventEntrypoint,
+        entrypoint: CloudObjectEventEntrypoint,
         _ctx: &mut ModelContext<Self>,
     ) {
         // ZapNG(本地化):移除成员路径在本地无远端 team 写入目标 → no-op。

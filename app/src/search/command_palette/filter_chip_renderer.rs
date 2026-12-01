@@ -15,8 +15,7 @@ use warpui::{Element, EventContext};
 use crate::appearance::Appearance;
 use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::DriveObjectType;
-use crate::search::QueryFilterText;
-use crate::search::{FilterChipRenderer as CommonFilterChipRenderer, QueryFilter};
+use crate::search::{FilterChipRenderer as CommonFilterChipRenderer, QueryFilter, QueryFilterText};
 use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
 
 /// Trait to render filter chips for the command palette.

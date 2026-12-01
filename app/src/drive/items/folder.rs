@@ -10,22 +10,22 @@ use warpui::{AppContext, Element};
 
 use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
-use crate::cloud_object::StoredObjectMetadata;
+use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::cloud_object_styling::warp_drive_icon_color;
-use crate::drive::folders::FolderObject;
+use crate::drive::folders::CloudFolder;
 use crate::drive::index::DriveIndexAction;
-use crate::drive::{DriveObjectType, ObjectTypeAndId};
+use crate::drive::{CloudObjectTypeAndId, DriveObjectType};
 use crate::themes::theme::Fill;
 use crate::ui_components::icons::Icon;
 
 #[derive(Clone)]
 pub struct WarpDriveFolder {
-    id: ObjectTypeAndId,
-    folder: FolderObject,
+    id: CloudObjectTypeAndId,
+    folder: CloudFolder,
 }
 
 impl WarpDriveFolder {
-    pub fn new(id: ObjectTypeAndId, folder: FolderObject) -> Self {
+    pub fn new(id: CloudObjectTypeAndId, folder: CloudFolder) -> Self {
         Self { id, folder }
     }
 }
@@ -39,7 +39,7 @@ impl WarpDriveItem for WarpDriveFolder {
         }
     }
 
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.folder.metadata)
     }
 

@@ -1,7 +1,7 @@
 #[allow(unused_imports)]
 pub use cloud_objects::ids::{
     parse_sqlite_id_to_uid, ClientId, FolderId, HashableId, HashedSqliteId, ObjectUid,
-    ParseServerIdError, ServerId, SyncId, ToServerId,
+    ParseServerIdError, ServerId, ServerIdAndType, SyncId, ToServerId,
 };
 
 #[macro_export]

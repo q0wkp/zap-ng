@@ -936,6 +936,52 @@ settings-cloud-sync-token-invalid = Invalid token: {$error}
 settings-cloud-sync-auto-sync-label = Auto Sync
 settings-cloud-sync-auto-sync-description = Automatically upload on config change and download on app startup
 
+# Drive sync through the user's own storage.
+settings-drive-sync-title = Drive sync
+settings-drive-sync-description = Keep Warp Drive (workflows, notebooks, folders, environment variables, rules, MCP servers and synced settings) in storage you own, encrypted on this device. Off by default.
+settings-drive-sync-enable-label = Sync Warp Drive
+settings-drive-sync-enable-description = Upload this device's Drive and load other devices' changes. Objects made while this is off are uploaded when it is turned on.
+settings-drive-sync-backend-label = Storage
+settings-drive-sync-backend-description = Where the encrypted objects are kept.
+settings-drive-sync-backend-s3 = S3 (or S3-compatible)
+settings-drive-sync-backend-webdav = WebDAV
+settings-drive-sync-backend-gist = Gist
+settings-drive-sync-s3-endpoint-label = Endpoint
+settings-drive-sync-s3-endpoint-description = For example https://s3.us-east-1.amazonaws.com or https://<account>.r2.cloudflarestorage.com.
+settings-drive-sync-s3-region-label = Region
+settings-drive-sync-s3-region-description = The signing region; auto for R2, us-east-1 for most self-hosted services.
+settings-drive-sync-s3-bucket-label = Bucket
+settings-drive-sync-s3-bucket-description = The bucket that holds the Drive.
+settings-drive-sync-s3-prefix-label = Prefix
+settings-drive-sync-s3-prefix-description = A folder inside the bucket, if the bucket is shared with other data.
+settings-drive-sync-s3-path-style-label = Path-style addressing
+settings-drive-sync-s3-path-style-description = Address the bucket as endpoint/bucket instead of bucket.endpoint; needed by MinIO and many self-hosted services.
+settings-drive-sync-s3-access-key-id-label = Access key id
+settings-drive-sync-s3-secret-key-label = Secret access key
+settings-drive-sync-s3-secret-key-description = Kept in the OS keychain, never in a settings file.
+settings-drive-sync-webdav-url-label = Folder URL
+settings-drive-sync-webdav-url-description = The folder that holds the Drive, for example https://cloud.example.com/remote.php/dav/files/<user>/ZapNG.
+settings-drive-sync-webdav-username-label = User name
+settings-drive-sync-webdav-password-label = Password
+settings-drive-sync-webdav-password-description = Kept in the OS keychain, never in a settings file.
+settings-drive-sync-gist-platform-label = Gist platform
+settings-drive-sync-gist-platform-description = The gist is read and written whole, so it suits small Drives.
+settings-drive-sync-gist-token-label = Gist token
+settings-drive-sync-gist-token-description = A token with gist scope, kept in the OS keychain. This gist is separate from the one that syncs SSH hosts.
+settings-drive-sync-passphrase-label = Sync passphrase
+settings-drive-sync-passphrase-description = Every device that syncs this Drive needs it. It is kept in the OS keychain and is never stored with the data; losing it loses the synced copy.
+settings-drive-sync-save-secrets = Save secrets
+settings-drive-sync-secrets-saved = Secrets saved
+settings-drive-sync-test = Test connection
+settings-drive-sync-testing = Opening the store...
+settings-drive-sync-test-success = The store opened. Drive sync can use it.
+settings-drive-sync-test-failure = Could not open the store: { $detail }
+settings-drive-sync-startup-failure = Drive sync could not start: { $detail }
+settings-drive-sync-startup-retrying = Drive sync could not reach the store and will keep trying in the background: { $detail }
+settings-drive-sync-error-open = Could not open the Drive store: { $detail }
+settings-drive-sync-error-missing-passphrase = Choose a sync passphrase first.
+settings-drive-sync-error-not-configured = Fill in the storage settings first.
+
 # --- ANCHOR-SUB-AI-PAGE (agent-settings-ai-page) ---
 # Section / sub-headers
 settings-ai-warp-agent-header = ZapNG Agent

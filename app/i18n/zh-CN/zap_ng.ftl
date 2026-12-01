@@ -919,6 +919,52 @@ settings-cloud-sync-token-invalid = 无效令牌：{$error}
 settings-cloud-sync-auto-sync-label = 自动同步
 settings-cloud-sync-auto-sync-description = 启用后，配置变更时自动上传到云端，应用启动时自动从云端下载
 
+# 通过用户自有存储同步 Drive。
+settings-drive-sync-title = Drive 同步
+settings-drive-sync-description = 把 Warp Drive(工作流、笔记本、文件夹、环境变量、规则、MCP 服务器和同步设置)保存在你自己的存储中，并在本设备上加密。默认关闭。
+settings-drive-sync-enable-label = 同步 Warp Drive
+settings-drive-sync-enable-description = 上传本设备的 Drive，并载入其他设备的改动。关闭期间创建的对象会在打开后上传。
+settings-drive-sync-backend-label = 存储
+settings-drive-sync-backend-description = 加密对象的保存位置。
+settings-drive-sync-backend-s3 = S3(或兼容 S3)
+settings-drive-sync-backend-webdav = WebDAV
+settings-drive-sync-backend-gist = Gist
+settings-drive-sync-s3-endpoint-label = Endpoint
+settings-drive-sync-s3-endpoint-description = 例如 https://s3.us-east-1.amazonaws.com 或 https://<account>.r2.cloudflarestorage.com。
+settings-drive-sync-s3-region-label = 区域
+settings-drive-sync-s3-region-description = 签名区域；R2 用 auto，多数自建服务用 us-east-1。
+settings-drive-sync-s3-bucket-label = Bucket
+settings-drive-sync-s3-bucket-description = 保存 Drive 的 bucket。
+settings-drive-sync-s3-prefix-label = 前缀
+settings-drive-sync-s3-prefix-description = bucket 内的文件夹，bucket 与其他数据共用时填写。
+settings-drive-sync-s3-path-style-label = 路径式寻址
+settings-drive-sync-s3-path-style-description = 以 endpoint/bucket 而不是 bucket.endpoint 访问 bucket；MinIO 和许多自建服务需要。
+settings-drive-sync-s3-access-key-id-label = Access key id
+settings-drive-sync-s3-secret-key-label = Secret access key
+settings-drive-sync-s3-secret-key-description = 保存在操作系统钥匙串中，不写入设置文件。
+settings-drive-sync-webdav-url-label = 文件夹 URL
+settings-drive-sync-webdav-url-description = 保存 Drive 的文件夹，例如 https://cloud.example.com/remote.php/dav/files/<user>/ZapNG。
+settings-drive-sync-webdav-username-label = 用户名
+settings-drive-sync-webdav-password-label = 密码
+settings-drive-sync-webdav-password-description = 保存在操作系统钥匙串中，不写入设置文件。
+settings-drive-sync-gist-platform-label = Gist 平台
+settings-drive-sync-gist-platform-description = gist 每次整体读写，适合较小的 Drive。
+settings-drive-sync-gist-token-label = Gist Token
+settings-drive-sync-gist-token-description = 具有 gist 权限的 token，保存在操作系统钥匙串中。该 gist 与同步 SSH 主机的 gist 分开。
+settings-drive-sync-passphrase-label = 同步口令
+settings-drive-sync-passphrase-description = 每台同步此 Drive 的设备都需要它。它保存在操作系统钥匙串中，绝不与数据一起存储；遗失后同步副本无法恢复。
+settings-drive-sync-save-secrets = 保存密钥
+settings-drive-sync-secrets-saved = 密钥已保存
+settings-drive-sync-test = 测试连接
+settings-drive-sync-testing = 正在打开存储...
+settings-drive-sync-test-success = 存储已打开，Drive 同步可以使用。
+settings-drive-sync-test-failure = 无法打开存储:{ $detail }
+settings-drive-sync-startup-failure = Drive 同步无法启动:{ $detail }
+settings-drive-sync-startup-retrying = Drive 同步连不上存储，会在后台继续重试:{ $detail }
+settings-drive-sync-error-open = 无法打开 Drive 存储:{ $detail }
+settings-drive-sync-error-missing-passphrase = 请先设置同步口令。
+settings-drive-sync-error-not-configured = 请先填写存储设置。
+
 # --- ANCHOR-SUB-AI-PAGE (agent-settings-ai-page) ---
 # 章节 / 副标题
 settings-ai-warp-agent-header = ZapNG 智能体

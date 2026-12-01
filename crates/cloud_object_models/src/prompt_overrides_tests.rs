@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use super::*;
-use crate::ai::execution_profiles::AIExecutionProfile;
+use crate::AIExecutionProfile;
 
 #[test]
 fn choice_round_trips_through_its_string_form() {

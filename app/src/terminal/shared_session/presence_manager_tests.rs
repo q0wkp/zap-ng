@@ -24,7 +24,7 @@ use crate::terminal::shared_session::protocol::{
 fn test_choosing_preset_colors() {
     App::test((), |mut app| async move {
         // Initialize with a sharer.
-        let user_uid = UserUid::new("mock_user_uid");
+        let user_uid = UserUid::new("mock_firebase_uid");
         let presence_manager =
             app.add_model(|_| PresenceManager::new_for_sharer(ParticipantId::new(), user_uid));
 
@@ -183,7 +183,7 @@ fn test_choosing_preset_colors() {
 fn test_dont_include_self_in_viewers() {
     App::test((), |mut app| async move {
         let self_id = ParticipantId::new();
-        let self_user_uid = UserUid::new("mock_user_uid");
+        let self_firebase_uid = UserUid::new("mock_firebase_uid");
 
         let sharer = Sharer {
             ..Default::default()
@@ -231,7 +231,7 @@ fn test_dont_include_self_in_viewers() {
         let presence_manager = app.add_model(|ctx| {
             PresenceManager::new_for_viewer(
                 self_id.clone(),
-                self_user_uid,
+                self_firebase_uid,
                 participant_list.clone(),
                 ctx,
             )
@@ -314,7 +314,7 @@ fn test_selected_block_index_for_avatar() {
             pending_guests: Default::default(),
         };
 
-        let user_uid = UserUid::new("mock_user_uid");
+        let user_uid = UserUid::new("mock_firebase_uid");
         let presence_manager = app.add_model(|ctx| {
             PresenceManager::new_for_viewer(
                 ParticipantId::new(),

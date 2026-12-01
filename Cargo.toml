@@ -41,6 +41,9 @@ asset_macro = { path = "crates/asset_macro" }
 channel_versions = { path = "crates/channel_versions", default-features = false }
 command = { path = "crates/command" }
 cloud_objects = { path = "crates/cloud_objects" }
+cloud_object_client = { path = "crates/cloud_object_client" }
+cloud_object_persistence = { path = "crates/cloud_object_persistence" }
+cloud_object_models = { path = "crates/cloud_object_models" }
 computer_use = { path = "crates/computer_use" }
 field_mask = { path = "crates/field_mask" }
 fuzzy_match = { path = "crates/fuzzy_match" }
@@ -89,6 +92,7 @@ zap_ng_search_core = { path = "crates/warp_search_core" }
 zap_ng_ssh_manager = { path = "crates/zap_ng_ssh_manager" }
 zap_ng_terminal = { path = "crates/warp_terminal" }
 zap_ng_util = { path = "crates/warp_util" }
+zap_ng_drive_client = { path = "crates/zap_ng_drive_client" }
 zap_ng_sync = { path = "crates/zap_ng_sync" }
 zap_ng_web_event_bus = { path = "crates/warp_web_event_bus" }
 zap_ng_ui = { path = "crates/warpui" }
@@ -212,6 +216,7 @@ openh264 = "0.8"
 static_assertions = "1.1.0"
 url = "2.5.4"
 urlocator = "0.1.4"
+mockall = "0.13.1"
 objc = "0.2"
 objc2 = "0.6.3"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSScreen", "objc2-core-foundation"] }

@@ -5,22 +5,26 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::fmt::Debug;
+use std::sync::Arc;
 
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
+use async_trait::async_trait;
 
 use crate::appearance::Appearance;
 use crate::cloud_object::{
-    GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, ObjectType,
-    SerializedModel, StoredObject, StoredObjectModel,
+    CloudModelType, CloudObject, CloudObjectEventEntrypoint, CreateCloudObjectResult,
+    CreateObjectRequest, GenericCloudObject, GenericServerObject, GenericStringObjectFormat,
+    GenericStringObjectUniqueKey, ObjectType, Revision, SerializedModel, UpdateCloudObjectResult,
 };
 use crate::drive::items::WarpDriveItem;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::persistence::ModelEvent;
-use crate::server::ids::{ObjectUid, ServerId, SyncId};
+use crate::server::cloud_objects::update_manager::InitiatedBy;
+use crate::server::ids::{ServerId, SyncId};
+use crate::server::sync_queue::QueueItem;
 
 /// A trait that generic string-based objects should implement.
-pub trait StoredStringObject: StoredObject + Send + Sync {
+pub trait CloudStringObject: CloudObject + Send + Sync {
     /// Returns the object format for this object.
     fn generic_string_object_format(&self) -> GenericStringObjectFormat;
 
@@ -32,7 +36,7 @@ pub trait StoredStringObject: StoredObject + Send + Sync {
 
     /// 返回这个 stored object 的 boxed clone。
     /// 不能直接要求该 trait derive Clone,否则 trait 不再 object safe。
-    fn clone_box(&self) -> Box<dyn StoredStringObject>;
+    fn clone_box(&self) -> Box<dyn CloudStringObject>;
 }
 
 /// A `StringModel` is a model that can be serialized and deserialized as a simple string.
@@ -42,7 +46,7 @@ pub trait StoredStringObject: StoredObject + Send + Sync {
 ///
 /// 实现这个类型的对象共享同一套本地存储行为。
 pub trait StringModel: Clone + Debug + PartialEq + Send + Sync + 'static {
-    type StoredObjectType: StoredObject + 'static;
+    type CloudObjectType: CloudObject + 'static;
 
     /// Returns the name of this model type (e.g. Workflow, Folder, Notebook)
     fn model_type_name(&self) -> &'static str;
@@ -90,10 +94,19 @@ pub trait StringModel: Clone + Debug + PartialEq + Send + Sync + 'static {
         &self,
         _id: SyncId,
         _appearance: &Appearance,
-        _object: &Self::StoredObjectType,
+        _object: &Self::CloudObjectType,
     ) -> Option<Box<dyn WarpDriveItem>> {
         None
     }
+
+    /// Returns a sync queue item of this object that would allow it to be updated
+    /// properly on the server.  Takes an optional revision_ts to set as the revision
+    /// in the sync queue item.
+    fn update_object_queue_item(
+        &self,
+        revision_ts: Option<Revision>,
+        object: &Self::CloudObjectType,
+    ) -> QueueItem;
 
     /// Returns whether this model type should clear on a unique key conflict.
     fn should_clear_on_unique_key_conflict(&self) -> bool {
@@ -106,32 +119,13 @@ pub trait StringModel: Clone + Debug + PartialEq + Send + Sync + 'static {
     fn uniqueness_key(&self) -> Option<GenericStringObjectUniqueKey>;
 }
 
-/// A serializer goes from a model to a string and back.
-pub trait Serializer<M>: Debug + Clone + 'static {
-    fn serialize(model: &M) -> SerializedModel;
-    fn deserialize_owned(serialized: &str) -> Result<M>
-    where
-        Self: Sized;
-}
+pub use cloud_objects::cloud_object::{GenericStringModel, Serializer};
+pub use cloud_objects::ids::GenericStringObjectId;
 
-/// A `GenericStringModel` is a generic implementation of model types that can serialize to/from string.
-/// given a particular serializer.
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct GenericStringModel<M, S>
+impl<M, S> CloudStringObject for GenericCloudObject<GenericStringObjectId, GenericStringModel<M, S>>
 where
     M: StringModel<
-        StoredObjectType = GenericStoredObject<GenericStringObjectId, GenericStringModel<M, S>>,
-    >,
-    S: Serializer<M>,
-{
-    pub string_model: M,
-}
-
-impl<M, S> StoredStringObject
-    for GenericStoredObject<GenericStringObjectId, GenericStringModel<M, S>>
-where
-    M: StringModel<
-        StoredObjectType = GenericStoredObject<GenericStringObjectId, GenericStringModel<M, S>>,
+        CloudObjectType = GenericCloudObject<GenericStringObjectId, GenericStringModel<M, S>>,
     >,
     S: Serializer<M>,
 {
@@ -144,27 +138,29 @@ where
     }
 
     fn serialized(&self) -> SerializedModel {
-        self.model.serialized()
+        self.model().serialized()
     }
 
-    fn clone_box(&self) -> Box<dyn StoredStringObject> {
+    fn clone_box(&self) -> Box<dyn CloudStringObject> {
         Box::new(self.clone())
     }
 }
 
-/// Implements the StoredObjectModel trait for all generic string models.
+/// Implements the CloudModelType trait for all generic string models.
 ///
 /// This has common logic for storing string models to SQLite and updating from the
 /// server -- basically for anything not specific to the contents
 /// of the string model.
-impl<M, S> StoredObjectModel for GenericStringModel<M, S>
+#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+impl<M, S> CloudModelType for GenericStringModel<M, S>
 where
     M: StringModel<
-        StoredObjectType = GenericStoredObject<GenericStringObjectId, GenericStringModel<M, S>>,
+        CloudObjectType = GenericCloudObject<GenericStringObjectId, GenericStringModel<M, S>>,
     >,
     S: Serializer<M>,
 {
-    type StoredObjectType = GenericStoredObject<GenericStringObjectId, Self>;
+    type CloudObjectType = GenericCloudObject<GenericStringObjectId, Self>;
     type IdType = GenericStringObjectId;
 
     fn model_type_name(&self) -> &'static str {
@@ -175,8 +171,8 @@ where
         ObjectType::GenericStringObject(M::model_format())
     }
 
-    fn object_type_and_id(&self, id: SyncId) -> ObjectTypeAndId {
-        ObjectTypeAndId::GenericStringObject {
+    fn object_type_and_id(&self, id: SyncId) -> CloudObjectTypeAndId {
+        CloudObjectTypeAndId::GenericStringObject {
             object_type: M::model_format(),
             id,
         }
@@ -190,13 +186,10 @@ where
         self.string_model.set_display_name(name);
     }
 
-    fn upsert_event(
-        &self,
-        object: &GenericStoredObject<GenericStringObjectId, Self>,
-    ) -> ModelEvent {
-        let object = object as &dyn StoredStringObject;
+    fn upsert_event(&self, object: &GenericCloudObject<GenericStringObjectId, Self>) -> ModelEvent {
+        let object = object as &dyn CloudStringObject;
         ModelEvent::UpsertGenericStringObject {
-            object: StoredStringObject::clone_box(object),
+            object: CloudStringObject::clone_box(object),
         }
     }
 
@@ -217,11 +210,41 @@ where
     }
 
     fn bulk_upsert_event(
-        objects: &[GenericStoredObject<GenericStringObjectId, Self>],
+        objects: &[GenericCloudObject<GenericStringObjectId, Self>],
     ) -> ModelEvent {
         ModelEvent::UpsertGenericStringObjects(
-            objects.iter().map(StoredStringObject::clone_box).collect(),
+            objects.iter().map(CloudStringObject::clone_box).collect(),
         )
+    }
+
+    fn create_object_queue_item(
+        &self,
+        object: &GenericCloudObject<GenericStringObjectId, Self>,
+        entrypoint: CloudObjectEventEntrypoint,
+        initiated_by: InitiatedBy,
+    ) -> Option<QueueItem> {
+        if let SyncId::ClientId(client_id) = object.id {
+            return Some(QueueItem::CreateObject {
+                object_type: self.object_type(),
+                owner: object.permissions.owner,
+                id: client_id,
+                title: None,
+                serialized_model: Some(object.model().serialized().into()),
+                initial_folder_id: object.metadata.folder_id,
+                entrypoint,
+                initiated_by,
+            });
+        }
+        None
+    }
+
+    fn update_object_queue_item(
+        &self,
+        revision_ts: Option<Revision>,
+        object: &GenericCloudObject<GenericStringObjectId, Self>,
+    ) -> QueueItem {
+        self.string_model
+            .update_object_queue_item(revision_ts, object)
     }
 
     fn should_clear_on_unique_key_conflict(&self) -> bool {
@@ -236,6 +259,56 @@ where
         S::serialize(&self.string_model)
     }
 
+    async fn send_create_request(
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        request: CreateObjectRequest,
+    ) -> Result<CreateCloudObjectResult> {
+        let model_as_str = request
+            .serialized_model
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("Missing serialized model"))?
+            .model_as_str();
+        let model = S::deserialize_owned(model_as_str)?;
+        object_client
+            .create_generic_string_object(M::model_format(), model.uniqueness_key(), request)
+            .await
+    }
+
+    async fn send_update_request(
+        &self,
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        server_id: ServerId,
+        revision: Option<Revision>,
+    ) -> Result<UpdateCloudObjectResult<GenericServerObject<GenericStringObjectId, Self>>> {
+        let revision =
+            if M::should_enforce_revisions() {
+                Some(revision.ok_or_else(|| {
+                    anyhow::anyhow!("Missing revision on update of generic object")
+                })?)
+            } else {
+                None
+            };
+        let res = object_client
+            .update_generic_string_object(server_id.into(), self.serialized(), revision)
+            .await;
+        res.and_then(|update_result| match update_result {
+            UpdateCloudObjectResult::Success {
+                revision_and_editor,
+            } => Ok(UpdateCloudObjectResult::Success {
+                revision_and_editor,
+            }),
+            UpdateCloudObjectResult::Rejected { object } => {
+                // Downcast to the concrete type to handle an update rejection (should be rare)
+                let concrete_object: Option<&GenericServerObject<GenericStringObjectId, Self>> =
+                    (&object).into();
+                let object = concrete_object
+                    .cloned()
+                    .ok_or_else(|| anyhow::anyhow!("Failed to convert object to concrete type"))?;
+                Ok(UpdateCloudObjectResult::Rejected { object })
+            }
+        })
+    }
+
     fn renders_in_warp_drive(&self) -> bool {
         self.string_model.renders_in_warp_drive()
     }
@@ -244,47 +317,8 @@ where
         &self,
         id: SyncId,
         appearance: &Appearance,
-        object: &GenericStoredObject<GenericStringObjectId, Self>,
+        object: &GenericCloudObject<GenericStringObjectId, Self>,
     ) -> Option<Box<dyn WarpDriveItem>> {
         self.string_model.to_warp_drive_item(id, appearance, object)
-    }
-}
-
-impl<M, S> GenericStringModel<M, S>
-where
-    M: StringModel<
-        StoredObjectType = GenericStoredObject<GenericStringObjectId, GenericStringModel<M, S>>,
-    >,
-    S: Serializer<M>,
-{
-    pub fn deserialize_owned(serialized: &str) -> Result<Self> {
-        S::deserialize_owned(serialized).map(Self::new)
-    }
-
-    pub fn new(model: M) -> Self {
-        Self {
-            string_model: model,
-        }
-    }
-
-    pub fn json_model(&self) -> &M {
-        &self.string_model
-    }
-}
-
-/// Object id type that is common for all generic string objects.
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
-pub struct GenericStringObjectId(ServerId);
-crate::server_id_traits! { GenericStringObjectId, "GenericStringObject" }
-
-impl From<GenericStringObjectId> for SyncId {
-    fn from(id: GenericStringObjectId) -> Self {
-        Self::ServerId(id.into())
-    }
-}
-
-impl GenericStringObjectId {
-    pub fn uid(&self) -> ObjectUid {
-        self.0.uid()
     }
 }

@@ -19,7 +19,7 @@ use super::{
 use crate::app_state::{LeafContents, NotebookPaneSnapshot};
 use crate::cloud_object::Space;
 use crate::drive::items::WarpDriveItemId;
-use crate::drive::{ObjectTypeAndId, OpenWarpDriveObjectSettings};
+use crate::drive::{CloudObjectTypeAndId, OpenWarpDriveObjectSettings};
 use crate::notebooks::link::{LinkEvent, NotebookLinks};
 use crate::notebooks::manager::{NotebookManager, NotebookSource};
 use crate::notebooks::notebook::{NotebookEvent, NotebookView};
@@ -81,7 +81,7 @@ impl PaneContent for NotebookPane {
 
     fn snapshot(&self, app: &AppContext) -> LeafContents {
         let notebook_id = self.notebook_view(app).as_ref(app).notebook_id(app);
-        LeafContents::Notebook(NotebookPaneSnapshot::NotebookObject {
+        LeafContents::Notebook(NotebookPaneSnapshot::CloudNotebook {
             notebook_id,
             settings: OpenWarpDriveObjectSettings::default(),
         })
@@ -268,7 +268,7 @@ fn view_in_warp_drive(id: WarpDriveItemId, ctx: &mut ViewContext<PaneGroup>) {
 }
 
 fn move_to_space(
-    object_type_and_id: ObjectTypeAndId,
+    object_type_and_id: CloudObjectTypeAndId,
     space: Space,
     ctx: &mut ViewContext<PaneGroup>,
 ) {

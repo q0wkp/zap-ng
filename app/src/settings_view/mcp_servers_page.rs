@@ -20,9 +20,9 @@ use crate::ai::mcp::{
     TemplatableMCPServerManager,
 };
 use crate::appearance::Appearance;
-use crate::cloud_object::update_manager::InitiatedBy;
 use crate::cloud_object::Space;
 use crate::modal::{Modal, ModalViewState};
+use crate::server::cloud_objects::update_manager::InitiatedBy;
 use crate::settings_view::mcp_servers::edit_page::{
     MCPServersEditPageView, MCPServersEditPageViewEvent,
 };
@@ -246,7 +246,7 @@ impl MCPServersSettingsPageView {
     ) -> Option<TemplatableMCPServerInstallation> {
         TemplatableMCPServerManager::handle(ctx).update(ctx, |templatable_manager, ctx| {
             if templatable_manager
-                .get_server_object(templatable_mcp_server.uuid, ctx)
+                .get_cloud_server(templatable_mcp_server.uuid, ctx)
                 .is_none()
             {
                 templatable_manager.create_templatable_mcp_server(

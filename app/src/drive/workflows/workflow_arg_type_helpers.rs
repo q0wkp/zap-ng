@@ -10,10 +10,10 @@ use warpui::{AppContext, SingletonEntity, ViewHandle};
 
 use super::enum_creation_dialog::{EnumCreationDialog, WorkflowEnumData};
 use super::workflow_arg_selector::WorkflowArgSelector;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{Owner, StoredObjectEventEntrypoint};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::{CloudObjectEventEntrypoint, Owner};
 use crate::editor::EditorView;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::SyncId;
 use crate::workflows::workflow::{Argument, ArgumentType};
 use crate::workflows::workflow_enum::WorkflowEnum;
@@ -42,8 +42,8 @@ pub fn load_workflow_enums_with_owner<V>(
 where
     V: warpui::View,
 {
-    let object_store_model = ObjectStoreModel::as_ref(ctx);
-    object_store_model
+    let cloud_model = CloudModel::as_ref(ctx);
+    cloud_model
         .workflow_enums_with_owner(owner, ctx)
         .filter(|workflow_enum| workflow_enum.model().string_model.is_shared)
         .map(|workflow_enum| {
@@ -78,8 +78,8 @@ pub fn load_argument_into_selector(
             selector.insert_enum_into_menu(enum_id, enum_data.name.clone(), ctx);
         } else {
             // Grab the revision_ts, enum name, and shared status from the object store
-            let object_store_model = ObjectStoreModel::as_ref(ctx);
-            let workflow_enum_model = object_store_model.get_workflow_enum(&enum_id);
+            let cloud_model = CloudModel::as_ref(ctx);
+            let workflow_enum_model = cloud_model.get_workflow_enum(&enum_id);
             let revision_ts = workflow_enum_model.and_then(|model| model.metadata.revision.clone());
             let enum_data = workflow_enum_model.map(|workflow_enum| {
                 let workflow_enum = &workflow_enum.model().string_model;
@@ -177,7 +177,7 @@ pub fn save_enum<V>(
                         workflow_enum,
                         owner,
                         client_id,
-                        StoredObjectEventEntrypoint::Unknown,
+                        CloudObjectEventEntrypoint::Unknown,
                         true,
                         ctx,
                     );
@@ -313,7 +313,7 @@ where
         // We don't have the variants for this enum
         Some(WorkflowEnumData { .. }) => {
             enum_creation_dialog.update(ctx, |dialog, ctx| {
-                dialog.load_from_object_store_model(*id, ctx);
+                dialog.load_from_cloud_model(*id, ctx);
             });
             true
         }

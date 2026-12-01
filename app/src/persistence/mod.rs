@@ -10,7 +10,6 @@ cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
         pub mod agent;
         mod block_list;
-        mod cloud_objects;
         mod sqlite;
         pub mod commands;
     }
@@ -47,17 +46,20 @@ use crate::ai::mcp::TemplatableMCPServerInstallation;
 use crate::app_state::AppState;
 use crate::auth::PersistedCurrentUserInformation;
 use crate::cloud_object::model::actions::ObjectAction;
-use crate::cloud_object::model::generic_string_model::StoredStringObject;
-use crate::cloud_object::{ObjectIdType, StoredObject, StoredObjectMetadata};
-use crate::drive::folders::FolderObject;
-use crate::notebooks::NotebookObject;
+use crate::cloud_object::model::generic_string_model::CloudStringObject;
+use crate::cloud_object::{
+    CloudObject, CloudObjectMetadata, ObjectIdType, RevisionAndLastEditor, ServerCreationInfo,
+};
+use crate::drive::folders::CloudFolder;
+use crate::notebooks::CloudNotebook;
 use crate::server::experiments::ServerExperiment;
 use crate::server::ids::SyncId;
+use crate::server_time::ServerTimestamp;
 use crate::suggestions::ignored_suggestions_model::SuggestionType;
 use crate::terminal::history::PersistedCommand;
 use crate::terminal::model::block::{SerializedAgentViewVisibility, SerializedBlock};
 use crate::terminal::model::session::SessionId;
-use crate::workflows::WorkflowObject;
+use crate::workflows::CloudWorkflow;
 use crate::workspaces::user_profiles::UserProfileWithUID;
 use crate::workspaces::workspace::{Workspace as WorkspaceMetadata, WorkspaceUid};
 
@@ -190,7 +192,7 @@ pub struct PersistedData {
     pub app_state: AppState,
 
     /// Shareable objects.
-    pub cloud_objects: Vec<Box<dyn StoredObject>>,
+    pub cloud_objects: Vec<Box<dyn CloudObject>>,
     pub workspaces: Vec<WorkspaceMetadata>,
     pub current_workspace_uid: Option<WorkspaceUid>,
     pub command_history: Vec<PersistedCommand>,
@@ -243,22 +245,22 @@ pub enum ModelEvent {
     SaveBlock(BlockCompleted),
     DeleteBlocks(Vec<u8>),
     Snapshot(AppState),
-    UpsertWorkflows(Vec<WorkflowObject>),
-    UpsertNotebooks(Vec<NotebookObject>),
-    UpsertFolders(Vec<FolderObject>),
+    UpsertWorkflows(Vec<CloudWorkflow>),
+    UpsertNotebooks(Vec<CloudNotebook>),
+    UpsertFolders(Vec<CloudFolder>),
     IncrementRetryCount(String),
     UpsertGenericStringObject {
-        object: Box<dyn StoredStringObject>,
+        object: Box<dyn CloudStringObject>,
     },
-    UpsertGenericStringObjects(Vec<Box<dyn StoredStringObject>>),
+    UpsertGenericStringObjects(Vec<Box<dyn CloudStringObject>>),
     UpsertNotebook {
-        notebook: NotebookObject,
+        notebook: CloudNotebook,
     },
     UpsertWorkflow {
-        workflow: WorkflowObject,
+        workflow: CloudWorkflow,
     },
     UpsertFolder {
-        folder: FolderObject,
+        folder: CloudFolder,
     },
     DeleteObjects {
         ids: Vec<(SyncId, ObjectIdType)>,
@@ -274,7 +276,19 @@ pub enum ModelEvent {
     },
     UpdateObjectMetadata {
         id: String,
-        metadata: StoredObjectMetadata,
+        metadata: CloudObjectMetadata,
+    },
+    /// Persist that an object created with a client id now has the server's id and creation
+    /// metadata.
+    UpdateObjectAfterServerCreation {
+        client_id: String,
+        server_creation_info: ServerCreationInfo,
+    },
+    /// Clear an object's pending flag and store the revision the server returned.
+    MarkObjectAsSynced {
+        hashed_sqlite_id: String,
+        revision_and_editor: RevisionAndLastEditor,
+        metadata_ts: Option<ServerTimestamp>,
     },
     InsertCommand {
         metadata: StartedCommandMetadata,

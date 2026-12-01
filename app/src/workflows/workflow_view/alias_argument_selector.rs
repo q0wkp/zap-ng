@@ -15,7 +15,7 @@ use warpui::{
     ViewHandle,
 };
 
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::drive::workflows::enum_creation_dialog::WorkflowEnumData;
 use crate::editor::{
     EditOrigin, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
@@ -122,7 +122,7 @@ impl AliasArgumentSelector {
                 self.argument_type = AliasArgumentType::Text;
             }
             ArgumentType::Enum { enum_id } => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
+                let cloud_model = CloudModel::as_ref(ctx);
 
                 // Get the variants from the unsaved enum data, if it exists.
                 // Otherwise, pull it from the object store.
@@ -130,11 +130,9 @@ impl AliasArgumentSelector {
                     .get(enum_id)
                     .and_then(|workflow_enum| workflow_enum.new_data.clone())
                     .or_else(|| {
-                        object_store_model
-                            .get_workflow_enum(enum_id)
-                            .map(|workflow_enum| {
-                                workflow_enum.model().string_model.variants.clone()
-                            })
+                        cloud_model.get_workflow_enum(enum_id).map(|workflow_enum| {
+                            workflow_enum.model().string_model.variants.clone()
+                        })
                     });
 
                 match enum_variants {

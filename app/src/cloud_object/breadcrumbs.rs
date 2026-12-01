@@ -6,10 +6,10 @@
 
 use warpui::AppContext;
 
-use super::{Space, StoredObject};
-use crate::drive::folders::FolderObject;
+use super::{CloudObject, Space};
+use crate::drive::folders::CloudFolder;
 use crate::drive::items::WarpDriveItemId;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::ui_components::breadcrumb::Breadcrumb;
 
 // Encapsulates an object that can contain other objects, and keeps
@@ -30,11 +30,11 @@ impl Breadcrumb for ContainingObject {
     }
 }
 
-impl From<&FolderObject> for ContainingObject {
-    fn from(folder: &FolderObject) -> Self {
+impl From<&CloudFolder> for ContainingObject {
+    fn from(folder: &CloudFolder) -> Self {
         Self {
             name: folder.display_name().clone(),
-            kind: ContainingObjectKind::Object(ObjectTypeAndId::Folder(folder.id)),
+            kind: ContainingObjectKind::Object(CloudObjectTypeAndId::Folder(folder.id)),
         }
     }
 }
@@ -51,7 +51,7 @@ impl Space {
 #[derive(Clone, Copy, Debug)]
 pub enum ContainingObjectKind {
     Space(Space),
-    Object(ObjectTypeAndId),
+    Object(CloudObjectTypeAndId),
 }
 
 impl ContainingObjectKind {

@@ -27,13 +27,13 @@ use serde::{Deserialize, Serialize};
 use warp_core::user_preferences::GetUserPreferences as _;
 use warpui::AppContext;
 
-use crate::cloud_object::model::view::{ObjectStoreViewModel, UpdateTimestamp};
-use crate::cloud_object::{ObjectType, StoredObject};
+use crate::cloud_object::model::view::{CloudViewModel, UpdateTimestamp};
+use crate::cloud_object::{CloudObject, ObjectType};
 use crate::server::ids::ServerId;
 use crate::ui_components::icons::Icon;
-use crate::workflows::WorkflowObject;
+use crate::workflows::CloudWorkflow;
 
-type SortByComparator<'a> = dyn FnMut(&&dyn StoredObject, &&dyn StoredObject) -> Ordering + 'a;
+type SortByComparator<'a> = dyn FnMut(&&dyn CloudObject, &&dyn CloudObject) -> Ordering + 'a;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum DriveObjectType {
@@ -104,7 +104,7 @@ pub struct OpenWarpDriveObjectArgs {
     pub settings: OpenWarpDriveObjectSettings,
 }
 
-pub use cloud_objects::drive::ObjectTypeAndId;
+pub use cloud_objects::drive::CloudObjectTypeAndId;
 
 pub fn should_auto_open_welcome_folder(app: &mut AppContext) -> bool {
     app.private_user_preferences()
@@ -155,50 +155,46 @@ pub enum DriveSortOrder {
 
 impl DriveSortOrder {
     /// Returns the comparator that can be used for sorting items returned by
-    /// ObjectStoreModel::cloud_objects_in_space, for example (so more specifically, on the iterator of
-    /// type Iterator<Item = &'_ dyn StoredObject>)
+    /// CloudModel::cloud_objects_in_space, for example (so more specifically, on the iterator of
+    /// type Iterator<Item = &'_ dyn CloudObject>)
     pub fn sort_by<'a>(
         &self,
-        object_store_model: &'a ObjectStoreViewModel,
+        cloud_model: &'a CloudViewModel,
         update_timestamp: UpdateTimestamp,
         app: &'a AppContext,
     ) -> Box<SortByComparator<'a>> {
         match self {
             // Sorts newly-created objects to be at the top of the list
             Self::ByTimestamp => Box::new(
-                move |a: &&dyn StoredObject, b: &&dyn StoredObject| -> Ordering {
-                    object_store_model
+                move |a: &&dyn CloudObject, b: &&dyn CloudObject| -> Ordering {
+                    cloud_model
                         .object_sorting_timestamp(*a, update_timestamp, app)
-                        .cmp(&object_store_model.object_sorting_timestamp(
-                            *b,
-                            update_timestamp,
-                            app,
-                        ))
+                        .cmp(&cloud_model.object_sorting_timestamp(*b, update_timestamp, app))
                         .reverse()
                 },
             ),
             Self::AlphabeticalDescending => Box::new(
-                move |a: &&dyn StoredObject, b: &&dyn StoredObject| -> Ordering {
+                move |a: &&dyn CloudObject, b: &&dyn CloudObject| -> Ordering {
                     a.display_name()
                         .to_lowercase()
                         .cmp(&b.display_name().to_lowercase())
                 },
             ),
             Self::AlphabeticalAscending => Box::new(
-                move |a: &&dyn StoredObject, b: &&dyn StoredObject| -> Ordering {
+                move |a: &&dyn CloudObject, b: &&dyn CloudObject| -> Ordering {
                     b.display_name()
                         .to_lowercase()
                         .cmp(&a.display_name().to_lowercase())
                 },
             ),
             Self::ByObjectType => Box::new(
-                move |a: &&dyn StoredObject, b: &&dyn StoredObject| -> Ordering {
-                    let order = |obj: &&dyn StoredObject| match obj.object_type() {
+                move |a: &&dyn CloudObject, b: &&dyn CloudObject| -> Ordering {
+                    let order = |obj: &&dyn CloudObject| match obj.object_type() {
                         ObjectType::Folder => 0,
                         ObjectType::GenericStringObject(_) => 1,
                         ObjectType::Notebook => 2,
                         ObjectType::Workflow => {
-                            let Some(workflow) = obj.as_any().downcast_ref::<WorkflowObject>()
+                            let Some(workflow) = obj.as_any().downcast_ref::<CloudWorkflow>()
                             else {
                                 return 3;
                             };

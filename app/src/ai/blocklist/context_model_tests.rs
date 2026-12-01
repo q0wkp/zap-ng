@@ -9,7 +9,7 @@
 //! (which subscribes to several singletons) and instead use [`BlocklistAIContextModel::new_for_test`]
 //! together with [`super::agent_view::AgentViewController::new`]. That keeps the fixture small
 //! enough to focus on context logic without standing up `BlocklistAIHistoryModel`,
-//! `LLMPreferences`, `ObjectStoreModel`, `UpdateManager`, or `AppExecutionMode`.
+//! `LLMPreferences`, `CloudModel`, `UpdateManager`, or `AppExecutionMode`.
 
 use std::sync::Arc;
 
@@ -29,11 +29,13 @@ use crate::ai::blocklist::{
     BlocklistAIHistoryModel, InputConfig, InputType, QueuedQuery, QueuedQueryModel,
     QueuedQueryOrigin,
 };
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::update_manager::UpdateManager;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::code_review::git_status_update::GitRepoStatusModel;
 #[cfg(feature = "local_fs")]
 use crate::code_review::github_repo_model::GitHubRepoModel;
+use crate::network::NetworkStatus;
+use crate::server::cloud_objects::update_manager::UpdateManager;
+use crate::server::sync_queue::SyncQueue;
 use crate::terminal::cli_agent_sessions::{
     CLIAgentInputEntrypoint, CLIAgentInputState, CLIAgentSession, CLIAgentSessionContext,
     CLIAgentSessionStatus, CLIAgentSessionsModel,
@@ -132,7 +134,9 @@ fn build_test_context_model(app: &mut App) -> ModelHandle<BlocklistAIContextMode
     )));
     let terminal_view_id = EntityId::new();
 
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
+    app.add_singleton_model(|_| NetworkStatus::new());
+    app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(UpdateManager::mock);
 
     let ambient_agent_view_model =

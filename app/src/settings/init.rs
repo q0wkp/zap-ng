@@ -15,7 +15,7 @@ use warpui_extras::user_preferences;
 
 use super::app_icon::AppIconSettings;
 use super::app_installation_detection::UserAppInstallDetectionSettings;
-use super::cloud_preferences::PreferencesSettings;
+use super::cloud_preferences::CloudPreferencesSettings;
 use super::cloud_sync::CloudSyncSettings;
 use super::initializer::SettingsInitializer;
 use super::language::LanguageSettings;
@@ -89,7 +89,7 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     NativePreferenceSettings::register(ctx);
     NetworkSettings::register(ctx);
     AutoupdateSettings::register(ctx);
-    PreferencesSettings::register(ctx);
+    CloudPreferencesSettings::register(ctx);
     WarpDrivePrivacySettings::register(ctx);
     UserAppInstallDetectionSettings::register(ctx);
     AppIconSettings::register(ctx);

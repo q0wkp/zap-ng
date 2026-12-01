@@ -22,9 +22,9 @@ use super::embedded_item::EmbeddedWorkflow;
 use super::view::{EditorViewAction, EditorViewEvent, RichTextEditorView};
 use super::BlockType;
 use crate::appearance::Appearance;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{ObjectIdType, Space};
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::menu::{self, Menu, MenuItemFields};
 use crate::notebooks::telemetry::EmbeddedObjectInfo;
 use crate::search::notebook_embedding::searcher::EmbeddingSearchItemAction;
@@ -226,7 +226,7 @@ impl RichTextEditorView {
             }),
             ctx,
         );
-        let team_uid = ObjectStoreModel::as_ref(ctx)
+        let team_uid = CloudModel::as_ref(ctx)
             .get_workflow(id)
             .and_then(|workflow| workflow.permissions.owner.into());
         ctx.emit(EditorViewEvent::InsertedEmbeddedObject(
@@ -239,13 +239,13 @@ impl RichTextEditorView {
 
     /// Insert an embedded notebook inline view at the current insertion menu source.
     fn insert_embedded_notebook(&mut self, id: &SyncId, ctx: &mut ViewContext<Self>) {
-        let (title, link) = ObjectStoreModel::handle(ctx).read(ctx, |model, _| {
+        let (title, link) = CloudModel::handle(ctx).read(ctx, |model, _| {
             let title = model
                 .get_notebook(id)
                 .map(|notebook| notebook.model().title.clone())
                 .unwrap_or_else(|| "Untitled".to_string());
             let link = model
-                .get_by_uid(&ObjectTypeAndId::Notebook(*id).uid())
+                .get_by_uid(&CloudObjectTypeAndId::Notebook(*id).uid())
                 .and_then(|object| object.object_link());
             (title, link)
         });

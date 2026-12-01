@@ -9,11 +9,11 @@ use warpui::windowing::WindowManager;
 use warpui::{async_assert, SingletonEntity, WindowId};
 
 use super::open_workflow_count;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{Space, StoredObjectEventEntrypoint};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::{CloudObjectEventEntrypoint, Space};
 use crate::drive::OpenWarpDriveObjectSettings;
 use crate::integration_testing::view_getters::workspace_view;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ClientId, SyncId};
 use crate::workflows::manager::WorkflowOpenSource;
 use crate::workflows::workflow::Workflow;
@@ -36,7 +36,7 @@ pub fn create_a_personal_workflow(key: impl Into<String>) -> TestStep {
                         .expect("User UID must be set in tests"),
                     None,
                     client_id,
-                    StoredObjectEventEntrypoint::ManagementUI,
+                    CloudObjectEventEntrypoint::ManagementUI,
                     true,
                     ctx,
                 );
@@ -45,9 +45,9 @@ pub fn create_a_personal_workflow(key: impl Into<String>) -> TestStep {
             data.insert(key.clone(), sync_id);
         })
         .add_assertion(move |app, _| {
-            ObjectStoreModel::handle(app).read(app, |object_store_model, ctx| {
+            CloudModel::handle(app).read(app, |cloud_model, ctx| {
                 async_assert!(
-                    object_store_model
+                    cloud_model
                         .active_cloud_objects_in_space(Space::Personal, ctx)
                         .count()
                         > 0,

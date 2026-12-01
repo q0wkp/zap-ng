@@ -12,20 +12,21 @@ use super::{DriveIndex, DriveIndexAction};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::auth::{AuthManager, AuthStateProvider};
 use crate::cloud_object::model::actions::ObjectActions;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
-use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{ObjectType, Owner, Space, StoredObjectSyncStatus};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
+use crate::cloud_object::{CloudObjectSyncStatus, ObjectType, Owner, Space};
 use crate::drive::items::WarpDriveItemId;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::menu::MenuItem;
 use crate::network::NetworkStatus;
-use crate::notebooks::{NotebookObject, NotebookObjectModel};
+use crate::notebooks::{CloudNotebook, CloudNotebookModel};
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ClientId, SyncId};
+use crate::server::sync_queue::SyncQueue;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workflows::workflow::Workflow;
-use crate::workflows::{WorkflowObject, WorkflowObjectModel};
+use crate::workflows::{CloudWorkflow, CloudWorkflowModel};
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::ASSETS;
@@ -33,14 +34,15 @@ use crate::ASSETS;
 fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);
 
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| Appearance::mock());
+    app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(|_| AuthStateProvider::new_for_test());
     app.add_singleton_model(AuthManager::new_for_test);
     app.add_singleton_model(UpdateManager::mock);
-    app.add_singleton_model(ObjectStoreViewModel::mock);
+    app.add_singleton_model(CloudViewModel::mock);
     app.add_singleton_model(|_| ObjectActions::new(Vec::new()));
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
     app.add_singleton_model(|_| KeybindingChangedNotifier::mock());
@@ -55,14 +57,14 @@ fn create_index(app: &mut App) -> ViewHandle<DriveIndex> {
 }
 
 fn create_workflow(app: &mut App) -> SyncId {
-    ObjectStoreModel::handle(app).update(app, |object_store_model, ctx| {
+    CloudModel::handle(app).update(app, |cloud_model, ctx| {
         let client_id = ClientId::new();
         let sync_id = SyncId::ClientId(client_id);
         let workflow = Workflow::new("my workflow", "my command");
-        object_store_model.create_object(
+        cloud_model.create_object(
             sync_id,
-            WorkflowObject::new_local(
-                WorkflowObjectModel::new(workflow),
+            CloudWorkflow::new_local(
+                CloudWorkflowModel::new(workflow),
                 Owner::mock_current_user(),
                 None,
                 client_id,
@@ -74,13 +76,13 @@ fn create_workflow(app: &mut App) -> SyncId {
 }
 
 fn create_notebook(app: &mut App) -> SyncId {
-    ObjectStoreModel::handle(app).update(app, |object_store_model, ctx| {
+    CloudModel::handle(app).update(app, |cloud_model, ctx| {
         let client_id = ClientId::new();
         let sync_id = SyncId::ClientId(client_id);
-        object_store_model.create_object(
+        cloud_model.create_object(
             sync_id,
-            NotebookObject::new_local(
-                NotebookObjectModel::default(),
+            CloudNotebook::new_local(
+                CloudNotebookModel::default(),
                 Owner::mock_current_user(),
                 None,
                 client_id,
@@ -91,12 +93,12 @@ fn create_notebook(app: &mut App) -> SyncId {
     })
 }
 
-fn set_object_in_error(app: &mut App, object_type_and_id: &ObjectTypeAndId) {
-    ObjectStoreModel::handle(app).update(
+fn set_object_in_error(app: &mut App, object_type_and_id: &CloudObjectTypeAndId) {
+    CloudModel::handle(app).update(
         app,
-        |object_store_model, _ctx: &mut warpui::ModelContext<'_, ObjectStoreModel>| {
-            if let Some(object) = object_store_model.get_mut_by_uid(&object_type_and_id.uid()) {
-                object.set_pending_content_changes_status(StoredObjectSyncStatus::Errored);
+        |cloud_model, _ctx: &mut warpui::ModelContext<'_, CloudModel>| {
+            if let Some(object) = cloud_model.get_mut_by_uid(&object_type_and_id.uid()) {
+                object.set_pending_content_changes_status(CloudObjectSyncStatus::Errored);
             }
         },
     );
@@ -116,8 +118,8 @@ fn test_retry_menu_item_visibility() {
         initialize_app(&mut app);
         let index = create_index(&mut app);
         let sync_id = create_workflow(&mut app);
-        let object_type_and_id: ObjectTypeAndId =
-            ObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Workflow);
+        let object_type_and_id: CloudObjectTypeAndId =
+            CloudObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Workflow);
         let warp_drive_item_id = WarpDriveItemId::Object(object_type_and_id);
 
         // by default, it doesn't show up
@@ -169,8 +171,8 @@ fn test_retry_menu_item_logic() {
         initialize_app(&mut app);
         let index = create_index(&mut app);
         let sync_id = create_workflow(&mut app);
-        let object_type_and_id: ObjectTypeAndId =
-            ObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Workflow);
+        let object_type_and_id: CloudObjectTypeAndId =
+            CloudObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Workflow);
 
         // ZapNG(Wave 4):SyncQueue 整删,原本验证 SyncQueue 队列变化的
         // 断言全部变为无意义。跳过留下调用流程本身以验证不报 panic。
@@ -180,8 +182,8 @@ fn test_retry_menu_item_logic() {
         });
 
         // the item is now in flight
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, _ctx| {
-            if let Some(object) = object_store_model.get_mut_by_uid(&object_type_and_id.uid()) {
+        CloudModel::handle(&app).update(&mut app, |cloud_model, _ctx| {
+            if let Some(object) = cloud_model.get_mut_by_uid(&object_type_and_id.uid()) {
                 let _ = object;
             }
         });
@@ -199,8 +201,8 @@ fn test_warp_drive_navigation_states() {
         initialize_app(&mut app);
         let index = create_index(&mut app);
         let sync_id = create_notebook(&mut app);
-        let object_type_and_id: ObjectTypeAndId =
-            ObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Notebook);
+        let object_type_and_id: CloudObjectTypeAndId =
+            CloudObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Notebook);
 
         index.read(&app, |index, _| {
             assert_eq!(index.selected, None, "Expect selected to be None");

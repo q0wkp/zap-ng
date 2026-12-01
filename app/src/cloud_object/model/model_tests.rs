@@ -14,16 +14,15 @@ use crate::auth::{AuthManager, AuthStateProvider, UserUid, TEST_USER_UID};
 use crate::cloud_object::model::actions::ObjectActions;
 use crate::cloud_object::model::generic_string_model::GenericStringModel;
 use crate::cloud_object::model::view::{
-    EditorState, ObjectStoreViewModel, UpdateTimestamp, EDITOR_TIMEOUT_DURATION_MINUTES,
+    CloudViewModel, EditorState, UpdateTimestamp, EDITOR_TIMEOUT_DURATION_MINUTES,
 };
 use crate::cloud_object::{
-    Owner, StoredObjectMetadata, StoredObjectPermissions, StoredObjectStatuses,
-    StoredObjectSyncStatus,
+    CloudObjectMetadata, CloudObjectPermissions, CloudObjectStatuses, CloudObjectSyncStatus, Owner,
 };
-use crate::drive::folders::FolderObjectModel;
+use crate::drive::folders::CloudFolderModel;
 use crate::drive::DriveIndexVariant;
 use crate::features::FeatureFlag;
-use crate::notebooks::NotebookObjectModel;
+use crate::notebooks::CloudNotebookModel;
 use crate::server::ids::{ClientId, ServerId};
 use crate::settings::{init_and_register_user_preferences, Preference};
 use crate::system::SystemStats;
@@ -33,13 +32,13 @@ use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::{Workspace, WorkspaceUid};
 use crate::{NetworkStatus, UpdateManager};
 
-fn create_object_store_model(
+fn create_cloud_model(
     app: &mut App,
-    objects: Vec<Box<dyn StoredObject>>,
-) -> ModelHandle<ObjectStoreModel> {
-    // Make sure to register the ObjectStoreModel singleton - some StoredObject methods
+    objects: Vec<Box<dyn CloudObject>>,
+) -> ModelHandle<CloudModel> {
+    // Make sure to register the CloudModel singleton - some CloudObject methods
     // find it and other dependencies via the AppContext.
-    app.add_singleton_model(|_ctx| ObjectStoreModel::new(None, objects, None))
+    app.add_singleton_model(|_ctx| CloudModel::new(None, objects, None))
 }
 
 lazy_static! {
@@ -60,29 +59,29 @@ lazy_static! {
     );
 }
 
-fn initialize_app(app: &mut App, cached_objects: Vec<Box<dyn StoredObject>>) {
+fn initialize_app(app: &mut App, cached_objects: Vec<Box<dyn CloudObject>>) {
     // Add the necessary singleton models to the App
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
     app.add_singleton_model(|_| AuthStateProvider::new_for_test());
     app.add_singleton_model(AuthManager::new_for_test);
     app.add_singleton_model(|ctx| UserWorkspaces::mock(vec![TEST_WORKSPACE.clone()], ctx));
-    app.add_singleton_model(|_ctx| ObjectStoreModel::new(None, cached_objects, None));
-    app.add_singleton_model(|ctx| UpdateManager::new(None, ctx));
+    app.add_singleton_model(|_ctx| CloudModel::new(None, cached_objects, None));
+    app.add_singleton_model(|ctx| UpdateManager::new(None, None, ctx));
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
-    app.add_singleton_model(ObjectStoreViewModel::new);
+    app.add_singleton_model(CloudViewModel::new);
     app.add_singleton_model(|_| ObjectActions::new(Vec::new()));
 }
 
-fn mock_stored_metadata() -> StoredObjectMetadata {
-    let mut metadata = StoredObjectMetadata::mock();
+fn mock_stored_metadata() -> CloudObjectMetadata {
+    let mut metadata = CloudObjectMetadata::mock();
     metadata.revision = Some(Revision::now());
     metadata.metadata_last_updated_ts = Some(Utc::now().into());
     metadata
 }
 
-fn mock_permissions() -> StoredObjectPermissions {
-    StoredObjectPermissions {
+fn mock_permissions() -> CloudObjectPermissions {
+    CloudObjectPermissions {
         owner: Owner::mock_current_user(),
         guests: Vec::new(),
         permissions_last_updated_ts: None,
@@ -90,17 +89,17 @@ fn mock_permissions() -> StoredObjectPermissions {
     }
 }
 
-fn mock_cloud_folder(id: SyncId, name: String, folder_id: Option<SyncId>) -> FolderObject {
-    FolderObject::new(
+fn mock_cloud_folder(id: SyncId, name: String, folder_id: Option<SyncId>) -> CloudFolder {
+    CloudFolder::new(
         id,
-        FolderObjectModel {
+        CloudFolderModel {
             name,
             is_open: true,
             is_warp_pack: false,
         },
-        StoredObjectMetadata {
-            pending_changes_statuses: StoredObjectStatuses {
-                content_sync_status: StoredObjectSyncStatus::NoLocalChanges,
+        CloudObjectMetadata {
+            pending_changes_statuses: CloudObjectStatuses {
+                content_sync_status: CloudObjectSyncStatus::NoLocalChanges,
                 has_pending_metadata_change: false,
                 has_pending_permissions_change: false,
                 pending_untrash: false,
@@ -120,18 +119,18 @@ fn mock_cloud_folder(id: SyncId, name: String, folder_id: Option<SyncId>) -> Fol
     )
 }
 
-fn mock_cloud_notebook(id: SyncId, title: String, folder_id: Option<SyncId>) -> NotebookObject {
-    NotebookObject::new(
+fn mock_cloud_notebook(id: SyncId, title: String, folder_id: Option<SyncId>) -> CloudNotebook {
+    CloudNotebook::new(
         id,
-        NotebookObjectModel {
+        CloudNotebookModel {
             title,
             data: "test".into(),
             ai_document_id: None,
             conversation_id: None,
         },
-        StoredObjectMetadata {
-            pending_changes_statuses: StoredObjectStatuses {
-                content_sync_status: StoredObjectSyncStatus::NoLocalChanges,
+        CloudObjectMetadata {
+            pending_changes_statuses: CloudObjectStatuses {
+                content_sync_status: CloudObjectSyncStatus::NoLocalChanges,
                 has_pending_metadata_change: false,
                 has_pending_permissions_change: false,
                 pending_untrash: false,
@@ -151,13 +150,13 @@ fn mock_cloud_notebook(id: SyncId, title: String, folder_id: Option<SyncId>) -> 
     )
 }
 
-fn mock_trashed_cloud_folder(id: SyncId, name: String, folder_id: Option<SyncId>) -> FolderObject {
+fn mock_trashed_cloud_folder(id: SyncId, name: String, folder_id: Option<SyncId>) -> CloudFolder {
     let mut folder = mock_cloud_folder(id, name, folder_id);
     folder.metadata.trashed_ts = Some(ServerTimestamp::from_unix_timestamp_micros(10).unwrap());
     folder
 }
 
-fn folder_from_object_store_model(model: &ObjectStoreModel, id: SyncId) -> &FolderObject {
+fn folder_from_cloud_model(model: &CloudModel, id: SyncId) -> &CloudFolder {
     model.get_folder_by_uid(&id.uid()).expect("is a folder")
 }
 
@@ -167,13 +166,13 @@ fn folder_from_object_store_model(model: &ObjectStoreModel, id: SyncId) -> &Fold
 // ZapNG(本地化,Phase 2d-4a-1):RTC 入口 `received_message_from_server` 随 `Listener`
 // 一并物理删除,以下依赖 `receive_rtc_update` / `move_object` helper 的 4 个
 // folder 排序时间戳测试(test_update_folder_timestamp_from_*)与 helper 同一删除,
-// 本地写入路径下的 metadata 更新由 `ObjectStoreModel` 直接接手,无需 RTC 路径。
+// 本地写入路径下的 metadata 更新由 `CloudModel` 直接接手,无需 RTC 路径。
 
 #[test]
 fn test_create_json_object() {
     let client_id = ClientId::default();
     let id = SyncId::ClientId(client_id);
-    let json_object: Box<dyn StoredObject> = Box::new(PreferenceObject::new(
+    let json_object: Box<dyn CloudObject> = Box::new(CloudPreference::new(
         id,
         GenericStringModel::new(
             Preference::new(
@@ -183,9 +182,9 @@ fn test_create_json_object() {
             )
             .expect("error creating preference"),
         ),
-        StoredObjectMetadata {
-            pending_changes_statuses: StoredObjectStatuses {
-                content_sync_status: StoredObjectSyncStatus::NoLocalChanges,
+        CloudObjectMetadata {
+            pending_changes_statuses: CloudObjectStatuses {
+                content_sync_status: CloudObjectSyncStatus::NoLocalChanges,
                 has_pending_metadata_change: false,
                 has_pending_permissions_change: false,
                 pending_untrash: false,
@@ -205,9 +204,9 @@ fn test_create_json_object() {
     ));
 
     App::test((), |mut app| async move {
-        let object_store_model = create_object_store_model(&mut app, vec![json_object]);
-        object_store_model.read(&app, |model, _| {
-            let json_object: &PreferenceObject =
+        let cloud_model = create_cloud_model(&mut app, vec![json_object]);
+        cloud_model.read(&app, |model, _| {
+            let json_object: &CloudPreference =
                 model.get_object_of_type(&id).expect("model should exist");
             assert_eq!(
                 json_object.model().string_model.storage_key,
@@ -218,7 +217,7 @@ fn test_create_json_object() {
 }
 
 fn check_cloud_folders(app: &mut App, number_of_folders: usize) {
-    ObjectStoreModel::handle(app).read(app, |model, _| {
+    CloudModel::handle(app).read(app, |model, _| {
         assert_eq!(
             number_of_folders,
             model.get_all_active_and_inactive_folders().count(),
@@ -230,7 +229,7 @@ fn check_cloud_folders(app: &mut App, number_of_folders: usize) {
 }
 
 fn check_cloud_workflows(app: &mut App, number_of_workflows: usize) {
-    ObjectStoreModel::handle(app).read(app, |model, _| {
+    CloudModel::handle(app).read(app, |model, _| {
         assert_eq!(
             number_of_workflows,
             model.get_all_active_and_inactive_workflows().count(),
@@ -242,7 +241,7 @@ fn check_cloud_workflows(app: &mut App, number_of_workflows: usize) {
 }
 
 fn check_cloud_notebooks(app: &mut App, number_of_notebooks: usize) {
-    ObjectStoreModel::handle(app).read(app, |model, _| {
+    CloudModel::handle(app).read(app, |model, _| {
         assert_eq!(
             number_of_notebooks,
             model.get_all_active_and_inactive_notebooks().count(),
@@ -285,58 +284,58 @@ fn test_collapse_all_in_location() {
         mock_cloud_folder(folder_7_id, "test7".to_string(), Some(folder_6_id)),
     ]
     .into_iter()
-    .map(|o| Box::new(o) as Box<dyn StoredObject>)
+    .map(|o| Box::new(o) as Box<dyn CloudObject>)
     .collect();
 
     App::test((), |mut app| async move {
         app.add_singleton_model(UserWorkspaces::default_mock);
-        let object_store_model = create_object_store_model(&mut app, folders);
+        let cloud_model = create_cloud_model(&mut app, folders);
 
-        object_store_model.update(&mut app, |model, ctx| {
+        cloud_model.update(&mut app, |model, ctx| {
             // first, collapse all folders in folder 1
             model.collapse_all_in_location(
-                StoredObjectLocation::Folder(folder_1_id),
+                CloudObjectLocation::Folder(folder_1_id),
                 DriveIndexVariant::MainIndex,
                 ctx,
             );
 
             // folders 1, 4, and 5 should be collapsed
-            let folder_1 = folder_from_object_store_model(model, folder_1_id);
-            let folder_4 = folder_from_object_store_model(model, folder_4_id);
-            let folder_5 = folder_from_object_store_model(model, folder_5_id);
-            assert!(!folder_1.model.is_open);
-            assert!(!folder_4.model.is_open);
-            assert!(!folder_5.model.is_open);
+            let folder_1 = folder_from_cloud_model(model, folder_1_id);
+            let folder_4 = folder_from_cloud_model(model, folder_4_id);
+            let folder_5 = folder_from_cloud_model(model, folder_5_id);
+            assert!(!folder_1.model().is_open);
+            assert!(!folder_4.model().is_open);
+            assert!(!folder_5.model().is_open);
             // but the others are still open
-            let folder_2 = folder_from_object_store_model(model, folder_2_id);
-            let folder_3 = folder_from_object_store_model(model, folder_3_id);
-            let folder_6 = folder_from_object_store_model(model, folder_6_id);
-            let folder_7 = folder_from_object_store_model(model, folder_7_id);
-            assert!(folder_2.model.is_open);
-            assert!(folder_3.model.is_open);
-            assert!(folder_6.model.is_open);
-            assert!(folder_7.model.is_open);
+            let folder_2 = folder_from_cloud_model(model, folder_2_id);
+            let folder_3 = folder_from_cloud_model(model, folder_3_id);
+            let folder_6 = folder_from_cloud_model(model, folder_6_id);
+            let folder_7 = folder_from_cloud_model(model, folder_7_id);
+            assert!(folder_2.model().is_open);
+            assert!(folder_3.model().is_open);
+            assert!(folder_6.model().is_open);
+            assert!(folder_7.model().is_open);
 
             model.collapse_all_in_location(
-                StoredObjectLocation::Space(Default::default()),
+                CloudObjectLocation::Space(Default::default()),
                 DriveIndexVariant::MainIndex,
                 ctx,
             );
             // now all folders in this space are collapsed
-            let folder_1 = folder_from_object_store_model(model, folder_1_id);
-            let folder_2 = folder_from_object_store_model(model, folder_2_id);
-            let folder_3 = folder_from_object_store_model(model, folder_3_id);
-            let folder_4 = folder_from_object_store_model(model, folder_4_id);
-            let folder_5 = folder_from_object_store_model(model, folder_5_id);
-            let folder_6 = folder_from_object_store_model(model, folder_6_id);
-            let folder_7 = folder_from_object_store_model(model, folder_7_id);
-            assert!(!folder_1.model.is_open);
-            assert!(!folder_2.model.is_open);
-            assert!(!folder_3.model.is_open);
-            assert!(!folder_4.model.is_open);
-            assert!(!folder_5.model.is_open);
-            assert!(!folder_6.model.is_open);
-            assert!(!folder_7.model.is_open);
+            let folder_1 = folder_from_cloud_model(model, folder_1_id);
+            let folder_2 = folder_from_cloud_model(model, folder_2_id);
+            let folder_3 = folder_from_cloud_model(model, folder_3_id);
+            let folder_4 = folder_from_cloud_model(model, folder_4_id);
+            let folder_5 = folder_from_cloud_model(model, folder_5_id);
+            let folder_6 = folder_from_cloud_model(model, folder_6_id);
+            let folder_7 = folder_from_cloud_model(model, folder_7_id);
+            assert!(!folder_1.model().is_open);
+            assert!(!folder_2.model().is_open);
+            assert!(!folder_3.model().is_open);
+            assert!(!folder_4.model().is_open);
+            assert!(!folder_5.model().is_open);
+            assert!(!folder_6.model().is_open);
+            assert!(!folder_7.model().is_open);
         });
     })
 }
@@ -383,58 +382,58 @@ fn test_collapse_all_in_trash() {
         mock_cloud_folder(folder_7_id, "test7".to_string(), Some(folder_6_id)),
     ]
     .into_iter()
-    .map(|o| Box::new(o) as Box<dyn StoredObject>)
+    .map(|o| Box::new(o) as Box<dyn CloudObject>)
     .collect();
 
     App::test((), |mut app| async move {
         app.add_singleton_model(UserWorkspaces::default_mock);
-        let object_store_model = create_object_store_model(&mut app, folders);
+        let cloud_model = create_cloud_model(&mut app, folders);
 
-        object_store_model.update(&mut app, |model, ctx| {
+        cloud_model.update(&mut app, |model, ctx| {
             // first, collapse all folders in folder 1
             model.collapse_all_in_location(
-                StoredObjectLocation::Folder(folder_1_id),
+                CloudObjectLocation::Folder(folder_1_id),
                 DriveIndexVariant::Trash,
                 ctx,
             );
 
             // folders 1, 4 should be collapsed
-            let folder_1 = folder_from_object_store_model(model, folder_1_id);
-            let folder_4 = folder_from_object_store_model(model, folder_4_id);
-            assert!(!folder_1.model.is_open);
-            assert!(!folder_4.model.is_open);
+            let folder_1 = folder_from_cloud_model(model, folder_1_id);
+            let folder_4 = folder_from_cloud_model(model, folder_4_id);
+            assert!(!folder_1.model().is_open);
+            assert!(!folder_4.model().is_open);
             // but the others, including folder 5, are still open
-            let folder_2 = folder_from_object_store_model(model, folder_2_id);
-            let folder_3 = folder_from_object_store_model(model, folder_3_id);
-            let folder_5 = folder_from_object_store_model(model, folder_5_id);
-            let folder_6 = folder_from_object_store_model(model, folder_6_id);
-            let folder_7 = folder_from_object_store_model(model, folder_7_id);
-            assert!(folder_2.model.is_open);
-            assert!(folder_3.model.is_open);
-            assert!(folder_5.model.is_open);
-            assert!(folder_6.model.is_open);
-            assert!(folder_7.model.is_open);
+            let folder_2 = folder_from_cloud_model(model, folder_2_id);
+            let folder_3 = folder_from_cloud_model(model, folder_3_id);
+            let folder_5 = folder_from_cloud_model(model, folder_5_id);
+            let folder_6 = folder_from_cloud_model(model, folder_6_id);
+            let folder_7 = folder_from_cloud_model(model, folder_7_id);
+            assert!(folder_2.model().is_open);
+            assert!(folder_3.model().is_open);
+            assert!(folder_5.model().is_open);
+            assert!(folder_6.model().is_open);
+            assert!(folder_7.model().is_open);
 
             model.collapse_all_in_location(
-                StoredObjectLocation::Space(Default::default()),
+                CloudObjectLocation::Space(Default::default()),
                 DriveIndexVariant::Trash,
                 ctx,
             );
             // now all folders in this space are collapsed
-            let folder_1 = folder_from_object_store_model(model, folder_1_id);
-            let folder_2 = folder_from_object_store_model(model, folder_2_id);
-            let folder_3 = folder_from_object_store_model(model, folder_3_id);
-            let folder_4 = folder_from_object_store_model(model, folder_4_id);
-            let folder_5 = folder_from_object_store_model(model, folder_5_id);
-            let folder_6 = folder_from_object_store_model(model, folder_6_id);
-            let folder_7 = folder_from_object_store_model(model, folder_7_id);
-            assert!(!folder_1.model.is_open);
-            assert!(!folder_2.model.is_open);
-            assert!(!folder_3.model.is_open);
-            assert!(!folder_4.model.is_open);
-            assert!(!folder_5.model.is_open);
-            assert!(!folder_6.model.is_open);
-            assert!(!folder_7.model.is_open);
+            let folder_1 = folder_from_cloud_model(model, folder_1_id);
+            let folder_2 = folder_from_cloud_model(model, folder_2_id);
+            let folder_3 = folder_from_cloud_model(model, folder_3_id);
+            let folder_4 = folder_from_cloud_model(model, folder_4_id);
+            let folder_5 = folder_from_cloud_model(model, folder_5_id);
+            let folder_6 = folder_from_cloud_model(model, folder_6_id);
+            let folder_7 = folder_from_cloud_model(model, folder_7_id);
+            assert!(!folder_1.model().is_open);
+            assert!(!folder_2.model().is_open);
+            assert!(!folder_3.model().is_open);
+            assert!(!folder_4.model().is_open);
+            assert!(!folder_5.model().is_open);
+            assert!(!folder_6.model().is_open);
+            assert!(!folder_7.model().is_open);
         });
     })
 }
@@ -446,8 +445,8 @@ fn test_object_editor_timeout() {
         let notebook_id: SyncId = SyncId::ServerId(1.into());
         let notebook = mock_cloud_notebook(notebook_id, "test1".into(), None);
 
-        ObjectStoreModel::handle(&app).update(&mut app, |model, _ctx| {
-            // Add a notebook to ObjectStoreModel
+        CloudModel::handle(&app).update(&mut app, |model, _ctx| {
+            // Add a notebook to CloudModel
             model.add_object(notebook_id, notebook.clone());
 
             let notebook = model
@@ -458,7 +457,7 @@ fn test_object_editor_timeout() {
             notebook.metadata.current_editor_uid = Some("ian@warp.dev".to_string());
         });
 
-        let current_editor = ObjectStoreViewModel::handle(&app).read(&app, |view_model, ctx| {
+        let current_editor = CloudViewModel::handle(&app).read(&app, |view_model, ctx| {
             view_model
                 .object_current_editor(&notebook_id.uid(), ctx)
                 .expect("expect editor to be set")
@@ -466,7 +465,7 @@ fn test_object_editor_timeout() {
         // Assert that the current editor is an active other user
         assert_eq!(current_editor.state, EditorState::OtherUserActive);
 
-        ObjectStoreModel::handle(&app).update(&mut app, |model, _ctx| {
+        CloudModel::handle(&app).update(&mut app, |model, _ctx| {
             let notebook = model
                 .get_notebook_mut(&notebook_id)
                 .expect("notebook should exist");
@@ -479,7 +478,7 @@ fn test_object_editor_timeout() {
             notebook.metadata.metadata_last_updated_ts = Some(timeout_timestamp.into());
         });
 
-        let current_editor = ObjectStoreViewModel::handle(&app).read(&app, |view_model, ctx| {
+        let current_editor = CloudViewModel::handle(&app).read(&app, |view_model, ctx| {
             view_model
                 .object_current_editor(&notebook_id.uid(), ctx)
                 .expect("expect editor to be set")
@@ -501,13 +500,13 @@ fn test_breadcrumbs() {
         mock_cloud_folder(folder_3_id, "test3".to_string(), Some(folder_2_id)),
     ]
     .into_iter()
-    .map(|f| Box::new(f) as Box<dyn StoredObject>)
+    .map(|f| Box::new(f) as Box<dyn CloudObject>)
     .collect::<Vec<_>>();
 
     App::test((), |mut app| async move {
         initialize_app(&mut app, folders.clone());
 
-        ObjectStoreModel::handle(&app).read(&app, |_, ctx| {
+        CloudModel::handle(&app).read(&app, |_, ctx| {
             assert_eq!("Personal".to_string(), folders[0].breadcrumbs(ctx));
             assert_eq!("Personal / test1".to_string(), folders[1].breadcrumbs(ctx));
             assert_eq!(
@@ -522,12 +521,8 @@ fn test_breadcrumbs() {
 #[track_caller]
 fn assert_sorting_timestamp(id: ServerId, expected_ts: impl Into<ServerTimestamp>, app: &App) {
     let sorting_timestamp = app.read(|ctx| {
-        let object = ObjectStoreModel::as_ref(ctx).get_by_uid(&id.uid())?;
-        ObjectStoreViewModel::as_ref(ctx).object_sorting_timestamp(
-            object,
-            UpdateTimestamp::Revision,
-            ctx,
-        )
+        let object = CloudModel::as_ref(ctx).get_by_uid(&id.uid())?;
+        CloudViewModel::as_ref(ctx).object_sorting_timestamp(object, UpdateTimestamp::Revision, ctx)
     });
     assert_eq!(
         sorting_timestamp,
@@ -545,16 +540,16 @@ fn test_shared_personal_object() {
 
         let other_user = UserUid::new("other_user");
         let shared_notebook_id = SyncId::ServerId(123.into());
-        let shared_notebook = NotebookObject::new(
+        let shared_notebook = CloudNotebook::new(
             shared_notebook_id,
-            NotebookObjectModel {
+            CloudNotebookModel {
                 title: "Shared Notebook".to_string(),
                 data: "Hello".to_string(),
                 ai_document_id: None,
                 conversation_id: None,
             },
             mock_stored_metadata(),
-            StoredObjectPermissions {
+            CloudObjectPermissions {
                 owner: Owner::User {
                     user_uid: other_user,
                 },
@@ -564,12 +559,12 @@ fn test_shared_personal_object() {
             },
         );
 
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, ctx| {
-            object_store_model.add_object(shared_notebook_id, shared_notebook);
+        CloudModel::handle(&app).update(&mut app, |cloud_model, ctx| {
+            cloud_model.add_object(shared_notebook_id, shared_notebook);
 
-            let space = object_store_model
+            let space = cloud_model
                 .get_notebook(&shared_notebook_id)
-                .expect("Notebook is in ObjectStoreModel")
+                .expect("Notebook is in CloudModel")
                 .space(ctx);
             assert_eq!(space, Space::Shared);
         });
@@ -583,16 +578,16 @@ fn test_unshared_personal_object() {
         initialize_app(&mut app, Vec::new());
 
         let shared_notebook_id = SyncId::ServerId(123.into());
-        let shared_notebook = NotebookObject::new(
+        let shared_notebook = CloudNotebook::new(
             shared_notebook_id,
-            NotebookObjectModel {
+            CloudNotebookModel {
                 title: "Shared Notebook".to_string(),
                 data: "Hello".to_string(),
                 ai_document_id: None,
                 conversation_id: None,
             },
             mock_stored_metadata(),
-            StoredObjectPermissions {
+            CloudObjectPermissions {
                 owner: Owner::User {
                     user_uid: UserUid::new(TEST_USER_UID),
                 },
@@ -602,12 +597,12 @@ fn test_unshared_personal_object() {
             },
         );
 
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, ctx| {
-            object_store_model.add_object(shared_notebook_id, shared_notebook);
+        CloudModel::handle(&app).update(&mut app, |cloud_model, ctx| {
+            cloud_model.add_object(shared_notebook_id, shared_notebook);
 
-            let space = object_store_model
+            let space = cloud_model
                 .get_notebook(&shared_notebook_id)
-                .expect("Notebook is in ObjectStoreModel")
+                .expect("Notebook is in CloudModel")
                 .space(ctx);
             assert_eq!(space, Space::Personal);
         });
@@ -624,16 +619,16 @@ fn test_shared_team_object() {
         let team_uid = ServerId::from(456);
 
         let shared_notebook_id = SyncId::ServerId(123.into());
-        let shared_notebook = NotebookObject::new(
+        let shared_notebook = CloudNotebook::new(
             shared_notebook_id,
-            NotebookObjectModel {
+            CloudNotebookModel {
                 title: "Shared Notebook".to_string(),
                 data: "Hello".to_string(),
                 ai_document_id: None,
                 conversation_id: None,
             },
             mock_stored_metadata(),
-            StoredObjectPermissions {
+            CloudObjectPermissions {
                 owner: Owner::Team { team_uid },
                 guests: Vec::new(),
                 permissions_last_updated_ts: None,
@@ -641,12 +636,12 @@ fn test_shared_team_object() {
             },
         );
 
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, ctx| {
-            object_store_model.add_object(shared_notebook_id, shared_notebook);
+        CloudModel::handle(&app).update(&mut app, |cloud_model, ctx| {
+            cloud_model.add_object(shared_notebook_id, shared_notebook);
 
-            let space = object_store_model
+            let space = cloud_model
                 .get_notebook(&shared_notebook_id)
-                .expect("Notebook is in ObjectStoreModel")
+                .expect("Notebook is in CloudModel")
                 .space(ctx);
             assert_eq!(space, Space::Shared);
         });
@@ -663,16 +658,16 @@ fn test_shared_object_in_unshared_folder() {
         let other_user = UserUid::new("other_user");
         let unshared_folder_id = SyncId::ServerId(567.into());
         let shared_notebook_id = SyncId::ServerId(123.into());
-        let mut shared_notebook = NotebookObject::new(
+        let mut shared_notebook = CloudNotebook::new(
             shared_notebook_id,
-            NotebookObjectModel {
+            CloudNotebookModel {
                 title: "Shared Notebook".to_string(),
                 data: "Hello".to_string(),
                 ai_document_id: None,
                 conversation_id: None,
             },
             mock_stored_metadata(),
-            StoredObjectPermissions {
+            CloudObjectPermissions {
                 owner: Owner::User {
                     user_uid: other_user,
                 },
@@ -683,11 +678,11 @@ fn test_shared_object_in_unshared_folder() {
         );
         shared_notebook.metadata_mut().folder_id = Some(unshared_folder_id);
 
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, ctx| {
-            object_store_model.add_object(shared_notebook_id, shared_notebook);
-            let notebook = object_store_model
+        CloudModel::handle(&app).update(&mut app, |cloud_model, ctx| {
+            cloud_model.add_object(shared_notebook_id, shared_notebook);
+            let notebook = cloud_model
                 .get_notebook(&shared_notebook_id)
-                .expect("Notebook is in ObjectStoreModel");
+                .expect("Notebook is in CloudModel");
 
             // Check space-based APIs.
             assert_eq!(notebook.space(ctx), Space::Shared);
@@ -695,49 +690,49 @@ fn test_shared_object_in_unshared_folder() {
 
             // Check location-based APIs.
             assert_eq!(
-                notebook.location(object_store_model, ctx),
-                StoredObjectLocation::Space(Space::Shared)
+                notebook.location(cloud_model, ctx),
+                CloudObjectLocation::Space(Space::Shared)
             );
             assert!(notebook.metadata.folder_id.is_some());
 
             // Despite the missing parent folder, the notebook is not trashed.
-            assert!(!notebook.is_trashed(object_store_model));
+            assert!(!notebook.is_trashed(cloud_model));
 
             // Check that iteration APIs include the notebook where it's expected.
-            assert!(object_store_model
+            assert!(cloud_model
                 .active_cloud_objects_in_space(Space::Shared, ctx)
                 .any(|obj| obj.uid() == notebook.uid()));
-            assert!(object_store_model
+            assert!(cloud_model
                 .active_cloud_objects_in_location_without_descendents(
-                    StoredObjectLocation::Space(Space::Shared),
+                    CloudObjectLocation::Space(Space::Shared),
                     ctx
                 )
                 .any(|obj| obj.uid() == notebook.uid()));
             assert_eq!(
-                object_store_model
+                cloud_model
                     .trashed_cloud_objects_in_space(Space::Shared, ctx)
                     .count(),
                 0
             );
             assert_eq!(
-                object_store_model
+                cloud_model
                     .trashed_cloud_objects_in_location_without_descendents(
-                        StoredObjectLocation::Space(Space::Shared),
+                        CloudObjectLocation::Space(Space::Shared),
                         ctx
                     )
                     .count(),
                 0
             );
 
-            let folder_location = StoredObjectLocation::Folder(unshared_folder_id);
+            let folder_location = CloudObjectLocation::Folder(unshared_folder_id);
             assert_eq!(
-                object_store_model
+                cloud_model
                     .active_cloud_objects_in_location_without_descendents(folder_location, ctx)
                     .count(),
                 0
             );
             assert_eq!(
-                object_store_model
+                cloud_model
                     .trashed_cloud_objects_in_location_without_descendents(folder_location, ctx)
                     .count(),
                 0
@@ -747,7 +742,7 @@ fn test_shared_object_in_unshared_folder() {
 }
 
 /// Helper: compute active UIDs using the naive (non-memoized) is_trashed approach.
-fn naive_active_object_uids(model: &ObjectStoreModel) -> HashSet<String> {
+fn naive_active_object_uids(model: &CloudModel) -> HashSet<String> {
     model
         .as_cloud_objects()
         .filter(|obj| !obj.is_trashed(model))
@@ -758,7 +753,7 @@ fn naive_active_object_uids(model: &ObjectStoreModel) -> HashSet<String> {
 #[test]
 fn active_object_uids_matches_naive_with_no_trashed_objects() {
     let folder_id = SyncId::ServerId(1.into());
-    let objects: Vec<Box<dyn StoredObject>> = vec![
+    let objects: Vec<Box<dyn CloudObject>> = vec![
         Box::new(mock_cloud_folder(folder_id, "Folder".into(), None)),
         Box::new(mock_cloud_notebook(
             SyncId::ServerId(2.into()),
@@ -768,8 +763,8 @@ fn active_object_uids_matches_naive_with_no_trashed_objects() {
     ];
 
     App::test((), |mut app| async move {
-        let object_store_model = create_object_store_model(&mut app, objects);
-        object_store_model.read(&app, |model, _| {
+        let cloud_model = create_cloud_model(&mut app, objects);
+        cloud_model.read(&app, |model, _| {
             assert_eq!(model.active_object_uids(), naive_active_object_uids(model));
             assert_eq!(model.active_object_uids().len(), 2);
         });
@@ -780,7 +775,7 @@ fn active_object_uids_matches_naive_with_no_trashed_objects() {
 fn active_object_uids_matches_naive_with_directly_trashed_object() {
     let trashed_folder_id = SyncId::ServerId(1.into());
     let active_notebook_id = SyncId::ServerId(2.into());
-    let objects: Vec<Box<dyn StoredObject>> = vec![
+    let objects: Vec<Box<dyn CloudObject>> = vec![
         Box::new(mock_trashed_cloud_folder(
             trashed_folder_id,
             "Trashed Folder".into(),
@@ -794,8 +789,8 @@ fn active_object_uids_matches_naive_with_directly_trashed_object() {
     ];
 
     App::test((), |mut app| async move {
-        let object_store_model = create_object_store_model(&mut app, objects);
-        object_store_model.read(&app, |model, _| {
+        let cloud_model = create_cloud_model(&mut app, objects);
+        cloud_model.read(&app, |model, _| {
             let active = model.active_object_uids();
             assert_eq!(active, naive_active_object_uids(model));
             assert_eq!(active.len(), 1);
@@ -812,7 +807,7 @@ fn active_object_uids_matches_naive_with_indirectly_trashed_children() {
     let trashed_folder_id = SyncId::ServerId(1.into());
     let child_notebook_id = SyncId::ServerId(2.into());
     let active_notebook_id = SyncId::ServerId(3.into());
-    let objects: Vec<Box<dyn StoredObject>> = vec![
+    let objects: Vec<Box<dyn CloudObject>> = vec![
         Box::new(mock_trashed_cloud_folder(
             trashed_folder_id,
             "Trashed Folder".into(),
@@ -831,8 +826,8 @@ fn active_object_uids_matches_naive_with_indirectly_trashed_children() {
     ];
 
     App::test((), |mut app| async move {
-        let object_store_model = create_object_store_model(&mut app, objects);
-        object_store_model.read(&app, |model, _| {
+        let cloud_model = create_cloud_model(&mut app, objects);
+        cloud_model.read(&app, |model, _| {
             let active = model.active_object_uids();
             assert_eq!(active, naive_active_object_uids(model));
             assert_eq!(active.len(), 1);
@@ -849,7 +844,7 @@ fn active_object_uids_matches_naive_with_nested_trashed_folder() {
     let folder_b_id = SyncId::ServerId(2.into());
     let notebook_id = SyncId::ServerId(3.into());
     let active_notebook_id = SyncId::ServerId(4.into());
-    let objects: Vec<Box<dyn StoredObject>> = vec![
+    let objects: Vec<Box<dyn CloudObject>> = vec![
         Box::new(mock_trashed_cloud_folder(
             folder_a_id,
             "Folder A (trashed)".into(),
@@ -873,8 +868,8 @@ fn active_object_uids_matches_naive_with_nested_trashed_folder() {
     ];
 
     App::test((), |mut app| async move {
-        let object_store_model = create_object_store_model(&mut app, objects);
-        object_store_model.read(&app, |model, _| {
+        let cloud_model = create_cloud_model(&mut app, objects);
+        cloud_model.read(&app, |model, _| {
             let active = model.active_object_uids();
             assert_eq!(active, naive_active_object_uids(model));
             assert_eq!(active.len(), 1);
@@ -886,8 +881,8 @@ fn active_object_uids_matches_naive_with_nested_trashed_folder() {
 #[test]
 fn active_object_uids_matches_naive_with_empty_model() {
     App::test((), |mut app| async move {
-        let object_store_model = create_object_store_model(&mut app, vec![]);
-        object_store_model.read(&app, |model, _| {
+        let cloud_model = create_cloud_model(&mut app, vec![]);
+        cloud_model.read(&app, |model, _| {
             let active = model.active_object_uids();
             assert_eq!(active, naive_active_object_uids(model));
             assert!(active.is_empty());

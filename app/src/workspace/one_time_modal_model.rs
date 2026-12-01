@@ -11,7 +11,7 @@ use warpui::{Entity, ModelContext, SingletonEntity, WindowId};
 use super::hoa_onboarding;
 use crate::auth::{AuthManager, AuthManagerEvent};
 use crate::channel::{Channel, ChannelState};
-// ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除。
+// ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。
 use crate::settings::CodeSettings;
 use crate::terminal::general_settings::GeneralSettings;
 

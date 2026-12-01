@@ -10,9 +10,9 @@ use warpui::elements::{Highlight, Text};
 use warpui::{AppContext, SingletonEntity};
 
 use crate::appearance::Appearance;
-use crate::cloud_object::StoredObject;
+use crate::cloud_object::CloudObject;
 use crate::notebooks::manager::NotebookManager;
-use crate::notebooks::NotebookObject;
+use crate::notebooks::CloudNotebook;
 use crate::search::result_renderer::ItemHighlightState;
 use crate::server::ids::SyncId;
 
@@ -77,7 +77,7 @@ impl FuzzyMatchNotebookResult {
     /// Attempts to fuzzy match the `notebook`. Returns `None` if the `notebook` was not matched.
     pub fn try_match(
         query: &str,
-        notebook: &NotebookObject,
+        notebook: &CloudNotebook,
         app: &AppContext,
     ) -> Option<FuzzyMatchNotebookResult> {
         let name_match_result =

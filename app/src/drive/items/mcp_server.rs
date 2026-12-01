@@ -8,21 +8,21 @@ use warpui::elements::MouseStateHandle;
 use warpui::{AppContext, Element};
 
 use super::{WarpDriveItem, WarpDriveItemId};
-use crate::ai::mcp::MCPServerObject;
+use crate::ai::mcp::CloudMCPServer;
 use crate::appearance::Appearance;
-use crate::cloud_object::StoredObjectMetadata;
+use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::index::DriveIndexAction;
-use crate::drive::{DriveObjectType, ObjectTypeAndId};
+use crate::drive::{CloudObjectTypeAndId, DriveObjectType};
 use crate::themes::theme::Fill;
 
 #[derive(Clone)]
 pub struct WarpDriveMCPServer {
-    id: ObjectTypeAndId,
-    mcp_server: MCPServerObject,
+    id: CloudObjectTypeAndId,
+    mcp_server: CloudMCPServer,
 }
 
 impl WarpDriveMCPServer {
-    pub fn new(id: ObjectTypeAndId, mcp_server: MCPServerObject) -> Self {
+    pub fn new(id: CloudObjectTypeAndId, mcp_server: CloudMCPServer) -> Self {
         Self { id, mcp_server }
     }
 }
@@ -31,7 +31,7 @@ impl WarpDriveItem for WarpDriveMCPServer {
     fn display_name(&self) -> Option<String> {
         Some(self.mcp_server.model().string_model.name.clone())
     }
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.mcp_server.metadata)
     }
 

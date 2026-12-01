@@ -6,14 +6,16 @@
 
 use warpui::AppContext;
 
-use super::{GenericStringObjectFormat, JsonObjectType, ObjectType, StoredObject};
-use crate::cloud_object::update_manager::{InitiatedBy, ObjectOperation, OperationSuccessType};
+use super::{CloudObject, GenericStringObjectFormat, JsonObjectType, ObjectType};
+use crate::server::cloud_objects::update_manager::{
+    InitiatedBy, ObjectOperation, OperationSuccessType,
+};
 
-pub struct StoredObjectToastMessage;
+pub struct CloudObjectToastMessage;
 
-impl StoredObjectToastMessage {
+impl CloudObjectToastMessage {
     pub fn toast_message(
-        object: &dyn StoredObject,
+        object: &dyn CloudObject,
         operation: &ObjectOperation,
         success_type: &OperationSuccessType,
         app: &AppContext,

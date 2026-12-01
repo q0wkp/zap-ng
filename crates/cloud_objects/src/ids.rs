@@ -290,6 +290,18 @@ pub trait ToServerId {
     fn to_server_id(&self) -> ServerId;
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerIdAndType {
+    pub id: ServerId,
+    pub id_type: ObjectIdType,
+}
+
+impl ServerIdAndType {
+    pub fn sqlite_type_and_uid_hash(&self) -> HashedSqliteId {
+        self.id.sqlite_type_and_uid_hash(self.id_type)
+    }
+}
+
 #[macro_export]
 macro_rules! server_id_traits {
     ($t:ty, $prefix:literal) => {
@@ -356,5 +368,22 @@ server_id_traits! { FolderId, "Folder" }
 impl From<FolderId> for SyncId {
     fn from(id: FolderId) -> Self {
         Self::ServerId(id.into())
+    }
+}
+
+/// Object ID type that is common for all generic string objects.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+pub struct GenericStringObjectId(ServerId);
+crate::server_id_traits! { GenericStringObjectId, "GenericStringObject" }
+
+impl From<GenericStringObjectId> for SyncId {
+    fn from(id: GenericStringObjectId) -> Self {
+        Self::ServerId(id.into())
+    }
+}
+
+impl GenericStringObjectId {
+    pub fn uid(&self) -> ObjectUid {
+        self.0.uid()
     }
 }

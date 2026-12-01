@@ -34,11 +34,11 @@ use super::command_parser::{
 };
 use super::workflow::Argument;
 use super::workflow_view::env_var_selector::{EnvVarSelector, EnvVarSelectorEvent};
-use super::{AIWorkflowOrigin, WorkflowObject};
+use super::{AIWorkflowOrigin, CloudWorkflow};
 use crate::ai::blocklist::ai_brand_color;
 use crate::appearance::Appearance;
 use crate::cloud_object::model::actions::{ObjectActionType, ObjectActions};
-use crate::cloud_object::StoredObjectMetadataExt;
+use crate::cloud_object::CloudObjectMetadataExt;
 use crate::server::ids::SyncId;
 use crate::settings::InputModeSettings;
 use crate::terminal::block_list_viewport::InputMode;
@@ -251,7 +251,7 @@ impl WorkflowsMoreInfoView {
 
     fn render_edit_button(
         &self,
-        workflow: &WorkflowObject,
+        workflow: &CloudWorkflow,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
         let label = if workflow.model().data.is_agent_mode_workflow() {
@@ -265,7 +265,7 @@ impl WorkflowsMoreInfoView {
             Some(label.to_owned()),
             self.button_mouse_states.edit_cloud_workflow.clone(),
             move |ctx: &mut warpui::EventContext<'_>, _, _| {
-                ctx.dispatch_typed_action(TerminalAction::OpenWorkflowModalWithWorkflowObject(
+                ctx.dispatch_typed_action(TerminalAction::OpenWorkflowModalWithCloudWorkflow(
                     workflow.id,
                 ))
             },

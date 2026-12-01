@@ -811,13 +811,13 @@ pub struct UserProfile {
 
 #[derive(Insertable)]
 #[diesel(table_name = cloud_objects_refreshes)]
-pub struct NewObjectStoreRefresh {
+pub struct NewCloudObjectsRefresh {
     pub time_of_next_refresh: NaiveDateTime,
 }
 
 #[derive(Identifiable, Queryable)]
 #[diesel(table_name = cloud_objects_refreshes)]
-pub struct ObjectStoreRefresh {
+pub struct CloudObjectsRefresh {
     pub id: i32,
     pub time_of_next_refresh: NaiveDateTime,
 }
