@@ -20,7 +20,7 @@ use crate::ai::agent::{
 use crate::ai::block_context::BlockContext;
 use crate::ai::blocklist::BlocklistAIContextModel;
 use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel};
-use crate::ai::facts::AIFactObjectModel;
+use crate::ai::facts::CloudAIFactModel;
 use crate::ai::skills::list_skills;
 use crate::cloud_object::model::generic_string_model::{CloudStringObject, GenericStringObjectId};
 use crate::cloud_object::model::persistence::CloudModel;
@@ -295,7 +295,7 @@ fn get_object_attachment_payload(
             CloudModel::as_ref(ctx)
                 .get_by_uid(&uid.to_string())
                 .and_then(|object| {
-                    if let Some(ai_fact) = object.as_any().downcast_ref::<GenericCloudObject<GenericStringObjectId, AIFactObjectModel>>() {
+                    if let Some(ai_fact) = object.as_any().downcast_ref::<GenericCloudObject<GenericStringObjectId, CloudAIFactModel>>() {
                         let string_object = ai_fact as &dyn CloudStringObject;
                         let object_type =
                             generic_string_object_format_name(string_object.generic_string_object_format());

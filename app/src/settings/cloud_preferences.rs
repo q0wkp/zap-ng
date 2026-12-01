@@ -5,9 +5,6 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows platform detection.
 
 pub use cloud_object_models::{CloudPreference, CloudPreferenceModel, Platform, Preference};
-
-pub type PreferenceObject = CloudPreference;
-pub type PreferenceObjectModel = CloudPreferenceModel;
 use settings::macros::define_settings_group;
 use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
 
@@ -17,7 +14,7 @@ use crate::cloud_object::{
     GenericCloudObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
     UniquePer,
 };
-define_settings_group!(PreferencesSettings, settings: [
+define_settings_group!(CloudPreferencesSettings, settings: [
    settings_sync_enabled: IsSettingsSyncEnabled {
        type: bool,
        default: false,
@@ -31,7 +28,7 @@ define_settings_group!(PreferencesSettings, settings: [
 
 /// Defines a based model for syncing cloud preferences.
 impl StringModel for Preference {
-    type CloudObjectType = PreferenceObject;
+    type CloudObjectType = CloudPreference;
 
     fn model_type_name(&self) -> &'static str {
         "Preference"

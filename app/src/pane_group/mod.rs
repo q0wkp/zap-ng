@@ -82,7 +82,7 @@ use crate::code::view::{CodeView, CodeViewAction};
 use crate::code_review::comments::{AttachedReviewComment, PendingImportedReviewComment};
 use crate::code_review::diff_state::DiffMode;
 use crate::drive::items::WarpDriveItemId;
-use crate::drive::{ObjectTypeAndId, OpenWarpDriveObjectArgs};
+use crate::drive::{CloudObjectTypeAndId, OpenWarpDriveObjectArgs};
 use crate::env_vars::EnvVarCollectionType;
 use crate::features::FeatureFlag;
 use crate::launch_configs::launch_config::{self, PaneMode, PaneTemplateType};
@@ -533,7 +533,7 @@ pub enum Event {
     },
     ViewInWarpDrive(WarpDriveItemId),
     MoveToSpace {
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         space: Space,
     },
     PaneFocused,
@@ -1606,7 +1606,7 @@ impl PaneGroup {
             }
             LeafContents::Notebook(snapshot) => {
                 let pane: Box<dyn AnyPaneContent + 'static> = match snapshot {
-                    NotebookPaneSnapshot::NotebookObject {
+                    NotebookPaneSnapshot::CloudNotebook {
                         notebook_id,
                         settings,
                     } => Box::new(NotebookPane::restore(notebook_id, &settings, ctx)?),
@@ -1660,7 +1660,7 @@ impl PaneGroup {
             )),
             LeafContents::EnvVarCollection(snapshot) => {
                 let pane: Box<dyn AnyPaneContent + 'static> = match snapshot {
-                    EnvVarCollectionPaneSnapshot::EnvVarCollectionObject {
+                    EnvVarCollectionPaneSnapshot::CloudEnvVarCollection {
                         env_var_collection_id,
                     } => Box::new(EnvVarCollectionPane::restore(env_var_collection_id, ctx)?),
                 };
@@ -1676,7 +1676,7 @@ impl PaneGroup {
             }
             LeafContents::Workflow(snapshot) => {
                 let pane: Box<dyn AnyPaneContent + 'static> = match snapshot {
-                    WorkflowPaneSnapshot::WorkflowObject {
+                    WorkflowPaneSnapshot::CloudWorkflow {
                         workflow_id,
                         settings,
                     } => Box::new(WorkflowPane::restore(workflow_id, settings, ctx)?),

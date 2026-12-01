@@ -32,7 +32,7 @@ use crate::drive::index::{
 };
 use crate::drive::items::WarpDriveItem;
 use crate::drive::panel::WARP_DRIVE_POSITION_ID;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::menu::Menu;
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::{Icon, ICON_DIMENSIONS};
@@ -601,7 +601,9 @@ impl<'a> WarpDriveRow<'a> {
     fn render_icon(&self, style: UiComponentStyles) -> Box<dyn Element> {
         let icon_to_render = match self.item.warp_drive_id() {
             // This sets the icon color of folders correctly in color contrast cases, e.g. being dragged or focused
-            WarpDriveItemId::Object(ObjectTypeAndId::Folder(_)) if style == self.styles.dragged => {
+            WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(_))
+                if style == self.styles.dragged =>
+            {
                 self.item
                     .icon(self.appearance, Some(style.font_color.unwrap().into()))
             }
@@ -624,7 +626,7 @@ impl<'a> WarpDriveRow<'a> {
 
     fn render_secondary_icon(&self, style: UiComponentStyles) -> Box<dyn Element> {
         let icon_to_render = match self.item.warp_drive_id() {
-            WarpDriveItemId::Object(ObjectTypeAndId::Folder(_)) => self
+            WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(_)) => self
                 .item
                 .secondary_icon(Some(style.font_color.unwrap().into())),
             _ => self.item.secondary_icon(None),

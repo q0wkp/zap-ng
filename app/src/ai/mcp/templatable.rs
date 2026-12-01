@@ -4,16 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+
 pub use cloud_object_models::{
     CloudTemplatableMCPServer, CloudTemplatableMCPServerModel, GalleryData, JsonTemplate,
     TemplatableMCPServer, TemplateVariable,
 };
-
-pub type TemplatableMCPServerObject = CloudTemplatableMCPServer;
-pub type TemplatableMCPServerObjectModel = CloudTemplatableMCPServerModel;
-
-use std::collections::HashMap;
-
 use handlebars::get_arguments;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -38,7 +34,7 @@ impl CloudObjectUuid for TemplatableMCPServer {
 }
 
 impl StringModel for TemplatableMCPServer {
-    type CloudObjectType = TemplatableMCPServerObject;
+    type CloudObjectType = CloudTemplatableMCPServer;
 
     fn model_type_name(&self) -> &'static str {
         "MCP server"
@@ -79,7 +75,7 @@ impl StringModel for TemplatableMCPServer {
         &self,
         _id: SyncId,
         _appearance: &Appearance,
-        _templatable_mcp_server: &TemplatableMCPServerObject,
+        _templatable_mcp_server: &CloudTemplatableMCPServer,
     ) -> Option<Box<dyn WarpDriveItem>> {
         None
     }

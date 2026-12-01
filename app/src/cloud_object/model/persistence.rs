@@ -16,26 +16,26 @@ use warp_util::sync::Condition;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use super::generic_string_model::GenericStringObjectId;
-use crate::ai::execution_profiles::AIExecutionProfileObject;
+use crate::ai::execution_profiles::CloudAIExecutionProfile;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::{
     CloudModelType, CloudObject, CloudObjectLocation, GenericCloudObject,
     GenericStringObjectFormat, JsonObjectType, ObjectIdType, ObjectType, Owner, Revision, Space,
 };
-use crate::drive::folders::{FolderObject, FolderObjectModel};
+use crate::drive::folders::{CloudFolder, CloudFolderModel};
 use crate::drive::{
     should_auto_open_welcome_folder, write_has_auto_opened_welcome_folder_to_user_defaults,
-    DriveIndexVariant, ObjectTypeAndId,
+    CloudObjectTypeAndId, DriveIndexVariant,
 };
-use crate::env_vars::{EnvVarCollection, EnvVarCollectionObject, EnvVarCollectionObjectModel};
-use crate::notebooks::NotebookObject;
+use crate::env_vars::{CloudEnvVarCollection, CloudEnvVarCollectionModel, EnvVarCollection};
+use crate::notebooks::CloudNotebook;
 use crate::persistence::ModelEvent;
 use crate::server::ids::{HashableId, ObjectUid, SyncId, ToServerId};
 use crate::server_time::ServerTimestamp;
-use crate::settings::cloud_preferences::{PreferenceObject, PreferenceObjectModel};
+use crate::settings::cloud_preferences::{CloudPreference, CloudPreferenceModel};
 use crate::workflows::workflow::Workflow;
-use crate::workflows::workflow_enum::{WorkflowEnum, WorkflowEnumObject, WorkflowEnumObjectModel};
-use crate::workflows::{WorkflowObject, WorkflowObjectModel};
+use crate::workflows::workflow_enum::{CloudWorkflowEnum, CloudWorkflowEnumModel, WorkflowEnum};
+use crate::workflows::{CloudWorkflow, CloudWorkflowModel};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 // Equivalent to 24 hours
@@ -55,38 +55,38 @@ pub enum UpdateSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CloudModelEvent {
     ObjectMoved {
-        type_and_id: ObjectTypeAndId,
+        type_and_id: CloudObjectTypeAndId,
         source: UpdateSource,
         from_folder: Option<SyncId>,
         to_folder: Option<SyncId>,
     },
     ObjectUpdated {
-        type_and_id: ObjectTypeAndId,
+        type_and_id: CloudObjectTypeAndId,
         source: UpdateSource,
     },
     ObjectTrashed {
-        type_and_id: ObjectTypeAndId,
+        type_and_id: CloudObjectTypeAndId,
         source: UpdateSource,
     },
     ObjectUntrashed {
-        type_and_id: ObjectTypeAndId,
+        type_and_id: CloudObjectTypeAndId,
         source: UpdateSource,
     },
-    NotebookEditorChangedExternally {
+    NotebookEditorChangedFromServer {
         notebook_id: SyncId,
     },
     ObjectCreated {
-        type_and_id: ObjectTypeAndId,
+        type_and_id: CloudObjectTypeAndId,
     },
     /// An object was permanently deleted.
     ObjectDeleted {
-        type_and_id: ObjectTypeAndId,
+        type_and_id: CloudObjectTypeAndId,
         /// The parent folder of this object, since it's no longer in the model.
         folder_id: Option<SyncId>,
     },
     /// An object's permissioned were changed.
     ObjectPermissionsUpdated {
-        type_and_id: ObjectTypeAndId,
+        type_and_id: CloudObjectTypeAndId,
         source: UpdateSource,
     },
     /// An object identified by `id` was force expanded.
@@ -176,7 +176,7 @@ impl CloudModel {
             }
 
             if let CloudObjectLocation::Folder(target_folder_id) = new_location {
-                let folder_to_move: Option<&FolderObject> = object.into();
+                let folder_to_move: Option<&CloudFolder> = object.into();
                 if let Some(folder_to_move) = folder_to_move {
                     // We do not want to move a folder into itself.
                     if folder_to_move.id == target_folder_id {
@@ -388,7 +388,7 @@ impl CloudModel {
     ) {
         if let Some(notebook) = self.get_notebook_mut(&notebook_id) {
             notebook.metadata.set_current_editor(new_editor_uid.clone());
-            ctx.emit(CloudModelEvent::NotebookEditorChangedExternally { notebook_id });
+            ctx.emit(CloudModelEvent::NotebookEditorChangedFromServer { notebook_id });
             ctx.notify();
         }
     }
@@ -466,7 +466,7 @@ impl CloudModel {
         ctx: &mut ModelContext<Self>,
     ) {
         if let Some(workflow_object) = self.get_workflow_mut(&workflow_id) {
-            workflow_object.set_model(WorkflowObjectModel::new(workflow));
+            workflow_object.set_model(CloudWorkflowModel::new(workflow));
             ctx.emit(CloudModelEvent::ObjectUpdated {
                 type_and_id: workflow_object.object_type_and_id(),
                 source: UpdateSource::External,
@@ -482,12 +482,11 @@ impl CloudModel {
         ctx: &mut ModelContext<Self>,
     ) {
         if let Some(cloud_env_var_collection) = self
-            .get_object_of_type_mut::<GenericStringObjectId, EnvVarCollectionObjectModel>(
+            .get_object_of_type_mut::<GenericStringObjectId, CloudEnvVarCollectionModel>(
                 &env_var_collection_id,
             )
         {
-            cloud_env_var_collection
-                .set_model(EnvVarCollectionObjectModel::new(env_var_collection));
+            cloud_env_var_collection.set_model(CloudEnvVarCollectionModel::new(env_var_collection));
             ctx.emit(CloudModelEvent::ObjectUpdated {
                 type_and_id: cloud_env_var_collection.object_type_and_id(),
                 source: UpdateSource::External,
@@ -503,11 +502,11 @@ impl CloudModel {
         ctx: &mut ModelContext<Self>,
     ) {
         if let Some(cloud_workflow_enum) = self
-            .get_object_of_type_mut::<GenericStringObjectId, WorkflowEnumObjectModel>(
+            .get_object_of_type_mut::<GenericStringObjectId, CloudWorkflowEnumModel>(
                 &workflow_enum_id,
             )
         {
-            cloud_workflow_enum.set_model(WorkflowEnumObjectModel::new(workflow_enum));
+            cloud_workflow_enum.set_model(CloudWorkflowEnumModel::new(workflow_enum));
             ctx.emit(CloudModelEvent::ObjectUpdated {
                 type_and_id: cloud_workflow_enum.object_type_and_id(),
                 source: UpdateSource::External,
@@ -529,7 +528,7 @@ impl CloudModel {
                 FolderOpenState::Reversed => !folder.model().is_open,
             };
 
-            folder.set_model(FolderObjectModel {
+            folder.set_model(CloudFolderModel {
                 is_open,
                 is_warp_pack: folder.model().is_warp_pack,
                 name: folder.model().name.clone(),
@@ -593,7 +592,7 @@ impl CloudModel {
             DriveIndexVariant::MainIndex => self
                 .active_cloud_objects_in_location_without_descendents(location, app)
                 .for_each(|object| {
-                    let folder: Option<&FolderObject> = object.into();
+                    let folder: Option<&CloudFolder> = object.into();
                     if let Some(folder) = folder {
                         self.collapse_all_in_location_helper(
                             CloudObjectLocation::Folder(folder.id),
@@ -607,7 +606,7 @@ impl CloudModel {
                 if let CloudObjectLocation::Space(space) = location {
                     self.directly_trashed_cloud_objects_in_space(space, app)
                         .for_each(|object| {
-                            let folder: Option<&FolderObject> = object.into();
+                            let folder: Option<&CloudFolder> = object.into();
                             if let Some(folder) = folder {
                                 self.collapse_all_in_location_helper(
                                     CloudObjectLocation::Folder(folder.id),
@@ -622,7 +621,7 @@ impl CloudModel {
                         location, app,
                     )
                     .for_each(|object| {
-                        let folder: Option<&FolderObject> = object.into();
+                        let folder: Option<&CloudFolder> = object.into();
                         if let Some(folder) = folder {
                             self.collapse_all_in_location_helper(
                                 CloudObjectLocation::Folder(folder.id),
@@ -661,7 +660,7 @@ impl CloudModel {
         };
 
         let parent_folder_id = object.metadata().folder_id;
-        let folder: Option<&FolderObject> = object.into();
+        let folder: Option<&CloudFolder> = object.into();
 
         if let Some(folder) = folder {
             self.set_folder_open_state(folder.id, FolderOpenState::Open, ctx);
@@ -672,23 +671,23 @@ impl CloudModel {
         }
     }
 
-    /// Force expands object and its ancestors when given a ObjectTypeAndId input
+    /// Force expands object and its ancestors when given a CloudObjectTypeAndId input
     pub fn force_expand_object_and_ancestors_cloud_id(
         &mut self,
-        id: ObjectTypeAndId,
+        id: CloudObjectTypeAndId,
         ctx: &mut ModelContext<Self>,
     ) {
         match id {
-            ObjectTypeAndId::Notebook(sync_id) => {
+            CloudObjectTypeAndId::Notebook(sync_id) => {
                 self.force_expand_object_and_ancestors(sync_id, ctx)
             }
-            ObjectTypeAndId::Workflow(sync_id) => {
+            CloudObjectTypeAndId::Workflow(sync_id) => {
                 self.force_expand_object_and_ancestors(sync_id, ctx)
             }
-            ObjectTypeAndId::Folder(sync_id) => {
+            CloudObjectTypeAndId::Folder(sync_id) => {
                 self.force_expand_object_and_ancestors(sync_id, ctx)
             }
-            ObjectTypeAndId::GenericStringObject { object_type, id } => {
+            CloudObjectTypeAndId::GenericStringObject { object_type, id } => {
                 if let GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection) =
                     object_type
                 {
@@ -765,23 +764,23 @@ impl CloudModel {
         })
     }
 
-    pub fn get_folder_by_uid(&self, uid: &str) -> Option<&FolderObject> {
+    pub fn get_folder_by_uid(&self, uid: &str) -> Option<&CloudFolder> {
         self.objects_by_id.get(uid).and_then(|object| object.into())
     }
 
-    pub fn get_folder(&self, folder_id: &SyncId) -> Option<&FolderObject> {
+    pub fn get_folder(&self, folder_id: &SyncId) -> Option<&CloudFolder> {
         self.objects_by_id
             .get(&folder_id.uid())
             .and_then(|object| object.into())
     }
 
-    pub fn get_folder_mut(&mut self, folder_id: &SyncId) -> Option<&mut FolderObject> {
+    pub fn get_folder_mut(&mut self, folder_id: &SyncId) -> Option<&mut CloudFolder> {
         self.objects_by_id
             .get_mut(&folder_id.uid())
             .and_then(|object| object.into())
     }
 
-    pub fn get_all_exportable_object_ids(&self) -> Vec<ObjectTypeAndId> {
+    pub fn get_all_exportable_object_ids(&self) -> Vec<CloudObjectTypeAndId> {
         self.objects_by_id
             .values()
             .filter(|object| object.can_export())
@@ -791,7 +790,7 @@ impl CloudModel {
 
     #[allow(unused)]
     /// Returns only active (not trashed) folders in object store.
-    pub fn get_all_active_folders(&self) -> impl Iterator<Item = &FolderObject> {
+    pub fn get_all_active_folders(&self) -> impl Iterator<Item = &CloudFolder> {
         self.objects_by_id
             .values()
             .filter(|object| !object.is_trashed(self))
@@ -799,23 +798,23 @@ impl CloudModel {
     }
 
     /// Returns all folders (trashed or not) in object store.
-    pub fn get_all_active_and_inactive_folders(&self) -> impl Iterator<Item = &FolderObject> {
+    pub fn get_all_active_and_inactive_folders(&self) -> impl Iterator<Item = &CloudFolder> {
         self.objects_by_id
             .values()
             .filter_map(|object| object.into())
     }
 
-    pub fn get_workflow(&self, workflow_id: &SyncId) -> Option<&WorkflowObject> {
+    pub fn get_workflow(&self, workflow_id: &SyncId) -> Option<&CloudWorkflow> {
         self.objects_by_id
             .get(&workflow_id.uid())
             .and_then(|object| object.into())
     }
 
-    pub fn get_workflow_by_uid(&self, uid: &str) -> Option<&WorkflowObject> {
+    pub fn get_workflow_by_uid(&self, uid: &str) -> Option<&CloudWorkflow> {
         self.objects_by_id.get(uid).and_then(|object| object.into())
     }
 
-    pub fn get_workflow_enum(&self, enum_id: &SyncId) -> Option<&WorkflowEnumObject> {
+    pub fn get_workflow_enum(&self, enum_id: &SyncId) -> Option<&CloudWorkflowEnum> {
         self.objects_by_id
             .get(&enum_id.uid())
             .and_then(|object| object.into())
@@ -824,26 +823,26 @@ impl CloudModel {
     pub fn get_ai_execution_profile(
         &self,
         profile_id: &SyncId,
-    ) -> Option<&AIExecutionProfileObject> {
+    ) -> Option<&CloudAIExecutionProfile> {
         self.objects_by_id
             .get(&profile_id.uid())
             .and_then(|object| object.into())
     }
 
-    pub fn get_workflow_enum_mut(&mut self, enum_id: &SyncId) -> Option<&mut WorkflowEnumObject> {
+    pub fn get_workflow_enum_mut(&mut self, enum_id: &SyncId) -> Option<&mut CloudWorkflowEnum> {
         self.objects_by_id
             .get_mut(&enum_id.uid())
             .and_then(|object| object.into())
     }
 
-    pub fn get_workflow_mut(&mut self, workflow_id: &SyncId) -> Option<&mut WorkflowObject> {
+    pub fn get_workflow_mut(&mut self, workflow_id: &SyncId) -> Option<&mut CloudWorkflow> {
         self.objects_by_id
             .get_mut(&workflow_id.uid())
             .and_then(|object| object.into())
     }
 
     /// Returns only active (not trashed) workflows in object store.
-    pub fn get_all_active_workflows(&self) -> impl Iterator<Item = &WorkflowObject> {
+    pub fn get_all_active_workflows(&self) -> impl Iterator<Item = &CloudWorkflow> {
         self.objects_by_id
             .values()
             .filter(|object| !object.is_trashed(self))
@@ -851,7 +850,7 @@ impl CloudModel {
     }
 
     /// Returns all workflows (trashed or not) in object store.
-    pub fn get_all_active_and_inactive_workflows(&self) -> impl Iterator<Item = &WorkflowObject> {
+    pub fn get_all_active_and_inactive_workflows(&self) -> impl Iterator<Item = &CloudWorkflow> {
         self.objects_by_id
             .values()
             .filter_map(|object| object.into())
@@ -860,7 +859,7 @@ impl CloudModel {
     /// Returns all workflows (trashed or not) in object store.
     pub fn get_all_active_and_inactive_workflows_mut(
         &mut self,
-    ) -> impl Iterator<Item = &mut WorkflowObject> {
+    ) -> impl Iterator<Item = &mut CloudWorkflow> {
         self.objects_by_id
             .values_mut()
             .filter_map(|object| object.into())
@@ -871,7 +870,7 @@ impl CloudModel {
         &'a self,
         space: Space,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a WorkflowObject> + 'a {
+    ) -> impl Iterator<Item = &'a CloudWorkflow> + 'a {
         self.active_cloud_objects_in_space(space, app)
             .filter_map(|object| object.into())
     }
@@ -881,7 +880,7 @@ impl CloudModel {
         &'a self,
         space: Space,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a WorkflowObject> + 'a {
+    ) -> impl Iterator<Item = &'a CloudWorkflow> + 'a {
         self.active_non_welcome_cloud_objects_in_space(space, app)
             .filter_map(|object| object.into())
     }
@@ -891,7 +890,7 @@ impl CloudModel {
         &'a self,
         space: Space,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a NotebookObject> + 'a {
+    ) -> impl Iterator<Item = &'a CloudNotebook> + 'a {
         self.active_cloud_objects_in_space(space, app)
             .filter_map(|object| object.into())
     }
@@ -901,7 +900,7 @@ impl CloudModel {
         &'a self,
         space: Space,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a NotebookObject> + 'a {
+    ) -> impl Iterator<Item = &'a CloudNotebook> + 'a {
         self.active_non_welcome_cloud_objects_in_space(space, app)
             .filter_map(|object| object.into())
     }
@@ -911,7 +910,7 @@ impl CloudModel {
         &'a self,
         space: Space,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a EnvVarCollectionObject> + 'a {
+    ) -> impl Iterator<Item = &'a CloudEnvVarCollection> + 'a {
         self.active_non_welcome_cloud_objects_in_space(space, app)
             .filter_map(|object| object.into())
     }
@@ -921,17 +920,17 @@ impl CloudModel {
         &'a self,
         owner: Owner,
         _: &'a AppContext,
-    ) -> impl Iterator<Item = &'a WorkflowEnumObject> + 'a {
+    ) -> impl Iterator<Item = &'a CloudWorkflowEnum> + 'a {
         self.objects_by_id
             .values()
             .filter(move |object| !object.is_trashed(self) && object.permissions().owner == owner)
             .filter_map(|object| object.into())
     }
 
-    /// Returns a map of PreferenceObject models keyed by their storage key.
-    pub fn get_all_preferences_by_storage_key(&self) -> HashMap<String, &PreferenceObject> {
+    /// Returns a map of CloudPreference models keyed by their storage key.
+    pub fn get_all_cloud_preferences_by_storage_key(&self) -> HashMap<String, &CloudPreference> {
         let mut keys: HashSet<String> = HashSet::new();
-        self.get_all_objects_of_type::<GenericStringObjectId, PreferenceObjectModel>()
+        self.get_all_objects_of_type::<GenericStringObjectId, CloudPreferenceModel>()
             .map(|cloud_prefs| {
                 if keys.contains(&cloud_prefs.model().string_model.storage_key) {
                     log::warn!(
@@ -981,17 +980,17 @@ impl CloudModel {
             .filter_map(|object| object.into())
     }
 
-    pub fn get_notebook(&self, notebook_id: &SyncId) -> Option<&NotebookObject> {
+    pub fn get_notebook(&self, notebook_id: &SyncId) -> Option<&CloudNotebook> {
         self.objects_by_id
             .get(&notebook_id.uid())
             .and_then(|object| object.into())
     }
 
-    pub fn get_notebook_by_uid(&self, uid: &str) -> Option<&NotebookObject> {
+    pub fn get_notebook_by_uid(&self, uid: &str) -> Option<&CloudNotebook> {
         self.objects_by_id.get(uid).and_then(|object| object.into())
     }
 
-    pub fn get_notebook_mut(&mut self, notebook_id: &SyncId) -> Option<&mut NotebookObject> {
+    pub fn get_notebook_mut(&mut self, notebook_id: &SyncId) -> Option<&mut CloudNotebook> {
         self.objects_by_id
             .get_mut(&notebook_id.uid())
             .and_then(|notebook| notebook.into())
@@ -1000,20 +999,20 @@ impl CloudModel {
     pub fn get_env_var_collection(
         &self,
         env_var_collection_id: &SyncId,
-    ) -> Option<&EnvVarCollectionObject> {
+    ) -> Option<&CloudEnvVarCollection> {
         self.objects_by_id
             .get(&env_var_collection_id.uid())
             .and_then(|object| object.into())
     }
 
-    pub fn get_env_var_collection_by_uid(&self, uid: &str) -> Option<&EnvVarCollectionObject> {
+    pub fn get_env_var_collection_by_uid(&self, uid: &str) -> Option<&CloudEnvVarCollection> {
         self.objects_by_id.get(uid).and_then(|object| object.into())
     }
 
     /// Returns only active (not trashed) EVCs in object store.
     pub fn get_all_active_env_var_collections(
         &self,
-    ) -> impl Iterator<Item = &EnvVarCollectionObject> {
+    ) -> impl Iterator<Item = &CloudEnvVarCollection> {
         self.objects_by_id
             .values()
             .filter(|object| !object.is_trashed(self))
@@ -1027,7 +1026,7 @@ impl CloudModel {
     }
 
     /// Returns only active (not trashed) notebooks in object store.
-    pub fn get_all_active_notebooks(&self) -> impl Iterator<Item = &NotebookObject> {
+    pub fn get_all_active_notebooks(&self) -> impl Iterator<Item = &CloudNotebook> {
         self.objects_by_id
             .values()
             .filter(|object| !object.is_trashed(self))
@@ -1035,7 +1034,7 @@ impl CloudModel {
     }
 
     /// Returns all notebooks (trashed or not) in object store.
-    pub fn get_all_active_and_inactive_notebooks(&self) -> impl Iterator<Item = &NotebookObject> {
+    pub fn get_all_active_and_inactive_notebooks(&self) -> impl Iterator<Item = &CloudNotebook> {
         self.objects_by_id
             .values()
             .filter_map(|object| object.into())
@@ -1160,7 +1159,7 @@ impl CloudModel {
         self.trashed_cloud_objects_in_location_without_descendents(location, app)
             .for_each(|object| {
                 trashed_objects.push(object.object_type());
-                let folder: Option<&FolderObject> = object.into();
+                let folder: Option<&CloudFolder> = object.into();
                 // If any of the direct descendants are folders, recursively traverse through them
                 if let Some(folder) = folder {
                     self.trashed_cloud_object_types_in_location_with_descendants_helper(
@@ -1301,7 +1300,7 @@ impl CloudModel {
     // If the object is a folder and a welcome object, open it if we haven't opened a welcome folder before.
     fn maybe_open_welcome_folder(&mut self, object_id: &SyncId, ctx: &mut ModelContext<Self>) {
         if let Some(object) = self.get_by_uid(&object_id.uid()) {
-            let folder: Option<&FolderObject> = object.into();
+            let folder: Option<&CloudFolder> = object.into();
             if let Some(folder) = folder {
                 if folder.metadata().is_welcome_object {
                     // Doing this as a nested check as a slight optimization

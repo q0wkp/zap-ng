@@ -25,7 +25,7 @@ use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
-use crate::ai::mcp::templatable::TemplatableMCPServerObject;
+use crate::ai::mcp::templatable::CloudTemplatableMCPServer;
 use crate::ai::mcp::{MCPServerState, TemplatableMCPServerManager};
 use crate::appearance::Appearance;
 use crate::cloud_object::{CloudObject, CloudObjectUuidLookup};
@@ -615,7 +615,7 @@ impl ServerCardView {
 
         match self.item_id {
             ServerCardItemId::TemplatableMCP(template_uuid) => {
-                let server_object = TemplatableMCPServerObject::get_by_uuid(&template_uuid, app);
+                let server_object = CloudTemplatableMCPServer::get_by_uuid(&template_uuid, app);
                 if let Some(server_object) = server_object {
                     lines.push(format!("Template sync id: {}", server_object.sync_id()));
                 }
@@ -630,8 +630,7 @@ impl ServerCardView {
                         Some(uuid) => format!("Gallery Id: {uuid}"),
                         None => "Gallery Id: None".to_string(),
                     };
-                    let server_object =
-                        TemplatableMCPServerObject::get_by_uuid(&template_uuid, app);
+                    let server_object = CloudTemplatableMCPServer::get_by_uuid(&template_uuid, app);
                     let template_sync_id_text = match server_object {
                         Some(server_object) => {
                             format!("Template sync id: {}", server_object.sync_id())

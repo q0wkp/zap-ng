@@ -9,7 +9,7 @@ use cloud_objects::ids::ServerId;
 fn test_roundtrip_guests() {
     let guests = vec![
         CloudObjectGuest {
-            subject: Subject::User(UserKind::Account(UserUid::new("local_user_uid"))),
+            subject: Subject::User(UserKind::Account(UserUid::new("firebase_uid"))),
             access_level: SharingAccessLevel::Edit,
             source: None,
         },

@@ -14,7 +14,7 @@ use crate::cloud_object::{
     GenericStringObjectUniqueKey, ObjectType, SerializedModel,
 };
 use crate::drive::items::WarpDriveItem;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::persistence::ModelEvent;
 use crate::server::ids::{ObjectUid, ServerId, SyncId};
 
@@ -155,8 +155,8 @@ where
         ObjectType::GenericStringObject(M::model_format())
     }
 
-    fn object_type_and_id(&self, id: SyncId) -> ObjectTypeAndId {
-        ObjectTypeAndId::GenericStringObject {
+    fn object_type_and_id(&self, id: SyncId) -> CloudObjectTypeAndId {
+        CloudObjectTypeAndId::GenericStringObject {
             object_type: M::model_format(),
             id,
         }

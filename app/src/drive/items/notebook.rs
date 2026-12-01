@@ -13,19 +13,19 @@ use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
 use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::index::DriveIndexAction;
-use crate::drive::{DriveObjectType, ObjectTypeAndId};
-use crate::notebooks::NotebookObject;
+use crate::drive::{CloudObjectTypeAndId, DriveObjectType};
+use crate::notebooks::CloudNotebook;
 use crate::themes::theme::Fill;
 
 #[derive(Clone)]
 pub struct WarpDriveNotebook {
-    id: ObjectTypeAndId,
-    notebook: NotebookObject,
+    id: CloudObjectTypeAndId,
+    notebook: CloudNotebook,
     is_ai_document: bool,
 }
 
 impl WarpDriveNotebook {
-    pub fn new(id: ObjectTypeAndId, notebook: NotebookObject, is_ai_document: bool) -> Self {
+    pub fn new(id: CloudObjectTypeAndId, notebook: CloudNotebook, is_ai_document: bool) -> Self {
         Self {
             id,
             notebook,

@@ -36,7 +36,7 @@ use crate::editor::{
 };
 use crate::keyboard::{write_custom_keybinding, UserDefinedKeybinding};
 use crate::search_bar::SearchBar;
-use crate::settings::PreferencesSettings;
+use crate::settings::CloudPreferencesSettings;
 use crate::util::bindings::{
     filter_bindings_including_keystroke, reset_keybinding_to_default, set_custom_keybinding,
     CommandBinding,
@@ -1147,7 +1147,8 @@ impl SettingsWidget for KeybindingsWidget {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        let local_only_icon_state = if *PreferencesSettings::as_ref(app).settings_sync_enabled {
+        let local_only_icon_state = if *CloudPreferencesSettings::as_ref(app).settings_sync_enabled
+        {
             Some(LocalOnlyIconState::Visible {
                 mouse_state: self.local_only_icon_mouse_state.clone(),
                 custom_tooltip: Some(crate::t!("settings-keybindings-not-synced-tooltip")),

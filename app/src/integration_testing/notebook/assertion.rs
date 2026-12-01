@@ -16,10 +16,10 @@ use crate::integration_testing::cloud_object::assert_metadata_revision;
 use crate::integration_testing::terminal::util::ExpectedOutput;
 use crate::integration_testing::view_getters::{notebook_view, terminal_view};
 use crate::notebooks::notebook::NotebookView;
-use crate::notebooks::{NotebookId, NotebookObjectModel};
+use crate::notebooks::{CloudNotebookModel, NotebookId};
 use crate::pane_group::PaneGroup;
 use crate::server::ids::SyncId;
-use crate::settings::{Preference, PreferenceObjectModel};
+use crate::settings::{CloudPreferenceModel, Preference};
 
 /// Asserts that the notebook in the given pane has the expected Markdown content.
 pub fn assert_notebook_contents(
@@ -45,7 +45,7 @@ pub fn assert_cloud_preference_exists(expected_preference: Preference) -> Assert
             app.get_singleton_model_handle::<CloudModel>()
                 .read(app, |cloud_model, _| {
                     let object = cloud_model
-                        .get_all_objects_of_type::<GenericStringObjectId, PreferenceObjectModel>()
+                        .get_all_objects_of_type::<GenericStringObjectId, CloudPreferenceModel>()
                         .find(|p| p.model().string_model == expected_preference)
                         .expect("Expected to find a matching preference object");
                     object.model().string_model.clone()
@@ -63,7 +63,7 @@ pub fn assert_notebook_metadata_revision(
     id: impl AsRef<str>,
     expected_revision: i64,
 ) -> AssertionCallback {
-    assert_metadata_revision::<NotebookId, NotebookObjectModel>(id.as_ref(), expected_revision)
+    assert_metadata_revision::<NotebookId, CloudNotebookModel>(id.as_ref(), expected_revision)
 }
 
 /// Asserts that a pane has the given notebook open.

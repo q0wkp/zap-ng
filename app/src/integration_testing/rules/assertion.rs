@@ -8,7 +8,7 @@ use warpui::integration::{AssertionCallback, AssertionWithDataCallback};
 use warpui::{async_assert, async_assert_eq, AppContext, SingletonEntity};
 
 use crate::ai::facts::view::AIFactPage;
-use crate::ai::facts::AIFactObjectModel;
+use crate::ai::facts::CloudAIFactModel;
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::integration_testing::view_getters::workspace_view;
@@ -25,7 +25,7 @@ pub fn assert_rule_exists(
         let sync_id: &SyncId = data.get(&expected_id_key).expect("No saved AI fact ID");
         CloudModel::handle(app).read(app, |cloud_model, _| {
             if let Some(ai_fact) =
-                cloud_model.get_object_of_type::<GenericStringObjectId, AIFactObjectModel>(sync_id)
+                cloud_model.get_object_of_type::<GenericStringObjectId, CloudAIFactModel>(sync_id)
             {
                 let content = match &ai_fact.model().string_model {
                     crate::ai::facts::AIFact::Memory(memory) => &memory.content,
@@ -51,7 +51,7 @@ pub fn assert_rule_count(expected_count: usize) -> AssertionCallback {
 /// Helper function to count AI facts in the object store
 pub fn rule_count(cloud_model: &CloudModel, _ctx: &AppContext) -> usize {
     cloud_model
-        .get_all_objects_of_type::<GenericStringObjectId, AIFactObjectModel>()
+        .get_all_objects_of_type::<GenericStringObjectId, CloudAIFactModel>()
         .count()
 }
 

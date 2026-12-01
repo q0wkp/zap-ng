@@ -18,7 +18,7 @@ pub fn user_profile_from_persistence(
     user_profile: crate::persistence::model::UserProfile,
 ) -> UserProfileWithUID {
     UserProfileWithUID {
-        local_user_uid: UserUid::new(&user_profile.firebase_uid),
+        firebase_uid: UserUid::new(&user_profile.firebase_uid),
         display_name: user_profile.display_name,
         email: user_profile.email,
         photo_url: user_profile.photo_url,
@@ -58,7 +58,7 @@ impl UserProfiles {
     pub fn insert_profiles(&mut self, user_profiles: &Vec<UserProfileWithUID>) {
         for user_profile in user_profiles {
             self.users_by_id.insert(
-                user_profile.local_user_uid,
+                user_profile.firebase_uid,
                 UserProfileData {
                     display_name: user_profile.display_name.clone(),
                     email: user_profile.email.clone(),

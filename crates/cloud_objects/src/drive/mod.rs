@@ -10,7 +10,7 @@ use crate::ids::{HashedSqliteId, ObjectUid, ServerId, SyncId};
 /// Enum to use to pass down type and id between actions to avoid multiplying actions whenever we
 /// need to pass the object id etc.
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
-pub enum ObjectTypeAndId {
+pub enum CloudObjectTypeAndId {
     Notebook(SyncId),
     Workflow(SyncId),
     Folder(SyncId),
@@ -20,7 +20,7 @@ pub enum ObjectTypeAndId {
     },
 }
 
-impl ObjectTypeAndId {
+impl CloudObjectTypeAndId {
     pub fn from_id_and_type(id: SyncId, object_type: ObjectType) -> Self {
         match object_type {
             ObjectType::Notebook => Self::Notebook(id),
@@ -53,10 +53,10 @@ impl ObjectTypeAndId {
 
     pub fn sqlite_uid_hash(self) -> HashedSqliteId {
         match self {
-            ObjectTypeAndId::Notebook(id) => id.sqlite_uid_hash(ObjectIdType::Notebook),
-            ObjectTypeAndId::Workflow(id) => id.sqlite_uid_hash(ObjectIdType::Workflow),
-            ObjectTypeAndId::Folder(id) => id.sqlite_uid_hash(ObjectIdType::Folder),
-            ObjectTypeAndId::GenericStringObject { object_type: _, id } => {
+            CloudObjectTypeAndId::Notebook(id) => id.sqlite_uid_hash(ObjectIdType::Notebook),
+            CloudObjectTypeAndId::Workflow(id) => id.sqlite_uid_hash(ObjectIdType::Workflow),
+            CloudObjectTypeAndId::Folder(id) => id.sqlite_uid_hash(ObjectIdType::Folder),
+            CloudObjectTypeAndId::GenericStringObject { object_type: _, id } => {
                 id.sqlite_uid_hash(ObjectIdType::GenericStringObject)
             }
         }
@@ -64,19 +64,19 @@ impl ObjectTypeAndId {
 
     pub fn object_id_type(&self) -> ObjectIdType {
         match self {
-            ObjectTypeAndId::Notebook(_) => ObjectIdType::Notebook,
-            ObjectTypeAndId::Workflow(_) => ObjectIdType::Workflow,
-            ObjectTypeAndId::GenericStringObject { .. } => ObjectIdType::GenericStringObject,
-            ObjectTypeAndId::Folder(_) => ObjectIdType::Folder,
+            CloudObjectTypeAndId::Notebook(_) => ObjectIdType::Notebook,
+            CloudObjectTypeAndId::Workflow(_) => ObjectIdType::Workflow,
+            CloudObjectTypeAndId::GenericStringObject { .. } => ObjectIdType::GenericStringObject,
+            CloudObjectTypeAndId::Folder(_) => ObjectIdType::Folder,
         }
     }
 
     pub fn object_type(&self) -> ObjectType {
         match self {
-            ObjectTypeAndId::Notebook(_) => ObjectType::Notebook,
-            ObjectTypeAndId::Workflow(_) => ObjectType::Workflow,
-            ObjectTypeAndId::Folder(_) => ObjectType::Folder,
-            ObjectTypeAndId::GenericStringObject { object_type, .. } => {
+            CloudObjectTypeAndId::Notebook(_) => ObjectType::Notebook,
+            CloudObjectTypeAndId::Workflow(_) => ObjectType::Workflow,
+            CloudObjectTypeAndId::Folder(_) => ObjectType::Folder,
+            CloudObjectTypeAndId::GenericStringObject { object_type, .. } => {
                 ObjectType::GenericStringObject(*object_type)
             }
         }
@@ -84,23 +84,23 @@ impl ObjectTypeAndId {
 
     pub fn as_folder_id(self) -> Option<SyncId> {
         match self {
-            ObjectTypeAndId::Notebook(_) => None,
-            ObjectTypeAndId::Workflow(_) => None,
-            ObjectTypeAndId::GenericStringObject { .. } => None,
-            ObjectTypeAndId::Folder(f) => Some(f),
+            CloudObjectTypeAndId::Notebook(_) => None,
+            CloudObjectTypeAndId::Workflow(_) => None,
+            CloudObjectTypeAndId::GenericStringObject { .. } => None,
+            CloudObjectTypeAndId::Folder(f) => Some(f),
         }
     }
 
     pub fn as_notebook_id(self) -> Option<SyncId> {
         match self {
-            ObjectTypeAndId::Notebook(id) => Some(id),
+            CloudObjectTypeAndId::Notebook(id) => Some(id),
             _ => None,
         }
     }
 
     pub fn as_generic_string_object_id(self) -> Option<SyncId> {
         match self {
-            ObjectTypeAndId::GenericStringObject { object_type: _, id } => Some(id),
+            CloudObjectTypeAndId::GenericStringObject { object_type: _, id } => Some(id),
             _ => None,
         }
     }
@@ -108,10 +108,10 @@ impl ObjectTypeAndId {
     pub fn has_server_id(self) -> bool {
         matches!(
             self,
-            ObjectTypeAndId::Notebook(SyncId::ServerId(_))
-                | ObjectTypeAndId::Workflow(SyncId::ServerId(_))
-                | ObjectTypeAndId::Folder(SyncId::ServerId(_))
-                | ObjectTypeAndId::GenericStringObject {
+            CloudObjectTypeAndId::Notebook(SyncId::ServerId(_))
+                | CloudObjectTypeAndId::Workflow(SyncId::ServerId(_))
+                | CloudObjectTypeAndId::Folder(SyncId::ServerId(_))
+                | CloudObjectTypeAndId::GenericStringObject {
                     id: SyncId::ServerId(_),
                     ..
                 }
@@ -120,10 +120,10 @@ impl ObjectTypeAndId {
 
     pub fn server_id(self) -> Option<ServerId> {
         match self {
-            ObjectTypeAndId::Notebook(SyncId::ServerId(notebook_id)) => Some(notebook_id),
-            ObjectTypeAndId::Workflow(SyncId::ServerId(workflow_id)) => Some(workflow_id),
-            ObjectTypeAndId::Folder(SyncId::ServerId(folder_id)) => Some(folder_id),
-            ObjectTypeAndId::GenericStringObject {
+            CloudObjectTypeAndId::Notebook(SyncId::ServerId(notebook_id)) => Some(notebook_id),
+            CloudObjectTypeAndId::Workflow(SyncId::ServerId(workflow_id)) => Some(workflow_id),
+            CloudObjectTypeAndId::Folder(SyncId::ServerId(folder_id)) => Some(folder_id),
+            CloudObjectTypeAndId::GenericStringObject {
                 id: SyncId::ServerId(json_object_id),
                 ..
             } => Some(json_object_id),

@@ -648,7 +648,7 @@ fn handle_terminal_view_event(
                     command.clone(),
                 ));
             }
-            Event::OpenWorkflowModalWithWorkflowObject(workflow_id) => {
+            Event::OpenWorkflowModalWithCloudWorkflow(workflow_id) => {
                 ctx.emit(pane_group::Event::OpenCloudWorkflowForEdit(*workflow_id));
             }
             Event::OpenWorkflowModalWithTemporary(workflow) => {

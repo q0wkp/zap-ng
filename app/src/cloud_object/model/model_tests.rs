@@ -20,10 +20,10 @@ use crate::cloud_object::model::view::{
 use crate::cloud_object::{
     CloudObjectMetadata, CloudObjectPermissions, CloudObjectStatuses, CloudObjectSyncStatus, Owner,
 };
-use crate::drive::folders::FolderObjectModel;
+use crate::drive::folders::CloudFolderModel;
 use crate::drive::DriveIndexVariant;
 use crate::features::FeatureFlag;
-use crate::notebooks::NotebookObjectModel;
+use crate::notebooks::CloudNotebookModel;
 use crate::server::ids::{ClientId, ServerId};
 use crate::settings::{init_and_register_user_preferences, Preference};
 use crate::system::SystemStats;
@@ -90,10 +90,10 @@ fn mock_permissions() -> CloudObjectPermissions {
     }
 }
 
-fn mock_cloud_folder(id: SyncId, name: String, folder_id: Option<SyncId>) -> FolderObject {
-    FolderObject::new(
+fn mock_cloud_folder(id: SyncId, name: String, folder_id: Option<SyncId>) -> CloudFolder {
+    CloudFolder::new(
         id,
-        FolderObjectModel {
+        CloudFolderModel {
             name,
             is_open: true,
             is_warp_pack: false,
@@ -120,10 +120,10 @@ fn mock_cloud_folder(id: SyncId, name: String, folder_id: Option<SyncId>) -> Fol
     )
 }
 
-fn mock_cloud_notebook(id: SyncId, title: String, folder_id: Option<SyncId>) -> NotebookObject {
-    NotebookObject::new(
+fn mock_cloud_notebook(id: SyncId, title: String, folder_id: Option<SyncId>) -> CloudNotebook {
+    CloudNotebook::new(
         id,
-        NotebookObjectModel {
+        CloudNotebookModel {
             title,
             data: "test".into(),
             ai_document_id: None,
@@ -151,13 +151,13 @@ fn mock_cloud_notebook(id: SyncId, title: String, folder_id: Option<SyncId>) -> 
     )
 }
 
-fn mock_trashed_cloud_folder(id: SyncId, name: String, folder_id: Option<SyncId>) -> FolderObject {
+fn mock_trashed_cloud_folder(id: SyncId, name: String, folder_id: Option<SyncId>) -> CloudFolder {
     let mut folder = mock_cloud_folder(id, name, folder_id);
     folder.metadata.trashed_ts = Some(ServerTimestamp::from_unix_timestamp_micros(10).unwrap());
     folder
 }
 
-fn folder_from_cloud_model(model: &CloudModel, id: SyncId) -> &FolderObject {
+fn folder_from_cloud_model(model: &CloudModel, id: SyncId) -> &CloudFolder {
     model.get_folder_by_uid(&id.uid()).expect("is a folder")
 }
 
@@ -173,7 +173,7 @@ fn folder_from_cloud_model(model: &CloudModel, id: SyncId) -> &FolderObject {
 fn test_create_json_object() {
     let client_id = ClientId::default();
     let id = SyncId::ClientId(client_id);
-    let json_object: Box<dyn CloudObject> = Box::new(PreferenceObject::new(
+    let json_object: Box<dyn CloudObject> = Box::new(CloudPreference::new(
         id,
         GenericStringModel::new(
             Preference::new(
@@ -207,7 +207,7 @@ fn test_create_json_object() {
     App::test((), |mut app| async move {
         let cloud_model = create_cloud_model(&mut app, vec![json_object]);
         cloud_model.read(&app, |model, _| {
-            let json_object: &PreferenceObject =
+            let json_object: &CloudPreference =
                 model.get_object_of_type(&id).expect("model should exist");
             assert_eq!(
                 json_object.model().string_model.storage_key,
@@ -541,9 +541,9 @@ fn test_shared_personal_object() {
 
         let other_user = UserUid::new("other_user");
         let shared_notebook_id = SyncId::ServerId(123.into());
-        let shared_notebook = NotebookObject::new(
+        let shared_notebook = CloudNotebook::new(
             shared_notebook_id,
-            NotebookObjectModel {
+            CloudNotebookModel {
                 title: "Shared Notebook".to_string(),
                 data: "Hello".to_string(),
                 ai_document_id: None,
@@ -579,9 +579,9 @@ fn test_unshared_personal_object() {
         initialize_app(&mut app, Vec::new());
 
         let shared_notebook_id = SyncId::ServerId(123.into());
-        let shared_notebook = NotebookObject::new(
+        let shared_notebook = CloudNotebook::new(
             shared_notebook_id,
-            NotebookObjectModel {
+            CloudNotebookModel {
                 title: "Shared Notebook".to_string(),
                 data: "Hello".to_string(),
                 ai_document_id: None,
@@ -620,9 +620,9 @@ fn test_shared_team_object() {
         let team_uid = ServerId::from(456);
 
         let shared_notebook_id = SyncId::ServerId(123.into());
-        let shared_notebook = NotebookObject::new(
+        let shared_notebook = CloudNotebook::new(
             shared_notebook_id,
-            NotebookObjectModel {
+            CloudNotebookModel {
                 title: "Shared Notebook".to_string(),
                 data: "Hello".to_string(),
                 ai_document_id: None,
@@ -659,9 +659,9 @@ fn test_shared_object_in_unshared_folder() {
         let other_user = UserUid::new("other_user");
         let unshared_folder_id = SyncId::ServerId(567.into());
         let shared_notebook_id = SyncId::ServerId(123.into());
-        let mut shared_notebook = NotebookObject::new(
+        let mut shared_notebook = CloudNotebook::new(
             shared_notebook_id,
-            NotebookObjectModel {
+            CloudNotebookModel {
                 title: "Shared Notebook".to_string(),
                 data: "Hello".to_string(),
                 ai_document_id: None,

@@ -156,11 +156,8 @@ pub(crate) fn should_show_long_context_pricing_warning(
             .is_some_and(|limit| limit > LONG_CONTEXT_WARNING_THRESHOLD)
 }
 
-pub type AIExecutionProfileObject = CloudAIExecutionProfile;
-pub type AIExecutionProfileObjectModel = CloudAIExecutionProfileModel;
-
 impl StringModel for AIExecutionProfile {
-    type CloudObjectType = AIExecutionProfileObject;
+    type CloudObjectType = CloudAIExecutionProfile;
 
     fn model_type_name(&self) -> &'static str {
         "AIExecutionProfile"

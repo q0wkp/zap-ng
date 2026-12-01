@@ -17,13 +17,13 @@ use crate::cloud_object::update_manager::UpdateManager;
 use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Owner, Revision};
 use crate::network::NetworkStatus;
 use crate::notebooks::manager::NotebookManager;
-use crate::notebooks::{NotebookId, NotebookObject, NotebookObjectModel};
+use crate::notebooks::{CloudNotebook, CloudNotebookModel, NotebookId};
 use crate::search::data_source::Query;
 use crate::server::ids::SyncId::{self};
 use crate::settings::AISettings;
 use crate::system::SystemStats;
 use crate::workflows::workflow::Workflow;
-use crate::workflows::{WorkflowId, WorkflowObject, WorkflowObjectModel};
+use crate::workflows::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
@@ -42,21 +42,21 @@ fn mock_permissions(owner: Owner) -> CloudObjectPermissions {
     }
 }
 
-fn mock_workflow(id: WorkflowId, owner: Owner) -> WorkflowObject {
+fn mock_workflow(id: WorkflowId, owner: Owner) -> CloudWorkflow {
     let sync_id = SyncId::ServerId(id.into());
-    WorkflowObject::new(
+    CloudWorkflow::new(
         sync_id,
-        WorkflowObjectModel::new(Workflow::new(format!("foo{id}"), format!("bar{id}"))),
+        CloudWorkflowModel::new(Workflow::new(format!("foo{id}"), format!("bar{id}"))),
         mock_metadata(),
         mock_permissions(owner),
     )
 }
 
-fn mock_notebook(id: NotebookId, owner: Owner) -> NotebookObject {
+fn mock_notebook(id: NotebookId, owner: Owner) -> CloudNotebook {
     let sync_id = SyncId::ServerId(id.into());
-    NotebookObject::new(
+    CloudNotebook::new(
         sync_id,
-        NotebookObjectModel {
+        CloudNotebookModel {
             title: format!("foo{id}"),
             data: format!("bar{id}"),
             ai_document_id: None,

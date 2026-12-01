@@ -15,7 +15,7 @@ use crate::cloud_object::update_manager::{
 };
 use crate::cloud_object::{CloudObjectEventEntrypoint, Owner};
 use crate::drive::folders::FolderId;
-use crate::notebooks::NotebookObjectModel;
+use crate::notebooks::CloudNotebookModel;
 use crate::server::ids::{ClientId, SyncId};
 use crate::workflows::workflow::Workflow;
 use crate::workflows::workflow_enum::WorkflowEnum;
@@ -210,7 +210,7 @@ impl ImportQueue {
                             client_id,
                             dequeued_item.owner,
                             parent_id,
-                            NotebookObjectModel {
+                            CloudNotebookModel {
                                 title,
                                 data,
                                 ai_document_id: None,

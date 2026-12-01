@@ -8,7 +8,7 @@ use warpui::{App, SingletonEntity};
 
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::{
-    AIExecutionProfile, AIExecutionProfileObject, AIExecutionProfileObjectModel, ActionPermission,
+    AIExecutionProfile, ActionPermission, CloudAIExecutionProfile, CloudAIExecutionProfileModel,
 };
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::auth::AuthStateProvider;
@@ -117,15 +117,15 @@ fn reconciles_unsynced_default_profile_with_cloud_after_initial_load() {
         // reading that stored object after reconciliation.
         let cloud_uid = ServerId::from(42);
         let cloud_sync_id = SyncId::ServerId(cloud_uid);
-        let local_profile = AIExecutionProfile {
+        let cloud_profile = AIExecutionProfile {
             name: "Default".to_string(),
             is_default_profile: true,
             apply_code_diffs: ActionPermission::AlwaysAllow,
             ..Default::default()
         };
-        let profile_object = AIExecutionProfileObject::new(
+        let cloud_object = CloudAIExecutionProfile::new(
             cloud_sync_id,
-            AIExecutionProfileObjectModel::new(local_profile),
+            CloudAIExecutionProfileModel::new(cloud_profile),
             CloudObjectMetadata::mock(),
             CloudObjectPermissions::mock_personal(),
         );
@@ -133,7 +133,7 @@ fn reconciles_unsynced_default_profile_with_cloud_after_initial_load() {
         // Insert the object into CloudModel without per-object events and then
         // emit `InitialLoadCompleted` so the reconciliation handler fires.
         CloudModel::handle(&app).update(&mut app, move |cloud_model, ctx| {
-            cloud_model.add_object(cloud_sync_id, profile_object);
+            cloud_model.add_object(cloud_sync_id, cloud_object);
             ctx.emit(CloudModelEvent::InitialLoadCompleted);
         });
 

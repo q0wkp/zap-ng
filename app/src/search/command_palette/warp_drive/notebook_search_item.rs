@@ -12,8 +12,8 @@ use warpui::{AppContext, Element, SingletonEntity};
 use crate::appearance::Appearance;
 use crate::cloud_object::CloudObject;
 use crate::drive::cloud_object_styling::warp_drive_icon_color;
-use crate::drive::{DriveObjectType, ObjectTypeAndId};
-use crate::notebooks::NotebookObject;
+use crate::drive::{CloudObjectTypeAndId, DriveObjectType};
+use crate::notebooks::CloudNotebook;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;
 use crate::search::command_palette::render_util::render_search_item_icon;
 use crate::search::command_palette::styles::SEARCH_ITEM_TEXT_PADDING;
@@ -27,7 +27,7 @@ use crate::ui_components::icons::Icon;
 /// Search item result for a cloud notebook.
 #[derive(Debug)]
 pub struct NotebookSearchItem {
-    pub notebook: NotebookObject,
+    pub notebook: CloudNotebook,
     pub match_result: FuzzyMatchNotebookResult,
 }
 
@@ -143,7 +143,7 @@ impl SearchItem for NotebookSearchItem {
 
     fn execute_result(&self) -> Self::Action {
         CommandPaletteItemAction::ViewInWarpDrive {
-            id: ObjectTypeAndId::Notebook(self.notebook.id),
+            id: CloudObjectTypeAndId::Notebook(self.notebook.id),
         }
     }
 

@@ -30,7 +30,7 @@ use crate::settings::{derived_notebook_font_size, FontSettings};
 use crate::themes::theme::Fill;
 use crate::ui_components::icons::Icon;
 use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
-use crate::workflows::{WorkflowObject, WorkflowSource, WorkflowType};
+use crate::workflows::{CloudWorkflow, WorkflowSource, WorkflowType};
 
 mod block_insertion_menu;
 mod embedded_item;
@@ -349,7 +349,7 @@ pub struct NotebookWorkflow {
 }
 
 impl NotebookWorkflow {
-    pub fn from_cloud_workflow(cloud_workflow: Box<WorkflowObject>) -> Self {
+    pub fn from_cloud_workflow(cloud_workflow: Box<CloudWorkflow>) -> Self {
         Self {
             source: Some(cloud_workflow.permissions.owner.into()),
             workflow: UserInput::new(Arc::new(WorkflowType::Cloud(cloud_workflow))),

@@ -90,7 +90,7 @@ impl PaneContent for EnvVarCollectionPane {
             .env_var_collection_view(app)
             .as_ref(app)
             .env_var_collection_id(app);
-        LeafContents::EnvVarCollection(EnvVarCollectionPaneSnapshot::EnvVarCollectionObject {
+        LeafContents::EnvVarCollection(EnvVarCollectionPaneSnapshot::CloudEnvVarCollection {
             env_var_collection_id,
         })
     }

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use warpui::{Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::workflow::Workflow;
-use super::WorkflowObjectModel;
+use super::CloudWorkflowModel;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{GenericCloudObject, Owner};
 use crate::drive::OpenWarpDriveObjectSettings;
@@ -118,7 +118,7 @@ impl WorkflowManager {
                 view.update(ctx, |view, ctx| {
                     view.load(
                         GenericCloudObject::new_local(
-                            WorkflowObjectModel::new(*workflow.clone()),
+                            CloudWorkflowModel::new(*workflow.clone()),
                             *owner,
                             *initial_folder_id,
                             ClientId::default(),

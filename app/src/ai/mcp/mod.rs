@@ -29,7 +29,7 @@ use crate::cloud_object::{
 };
 use crate::drive::items::mcp_server::WarpDriveMCPServer;
 use crate::drive::items::WarpDriveItem;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 #[cfg(not(target_family = "wasm"))]
 use crate::persistence::model::MCPEnvironmentVariables;
 use crate::server::ids::SyncId;
@@ -152,9 +152,6 @@ pub use cloud_object_models::{
 pub use cloud_object_models::{
     CloudMCPServer, CloudMCPServerModel, MCPServer, MCPServerState, TransportType,
 };
-
-pub type MCPServerObject = CloudMCPServer;
-pub type MCPServerObjectModel = CloudMCPServerModel;
 pub use templatable::{JsonTemplate, TemplatableMCPServer, TemplateVariable};
 pub mod logs;
 pub mod templatable_installation;
@@ -174,7 +171,7 @@ impl CloudObjectUuid for MCPServer {
 }
 
 impl StringModel for MCPServer {
-    type CloudObjectType = MCPServerObject;
+    type CloudObjectType = CloudMCPServer;
 
     fn model_type_name(&self) -> &'static str {
         "MCP server"
@@ -212,10 +209,10 @@ impl StringModel for MCPServer {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        mcp_server: &MCPServerObject,
+        mcp_server: &CloudMCPServer,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveMCPServer::new(
-            ObjectTypeAndId::GenericStringObject {
+            CloudObjectTypeAndId::GenericStringObject {
                 object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                 id,
             },
@@ -557,7 +554,7 @@ pub enum Author {
 
 #[derive(Debug, Clone)]
 pub enum MCPServerUpdate {
-    TemplateObject {
+    CloudTemplate {
         publisher: Author,
         new_version_ts: i64,
         json_template: JsonTemplate,

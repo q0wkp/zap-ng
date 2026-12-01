@@ -33,7 +33,7 @@ use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::notebooks::editor::notebook_command::NotebookCommand;
 use crate::notebooks::editor::view::EditorViewAction;
 use crate::notebooks::notebook::FocusedComponent;
-use crate::notebooks::{NotebookLocation, NotebookObject, NotebookObjectModel};
+use crate::notebooks::{CloudNotebook, CloudNotebookModel, NotebookLocation};
 use crate::pane_group::PaneEvent;
 use crate::search::files::model::FileSearchModel;
 use crate::server::ids::{ClientId, ServerId, SyncId};
@@ -120,7 +120,7 @@ fn create_notebook(app: &mut App) -> (WindowId, ViewHandle<NotebookView>, ViewHa
 fn open_notebook(
     app: &mut App,
     handle: &ViewHandle<NotebookView>,
-    notebook: NotebookObject,
+    notebook: CloudNotebook,
 ) -> BoxFuture<'static, ()> {
     let load_future = handle.update(app, |view, ctx| {
         view.load(notebook, &OpenWarpDriveObjectSettings::default(), ctx)
@@ -128,7 +128,7 @@ fn open_notebook(
     app.update(|ctx| ctx.await_spawned_future(load_future.future_id()))
 }
 
-fn cloud_notebook(title: impl Into<String>, data: impl Into<String>) -> NotebookObject {
+fn cloud_notebook(title: impl Into<String>, data: impl Into<String>) -> CloudNotebook {
     local_notebook_with_id(SyncId::ClientId(ClientId::new()), title, data)
 }
 
@@ -136,10 +136,10 @@ fn local_notebook_with_id(
     id: crate::server::ids::SyncId,
     title: impl Into<String>,
     data: impl Into<String>,
-) -> NotebookObject {
-    NotebookObject::new(
+) -> CloudNotebook {
+    CloudNotebook::new(
         id,
-        NotebookObjectModel {
+        CloudNotebookModel {
             title: title.into(),
             data: data.into(),
             ai_document_id: None,
@@ -150,12 +150,12 @@ fn local_notebook_with_id(
     )
 }
 
-fn mock_stored_notebook(title: impl Into<String>, data: impl Into<String>) -> NotebookObject {
+fn mock_stored_notebook(title: impl Into<String>, data: impl Into<String>) -> CloudNotebook {
     local_notebook_with_id(ServerId::from(123).into(), title, data)
 }
 
 /// Seed changed objects directly into [`CloudModel`] so tests can simulate local restore.
-async fn initial_load(app: &mut App, updated_notebooks: impl Into<Vec<NotebookObject>>) {
+async fn initial_load(app: &mut App, updated_notebooks: impl Into<Vec<CloudNotebook>>) {
     CloudModel::handle(app).update(app, |model, _| {
         for notebook in updated_notebooks.into() {
             model.add_object(notebook.id, notebook);
@@ -403,7 +403,7 @@ fn test_not_eager_baton_grab_different_editor() {
         cloud_notebook.metadata.current_editor_uid = Some(uid.clone());
         UserProfiles::handle(&app).update(&mut app, |user_profiles, _| {
             user_profiles.insert_profiles(&vec![UserProfileWithUID {
-                local_user_uid: UserUid::new(&uid),
+                firebase_uid: UserUid::new(&uid),
                 display_name: Some(email.clone()),
                 email: email.clone(),
                 photo_url: "".to_string(),
@@ -469,7 +469,7 @@ fn test_baton_grab_editor_changed_offline() {
         updated_notebook.metadata.current_editor_uid = Some(other_uid.to_string());
         UserProfiles::handle(&app).update(&mut app, |user_profiles, _| {
             user_profiles.insert_profiles(&vec![UserProfileWithUID {
-                local_user_uid: UserUid::new(other_uid),
+                firebase_uid: UserUid::new(other_uid),
                 display_name: Some(other_email.to_string()),
                 email: other_email.to_string(),
                 photo_url: "".to_string(),

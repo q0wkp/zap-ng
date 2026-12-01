@@ -223,14 +223,14 @@ use crate::drive::settings::{WarpDriveSettings, WarpDriveSettingsChangedEvent};
 use crate::drive::workflows::arguments::ArgumentsState;
 use crate::drive::workflows::modal::{WorkflowModal, WorkflowModalEvent};
 use crate::drive::{
-    DriveObjectType, DrivePanel, DrivePanelEvent, ObjectTypeAndId, OpenWarpDriveObjectSettings,
+    CloudObjectTypeAndId, DriveObjectType, DrivePanel, DrivePanelEvent, OpenWarpDriveObjectSettings,
 };
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
     TextOptions,
 };
 use crate::env_vars::manager::{EnvVarCollectionManager, EnvVarCollectionSource};
-use crate::env_vars::EnvVarCollectionObject;
+use crate::env_vars::CloudEnvVarCollection;
 use crate::experiments::{BlockOnboarding, Experiment};
 use crate::launch_configs::launch_config::WindowTemplate;
 use crate::launch_configs::save_modal::{LaunchConfigModalEvent, LaunchConfigSaveModal};
@@ -238,7 +238,7 @@ use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuSelect
 use crate::modal::{Modal, ModalEvent, ModalViewState};
 use crate::network::{NetworkStatus, NetworkStatusEvent};
 use crate::notebooks::manager::{NotebookManager, NotebookSource};
-use crate::notebooks::NotebookObject;
+use crate::notebooks::CloudNotebook;
 use crate::notification::NotificationContext;
 use crate::notifications::model::NotificationsModel;
 use crate::notifications::{
@@ -287,7 +287,7 @@ use crate::server::telemetry::{
 };
 use crate::server_time::ServerTime;
 use crate::session_management::{SessionNavigationData, SessionSource, TabNavigationData};
-use crate::settings::cloud_preferences::PreferencesSettings;
+use crate::settings::cloud_preferences::CloudPreferencesSettings;
 use crate::settings::{
     active_theme_kind, respect_system_theme, AccessibilitySettings, AliasExpansionSettings,
     AppEditorSettings, BlockVisibilitySettings, CursorBlink, DebugSettings, FontSettings,
@@ -410,7 +410,7 @@ use crate::window_settings::{WindowSettings, WindowSettingsChangedEvent, ZoomLev
 use crate::workflows::manager::{WorkflowManager, WorkflowOpenSource};
 use crate::workflows::workflow::Workflow;
 use crate::workflows::{
-    AIWorkflowOrigin, WorkflowObject, WorkflowSelectionSource, WorkflowSource, WorkflowType,
+    AIWorkflowOrigin, CloudWorkflow, WorkflowSelectionSource, WorkflowSource, WorkflowType,
     WorkflowViewMode,
 };
 use crate::workspace::action::CommandSearchOptions;
@@ -7492,18 +7492,19 @@ impl Workspace {
                 // Only focus the notebook if we don't want to focus a parent folder instead
                 self.open_or_toggle_warp_drive(false, false, ctx);
                 self.set_selected_object(
-                    Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
-                        focused_folder_id,
-                        ObjectType::Folder,
-                    ))),
+                    Some(WarpDriveItemId::Object(
+                        CloudObjectTypeAndId::from_id_and_type(
+                            focused_folder_id,
+                            ObjectType::Folder,
+                        ),
+                    )),
                     ctx,
                 );
             } else {
                 self.set_selected_object(
-                    Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
-                        *notebook_id,
-                        ObjectType::Notebook,
-                    ))),
+                    Some(WarpDriveItemId::Object(
+                        CloudObjectTypeAndId::from_id_and_type(*notebook_id, ObjectType::Notebook),
+                    )),
                     ctx,
                 );
             }
@@ -7536,10 +7537,12 @@ impl Workspace {
                     // that will focus the workflow instead.
                     if let Some(focused_folder) = settings.focused_folder_id.map(SyncId::ServerId) {
                         self.set_selected_object(
-                            Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
-                                focused_folder,
-                                ObjectType::Folder,
-                            ))),
+                            Some(WarpDriveItemId::Object(
+                                CloudObjectTypeAndId::from_id_and_type(
+                                    focused_folder,
+                                    ObjectType::Folder,
+                                ),
+                            )),
                             ctx,
                         );
                     }
@@ -7633,7 +7636,7 @@ impl Workspace {
         if let EnvVarCollectionSource::Existing(env_var_collection_id) = source {
             self.set_selected_object(
                 Some(WarpDriveItemId::Object(
-                    ObjectTypeAndId::from_generic_string_object(
+                    CloudObjectTypeAndId::from_generic_string_object(
                         GenericStringObjectFormat::Json(
                             crate::cloud_object::JsonObjectType::EnvVarCollection,
                         ),
@@ -7650,13 +7653,13 @@ impl Workspace {
     /// inserting it.
     fn create_cloud_object_pane(
         &self,
-        cloud_object: ObjectTypeAndId,
+        cloud_object: CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) -> Option<Box<dyn AnyPaneContent>> {
         let window_id = ctx.window_id();
         let object_settings = Default::default();
         match cloud_object {
-            ObjectTypeAndId::Notebook(sync_id) => Some(Box::new(
+            CloudObjectTypeAndId::Notebook(sync_id) => Some(Box::new(
                 NotebookManager::handle(ctx).update(ctx, |notebook_manager, ctx| {
                     notebook_manager.create_pane(
                         &NotebookSource::Existing(sync_id),
@@ -7666,7 +7669,7 @@ impl Workspace {
                     )
                 }),
             )),
-            ObjectTypeAndId::Workflow(sync_id) => Some(Box::new(
+            CloudObjectTypeAndId::Workflow(sync_id) => Some(Box::new(
                 WorkflowManager::handle(ctx).update(ctx, |workflow_manager, ctx| {
                     workflow_manager.create_pane(
                         &WorkflowOpenSource::Existing(sync_id),
@@ -7677,8 +7680,8 @@ impl Workspace {
                     )
                 }),
             )),
-            ObjectTypeAndId::Folder(_) => None,
-            ObjectTypeAndId::GenericStringObject {
+            CloudObjectTypeAndId::Folder(_) => None,
+            CloudObjectTypeAndId::GenericStringObject {
                 object_type: GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                 id,
             } => Some(Box::new(EnvVarCollectionManager::handle(ctx).update(
@@ -7687,7 +7690,7 @@ impl Workspace {
                     evc_manager.create_pane(&EnvVarCollectionSource::Existing(id), window_id, ctx)
                 },
             ))),
-            ObjectTypeAndId::GenericStringObject { .. } => None,
+            CloudObjectTypeAndId::GenericStringObject { .. } => None,
         }
     }
 
@@ -11773,7 +11776,7 @@ impl Workspace {
         let panes_layout = PanesLayout::Snapshot(Box::new(PaneNodeSnapshot::Leaf(LeafSnapshot {
             is_focused: true,
             custom_vertical_tabs_title: None,
-            contents: LeafContents::Notebook(NotebookPaneSnapshot::NotebookObject {
+            contents: LeafContents::Notebook(NotebookPaneSnapshot::CloudNotebook {
                 notebook_id: Some(notebook_id),
                 settings: settings.clone(),
             }),
@@ -11790,7 +11793,7 @@ impl Workspace {
         let panes_layout = PanesLayout::Snapshot(Box::new(PaneNodeSnapshot::Leaf(LeafSnapshot {
             is_focused: true,
             custom_vertical_tabs_title: None,
-            contents: LeafContents::Workflow(WorkflowPaneSnapshot::WorkflowObject {
+            contents: LeafContents::Workflow(WorkflowPaneSnapshot::CloudWorkflow {
                 workflow_id: Some(workflow_id),
                 settings: settings.clone(),
             }),
@@ -13546,7 +13549,7 @@ impl Workspace {
 
     fn move_to_drive_space(
         &mut self,
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         space: Space,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -13951,7 +13954,7 @@ impl Workspace {
                         true,
                     ),
                     ObjectType::Workflow => self.view_in_and_focus_warp_drive(
-                        WarpDriveItemId::Object(ObjectTypeAndId::Workflow(SyncId::ServerId(
+                        WarpDriveItemId::Object(CloudObjectTypeAndId::Workflow(SyncId::ServerId(
                             server_id,
                         ))),
                         ctx,
@@ -13959,14 +13962,14 @@ impl Workspace {
                     ObjectType::GenericStringObject(GenericStringObjectFormat::Json(
                         JsonObjectType::EnvVarCollection,
                     )) => self.view_in_and_focus_warp_drive(
-                        WarpDriveItemId::Object(ObjectTypeAndId::from_generic_string_object(
+                        WarpDriveItemId::Object(CloudObjectTypeAndId::from_generic_string_object(
                             GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                             SyncId::ServerId(server_id),
                         )),
                         ctx,
                     ),
                     ObjectType::Folder => self.view_in_and_focus_warp_drive(
-                        WarpDriveItemId::Object(ObjectTypeAndId::Folder(SyncId::ServerId(
+                        WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(SyncId::ServerId(
                             server_id,
                         ))),
                         ctx,
@@ -14046,7 +14049,7 @@ impl Workspace {
                 env_var_collection,
                 in_subshell,
             } => self.invoke_environment_variables(
-                env_var_collection.as_env_var_collection_object().clone(),
+                env_var_collection.as_cloud_env_var_collection().clone(),
                 *in_subshell,
                 ctx,
             ),
@@ -14117,10 +14120,12 @@ impl Workspace {
 
                     if let Some(workflow_id) = active_workflow_id {
                         self.set_selected_object(
-                            Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
-                                workflow_id,
-                                ObjectType::Workflow,
-                            ))),
+                            Some(WarpDriveItemId::Object(
+                                CloudObjectTypeAndId::from_id_and_type(
+                                    workflow_id,
+                                    ObjectType::Workflow,
+                                ),
+                            )),
                             ctx,
                         );
                         active_object_open_in_pane = true;
@@ -14138,10 +14143,12 @@ impl Workspace {
 
                     if let Some(notebook_id) = notebook_id {
                         self.set_selected_object(
-                            Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
-                                notebook_id,
-                                ObjectType::Notebook,
-                            ))),
+                            Some(WarpDriveItemId::Object(
+                                CloudObjectTypeAndId::from_id_and_type(
+                                    notebook_id,
+                                    ObjectType::Notebook,
+                                ),
+                            )),
                             ctx,
                         );
                         active_object_open_in_pane = true;
@@ -14159,7 +14166,7 @@ impl Workspace {
                     if let Some(env_var_collection_id) = env_var_collection_id {
                         self.set_selected_object(
                             Some(WarpDriveItemId::Object(
-                                ObjectTypeAndId::from_generic_string_object(
+                                CloudObjectTypeAndId::from_generic_string_object(
                                     GenericStringObjectFormat::Json(
                                         crate::cloud_object::JsonObjectType::EnvVarCollection,
                                     ),
@@ -14178,10 +14185,12 @@ impl Workspace {
                     let workflow_id = workflow_pane.get_view(ctx).as_ref(ctx).workflow_id();
 
                     self.set_selected_object(
-                        Some(WarpDriveItemId::Object(ObjectTypeAndId::from_id_and_type(
-                            workflow_id,
-                            ObjectType::Workflow,
-                        ))),
+                        Some(WarpDriveItemId::Object(
+                            CloudObjectTypeAndId::from_id_and_type(
+                                workflow_id,
+                                ObjectType::Workflow,
+                            ),
+                        )),
                         ctx,
                     );
                     active_object_open_in_pane = true;
@@ -15225,7 +15234,7 @@ impl Workspace {
             } => {
                 self.open_workflow_modal(*space, *initial_folder_id, ctx);
             }
-            DrivePanelEvent::OpenWorkflowModalWithWorkflowObject(workflow_id) => {
+            DrivePanelEvent::OpenWorkflowModalWithCloudWorkflow(workflow_id) => {
                 self.open_workflow_with_existing(
                     *workflow_id,
                     &OpenWarpDriveObjectSettings::default(),
@@ -15324,7 +15333,7 @@ impl Workspace {
     /// Runs a cloud workflow in whichever input is currently active.
     fn run_cloud_workflow_in_active_input(
         &mut self,
-        workflow: WorkflowObject,
+        workflow: CloudWorkflow,
         workflow_selection_source: WorkflowSelectionSource,
         fallback_behavior: TerminalSessionFallbackBehavior,
         ctx: &mut ViewContext<Self>,
@@ -15351,7 +15360,7 @@ impl Workspace {
     /// terminal pane according to the [`UnavailableTerminalBehavior`].
     fn focus_terminal_input(
         &mut self,
-        object_id: Option<ObjectTypeAndId>,
+        object_id: Option<CloudObjectTypeAndId>,
         fallback_behavior: TerminalSessionFallbackBehavior,
         ctx: &mut ViewContext<Self>,
     ) -> Option<ViewHandle<TerminalView>> {
@@ -15530,7 +15539,7 @@ impl Workspace {
 
     fn invoke_environment_variables(
         &mut self,
-        env_var_collection: EnvVarCollectionObject,
+        env_var_collection: CloudEnvVarCollection,
         in_subshell: bool,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -15787,12 +15796,12 @@ impl Workspace {
                     &result.success_type,
                     ctx,
                 ) {
-                    let workflow: Option<&WorkflowObject> = object.into();
+                    let workflow: Option<&CloudWorkflow> = object.into();
                     let cloned_workflow = workflow.cloned();
-                    let env_var_collection: Option<&EnvVarCollectionObject> = object.into();
+                    let env_var_collection: Option<&CloudEnvVarCollection> = object.into();
                     let cloned_env_var_collection = env_var_collection.cloned();
 
-                    let notebook: Option<&NotebookObject> = object.into();
+                    let notebook: Option<&CloudNotebook> = object.into();
                     let cloned_notebook = notebook.cloned();
 
                     self.toast_stack
@@ -15825,7 +15834,7 @@ impl Workspace {
                                                     .with_onclick_action(
                                                         WorkspaceAction::ViewObjectInWarpDrive(
                                                             WarpDriveItemId::Object(
-                                                                ObjectTypeAndId::Notebook(
+                                                                CloudObjectTypeAndId::Notebook(
                                                                     notebook.id,
                                                                 ),
                                                             ),
@@ -15847,7 +15856,9 @@ impl Workspace {
                                                 .with_onclick_action(
                                                     WorkspaceAction::ViewObjectInWarpDrive(
                                                         WarpDriveItemId::Object(
-                                                            ObjectTypeAndId::Workflow(workflow.id),
+                                                            CloudObjectTypeAndId::Workflow(
+                                                                workflow.id,
+                                                            ),
                                                         ),
                                                     ),
                                                 ),
@@ -15983,7 +15994,7 @@ impl Workspace {
             let cloud_model = CloudModel::as_ref(ctx);
             let updated_object = cloud_model
                 .get_by_uid(&result.server_id.expect("Expect server id on success").uid());
-            if let Some(ObjectTypeAndId::Workflow(workflow_id)) =
+            if let Some(CloudObjectTypeAndId::Workflow(workflow_id)) =
                 updated_object.map(|o| o.object_type_and_id())
             {
                 self.maybe_refresh_workflow_info_box_and_input(&workflow_id, ctx)
@@ -16941,7 +16952,7 @@ impl Workspace {
         ctx.notify();
     }
 
-    /// Opens the workflow from a given [`WorkflowObject`]'s server ID.
+    /// Opens the workflow from a given [`CloudWorkflow`]'s server ID.
     fn open_workflow_with_existing(
         &mut self,
         workflow_id: SyncId,
@@ -20143,7 +20154,7 @@ impl Workspace {
             context.set.insert(flags::TELEMETRY_FLAG);
         }
 
-        let cloud_preferences_settings = PreferencesSettings::as_ref(app);
+        let cloud_preferences_settings = CloudPreferencesSettings::as_ref(app);
         if *cloud_preferences_settings.settings_sync_enabled.value() {
             context.set.insert(flags::SETTINGS_SYNC_FLAG);
         }

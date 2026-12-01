@@ -16,7 +16,7 @@ use crate::cloud_object::update_manager::{
     ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
 };
 use crate::cloud_object::{CloudObject, CloudObjectLocation, Space};
-use crate::drive::folders::FolderObject;
+use crate::drive::folders::CloudFolder;
 use crate::drive::sharing::{ContentEditability, SharingAccessLevel};
 use crate::safe_info;
 use crate::server::ids::{ObjectUid, SyncId};
@@ -73,7 +73,7 @@ pub enum CloudViewModelEvent {
 
 impl CloudViewModel {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
-        ctx.subscribe_to_model(&CloudModel::handle(ctx), Self::handle_object_store_event);
+        ctx.subscribe_to_model(&CloudModel::handle(ctx), Self::handle_cloud_model_event);
         ctx.subscribe_to_model(
             &UpdateManager::handle(ctx),
             Self::handle_update_manager_event,
@@ -272,7 +272,7 @@ impl CloudViewModel {
         cloud_model: &CloudModel,
         app: &AppContext,
     ) -> Option<ServerTimestamp> {
-        let folder: Option<&FolderObject> = object.into();
+        let folder: Option<&CloudFolder> = object.into();
         match folder {
             // For non-folder objects, always use the object's own timestamp.
             None => object.metadata().revision.clone().map(Into::into),
@@ -309,7 +309,7 @@ impl CloudViewModel {
         }
     }
 
-    fn handle_object_store_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
         match event {
             CloudModelEvent::ObjectUpdated { type_and_id, .. }
             | CloudModelEvent::ObjectTrashed { type_and_id, .. }
@@ -360,7 +360,7 @@ impl CloudViewModel {
                     }
                 }
             }
-            CloudModelEvent::NotebookEditorChangedExternally { .. }
+            CloudModelEvent::NotebookEditorChangedFromServer { .. }
             | CloudModelEvent::ObjectForceExpanded { .. }
             | CloudModelEvent::InitialLoadCompleted => (),
         }
@@ -409,7 +409,7 @@ impl CloudViewModel {
         let Some(object) = cloud_model.get_by_uid(uid) else {
             return false;
         };
-        let folder: Option<&FolderObject> = object.into();
+        let folder: Option<&CloudFolder> = object.into();
         match folder {
             Some(folder) => self.invalidate_folder_timestamps(&folder.id, cloud_model),
             None => {

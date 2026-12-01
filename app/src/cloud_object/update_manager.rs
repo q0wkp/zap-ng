@@ -15,10 +15,10 @@ use regex::Regex;
 use warpui::r#async::FutureId;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
-use crate::ai::execution_profiles::{AIExecutionProfile, AIExecutionProfileObjectModel};
-use crate::ai::facts::{AIFact, AIFactObjectModel};
+use crate::ai::execution_profiles::{AIExecutionProfile, CloudAIExecutionProfileModel};
+use crate::ai::facts::{AIFact, CloudAIFactModel};
 #[cfg(not(target_family = "wasm"))]
-use crate::ai::mcp::templatable::{TemplatableMCPServer, TemplatableMCPServerObjectModel};
+use crate::ai::mcp::templatable::{CloudTemplatableMCPServerModel, TemplatableMCPServer};
 use crate::auth::TEST_USER_UID;
 use crate::cloud_object::model::actions::{
     ObjectAction, ObjectActionHistory, ObjectActionType, ObjectActions,
@@ -33,17 +33,17 @@ use crate::cloud_object::{
     GenericCloudObject, GenericStringObjectFormat, JsonObjectType, ObjectIdType, ObjectType, Owner,
     Revision, Space,
 };
-use crate::drive::folders::{FolderId, FolderObjectModel};
-use crate::drive::ObjectTypeAndId;
-use crate::env_vars::{EnvVarCollection, EnvVarCollectionObjectModel};
-use crate::notebooks::{NotebookId, NotebookObjectModel};
+use crate::drive::folders::{CloudFolderModel, FolderId};
+use crate::drive::CloudObjectTypeAndId;
+use crate::env_vars::{CloudEnvVarCollectionModel, EnvVarCollection};
+use crate::notebooks::{CloudNotebookModel, NotebookId};
 use crate::persistence::ModelEvent;
 use crate::server::ids::{ClientId, HashableId, ObjectUid, ServerId, SyncId, ToServerId};
 use crate::server_time::ServerTimestamp;
 use crate::settings::cloud_preferences::Preference;
 use crate::workflows::workflow::Workflow;
-use crate::workflows::workflow_enum::{WorkflowEnum, WorkflowEnumObject, WorkflowEnumObjectModel};
-use crate::workflows::{WorkflowId, WorkflowObjectModel};
+use crate::workflows::workflow_enum::{CloudWorkflowEnum, CloudWorkflowEnumModel, WorkflowEnum};
+use crate::workflows::{CloudWorkflowModel, WorkflowId};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 lazy_static! {
@@ -87,7 +87,7 @@ pub struct ObjectOperationResult {
 #[derive(Debug)]
 pub enum UpdateManagerEvent {
     ObjectOperationComplete { result: ObjectOperationResult },
-    PreferencesUpdated { updated: Vec<Preference> },
+    CloudPreferencesUpdated { updated: Vec<Preference> },
     AmbientTaskUpdated { timestamp: DateTime<Utc> },
 }
 
@@ -204,7 +204,7 @@ impl UpdateManager {
 
     pub fn resync_object(
         &mut self,
-        object_type_and_id: &ObjectTypeAndId,
+        object_type_and_id: &CloudObjectTypeAndId,
         ctx: &mut ModelContext<Self>,
     ) {
         // ZapNG(Wave 4):resync 原语义是“重新入 SyncQueue 向服务端推上本地变更”。
@@ -292,12 +292,7 @@ impl UpdateManager {
         revision_ts: Option<Revision>,
         ctx: &mut ModelContext<Self>,
     ) {
-        self.update_object(
-            AIFactObjectModel::new(ai_fact),
-            ai_fact_id,
-            revision_ts,
-            ctx,
-        );
+        self.update_object(CloudAIFactModel::new(ai_fact), ai_fact_id, revision_ts, ctx);
     }
 
     #[cfg(not(target_family = "wasm"))]
@@ -309,7 +304,7 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) {
         self.update_object(
-            TemplatableMCPServerObjectModel::new(templatable_mcp_server),
+            CloudTemplatableMCPServerModel::new(templatable_mcp_server),
             templatable_mcp_server_id,
             revision_ts,
             ctx,
@@ -324,7 +319,7 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) {
         self.update_object(
-            WorkflowObjectModel::new(workflow),
+            CloudWorkflowModel::new(workflow),
             workflow_id,
             revision_ts,
             ctx,
@@ -339,7 +334,7 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) {
         self.update_object(
-            WorkflowEnumObjectModel::new(workflow_enum),
+            CloudWorkflowEnumModel::new(workflow_enum),
             workflow_enum_id,
             revision_ts,
             ctx,
@@ -354,7 +349,7 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) {
         self.update_object(
-            EnvVarCollectionObjectModel::new(env_var_collection),
+            CloudEnvVarCollectionModel::new(env_var_collection),
             env_var_collection_id,
             revision_ts,
             ctx,
@@ -370,7 +365,7 @@ impl UpdateManager {
         let cloud_model = CloudModel::as_ref(ctx);
         let revision = cloud_model.current_revision(&notebook_id).cloned();
         if let Some(notebook) = cloud_model.get_notebook(&notebook_id) {
-            let new_notebook = NotebookObjectModel {
+            let new_notebook = CloudNotebookModel {
                 title: notebook.model().title.to_owned(),
                 data: data.to_string(),
                 ai_document_id: notebook.model().ai_document_id,
@@ -391,7 +386,7 @@ impl UpdateManager {
         let cloud_model = CloudModel::as_ref(ctx);
         let revision = cloud_model.current_revision(&notebook_id).cloned();
         if let Some(notebook) = cloud_model.get_notebook(&notebook_id) {
-            let new_notebook = NotebookObjectModel {
+            let new_notebook = CloudNotebookModel {
                 title: title.to_string(),
                 data: notebook.model().data.to_owned(),
                 ai_document_id: notebook.model().ai_document_id,
@@ -503,7 +498,7 @@ impl UpdateManager {
             let enums = workflow_model.get_enum_ids();
             for enum_id in enums.iter() {
                 let cloud_model = CloudModel::as_ref(ctx);
-                let object: Option<&WorkflowEnumObject> = cloud_model.get_object_of_type(enum_id);
+                let object: Option<&CloudWorkflowEnum> = cloud_model.get_object_of_type(enum_id);
                 let Some(object) = object else {
                     log::error!("Could not find referenced workflow enum to copy over to the new space, skipping");
                     continue;
@@ -547,7 +542,7 @@ impl UpdateManager {
     // Since moving is an online-only operation, this operation does NOT go through the sync queue.
     pub fn move_object_to_location(
         &mut self,
-        object_id: ObjectTypeAndId,
+        object_id: CloudObjectTypeAndId,
         new_location: CloudObjectLocation,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -685,21 +680,21 @@ impl UpdateManager {
 
     pub fn duplicate_object(
         &mut self,
-        object_type_and_id: &ObjectTypeAndId,
+        object_type_and_id: &CloudObjectTypeAndId,
         ctx: &mut ModelContext<Self>,
     ) {
         match object_type_and_id {
-            ObjectTypeAndId::Notebook(notebook_id) => {
-                self.duplicate_object_internal::<NotebookId, NotebookObjectModel>(notebook_id, ctx);
+            CloudObjectTypeAndId::Notebook(notebook_id) => {
+                self.duplicate_object_internal::<NotebookId, CloudNotebookModel>(notebook_id, ctx);
             }
-            ObjectTypeAndId::Workflow(workflow_id) => {
-                self.duplicate_object_internal::<WorkflowId, WorkflowObjectModel>(workflow_id, ctx);
+            CloudObjectTypeAndId::Workflow(workflow_id) => {
+                self.duplicate_object_internal::<WorkflowId, CloudWorkflowModel>(workflow_id, ctx);
             }
-            ObjectTypeAndId::GenericStringObject { object_type, id } => {
+            CloudObjectTypeAndId::GenericStringObject { object_type, id } => {
                 if let GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection) =
                     object_type
                 {
-                    self.duplicate_object_internal::<GenericStringObjectId, EnvVarCollectionObjectModel>(
+                    self.duplicate_object_internal::<GenericStringObjectId, CloudEnvVarCollectionModel>(
                         id, ctx,
                     );
                 } else {
@@ -707,7 +702,7 @@ impl UpdateManager {
                     debug_assert!(false, "Tried to duplicate an unsupported type: json object");
                 }
             }
-            ObjectTypeAndId::Folder(_) => {
+            CloudObjectTypeAndId::Folder(_) => {
                 // Duplicating folders not currently supported.
                 log::error!("Tried to duplicate an unsupported type: folder");
                 debug_assert!(false, "Tried to duplicate an unsupported type: folder");
@@ -772,7 +767,7 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) {
         self.create_object(
-            AIFactObjectModel::new(ai_fact),
+            CloudAIFactModel::new(ai_fact),
             owner,
             client_id,
             Default::default(),
@@ -795,7 +790,7 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) {
         self.create_object(
-            TemplatableMCPServerObjectModel::new(templatable_mcp_server),
+            CloudTemplatableMCPServerModel::new(templatable_mcp_server),
             owner,
             client_id,
             Default::default(),
@@ -815,7 +810,7 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) {
         self.create_object(
-            AIExecutionProfileObjectModel::new(ai_execution_profile),
+            CloudAIExecutionProfileModel::new(ai_execution_profile),
             owner,
             client_id,
             Default::default(),
@@ -837,7 +832,7 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) {
         self.update_object(
-            AIExecutionProfileObjectModel::new(ai_execution_profile),
+            CloudAIExecutionProfileModel::new(ai_execution_profile),
             ai_execution_profile_id,
             revision_ts,
             ctx,
@@ -850,7 +845,7 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) {
         self.delete_object_by_user(
-            ObjectTypeAndId::GenericStringObject {
+            CloudObjectTypeAndId::GenericStringObject {
                 object_type: GenericStringObjectFormat::Json(JsonObjectType::AIExecutionProfile),
                 id: ai_execution_profile_id,
             },
@@ -864,7 +859,7 @@ impl UpdateManager {
         client_id: ClientId,
         owner: Owner,
         initial_folder_id: Option<SyncId>,
-        model: NotebookObjectModel,
+        model: CloudNotebookModel,
         entrypoint: CloudObjectEventEntrypoint,
         force_expand: bool,
         ctx: &mut ModelContext<Self>,
@@ -924,7 +919,7 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) {
         self.create_object(
-            WorkflowObjectModel::new(workflow),
+            CloudWorkflowModel::new(workflow),
             owner,
             client_id,
             entrypoint,
@@ -948,7 +943,7 @@ impl UpdateManager {
         ctx: &mut ModelContext<Self>,
     ) {
         self.create_object(
-            WorkflowEnumObjectModel::new(workflow_enum),
+            CloudWorkflowEnumModel::new(workflow_enum),
             owner,
             client_id,
             entrypoint,
@@ -967,7 +962,7 @@ impl UpdateManager {
         client_id: ClientId,
         owner: Owner,
         initial_folder_id: Option<SyncId>,
-        model: EnvVarCollectionObjectModel,
+        model: CloudEnvVarCollectionModel,
         entrypoint: CloudObjectEventEntrypoint,
         force_expand: bool,
         ctx: &mut ModelContext<Self>,
@@ -999,7 +994,7 @@ impl UpdateManager {
     ) {
         self.create_object(
             // TODO(INT-789): support creating folders as zap-ng packs
-            FolderObjectModel::new(&name, false),
+            CloudFolderModel::new(&name, false),
             owner,
             client_id,
             Default::default(),
@@ -1112,7 +1107,7 @@ impl UpdateManager {
     // Takes a generic SyncId and records the action.
     pub fn record_object_action(
         &mut self,
-        id_and_type: ObjectTypeAndId,
+        id_and_type: CloudObjectTypeAndId,
         action_type: ObjectActionType,
         data: Option<String>,
         ctx: &mut ModelContext<Self>,
@@ -1270,7 +1265,7 @@ impl UpdateManager {
         })
     }
 
-    pub fn trash_object(&mut self, id: ObjectTypeAndId, ctx: &mut ModelContext<Self>) {
+    pub fn trash_object(&mut self, id: CloudObjectTypeAndId, ctx: &mut ModelContext<Self>) {
         // ZapNG(去中心化分支):本地对象(无 server_id)走纯本地 trash —
         // 标记 trashed_ts + 写 sqlite。**不 emit ObjectOperationComplete**,
         // 因为它的多个消费者(notebooks/env_vars/cloud_object/view)都 `.expect` server_id;
@@ -1280,7 +1275,7 @@ impl UpdateManager {
             let hashed_id = id.uid();
             self.mark_object_trashed_and_return_timestamps(&hashed_id, ctx);
             // ZapNG:本地对象永远没有服务端 ack 来清 has_pending_metadata_change。
-            // 必须在落 sqlite 前手动清掉,否则 upsert_stored_object 中
+            // 必须在落 sqlite 前手动清掉,否则 upsert_cloud_object 中
             // `if !has_pending_metadata_change` 分支会跳过 trashed_ts 字段写入,
             // 导致重启后从 sqlite 加载到的 trashed_ts 为 NULL,对象重新出现在 PERSONAL。
             CloudModel::handle(ctx).update(ctx, |cloud_model, _| {
@@ -1341,14 +1336,14 @@ impl UpdateManager {
         ctx.notify();
     }
 
-    pub fn untrash_object(&mut self, id: ObjectTypeAndId, ctx: &mut ModelContext<Self>) {
+    pub fn untrash_object(&mut self, id: CloudObjectTypeAndId, ctx: &mut ModelContext<Self>) {
         // ZapNG:本地对象 untrash —— 清掉 trashed_ts + emit ObjectUntrashed + 写 sqlite。
         // 不 emit ObjectOperationComplete(同 trash_object 的注释)。
         let Some(server_id) = id.server_id() else {
             let hashed_id = id.uid();
             // ZapNG:本地对象 untrash —— 清 trashed_ts 同时把
             // has_pending_metadata_change 清掉(本地分支无服务端 ack),
-            // 否则 upsert_stored_object 跳过 trashed_ts 写入,sqlite 仍为旧值。
+            // 否则 upsert_cloud_object 跳过 trashed_ts 写入,sqlite 仍为旧值。
             CloudModel::handle(ctx).update(ctx, |cloud_model, ctx| {
                 if let Some(object) = cloud_model.get_mut_by_uid(&hashed_id) {
                     object.metadata_mut().trashed_ts = None;
@@ -1419,13 +1414,17 @@ impl UpdateManager {
         ctx.notify();
     }
 
-    pub fn delete_object_by_user(&mut self, id: ObjectTypeAndId, ctx: &mut ModelContext<Self>) {
+    pub fn delete_object_by_user(
+        &mut self,
+        id: CloudObjectTypeAndId,
+        ctx: &mut ModelContext<Self>,
+    ) {
         self.delete_object_with_initiated_by(id, InitiatedBy::User, ctx);
     }
 
     pub fn delete_object_with_initiated_by(
         &mut self,
-        id: ObjectTypeAndId,
+        id: CloudObjectTypeAndId,
         initiated_by: InitiatedBy,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -1560,7 +1559,7 @@ impl UpdateManager {
         let cloud_model = CloudModel::as_ref(ctx);
         let revision = cloud_model.current_revision(&folder_id).cloned();
         if let Some(folder) = cloud_model.get_folder(&folder_id) {
-            let new_folder = FolderObjectModel {
+            let new_folder = CloudFolderModel {
                 name: new_name,
                 is_open: folder.model().is_open,
                 is_warp_pack: folder.model().is_warp_pack,

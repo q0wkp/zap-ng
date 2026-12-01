@@ -53,7 +53,7 @@ use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::terminal::keys::TerminalKeybindings;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workflows::workflow::Workflow;
-use crate::workflows::{WorkflowId, WorkflowObject, WorkflowObjectModel};
+use crate::workflows::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 use crate::workspace::ActiveSession;
 use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider, UserWorkspaces};
 
@@ -1831,9 +1831,9 @@ fn mock_server_workflow(id: i64, app: &mut App) {
     let sync_id = SyncId::ServerId(workflow_id.into());
     let mut metadata = CloudObjectMetadata::mock();
     metadata.revision = Some(Revision::now());
-    let workflow = WorkflowObject::new(
+    let workflow = CloudWorkflow::new(
         sync_id,
-        WorkflowObjectModel::new(Workflow::new(format!("w{id}"), format!("c{id}"))),
+        CloudWorkflowModel::new(Workflow::new(format!("w{id}"), format!("c{id}"))),
         metadata,
         CloudObjectPermissions::mock_personal(),
     );

@@ -73,12 +73,12 @@ use super::{
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::document::ai_document_model::AIDocumentId;
-use crate::ai::execution_profiles::{AIExecutionProfileObject, AIExecutionProfileObjectModel};
-use crate::ai::facts::{AIFactObject, AIFactObjectModel};
-use crate::ai::mcp::templatable::{TemplatableMCPServerObject, TemplatableMCPServerObjectModel};
+use crate::ai::execution_profiles::{CloudAIExecutionProfile, CloudAIExecutionProfileModel};
+use crate::ai::facts::{CloudAIFact, CloudAIFactModel};
+use crate::ai::mcp::templatable::{CloudTemplatableMCPServer, CloudTemplatableMCPServerModel};
 use crate::ai::mcp::templatable_installation::VariableValue;
 use crate::ai::mcp::{
-    MCPServerObject, MCPServerObjectModel, TemplatableMCPServer, TemplatableMCPServerInstallation,
+    CloudMCPServer, CloudMCPServerModel, TemplatableMCPServer, TemplatableMCPServerInstallation,
 };
 use crate::app_state::{
     AIFactPaneSnapshot, AmbientAgentPaneSnapshot, AppState, BranchSnapshot, CodePaneSnapShot,
@@ -98,30 +98,30 @@ use crate::cloud_object::{
     Revision, GENERIC_STRING_OBJECT_PREFIX, JSON_OBJECT_PREFIX,
 };
 use crate::code::editor_management::CodeSource;
-use crate::drive::folders::{FolderId, FolderObject, FolderObjectModel};
+use crate::drive::folders::{CloudFolder, CloudFolderModel, FolderId};
 use crate::drive::OpenWarpDriveObjectSettings;
-use crate::env_vars::{EnvVarCollectionObject, EnvVarCollectionObjectModel};
+use crate::env_vars::{CloudEnvVarCollection, CloudEnvVarCollectionModel};
 use crate::features::FeatureFlag;
-use crate::notebooks::{NotebookId, NotebookObject, NotebookObjectModel};
+use crate::notebooks::{CloudNotebook, CloudNotebookModel, NotebookId};
 use crate::persistence::agent::read_agent_conversations;
 use crate::persistence::block_list::{get_all_restored_blocks, read_ai_queries};
 use crate::persistence::model::{
-    NewGenericStringObject, NewObjectStoreRefresh, NewPersistedObjectAction, NewTeamSettings,
+    NewCloudObjectsRefresh, NewGenericStringObject, NewPersistedObjectAction, NewTeamSettings,
     ProjectRules, UserProfile, CODE_REVIEW_PANE_KIND, GET_STARTED_PANE_KIND,
 };
 use crate::server::experiments::ServerExperiment;
 use crate::server::ids::{ClientId, HashableId, ServerId, SyncId};
 use crate::server::telemetry::TelemetryEvent;
 use crate::server_time::ServerTimestamp;
-use crate::settings::cloud_preferences::{PreferenceObject, PreferenceObjectModel};
+use crate::settings::cloud_preferences::{CloudPreference, CloudPreferenceModel};
 use crate::settings_view::SettingsSection;
 use crate::suggestions::ignored_suggestions_model::SuggestionType;
 use crate::tab::SelectedTabColor;
 use crate::terminal::history::PersistedCommand;
 use crate::terminal::ShellLaunchData;
 use crate::themes::theme::AnsiColorIdentifier;
-use crate::workflows::workflow_enum::{WorkflowEnumObject, WorkflowEnumObjectModel};
-use crate::workflows::{WorkflowId, WorkflowObject, WorkflowObjectModel};
+use crate::workflows::workflow_enum::{CloudWorkflowEnum, CloudWorkflowEnumModel};
+use crate::workflows::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 use crate::workspace::tab_group::TabGroupId;
 use crate::workspaces::team::Team as TeamMetadata;
 use crate::workspaces::user_profiles::{user_profile_from_persistence, UserProfileWithUID};
@@ -1359,7 +1359,7 @@ fn save_pane_state(
         }
         LeafContents::Notebook(notebook_snapshot) => {
             let (notebook_id, local_path) = match notebook_snapshot {
-                NotebookPaneSnapshot::NotebookObject {
+                NotebookPaneSnapshot::CloudNotebook {
                     notebook_id,
                     settings: _,
                 } => (
@@ -1414,7 +1414,7 @@ fn save_pane_state(
         }
         LeafContents::EnvVarCollection(env_var_collection_snapshot) => {
             let env_var_collection_id = match env_var_collection_snapshot {
-                EnvVarCollectionPaneSnapshot::EnvVarCollectionObject {
+                EnvVarCollectionPaneSnapshot::CloudEnvVarCollection {
                     env_var_collection_id,
                 } => env_var_collection_id
                     .map(|id| id.sqlite_uid_hash(ObjectIdType::GenericStringObject)),
@@ -1431,7 +1431,7 @@ fn save_pane_state(
         }
         LeafContents::Workflow(workflow_pane_snapshot) => {
             let workflow_id = match workflow_pane_snapshot {
-                WorkflowPaneSnapshot::WorkflowObject {
+                WorkflowPaneSnapshot::CloudWorkflow {
                     workflow_id,
                     settings: _,
                 } => workflow_id.map(|id| id.sqlite_uid_hash(ObjectIdType::Workflow)),
@@ -2215,7 +2215,7 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
                     // notebook than an unreadable local file.
                     LeafContents::Notebook(match local_path {
                         Some(path) => NotebookPaneSnapshot::LocalFileNotebook { path: Some(path) },
-                        None => NotebookPaneSnapshot::NotebookObject {
+                        None => NotebookPaneSnapshot::CloudNotebook {
                             notebook_id,
                             settings: OpenWarpDriveObjectSettings::default(),
                         },
@@ -2233,7 +2233,7 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
                         })
                     });
 
-                    LeafContents::Workflow(WorkflowPaneSnapshot::WorkflowObject {
+                    LeafContents::Workflow(WorkflowPaneSnapshot::CloudWorkflow {
                         workflow_id,
                         settings: OpenWarpDriveObjectSettings::default(),
                     })
@@ -2288,7 +2288,7 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
                         });
 
                     LeafContents::EnvVarCollection(
-                        EnvVarCollectionPaneSnapshot::EnvVarCollectionObject {
+                        EnvVarCollectionPaneSnapshot::CloudEnvVarCollection {
                             env_var_collection_id,
                         },
                     )
@@ -2901,13 +2901,13 @@ fn upsert_user_profiles(
             // Delete any stale profile with that uid
             diesel::delete(
                 schema::user_profiles::dsl::user_profiles
-                    .filter(firebase_uid.eq(profile.local_user_uid.to_string())),
+                    .filter(firebase_uid.eq(profile.firebase_uid.to_string())),
             )
             .execute(conn)?;
 
             // Insert a new user profile row
             let new_user_profile = UserProfile {
-                firebase_uid: profile.local_user_uid.to_string(),
+                firebase_uid: profile.firebase_uid.to_string(),
                 photo_url: profile.photo_url,
                 display_name: profile.display_name,
                 email: profile.email,

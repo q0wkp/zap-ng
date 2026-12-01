@@ -48,15 +48,15 @@ use crate::auth::PersistedCurrentUserInformation;
 use crate::cloud_object::model::actions::ObjectAction;
 use crate::cloud_object::model::generic_string_model::CloudStringObject;
 use crate::cloud_object::{CloudObject, CloudObjectMetadata, ObjectIdType};
-use crate::drive::folders::FolderObject;
-use crate::notebooks::NotebookObject;
+use crate::drive::folders::CloudFolder;
+use crate::notebooks::CloudNotebook;
 use crate::server::experiments::ServerExperiment;
 use crate::server::ids::SyncId;
 use crate::suggestions::ignored_suggestions_model::SuggestionType;
 use crate::terminal::history::PersistedCommand;
 use crate::terminal::model::block::{SerializedAgentViewVisibility, SerializedBlock};
 use crate::terminal::model::session::SessionId;
-use crate::workflows::WorkflowObject;
+use crate::workflows::CloudWorkflow;
 use crate::workspaces::user_profiles::UserProfileWithUID;
 use crate::workspaces::workspace::{Workspace as WorkspaceMetadata, WorkspaceUid};
 
@@ -242,22 +242,22 @@ pub enum ModelEvent {
     SaveBlock(BlockCompleted),
     DeleteBlocks(Vec<u8>),
     Snapshot(AppState),
-    UpsertWorkflows(Vec<WorkflowObject>),
-    UpsertNotebooks(Vec<NotebookObject>),
-    UpsertFolders(Vec<FolderObject>),
+    UpsertWorkflows(Vec<CloudWorkflow>),
+    UpsertNotebooks(Vec<CloudNotebook>),
+    UpsertFolders(Vec<CloudFolder>),
     IncrementRetryCount(String),
     UpsertGenericStringObject {
         object: Box<dyn CloudStringObject>,
     },
     UpsertGenericStringObjects(Vec<Box<dyn CloudStringObject>>),
     UpsertNotebook {
-        notebook: NotebookObject,
+        notebook: CloudNotebook,
     },
     UpsertWorkflow {
-        workflow: WorkflowObject,
+        workflow: CloudWorkflow,
     },
     UpsertFolder {
-        folder: FolderObject,
+        folder: CloudFolder,
     },
     DeleteObjects {
         ids: Vec<(SyncId, ObjectIdType)>,

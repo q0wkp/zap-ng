@@ -40,7 +40,7 @@ use crate::drive::DriveObjectType;
 use crate::server::ids::{HashableId, ToServerId};
 use crate::ui_components::icons::Icon;
 use crate::workflows::workflow::Workflow;
-use crate::workflows::{WorkflowId, WorkflowObject};
+use crate::workflows::{CloudWorkflow, WorkflowId};
 
 // Spacing for the embedded workflow card.
 const EMBED_WORKFLOW_SPACING: BlockSpacing = BlockSpacing {
@@ -211,8 +211,8 @@ impl EmbeddedWorkflow {
         text_frames
     }
 
-    /// Get the backing [`WorkflowObject`] for this embed.
-    fn get_workflow<'a>(&self, app: &'a AppContext) -> Option<&'a WorkflowObject> {
+    /// Get the backing [`CloudWorkflow`] for this embed.
+    fn get_workflow<'a>(&self, app: &'a AppContext) -> Option<&'a CloudWorkflow> {
         // TODO: @ianhodge - replace the `from_hash` when we create a new API for going from
         // sqlite hash id -> uid
         let uid = WorkflowId::from_hash(&self.hashed_id).map(|id| id.to_server_id().uid())?;

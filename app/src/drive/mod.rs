@@ -31,7 +31,7 @@ use crate::cloud_object::model::view::{CloudViewModel, UpdateTimestamp};
 use crate::cloud_object::{CloudObject, ObjectType};
 use crate::server::ids::ServerId;
 use crate::ui_components::icons::Icon;
-use crate::workflows::WorkflowObject;
+use crate::workflows::CloudWorkflow;
 
 type SortByComparator<'a> = dyn FnMut(&&dyn CloudObject, &&dyn CloudObject) -> Ordering + 'a;
 
@@ -104,7 +104,7 @@ pub struct OpenWarpDriveObjectArgs {
     pub settings: OpenWarpDriveObjectSettings,
 }
 
-pub use cloud_objects::drive::ObjectTypeAndId;
+pub use cloud_objects::drive::CloudObjectTypeAndId;
 
 pub fn should_auto_open_welcome_folder(app: &mut AppContext) -> bool {
     app.private_user_preferences()
@@ -194,7 +194,7 @@ impl DriveSortOrder {
                         ObjectType::GenericStringObject(_) => 1,
                         ObjectType::Notebook => 2,
                         ObjectType::Workflow => {
-                            let Some(workflow) = obj.as_any().downcast_ref::<WorkflowObject>()
+                            let Some(workflow) = obj.as_any().downcast_ref::<CloudWorkflow>()
                             else {
                                 return 3;
                             };

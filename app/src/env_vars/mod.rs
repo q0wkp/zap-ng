@@ -18,24 +18,21 @@ use crate::drive::items::env_var_collection::WarpDriveEnvVarCollection;
 use crate::drive::items::WarpDriveItem;
 use crate::server::ids::SyncId;
 use crate::terminal::shell::ShellType;
-use crate::{Appearance, ObjectTypeAndId};
+use crate::{Appearance, CloudObjectTypeAndId};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum EnvVarCollectionType {
     /// Saved env vars backed by the local object store.
-    Object(Box<EnvVarCollectionObject>),
+    Object(Box<CloudEnvVarCollection>),
 }
 
 impl EnvVarCollectionType {
-    pub fn as_env_var_collection_object(&self) -> &EnvVarCollectionObject {
+    pub fn as_cloud_env_var_collection(&self) -> &CloudEnvVarCollection {
         match self {
-            EnvVarCollectionType::Object(env_var_object) => env_var_object,
+            EnvVarCollectionType::Object(cloud_env_var) => cloud_env_var,
         }
     }
 }
-
-pub type EnvVarCollectionObject = CloudEnvVarCollection;
-pub type EnvVarCollectionObjectModel = CloudEnvVarCollectionModel;
 
 pub trait EnvVarExt {
     fn get_initialization_string(&self, shell_type: ShellType) -> String;
@@ -95,7 +92,7 @@ impl EnvVarCollectionKeyValueIter for EnvVarCollection {
 }
 
 impl StringModel for EnvVarCollection {
-    type CloudObjectType = EnvVarCollectionObject;
+    type CloudObjectType = CloudEnvVarCollection;
 
     fn model_type_name(&self) -> &'static str {
         "Environment variables"
@@ -149,10 +146,10 @@ impl StringModel for EnvVarCollection {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        env_var_collection: &EnvVarCollectionObject,
+        env_var_collection: &CloudEnvVarCollection,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveEnvVarCollection::new(
-            ObjectTypeAndId::GenericStringObject {
+            CloudObjectTypeAndId::GenericStringObject {
                 object_type: GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                 id,
             },

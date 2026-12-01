@@ -15,12 +15,12 @@ use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use crate::search::notebook_embedding::embedded_fuzzy_match::FuzzyMatchEmbeddedObjectResult;
 use crate::search::notebook_embedding::is_embed_accessible;
 use crate::search::notebook_embedding::searcher::EmbeddingSearchItemAction;
-use crate::workflows::WorkflowObject;
+use crate::workflows::CloudWorkflow;
 
 pub struct EmbeddedWorkflowsDataSource {
     /// The space containing the object we are embedding into.
     embedding_space: Space,
-    workflows: Vec<WorkflowObject>,
+    workflows: Vec<CloudWorkflow>,
 }
 
 impl EmbeddedWorkflowsDataSource {

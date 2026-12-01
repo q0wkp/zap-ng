@@ -40,7 +40,7 @@ use warpui::{
 
 use super::aliases::WorkflowAliases;
 use super::command_parser::WorkflowCommandDisplayData;
-use super::{WorkflowObjectModel, WorkflowSource, WorkflowType, WorkflowViewMode};
+use super::{CloudWorkflowModel, WorkflowSource, WorkflowType, WorkflowViewMode};
 use crate::ai::blocklist::secret_redaction::find_secrets_in_text;
 use crate::appearance::Appearance;
 use crate::auth::{AuthState, AuthStateProvider};
@@ -67,7 +67,7 @@ use crate::drive::workflows::workflow_arg_selector::{
     WorkflowArgSelector, WorkflowArgSelectorEvent,
 };
 use crate::drive::workflows::workflow_arg_type_helpers::{self, ArgumentEditorRowIndex};
-use crate::drive::{DriveObjectType, ObjectTypeAndId, OpenWarpDriveObjectSettings};
+use crate::drive::{CloudObjectTypeAndId, DriveObjectType, OpenWarpDriveObjectSettings};
 use crate::editor::{
     EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent, InteractionState,
     PlainTextEditorViewAction as EditorAction, PropagateAndNoOpNavigationKeys,
@@ -94,7 +94,7 @@ use crate::uri::web_intent_parser::open_url_on_desktop;
 use crate::util::bindings::CustomAction;
 use crate::view_components::{DismissibleToast, ToastType};
 use crate::workflows::workflow::{Argument, Workflow};
-use crate::workflows::WorkflowObject;
+use crate::workflows::CloudWorkflow;
 use crate::workspace::ToastStack;
 use crate::{send_telemetry_from_ctx, FeatureFlag};
 
@@ -506,7 +506,7 @@ impl WorkflowView {
 
     fn subscribe_to_model_updates(&self, ctx: &mut ViewContext<Self>) {
         ctx.subscribe_to_model(&CloudModel::handle(ctx), move |workflow, _, event, ctx| {
-            workflow.handle_object_store_event(event, ctx)
+            workflow.handle_cloud_model_event(event, ctx)
         });
 
         let update_manager = UpdateManager::handle(ctx);
@@ -515,10 +515,10 @@ impl WorkflowView {
         });
     }
 
-    fn handle_object_store_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
             CloudModelEvent::ObjectUpdated {
-                type_and_id: ObjectTypeAndId::Workflow(sync_id),
+                type_and_id: CloudObjectTypeAndId::Workflow(sync_id),
                 source: _,
             } => {
                 if self.workflow_id() == *sync_id && !self.is_editable() {
@@ -691,7 +691,7 @@ impl WorkflowView {
 
     pub fn load(
         &mut self,
-        workflow: WorkflowObject,
+        workflow: CloudWorkflow,
         settings: &OpenWarpDriveObjectSettings,
         mode: WorkflowViewMode,
         ctx: &mut ViewContext<Self>,
@@ -824,7 +824,7 @@ impl WorkflowView {
 
         if let Some(focused_folder_id) = settings.focused_folder_id.map(SyncId::ServerId) {
             self.view_in_warp_drive(
-                WarpDriveItemId::Object(ObjectTypeAndId::Folder(focused_folder_id)),
+                WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(focused_folder_id)),
                 ctx,
             );
         }
@@ -1468,7 +1468,7 @@ impl WorkflowView {
             let new_workflow = self.create_workflow_object_from_input(ctx);
             if let Some(workflow) = self.get_cloud_workflow(ctx) {
                 let mut cloned_cloud_workflow = workflow.clone();
-                cloned_cloud_workflow.set_model(WorkflowObjectModel::new(new_workflow));
+                cloned_cloud_workflow.set_model(CloudWorkflowModel::new(new_workflow));
                 if let Some(owner) = self.owner {
                     ctx.emit(WorkflowViewEvent::RunWorkflow {
                         workflow: Arc::new(WorkflowType::Cloud(Box::new(cloned_cloud_workflow))),
@@ -1987,7 +1987,7 @@ impl WorkflowView {
 
         UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
             update_manager.duplicate_object(
-                &ObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
+                &CloudObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
                 ctx,
             );
         });
@@ -2003,7 +2003,7 @@ impl WorkflowView {
 
         UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
             update_manager.trash_object(
-                ObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
+                CloudObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
                 ctx,
             );
         });
@@ -2016,13 +2016,13 @@ impl WorkflowView {
 
         UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
             update_manager.untrash_object(
-                ObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
+                CloudObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
                 ctx,
             );
         });
     }
 
-    fn get_cloud_workflow(&mut self, ctx: &mut ViewContext<Self>) -> Option<WorkflowObject> {
+    fn get_cloud_workflow(&mut self, ctx: &mut ViewContext<Self>) -> Option<CloudWorkflow> {
         if let Some(workflow) = CloudModel::as_ref(ctx).get_workflow(&self.workflow_id.clone()) {
             return Some(workflow.clone());
         } else {

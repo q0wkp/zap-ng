@@ -31,7 +31,7 @@ use warpui::{
 use super::super::palette_styles as styles;
 use crate::appearance::Appearance;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::palette::PaletteMode;
 use crate::pane_group::pane::welcome_view::WelcomeViewAction;
 use crate::search::action::search_item::MatchedBinding;
@@ -98,7 +98,7 @@ pub enum Event {
     },
     /// View the relevant object in the Warp Drive sidebar.
     ViewInWarpDrive {
-        id: ObjectTypeAndId,
+        id: CloudObjectTypeAndId,
     },
     /// Open a file at the given path.
     OpenFile {

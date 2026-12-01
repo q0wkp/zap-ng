@@ -15,9 +15,9 @@ use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::{
     CloudObject, CloudObjectLocation, GenericStringObjectFormat, JsonObjectType, ObjectType,
 };
-use crate::drive::folders::FolderObject;
-use crate::env_vars::EnvVarCollectionObject;
-use crate::notebooks::NotebookObject;
+use crate::drive::folders::CloudFolder;
+use crate::env_vars::CloudEnvVarCollection;
+use crate::notebooks::CloudNotebook;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;
 use crate::search::data_source::{DataSourceSearchError, Query, QueryResult};
 use crate::search::env_var_collections::fuzzy_match::FuzzyMatchEnvVarCollectionResult;
@@ -27,7 +27,7 @@ use crate::search::workflows::fuzzy_match::FuzzyMatchWorkflowResult;
 use crate::search::QueryFilter;
 use crate::server::ids::{ObjectUid, SyncId};
 use crate::settings::AISettings;
-use crate::workflows::WorkflowObject;
+use crate::workflows::CloudWorkflow;
 
 /// Datasource that searches against all Warp Drive objects
 pub struct DataSource {
@@ -224,7 +224,7 @@ impl DataSource {
         app: &AppContext,
     ) -> Option<QueryResult<CommandPaletteItemAction>> {
         let object = CloudModel::as_ref(app).get_by_uid(&sync_id.uid())?;
-        let workflow: Option<&WorkflowObject> = object.into();
+        let workflow: Option<&CloudWorkflow> = object.into();
         if let Some(workflow) = workflow {
             return Some(QueryResult::from(WorkflowSearchItem {
                 match_result: FuzzyMatchWorkflowResult::no_match(),
@@ -232,7 +232,7 @@ impl DataSource {
             }));
         }
 
-        let notebook: Option<&NotebookObject> = object.into();
+        let notebook: Option<&CloudNotebook> = object.into();
         if let Some(notebook) = notebook {
             return Some(QueryResult::from(NotebookSearchItem {
                 match_result: FuzzyMatchNotebookResult::no_match(),
@@ -240,7 +240,7 @@ impl DataSource {
             }));
         }
 
-        let env_var_collection: Option<&EnvVarCollectionObject> = object.into();
+        let env_var_collection: Option<&CloudEnvVarCollection> = object.into();
         if let Some(env_var_collection) = env_var_collection {
             return Some(QueryResult::from(EnvVarCollectionSearchItem {
                 match_result: FuzzyMatchEnvVarCollectionResult::no_match(),
@@ -303,9 +303,9 @@ trait WarpDriveSearcher {
 
 #[derive(Default)]
 struct FuzzyWarpDriveSearcher {
-    notebooks: HashMap<ObjectUid, NotebookObject>,
-    workflows: HashMap<ObjectUid, WorkflowObject>,
-    env_vars: HashMap<ObjectUid, EnvVarCollectionObject>,
+    notebooks: HashMap<ObjectUid, CloudNotebook>,
+    workflows: HashMap<ObjectUid, CloudWorkflow>,
+    env_vars: HashMap<ObjectUid, CloudEnvVarCollection>,
 }
 
 impl WarpDriveSearcher for FuzzyWarpDriveSearcher {
@@ -317,33 +317,33 @@ impl WarpDriveSearcher for FuzzyWarpDriveSearcher {
     ) -> anyhow::Result<()> {
         match object_type {
             ObjectType::Notebook => {
-                let notebook: Option<&NotebookObject> = object.into();
+                let notebook: Option<&CloudNotebook> = object.into();
                 if let Some(notebook) = notebook {
                     self.notebooks.insert(notebook.uid(), notebook.clone());
                 } else {
-                    anyhow::bail!("Expected NotebookObject, got {:?}", object);
+                    anyhow::bail!("Expected CloudNotebook, got {:?}", object);
                 }
             }
             ObjectType::Workflow => {
-                let workflow: Option<&WorkflowObject> = object.into();
+                let workflow: Option<&CloudWorkflow> = object.into();
                 if let Some(workflow) = workflow {
                     self.workflows.insert(workflow.uid(), workflow.clone());
                 } else {
-                    anyhow::bail!("Expected WorkflowObject, got {:?}", object);
+                    anyhow::bail!("Expected CloudWorkflow, got {:?}", object);
                 }
             }
             ObjectType::GenericStringObject(GenericStringObjectFormat::Json(
                 JsonObjectType::EnvVarCollection,
             )) => {
-                let env_var: Option<&EnvVarCollectionObject> = object.into();
+                let env_var: Option<&CloudEnvVarCollection> = object.into();
                 if let Some(env_var) = env_var {
                     self.env_vars.insert(env_var.uid(), env_var.clone());
                 } else {
-                    anyhow::bail!("Expected EnvVarCollectionObject, got {:?}", object);
+                    anyhow::bail!("Expected CloudEnvVarCollection, got {:?}", object);
                 }
             }
             ObjectType::Folder => {
-                let folder: Option<&FolderObject> = object.into();
+                let folder: Option<&CloudFolder> = object.into();
                 if let Some(folder) = folder {
                     let location = CloudObjectLocation::Folder(folder.id);
                     for obj in CloudModel::as_ref(app)
@@ -352,7 +352,7 @@ impl WarpDriveSearcher for FuzzyWarpDriveSearcher {
                         self.insert_searchable_object(obj, obj.object_type(), app)?
                     }
                 } else {
-                    anyhow::bail!("Expected FolderObject, got {:?}", object);
+                    anyhow::bail!("Expected CloudFolder, got {:?}", object);
                 }
             }
             // We don't care about other object types for now.
@@ -384,7 +384,7 @@ impl WarpDriveSearcher for FuzzyWarpDriveSearcher {
                 let Some(obj) = model.get_by_uid(&uid) else {
                     anyhow::bail!("Object with ID {:?} not found in CloudModel", uid);
                 };
-                let folder: Option<&FolderObject> = obj.into();
+                let folder: Option<&CloudFolder> = obj.into();
                 if let Some(folder) = folder {
                     let location = CloudObjectLocation::Folder(folder.id);
                     for obj in
@@ -393,7 +393,7 @@ impl WarpDriveSearcher for FuzzyWarpDriveSearcher {
                         self.delete_searchable_object(obj.uid(), obj.object_type(), app)?
                     }
                 } else {
-                    anyhow::bail!("Expected FolderObject, got {:?}", obj);
+                    anyhow::bail!("Expected CloudFolder, got {:?}", obj);
                 }
             }
             // We don't care about other object types for now.
@@ -413,11 +413,11 @@ impl WarpDriveSearcher for FuzzyWarpDriveSearcher {
             if !active_uids.contains(&object.uid()) {
                 continue;
             }
-            if let Some(workflow) = <Option<&WorkflowObject>>::from(object.as_ref()) {
+            if let Some(workflow) = <Option<&CloudWorkflow>>::from(object.as_ref()) {
                 self.workflows.insert(workflow.uid(), workflow.clone());
-            } else if let Some(notebook) = <Option<&NotebookObject>>::from(object.as_ref()) {
+            } else if let Some(notebook) = <Option<&CloudNotebook>>::from(object.as_ref()) {
                 self.notebooks.insert(notebook.uid(), notebook.clone());
-            } else if let Some(env_var) = <Option<&EnvVarCollectionObject>>::from(object.as_ref()) {
+            } else if let Some(env_var) = <Option<&CloudEnvVarCollection>>::from(object.as_ref()) {
                 self.env_vars.insert(env_var.uid(), env_var.clone());
             }
         }
@@ -530,10 +530,10 @@ mod full_text_searcher {
     use crate::cloud_object::{
         CloudObject, CloudObjectLocation, GenericStringObjectFormat, JsonObjectType, ObjectType,
     };
-    use crate::drive::folders::FolderObject;
-    use crate::env_vars::EnvVarCollectionObject;
+    use crate::drive::folders::CloudFolder;
+    use crate::env_vars::CloudEnvVarCollection;
     use crate::notebooks::manager::NotebookManager;
-    use crate::notebooks::NotebookObject;
+    use crate::notebooks::CloudNotebook;
     use crate::search::command_palette::warp_drive::data_source::WarpDriveSearcher;
     use crate::search::command_palette::warp_drive::env_var_collection_search_item::{
         EnvVarCollectionSearchItem, ENV_VAR_NAME_SEPARATOR,
@@ -545,7 +545,7 @@ mod full_text_searcher {
     use crate::search::searcher::{AsyncSearcher, DEFAULT_MEMORY_BUDGET, SCORE_CONVERSION_FACTOR};
     use crate::search::workflows::fuzzy_match::FuzzyMatchWorkflowResult;
     use crate::server::ids::ObjectUid;
-    use crate::workflows::WorkflowObject;
+    use crate::workflows::CloudWorkflow;
 
     /// Memory budget for the search index of warp drive.
     /// Warp could potentially have a lot of objects, so we increase it from the default of 50MB to 100MB
@@ -620,7 +620,7 @@ mod full_text_searcher {
                     .get_all_doc_ids()?
                     .into_iter()
                     .filter_map(|search_match| {
-                        let notebook: Option<&NotebookObject> = CloudModel::as_ref(app)
+                        let notebook: Option<&CloudNotebook> = CloudModel::as_ref(app)
                             .get_by_uid(&search_match.uid)?
                             .into();
                         let notebook = notebook?;
@@ -641,7 +641,7 @@ mod full_text_searcher {
                 .search_id(query)?
                 .into_iter()
                 .filter_map(|search_match| {
-                    let notebook: Option<&NotebookObject> = CloudModel::as_ref(app)
+                    let notebook: Option<&CloudNotebook> = CloudModel::as_ref(app)
                         .get_by_uid(&search_match.values.uid)?
                         .into();
                     let notebook = notebook?;
@@ -686,7 +686,7 @@ mod full_text_searcher {
         ) -> anyhow::Result<()> {
             match object_type {
                 ObjectType::Notebook => {
-                    let notebook: Option<&NotebookObject> = object.into();
+                    let notebook: Option<&CloudNotebook> = object.into();
                     if let Some(notebook) = notebook {
                         let name = notebook.model().title.to_lowercase();
                         let content = NotebookManager::as_ref(app)
@@ -704,11 +704,11 @@ mod full_text_searcher {
                         };
                         self.notebook_searcher.insert_document_async(document)
                     } else {
-                        anyhow::bail!("Expected NotebookObject, got {:?}", object);
+                        anyhow::bail!("Expected CloudNotebook, got {:?}", object);
                     }
                 }
                 ObjectType::Workflow => {
-                    let workflow_object: Option<&WorkflowObject> = object.into();
+                    let workflow_object: Option<&CloudWorkflow> = object.into();
                     if let Some(workflow_object) = workflow_object {
                         let workflow = &workflow_object.model().data;
 
@@ -729,13 +729,13 @@ mod full_text_searcher {
                         };
                         self.workflow_searcher.insert_document_async(document)
                     } else {
-                        anyhow::bail!("Expected WorkflowObject, got {:?}", object);
+                        anyhow::bail!("Expected CloudWorkflow, got {:?}", object);
                     }
                 }
                 ObjectType::GenericStringObject(GenericStringObjectFormat::Json(
                     JsonObjectType::EnvVarCollection,
                 )) => {
-                    let env_var: Option<&EnvVarCollectionObject> = object.into();
+                    let env_var: Option<&CloudEnvVarCollection> = object.into();
                     if let Some(cloud_env_var) = env_var {
                         let env_var_collection = &cloud_env_var.model().string_model;
 
@@ -766,11 +766,11 @@ mod full_text_searcher {
                         };
                         self.env_var_searcher.insert_document_async(document)
                     } else {
-                        anyhow::bail!("Expected EnvVarCollectionObject, got {:?}", object);
+                        anyhow::bail!("Expected CloudEnvVarCollection, got {:?}", object);
                     }
                 }
                 ObjectType::Folder => {
-                    let folder: Option<&FolderObject> = object.into();
+                    let folder: Option<&CloudFolder> = object.into();
                     if let Some(folder) = folder {
                         let location = CloudObjectLocation::Folder(folder.id);
                         for obj in CloudModel::as_ref(app)
@@ -780,7 +780,7 @@ mod full_text_searcher {
                         }
                         Ok(())
                     } else {
-                        anyhow::bail!("Expected FolderObject, got {:?}", object);
+                        anyhow::bail!("Expected CloudFolder, got {:?}", object);
                     }
                 }
                 // We don't care about other object types for now.
@@ -816,7 +816,7 @@ mod full_text_searcher {
                     let Some(obj) = CloudModel::as_ref(app).get_by_uid(&uid) else {
                         anyhow::bail!("Object with ID {:?} not found in CloudModel", uid);
                     };
-                    let folder: Option<&FolderObject> = obj.into();
+                    let folder: Option<&CloudFolder> = obj.into();
                     if let Some(folder) = folder {
                         let location = CloudObjectLocation::Folder(folder.id);
                         for obj in CloudModel::as_ref(app)
@@ -826,7 +826,7 @@ mod full_text_searcher {
                         }
                         Ok(())
                     } else {
-                        anyhow::bail!("Expected FolderObject, got {:?}", folder);
+                        anyhow::bail!("Expected CloudFolder, got {:?}", folder);
                     }
                 }
                 // We don't care about other object types for now.
@@ -845,7 +845,7 @@ mod full_text_searcher {
                 .cloud_objects()
                 .filter(|obj| active_uids.contains(&obj.uid()))
                 .filter_map(|obj| {
-                    let notebook: Option<&NotebookObject> = obj.as_ref().into();
+                    let notebook: Option<&CloudNotebook> = obj.as_ref().into();
                     notebook.map(|notebook| {
                         let name = notebook.model().title.to_lowercase();
                         let content = NotebookManager::as_ref(app)
@@ -869,7 +869,7 @@ mod full_text_searcher {
                 .cloud_objects()
                 .filter(|obj| active_uids.contains(&obj.uid()))
                 .filter_map(|obj| {
-                    let workflow_object: Option<&WorkflowObject> = obj.as_ref().into();
+                    let workflow_object: Option<&CloudWorkflow> = obj.as_ref().into();
                     workflow_object.map(|workflow_object| {
                         let workflow = &workflow_object.model().data;
                         let title = workflow.name().to_lowercase();
@@ -895,7 +895,7 @@ mod full_text_searcher {
                 .cloud_objects()
                 .filter(|obj| active_uids.contains(&obj.uid()))
                 .filter_map(|obj| {
-                    let cloud_env_var: Option<&EnvVarCollectionObject> = obj.as_ref().into();
+                    let cloud_env_var: Option<&CloudEnvVarCollection> = obj.as_ref().into();
                     cloud_env_var.map(|cloud_env_var| {
                         let env_var_collection = &cloud_env_var.model().string_model;
                         let title = env_var_collection
@@ -958,7 +958,7 @@ mod full_text_searcher {
                     .get_all_doc_ids()?
                     .into_iter()
                     .filter_map(|search_match| {
-                        let workflow_object: Option<&WorkflowObject> = CloudModel::as_ref(app)
+                        let workflow_object: Option<&CloudWorkflow> = CloudModel::as_ref(app)
                             .get_by_uid(&search_match.uid)?
                             .into();
                         let workflow_object = workflow_object?;
@@ -983,7 +983,7 @@ mod full_text_searcher {
                 .search_id(query)?
                 .into_iter()
                 .filter_map(|search_match| {
-                    let workflow_object: Option<&WorkflowObject> = CloudModel::as_ref(app)
+                    let workflow_object: Option<&CloudWorkflow> = CloudModel::as_ref(app)
                         .get_by_uid(&search_match.values.uid)?
                         .into();
                     let workflow_object = workflow_object?;
@@ -1037,7 +1037,7 @@ mod full_text_searcher {
                     .get_all_doc_ids()?
                     .into_iter()
                     .filter_map(|search_match| {
-                        let env_var_collection: Option<&EnvVarCollectionObject> =
+                        let env_var_collection: Option<&CloudEnvVarCollection> =
                             CloudModel::as_ref(app)
                                 .get_by_uid(&search_match.uid)?
                                 .into();
@@ -1056,7 +1056,7 @@ mod full_text_searcher {
                 .search_id(query)?
                 .into_iter()
                 .filter_map(|search_match| {
-                    let env_var_collection: Option<&EnvVarCollectionObject> =
+                    let env_var_collection: Option<&CloudEnvVarCollection> =
                         CloudModel::as_ref(app)
                             .get_by_uid(&search_match.values.uid)?
                             .into();

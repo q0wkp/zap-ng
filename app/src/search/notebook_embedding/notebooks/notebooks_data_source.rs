@@ -10,7 +10,7 @@ use warpui::{AppContext, SingletonEntity};
 use super::notebook_search_item::NotebookSearchItem;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{CloudObject, Space};
-use crate::notebooks::NotebookObject;
+use crate::notebooks::CloudNotebook;
 use crate::search::data_source::{Query, QueryResult};
 use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use crate::search::notebook_embedding::embedded_fuzzy_match::FuzzyMatchEmbeddedObjectResult;
@@ -20,7 +20,7 @@ use crate::search::notebook_embedding::searcher::EmbeddingSearchItemAction;
 pub struct EmbeddedNotebooksDataSource {
     /// The space containing the object we are embedding into.
     embedding_space: Space,
-    notebooks: Vec<NotebookObject>,
+    notebooks: Vec<CloudNotebook>,
 }
 
 impl EmbeddedNotebooksDataSource {

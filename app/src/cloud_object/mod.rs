@@ -19,7 +19,7 @@
 //! - `CloudModelType` trait → 本地对象类型描述。
 //! - `CloudModel`(`model/persistence.rs`)→ 进程内本地对象全局存储 + SQLite 背存。
 //! - `CloudModelEvent` → 本地模型变更事件总线,被本地 UI 视图订阅。
-//! - `ObjectTypeAndId` → 本地 ID 判别式,被 Drive UI / search 等 60+ 处使用。
+//! - `CloudObjectTypeAndId` → 本地 ID 判别式,被 Drive UI / search 等 60+ 处使用。
 //!
 //! 之所以采用 "保留原名 + 文档注释" 而非物理重命名(`CloudObject` → `LocalObject`),
 //! 是为了把重命名的 200+ 处级联改动留到上游同步策略稳定后再统一做,本阶段**只
@@ -51,14 +51,14 @@ use crate::appearance::Appearance;
 use crate::auth::UserUid;
 use crate::channel::ChannelState;
 use crate::drive::items::WarpDriveItem;
-use crate::drive::{ObjectTypeAndId, OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
+use crate::drive::{CloudObjectTypeAndId, OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
 use crate::persistence::ModelEvent;
 use crate::server::ids::{
     ClientId, HashableId, HashedSqliteId, ObjectUid, ServerId, SyncId, ToServerId,
 };
 use crate::server_time::ServerTimestamp;
 use crate::util::time_format::format_approx_duration_from_now_utc;
-use crate::workflows::{WorkflowObject, WorkflowSource};
+use crate::workflows::{CloudWorkflow, WorkflowSource};
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
@@ -132,8 +132,8 @@ pub trait CloudObject: Debug {
     /// Returns the ObjectType i.e. 'Workflow' or 'Notebook'
     fn object_type(&self) -> ObjectType;
 
-    /// Returns the ObjectTypeAndId for this object.
-    fn object_type_and_id(&self) -> ObjectTypeAndId;
+    /// Returns the CloudObjectTypeAndId for this object.
+    fn object_type_and_id(&self) -> CloudObjectTypeAndId;
 
     /// Sets the server id on this object.
     fn set_server_id(&mut self, server_id: ServerId);
@@ -422,7 +422,7 @@ pub trait CloudObject: Debug {
 /// When building new model types (e.g. for settings or launch configs) we should just
 /// have to implement this trait, and not the entire CloudObject trait.
 pub trait CloudModelType: Debug + Clone + Send + Sync {
-    /// The associated CloudObject type for this model (e.g. NotebookObject, WorkflowObject, etc)
+    /// The associated CloudObject type for this model (e.g. CloudNotebook, CloudWorkflow, etc)
     type CloudObjectType: CloudObject + 'static;
     // TODO: @ianhodge - remove for sync ID refactor.
     type IdType: HashableId + ToServerId + Debug + Into<String> + Clone + 'static;
@@ -430,8 +430,8 @@ pub trait CloudModelType: Debug + Clone + Send + Sync {
     /// Returns the name of this model type (e.g. Workflow, Folder, Notebook)
     fn model_type_name(&self) -> &'static str;
 
-    /// Returns the ObjectTypeAndId for this object.
-    fn object_type_and_id(&self, id: SyncId) -> ObjectTypeAndId;
+    /// Returns the CloudObjectTypeAndId for this object.
+    fn object_type_and_id(&self, id: SyncId) -> CloudObjectTypeAndId;
 
     /// Returns the ObjectType for this model.
     fn object_type(&self) -> ObjectType;
@@ -561,7 +561,7 @@ lazy_static! {
 ///
 /// 新对象可以直接使用 GenericCloudObject<K, M>,其中 K 是 id type,M 是 model type。
 ///
-/// For example, NotebookObject becomes:
+/// For example, CloudNotebook becomes:
 ///
 impl<K, M> CloudObject for GenericCloudObject<K, M>
 where
@@ -612,7 +612,7 @@ where
         self.model().object_type()
     }
 
-    fn object_type_and_id(&self) -> ObjectTypeAndId {
+    fn object_type_and_id(&self) -> CloudObjectTypeAndId {
         self.model().object_type_and_id(self.id)
     }
 
@@ -664,7 +664,7 @@ where
                 let object_type = self.object_type();
                 let object_type_for_link = if self
                     .as_any()
-                    .downcast_ref::<WorkflowObject>()
+                    .downcast_ref::<CloudWorkflow>()
                     .is_some_and(|w| w.model().data.is_agent_mode_workflow())
                 {
                     "prompt".to_string()

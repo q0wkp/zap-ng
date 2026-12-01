@@ -56,7 +56,7 @@ use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::history::History;
 use crate::terminal::keys::TerminalKeybindings;
 use crate::terminal::local_tty::spawner::PtySpawner;
-// ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除。
+// ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。
 use crate::terminal::shared_session::protocol::SessionSourceType;
 use crate::terminal::shared_session::SharedSessionScrollbackType;
 use crate::test_util::settings::initialize_settings_for_tests;
@@ -113,7 +113,7 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(NotebookKeybindings::new);
     app.add_singleton_model(TerminalKeybindings::new);
     app.add_singleton_model(NotebookManager::mock);
-    // ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除,test singleton 不再需要。
+    // ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除,test singleton 不再需要。
     app.add_singleton_model(|_| BlocklistAIHistoryModel::new_for_test());
     // QueuedQueryModel subscribes to history events; register after the
     // history model is in place.

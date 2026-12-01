@@ -18,8 +18,7 @@ use reqwest::{Client, Method, StatusCode};
 use sha2::{Digest, Sha256};
 use url::Url;
 
-use super::xml;
-use super::{BlobStore, Listed, Precondition, StoreError, Version, Versioned, check_key};
+use super::{BlobStore, Listed, Precondition, StoreError, Version, Versioned, check_key, xml};
 
 /// Where and how to reach the bucket.
 #[derive(Debug, Clone, PartialEq, Eq)]

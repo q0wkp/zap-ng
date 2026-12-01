@@ -48,7 +48,7 @@ use crate::ai::mcp::{
 use crate::appearance::Appearance;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType};
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::editor::{
     EditorView, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
 };
@@ -250,7 +250,7 @@ impl MCPServersListPageView {
         ctx.subscribe_to_model(&cloud_model, |me, _, event, ctx| match event {
             CloudModelEvent::ObjectUpdated {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                         id: _,
                     },
@@ -258,7 +258,7 @@ impl MCPServersListPageView {
             }
             | CloudModelEvent::ObjectTrashed {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                         id: _,
                     },
@@ -266,7 +266,7 @@ impl MCPServersListPageView {
             }
             | CloudModelEvent::ObjectUntrashed {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                         id: _,
                     },
@@ -274,14 +274,14 @@ impl MCPServersListPageView {
             }
             | CloudModelEvent::ObjectCreated {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                         id: _,
                     },
             }
             | CloudModelEvent::ObjectDeleted {
                 type_and_id:
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                         id: _,
                     },
@@ -733,7 +733,7 @@ impl MCPServersListPageView {
         let local_templatable_mcp_server = installation.templatable_mcp_server();
 
         match update {
-            MCPServerUpdate::TemplateObject { .. } => {
+            MCPServerUpdate::CloudTemplate { .. } => {
                 let latest_templatable_mcp_server = TemplatableMCPServerManager::as_ref(ctx)
                     .get_templatable_mcp_server(installation.template_uuid())
                     .cloned();

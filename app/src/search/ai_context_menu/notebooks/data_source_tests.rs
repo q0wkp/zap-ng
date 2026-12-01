@@ -14,7 +14,7 @@ use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Revision};
 use crate::notebooks::manager::NotebookManager;
-use crate::notebooks::{NotebookObject, NotebookObjectModel};
+use crate::notebooks::{CloudNotebook, CloudNotebookModel};
 use crate::search::ai_context_menu::notebooks::data_source::NotebookDataSource;
 use crate::search::data_source::Query;
 use crate::search::mixer::SyncDataSource;
@@ -25,14 +25,14 @@ use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::NetworkStatus;
 
-fn mock_notebook_with_revision(id: i64, title: &str, revision: Revision) -> NotebookObject {
+fn mock_notebook_with_revision(id: i64, title: &str, revision: Revision) -> CloudNotebook {
     let sync_id = SyncId::ServerId(id.into());
     let mut metadata = CloudObjectMetadata::mock();
     metadata.revision = Some(revision);
 
-    NotebookObject::new(
+    CloudNotebook::new(
         sync_id,
-        NotebookObjectModel {
+        CloudNotebookModel {
             title: title.to_string(),
             data: format!("{title} content"),
             ai_document_id: None,

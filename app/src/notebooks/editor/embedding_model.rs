@@ -47,7 +47,7 @@ use crate::terminal::input::decorations::{
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::ui_components::icons::Icon;
 use crate::util::bindings::CustomAction;
-use crate::workflows::{WorkflowId, WorkflowObject};
+use crate::workflows::{CloudWorkflow, WorkflowId};
 
 #[derive(Default)]
 struct MouseStateHandles {
@@ -182,7 +182,7 @@ impl NotebookEmbed {
         self.highlight_syntax(ctx);
     }
 
-    fn maybe_get_workflow<'a>(&self, ctx: &'a AppContext) -> Option<&'a WorkflowObject> {
+    fn maybe_get_workflow<'a>(&self, ctx: &'a AppContext) -> Option<&'a CloudWorkflow> {
         let cloud_model = CloudModel::as_ref(ctx);
 
         // Currently we are only supporting embedded workflows. We could support
@@ -190,7 +190,7 @@ impl NotebookEmbed {
         let id = WorkflowId::from_hash(&self.hashed_id)?;
         cloud_model
             .get_by_uid(&id.to_server_id().uid())
-            .and_then(|object| object.as_any().downcast_ref::<WorkflowObject>())
+            .and_then(|object| object.as_any().downcast_ref::<CloudWorkflow>())
             .and_then(|workflow| {
                 if workflow.is_trashed(cloud_model) {
                     None
@@ -210,7 +210,7 @@ impl NotebookEmbed {
 
     fn render_footer_for_workflow(
         &self,
-        workflow: &WorkflowObject,
+        workflow: &CloudWorkflow,
         appearance: &Appearance,
         ctx: &AppContext,
     ) -> Box<dyn Element> {

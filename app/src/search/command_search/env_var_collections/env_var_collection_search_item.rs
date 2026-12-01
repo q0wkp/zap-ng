@@ -15,7 +15,7 @@ use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::appearance::Appearance;
-use crate::env_vars::EnvVarCollectionObject;
+use crate::env_vars::CloudEnvVarCollection;
 use crate::search::command_search::searcher::CommandSearchItemAction;
 use crate::search::env_var_collections::fuzzy_match::FuzzyMatchEnvVarCollectionResult;
 use crate::search::item::SearchItem;
@@ -26,7 +26,7 @@ const ENV_VAR_COLLECTION_ICON_PATH: &str = "bundled/svg/env-var-collection.svg";
 /// Struct designed to be the implementation of CommandSearchItem for EnvVarCollections.
 #[derive(Clone, Debug)]
 pub struct EnvVarCollectionSearchItem {
-    pub env_var_collection: EnvVarCollectionObject,
+    pub env_var_collection: CloudEnvVarCollection,
     pub fuzzy_matched_env_var_collection: FuzzyMatchEnvVarCollectionResult,
 }
 

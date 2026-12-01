@@ -239,7 +239,7 @@ use crate::code::global_buffer_model::GlobalBufferModel;
 use crate::context_chips::prompt::Prompt;
 use crate::default_terminal::DefaultTerminal;
 use crate::drive::export::ExportManager;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::env_vars::manager::EnvVarCollectionManager;
 use crate::experiments::ImprovedPaletteSearch;
 pub use crate::global_resource_handles::{GlobalResourceHandles, GlobalResourceHandlesProvider};
@@ -247,7 +247,7 @@ use crate::gpu_state::GPUState;
 use crate::network::NetworkStatus;
 use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::notebooks::manager::NotebookManager;
-use crate::notebooks::NotebookObject;
+use crate::notebooks::CloudNotebook;
 use crate::notification::NotificationContext;
 use crate::palette::PaletteMode;
 use crate::persistence::PersistenceWriter;
@@ -1010,7 +1010,7 @@ pub(crate) fn initialize_app(
         ctx.add_model(|_| user_defaults_on_startup.user_default_shell_unsupported_banner_state);
     // Extract the full-file parse error (if any) before the settings_file_error
     // value is moved below. Only FileParseFailed gates the broken-file guard
-    // in `initialize_preferences_syncer`; InvalidSettings means TOML
+    // in `initialize_cloud_preferences_syncer`; InvalidSettings means TOML
     // parsed but individual values were wrong, which doesn't mean local
     // state is unusable.
     let startup_toml_parse_error_for_syncer = user_defaults_on_startup
@@ -1493,7 +1493,7 @@ pub(crate) fn initialize_app(
     let notebooks = cloud_objects
         .iter()
         .filter_map(|object| {
-            let notebook: Option<&NotebookObject> = object.into();
+            let notebook: Option<&CloudNotebook> = object.into();
             notebook
         })
         .cloned()
@@ -1510,8 +1510,8 @@ pub(crate) fn initialize_app(
     // ZapNG(Wave 4):SyncQueue 整删后,不再有 `unsynced_actions` /
     // `objects_with_pending_changes` 跟踪;本地写入即“完成”。
     let _ = (&cloud_model, &object_actions);
-    // 保留 `ObjectTypeAndId` import 供同 crate 其他模块按 `crate::` 路径访问。
-    let _: Option<ObjectTypeAndId> = None;
+    // 保留 `CloudObjectTypeAndId` import 供同 crate 其他模块按 `crate::` 路径访问。
+    let _: Option<CloudObjectTypeAndId> = None;
 
     timer.mark_interval_end("CLOUD_MODEL_INITIALIZED");
 
@@ -1562,7 +1562,7 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|ctx| UpdateManager::new(persistence_writer.sender(), ctx));
 
     let toml_file_path = settings::user_preferences_toml_file_path();
-    // ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除。原同步器负责本地
+    // ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。原同步器负责本地
     // settings.toml 与云端 preferences 双向同步,本地化场景下只保留本地 toml 加载。
     let _ = toml_file_path;
     let _ = startup_toml_parse_error_for_syncer;

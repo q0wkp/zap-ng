@@ -38,7 +38,7 @@ use crate::env_vars::active_env_var_collection_data::{
     SavingStatus, TrashStatus,
 };
 use crate::env_vars::{
-    EnvVar, EnvVarCollection, EnvVarCollectionObject, EnvVarCollectionObjectModel,
+    CloudEnvVarCollection, CloudEnvVarCollectionModel, EnvVar, EnvVarCollection,
     EnvVarCollectionType, EnvVarValue,
 };
 use crate::external_secrets::SecretManager;
@@ -61,7 +61,7 @@ use crate::util::bindings::CustomAction;
 use crate::view_components::alert::AlertConfig;
 use crate::view_components::{Alert, DismissibleToast, ToastType};
 use crate::workspace::ToastStack;
-use crate::{send_telemetry_from_ctx, Appearance, ObjectTypeAndId, TelemetryEvent};
+use crate::{send_telemetry_from_ctx, Appearance, CloudObjectTypeAndId, TelemetryEvent};
 
 // Universal
 pub(super) const CORE_HORIZONATAL_MARGIN: f32 = 24.;
@@ -489,7 +489,7 @@ impl EnvVarCollectionView {
 
         let cloud_model = CloudModel::handle(ctx);
         ctx.subscribe_to_model(&cloud_model, |view, _handle, event, ctx| {
-            view.handle_object_store_event(event, ctx);
+            view.handle_cloud_model_event(event, ctx);
         });
 
         let pane_configuration =
@@ -653,11 +653,7 @@ impl EnvVarCollectionView {
         });
     }
 
-    pub fn load(
-        &mut self,
-        env_var_collection: EnvVarCollectionObject,
-        ctx: &mut ViewContext<Self>,
-    ) {
+    pub fn load(&mut self, env_var_collection: CloudEnvVarCollection, ctx: &mut ViewContext<Self>) {
         self.active_env_var_collection_data
             .update(ctx, |data, ctx| {
                 data.open_existing(env_var_collection.id, ctx);
@@ -858,7 +854,7 @@ impl EnvVarCollectionView {
                             client_id,
                             env_var_collection.permissions.owner,
                             env_var_collection.metadata.folder_id,
-                            EnvVarCollectionObjectModel::new(new_env_var_collection),
+                            CloudEnvVarCollectionModel::new(new_env_var_collection),
                             CloudObjectEventEntrypoint::Unknown,
                             true,
                             ctx,
@@ -976,7 +972,7 @@ impl EnvVarCollectionView {
         }
     }
 
-    fn handle_object_store_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
             CloudModelEvent::ObjectCreated { type_and_id, .. } => {
                 if self
@@ -1081,7 +1077,7 @@ impl EnvVarCollectionView {
 
     fn as_active_env_var_collection_id(
         &self,
-        id: &ObjectTypeAndId,
+        id: &CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) -> Option<SyncId> {
         id.as_generic_string_object_id().filter(|id| {

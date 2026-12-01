@@ -21,14 +21,14 @@ use warpui::{
 };
 
 use crate::ai::agent::SuggestedRule;
-use crate::ai::facts::{AIFact, AIFactObjectModel, AIMemory};
+use crate::ai::facts::{AIFact, AIMemory, CloudAIFactModel};
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::update_manager::{
     ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
 };
 use crate::cloud_object::Owner;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::editor::{
     EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent, InteractionState,
     PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
@@ -243,7 +243,7 @@ impl SuggestedRuleView {
 
         let object_model = CloudModel::handle(ctx);
         ctx.subscribe_to_model(&object_model, |me, _, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+            me.handle_cloud_model_event(event, ctx);
         });
 
         let owner = UserWorkspaces::as_ref(ctx).personal_drive(ctx);
@@ -431,10 +431,10 @@ impl SuggestedRuleView {
         }
     }
 
-    fn handle_object_store_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
             CloudModelEvent::ObjectUpdated {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             } => {
                 if let Some(rule_and_id) = &self.rule_and_id {
@@ -444,11 +444,11 @@ impl SuggestedRuleView {
                 }
             }
             CloudModelEvent::ObjectTrashed {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             }
             | CloudModelEvent::ObjectDeleted {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             } => {
                 // If the rule has been deleted, then we should reset the rule such that
@@ -496,7 +496,7 @@ impl SuggestedRuleView {
         let object_model = CloudModel::handle(ctx);
         if let Some(rule) = object_model
             .as_ref(ctx)
-            .get_object_of_type::<GenericStringObjectId, AIFactObjectModel>(sync_id)
+            .get_object_of_type::<GenericStringObjectId, CloudAIFactModel>(sync_id)
         {
             let AIFact::Memory(AIMemory { name, content, .. }) = rule.model().string_model.clone();
             self.name_editor.update(ctx, |name_editor, ctx| {

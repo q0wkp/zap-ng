@@ -18,15 +18,15 @@ use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::cloud_object::{CloudObjectSyncStatus, ObjectType, Owner, Space};
 use crate::drive::items::WarpDriveItemId;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::menu::MenuItem;
 use crate::network::NetworkStatus;
-use crate::notebooks::{NotebookObject, NotebookObjectModel};
+use crate::notebooks::{CloudNotebook, CloudNotebookModel};
 use crate::server::ids::{ClientId, SyncId};
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workflows::workflow::Workflow;
-use crate::workflows::{WorkflowObject, WorkflowObjectModel};
+use crate::workflows::{CloudWorkflow, CloudWorkflowModel};
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::ASSETS;
@@ -62,8 +62,8 @@ fn create_workflow(app: &mut App) -> SyncId {
         let workflow = Workflow::new("my workflow", "my command");
         cloud_model.create_object(
             sync_id,
-            WorkflowObject::new_local(
-                WorkflowObjectModel::new(workflow),
+            CloudWorkflow::new_local(
+                CloudWorkflowModel::new(workflow),
                 Owner::mock_current_user(),
                 None,
                 client_id,
@@ -80,8 +80,8 @@ fn create_notebook(app: &mut App) -> SyncId {
         let sync_id = SyncId::ClientId(client_id);
         cloud_model.create_object(
             sync_id,
-            NotebookObject::new_local(
-                NotebookObjectModel::default(),
+            CloudNotebook::new_local(
+                CloudNotebookModel::default(),
                 Owner::mock_current_user(),
                 None,
                 client_id,
@@ -92,7 +92,7 @@ fn create_notebook(app: &mut App) -> SyncId {
     })
 }
 
-fn set_object_in_error(app: &mut App, object_type_and_id: &ObjectTypeAndId) {
+fn set_object_in_error(app: &mut App, object_type_and_id: &CloudObjectTypeAndId) {
     CloudModel::handle(app).update(
         app,
         |cloud_model, _ctx: &mut warpui::ModelContext<'_, CloudModel>| {
@@ -117,8 +117,8 @@ fn test_retry_menu_item_visibility() {
         initialize_app(&mut app);
         let index = create_index(&mut app);
         let sync_id = create_workflow(&mut app);
-        let object_type_and_id: ObjectTypeAndId =
-            ObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Workflow);
+        let object_type_and_id: CloudObjectTypeAndId =
+            CloudObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Workflow);
         let warp_drive_item_id = WarpDriveItemId::Object(object_type_and_id);
 
         // by default, it doesn't show up
@@ -170,8 +170,8 @@ fn test_retry_menu_item_logic() {
         initialize_app(&mut app);
         let index = create_index(&mut app);
         let sync_id = create_workflow(&mut app);
-        let object_type_and_id: ObjectTypeAndId =
-            ObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Workflow);
+        let object_type_and_id: CloudObjectTypeAndId =
+            CloudObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Workflow);
 
         // ZapNG(Wave 4):SyncQueue 整删,原本验证 SyncQueue 队列变化的
         // 断言全部变为无意义。跳过留下调用流程本身以验证不报 panic。
@@ -200,8 +200,8 @@ fn test_warp_drive_navigation_states() {
         initialize_app(&mut app);
         let index = create_index(&mut app);
         let sync_id = create_notebook(&mut app);
-        let object_type_and_id: ObjectTypeAndId =
-            ObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Notebook);
+        let object_type_and_id: CloudObjectTypeAndId =
+            CloudObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Notebook);
 
         index.read(&app, |index, _| {
             assert_eq!(index.selected, None, "Expect selected to be None");

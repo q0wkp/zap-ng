@@ -268,7 +268,7 @@ impl UpdateModalBody {
             .finish();
 
         let (title, description) = match option {
-            MCPServerUpdate::TemplateObject {
+            MCPServerUpdate::CloudTemplate {
                 publisher,
                 new_version_ts,
                 ..

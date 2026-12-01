@@ -25,7 +25,7 @@ use crate::terminal::input::inline_menu::{
     InlineMenuMessageArgs, InlineMenuType,
 };
 use crate::terminal::input::message_bar::Message;
-use crate::workflows::WorkflowObject;
+use crate::workflows::CloudWorkflow;
 
 #[derive(Clone, Debug)]
 pub struct AcceptPrompt {
@@ -137,7 +137,7 @@ struct PromptSearchItem {
 }
 
 impl PromptSearchItem {
-    fn from_workflow(workflow: &WorkflowObject) -> Self {
+    fn from_workflow(workflow: &CloudWorkflow) -> Self {
         Self {
             id: workflow.id,
             name: workflow.model().data.name().to_owned(),

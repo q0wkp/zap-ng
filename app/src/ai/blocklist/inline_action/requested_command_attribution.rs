@@ -13,7 +13,7 @@ use warpui::{AppContext, SingletonEntity};
 use crate::ai::agent::AIAgentCitation;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::env_vars::{EnvVarCollection, EnvVarCollectionExt, EnvVarExt, EnvVarValue};
-use crate::notebooks::{CloudNotebookModel, NotebookObjectModel};
+use crate::notebooks::CloudNotebookModel;
 use crate::terminal::shell::ShellType;
 use crate::workflows::command_parser::command_matches_workflow;
 
@@ -62,7 +62,7 @@ fn is_command_copied_from_warp_drive_object(
 
 /// Returns true iff the `command` was copied directly from one of the
 /// notebook's code blocks.
-fn is_command_copied_from_notebook(command: &str, notebook: &NotebookObjectModel) -> bool {
+fn is_command_copied_from_notebook(command: &str, notebook: &CloudNotebookModel) -> bool {
     let Ok(md) = parse_markdown(notebook.data.as_str()) else {
         return false;
     };

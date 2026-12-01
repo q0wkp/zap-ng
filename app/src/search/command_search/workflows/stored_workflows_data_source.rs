@@ -19,12 +19,12 @@ use crate::search::workflows::fuzzy_match::FuzzyMatchWorkflowResult;
 use crate::search::QueryFilter;
 use crate::server::ids::SyncId;
 use crate::settings::AISettings;
-use crate::workflows::{WorkflowObjectModel, WorkflowSource};
+use crate::workflows::{CloudWorkflowModel, WorkflowSource};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub(crate) struct WorkflowMatchCandidate {
     pub id: SyncId,
-    pub model: Arc<WorkflowObjectModel>,
+    pub model: Arc<CloudWorkflowModel>,
     pub source: WorkflowSource,
 }
 

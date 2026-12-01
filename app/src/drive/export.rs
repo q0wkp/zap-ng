@@ -22,7 +22,7 @@ use warpui::platform::{FilePickerConfiguration, OperatingSystem};
 use warpui::r#async::SpawnedFutureHandle;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, WindowId};
 
-use super::ObjectTypeAndId;
+use super::CloudObjectTypeAndId;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::Space;
 use crate::safe_warn;
@@ -42,7 +42,7 @@ pub struct ExportManager {
 
 /// Identifier for an export.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ExportId(ObjectTypeAndId, Space);
+pub struct ExportId(CloudObjectTypeAndId, Space);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExportEvent {
@@ -96,7 +96,7 @@ impl ExportManager {
     pub fn export(
         &mut self,
         window_id: WindowId,
-        objects: &[ObjectTypeAndId],
+        objects: &[CloudObjectTypeAndId],
         ctx: &mut ModelContext<Self>,
     ) {
         let shell_family =
@@ -209,7 +209,7 @@ impl ExportManager {
     fn handle_object_export(
         &mut self,
         id: ExportId,
-        object: ObjectTypeAndId,
+        object: CloudObjectTypeAndId,
         path: anyhow::Result<PathBuf>,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -264,13 +264,13 @@ impl ExportManager {
         id: ExportId,
         is_bulk: bool,
         parent_path: &Path,
-        object: ObjectTypeAndId,
+        object: CloudObjectTypeAndId,
         shell_family: ShellFamily,
         ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<SpawnedFutureHandle> {
         let cloud_model = CloudModel::as_ref(ctx);
         let (name, extension, data) = match object {
-            ObjectTypeAndId::Workflow(workflow_id) => {
+            CloudObjectTypeAndId::Workflow(workflow_id) => {
                 let workflow = cloud_model
                     .get_workflow(&workflow_id)
                     .ok_or_else(|| anyhow!("no workflow for {workflow_id}"))?;
@@ -281,7 +281,7 @@ impl ExportManager {
 
                 (workflow.model().data.name().to_owned(), "yaml", data)
             }
-            ObjectTypeAndId::Notebook(notebook_id) => {
+            CloudObjectTypeAndId::Notebook(notebook_id) => {
                 let notebook = cloud_model
                     .get_notebook(&notebook_id)
                     .ok_or_else(|| anyhow!("no notebook for {notebook_id}"))?;
@@ -293,7 +293,7 @@ impl ExportManager {
                     .into_bytes();
                 (notebook.model().title.clone(), "md", data)
             }
-            ObjectTypeAndId::GenericStringObject { object_type, id } => {
+            CloudObjectTypeAndId::GenericStringObject { object_type, id } => {
                 if let Some(env_var_collection) = cloud_model.get_env_var_collection(&id) {
                     let env_var_collection_model = env_var_collection.model();
 
@@ -345,7 +345,7 @@ impl ExportManager {
         _id: ExportId,
         _is_bulk: bool,
         _parent_path: &Path,
-        _object: ObjectTypeAndId,
+        _object: CloudObjectTypeAndId,
         _shell_family: ShellFamily,
         _ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<SpawnedFutureHandle> {

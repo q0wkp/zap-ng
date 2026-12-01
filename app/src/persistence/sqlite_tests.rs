@@ -25,7 +25,7 @@ use crate::app_state::{
 };
 use crate::cloud_object::{CloudObjectPermissions, Owner};
 use crate::code::editor_management::CodeSource;
-use crate::notebooks::{NotebookObject, NotebookObjectModel};
+use crate::notebooks::{CloudNotebook, CloudNotebookModel};
 use crate::persistence::model::ObjectPermissions;
 use crate::persistence::{BlockCompleted, ModelEvent};
 use crate::server::ids::ClientId;
@@ -38,8 +38,8 @@ use crate::workspace::tab_group::TabGroupId;
 
 #[test]
 fn test_deduplicate_snapshots() {
-    let local_notebook = NotebookObject::new_local(
-        NotebookObjectModel {
+    let local_notebook = CloudNotebook::new_local(
+        CloudNotebookModel {
             title: "Hello".to_string(),
             data: "World".to_string(),
             ai_document_id: None,

@@ -9,19 +9,17 @@ pub use cloud_object_models::{CloudFolder, CloudFolderModel};
 // Re-exported from warp_server_client.
 use super::items::folder::WarpDriveFolder;
 use super::items::WarpDriveItem;
-use super::ObjectTypeAndId;
+use super::CloudObjectTypeAndId;
 use crate::appearance::Appearance;
 use crate::cloud_object::{CloudModelType, GenericCloudObject, ObjectType, SerializedModel, Space};
 use crate::persistence::ModelEvent;
 pub use crate::server::ids::FolderId;
 use crate::server::ids::SyncId;
 
-/// `FolderObject` is an object-store backed folder.
-pub type FolderObject = CloudFolder;
-pub type FolderObjectModel = CloudFolderModel;
+/// `CloudFolder` is an object-store backed folder.
 
-impl CloudModelType for FolderObjectModel {
-    type CloudObjectType = FolderObject;
+impl CloudModelType for CloudFolderModel {
+    type CloudObjectType = CloudFolder;
     type IdType = FolderId;
 
     fn model_type_name(&self) -> &'static str {
@@ -32,21 +30,21 @@ impl CloudModelType for FolderObjectModel {
         ObjectType::Folder
     }
 
-    fn object_type_and_id(&self, id: SyncId) -> ObjectTypeAndId {
-        ObjectTypeAndId::Folder(id)
+    fn object_type_and_id(&self, id: SyncId) -> CloudObjectTypeAndId {
+        CloudObjectTypeAndId::Folder(id)
     }
 
     fn display_name(&self) -> String {
         self.name.clone()
     }
 
-    fn upsert_event(&self, folder: &FolderObject) -> ModelEvent {
+    fn upsert_event(&self, folder: &CloudFolder) -> ModelEvent {
         ModelEvent::UpsertFolder {
             folder: folder.clone(),
         }
     }
 
-    fn bulk_upsert_event(objects: &[FolderObject]) -> ModelEvent {
+    fn bulk_upsert_event(objects: &[CloudFolder]) -> ModelEvent {
         ModelEvent::UpsertFolders(objects.to_vec())
     }
 
@@ -75,7 +73,7 @@ impl CloudModelType for FolderObjectModel {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        folder: &FolderObject,
+        folder: &CloudFolder,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveFolder::new(
             self.object_type_and_id(id),

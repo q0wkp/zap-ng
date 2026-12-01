@@ -35,7 +35,7 @@ use crate::ai::blocklist::{BlocklistAIPermissions, RequestInput, SessionContext}
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::prompt_overrides::PromptOverrides;
 use crate::ai::execution_profiles::AIExecutionProfileAppExt;
-use crate::ai::facts::{AIFact, AIFactObjectModel};
+use crate::ai::facts::{AIFact, CloudAIFactModel};
 use crate::ai::llms::LLMId;
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
@@ -174,7 +174,7 @@ pub struct RequestParams {
 /// 集合逻辑独立测试,不依赖 `AISettings` 等 singleton。
 pub(crate) fn collect_user_rules(cloud_model: &CloudModel) -> Vec<(Option<String>, String)> {
     let mut rules: Vec<(Option<String>, String)> = cloud_model
-        .get_all_objects_of_type::<GenericStringObjectId, AIFactObjectModel>()
+        .get_all_objects_of_type::<GenericStringObjectId, CloudAIFactModel>()
         .filter(|ai_fact| !ai_fact.is_trashed(cloud_model))
         .map(|ai_fact| match &ai_fact.model().string_model {
             AIFact::Memory(memory) => (memory.name.clone(), memory.content.clone()),

@@ -26,7 +26,7 @@ use crate::report_error;
 // `auth_client = ServerApiProvider::as_ref(ctx).get_auth_client()` 的所有调用点
 // 随 AuthClient trait 一同物理删。
 use crate::terminal::safe_mode_settings::SafeModeSettings;
-// ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除。
+// ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。
 use crate::workspaces::workspace::EnterpriseSecretRegex;
 
 pub trait RegexDisplayInfo {
@@ -601,7 +601,7 @@ impl PrivacySettings {
         // are set as warp drive prefs, then use those.  Otherwise, update the warp drive prefs to match
         // the values from the legacy user_settings endpoint so that we can use warp drive prefs going forward.
         let cloud_model = CloudModel::as_ref(ctx);
-        let cloud_prefs = cloud_model.get_all_preferences_by_storage_key();
+        let cloud_prefs = cloud_model.get_all_cloud_preferences_by_storage_key();
         let cloud_telemetry_value =
             cloud_prefs
                 .get(IsTelemetryEnabled::storage_key())
@@ -646,7 +646,7 @@ impl PrivacySettings {
                         .is_crash_reporting_enabled
                         .set_value(self.is_crash_reporting_enabled, ctx));
                 });
-                // ZapNG(本地化,Phase 5):原 `PreferencesSyncer::maybe_sync_local_prefs_to_cloud`
+                // ZapNG(本地化,Phase 5):原 `CloudPreferencesSyncer::maybe_sync_local_prefs_to_cloud`
                 // 同步本地隐私设置到云端,随同步器物理删除。本地设置仅写入 sqlite。
             }
         }

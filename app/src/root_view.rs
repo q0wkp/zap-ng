@@ -53,7 +53,7 @@ use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType};
 use crate::drive::export::ExportManager;
 use crate::drive::items::WarpDriveItemId;
-use crate::drive::{ObjectTypeAndId, OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
+use crate::drive::{CloudObjectTypeAndId, OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
 use crate::experiments::{BlockOnboarding, Experiment};
 use crate::features::FeatureFlag;
 use crate::interval_timer::IntervalTimer;
@@ -1422,7 +1422,7 @@ impl RootView {
             me.handle_auth_manager_event(event, ctx);
         });
 
-        // ZapNG(本地化,Phase 5):`PreferencesSyncer` 已物理删除。
+        // ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。
         // 原 `InitialLoadCompleted` 事件用于在云端 preferences 同步完成后调用
         // `apply_onboarding_settings`,本地化场景下 onboarding 设置直接本地应用。
 
@@ -1992,7 +1992,7 @@ impl RootView {
                     }
 
                     let item_id =
-                        WarpDriveItemId::Object(ObjectTypeAndId::from_generic_string_object(
+                        WarpDriveItemId::Object(CloudObjectTypeAndId::from_generic_string_object(
                             GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                             SyncId::ServerId(arg.server_id),
                         ));
@@ -2011,7 +2011,7 @@ impl RootView {
                         return false;
                     }
 
-                    let item_id = WarpDriveItemId::Object(ObjectTypeAndId::Folder(
+                    let item_id = WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(
                         SyncId::ServerId(arg.server_id),
                     ));
                     handle.update(ctx, |workspace, ctx| {
@@ -2414,7 +2414,7 @@ impl RootView {
         true
     }
 
-    /// ZapNG(本地化,Phase 5):原 `handle_preferences_syncer_event` 在云端
+    /// ZapNG(本地化,Phase 5):原 `handle_cloud_preferences_syncer_event` 在云端
     /// preferences 同步初始加载完成后应用 onboarding settings,随同步器物理删除。
     /// onboarding settings 现在在 onboarding 完成时直接应用,不需要延迟到 cloud sync 后。
     /// If onboarding stored a pending tutorial (because login was required first),

@@ -1,7 +1,7 @@
 use chrono::{DateTime, NaiveDateTime, Utc};
 use diesel::result::Error;
 use diesel::{Connection, QueryDsl, RunQueryDsl, SqliteConnection};
-use persistence::model::NewObjectStoreRefresh;
+use persistence::model::NewCloudObjectsRefresh;
 use persistence::schema;
 
 pub fn record_time_of_next_refresh(
@@ -9,7 +9,7 @@ pub fn record_time_of_next_refresh(
     timestamp: DateTime<Utc>,
 ) -> Result<(), Error> {
     use schema::cloud_objects_refreshes::dsl::*;
-    let refresh = NewObjectStoreRefresh {
+    let refresh = NewCloudObjectsRefresh {
         time_of_next_refresh: timestamp.naive_utc(),
     };
     conn.transaction::<(), Error, _>(|conn| {

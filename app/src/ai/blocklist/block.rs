@@ -135,7 +135,7 @@ use crate::ai::blocklist::{
 };
 use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel, AIDocumentVersion};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::ai::facts::{AIFact, AIFactObjectModel, AIMemory};
+use crate::ai::facts::{AIFact, AIMemory, CloudAIFactModel};
 #[cfg(feature = "local_fs")]
 use crate::ai::skills::SkillOpenOrigin;
 use crate::ai::skills::{SkillManager, SkillTelemetryEvent};
@@ -2082,7 +2082,7 @@ impl AIBlock {
 
             let existing_rules: HashSet<SuggestedLoggingId> = {
                 CloudModel::as_ref(ctx)
-                    .get_all_objects_of_type::<GenericStringObjectId, AIFactObjectModel>()
+                    .get_all_objects_of_type::<GenericStringObjectId, CloudAIFactModel>()
                     .filter_map(|fact| {
                         let AIFact::Memory(AIMemory {
                             suggested_logging_id,

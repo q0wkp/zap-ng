@@ -27,16 +27,14 @@ use crate::appearance::Appearance;
 use crate::cloud_object::{CloudModelType, GenericCloudObject, ObjectType, Owner, SerializedModel};
 use crate::drive::items::notebook::WarpDriveNotebook;
 use crate::drive::items::WarpDriveItem;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::persistence::ModelEvent;
 use crate::server::ids::{ServerId, SyncId};
 
-/// `NotebookObject` is an object-store backed notebook.
-pub type NotebookObject = CloudNotebook;
-pub type NotebookObjectModel = CloudNotebookModel;
+/// `CloudNotebook` is an object-store backed notebook.
 
-impl CloudModelType for NotebookObjectModel {
-    type CloudObjectType = NotebookObject;
+impl CloudModelType for CloudNotebookModel {
+    type CloudObjectType = CloudNotebook;
     type IdType = NotebookId;
 
     fn model_type_name(&self) -> &'static str {
@@ -51,8 +49,8 @@ impl CloudModelType for NotebookObjectModel {
         ObjectType::Notebook
     }
 
-    fn object_type_and_id(&self, id: SyncId) -> ObjectTypeAndId {
-        ObjectTypeAndId::Notebook(id)
+    fn object_type_and_id(&self, id: SyncId) -> CloudObjectTypeAndId {
+        CloudObjectTypeAndId::Notebook(id)
     }
 
     fn display_name(&self) -> String {
@@ -63,13 +61,13 @@ impl CloudModelType for NotebookObjectModel {
         name.clone_into(&mut self.title);
     }
 
-    fn upsert_event(&self, notebook: &NotebookObject) -> ModelEvent {
+    fn upsert_event(&self, notebook: &CloudNotebook) -> ModelEvent {
         ModelEvent::UpsertNotebook {
             notebook: notebook.clone(),
         }
     }
 
-    fn bulk_upsert_event(objects: &[NotebookObject]) -> ModelEvent {
+    fn bulk_upsert_event(objects: &[CloudNotebook]) -> ModelEvent {
         ModelEvent::UpsertNotebooks(objects.to_vec())
     }
 
@@ -99,7 +97,7 @@ impl CloudModelType for NotebookObjectModel {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        notebook: &NotebookObject,
+        notebook: &CloudNotebook,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveNotebook::new(
             self.object_type_and_id(id),

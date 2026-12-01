@@ -17,7 +17,7 @@ use crate::appearance::Appearance;
 use crate::cloud_object::CloudObject;
 use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::DriveObjectType;
-use crate::notebooks::NotebookObject;
+use crate::notebooks::CloudNotebook;
 use crate::search::item::{IconLocation, SearchItem};
 use crate::search::notebook_embedding::embedded_fuzzy_match::FuzzyMatchEmbeddedObjectResult;
 use crate::search::notebook_embedding::searcher::EmbeddingSearchItemAction;
@@ -32,7 +32,7 @@ const ICON_SIZE: f32 = 16.;
 /// Struct designed to be the implementation of CommandSearchItem for notebooks.
 #[derive(Clone, Debug)]
 pub struct NotebookSearchItem {
-    pub notebook: NotebookObject,
+    pub notebook: CloudNotebook,
     pub fuzzy_matched_notebook: FuzzyMatchEmbeddedObjectResult,
     /// Whether or not this notebook is accessible to all users that have access to the object
     /// being embedded into.

@@ -24,7 +24,7 @@ use super::BlockType;
 use crate::appearance::Appearance;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{ObjectIdType, Space};
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::menu::{self, Menu, MenuItemFields};
 use crate::notebooks::telemetry::EmbeddedObjectInfo;
 use crate::search::notebook_embedding::searcher::EmbeddingSearchItemAction;
@@ -245,7 +245,7 @@ impl RichTextEditorView {
                 .map(|notebook| notebook.model().title.clone())
                 .unwrap_or_else(|| "Untitled".to_string());
             let link = model
-                .get_by_uid(&ObjectTypeAndId::Notebook(*id).uid())
+                .get_by_uid(&CloudObjectTypeAndId::Notebook(*id).uid())
                 .and_then(|object| object.object_link());
             (title, link)
         });

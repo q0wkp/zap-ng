@@ -13,8 +13,7 @@ use reqwest::{Client, Method, StatusCode};
 use sha2::{Digest, Sha256};
 use url::Url;
 
-use super::xml;
-use super::{BlobStore, Listed, Precondition, StoreError, Version, Versioned, check_key};
+use super::{BlobStore, Listed, Precondition, StoreError, Version, Versioned, check_key, xml};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WebDavConfig {

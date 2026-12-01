@@ -2,9 +2,6 @@ pub use cloud_object_models::{
     CloudWorkflowEnum, CloudWorkflowEnumModel, EnumVariants, WorkflowEnum,
 };
 
-pub type WorkflowEnumObject = CloudWorkflowEnum;
-pub type WorkflowEnumObjectModel = CloudWorkflowEnumModel;
-
 use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::cloud_object::model::json_model::JsonModel;
 use crate::cloud_object::{
@@ -12,7 +9,7 @@ use crate::cloud_object::{
 };
 
 impl StringModel for WorkflowEnum {
-    type CloudObjectType = WorkflowEnumObject;
+    type CloudObjectType = CloudWorkflowEnum;
 
     fn model_type_name(&self) -> &'static str {
         "WorkflowEnum"

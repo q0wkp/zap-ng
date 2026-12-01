@@ -6,14 +6,14 @@
 
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
-use super::NotebookObjectModel;
+use super::CloudNotebookModel;
 use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::cloud_object::breadcrumbs::ContainingObject;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::model::view::{CloudViewModel, Editor, EditorState};
 use crate::cloud_object::{CloudObject, Owner, Space};
 use crate::drive::sharing::{ContentEditability, SharingAccessLevel};
-use crate::notebooks::NotebookObject;
+use crate::notebooks::CloudNotebook;
 use crate::server::ids::{ClientId, SyncId};
 
 #[derive(Default, Clone)]
@@ -25,7 +25,7 @@ pub enum ActiveNotebook {
     CommittedNotebook(SyncId),
     // A notebook that has been created and displayed in the view, but is not yet
     // committed to CloudModel
-    NewNotebook(Box<NotebookObject>),
+    NewNotebook(Box<CloudNotebook>),
 }
 
 #[derive(PartialEq, Eq, Default, Clone, Copy, Debug)]
@@ -62,7 +62,7 @@ impl ActiveNotebookData {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         let cloud_model = CloudModel::handle(ctx);
         ctx.subscribe_to_model(&cloud_model, |me, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+            me.handle_cloud_model_event(event, ctx);
         });
 
         Self {
@@ -70,9 +70,9 @@ impl ActiveNotebookData {
         }
     }
 
-    fn handle_object_store_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
         match event {
-            CloudModelEvent::NotebookEditorChangedExternally { notebook_id } => {
+            CloudModelEvent::NotebookEditorChangedFromServer { notebook_id } => {
                 if self.is_active_notebook(*notebook_id) {
                     if let Some(new_editor) =
                         CloudViewModel::as_ref(ctx).object_current_editor(&notebook_id.uid(), ctx)
@@ -120,8 +120,8 @@ impl ActiveNotebookData {
         let new_id = ClientId::default();
 
         // Set the active notebook to be an uncommitted notebook
-        self.active_notebook = ActiveNotebook::NewNotebook(Box::new(NotebookObject::new_local(
-            NotebookObjectModel::default(),
+        self.active_notebook = ActiveNotebook::NewNotebook(Box::new(CloudNotebook::new_local(
+            CloudNotebookModel::default(),
             owner,
             initial_folder_id,
             new_id,

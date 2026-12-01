@@ -9,7 +9,7 @@ use super::*;
 fn displayable_identifier_prefers_local_display_name() {
     let uid = UserUid::new("local-user-1");
     let profiles = UserProfiles::new(vec![UserProfileWithUID {
-        local_user_uid: uid,
+        firebase_uid: uid,
         display_name: Some("Local User".to_string()),
         email: "local@example.com".to_string(),
         photo_url: String::new(),
@@ -25,7 +25,7 @@ fn displayable_identifier_prefers_local_display_name() {
 fn displayable_identifier_falls_back_to_email_for_local_cache() {
     let uid = UserUid::new("local-user-2");
     let profiles = UserProfiles::new(vec![UserProfileWithUID {
-        local_user_uid: uid,
+        firebase_uid: uid,
         display_name: Some(String::new()),
         email: "fallback@example.com".to_string(),
         photo_url: String::new(),

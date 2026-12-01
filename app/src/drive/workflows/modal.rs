@@ -43,7 +43,7 @@ use crate::cloud_object::update_manager::UpdateManager;
 use crate::cloud_object::{CloudObject, CloudObjectEventEntrypoint, ObjectType, Owner, Revision};
 use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::items::WarpDriveItemId;
-use crate::drive::{DriveObjectType, ObjectTypeAndId};
+use crate::drive::{CloudObjectTypeAndId, DriveObjectType};
 use crate::editor::{
     EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent, InteractionState,
     PlainTextEditorViewAction as EditorAction, PropagateAndNoOpNavigationKeys, TextOptions,
@@ -60,7 +60,7 @@ use crate::ui_components::dialog::{dialog_styles, Dialog};
 use crate::ui_components::icons::{self, Icon, ICON_DIMENSIONS};
 use crate::ui_components::menu_button::{icon_button_with_context_menu, MenuDirection};
 use crate::workflows::workflow::{Argument, Workflow};
-use crate::workflows::WorkflowObject;
+use crate::workflows::CloudWorkflow;
 
 const BREADCRUMBS_VERTICAL_MARGIN: f32 = 6.;
 const MODAL_WIDTH: f32 = 900.;
@@ -246,7 +246,7 @@ impl WorkflowModal {
 
         let cloud_model = CloudModel::handle(ctx);
         ctx.subscribe_to_model(&cloud_model, |me, _, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+            me.handle_cloud_model_event(event, ctx);
         });
 
         let menu = ctx.add_typed_action_view(|_ctx| {
@@ -629,7 +629,7 @@ impl WorkflowModal {
             if let Some(object) = object {
                 match object.object_type() {
                     ObjectType::Workflow => {
-                        let workflow: Option<&WorkflowObject> = object.into();
+                        let workflow: Option<&CloudWorkflow> = object.into();
                         if let Some(workflow) = workflow {
                             let content = workflow.model().data.content().to_owned();
                             ctx.clipboard().write(ClipboardContent::plain_text(content));
@@ -654,7 +654,7 @@ impl WorkflowModal {
 
             UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
                 update_manager.trash_object(
-                    ObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
+                    CloudObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
                     ctx,
                 );
             });
@@ -886,7 +886,7 @@ impl WorkflowModal {
         ctx.notify()
     }
 
-    fn handle_object_store_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
             CloudModelEvent::ObjectMoved { type_and_id, .. }
             | CloudModelEvent::ObjectPermissionsUpdated { type_and_id, .. } => {
@@ -895,13 +895,13 @@ impl WorkflowModal {
                 if let Some(workflow_id) = self.workflow_id {
                     // Check that it's the currently active/open workflow
                     if *type_and_id
-                        == ObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow)
+                        == CloudObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow)
                     {
                         self.compute_breadcrumbs(ctx);
                     }
                 }
             }
-            CloudModelEvent::NotebookEditorChangedExternally { .. }
+            CloudModelEvent::NotebookEditorChangedFromServer { .. }
             | CloudModelEvent::ObjectUpdated { .. }
             | CloudModelEvent::ObjectTrashed { .. }
             | CloudModelEvent::ObjectUntrashed { .. }

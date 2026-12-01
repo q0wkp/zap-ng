@@ -22,9 +22,9 @@ use super::drive_helpers::{
 };
 use super::index::{DriveIndex, DriveIndexAction, DriveIndexEvent};
 use super::items::WarpDriveItemId;
-use super::{DriveObjectType, ObjectTypeAndId};
+use super::{CloudObjectTypeAndId, DriveObjectType};
 use crate::ai::document::ai_document_model::AIDocumentId;
-use crate::ai::facts::AIFactObjectModel;
+use crate::ai::facts::CloudAIFactModel;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::update_manager::{InitiatedBy, UpdateManager};
@@ -32,12 +32,12 @@ use crate::cloud_object::{
     CloudObjectEventEntrypoint, GenericStringObjectFormat, JsonObjectType, Owner, Space,
 };
 use crate::env_vars::manager::EnvVarCollectionSource;
-use crate::env_vars::EnvVarCollectionObject;
+use crate::env_vars::CloudEnvVarCollection;
 use crate::notebooks::manager::NotebookSource;
-use crate::notebooks::NotebookObject;
+use crate::notebooks::CloudNotebook;
 use crate::server::ids::{ClientId, ServerId, SyncId};
 use crate::workflows::manager::WorkflowOpenSource;
-use crate::workflows::{WorkflowObject, WorkflowViewMode};
+use crate::workflows::{CloudWorkflow, WorkflowViewMode};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub const MIN_SIDEBAR_WIDTH: f32 = 250.;
@@ -69,9 +69,9 @@ pub enum DrivePanelAction {
 
 #[derive(Clone, Debug)]
 pub enum DrivePanelEvent {
-    RunWorkflow(Box<WorkflowObject>),
+    RunWorkflow(Box<CloudWorkflow>),
     InvokeEnvironmentVariables {
-        env_var_collection: Box<EnvVarCollectionObject>,
+        env_var_collection: Box<CloudEnvVarCollection>,
         in_subshell: bool,
     },
     OpenSearch,
@@ -86,7 +86,7 @@ pub enum DrivePanelEvent {
         space: Space,
         initial_folder_id: Option<SyncId>,
     },
-    OpenWorkflowModalWithWorkflowObject(SyncId),
+    OpenWorkflowModalWithCloudWorkflow(SyncId),
     OpenNotebook(NotebookSource),
     OpenEnvVarCollection(EnvVarCollectionSource),
     OpenWorkflowInPane(WorkflowOpenSource, WorkflowViewMode),
@@ -242,7 +242,7 @@ impl DrivePanel {
                 let cloud_model = CloudModel::as_ref(ctx);
                 let object = cloud_model.get_by_uid(&object_type_and_id.uid());
 
-                let workflow: Option<&WorkflowObject> = object.and_then(|object| object.into());
+                let workflow: Option<&CloudWorkflow> = object.and_then(|object| object.into());
                 if let Some(workflow) = workflow {
                     self.open_existing_workflow_in_pane(workflow.id, *open_mode, ctx);
                 }
@@ -252,14 +252,14 @@ impl DrivePanel {
                 let object = cloud_model.get_by_uid(&object_type_and_id.uid());
 
                 let notebook_id = object.and_then(|object| {
-                    let notebook: Option<&NotebookObject> = object.into();
+                    let notebook: Option<&CloudNotebook> = object.into();
                     notebook.map(|notebook| notebook.id)
                 });
 
-                let workflow: Option<&WorkflowObject> = object.and_then(|object| object.into());
+                let workflow: Option<&CloudWorkflow> = object.and_then(|object| object.into());
 
                 let env_var_collection_id = object.and_then(|object| {
-                    let env_var_collection: Option<&EnvVarCollectionObject> = object.into();
+                    let env_var_collection: Option<&CloudEnvVarCollection> = object.into();
                     env_var_collection.map(|env_var_collection| env_var_collection.id)
                 });
 
@@ -289,8 +289,8 @@ impl DrivePanel {
                 let cloud_model = CloudModel::as_ref(ctx);
                 let object = cloud_model.get_by_uid(&id.uid());
                 if let Some(cloud_object) = object {
-                    let workflow: Option<&WorkflowObject> = cloud_object.into();
-                    let env_var_collection: Option<&EnvVarCollectionObject> = cloud_object.into();
+                    let workflow: Option<&CloudWorkflow> = cloud_object.into();
+                    let env_var_collection: Option<&CloudEnvVarCollection> = cloud_object.into();
                     if let Some(workflow) = workflow {
                         self.run_workflow(workflow.clone(), ctx);
                     } else if let Some(env_var_collection) = env_var_collection {
@@ -302,7 +302,7 @@ impl DrivePanel {
                 space,
                 initial_folder_id,
             } => self.open_workflow_modal_with_new(ctx, *space, *initial_folder_id),
-            DriveIndexEvent::OpenWorkflowModalWithWorkflowObject(workflow_id) => {
+            DriveIndexEvent::OpenWorkflowModalWithCloudWorkflow(workflow_id) => {
                 self.open_workflow_modal_with_existing(*workflow_id, ctx)
             }
             DriveIndexEvent::FocusWarpDrive => ctx.emit(DrivePanelEvent::FocusWarpDrive),
@@ -315,7 +315,7 @@ impl DrivePanel {
                 let cloud_model = CloudModel::as_ref(ctx);
                 let object = cloud_model.get_by_uid(&id.uid());
                 if let Some(cloud_object) = object {
-                    let env_var_collection: Option<&EnvVarCollectionObject> = cloud_object.into();
+                    let env_var_collection: Option<&CloudEnvVarCollection> = cloud_object.into();
                     if let Some(env_var_collection) = env_var_collection {
                         self.invoke_environment_variables(env_var_collection.clone(), true, ctx);
                     }
@@ -330,7 +330,7 @@ impl DrivePanel {
                     let client_id = ClientId::default();
                     UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
                         update_manager.create_object(
-                            AIFactObjectModel::new(fact.clone()),
+                            CloudAIFactModel::new(fact.clone()),
                             owner,
                             client_id,
                             CloudObjectEventEntrypoint::Blocklist,
@@ -355,7 +355,7 @@ impl DrivePanel {
 
     fn duplicate_object(
         &mut self,
-        object_type_and_id: &ObjectTypeAndId,
+        object_type_and_id: &CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) {
         // Check if object being duplicated is in team space, if it is, then check
@@ -366,7 +366,7 @@ impl DrivePanel {
             match space {
                 Space::Team { team_uid } => {
                     match object_type_and_id {
-                        ObjectTypeAndId::Notebook(_) => {
+                        CloudObjectTypeAndId::Notebook(_) => {
                             if !UserWorkspaces::has_capacity_for_shared_notebooks(team_uid, ctx, 1)
                             {
                                 // If team has reached the limit for notebooks, show the modal
@@ -380,7 +380,7 @@ impl DrivePanel {
                                 return;
                             }
                         }
-                        ObjectTypeAndId::Workflow(_) => {
+                        CloudObjectTypeAndId::Workflow(_) => {
                             if !UserWorkspaces::has_capacity_for_shared_workflows(team_uid, ctx, 1)
                             {
                                 // If team has reached the limit for workflows, show the modal
@@ -396,17 +396,17 @@ impl DrivePanel {
                     }
                 }
                 Space::Personal => match object_type_and_id {
-                    ObjectTypeAndId::Notebook(_) => {
+                    CloudObjectTypeAndId::Notebook(_) => {
                         if has_feature_gated_anonymous_user_reached_notebook_limit(ctx) {
                             return;
                         }
                     }
-                    ObjectTypeAndId::Workflow(_) => {
+                    CloudObjectTypeAndId::Workflow(_) => {
                         if has_feature_gated_anonymous_user_reached_workflow_limit(ctx) {
                             return;
                         }
                     }
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                         id: _,
@@ -445,7 +445,7 @@ impl DrivePanel {
 
     pub fn move_object_to_team_owner(
         &mut self,
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         space: Space,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -464,14 +464,14 @@ impl DrivePanel {
         });
     }
 
-    pub fn run_workflow(&mut self, workflow: WorkflowObject, ctx: &mut ViewContext<Self>) {
+    pub fn run_workflow(&mut self, workflow: CloudWorkflow, ctx: &mut ViewContext<Self>) {
         ctx.emit(DrivePanelEvent::RunWorkflow(Box::new(workflow)));
         ctx.notify();
     }
 
     pub fn invoke_environment_variables(
         &mut self,
-        env_var_collection: EnvVarCollectionObject,
+        env_var_collection: CloudEnvVarCollection,
         in_subshell: bool,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -519,7 +519,7 @@ impl DrivePanel {
         workflow_id: SyncId,
         ctx: &mut ViewContext<Self>,
     ) {
-        ctx.emit(DrivePanelEvent::OpenWorkflowModalWithWorkflowObject(
+        ctx.emit(DrivePanelEvent::OpenWorkflowModalWithCloudWorkflow(
             workflow_id,
         ));
         ctx.notify();
@@ -650,7 +650,7 @@ impl DrivePanel {
 
     pub fn undo_trash(
         &mut self,
-        object_type_and_id: &ObjectTypeAndId,
+        object_type_and_id: &CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) {
         self.index_view.update(ctx, |index_view, ctx| {

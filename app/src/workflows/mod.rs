@@ -30,7 +30,7 @@ use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::{CloudModelType, GenericCloudObject, ObjectType, SerializedModel};
 use crate::drive::items::workflow::WarpDriveWorkflow;
 use crate::drive::items::WarpDriveItem;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::notebooks::{NotebookId, NotebookLocation};
 use crate::persistence::ModelEvent;
 use crate::server::ids::{ServerId, SyncId};
@@ -147,7 +147,7 @@ pub enum WorkflowType {
     /// Saved workflows sourced from local, global, project, app collections, saved locally.
     Local(Workflow),
     /// Saved workflows from the local object store.
-    Cloud(Box<WorkflowObject>),
+    Cloud(Box<CloudWorkflow>),
     /// Ephemeral/transient workflows created from Warp AI output
     AIGenerated {
         workflow: Workflow,
@@ -179,9 +179,9 @@ impl WorkflowType {
 
     /// The object type and ID for the object containing this workflow, if there is
     /// one. This is currently only supported for object-backed workflows, not workflows within notebooks.
-    pub fn object_id(&self) -> Option<ObjectTypeAndId> {
+    pub fn object_id(&self) -> Option<CloudObjectTypeAndId> {
         match self {
-            WorkflowType::Cloud(workflow) => Some(ObjectTypeAndId::Workflow(workflow.id)),
+            WorkflowType::Cloud(workflow) => Some(CloudObjectTypeAndId::Workflow(workflow.id)),
             _ => None,
         }
     }
@@ -195,7 +195,7 @@ impl WorkflowType {
 
     pub fn server_id(&self) -> Option<WorkflowId> {
         match self.object_id() {
-            Some(ObjectTypeAndId::Workflow(id)) => id.into_server().map(Into::into),
+            Some(CloudObjectTypeAndId::Workflow(id)) => id.into_server().map(Into::into),
             _ => None,
         }
     }
@@ -206,12 +206,10 @@ impl WorkflowType {
     }
 }
 
-/// `WorkflowObject` is an object-store backed workflow.
-pub type WorkflowObject = CloudWorkflow;
-pub type WorkflowObjectModel = CloudWorkflowModel;
+/// `CloudWorkflow` is an object-store backed workflow.
 
-impl CloudModelType for WorkflowObjectModel {
-    type CloudObjectType = WorkflowObject;
+impl CloudModelType for CloudWorkflowModel {
+    type CloudObjectType = CloudWorkflow;
     type IdType = WorkflowId;
 
     fn model_type_name(&self) -> &'static str {
@@ -226,8 +224,8 @@ impl CloudModelType for WorkflowObjectModel {
         ObjectType::Workflow
     }
 
-    fn object_type_and_id(&self, id: SyncId) -> ObjectTypeAndId {
-        ObjectTypeAndId::Workflow(id)
+    fn object_type_and_id(&self, id: SyncId) -> CloudObjectTypeAndId {
+        CloudObjectTypeAndId::Workflow(id)
     }
 
     fn display_name(&self) -> String {
@@ -238,13 +236,13 @@ impl CloudModelType for WorkflowObjectModel {
         self.data.set_name(name);
     }
 
-    fn upsert_event(&self, workflow: &WorkflowObject) -> ModelEvent {
+    fn upsert_event(&self, workflow: &CloudWorkflow) -> ModelEvent {
         ModelEvent::UpsertWorkflow {
             workflow: workflow.clone(),
         }
     }
 
-    fn bulk_upsert_event(objects: &[WorkflowObject]) -> ModelEvent {
+    fn bulk_upsert_event(objects: &[CloudWorkflow]) -> ModelEvent {
         ModelEvent::UpsertWorkflows(objects.to_vec())
     }
 
@@ -266,7 +264,7 @@ impl CloudModelType for WorkflowObjectModel {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        workflow: &WorkflowObject,
+        workflow: &CloudWorkflow,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveWorkflow::new(
             self.object_type_and_id(id),

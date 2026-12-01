@@ -4,7 +4,7 @@ use cloud_objects::ids::ServerId;
 /// Public struct for storing all the UserProfile data that's fed in from either sqlite or the server.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserProfileWithUID {
-    pub local_user_uid: UserUid,
+    pub firebase_uid: UserUid,
     pub display_name: Option<String>,
     pub email: String,
     pub photo_url: String,

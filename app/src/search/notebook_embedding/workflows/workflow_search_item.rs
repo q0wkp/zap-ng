@@ -24,7 +24,7 @@ use crate::search::notebook_embedding::view::styles;
 use crate::search::result_renderer::ItemHighlightState;
 use crate::themes::theme::Fill;
 use crate::ui_components::icons::Icon;
-use crate::workflows::WorkflowObject;
+use crate::workflows::CloudWorkflow;
 
 /// The size of the object type icons, in pixels.
 const ICON_SIZE: f32 = 16.;
@@ -32,7 +32,7 @@ const ICON_SIZE: f32 = 16.;
 /// Struct designed to be the implementation of CommandSearchItem for workflows.
 #[derive(Clone, Debug)]
 pub struct WorkflowSearchItem {
-    pub workflow: WorkflowObject,
+    pub workflow: CloudWorkflow,
     pub fuzzy_matched_workflow: FuzzyMatchEmbeddedObjectResult,
     /// Whether or not this workflow is accessible to all users that have access to the object
     /// being embedded into.

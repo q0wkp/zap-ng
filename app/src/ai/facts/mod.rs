@@ -5,9 +5,6 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 pub use cloud_object_models::{AIFact, AIMemory, CloudAIFact, CloudAIFactModel};
-
-pub type AIFactObject = CloudAIFact;
-pub type AIFactObjectModel = CloudAIFactModel;
 use warp_core::ui::appearance::Appearance;
 
 use crate::cloud_object::model::generic_string_model::StringModel;
@@ -17,7 +14,7 @@ use crate::cloud_object::{
 };
 use crate::drive::items::ai_fact::WarpDriveAIFact;
 use crate::drive::items::WarpDriveItem;
-use crate::drive::ObjectTypeAndId;
+use crate::drive::CloudObjectTypeAndId;
 use crate::server::ids::SyncId;
 
 pub mod manager;
@@ -26,7 +23,7 @@ pub use manager::AIFactManager;
 pub use view::{AIFactView, AIFactViewEvent};
 
 impl StringModel for AIFact {
-    type CloudObjectType = AIFactObject;
+    type CloudObjectType = CloudAIFact;
 
     fn model_type_name(&self) -> &'static str {
         "Rule"
@@ -66,10 +63,10 @@ impl StringModel for AIFact {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        ai_fact: &AIFactObject,
+        ai_fact: &CloudAIFact,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveAIFact::new(
-            ObjectTypeAndId::GenericStringObject {
+            CloudObjectTypeAndId::GenericStringObject {
                 object_type: GenericStringObjectFormat::Json(JsonObjectType::AIFact),
                 id,
             },

@@ -46,14 +46,14 @@ use super::drive_helpers::{
 use super::empty_trash_confirmation_dialog::{
     EmptyTrashConfirmationDialog, EmptyTrashConfirmationEvent,
 };
-use super::folders::FolderObject;
+use super::folders::CloudFolder;
 use super::items::ai_fact_collection::WarpDriveAIFactCollection;
 use super::items::item::{tools_panel_menu_direction, ItemStates, WarpDriveRow};
 use super::items::mcp_server_collection::WarpDriveMCPServerCollection;
 use super::items::WarpDriveItemId;
 use super::settings::WarpDriveSettings;
 use super::sharing::ContentEditability;
-use super::{DriveObjectType, DriveSortOrder, ObjectTypeAndId};
+use super::{CloudObjectTypeAndId, DriveObjectType, DriveSortOrder};
 use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::ai::facts::{AIFact, AIMemory};
 use crate::appearance::Appearance;
@@ -67,11 +67,11 @@ use crate::cloud_object::{
 };
 use crate::drive::panel::DrivePanelAction;
 use crate::editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions};
-use crate::env_vars::EnvVarCollectionObject;
+use crate::env_vars::CloudEnvVarCollection;
 use crate::features::FeatureFlag;
 use crate::menu::{Event, Menu, MenuItem, MenuItemFields};
 use crate::network::NetworkStatus;
-use crate::notebooks::NotebookObjectModel;
+use crate::notebooks::CloudNotebookModel;
 use crate::server::ids::{ClientId, ObjectUid, ServerId, SyncId};
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::app_installation_detection::{
@@ -85,7 +85,7 @@ use crate::ui_components::menu_button::{icon_button_with_context_menu, MenuDirec
 use crate::uri::web_intent_parser::open_url_on_desktop;
 use crate::util::color::coloru_with_opacity;
 use crate::view_components::{Dropdown, DropdownItem};
-use crate::workflows::{WorkflowObject, WorkflowViewMode};
+use crate::workflows::{CloudWorkflow, WorkflowViewMode};
 use crate::workspace::active_terminal_in_window;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::WorkspaceUid;
@@ -183,9 +183,9 @@ pub enum DriveIndexSection {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DriveIndexAction {
-    OpenObject(ObjectTypeAndId),
+    OpenObject(CloudObjectTypeAndId),
     OpenWorkflowInPane {
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         open_mode: WorkflowViewMode,
     },
     OpenImportModal {
@@ -206,12 +206,12 @@ pub enum DriveIndexAction {
         content: String,
         is_for_agent_mode: bool,
     },
-    CopyObjectToClipboard(ObjectTypeAndId),
-    CopyWorkflowId(ObjectTypeAndId),
-    DuplicateObject(ObjectTypeAndId),
+    CopyObjectToClipboard(CloudObjectTypeAndId),
+    CopyWorkflowId(CloudObjectTypeAndId),
+    DuplicateObject(CloudObjectTypeAndId),
     CopyObjectLinkToClipboard(String),
     OpenObjectLinkOnDesktop(Url),
-    ExportObject(ObjectTypeAndId),
+    ExportObject(CloudObjectTypeAndId),
     ToggleNewAssetsMenu(Space),
     ToggleSortingMenu,
     ToggleItemOverflowMenu {
@@ -223,19 +223,19 @@ pub enum DriveIndexAction {
         offset: Vector2F,
     },
     MoveObject {
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         new_space: Space,
     },
     OpenObjectNamingDialog {
         space: Space,
         object_type: DriveObjectType,
         // only present when renaming an existing item
-        object_type_and_id: Option<ObjectTypeAndId>,
+        object_type_and_id: Option<CloudObjectTypeAndId>,
         initial_folder_id: Option<SyncId>,
     },
     CloseObjectNamingDialog,
     DropIndexItem {
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         drop_target_location: CloudObjectLocation,
     },
     UpdateCurrentDropTarget {
@@ -243,23 +243,23 @@ pub enum DriveIndexAction {
     },
     ClearDropTarget,
     ToggleSectionCollapsed(DriveIndexSection),
-    RunObject(ObjectTypeAndId),
+    RunObject(CloudObjectTypeAndId),
     OpenWorkflowModalWithNew {
         space: Space,
         initial_folder_id: Option<SyncId>,
     },
-    OpenWorkflowModalWithWorkflowObject(SyncId),
+    OpenWorkflowModalWithCloudWorkflow(SyncId),
     ToggleFolderOpen(SyncId),
     CollapseAllInLocation(CloudObjectLocation),
-    InvokeEnvVarCollectionInSubshell(ObjectTypeAndId),
+    InvokeEnvVarCollectionInSubshell(CloudObjectTypeAndId),
     TrashObject {
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
     },
     UntrashObject {
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
     },
     DeleteObject {
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
     },
     EmptyTrash {
         space: Space,
@@ -276,7 +276,7 @@ pub enum DriveIndexAction {
     UpdateSortingChoice {
         sorting_choice: DriveSortOrder,
     },
-    RetryFailedObject(ObjectTypeAndId),
+    RetryFailedObject(CloudObjectTypeAndId),
     RetryAllFailedObjects,
     RevertFailedObject(ServerId),
     OpenTrashIndex,
@@ -372,24 +372,24 @@ pub enum DriveIndexEvent {
     },
     OpenAIFactCollection,
     OpenMCPServerCollection,
-    OpenObject(ObjectTypeAndId),
+    OpenObject(CloudObjectTypeAndId),
     OpenWorkflowInPane {
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         open_mode: WorkflowViewMode,
     },
-    DuplicateObject(ObjectTypeAndId),
-    ExportObject(ObjectTypeAndId),
+    DuplicateObject(CloudObjectTypeAndId),
+    ExportObject(CloudObjectTypeAndId),
     OpenImportModal {
         space: Space,
         initial_folder_id: Option<SyncId>,
     },
-    RunObject(ObjectTypeAndId),
-    InvokeEnvVarCollectionInSubshell(ObjectTypeAndId),
+    RunObject(CloudObjectTypeAndId),
+    InvokeEnvVarCollectionInSubshell(CloudObjectTypeAndId),
     OpenWorkflowModalWithNew {
         space: Space,
         initial_folder_id: Option<SyncId>,
     },
-    OpenWorkflowModalWithWorkflowObject(SyncId),
+    OpenWorkflowModalWithCloudWorkflow(SyncId),
     FocusWarpDrive,
     OpenSharedObjectsCreationDeniedModal(DriveObjectType, ServerId),
     AttachPlanAsContext(AIDocumentId),
@@ -681,7 +681,7 @@ impl DriveIndex {
             item_iter
                 .map(|object| {
                     if object.object_type() == ObjectType::Folder {
-                        let folder: Option<&FolderObject> = object.into();
+                        let folder: Option<&CloudFolder> = object.into();
                         if let Some(folder) = folder {
                             if folder.model().is_open {
                                 self.sort_location(
@@ -709,7 +709,7 @@ impl DriveIndex {
                 let cloud_id = cloud_object.object_type_and_id();
                 self.ordered_items.push(WarpDriveItemId::Object(cloud_id));
                 // If the item is a folder and the folder is open, recurse
-                if let ObjectTypeAndId::Folder(folder_id) = cloud_id {
+                if let CloudObjectTypeAndId::Folder(folder_id) = cloud_id {
                     if self
                         .sorted_orders_by_location
                         .contains_key(&CloudObjectLocation::Folder(folder_id))
@@ -791,7 +791,7 @@ impl DriveIndex {
         ctx.observe(&object_actions, Self::on_object_actions_changed);
 
         ctx.subscribe_to_model(&cloud_model, |index, _, event, ctx| {
-            index.handle_object_store_event(event, ctx);
+            index.handle_cloud_model_event(event, ctx);
         });
 
         ctx.subscribe_to_model(
@@ -923,13 +923,17 @@ impl DriveIndex {
         }
     }
 
-    fn edit_object_enabled(&self, object_type_and_id: &ObjectTypeAndId, app: &AppContext) -> bool {
+    fn edit_object_enabled(
+        &self,
+        object_type_and_id: &CloudObjectTypeAndId,
+        app: &AppContext,
+    ) -> bool {
         self.is_online(app) || !object_type_and_id.has_server_id()
     }
 
     fn online_only_operation_allowed(
         &self,
-        object_type_and_id: &ObjectTypeAndId,
+        object_type_and_id: &CloudObjectTypeAndId,
         app: &AppContext,
     ) -> bool {
         if let Some(object) = CloudModel::as_ref(app).get_by_uid(&object_type_and_id.uid()) {
@@ -1083,7 +1087,7 @@ impl DriveIndex {
         }
     }
 
-    fn handle_object_store_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
             CloudModelEvent::ObjectForceExpanded { id } => {
                 self.expand_section_for_object(id, ctx);
@@ -1095,7 +1099,7 @@ impl DriveIndex {
             | CloudModelEvent::ObjectMoved { .. }
             | CloudModelEvent::ObjectDeleted { .. }
             | CloudModelEvent::ObjectPermissionsUpdated { .. }
-            | CloudModelEvent::NotebookEditorChangedExternally { .. }
+            | CloudModelEvent::NotebookEditorChangedFromServer { .. }
             | CloudModelEvent::InitialLoadCompleted => {}
         }
     }
@@ -1120,16 +1124,16 @@ impl DriveIndex {
     ) {
         if let WarpDriveItemId::Object(object_id) = item_id {
             match object_id {
-                ObjectTypeAndId::Notebook(sync_id) => {
+                CloudObjectTypeAndId::Notebook(sync_id) => {
                     self.expand_section_for_object(&sync_id.uid().clone(), ctx);
                 }
-                ObjectTypeAndId::Workflow(sync_id) => {
+                CloudObjectTypeAndId::Workflow(sync_id) => {
                     self.expand_section_for_object(&sync_id.uid().clone(), ctx);
                 }
-                ObjectTypeAndId::Folder(sync_id) => {
+                CloudObjectTypeAndId::Folder(sync_id) => {
                     self.expand_section_for_object(&sync_id.uid().clone(), ctx);
                 }
-                ObjectTypeAndId::GenericStringObject { object_type, id } => {
+                CloudObjectTypeAndId::GenericStringObject { object_type, id } => {
                     if let GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection) =
                         object_type
                     {
@@ -2342,7 +2346,7 @@ impl DriveIndex {
         let row_position_id = row_object_id.drive_row_position_id();
         stack.add_child(row.build().finish());
 
-        let row_object_id: ObjectTypeAndId = object.object_type_and_id();
+        let row_object_id: CloudObjectTypeAndId = object.object_type_and_id();
         if row_object_id.as_folder_id().is_some_and(|folder_id| {
             self.cloud_object_naming_dialog
                 .is_open_for_folder(folder_id)
@@ -2374,7 +2378,7 @@ impl DriveIndex {
 
         // If the item is a folder and the folder is open, render all of the
         // folders children as well.
-        let folder: Option<&FolderObject> = object.into();
+        let folder: Option<&CloudFolder> = object.into();
         if let Some(folder) = folder {
             let mut item_and_children = vec![rendered_item];
 
@@ -2751,7 +2755,7 @@ impl DriveIndex {
         // TODO: we need to tell the user why 'move' is not working.
         let is_drop_target_valid = match new_location {
             CloudObjectLocation::Folder(folder_id) => self.online_only_operation_allowed(
-                &ObjectTypeAndId::from_id_and_type(folder_id, ObjectType::Folder),
+                &CloudObjectTypeAndId::from_id_and_type(folder_id, ObjectType::Folder),
                 ctx,
             ),
             CloudObjectLocation::Space(_) => self.is_online(ctx),
@@ -2766,7 +2770,7 @@ impl DriveIndex {
 
     pub fn move_object_to_team_owner(
         &mut self,
-        object_type_and_id: &ObjectTypeAndId,
+        object_type_and_id: &CloudObjectTypeAndId,
         space: Space,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -2775,7 +2779,7 @@ impl DriveIndex {
 
     fn move_object(
         &mut self,
-        object_type_and_id: &ObjectTypeAndId,
+        object_type_and_id: &CloudObjectTypeAndId,
         new_location: CloudObjectLocation,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -2807,7 +2811,7 @@ impl DriveIndex {
         // corresponding object limits for that team.
         if let CloudObjectLocation::Space(Space::Team { team_uid }) = new_location {
             match *object_type_and_id {
-                ObjectTypeAndId::Notebook(_) => {
+                CloudObjectTypeAndId::Notebook(_) => {
                     if !UserWorkspaces::has_capacity_for_shared_notebooks(team_uid, ctx, 1) {
                         // If team has reached the limit for notebooks, show the modal
                         // and return early.
@@ -2820,7 +2824,7 @@ impl DriveIndex {
                         return;
                     }
                 }
-                ObjectTypeAndId::Workflow(_) => {
+                CloudObjectTypeAndId::Workflow(_) => {
                     if !UserWorkspaces::has_capacity_for_shared_workflows(team_uid, ctx, 1) {
                         // If team has reached the limit for workflows, show the modal
                         // and return early.
@@ -3013,7 +3017,11 @@ impl DriveIndex {
         }
     }
 
-    fn trash_object(&mut self, object_type_and_id: ObjectTypeAndId, ctx: &mut ViewContext<Self>) {
+    fn trash_object(
+        &mut self,
+        object_type_and_id: CloudObjectTypeAndId,
+        ctx: &mut ViewContext<Self>,
+    ) {
         UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
             update_manager.trash_object(object_type_and_id, ctx);
         });
@@ -3023,7 +3031,7 @@ impl DriveIndex {
 
     pub fn untrash_object(
         &mut self,
-        object_type_and_id: &ObjectTypeAndId,
+        object_type_and_id: &CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) {
         // Check if object being untrashed is in team space, if it is, then check
@@ -3034,7 +3042,7 @@ impl DriveIndex {
             match space {
                 Space::Team { team_uid } => {
                     match object_type_and_id {
-                        ObjectTypeAndId::Notebook(_) => {
+                        CloudObjectTypeAndId::Notebook(_) => {
                             if !UserWorkspaces::has_capacity_for_shared_notebooks(team_uid, ctx, 1)
                             {
                                 // If team has reached the limit for notebooks, show the modal
@@ -3048,7 +3056,7 @@ impl DriveIndex {
                                 return;
                             }
                         }
-                        ObjectTypeAndId::Workflow(_) => {
+                        CloudObjectTypeAndId::Workflow(_) => {
                             if !UserWorkspaces::has_capacity_for_shared_workflows(team_uid, ctx, 1)
                             {
                                 // If team has reached the limit for workflows, show the modal
@@ -3060,7 +3068,7 @@ impl DriveIndex {
                                 return;
                             }
                         }
-                        ObjectTypeAndId::Folder(folder_id) => {
+                        CloudObjectTypeAndId::Folder(folder_id) => {
                             let cloud_model = CloudModel::handle(ctx);
 
                             // When untrashing a folder, check to see if there are any notebooks or workflows
@@ -3117,17 +3125,17 @@ impl DriveIndex {
                     }
                 }
                 Space::Personal => match object_type_and_id {
-                    ObjectTypeAndId::Notebook(_) => {
+                    CloudObjectTypeAndId::Notebook(_) => {
                         if has_feature_gated_anonymous_user_reached_notebook_limit(ctx) {
                             return;
                         }
                     }
-                    ObjectTypeAndId::Workflow(_) => {
+                    CloudObjectTypeAndId::Workflow(_) => {
                         if has_feature_gated_anonymous_user_reached_workflow_limit(ctx) {
                             return;
                         }
                     }
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                         id: _,
@@ -3152,7 +3160,11 @@ impl DriveIndex {
         ctx.notify();
     }
 
-    fn delete_object(&mut self, object_type_and_id: &ObjectTypeAndId, ctx: &mut ViewContext<Self>) {
+    fn delete_object(
+        &mut self,
+        object_type_and_id: &CloudObjectTypeAndId,
+        ctx: &mut ViewContext<Self>,
+    ) {
         UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
             update_manager.delete_object_by_user(*object_type_and_id, ctx);
         });
@@ -3356,7 +3368,7 @@ impl DriveIndex {
 
     fn retry_failed_object(
         &mut self,
-        object_type_and_id: &ObjectTypeAndId,
+        object_type_and_id: &CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) {
         UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
@@ -3746,7 +3758,7 @@ impl DriveIndex {
         let editability = cloud_view_model.object_editability(&object_type_and_id.uid(), app);
         let object = CloudModel::as_ref(app).get_by_uid(&object_type_and_id.uid());
 
-        if let ObjectTypeAndId::Folder(folder_id) = object_type_and_id {
+        if let CloudObjectTypeAndId::Folder(folder_id) = object_type_and_id {
             // ZapNG:本地 folder(ClientId,SyncQueue 上行无 auth no-op)永远拿不到 server_id,
             // 原 `SyncId::ServerId(_) && is_online` 双重门槛会让本地文件夹永远没有"新建子项/Rename"右键菜单。
             // 这里把"本地 folder"视为永远 ready。
@@ -3897,14 +3909,14 @@ impl DriveIndex {
                     }
                 }
 
-                let workflow: Option<&WorkflowObject> = object.into();
-                let env_var_collection: Option<&EnvVarCollectionObject> = object.into();
+                let workflow: Option<&CloudWorkflow> = object.into();
+                let env_var_collection: Option<&CloudEnvVarCollection> = object.into();
 
                 if self.edit_object_enabled(object_type_and_id, app) {
                     if let Some(notebook) =
-                        <GenericCloudObject<_, NotebookObjectModel> as CloudObject>::as_model_type::<
+                        <GenericCloudObject<_, CloudNotebookModel> as CloudObject>::as_model_type::<
                             _,
-                            NotebookObjectModel,
+                            CloudNotebookModel,
                         >(object)
                     {
                         if let Some(ai_document_id) = notebook.model().ai_document_id {
@@ -3954,7 +3966,7 @@ impl DriveIndex {
             if let Some(object) = object {
                 match object.object_type() {
                     ObjectType::Workflow => {
-                        let workflow: Option<&WorkflowObject> = object.into();
+                        let workflow: Option<&CloudWorkflow> = object.into();
                         let workflow = workflow.expect("Object is workflow");
                         let label = if workflow.model().data.is_agent_mode_workflow() {
                             crate::t!("drive-copy-prompt")
@@ -4308,12 +4320,12 @@ impl DriveIndex {
                     }
                 }
                 WarpDriveItemId::Object(cloud_id) => match cloud_id {
-                    ObjectTypeAndId::Notebook(_) => {
+                    CloudObjectTypeAndId::Notebook(_) => {
                         if let DriveIndexAction::EnterKey = key {
                             ctx.emit(DriveIndexEvent::OpenObject(*cloud_id))
                         }
                     }
-                    ObjectTypeAndId::Workflow(_) => {
+                    CloudObjectTypeAndId::Workflow(_) => {
                         if let DriveIndexAction::EnterKey = key {
                             if !ContextFlag::RunWorkflow.is_enabled() {
                                 // if on the web open in view mode by default
@@ -4326,7 +4338,7 @@ impl DriveIndex {
                             }
                         }
                     }
-                    ObjectTypeAndId::Folder(id) => {
+                    CloudObjectTypeAndId::Folder(id) => {
                         CloudModel::handle(ctx).update(ctx, |cloud_model, ctx| match key {
                             DriveIndexAction::EnterKey => {
                                 cloud_model.toggle_folder_open(*id, ctx);
@@ -4336,7 +4348,7 @@ impl DriveIndex {
                             _ => {}
                         });
                     }
-                    ObjectTypeAndId::GenericStringObject { object_type, id: _ } => {
+                    CloudObjectTypeAndId::GenericStringObject { object_type, id: _ } => {
                         if let GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection) =
                             object_type
                         {
@@ -4616,7 +4628,7 @@ impl TypedActionView for DriveIndex {
                 if let Some(object) = object {
                     match object.object_type() {
                         ObjectType::Workflow => {
-                            let workflow: Option<&WorkflowObject> = object.into();
+                            let workflow: Option<&CloudWorkflow> = object.into();
                             if let Some(workflow) = workflow {
                                 let content = workflow.model().data.content().to_owned();
                                 ctx.clipboard().write(ClipboardContent::plain_text(content));
@@ -4625,7 +4637,7 @@ impl TypedActionView for DriveIndex {
                         ObjectType::GenericStringObject(GenericStringObjectFormat::Json(
                             JsonObjectType::EnvVarCollection,
                         )) => {
-                            let env_var_collection: Option<&EnvVarCollectionObject> = object.into();
+                            let env_var_collection: Option<&CloudEnvVarCollection> = object.into();
                             if let Some(env_var_collection) = env_var_collection {
                                 let vars = env_var_collection
                                     .model()
@@ -4683,10 +4695,10 @@ impl TypedActionView for DriveIndex {
                 let existing_name = object_type_and_id.and_then(|id| {
                     let model: &CloudModel = CloudModel::as_ref(ctx);
                     match id {
-                        ObjectTypeAndId::Folder(folder_id) => {
+                        CloudObjectTypeAndId::Folder(folder_id) => {
                             model.get_folder(&folder_id).map(|f| f.model().name.clone())
                         }
-                        ObjectTypeAndId::Notebook(notebook_id) => model
+                        CloudObjectTypeAndId::Notebook(notebook_id) => model
                             .get_notebook(&notebook_id)
                             .map(|n| n.model().title.clone()),
                         _ => None,
@@ -4767,8 +4779,8 @@ impl TypedActionView for DriveIndex {
                 space: *space,
                 initial_folder_id: *initial_folder_id,
             }),
-            DriveIndexAction::OpenWorkflowModalWithWorkflowObject(workflow_id) => {
-                ctx.emit(DriveIndexEvent::OpenWorkflowModalWithWorkflowObject(
+            DriveIndexAction::OpenWorkflowModalWithCloudWorkflow(workflow_id) => {
+                ctx.emit(DriveIndexEvent::OpenWorkflowModalWithCloudWorkflow(
                     *workflow_id,
                 ));
             }
@@ -4776,7 +4788,7 @@ impl TypedActionView for DriveIndex {
                 // If WD is focused, then clicking a folder will set that folder to be focused
                 if self.focused_index.is_some() {
                     self.set_focused_item(
-                        WarpDriveItemId::Object(ObjectTypeAndId::Folder(*id)),
+                        WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(*id)),
                         true,
                         ctx,
                     );

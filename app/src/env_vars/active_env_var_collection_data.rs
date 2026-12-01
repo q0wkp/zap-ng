@@ -6,13 +6,13 @@
 
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use super::EnvVarCollectionObjectModel;
+use super::CloudEnvVarCollectionModel;
 use crate::cloud_object::breadcrumbs::ContainingObject;
 use crate::cloud_object::model::persistence::CloudModelEvent;
 use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::{CloudObject, Owner, Revision, Space};
 use crate::drive::sharing::{ContentEditability, SharingAccessLevel};
-use crate::env_vars::EnvVarCollectionObject;
+use crate::env_vars::CloudEnvVarCollection;
 use crate::server::ids::{ClientId, SyncId};
 use crate::{AppContext, CloudModel};
 
@@ -25,7 +25,7 @@ pub enum ActiveEnvVarCollection {
     CommittedEnvVarCollection(SyncId),
     // An EnvVarCollection that has been created and displayed in the view, but is not yet
     // committed to CloudModel
-    NewEnvVarCollection(Box<EnvVarCollectionObject>),
+    NewEnvVarCollection(Box<CloudEnvVarCollection>),
 }
 
 #[derive(Default, PartialEq, Debug)]
@@ -52,7 +52,7 @@ impl ActiveEnvVarCollectionData {
         let cloud_model = CloudModel::handle(ctx);
 
         ctx.subscribe_to_model(&cloud_model, |me, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+            me.handle_cloud_model_event(event, ctx);
         });
 
         Self {
@@ -60,7 +60,7 @@ impl ActiveEnvVarCollectionData {
         }
     }
 
-    fn handle_object_store_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
         if let CloudModelEvent::ObjectMoved { type_and_id, .. } = event {
             if let Some(env_var_collection_id) = type_and_id.as_generic_string_object_id() {
                 if self.is_active_env_var_collection(env_var_collection_id) {
@@ -86,8 +86,8 @@ impl ActiveEnvVarCollectionData {
 
         // Set the active env var collection to be an uncommitted collection
         self.active_env_var_collection = ActiveEnvVarCollection::NewEnvVarCollection(Box::new(
-            EnvVarCollectionObject::new_local(
-                EnvVarCollectionObjectModel::default(),
+            CloudEnvVarCollection::new_local(
+                CloudEnvVarCollectionModel::default(),
                 owner,
                 initial_folder_id,
                 new_id,
