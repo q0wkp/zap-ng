@@ -148,11 +148,11 @@ impl FileSearchModel {
             Some(LocalOrRemotePath::Remote(ref remote_path)) => {
                 let id = RepositoryIdentifier::from(remote_path.clone());
                 let repo_metadata = RepoMetadataModel::as_ref(app);
-                let Some(contents) =
-                    repo_metadata.get_repo_contents(&id, GetContentsArgs::default(), app)
-                else {
-                    return Vec::new();
-                };
+                let contents =
+                    match repo_metadata.get_repo_contents(&id, GetContentsArgs::default(), app) {
+                        Ok(repo_contents) => repo_contents.contents,
+                        Err(_) => return Vec::new(),
+                    };
                 let root_std_path = &remote_path.path;
                 contents
                     .iter()
@@ -290,8 +290,9 @@ impl FileSearchModel {
                 } else {
                     Self::contents_args(local_path, query, true)
                 };
-                let Some(contents) = repo_metadata.get_repo_contents(&id, args, app) else {
-                    return Vec::new();
+                let contents = match repo_metadata.get_repo_contents(&id, args, app) {
+                    Ok(repo_contents) => repo_contents.contents,
+                    Err(_) => return Vec::new(),
                 };
                 contents
                     .iter()
@@ -329,11 +330,11 @@ impl FileSearchModel {
             }
             LocalOrRemotePath::Remote(remote_path) => {
                 let id = RepositoryIdentifier::from(remote_path.clone());
-                let Some(contents) =
-                    repo_metadata.get_repo_contents(&id, GetContentsArgs::default(), app)
-                else {
-                    return Vec::new();
-                };
+                let contents =
+                    match repo_metadata.get_repo_contents(&id, GetContentsArgs::default(), app) {
+                        Ok(repo_contents) => repo_contents.contents,
+                        Err(_) => return Vec::new(),
+                    };
                 let root_std_path = &remote_path.path;
                 contents
                     .iter()

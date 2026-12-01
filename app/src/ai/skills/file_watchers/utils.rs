@@ -61,6 +61,7 @@ pub fn find_skill_files_in_tree(
     repo_metadata
         .get_repo_contents(repo_id, args, ctx)
         .unwrap_or_default()
+        .contents
         .into_iter()
         // Only files should reach this iterator due to the GetContentsArgs::filter.
         // Keep the Directory arm for exhaustive matching in case RepoContent grows new variants.
@@ -168,6 +169,7 @@ fn find_local_provider_directories_in_tree(
 
     repo_metadata
         .get_repo_contents(repo_id, args, ctx)
+        .map(|repo_contents| repo_contents.contents)
         .unwrap_or_default()
         .into_iter()
         .filter_map(|content| match content {
