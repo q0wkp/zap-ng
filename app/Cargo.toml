@@ -19,13 +19,16 @@ license = "MIT AND Bitstream-Vera AND OFL-1.1 AND AGPL-3.0-only"
 name = "warp"
 path = "src/lib.rs"
 
-# ZapNG 只保留两个 bin:打包用的 zap-ng,以及构建期工具 generate_settings_schema。
-# 原 warp 多渠道发布的 dev/stable/preview/local bin 已删除。
-
 [[bin]]
 name = "zap-ng"
 path = "src/bin/zap_ng.rs"
 test = false
+
+[[bin]]
+name = "zap-ng-integration"
+path = "src/bin/integration.rs"
+test = false
+required-features = ["integration_tests"]
 
 [[bin]]
 name = "generate_settings_schema"
@@ -408,11 +411,7 @@ crash_reporting = [
 default = [
     "agent_mode",
     "render_continuous_block_selections_with_single_border",
-    "settings_import",
     "shared_with_me",
-    "block_toolbelt_save_as_workflow",
-    "remove_alt_screen_padding",
-    "less_horizontal_terminal_padding",
     "external_agent_mode_context",
     "shell_selector",
     "minimalist_ui",
@@ -652,7 +651,6 @@ richtext_multiselect = []
 runtime_feature_flags = []
 selectable_prompt = []
 settings_file = []
-settings_import = []
 sequential_storage = []
 skip_login = []
 # This feature should only be enabled when building a self-contained binary with the bundle script.
@@ -676,13 +674,10 @@ alacritty_settings_import = []
 shared_with_me = []
 ai_rules = []
 am_workflows = []
-less_horizontal_terminal_padding = []
 shell_selector = []
-block_toolbelt_save_as_workflow = []
 blocklist_markdown_table_rendering = []
 blocklist_markdown_images = []
 minimalist_ui = []
-remove_alt_screen_padding = []
 external_agent_mode_context = []
 avatar_in_tab_bar = []
 ssh_drag_and_drop = []

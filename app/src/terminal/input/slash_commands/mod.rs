@@ -26,7 +26,8 @@ use crate::ai::blocklist::agent_view::{
     AgentViewEntryOrigin, DismissalStrategy, EphemeralMessage, ENTER_OR_EXIT_CONFIRMATION_WINDOW,
 };
 use crate::ai::blocklist::{
-    drive_object_attachment_for_reference, BlocklistAIHistoryModel, SlashCommandRequest,
+    drive_object_attachment_for_reference, BeginConversationRenameError, BlocklistAIHistoryModel,
+    PendingAttachment, SlashCommandRequest,
 };
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::cloud_object::ObjectType;
@@ -137,6 +138,8 @@ fn open_file_command_path(
 
     (file_path, parsed_path.line_and_column_num)
 }
+
+const CONVERSATION_TITLE_MAX_CHARS: usize = 500;
 
 impl Input {
     fn is_slash_command_available(&self, command: &StaticCommand, ctx: &AppContext) -> bool {
@@ -475,6 +478,72 @@ impl Input {
 
                 ctx.dispatch_typed_action(&WorkspaceAction::SetActiveTabName(name.to_owned()));
             }
+            rename_conversation if command.name == commands::RENAME_CONVERSATION.name => {
+                let Some(title) = argument
+                    .map(|title| title.trim())
+                    .filter(|title| !title.is_empty())
+                else {
+                    show_error_toast(
+                        "Please provide a title after /rename-conversation".to_owned(),
+                        ctx,
+                    );
+                    return true;
+                };
+
+                if title.chars().count() > CONVERSATION_TITLE_MAX_CHARS {
+                    show_error_toast(
+                        format!(
+                            "Conversation title must be {CONVERSATION_TITLE_MAX_CHARS} characters or fewer",
+                        ),
+                        ctx,
+                    );
+                    return true;
+                }
+                let title = title.to_owned();
+
+                let Some(conversation_id) = self
+                    .ai_context_model
+                    .as_ref(ctx)
+                    .selected_conversation_id(ctx)
+                else {
+                    show_error_toast(
+                        "/rename-conversation requires an active conversation".to_owned(),
+                        ctx,
+                    );
+                    return true;
+                };
+
+                let result = BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+                    history.rename_conversation(conversation_id, title.clone(), ctx)
+                });
+                match result {
+                    Ok(()) => {
+                        let window_id = ctx.window_id();
+                        ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
+                            toast_stack.add_ephemeral_toast(
+                                DismissibleToast::success(format!(
+                                    "Conversation renamed to {title}",
+                                )),
+                                window_id,
+                                ctx,
+                            );
+                        });
+                    }
+                    Err(BeginConversationRenameError::ConversationNotFound) => {
+                        show_error_toast(
+                            "/rename-conversation requires an active conversation".to_owned(),
+                            ctx,
+                        );
+                    }
+                    Err(BeginConversationRenameError::ConversationNotReady) => {
+                        show_error_toast(
+                            "Your conversation is still loading. Try renaming it again in a moment."
+                                .to_owned(),
+                            ctx,
+                        );
+                    }
+                }
+            }
             create_project if command.name == commands::CREATE_NEW_PROJECT.name => {
                 if argument.is_none_or(|args| args.is_empty()) {
                     show_error_toast(
@@ -711,12 +780,20 @@ impl Input {
                     ForkedConversationDestination::SplitPane
                 };
 
+                // Move any pending attachments out of the source input so they travel with the
+                // initial prompt into the forked pane and no longer linger on the original input.
+                // Only drain them when a non-empty prompt will actually be sent; the fork drops
+                // attachments when there is no initial prompt, which would silently discard them.
+                let initial_attachments =
+                    self.maybe_take_attachments_for_initial_prompt(argument, ctx);
+
                 ctx.dispatch_typed_action(&WorkspaceAction::ForkAIConversation {
                     conversation_id,
                     fork_from_exchange: None,
                     summarize_after_fork: false,
                     summarization_prompt: None,
                     initial_prompt: argument.cloned(),
+                    initial_attachments,
                     destination,
                 });
             }
@@ -749,6 +826,7 @@ impl Input {
                     summarize_after_fork: true,
                     summarization_prompt: None,
                     initial_prompt: argument.cloned(),
+                    initial_attachments: vec![],
                     destination,
                 });
             }
@@ -991,5 +1069,22 @@ impl Input {
             | SlashCommandEntryState::Composing { .. }
             | SlashCommandEntryState::DisabledUntilEmptyBuffer => false,
         }
+    }
+
+    /// Drains pending attachments from the input's context model, but only when `argument`
+    /// contains a non-empty prompt. Forked conversations drop attachments when there is no
+    /// initial prompt to send, so draining them unconditionally would silently discard them;
+    /// leaving them staged in the source input instead loses nothing.
+    fn maybe_take_attachments_for_initial_prompt(
+        &mut self,
+        argument: Option<&String>,
+        ctx: &mut ViewContext<Self>,
+    ) -> Vec<PendingAttachment> {
+        if argument.is_none_or(|argument| argument.trim().is_empty()) {
+            return Vec::new();
+        }
+        self.ai_context_model.update(ctx, |context_model, ctx| {
+            context_model.take_pending_attachments(ctx)
+        })
     }
 }

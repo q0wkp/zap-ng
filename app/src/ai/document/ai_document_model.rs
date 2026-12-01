@@ -33,6 +33,7 @@ use crate::notebooks::editor::model::{
     FileLinkResolutionContext, NotebooksEditorModel, RichTextEditorModelEvent,
 };
 use crate::notebooks::editor::rich_text_styles;
+use crate::notebooks::file::MarkdownDisplayMode;
 use crate::notebooks::post_process_notebook;
 use crate::persistence::ModelEvent;
 use crate::settings::FontSettings;
@@ -637,6 +638,7 @@ impl AIDocumentModel {
             let styles = rich_text_styles(appearance, font_settings);
 
             let mut model = NotebooksEditorModel::new_unbound(styles, ctx);
+            model.set_default_mermaid_display_mode(MarkdownDisplayMode::Rendered, ctx);
             model.set_file_link_resolution_context(file_link_resolution_context);
 
             let content = content.into();

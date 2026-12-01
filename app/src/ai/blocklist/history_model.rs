@@ -128,6 +128,14 @@ pub enum UpdateHistoryError {
     ConversationNotFound(AIConversationId),
 }
 
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub(crate) enum BeginConversationRenameError {
+    #[error("conversation not found")]
+    ConversationNotFound,
+    #[error("conversation is not ready to rename")]
+    ConversationNotReady,
+}
+
 /// Responsible for managing the history of user and AI exchanges.
 #[derive(Default)]
 pub struct BlocklistAIHistoryModel {
@@ -398,6 +406,59 @@ impl BlocklistAIHistoryModel {
             .get(parent_id)
             .map(|v| v.as_slice())
             .unwrap_or_default()
+    }
+
+    /// Renames a conversation locally and persists the new title.
+    pub(crate) fn rename_conversation(
+        &mut self,
+        conversation_id: AIConversationId,
+        title: String,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<(), BeginConversationRenameError> {
+        let conversation = self
+            .conversations_by_id
+            .get(&conversation_id)
+            .ok_or(BeginConversationRenameError::ConversationNotFound)?;
+        conversation
+            .get_root_task()
+            .ok_or(BeginConversationRenameError::ConversationNotReady)?;
+        self.apply_conversation_title(conversation_id, title, ctx);
+        Ok(())
+    }
+
+    /// Applies a conversation title locally and notifies title observers.
+    pub(crate) fn apply_conversation_title(
+        &mut self,
+        conversation_id: AIConversationId,
+        title: String,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let terminal_view_id = self.terminal_view_id_for_conversation(&conversation_id);
+
+        let mut updated = false;
+        if let Some(conversation) = self.conversations_by_id.get_mut(&conversation_id) {
+            conversation.update_conversation_title(title.clone(), ctx);
+            updated = true;
+        } else {
+            log::warn!(
+                "apply_conversation_title called for missing conversation {conversation_id:?}"
+            );
+        }
+
+        if let Some(metadata) = self.all_conversations_metadata.get_mut(&conversation_id) {
+            metadata.title = title.clone();
+            updated = true;
+        }
+
+        if !updated {
+            return;
+        }
+
+        ctx.emit(BlocklistAIHistoryEvent::UpdatedConversationTitle {
+            terminal_view_id,
+            conversation_id,
+            title,
+        });
     }
 
     /// Sets a live conversation's server token, and updates the mapping in the history
@@ -2100,6 +2161,13 @@ pub enum BlocklistAIHistoryEvent {
         conversation_id: AIConversationId,
     },
 
+    /// Emitted when a conversation title changes.
+    UpdatedConversationTitle {
+        terminal_view_id: Option<EntityId>,
+        conversation_id: AIConversationId,
+        title: String,
+    },
+
     /// Emitted when conversation artifacts are updated (plans, PRs, etc.)
     UpdatedConversationArtifacts {
         terminal_view_id: EntityId,
@@ -2174,6 +2242,9 @@ impl BlocklistAIHistoryEvent {
             } => Some(*terminal_view_id),
             // UpdatedConversationMetadata can have None when updating historical-only conversations
             BlocklistAIHistoryEvent::UpdatedConversationMetadata {
+                terminal_view_id, ..
+            }
+            | BlocklistAIHistoryEvent::UpdatedConversationTitle {
                 terminal_view_id, ..
             } => *terminal_view_id,
             // DeletedConversation can have None when deleting historical-only conversations

@@ -7,6 +7,8 @@ syntax = "proto3";
 
 package remote_server;
 
+import "diff_state.proto";
+
 // ── Top-level envelopes ───────────────────────────────────────────
 
 // Top-level envelope for all client → server messages.
@@ -36,6 +38,9 @@ message ClientMessage {
     WriteFileChunk write_file_chunk = 22;
     ReadImageThumbnail read_image_thumbnail = 23;
     RenameFile rename_file = 24;
+    GetDiffState get_diff_state = 25;
+    UnsubscribeDiffState unsubscribe_diff_state = 26;
+    DiscardFilesRequest discard_files = 27;
   }
 }
 // Top-level envelope for all server → client messages.
@@ -67,6 +72,11 @@ message ServerMessage {
     WriteFileChunkResponse write_file_chunk_response = 22;
     ReadImageThumbnailResponse read_image_thumbnail_response = 23;
     RenameFileResponse rename_file_response = 24;
+    GetDiffStateResponse get_diff_state_response = 25;
+    DiffStateSnapshot diff_state_snapshot = 26;
+    DiffStateMetadataUpdate diff_state_metadata_update = 27;
+    DiffStateFileDelta diff_state_file_delta = 28;
+    DiscardFilesResponse discard_files_response = 29;
   }
 }
 

@@ -12,13 +12,16 @@ use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::watcher::DirectoryWatcher;
 #[cfg(feature = "local_fs")]
 use repo_metadata::RepoMetadataModel;
+use string_offset::CharOffset;
+use warp_core::features::FeatureFlag;
 use warp_core::ui::appearance::Appearance;
+use warp_editor::render::model::BlockItem;
 #[cfg(feature = "local_fs")]
 use warp_files::FileModel;
 use warpui::platform::WindowStyle;
 use warpui::{App, SingletonEntity, View};
 
-use super::{FileNotebookAction, FileNotebookView, FileState};
+use super::{FileNotebookAction, FileNotebookView, FileState, MarkdownDisplayMode};
 use crate::auth::{AuthManager, AuthStateProvider};
 use crate::cloud_object::model::persistence::ObjectStoreModel;
 use crate::notebooks::context_menu::MenuSource;
@@ -260,6 +263,53 @@ fn test_reload_and_discard_after_failed_open() {
                 FileModel::as_ref(ctx).file_path(second_id).is_none(),
                 "discarding the pane should release the open file id"
             );
+        });
+    });
+}
+
+#[test]
+fn test_file_notebook_mermaid_blocks_default_to_rendered() {
+    App::test((), |mut app| async move {
+        init_app(&mut app);
+        let _flag = FeatureFlag::MarkdownMermaid.override_enabled(true);
+        let _editable_flag = FeatureFlag::EditableMarkdownMermaid.override_enabled(true);
+        let (_, handle) = app.add_window(WindowStyle::NotStealFocus, FileNotebookView::new);
+
+        handle.update(&mut app, |file_notebook, ctx| {
+            file_notebook.open_static("Test Title", "```mermaid\ngraph TD\nA --> B\n```", ctx);
+        });
+        let render_state = handle.read(&app, |view, ctx| {
+            view.editor
+                .as_ref(ctx)
+                .model()
+                .as_ref(ctx)
+                .render_state()
+                .clone()
+        });
+        app.read(|ctx| render_state.as_ref(ctx).layout_complete())
+            .await;
+        app.read(|ctx| render_state.as_ref(ctx).layout_complete())
+            .await;
+
+        handle.read(&app, |view, ctx| {
+            let editor = view.editor.as_ref(ctx);
+            let model = editor.model().as_ref(ctx);
+            let command = model
+                .notebook_command_for_block(CharOffset::zero())
+                .expect("Mermaid command should exist");
+            assert_eq!(
+                command.as_ref(ctx).mermaid_display_mode,
+                MarkdownDisplayMode::Rendered
+            );
+            assert!(matches!(
+                model
+                    .render_state()
+                    .as_ref(ctx)
+                    .content()
+                    .block_at_height(0.)
+                    .map(|item| item.item),
+                Some(BlockItem::MermaidDiagram { .. })
+            ));
         });
     });
 }
