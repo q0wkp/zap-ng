@@ -3651,6 +3651,12 @@ code-review-discard-file-main-branch-description = This will restore this file t
 code-review-discard-file-branch-description = This will reset this file to the { $branch } branch version and discard all committed and uncommitted edits.
 code-review-stash-changes = Stash changes
 code-review-no-changes-to-commit = No changes to commit
+
+code-review-commit-changes-locally = Commit changes locally
+code-review-push-commits-to-remote = Push commits to remote
+code-review-create-pull-request = Create a pull request
+code-review-view-pr-on-github = View pull request on GitHub
+code-review-publish-branch-to-remote = Publish branch to remote
 code-review-no-git-actions-available = No git actions available
 command-search-out-of-credits-contact-admin = Looks like you're out of credits. Contact a team admin to upgrade for more credits.
 command-search-out-of-credits-prefix = Looks like you're out of credits.{" "}

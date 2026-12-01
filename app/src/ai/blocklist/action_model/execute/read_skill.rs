@@ -12,22 +12,26 @@ use ai::skills::parse_skill;
 use ai::skills::SkillReference;
 use futures::future::{BoxFuture, FutureExt};
 use warp_util::local_or_remote_path::LocalOrRemotePath;
-use warpui::{Entity, ModelContext, SingletonEntity};
+use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
 #[cfg(feature = "local_fs")]
 use crate::ai::agent::AIAgentActionResultType;
 use crate::ai::agent::{AIAgentActionType, ReadSkillRequest, ReadSkillResult};
+use crate::ai::blocklist::SessionContext;
 #[cfg(feature = "local_fs")]
 use crate::ai::skills::extract_skill_parent_directory;
-use crate::ai::skills::{SkillManager, SkillTelemetryEvent};
+use crate::ai::skills::{ActiveSkillLookupError, SkillManager, SkillTelemetryEvent};
 use crate::send_telemetry_from_ctx;
+use crate::terminal::model::session::active_session::ActiveSession;
 
-pub struct ReadSkillExecutor;
+pub struct ReadSkillExecutor {
+    active_session: ModelHandle<ActiveSession>,
+}
 
 impl ReadSkillExecutor {
-    pub fn new() -> Self {
-        Self
+    pub fn new(active_session: ModelHandle<ActiveSession>) -> Self {
+        Self { active_session }
     }
 
     pub(super) fn should_autoexecute(
@@ -50,22 +54,48 @@ impl ReadSkillExecutor {
             return ActionExecution::InvalidAction;
         };
 
+        // Resolve from the catalog selected by the active session's host, so
+        // remote sessions read the host-rendered bundled skill.
+        let path_origin =
+            SessionContext::from_session(self.active_session.as_ref(ctx), ctx).skill_path_origin();
         let manager = SkillManager::as_ref(ctx);
 
         // Cache hit:proto 的 `SkillReference::Path(p)` 在这一步只在 p 恰好就是
         // 索引中真实 SKILL.md 绝对路径时命中。
-        if let Some(skill) = manager.active_skill_by_reference(skill_ref, ctx) {
+        let lookup_error =
+            match manager.active_skill_by_reference_with_origin(skill_ref, &path_origin, ctx) {
+                Ok(skill) => {
+                    send_telemetry_from_ctx!(
+                        SkillTelemetryEvent::Read {
+                            reference: skill_ref.clone(),
+                            name: Some(skill.name.clone()),
+                            scope: Some(skill.scope),
+                            provider: Some(skill.provider),
+                            error: false,
+                        },
+                        ctx
+                    );
+                    return success_execution(skill);
+                }
+                Err(error) => error,
+            };
+        // The selected host has no bundled-skill catalog at all: refuse rather
+        // than fall back to a local or on-disk skill.
+        if matches!(
+            lookup_error,
+            ActiveSkillLookupError::BundledSkillsUnavailable
+        ) {
             send_telemetry_from_ctx!(
                 SkillTelemetryEvent::Read {
                     reference: skill_ref.clone(),
-                    name: Some(skill.name.clone()),
-                    scope: Some(skill.scope),
-                    provider: Some(skill.provider),
-                    error: false,
+                    name: None,
+                    scope: None,
+                    provider: None,
+                    error: true,
                 },
                 ctx
             );
-            return success_execution(skill);
+            return ActionExecution::Sync(ReadSkillResult::Error(lookup_error.to_string()).into());
         }
 
         // BYOP `read_skill` 工具的实参是 skill **name**,被 `from_args` 装进
@@ -77,7 +107,10 @@ impl ReadSkillExecutor {
                 if let Some(skill) = manager.find_skill_by_name(candidate_name) {
                     // Named lookups must not bypass a disabled bundled skill.
                     let reference = manager.reference_for_skill_path(&skill.path);
-                    if manager.active_skill_by_reference(&reference, ctx).is_none() {
+                    if manager
+                        .active_skill_by_reference_with_origin(&reference, &path_origin, ctx)
+                        .is_err()
+                    {
                         return ActionExecution::Sync(
                             ReadSkillResult::Error(format!("Skill not found: {:?}", skill_ref))
                                 .into(),

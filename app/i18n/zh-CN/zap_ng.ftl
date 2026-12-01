@@ -3563,6 +3563,12 @@ code-review-discard-file-main-branch-description = 这会将此文件恢复到 m
 code-review-discard-file-branch-description = 这会将此文件重置为 { $branch } 分支版本，并放弃所有已提交和未提交的编辑。
 code-review-stash-changes = 暂存更改
 code-review-no-changes-to-commit = 没有可提交的更改
+
+code-review-commit-changes-locally = 在本地提交更改
+code-review-push-commits-to-remote = 将提交推送到远程
+code-review-create-pull-request = 创建拉取请求
+code-review-view-pr-on-github = 在 GitHub 上查看拉取请求
+code-review-publish-branch-to-remote = 将分支发布到远程
 code-review-no-git-actions-available = 没有可用的 Git 操作
 command-search-out-of-credits-contact-admin = 你的额度似乎已用完。请联系团队管理员升级以获取更多额度。
 command-search-out-of-credits-prefix = 你的额度似乎已用完。{" "}

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::sync::Arc;
+
 use super::*;
 use crate::ai::agent::RenderableAIError;
 use crate::ai::api_error::AIApiError;
@@ -35,7 +37,9 @@ fn other_errors_are_not_overflow() {
 
 #[test]
 fn an_overflow_error_is_final_and_shown_as_such() {
-    let error = AIApiError::Other(ByopContextOverflowError::new("context_length_exceeded").into());
+    let error = Arc::new(AIApiError::Other(
+        ByopContextOverflowError::new("context_length_exceeded").into(),
+    ));
     assert!(!error.is_retryable());
     let renderable: RenderableAIError = (&error).into();
     assert!(matches!(

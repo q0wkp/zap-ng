@@ -1255,28 +1255,16 @@ impl GlobalBufferModel {
                 });
             }
 
-            // Look up the client on the main thread, then send OpenBuffer asynchronously.
+            // Send OpenBuffer through the manager so the daemon can fail over.
             let manager = remote_server::manager::RemoteServerManager::handle(ctx);
-            let Some(client) = manager.as_ref(ctx).client_for_host(&host_id).cloned() else {
-                safe_error!(
-                    safe: ("[remote-buffer] No remote server client at buffer open time"),
-                    full: ("[remote-buffer] No remote server client for host {host_id:?}")
-                );
-                // 清理失败的 file_id,使后续重试能重新发送 OpenBuffer。
-                self.cleanup_file_id(file_id, ctx);
-                ctx.emit(GlobalBufferModelEvent::FailedToLoad {
-                    file_id,
-                    error: Rc::new(FileLoadError::DoesNotExist),
-                });
-                return BufferState::new(file_id, buffer);
-            };
+            let handle = manager.as_ref(ctx).host_request_handle(&host_id);
 
             ctx.spawn(
                 async move {
-                    client
+                    handle
                         .open_buffer(path_str, false)
                         .await
-                        .map_err(|e| format!("{e}"))
+                        .map_err(|e| e.to_string())
                 },
                 move |me, result, ctx| {
                     if result.is_err() {
@@ -1912,26 +1900,13 @@ impl GlobalBufferModel {
         let path_str = remote_path.path.as_str().to_string();
         let host_id = remote_path.host_id.clone();
 
-        let manager = remote_server::manager::RemoteServerManager::handle(ctx);
-        let Some(client) = manager.as_ref(ctx).client_for_host(&host_id).cloned() else {
-            log::warn!("[remote-buffer] reopen: no client for host {host_id:?}");
-            ctx.emit(GlobalBufferModelEvent::FailedToLoad {
-                file_id,
-                error: Rc::new(FileLoadError::DoesNotExist),
-            });
-            return;
-        };
-
         log::debug!("[remote-buffer] Re-opening buffer with force_reload: path={path_str}");
+        let handle =
+            remote_server::manager::RemoteServerManager::as_ref(ctx).host_request_handle(&host_id);
         ctx.spawn(
-            async move {
-                client
-                    .open_buffer(path_str, true)
-                    .await
-                    .map_err(|e| format!("{e}"))
-            },
+            async move { handle.open_buffer(path_str, true).await },
             move |me, result, ctx| {
-                me.apply_open_buffer_response(file_id, result, ctx);
+                me.apply_open_buffer_response(file_id, result.map_err(|e| e.to_string()), ctx);
             },
         );
     }

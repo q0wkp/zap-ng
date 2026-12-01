@@ -36,6 +36,11 @@ impl RemotePath {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| self.path.as_str())
     }
+
+    /// Returns true if the given host and path identify this remote path.
+    pub fn matches(&self, host_id: &HostId, path: &StandardizedPath) -> bool {
+        host_id == &self.host_id && path == &self.path
+    }
 }
 
 /// The result of a `navigate_to_directory` request to the remote server.

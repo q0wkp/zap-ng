@@ -736,3 +736,20 @@ fn clear_conversations_in_terminal_view_drops_every_listed_conversation() {
         });
     });
 }
+
+#[test]
+fn has_autofireable_prompt_is_false_for_an_empty_queue() {
+    with_model(|app, model, _events| {
+        let conv = AIConversationId::new();
+        model.read(&app, |m, _| assert!(!m.has_autofireable_prompt(conv)));
+    });
+}
+
+#[test]
+fn has_autofireable_prompt_is_true_for_a_queued_prompt() {
+    with_model(|mut app, model, _events| {
+        let conv = AIConversationId::new();
+        append_user(&model, &mut app, conv, "follow up");
+        model.read(&app, |m, _| assert!(m.has_autofireable_prompt(conv)));
+    });
+}

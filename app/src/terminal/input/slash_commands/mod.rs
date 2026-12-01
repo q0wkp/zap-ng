@@ -26,9 +26,10 @@ use crate::ai::blocklist::agent_view::{
     AgentViewEntryOrigin, DismissalStrategy, EphemeralMessage, ENTER_OR_EXIT_CONFIRMATION_WINDOW,
 };
 use crate::ai::blocklist::{
-    drive_object_attachment_for_reference, BeginConversationRenameError, BlocklistAIHistoryModel,
-    PendingAttachment, QueuedQuery, QueuedQueryModel, QueuedQueryOrigin, SlashCommandRequest,
+    drive_object_attachment_for_reference, BlocklistAIHistoryModel, PendingAttachment, QueuedQuery,
+    QueuedQueryModel, QueuedQueryOrigin, SlashCommandRequest,
 };
+use crate::ai::conversation_rename::rename_conversation;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::ObjectType;
 use crate::code_review::telemetry_event::CodeReviewPaneEntrypoint;
@@ -139,8 +140,6 @@ fn open_file_command_path(
 
     (file_path, parsed_path.line_and_column_num)
 }
-
-const CONVERSATION_TITLE_MAX_CHARS: usize = 500;
 
 impl Input {
     fn is_slash_command_available(&self, command: &StaticCommand, ctx: &AppContext) -> bool {
@@ -479,29 +478,7 @@ impl Input {
 
                 ctx.dispatch_typed_action(&WorkspaceAction::SetActiveTabName(name.to_owned()));
             }
-            rename_conversation if command.name == commands::RENAME_CONVERSATION.name => {
-                let Some(title) = argument
-                    .map(|title| title.trim())
-                    .filter(|title| !title.is_empty())
-                else {
-                    show_error_toast(
-                        "Please provide a title after /rename-conversation".to_owned(),
-                        ctx,
-                    );
-                    return true;
-                };
-
-                if title.chars().count() > CONVERSATION_TITLE_MAX_CHARS {
-                    show_error_toast(
-                        format!(
-                            "Conversation title must be {CONVERSATION_TITLE_MAX_CHARS} characters or fewer",
-                        ),
-                        ctx,
-                    );
-                    return true;
-                }
-                let title = title.to_owned();
-
+            _ if command.name == commands::RENAME_CONVERSATION.name => {
                 let Some(conversation_id) = self
                     .ai_context_model
                     .as_ref(ctx)
@@ -513,37 +490,7 @@ impl Input {
                     );
                     return true;
                 };
-
-                let result = BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
-                    history.rename_conversation(conversation_id, title.clone(), ctx)
-                });
-                match result {
-                    Ok(()) => {
-                        let window_id = ctx.window_id();
-                        ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                            toast_stack.add_ephemeral_toast(
-                                DismissibleToast::success(format!(
-                                    "Conversation renamed to {title}",
-                                )),
-                                window_id,
-                                ctx,
-                            );
-                        });
-                    }
-                    Err(BeginConversationRenameError::ConversationNotFound) => {
-                        show_error_toast(
-                            "/rename-conversation requires an active conversation".to_owned(),
-                            ctx,
-                        );
-                    }
-                    Err(BeginConversationRenameError::ConversationNotReady) => {
-                        show_error_toast(
-                            "Your conversation is still loading. Try renaming it again in a moment."
-                                .to_owned(),
-                            ctx,
-                        );
-                    }
-                }
+                rename_conversation(conversation_id, argument.cloned().unwrap_or_default(), ctx);
             }
             create_project if command.name == commands::CREATE_NEW_PROJECT.name => {
                 if argument.is_none_or(|args| args.is_empty()) {

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use ai::project_context::model::ProjectContextModel;
 use prost::Message;
 use remote_server::proto::{
-    client_message, delete_file_response, rename_file_response, server_message, ClientMessage,
-    DeleteFile, RenameFile, ServerMessage,
+    delete_file_response, rename_file_response, server_message, session_scoped_request,
+    ClientMessage, DeleteFile, RenameFile, ServerMessage,
 };
 use remote_server::protocol::RequestId;
 use warp_files::FileModel;
@@ -71,7 +71,7 @@ fn remote_delete_removes_link_without_touching_referent() {
         dispatch(
             &mut app,
             &server,
-            client_message::Message::DeleteFile(DeleteFile {
+            session_scoped_request::Message::DeleteFile(DeleteFile {
                 path: link.to_str().unwrap().to_owned(),
             }),
         );
@@ -120,11 +120,12 @@ fn remote_hard_link_collision_fails_before_writing() {
     });
 }
 
-fn dispatch(app: &mut App, server: &ModelHandle<ServerModel>, request: client_message::Message) {
-    let message = ClientMessage {
-        request_id: RequestId::new().to_string(),
-        message: Some(request),
-    };
+fn dispatch(
+    app: &mut App,
+    server: &ModelHandle<ServerModel>,
+    request: session_scoped_request::Message,
+) {
+    let message = ClientMessage::session_scoped(RequestId::new().to_string(), request);
     let message = ClientMessage::decode(message.encode_to_vec().as_slice()).unwrap();
     server.update(app, |server, ctx| {
         let conn_id = *server.connection_senders.keys().next().unwrap();
@@ -136,7 +137,7 @@ fn move_file(app: &mut App, server: &ModelHandle<ServerModel>, from: &Path, to: 
     dispatch(
         app,
         server,
-        client_message::Message::RenameFile(RenameFile {
+        session_scoped_request::Message::RenameFile(RenameFile {
             path: from.to_str().unwrap().to_owned(),
             new_path: to.to_str().unwrap().to_owned(),
             content: "updated\n".to_owned(),
@@ -226,7 +227,7 @@ fn remote_delete_removes_initially_empty_file() {
         dispatch(
             &mut app,
             &server,
-            client_message::Message::DeleteFile(DeleteFile {
+            session_scoped_request::Message::DeleteFile(DeleteFile {
                 path: source.to_str().unwrap().to_owned(),
             }),
         );

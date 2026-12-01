@@ -468,6 +468,16 @@ pub fn previous_install_check_command() -> String {
 /// `GIT_RELEASE_TAG`;没有 release tag 时回退到 `CARGO_PKG_VERSION`,
 /// 让需要版本化路径的 channel 保持确定性,并在缺少对应 release 资产时
 /// 清晰失败,而不是误用无版本路径。
+
+/// Returns the shell command to remove the current remote-server binary.
+///
+/// The global bundled resources directory is deliberately left in place:
+/// the next install overwrites it, and an older daemon that is still
+/// running parsed its skills at startup.
+pub fn remote_server_removal_command() -> String {
+    format!("rm -f {}", remote_server_binary())
+}
+
 fn pinned_version() -> &'static str {
     ChannelState::app_version().unwrap_or(env!("CARGO_PKG_VERSION"))
 }
@@ -488,6 +498,18 @@ pub fn remote_server_artifact_version() -> &'static str {
 
 /// 安装脚本模板独立放在 `.sh` 文件里方便维护。
 /// `{download_url}` 等占位符由 [`install_script`] 替换。
+
+/// Name of the global, version-independent resources directory inside
+/// [`remote_server_dir`], populated by the install script from the
+/// artifact's `resources/` tree (bundled skills, settings schema).
+pub const BUNDLED_RESOURCES_DIR_NAME: &str = "bundled_resources";
+
+/// Returns the global, version-independent directory where the install
+/// script places the artifact's `resources/` tree.
+pub fn remote_server_bundled_resources_dir() -> String {
+    format!("{}/{}", remote_server_dir(), BUNDLED_RESOURCES_DIR_NAME)
+}
+
 const INSTALL_SCRIPT_TEMPLATE: &str = include_str!("install_remote_server.sh");
 
 /// 返回安装脚本。`staging_tarball_path` 非空时,脚本跳过远端下载,
@@ -523,6 +545,7 @@ fn install_script_for(
         .replace("{install_dir}", &remote_server_dir())
         .replace("{binary_name}", binary_name())
         .replace("{version_suffix}", &version_suffix)
+        .replace("{bundled_resources_dir_name}", BUNDLED_RESOURCES_DIR_NAME)
         .replace("{staging_tarball_path}", staging_tarball_path.unwrap_or(""))
 }
 
