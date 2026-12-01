@@ -18,8 +18,8 @@ use crate::ai::agent::ImageContext;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::block::FinishReason;
 use crate::ai::blocklist::{
-    AutofireAction, BlocklistAIControllerEvent, BlocklistAIHistoryModel, PendingAttachment, QueuedQuery, QueuedQueryId, QueuedQueryModel,
-    QueuedQueryOrigin, ResponseStreamId,
+    AutofireAction, BlocklistAIControllerEvent, BlocklistAIHistoryModel, PendingAttachment,
+    QueuedQuery, QueuedQueryId, QueuedQueryModel, QueuedQueryOrigin, ResponseStreamId,
 };
 use crate::terminal::input::Input;
 use crate::test_util::settings::initialize_settings_for_tests;

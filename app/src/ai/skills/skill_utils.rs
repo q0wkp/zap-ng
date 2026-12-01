@@ -10,8 +10,7 @@ use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 
 use ai::skills::{
-    provider_parent_directory_for_skills_root, provider_rank, ParsedSkill,
-    SkillProvider,
+    provider_parent_directory_for_skills_root, provider_rank, ParsedSkill, SkillProvider,
 };
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
