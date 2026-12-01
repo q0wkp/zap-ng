@@ -23,8 +23,11 @@ use remote_server::setup::{
     parse_uname_output, remote_server_daemon_dir, PreinstallCheckResult, RemotePlatform,
 };
 use remote_server::ssh::ssh_args;
-use remote_server::transport::{Connection, Error, InstallOutcome, InstallSource, RemoteTransport};
+use remote_server::transport::{Connection, Error, InstallOutcome, RemoteTransport};
 use warpui::r#async::{executor, FutureExt as _};
+
+#[path = "ssh_transport/installation.rs"]
+pub(crate) mod installation;
 
 /// SSH transport: connects via a ControlMaster socket.
 ///
@@ -60,15 +63,17 @@ impl SshTransport {
 
     pub fn remote_daemon_socket_path(&self) -> String {
         format!(
-            "{}/server.sock",
-            remote_server_daemon_dir(&self.auth_context.remote_server_identity_key())
+            "{}/{}",
+            remote_server_daemon_dir(&self.auth_context.remote_server_identity_key()),
+            remote_server::setup::daemon_socket_name(),
         )
     }
 
     pub fn remote_daemon_pid_path(&self) -> String {
         format!(
-            "{}/server.pid",
-            remote_server_daemon_dir(&self.auth_context.remote_server_identity_key())
+            "{}/{}",
+            remote_server_daemon_dir(&self.auth_context.remote_server_identity_key()),
+            remote_server::setup::daemon_pid_name(),
         )
     }
 
@@ -100,48 +105,6 @@ async fn detect_remote_platform(socket_path: &Path) -> Result<RemotePlatform, Er
     Err(Error::Other(anyhow!(
         "uname -sm exited with code {code}: {stderr}"
     )))
-}
-
-async fn verify_installed_binary(socket_path: &Path) -> Result<(), Error> {
-    let output = remote_server::ssh::run_ssh_command(
-        socket_path,
-        &remote_server::setup::binary_check_command(),
-        remote_server::setup::CHECK_TIMEOUT,
-    )
-    .await?;
-
-    if output.status.success() {
-        return Ok(());
-    }
-
-    let code = output.status.code().unwrap_or(-1);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(Error::ScriptFailed {
-        exit_code: code,
-        stderr: stderr.into_owned(),
-    })
-}
-
-async fn run_install_script(
-    socket_path: &Path,
-    staging_tarball_path: Option<&str>,
-    expected_sha256: Option<&str>,
-    timeout: std::time::Duration,
-) -> Result<(), Error> {
-    let script = remote_server::setup::install_script(staging_tarball_path, expected_sha256);
-    match remote_server::ssh::run_ssh_script(socket_path, &script, timeout).await {
-        Ok(output) if output.status.success() => Ok(()),
-        Ok(output) => {
-            let exit_code = output.status.code().unwrap_or(-1);
-            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-            Err(Error::ScriptFailed { exit_code, stderr })
-        }
-        Err(error) => Err(error.into()),
-    }
-}
-
-fn should_skip_scp_fallback(error: &Error) -> bool {
-    matches!(error, Error::ScriptFailed { exit_code: 2, .. })
 }
 
 // ===========================================================================
@@ -450,181 +413,7 @@ async fn dev_install_local_binary(socket_path: &Path) -> Result<()> {
     }
 
     // 复用既有校验逻辑确认上传的二进制可运行。
-    Ok(verify_installed_binary(socket_path).await?)
-}
-
-/// Downloads a file of a release, the remote server's tarball or its SHA-256 file.
-async fn download_release_file(download_url: &str, path: &Path) -> Result<()> {
-    let output = async {
-        command::r#async::Command::new("curl")
-            .arg("-fSL")
-            .arg("--connect-timeout")
-            .arg("15")
-            .arg(download_url)
-            .arg("-o")
-            .arg(path.as_os_str())
-            .kill_on_drop(true)
-            .output()
-            .await
-    }
-    .with_timeout(remote_server::setup::SCP_INSTALL_TIMEOUT)
-    .await
-    .map_err(|_| {
-        anyhow!(
-            "local download of {download_url} timed out after {:?}",
-            remote_server::setup::SCP_INSTALL_TIMEOUT
-        )
-    })?
-    .map_err(|e| anyhow!("local curl failed to execute: {e}"))?;
-
-    if output.status.success() {
-        return Ok(());
-    }
-
-    let code = output.status.code().unwrap_or(-1);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(anyhow!(
-        "local download of {download_url} failed with code {code}: {stderr}"
-    ))
-}
-
-/// The tag of ZapNG's newest release, which a build made without a release tag installs the remote
-/// server of: the tag in the URL that the releases' `latest` page redirects to.
-async fn latest_release_tag() -> Result<String> {
-    let output = async {
-        command::r#async::Command::new("curl")
-            .args(["-fsSLI", "--connect-timeout", "15", "-o", "/dev/null"])
-            .args(["-w", "%{url_effective}"])
-            .arg(remote_server::setup::LATEST_RELEASE_URL)
-            .kill_on_drop(true)
-            .output()
-            .await
-    }
-    .with_timeout(remote_server::setup::INSTALL_TIMEOUT)
-    .await
-    .map_err(|_| {
-        anyhow!(
-            "looking up the newest release timed out after {:?}",
-            remote_server::setup::INSTALL_TIMEOUT
-        )
-    })?
-    .map_err(|e| anyhow!("local curl failed to execute: {e}"))?;
-
-    if !output.status.success() {
-        let code = output.status.code().unwrap_or(-1);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(anyhow!(
-            "looking up the newest release failed with code {code}: {stderr}"
-        ));
-    }
-
-    let url = String::from_utf8_lossy(&output.stdout);
-    remote_server::setup::release_tag_in_url(&url)
-        .map(str::to_owned)
-        .ok_or_else(|| {
-            anyhow!(
-                "{} did not redirect to a release, but to {url}",
-                remote_server::setup::LATEST_RELEASE_URL
-            )
-        })
-}
-
-/// The SHA-256 that the release publishes for the remote server's tarball at `download_url`,
-/// downloaded into `dir`. A build made from a release also downloads the release's signature of
-/// it and fails without a valid one. A build made from none installs the newest release, which
-/// may be older than the signing key it was built with, so it takes the SHA-256 as published.
-async fn release_sha256(download_url: &str, dir: &Path) -> Result<String> {
-    // A release made before checksums were published has none, and its tarball isn't installed
-    // unverified.
-    let checksum_url = remote_server::setup::checksum_url(download_url);
-    let checksum_path = dir.join("zap-ng.tar.gz.sha256");
-    download_release_file(&checksum_url, &checksum_path)
-        .await
-        .map_err(|error| {
-            anyhow!("could not download the SHA-256 of the remote server: {error:#}")
-        })?;
-    let checksum_file = std::fs::read_to_string(&checksum_path)?;
-    if remote_server::setup::release_tag().is_none() {
-        return remote_server::setup::parse_checksum_file(&checksum_file)
-            .ok_or_else(|| anyhow!("the SHA-256 file of {download_url} holds no SHA-256"));
-    }
-
-    let signature_path = dir.join("zap-ng.tar.gz.sha256.asc");
-    download_release_file(
-        &remote_server::setup::signature_url(&checksum_url),
-        &signature_path,
-    )
-    .await
-    .map_err(|error| {
-        anyhow!("could not download the signature of the remote server's SHA-256: {error:#}")
-    })?;
-    let signature_file = std::fs::read_to_string(&signature_path)?;
-    remote_server::setup::signed_sha256(&checksum_file, &signature_file, download_url)
-}
-
-/// The SHA-256 the tarball of this build's release must have on the host behind `socket_path`,
-/// for the install script there to check its download against.
-async fn signed_release_sha256(socket_path: &Path, tag: &str) -> Result<String, Error> {
-    let platform = detect_remote_platform(socket_path).await?;
-    let download_url = remote_server::setup::download_tarball_url(tag, &platform);
-    let tempdir = tempfile::tempdir().map_err(anyhow::Error::from)?;
-    Ok(release_sha256(&download_url, tempdir.path()).await?)
-}
-
-async fn scp_install_fallback(socket_path: &Path) -> Result<(), Error> {
-    let platform = detect_remote_platform(socket_path).await?;
-    let tag = match remote_server::setup::release_tag() {
-        Some(tag) => tag.to_owned(),
-        None => latest_release_tag().await?,
-    };
-    let download_url = remote_server::setup::download_tarball_url(&tag, &platform);
-    let remote_server_dir = remote_server::setup::remote_server_dir();
-    let mkdir_cmd = format!("mkdir -p {remote_server_dir}");
-    let mkdir_output = remote_server::ssh::run_ssh_command(
-        socket_path,
-        &mkdir_cmd,
-        remote_server::setup::CHECK_TIMEOUT,
-    )
-    .await?;
-
-    if !mkdir_output.status.success() {
-        let code = mkdir_output.status.code().unwrap_or(-1);
-        let stderr = String::from_utf8_lossy(&mkdir_output.stderr);
-        return Err(Error::Other(anyhow!(
-            "remote-server dir creation failed with code {code}: {stderr}"
-        )));
-    }
-
-    let tempdir = tempfile::tempdir().map_err(anyhow::Error::from)?;
-    // The SHA-256 first, so that a release without one isn't downloaded for nothing.
-    let sha256 = release_sha256(&download_url, tempdir.path()).await?;
-    let tarball_path = tempdir.path().join("zap-ng.tar.gz");
-    download_release_file(&download_url, &tarball_path).await?;
-    // Uploaded, the tarball is extracted without another check: the remote host may have no
-    // program to compute a SHA-256 with.
-    remote_server::setup::verify_sha256(&tarball_path, &sha256, &download_url)?;
-
-    let remote_tarball_path = format!(
-        "{remote_server_dir}/{}",
-        remote_server::setup::SCP_UPLOAD_TARBALL_NAME
-    );
-    remote_server::ssh::scp_upload(
-        socket_path,
-        &tarball_path,
-        &remote_tarball_path,
-        remote_server::setup::SCP_INSTALL_TIMEOUT,
-    )
-    .await?;
-
-    run_install_script(
-        socket_path,
-        Some(&remote_tarball_path),
-        None,
-        remote_server::setup::SCP_INSTALL_TIMEOUT,
-    )
-    .await?;
-
-    verify_installed_binary(socket_path).await
+    Ok(installation::verify_installed_binary(socket_path).await?)
 }
 
 impl RemoteTransport for SshTransport {
@@ -724,77 +513,7 @@ impl RemoteTransport for SshTransport {
 
     fn install_binary(&self) -> Pin<Box<dyn Future<Output = InstallOutcome> + Send>> {
         let socket_path = self.socket_path.clone();
-        Box::pin(async move {
-            log::info!(
-                "Installing remote server binary to {}",
-                remote_server::setup::remote_server_binary()
-            );
-
-            // ZapNG fork:DEBUG 源码构建(无 release tag)走开发模式,
-            // 交叉编译本地 `warp` 并上传,而不是下载陈旧的 GitHub release。
-            // 失败时(交叉编译前置条件缺失等)打印告警并回退到下载安装,
-            // 保证 dev 体验不被破坏。release 构建跳过整段逻辑,行为不变。
-            if remote_server::setup::is_dev_source_build() {
-                log::info!("dev remote-server: 检测到 DEBUG 源码构建,改用本地交叉编译安装");
-                match dev_install_local_binary(&socket_path).await {
-                    // Built here and uploaded, as the SCP fallback does.
-                    Ok(()) => {
-                        return InstallOutcome {
-                            source: Some(InstallSource::Client),
-                            result: Ok(()),
-                        };
-                    }
-                    Err(error) => {
-                        log::warn!(
-                            "dev remote-server: 本地交叉编译安装不可用,回退到下载安装: {error:#}"
-                        );
-                        // 落空,继续走下方常规下载安装流程。
-                    }
-                }
-            }
-
-            // The remote host can check a download against a SHA-256 but not a signature, so a
-            // build made from a release checks its release's signature here and hands over the
-            // SHA-256. Without a valid signature nothing is installed.
-            let expected_sha256 = match remote_server::setup::release_tag() {
-                Some(tag) => match signed_release_sha256(&socket_path, tag).await {
-                    Ok(sha256) => Some(sha256),
-                    // Before either way of installing was tried.
-                    Err(error) => {
-                        return InstallOutcome {
-                            source: None,
-                            result: Err(error),
-                        };
-                    }
-                },
-                None => None,
-            };
-
-            match run_install_script(
-                &socket_path,
-                None,
-                expected_sha256.as_deref(),
-                remote_server::setup::INSTALL_TIMEOUT,
-            )
-            .await
-            {
-                Ok(()) => InstallOutcome {
-                    source: Some(InstallSource::Server),
-                    result: verify_installed_binary(&socket_path).await,
-                },
-                Err(error) if should_skip_scp_fallback(&error) => InstallOutcome {
-                    source: Some(InstallSource::Server),
-                    result: Err(error),
-                },
-                Err(error) => {
-                    log::warn!("remote-server install failed, trying SCP fallback: {error:#}");
-                    InstallOutcome {
-                        source: Some(InstallSource::Client),
-                        result: scp_install_fallback(&socket_path).await,
-                    }
-                }
-            }
-        })
+        Box::pin(async move { installation::install_binary(&socket_path).await })
     }
 
     fn connect(
@@ -833,11 +552,12 @@ impl RemoteTransport for SshTransport {
                 .take()
                 .ok_or_else(|| anyhow::anyhow!("Failed to capture child stderr"))?;
 
-            let (client, event_rx) =
+            let (client, event_rx, failure_rx) =
                 RemoteServerClient::from_child_streams(stdin, stdout, stderr, &executor);
             Ok(Connection {
                 client,
                 event_rx,
+                failure_rx,
                 child,
                 control_path: Some(socket_path),
             })

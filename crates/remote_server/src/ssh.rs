@@ -223,13 +223,17 @@ pub async fn scp_upload(
     }
     .with_timeout(timeout)
     .await
-    .map_err(|_| anyhow!("SCP upload timed out after {timeout:?}"))?
-    .map_err(|e| anyhow!("SCP upload failed to execute: {e}"))?;
+    .map_err(|_| anyhow!("scp timed out after {timeout:?}"))?
+    .map_err(|e| anyhow!("scp failed to execute: {e}"))?;
 
     if output.status.success() {
-        return Ok(());
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Err(anyhow!(
+            "scp failed (exit {:?}): {}",
+            output.status.code(),
+            stderr
+        ))
     }
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(anyhow!("SCP upload failed: {stderr}"))
 }

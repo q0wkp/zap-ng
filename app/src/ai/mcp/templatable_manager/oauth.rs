@@ -5,6 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, bail};
 use oauth2::{RefreshToken, TokenResponse as _};
@@ -45,6 +46,29 @@ pub struct PersistedCredentials {
     client_id: String,
     client_secret: Option<String>,
     token_response: OAuthTokenResponse,
+    /// Unix timestamp (seconds) when this token was received from the OAuth server.
+    ///
+    /// Required for rmcp's pre-emptive refresh: it computes remaining lifetime as
+    /// `expires_in - (now - token_received_at)` and refreshes when below the buffer.
+    /// Without this value the check is skipped, the cached token stays in use past
+    /// its TTL, and the next request fails with 401 (see #8863).
+    ///
+    /// `None` for credentials persisted by older Warp versions; the next refresh
+    /// will populate it via the credential-store save path.
+    #[serde(default)]
+    token_received_at: Option<u64>,
+}
+
+/// Returns the current Unix timestamp in seconds.
+///
+/// Mirrors rmcp's internal `now_epoch_secs` (which is private) so we can stamp
+/// `token_received_at` consistently with the timestamps rmcp itself emits during
+/// refresh.
+fn now_epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 /// Maps cloud MCP installation UUID to its OAuth credentials in secure storage.
@@ -112,6 +136,9 @@ impl CredentialStore for PersistingCredentialStore {
         self.apply_refresh_token_carry_forward(&mut credentials)
             .await;
 
+        // Capture before `credentials` is consumed below.
+        let token_received_at = credentials.token_received_at;
+
         self.inner.save(credentials.clone()).await?;
 
         if let Some(token_response) = credentials.token_response {
@@ -119,6 +146,7 @@ impl CredentialStore for PersistingCredentialStore {
                 client_id: credentials.client_id,
                 client_secret: self.client_secret.clone(),
                 token_response,
+                token_received_at,
             });
         }
         Ok(())
@@ -145,6 +173,7 @@ async fn install_persisting_credential_store(
     client_secret: Option<String>,
     spawner: ModelSpawner<TemplatableMCPServerManager>,
     installation_uuid: Uuid,
+    token_received_at: Option<u64>,
 ) {
     let (persist_tx, persist_rx) = async_channel::unbounded();
     let store = PersistingCredentialStore {
@@ -154,7 +183,11 @@ async fn install_persisting_credential_store(
     };
 
     // Seed the new store with the current credentials so that subsequent
-    // get_access_token() calls can find them.
+    // get_access_token() calls can find them. `token_received_at` must be
+    // preserved across the seed; otherwise rmcp's pre-emptive refresh check
+    // (which requires both `expires_in` and `token_received_at`) is skipped
+    // for the lifetime of this store, and the cached token will be used past
+    // its TTL until a request fails with 401 (#8863).
     if let Ok((client_id, Some(token_response))) = auth_manager.get_credentials().await {
         let _ = store
             .inner
@@ -162,7 +195,7 @@ async fn install_persisting_credential_store(
                 client_id,
                 token_response: Some(token_response),
                 granted_scopes: Vec::new(),
-                token_received_at: None,
+                token_received_at,
             })
             .await;
     }
@@ -237,6 +270,7 @@ pub async fn make_authenticated_client(
         let client_secret = credentials
             .client_secret
             .or_else(|| provider.as_ref().map(|p| p.client_secret.to_string()));
+        let cached_token_received_at = credentials.token_received_at;
         oauth_state
             .set_credentials(&credentials.client_id, credentials.token_response)
             .await?;
@@ -266,11 +300,15 @@ pub async fn make_authenticated_client(
             //
             // Install the persisting credential store before refreshing so that
             // the refresh result is automatically written back to secure storage.
+            // Pass the cached `token_received_at` so rmcp's pre-emptive refresh
+            // check has the data it needs after this connect-time refresh — see
+            // #8863 for what happens when this is `None`.
             install_persisting_credential_store(
                 &mut auth_manager,
                 client_secret,
                 spawner.clone(),
                 uuid,
+                cached_token_received_at,
             )
             .await;
             match auth_manager.refresh_token().await {
@@ -411,13 +449,18 @@ pub async fn make_authenticated_client(
     // Handle the callback with the received authorization code and CSRF token.
     oauth_state.handle_callback(code, csrf_token).await?;
 
-    // Save the credentials to secure storage.
+    // Save the credentials to secure storage. Stamp `token_received_at` so the
+    // pre-emptive refresh check in rmcp has a timestamp to compute remaining
+    // lifetime against on subsequent connects (without it, the cached token
+    // would be used past its TTL — see #8863).
+    let token_received_at = now_epoch_secs();
     let (client_id, token_response) = oauth_state.get_credentials().await?;
     if let Some(token_response) = token_response {
         let credentials = PersistedCredentials {
             client_id,
             client_secret: client_secret.clone(),
             token_response,
+            token_received_at: Some(token_received_at),
         };
         spawner
             .spawn(move |manager, ctx| {
@@ -431,7 +474,14 @@ pub async fn make_authenticated_client(
         AuthError::InternalError("Failed to create authorization manager".to_string())
     })?;
 
-    install_persisting_credential_store(&mut am, client_secret, spawner, uuid).await;
+    install_persisting_credential_store(
+        &mut am,
+        client_secret,
+        spawner,
+        uuid,
+        Some(token_received_at),
+    )
+    .await;
 
     Ok((AuthClient::new(reqwest::Client::new(), am), true))
 }
@@ -573,3 +623,7 @@ pub(crate) fn write_to_secure_storage<T: Serialize>(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "oauth_tests.rs"]
+mod tests;

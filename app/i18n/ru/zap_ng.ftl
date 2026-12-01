@@ -235,7 +235,7 @@ pane-new-tab-title = Новая вкладка
 terminal-banner-completions-not-working-prefix = Похоже, автодополнение не работает (
 terminal-banner-more-info-lower = подробнее
 terminal-banner-more-info = Подробнее
-terminal-banner-completions-not-working-middle = ). Включение warpification для tmux в {" "}
+terminal-banner-completions-not-working-middle = ). Включение SSH-расширения в {" "}
 terminal-banner-settings = настройках
 terminal-banner-completions-not-working-suffix =  может решить эту проблему.
 terminal-banner-shell-config-incompatible = Ваша конфигурация shell несовместима с ZapNG…{"  "}
@@ -2373,6 +2373,7 @@ settings-external-editor-default-app = Приложение по умолчан�
 
 # --- block 右键菜单(terminal/view.rs) ---
 menu-block-copy = Копировать
+menu-terminal-clear-blocks = Очистить блоки
 menu-block-copy-url = Копировать URL
 menu-block-copy-path = Копировать путь
 menu-block-show-in-finder = Показать в Finder

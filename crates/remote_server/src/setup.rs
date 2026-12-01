@@ -11,6 +11,7 @@ use std::time::Duration;
 use anyhow::{anyhow, Result};
 pub use glibc::{GlibcVersion, RemoteLibc};
 use warp_core::channel::{Channel, ChannelState};
+pub const REMOTE_SERVER_ARTIFACT_VERSION_UNPINNED: &str = "unversioned";
 
 /// State machine for the remote server install → launch → initialize flow.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +69,18 @@ impl RemoteServerSetupState {
     }
 }
 
+impl From<&crate::transport::Error> for RemoteServerSetupState {
+    fn from(error: &crate::transport::Error) -> Self {
+        if let Some(reason) = UnsupportedReason::from_transport_error(error) {
+            Self::Unsupported { reason }
+        } else {
+            Self::Failed {
+                error: error.to_string(),
+            }
+        }
+    }
+}
+
 /// Outcome of [`crate::transport::RemoteTransport::run_preinstall_check`].
 ///
 /// The script runs over the existing SSH socket before any install UI
@@ -105,9 +118,47 @@ pub enum UnsupportedReason {
     NonGlibc {
         name: String,
     },
+    UnsupportedOs {
+        os: String,
+    },
+    UnsupportedArch {
+        arch: String,
+    },
+}
+
+impl UnsupportedReason {
+    pub fn from_transport_error(error: &crate::transport::Error) -> Option<Self> {
+        match error {
+            crate::transport::Error::UnsupportedOs { os } => {
+                Some(Self::UnsupportedOs { os: os.clone() })
+            }
+            crate::transport::Error::UnsupportedArch { arch } => {
+                Some(Self::UnsupportedArch { arch: arch.clone() })
+            }
+            crate::transport::Error::TimedOut
+            | crate::transport::Error::ScriptFailed { .. }
+            | crate::transport::Error::Other(_) => None,
+        }
+    }
+
+    pub fn as_telemetry_reason(&self) -> &'static str {
+        match self {
+            Self::GlibcTooOld { .. } => "glibc_too_old",
+            Self::NonGlibc { .. } => "non_glibc",
+            Self::UnsupportedOs { .. } => "unsupported_os",
+            Self::UnsupportedArch { .. } => "unsupported_arch",
+        }
+    }
 }
 
 impl PreinstallCheckResult {
+    pub fn unsupported(reason: UnsupportedReason) -> Self {
+        Self {
+            status: PreinstallStatus::Unsupported { reason },
+            libc: RemoteLibc::Unknown,
+            raw: String::new(),
+        }
+    }
     /// Whether the host is supported. Both `Supported` and `Unknown`
     /// return true — only positive detection of an incompatible libc
     /// triggers the silent fall-back.
@@ -260,7 +311,7 @@ pub fn parse_uname_output(
 
     let arch = match arch_str {
         "x86_64" | "amd64" => RemoteArch::X86_64,
-        "aarch64" | "arm64" | "armv8l" => RemoteArch::Aarch64,
+        "aarch64" | "arm64" => RemoteArch::Aarch64,
         other => {
             return Err(Error::UnsupportedArch {
                 arch: other.to_string(),
@@ -290,34 +341,72 @@ pub fn remote_server_dir() -> String {
     format!("~/{warp_dir}/remote-server")
 }
 
-/// 返回可安全放入路径的 remote-server identity key 目录名。
+/// Returns a short, deterministic directory name for a remote-server
+/// identity key, used for the daemon socket and PID file paths.
 ///
-/// identity key 不是密钥,但可能包含路径中不安全或有歧义的字节。
-/// 保留 ASCII 字母数字以及 `-` / `_`,其他 UTF-8 字节做百分号编码。
+/// Hashes the key to 8 hex chars so the socket path stays within the
+/// `sun_path` limit across all channels.
 pub fn remote_server_identity_dir_name(identity_key: &str) -> String {
+    use std::hash::{Hash, Hasher};
+
     if identity_key.is_empty() {
         return "empty".to_string();
     }
 
-    let mut encoded = String::with_capacity(identity_key.len());
-    for byte in identity_key.bytes() {
-        match byte {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' => {
-                encoded.push(byte as char);
-            }
-            _ => encoded.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    encoded
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    identity_key.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())[..8].to_string()
 }
 
-/// 返回按 identity 隔离的远端目录,用于 daemon socket 和 PID 文件。
+/// Returns the identity-scoped remote directory used for the daemon socket
+/// and PID file.  Uses the hashed identity dir name so the full socket
+/// path fits within `sun_path`.
 pub fn remote_server_daemon_dir(identity_key: &str) -> String {
     format!(
         "{}/{}",
         remote_server_dir(),
         remote_server_identity_dir_name(identity_key)
     )
+}
+
+/// Returns a short, deterministic 8-hex-char hash of the app version string.
+///
+/// Used to version-discriminate daemon socket and PID files without
+/// embedding the full version string in the filename, which would push
+/// the Unix domain socket path over the `sun_path` limit (107 bytes on
+/// Linux, 103 on macOS) for users with moderately long identity keys or
+/// home directory paths.
+pub fn version_hash() -> Option<String> {
+    use std::hash::{Hash, Hasher};
+
+    let version = ChannelState::app_version()?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    version.hash(&mut hasher);
+    Some(format!("{:016x}", hasher.finish())[..8].to_string())
+}
+
+/// Returns the daemon socket filename, versioned with a short hash when
+/// a release tag is baked in.
+///
+/// - With `GIT_RELEASE_TAG`:    `server-{hash8}.sock`  (e.g. `server-a1b2c3d4.sock`)
+/// - Without (plain cargo run): `server.sock`
+pub fn daemon_socket_name() -> String {
+    match version_hash() {
+        Some(hash) => format!("server-{hash}.sock"),
+        None => "server.sock".to_string(),
+    }
+}
+
+/// Returns the daemon PID filename, versioned with a short hash when a
+/// release tag is baked in.
+///
+/// - With `GIT_RELEASE_TAG`:    `server-{hash8}.pid`
+/// - Without (plain cargo run): `server.pid`
+pub fn daemon_pid_name() -> String {
+    match version_hash() {
+        Some(hash) => format!("server-{hash}.pid"),
+        None => "server.pid".to_string(),
+    }
 }
 
 /// 返回远端 remote-server 二进制文件名。
@@ -381,6 +470,20 @@ pub fn previous_install_check_command() -> String {
 /// 清晰失败,而不是误用无版本路径。
 fn pinned_version() -> &'static str {
     ChannelState::app_version().unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+/// Returns the version key used to identify remote-server download artifacts.
+///
+/// This must match the versioning used by [`download_tarball_url`] and
+/// [`install_script`], so versioned download URLs do not reuse stale tarballs
+/// from a previous client version.
+pub fn remote_server_artifact_version() -> &'static str {
+    match ChannelState::channel() {
+        Channel::Local | Channel::Oss => REMOTE_SERVER_ARTIFACT_VERSION_UNPINNED,
+        Channel::Stable | Channel::Preview | Channel::Dev | Channel::Integration => {
+            pinned_version()
+        }
+    }
 }
 
 /// 安装脚本模板独立放在 `.sh` 文件里方便维护。

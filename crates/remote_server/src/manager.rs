@@ -16,6 +16,7 @@ use serde::Serialize;
 #[cfg(not(target_family = "wasm"))]
 use warp_core::channel::{Channel, ChannelState};
 use warp_core::SessionId;
+use warp_util::standardized_path::StandardizedPath;
 #[cfg(not(target_family = "wasm"))]
 use warpui::r#async::FutureExt as _;
 use warpui::{Entity, ModelContext, ModelSpawner, SingletonEntity};
@@ -27,22 +28,34 @@ use crate::client::ClientEvent;
 use crate::client::InitializeParams;
 use crate::client::RemoteServerClient;
 use crate::codebase_index_proto::RemoteCodebaseIndexStatus;
+use crate::proto::{
+    diff_state, get_diff_state_response, DiffMode, DiffState, DiffStateErrorValue,
+    DiffStateFileDelta, DiffStateMetadataUpdate, DiffStateSnapshot, FileStatusInfo,
+    GetDiffStateResponse, TextEdit,
+};
+use crate::repo_metadata_proto::proto_load_repo_metadata_directory_response_to_update;
+#[cfg(not(target_family = "wasm"))]
+use crate::setup::PreinstallStatus;
 #[cfg(not(target_family = "wasm"))]
 use crate::setup::RemoteOs;
-use crate::setup::{
-    PreinstallCheckResult, RemotePlatform, RemoteServerSetupState, UnsupportedReason,
-};
+#[cfg(not(target_family = "wasm"))]
+use crate::setup::UnsupportedReason;
+use crate::setup::{PreinstallCheckResult, RemotePlatform, RemoteServerSetupState};
 #[cfg(not(target_family = "wasm"))]
 use crate::transport::Connection;
 use crate::transport::{Error, InstallSource, RemoteTransport};
 use crate::HostId;
 
 /// Maximum number of reconnection attempts after a spontaneous disconnect.
-#[cfg(not(target_family = "wasm"))]
-const MAX_RECONNECT_ATTEMPTS: u32 = 2;
+pub const MAX_RECONNECT_ATTEMPTS: u32 = 2;
 /// Delay between reconnection attempts.
 #[cfg(not(target_family = "wasm"))]
 const RECONNECT_DELAY: Duration = Duration::from_secs(2);
+/// Brief timeout for awaiting a child process's exit status after a
+/// connection failure. Gives the SSH subprocess time to report its exit
+/// code and signal status before we give up and report `None`.
+#[cfg(not(target_family = "wasm"))]
+const EXIT_STATUS_WAIT_TIMEOUT: Duration = Duration::from_millis(200);
 
 /// Parameters that travel together through the reconnection flow.
 #[cfg(not(target_family = "wasm"))]
@@ -59,6 +72,7 @@ struct ReconnectParams {
 struct InitializeHandshake {
     host_id: HostId,
     event_rx: async_channel::Receiver<ClientEvent>,
+    failure_rx: async_channel::Receiver<crate::client::RequestFailedEvent>,
 }
 
 /// Error from [`RemoteServerManager::run_connect_and_handshake`] that
@@ -101,6 +115,23 @@ pub enum RemoteServerInitPhase {
 pub enum RemoteServerOperation {
     NavigateToDirectory,
     LoadRepoMetadataDirectory,
+    OpenBuffer,
+    SaveBuffer,
+    WriteFile,
+    ReadFileContext,
+    DeleteFile,
+    RunCommand,
+    GetFragmentMetadataFromHash,
+    RenameFile,
+    ListDirectory,
+    ResolvePath,
+    CreateDirectory,
+    ReadFileChunk,
+    ReadImageThumbnail,
+    WriteFileChunk,
+    ResolveConflict,
+    GetDiffState,
+    DiscardFiles,
 }
 
 /// Classification of a remote server client error for telemetry.
@@ -133,7 +164,8 @@ impl RemoteServerErrorKind {
             ClientError::ServerError { .. } => Self::ServerError,
             ClientError::Protocol(_)
             | ClientError::UnexpectedResponse
-            | ClientError::FileOperationFailed(_) => Self::Other,
+            | ClientError::FileOperationFailed(_)
+            | ClientError::DiscardFailed(_) => Self::Other,
         }
     }
 }
@@ -182,6 +214,10 @@ fn client_event_kind(event: &ClientEvent) -> &'static str {
             "codebase_index_statuses_snapshot"
         }
         ClientEvent::CodebaseIndexStatusUpdated { .. } => "codebase_index_status_updated",
+        ClientEvent::BufferConflictDetected { .. } => "buffer_conflict_detected",
+        ClientEvent::DiffStateSnapshotReceived { .. } => "diff_state_snapshot",
+        ClientEvent::DiffStateMetadataUpdateReceived { .. } => "diff_state_metadata_update",
+        ClientEvent::DiffStateFileDeltaReceived { .. } => "diff_state_file_delta",
         ClientEvent::MessageDecodingError => "message_decoding_error",
     }
 }
@@ -247,6 +283,12 @@ pub enum RemoteSessionState {
         host_id: HostId,
         control_path: Option<PathBuf>,
     },
+    /// The connection failed and the background task is briefly awaiting
+    /// the child process's exit status before emitting the failure event.
+    /// Preserves the `control_path` so `deregister_session` can still
+    /// call `stop_control_master` if the user exits during this window.
+    #[cfg(not(target_family = "wasm"))]
+    AwaitingExitStatus { control_path: Option<PathBuf> },
     /// Connection dropped (EOF/error from the reader task).
     Disconnected,
 }
@@ -300,6 +342,11 @@ pub enum RemoteServerManagerEvent {
         /// `None` when the session was explicitly deregistered or when
         /// the exit status could not be determined.
         exit_status: Option<RemoteServerExitStatus>,
+        /// `true` when this disconnect follows exhausted reconnection
+        /// attempts. `false` for first-time disconnects and explicit
+        /// deregistrations. Used by the view layer to distinguish
+        /// reconnect-exhausted telemetry from regular disconnections.
+        was_reconnect_attempt: bool,
     },
     /// A reconnection attempt succeeded. Downstream owners (e.g.
     /// `RemoteServerCommandExecutor`) should swap their client reference
@@ -359,7 +406,7 @@ pub enum RemoteServerManagerEvent {
         path: String,
         new_server_version: u64,
         expected_client_version: u64,
-        edits: Vec<crate::proto::TextEdit>,
+        edits: Vec<TextEdit>,
     },
     /// A full remote codebase-index status snapshot was pushed or requested.
     CodebaseIndexStatusesSnapshot {
@@ -373,6 +420,34 @@ pub enum RemoteServerManagerEvent {
         host_id: HostId,
         status: RemoteCodebaseIndexStatus,
     },
+    /// The file changed on disk while the client had unsaved edits.
+    /// The server did NOT apply the change; the client should show a
+    /// conflict resolution banner.
+    BufferConflictDetected { host_id: HostId, path: String },
+
+    // --- Diff state events (forwarded from ClientEvent push channel) ---
+    /// A full diff state snapshot was pushed by the server (or returned
+    /// from the initial `GetDiffState` request).
+    DiffStateSnapshotReceived {
+        host_id: HostId,
+        repo_path: StandardizedPath,
+        mode: DiffMode,
+        snapshot: DiffStateSnapshot,
+    },
+    /// A metadata-only diff state update was pushed by the server.
+    DiffStateMetadataUpdateReceived {
+        host_id: HostId,
+        repo_path: StandardizedPath,
+        mode: DiffMode,
+        update: DiffStateMetadataUpdate,
+    },
+    /// A single-file diff delta was pushed by the server.
+    DiffStateFileDeltaReceived {
+        host_id: HostId,
+        repo_path: StandardizedPath,
+        mode: DiffMode,
+        delta: DiffStateFileDelta,
+    },
 
     // --- Setup events ---
     /// Intermediate state change during the binary check/install flow.
@@ -382,7 +457,8 @@ pub enum RemoteServerManagerEvent {
     },
     /// Result of [`RemoteServerManager::check_binary`]. Returns a result where:
     /// - `Ok(true)` means the binary is installed and executable,
-    /// - `Ok(false)` means it is definitively not installed, and
+    /// - `Ok(false)` means it is not installed, or the preinstall gate
+    ///   classified the host as unsupported, and
     /// - `Err(_)` means the check itself failed (e.g. SSH error or timeout).
     BinaryCheckComplete {
         session_id: SessionId,
@@ -454,7 +530,11 @@ impl RemoteServerManagerEvent {
             | RemoteServerManagerEvent::RepoMetadataDirectoryLoaded { .. }
             | RemoteServerManagerEvent::BufferUpdated { .. }
             | RemoteServerManagerEvent::CodebaseIndexStatusesSnapshot { .. }
-            | RemoteServerManagerEvent::CodebaseIndexStatusUpdated { .. } => None,
+            | RemoteServerManagerEvent::CodebaseIndexStatusUpdated { .. }
+            | RemoteServerManagerEvent::BufferConflictDetected { .. }
+            | RemoteServerManagerEvent::DiffStateSnapshotReceived { .. }
+            | RemoteServerManagerEvent::DiffStateMetadataUpdateReceived { .. }
+            | RemoteServerManagerEvent::DiffStateFileDeltaReceived { .. } => None,
         }
     }
 }
@@ -525,17 +605,38 @@ impl RemoteServerManager {
     /// Returns a connected client for the given host by picking an arbitrary
     /// session from the host's session pool.
     pub fn client_for_host(&self, host_id: &HostId) -> Option<&Arc<RemoteServerClient>> {
+        self.any_connected_session_for_host(host_id)
+            .map(|(_, client)| client)
+    }
+
+    /// Returns the [`SessionId`] of an arbitrary currently-connected session
+    /// for the given host, if any.
+    pub fn find_connected_session(&self, host_id: &HostId) -> Option<SessionId> {
+        self.any_connected_session_for_host(host_id)
+            .map(|(session_id, _)| session_id)
+    }
+
+    /// Returns an arbitrary connected `(session_id, client)` pair for the
+    /// given host. Backs both [`Self::client_for_host`] and
+    /// [`Self::find_connected_session`] so they share a single source of
+    /// truth for iteration order and connection-state filtering.
+    fn any_connected_session_for_host(
+        &self,
+        host_id: &HostId,
+    ) -> Option<(SessionId, &Arc<RemoteServerClient>)> {
         let sessions = self.host_to_sessions.get(host_id)?;
         sessions
             .iter()
-            .find_map(|session_id| self.client_for_session(*session_id))
+            .copied()
+            .find_map(|sid| self.client_for_session(sid).map(|client| (sid, client)))
     }
 
     /// Checks if the remote server binary is installed and executable.
     /// Emits `BinaryCheckComplete { result }`.
     ///
     /// Returns Ok(true) if the binary is installed and executable,
-    /// Ok(false) if it is definitively not installed, and
+    /// Ok(false) if it is definitively not installed or unsupported setup
+    /// should skip install decisions, and
     /// Err(_) if the check failed (e.g. SSH timeout/unreachable).
     #[cfg_attr(target_family = "wasm", allow(unused_variables))]
     pub fn check_binary<T>(
@@ -560,31 +661,33 @@ impl RemoteServerManager {
             let spawner = self.spawner.clone();
             ctx.background_executor()
                 .spawn(async move {
-                    // Run platform detection, binary check, and old-binary
-                    // check sequentially so that each step reuses the
-                    // same SSH ControlMaster connection instead of
-                    // opening parallel channels. The old-binary check
-                    // lets the controller distinguish fresh install (no
-                    // prior versioned binary) from update (prior
-                    // versioned binary present), so it can skip the
-                    // install prompt in the update case.
+                    // Run platform detection and the preinstall gate before
+                    // any binary, update, prompt, or install decision. The
+                    // later binary and old-binary checks run sequentially on
+                    // supported hosts so each step reuses the same SSH
+                    // ControlMaster connection instead of opening parallel
+                    // channels.
                     let platform_result = transport.detect_platform().await;
-                    let check_result = transport.check_binary().await;
-                    let old_binary_result = transport.check_has_old_binary().await;
                     let platform = match platform_result {
                         Ok(p) => Some(p),
                         Err(e) => {
-                            log::warn!("Remote server platform detection failed: session={session_id:?} error={e}");
-                            None
-                        }
-                    };
-                    let has_old_binary = match old_binary_result {
-                        Ok(has) => has,
-                        Err(e) => {
+                            if let Some(reason) = UnsupportedReason::from_transport_error(&e) {
+                                log::info!(
+                                    "Remote server platform is unsupported, falling back to legacy SSH: session={session_id:?}"
+                                );
+                                Self::emit_unsupported_preinstall_check(
+                                    &spawner,
+                                    session_id,
+                                    None,
+                                    PreinstallCheckResult::unsupported(reason),
+                                )
+                                .await;
+                                return;
+                            }
                             log::warn!(
-                                "Remote server old-binary detection failed, treating as fresh install: session={session_id:?} error={e}"
+                                "Remote server platform detection failed: session={session_id:?} error={e}"
                             );
-                            false
+                            None
                         }
                     };
                     // Run the preinstall check after platform detection
@@ -606,64 +709,110 @@ impl RemoteServerManager {
                         }
                         _ => None,
                     };
-                    let _ = spawner
-                        .spawn(move |me, ctx| {
-                            if let Some(p) = &platform {
-                                me.session_platforms.insert(session_id, p.clone());
-                            }
-                            if let Err(error) = &check_result {
-                                ctx.emit(RemoteServerManagerEvent::SetupStateChanged {
-                                    session_id,
-                                    state: RemoteServerSetupState::Failed {
-                                        error: error.to_string(),
-                                    },
-                                });
-                            }
-                            ctx.emit(RemoteServerManagerEvent::BinaryCheckComplete {
-                                session_id,
-                                result: check_result.map_err(Arc::new),
-                                remote_platform: platform,
-                                preinstall_check: preinstall,
-                                has_old_binary,
-                            });
-                        })
-                        .await;
+                    match preinstall {
+                        Some(
+                            preinstall @ PreinstallCheckResult {
+                                status: PreinstallStatus::Unsupported { .. },
+                                ..
+                            },
+                        ) => {
+                            log::info!(
+                                "Remote server preinstall check classified as unsupported, falling back to legacy SSH: session={session_id:?}"
+                            );
+                            Self::emit_unsupported_preinstall_check(
+                                &spawner, session_id, platform, preinstall,
+                            )
+                            .await;
+                        }
+                        preinstall => {
+                            Self::check_if_binary_is_installed(
+                                &spawner, session_id, transport, platform, preinstall,
+                            )
+                            .await;
+                        }
+                    }
                 })
                 .detach();
         }
     }
 
-    /// Marks a session as unsupported by the prebuilt remote-server
-    /// binary, based on a positive classification from the preinstall
-    /// check. The setup state transitions to `Unsupported`, which the
-    /// downstream UI treats as a clean fall-back to the legacy SSH flow.
-    ///
-    /// No-op on WASM (remote server connections use a different transport).
-    #[cfg(target_family = "wasm")]
-    pub fn mark_setup_unsupported(
-        &mut self,
-        _session_id: SessionId,
-        _reason: UnsupportedReason,
-        _ctx: &mut ModelContext<Self>,
-    ) {
-        log::warn!("Remote server mark_setup_unsupported is a no-op on WASM");
-    }
-
-    /// Marks a session as unsupported by the prebuilt remote-server
-    /// binary, based on a positive classification from the preinstall
-    /// check. The setup state transitions to `Unsupported`, which the
-    /// downstream UI treats as a clean fall-back to the legacy SSH flow.
+    /// Checks whether the remote server binary is already installed on a host
+    /// that has passed the support gate. Callers must only invoke this after
+    /// platform detection and the preinstall check have ruled out unsupported
+    /// OS, architecture, and libc cases.
     #[cfg(not(target_family = "wasm"))]
-    pub fn mark_setup_unsupported(
-        &mut self,
+    async fn check_if_binary_is_installed<T>(
+        spawner: &ModelSpawner<Self>,
         session_id: SessionId,
-        reason: UnsupportedReason,
-        ctx: &mut ModelContext<Self>,
+        transport: T,
+        platform: Option<RemotePlatform>,
+        preinstall: Option<PreinstallCheckResult>,
+    ) where
+        T: RemoteTransport,
+    {
+        let check_result = transport.check_binary().await;
+        let old_binary_result = transport.check_has_old_binary().await;
+        let has_old_binary = match old_binary_result {
+            Ok(has) => has,
+            Err(e) => {
+                log::warn!(
+                    "Remote server old-binary detection failed, treating as fresh install: session={session_id:?} error={e}"
+                );
+                false
+            }
+        };
+        let _ = spawner
+            .spawn(move |me, ctx| {
+                if let Some(p) = &platform {
+                    me.session_platforms.insert(session_id, p.clone());
+                }
+                if let Err(error) = &check_result {
+                    ctx.emit(RemoteServerManagerEvent::SetupStateChanged {
+                        session_id,
+                        state: RemoteServerSetupState::from(error),
+                    });
+                }
+                ctx.emit(RemoteServerManagerEvent::BinaryCheckComplete {
+                    session_id,
+                    result: check_result.map_err(Arc::new),
+                    remote_platform: platform,
+                    preinstall_check: preinstall,
+                    has_old_binary,
+                });
+            })
+            .await;
+    }
+    #[cfg(not(target_family = "wasm"))]
+    async fn emit_unsupported_preinstall_check(
+        spawner: &ModelSpawner<Self>,
+        session_id: SessionId,
+        platform: Option<RemotePlatform>,
+        preinstall: PreinstallCheckResult,
     ) {
-        ctx.emit(RemoteServerManagerEvent::SetupStateChanged {
-            session_id,
-            state: RemoteServerSetupState::Unsupported { reason },
-        });
+        let PreinstallStatus::Unsupported { reason } = &preinstall.status else {
+            return;
+        };
+        let reason = reason.clone();
+        let _ = spawner
+            .spawn(move |me, ctx| {
+                if let Some(p) = &platform {
+                    me.session_platforms.insert(session_id, p.clone());
+                }
+                ctx.emit(RemoteServerManagerEvent::SetupStateChanged {
+                    session_id,
+                    state: RemoteServerSetupState::Unsupported {
+                        reason: reason.clone(),
+                    },
+                });
+                ctx.emit(RemoteServerManagerEvent::BinaryCheckComplete {
+                    session_id,
+                    result: Ok(false),
+                    remote_platform: platform,
+                    preinstall_check: Some(preinstall),
+                    has_old_binary: false,
+                });
+            })
+            .await;
     }
 
     /// Installs the remote server binary.
@@ -708,9 +857,7 @@ impl RemoteServerManager {
                             if let Err(error) = &outcome.result {
                                 ctx.emit(RemoteServerManagerEvent::SetupStateChanged {
                                     session_id,
-                                    state: RemoteServerSetupState::Failed {
-                                        error: error.to_string(),
-                                    },
+                                    state: RemoteServerSetupState::from(error),
                                 });
                             }
                             ctx.emit(RemoteServerManagerEvent::BinaryInstallComplete {
@@ -806,21 +953,61 @@ impl RemoteServerManager {
                             );
                             let phase = e.phase();
                             let error = format!("{e}");
+
+                            // Extract the child process from the Initializing
+                            // session state so we can asynchronously await its
+                            // exit status on this background thread. Transition
+                            // to Disconnected while we wait so the session slot
+                            // is not empty (an empty slot would be misread as
+                            // "user deregistered" by the is_cancelled check).
+                            let maybe_child = spawner
+                                .spawn(move |me, _ctx| {
+                                    match me.sessions.remove(&session_id) {
+                                        Some(RemoteSessionState::Initializing {
+                                            _child,
+                                            control_path,
+                                            ..
+                                        }) => {
+                                            me.sessions.insert(
+                                                session_id,
+                                                RemoteSessionState::AwaitingExitStatus {
+                                                    control_path,
+                                                },
+                                            );
+                                            Some(_child)
+                                        }
+                                        other => {
+                                            // Put back whatever was there
+                                            // (including None for deregistered).
+                                            if let Some(state) = other {
+                                                me.sessions.insert(session_id, state);
+                                            }
+                                            None
+                                        }
+                                    }
+                                })
+                                .await
+                                .ok()
+                                .flatten();
+
+                            // Await the subprocess exit status with a short
+                            // timeout. This gives the SSH process time to
+                            // terminate and report its exit code / signal,
+                            // which is critical for ResponseChannelClosed
+                            // errors where the non-blocking try_status()
+                            // previously returned None due to a timing race.
+                            let exit_status = match maybe_child {
+                                Some(child) => Self::await_exit_status(child, session_id).await,
+                                None => None,
+                            };
+
                             let _ = spawner
                                 .spawn(move |me, ctx| {
-                                    // Capture exit status from the Initializing
-                                    // child (if present) for telemetry diagnostics.
-                                    let exit_status = match me.sessions.get_mut(&session_id) {
-                                        Some(RemoteSessionState::Initializing {
-                                            _child, ..
-                                        }) => Self::capture_exit_status(_child, session_id),
-                                        _ => None,
-                                    };
-
                                     // Classify: user cancellation vs real failure.
                                     //
                                     // Signal A: session was already deregistered
-                                    // (user exited before the error handler ran).
+                                    // (user exited before the error handler ran,
+                                    // or deregistered during the exit status wait).
                                     //
                                     // Signal B: the transport reports the
                                     // connection is unrecoverable (e.g. SSH
@@ -875,6 +1062,7 @@ impl RemoteServerManager {
         let Connection {
             client,
             event_rx,
+            failure_rx,
             child,
             control_path,
         } = transport
@@ -969,6 +1157,7 @@ impl RemoteServerManager {
         Ok(InitializeHandshake {
             host_id: HostId::new(resp.host_id),
             event_rx,
+            failure_rx,
         })
     }
 
@@ -1027,7 +1216,10 @@ impl RemoteServerManager {
         #[cfg(not(target_family = "wasm"))]
         let control_path = match &prev {
             Some(RemoteSessionState::Connected { control_path, .. })
-            | Some(RemoteSessionState::Initializing { control_path, .. }) => control_path.clone(),
+            | Some(RemoteSessionState::Initializing { control_path, .. })
+            | Some(RemoteSessionState::AwaitingExitStatus { control_path, .. }) => {
+                control_path.clone()
+            }
             Some(RemoteSessionState::Reconnecting { control_path, .. }) => control_path.clone(),
             _ => None,
         };
@@ -1045,6 +1237,7 @@ impl RemoteServerManager {
                 session_id,
                 host_id: host_id.clone(),
                 exit_status: None,
+                was_reconnect_attempt: false,
             });
             if !self.host_to_sessions.contains_key(&host_id) {
                 ctx.emit(RemoteServerManagerEvent::HostDisconnected { host_id });
@@ -1129,6 +1322,8 @@ impl RemoteServerManager {
     pub fn is_session_potentially_active(&self, session_id: SessionId) -> bool {
         match self.sessions.get(&session_id) {
             Some(RemoteSessionState::Disconnected) | None => false,
+            #[cfg(not(target_family = "wasm"))]
+            Some(RemoteSessionState::AwaitingExitStatus { .. }) => false,
             Some(
                 RemoteSessionState::Connecting
                 | RemoteSessionState::Initializing { .. }
@@ -1209,16 +1404,8 @@ impl RemoteServerManager {
                     }
                     Err(e) => {
                         log::warn!("Remote server navigate_to_directory failed: session={session_id:?} error={e}");
-                        let error_kind = RemoteServerErrorKind::from_client_error(&e);
-                        let _ = spawner
-                            .spawn(move |_me, ctx| {
-                                ctx.emit(RemoteServerManagerEvent::ClientRequestFailed {
-                                    session_id,
-                                    operation: RemoteServerOperation::NavigateToDirectory,
-                                    error_kind,
-                                });
-                            })
-                            .await;
+                        // Transport-level telemetry is emitted automatically
+                        // by send_tracked_request via ClientEvent::RequestFailed.
                     }
                 }
             })
@@ -1255,6 +1442,152 @@ impl RemoteServerManager {
         }
     }
 
+    /// Sends a `GetDiffState` request to the remote server for the given
+    /// session and emits the snapshot response as a manager event.
+    pub fn get_diff_state(
+        &mut self,
+        session_id: SessionId,
+        host_id: HostId,
+        repo_path: StandardizedPath,
+        mode: DiffMode,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(client) = self.client_for_session(session_id).cloned() else {
+            log::warn!("Remote server get_diff_state: no connected client session={session_id:?}");
+            return;
+        };
+
+        let mode_for_event = mode.clone();
+        let repo_path_for_event = repo_path.clone();
+        let spawner = self.spawner.clone();
+        ctx.background_executor()
+            .spawn(async move {
+                let result = client.get_diff_state(&repo_path, mode).await;
+                match result {
+                    Ok(GetDiffStateResponse {
+                        result: Some(get_diff_state_response::Result::Snapshot(snapshot)),
+                    }) => {
+                        let _ = spawner
+                            .spawn(move |_me, ctx| {
+                                ctx.emit(RemoteServerManagerEvent::DiffStateSnapshotReceived {
+                                    host_id,
+                                    repo_path: repo_path_for_event,
+                                    mode: mode_for_event,
+                                    snapshot,
+                                });
+                            })
+                            .await;
+                    }
+                    other => {
+                        let error_message = match other {
+                            Ok(GetDiffStateResponse {
+                                result: Some(get_diff_state_response::Result::Error(e)),
+                            }) => {
+                                log::warn!("Remote server get_diff_state error: {}", e.message);
+                                e.message
+                            }
+                            Ok(_) => {
+                                let message = "Remote server returned an empty \
+                                                GetDiffStateResponse"
+                                    .to_string();
+                                log::warn!("{message}");
+                                message
+                            }
+                            Err(e) => {
+                                // Transport-level telemetry is emitted automatically
+                                // by send_request via RequestFailedEvent.
+                                log::warn!(
+                                    "Remote server get_diff_state failed: \
+                                     session={session_id:?} error={e}"
+                                );
+                                e.to_string()
+                            }
+                        };
+                        let error_snapshot = DiffStateSnapshot {
+                            repo_path: repo_path_for_event.to_string(),
+                            mode: Some(mode_for_event.clone()),
+                            metadata: None,
+                            state: Some(DiffState {
+                                state: Some(diff_state::State::Error(DiffStateErrorValue {
+                                    message: error_message,
+                                })),
+                            }),
+                            diffs: None,
+                        };
+                        let _ = spawner
+                            .spawn(move |_me, ctx| {
+                                ctx.emit(RemoteServerManagerEvent::DiffStateSnapshotReceived {
+                                    host_id,
+                                    repo_path: repo_path_for_event,
+                                    mode: mode_for_event,
+                                    snapshot: error_snapshot,
+                                });
+                            })
+                            .await;
+                    }
+                }
+            })
+            .detach();
+    }
+
+    /// Sends an `UnsubscribeDiffState` notification (fire-and-forget) to the
+    /// remote server for the given session.
+    pub fn unsubscribe_diff_state(
+        &self,
+        session_id: SessionId,
+        _host_id: &HostId,
+        repo_path: &StandardizedPath,
+        mode: DiffMode,
+    ) {
+        if let Some(client) = self.client_for_session(session_id) {
+            client.unsubscribe_diff_state(repo_path, mode);
+        } else {
+            log::debug!(
+                "Remote server unsubscribe_diff_state: no client for session={session_id:?}"
+            );
+        }
+    }
+
+    /// Sends a `DiscardFiles` request to the remote server. On success the
+    /// server's watcher will push updated diff snapshots.
+    #[allow(clippy::too_many_arguments)]
+    pub fn discard_files(
+        &mut self,
+        session_id: SessionId,
+        _host_id: HostId,
+        repo_path: StandardizedPath,
+        files: Vec<FileStatusInfo>,
+        should_stash: bool,
+        branch_name: Option<String>,
+        mode: DiffMode,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(client) = self.client_for_session(session_id).cloned() else {
+            log::warn!("Remote server discard_files: no connected client session={session_id:?}");
+            return;
+        };
+
+        ctx.background_executor()
+            .spawn(async move {
+                match client
+                    .discard_files(&repo_path, files, should_stash, branch_name, mode)
+                    .await
+                {
+                    Ok(()) => {
+                        log::info!("Remote server discard_files succeeded");
+                    }
+                    Err(e) => {
+                        log::warn!(
+                            "Remote server discard_files failed: session={session_id:?} error={e}"
+                        );
+                        // Transport-level telemetry is emitted automatically
+                        // by send_request via RequestFailedEvent.
+                    }
+                }
+            })
+            .detach();
+    }
+
     /// Sends a `LoadRepoMetadataDirectory` request to the remote server for
     /// the given session and emits the response as a manager event.
     pub fn load_remote_repo_metadata_directory(
@@ -1282,7 +1615,7 @@ impl RemoteServerManager {
                 {
                     Ok(resp) => {
                         if let Some(update) =
-                            crate::repo_metadata_proto::proto_load_repo_metadata_directory_response_to_update(&resp)
+                            proto_load_repo_metadata_directory_response_to_update(&resp)
                         {
                             let _ = spawner
                                 .spawn(move |_me, ctx| {
@@ -1300,16 +1633,8 @@ impl RemoteServerManager {
                         log::warn!(
                             "Remote server load_repo_metadata_directory failed: session={session_id:?} error={e}"
                         );
-                        let error_kind = RemoteServerErrorKind::from_client_error(&e);
-                        let _ = spawner
-                            .spawn(move |_me, ctx| {
-                                ctx.emit(RemoteServerManagerEvent::ClientRequestFailed {
-                                    session_id,
-                                    operation: RemoteServerOperation::LoadRepoMetadataDirectory,
-                                    error_kind,
-                                });
-                            })
-                            .await;
+                        // Transport-level telemetry is emitted automatically
+                        // by send_tracked_request via ClientEvent::RequestFailed.
                     }
                 }
             })
@@ -1390,6 +1715,45 @@ impl RemoteServerManager {
             ClientEvent::MessageDecodingError => {
                 ctx.emit(RemoteServerManagerEvent::ServerMessageDecodingError { session_id });
             }
+            ClientEvent::BufferConflictDetected { path } => {
+                ctx.emit(RemoteServerManagerEvent::BufferConflictDetected { host_id, path });
+            }
+            ClientEvent::DiffStateSnapshotReceived {
+                repo_path,
+                mode,
+                snapshot,
+            } => {
+                ctx.emit(RemoteServerManagerEvent::DiffStateSnapshotReceived {
+                    host_id,
+                    repo_path,
+                    mode,
+                    snapshot,
+                });
+            }
+            ClientEvent::DiffStateMetadataUpdateReceived {
+                repo_path,
+                mode,
+                update,
+            } => {
+                ctx.emit(RemoteServerManagerEvent::DiffStateMetadataUpdateReceived {
+                    host_id,
+                    repo_path,
+                    mode,
+                    update,
+                });
+            }
+            ClientEvent::DiffStateFileDeltaReceived {
+                repo_path,
+                mode,
+                delta,
+            } => {
+                ctx.emit(RemoteServerManagerEvent::DiffStateFileDeltaReceived {
+                    host_id,
+                    repo_path,
+                    mode,
+                    delta,
+                });
+            }
             ClientEvent::Disconnected => {
                 // Handled by the drain loop's completion callback.
             }
@@ -1407,7 +1771,11 @@ impl RemoteServerManager {
         transport: Arc<dyn RemoteTransport>,
         ctx: &mut ModelContext<Self>,
     ) {
-        let InitializeHandshake { host_id, event_rx } = handshake;
+        let InitializeHandshake {
+            host_id,
+            event_rx,
+            failure_rx,
+        } = handshake;
         log::info!("Remote server connected: session={session_id:?} host={host_id}");
 
         // Only transition if the session is still in Initializing state.
@@ -1444,6 +1812,20 @@ impl RemoteServerManager {
             move |me, ctx| {
                 me.mark_session_disconnected(session_id, ctx);
             },
+        );
+        // Drain the separate failure channel for request-failed telemetry.
+        // This stream is independent of the lifecycle stream above, so
+        // holding its sender on the client does not block disconnect.
+        ctx.spawn_stream_local(
+            failure_rx,
+            move |_me, event, ctx| {
+                ctx.emit(RemoteServerManagerEvent::ClientRequestFailed {
+                    session_id,
+                    operation: event.operation,
+                    error_kind: event.error_kind,
+                });
+            },
+            |_, _| {}, // no-op on done
         );
         if is_first_session {
             ctx.emit(RemoteServerManagerEvent::HostConnected {
@@ -1507,6 +1889,56 @@ impl RemoteServerManager {
             Err(e) => {
                 log::warn!(
                     "Remote server exit status read failed: session={session_id:?} error={e}"
+                );
+                None
+            }
+        }
+    }
+
+    /// Asynchronously awaits the exit status of a `Child` process with a
+    /// short timeout.
+    ///
+    /// Unlike [`capture_exit_status`] which uses the non-blocking
+    /// `try_status()`, this method waits for the process to exit, giving
+    /// the SSH subprocess a window to report its exit code and signal
+    /// status. This is important for connection failures like
+    /// `ResponseChannelClosed` where the pipe breaks before the
+    /// subprocess has fully exited, causing `try_status()` to return
+    /// `None` due to the timing race.
+    #[cfg(not(target_family = "wasm"))]
+    async fn await_exit_status(
+        mut child: async_process::Child,
+        session_id: SessionId,
+    ) -> Option<RemoteServerExitStatus> {
+        match child.status().with_timeout(EXIT_STATUS_WAIT_TIMEOUT).await {
+            Ok(Ok(status)) => {
+                let code = status.code();
+                #[cfg(unix)]
+                let signal_killed = {
+                    use std::os::unix::process::ExitStatusExt;
+                    status.signal().is_some()
+                };
+                #[cfg(not(unix))]
+                let signal_killed = false;
+                log::info!(
+                    "Remote server process exited (async): session={session_id:?} \
+                     code={code:?} signal_killed={signal_killed}"
+                );
+                Some(RemoteServerExitStatus {
+                    code,
+                    signal_killed,
+                })
+            }
+            Ok(Err(e)) => {
+                log::warn!(
+                    "Remote server exit status read failed: session={session_id:?} error={e}"
+                );
+                None
+            }
+            Err(_) => {
+                log::warn!(
+                    "Remote server process did not exit within \
+                     {EXIT_STATUS_WAIT_TIMEOUT:?}: session={session_id:?}"
                 );
                 None
             }
@@ -1598,8 +2030,9 @@ impl RemoteServerManager {
                 ctx,
             );
         } else {
-            // Non-Connected states (Initializing, Connecting, etc.) —
-            // no reconnect, just mark disconnected.
+            // Non-Connected states (Initializing, Connecting,
+            // AwaitingExitStatus, etc.) — no reconnect, just mark
+            // disconnected.
             self.sessions
                 .insert(session_id, RemoteSessionState::Disconnected);
         }
@@ -1758,6 +2191,7 @@ impl RemoteServerManager {
                 session_id,
                 host_id: params.host_id,
                 exit_status: params.exit_status,
+                was_reconnect_attempt: true,
             });
             // Note: HostDisconnected was already emitted by
             // mark_session_disconnected when entering the reconnect flow.
@@ -1787,6 +2221,7 @@ impl RemoteServerManager {
             session_id,
             host_id: host_id.clone(),
             exit_status,
+            was_reconnect_attempt: false,
         });
         if !self.host_to_sessions.contains_key(&host_id) {
             ctx.emit(RemoteServerManagerEvent::HostDisconnected { host_id });

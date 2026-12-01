@@ -35,6 +35,7 @@ use warp_editor::render::model::LineCount;
 use warp_util::content_version::ContentVersion;
 use warp_util::file::{FileLoadError, FileSaveError};
 use warp_util::path::LineAndColumnArg;
+use warp_util::standardized_path::StandardizedPath;
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::new_scrollable::{
     NewScrollable, NewScrollableElement, ScrollableAppearance, SingleAxisConfig,
@@ -72,6 +73,8 @@ use crate::ai::agent::{
 };
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::appearance::Appearance;
+#[cfg(not(target_family = "wasm"))]
+use crate::code::buffer_location::LocalOrRemotePath;
 use crate::code::editor::comment_editor::DEFAULT_COMMENT_MAX_WIDTH;
 use crate::code::editor::line::EditorLineLocation;
 use crate::code::editor::view::{CodeEditorEvent, CodeEditorRenderOptions, CodeEditorView};
@@ -131,7 +134,9 @@ use crate::ui_components::buttons::icon_button_with_color;
 use crate::ui_components::dialog::{dialog_styles, Dialog};
 use crate::ui_components::icons::Icon;
 use crate::ui_components::render_file_search_row::{render_file_search_row, FileSearchRowOptions};
-use crate::util::bindings::{custom_tag_to_keystroke, CustomAction};
+use crate::util::bindings::{
+    custom_tag_to_keystroke, keybinding_name_to_display_string, CustomAction,
+};
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::EditorSettings;
 use crate::util::git::get_all_branches;
@@ -262,20 +267,26 @@ const CODE_REVIEW_EDITOR_LINE_HEIGHT_RATIO: f32 = 1.4;
 /// Extra scroll buffer (in pixels) added when scrolling to a line that has a comment editor below it.
 const COMMENT_EDITOR_SCROLL_BUFFER: f32 = 200.0;
 
-#[cfg(not(target_family = "wasm"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
-enum InitButtons {
-    OpenRepository,
-    None,
-}
-
 pub fn get_discard_button_disabled_tooltip(git_operation_blocked: bool) -> String {
     if git_operation_blocked {
         "Cannot discard changes while a git operation (merge, rebase, etc.) is in progress"
             .to_string()
     } else {
         "No changes to discard".to_string()
+    }
+}
+
+/// Builds the tooltip text for the file navigation toggle button, including the
+/// live shortcut for `code_review:toggle_file_navigation` when one is bound.
+fn file_nav_button_tooltip(is_sidebar_expanded: bool, app: &AppContext) -> String {
+    let label = if is_sidebar_expanded {
+        "Hide file navigation".to_string()
+    } else {
+        crate::t!("code-review-tooltip-show-file-navigation")
+    };
+    match keybinding_name_to_display_string("code_review:toggle_file_navigation", app) {
+        Some(shortcut) => format!("{label} ({shortcut})"),
+        None => label.to_string(),
     }
 }
 
@@ -657,6 +668,18 @@ impl CodeReviewView {
         self.active_repo.as_ref().map(|repo| &repo.repo_path)
     }
 
+    fn to_standardized_path(&self, path: &PathBuf) -> Option<StandardizedPath> {
+        if path.is_absolute() {
+            Some(StandardizedPath::from_local_absolute_unchecked(path))
+        } else {
+            let repo_path = self.repo_path()?;
+            let absolute_path = repo_path.join(path);
+            Some(StandardizedPath::from_local_absolute_unchecked(
+                &absolute_path,
+            ))
+        }
+    }
+
     pub fn diff_state_model(&self) -> &ModelHandle<DiffStateModel> {
         &self.diff_state_model
     }
@@ -886,10 +909,10 @@ impl CodeReviewView {
                 .on_click(|ctx| ctx.dispatch_typed_action(CodeReviewAction::OpenHeaderMenu))
         });
 
-        let file_nav_button = ctx.add_typed_action_view(|_ctx| {
+        let file_nav_button = ctx.add_typed_action_view(|ctx| {
             ActionButton::new("", NakedTheme)
                 .with_icon(Icon::FileCopy)
-                .with_tooltip(crate::t!("code-review-tooltip-show-file-navigation"))
+                .with_tooltip(file_nav_button_tooltip(false, ctx))
                 .on_click(|ctx| ctx.dispatch_typed_action(CodeReviewAction::ToggleFileSidebar))
         });
 
@@ -1146,11 +1169,7 @@ impl CodeReviewView {
     }
 
     fn update_file_nav_button_tooltip(&self, ctx: &mut ViewContext<Self>) {
-        let tooltip = if self.file_sidebar_expanded {
-            "Hide file navigation"
-        } else {
-            "Show file navigation"
-        };
+        let tooltip = file_nav_button_tooltip(self.file_sidebar_expanded, ctx);
         self.file_nav_button.update(ctx, |button, ctx| {
             button.set_tooltip(Some(tooltip), ctx);
         });
@@ -2099,6 +2118,11 @@ impl CodeReviewView {
                 }
                 ctx.notify();
             }
+            DiffStateModelEvent::ConnectionLost => {
+                // Don't clear loaded state — keep stale diffs visible
+                // so the user can still see what they were looking at.
+                ctx.notify();
+            }
         }
     }
 
@@ -2228,6 +2252,12 @@ impl CodeReviewView {
                     repo.state = CodeReviewViewState::Error(err);
                 }
                 ctx.notify();
+                return;
+            }
+            DiffState::Disconnected => {
+                // Disconnected state is handled via the ConnectionLost event
+                // path, which preserves stale diffs. If invalidate_all is
+                // called while disconnected (e.g. from a stale push), ignore.
                 return;
             }
             DiffState::Loaded => (),
@@ -2570,17 +2600,17 @@ impl CodeReviewView {
         app: &AppContext,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
+        let open_repo_button = || Some(ChildView::new(&self.open_repository_button).finish());
         match self.session_env(app) {
-            Some(state)
-                if matches!(
-                    state.enablement,
-                    CodingPanelEnablementState::RemoteSession { .. }
-                ) =>
-            {
-                self.render_remote_state_with_buttons(appearance)
+            Some(GitSessionState {
+                enablement: CodingPanelEnablementState::RemoteSession { .. },
+            }) => {
+                // No "Open repository" CTA when the session is remote — the
+                // button navigates to a local folder, which is not meaningful
+                // in a remote session.
+                Self::render_remote_state(appearance, None)
             }
-            None => self.render_not_repo_state_with_buttons(appearance),
-            Some(_) => self.render_not_repo_state_with_buttons(appearance),
+            None | Some(_) => Self::render_not_repo_state(appearance, open_repo_button()),
         }
     }
 
@@ -2663,7 +2693,7 @@ impl CodeReviewView {
 
             let local_code_view = ctx.add_typed_action_view(|ctx| {
                 let editor = LocalCodeEditorView::new_with_global_buffer(
-                    &full_file_path,
+                    LocalOrRemotePath::Local(full_file_path.clone()),
                     |buffer_state, ctx| {
                         ctx.add_typed_action_view(|ctx| {
                             let mut editor_view = CodeEditorView::new(
@@ -3529,85 +3559,6 @@ impl CodeReviewView {
             .finish()
     }
 
-    #[cfg(not(target_family = "wasm"))]
-    fn render_no_repo_found_state_with_buttons(
-        &self,
-        appearance: &Appearance,
-        message: String,
-        buttons: InitButtons,
-    ) -> Box<dyn Element> {
-        let theme = appearance.theme();
-
-        let main_column = Flex::column()
-            .with_main_axis_size(MainAxisSize::Max)
-            .with_main_axis_alignment(MainAxisAlignment::Center)
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_child(
-                Container::new(
-                    ConstrainedBox::new(
-                        Icon::FolderClosed
-                            .to_warpui_icon(warp_core::ui::theme::Fill::Solid(
-                                internal_colors::neutral_6(theme),
-                            ))
-                            .finish(),
-                    )
-                    .with_width(24.)
-                    .with_height(24.)
-                    .finish(),
-                )
-                .with_margin_bottom(12.)
-                .finish(),
-            )
-            .with_child(
-                Text::new(
-                    "Cannot detect diffs for this folder",
-                    appearance.ui_font_family(),
-                    appearance.ui_font_subheading(),
-                )
-                .with_style(Properties::default().weight(Weight::Semibold))
-                .with_color(theme.sub_text_color(theme.background()).into())
-                .finish(),
-            )
-            .with_child(
-                Container::new(
-                    Text::new(
-                        message,
-                        appearance.ui_font_family(),
-                        appearance.ui_font_subheading(),
-                    )
-                    .with_color(theme.disabled_text_color(theme.background()).into())
-                    .finish(),
-                )
-                .with_margin_top(4.)
-                .finish(),
-            );
-
-        let mut buttons_row = Flex::row()
-            .with_main_axis_alignment(MainAxisAlignment::Center)
-            .with_cross_axis_alignment(CrossAxisAlignment::Center);
-
-        match buttons {
-            InitButtons::OpenRepository => {
-                buttons_row.add_child(ChildView::new(&self.open_repository_button).finish());
-            }
-            InitButtons::None => {}
-        }
-
-        let main_column = main_column
-            .with_child(
-                Container::new(buttons_row.finish())
-                    .with_margin_top(16.)
-                    .finish(),
-            )
-            .finish();
-
-        Flex::row()
-            .with_main_axis_size(MainAxisSize::Max)
-            .with_main_axis_alignment(MainAxisAlignment::Center)
-            .with_child(main_column)
-            .finish()
-    }
-
     pub fn render_no_repo_found_state(
         appearance: &Appearance,
         message: String,
@@ -3705,24 +3656,6 @@ impl CodeReviewView {
             appearance,
             crate::t!("code-review-diffs-git-repositories-only"),
             open_repo_button,
-        )
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn render_remote_state_with_buttons(&self, appearance: &Appearance) -> Box<dyn Element> {
-        self.render_no_repo_found_state_with_buttons(
-            appearance,
-            crate::t!("code-review-diffs-local-workspaces-only"),
-            InitButtons::OpenRepository,
-        )
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn render_not_repo_state_with_buttons(&self, appearance: &Appearance) -> Box<dyn Element> {
-        self.render_no_repo_found_state_with_buttons(
-            appearance,
-            crate::t!("code-review-diffs-git-repositories-only"),
-            InitButtons::OpenRepository,
         )
     }
 
@@ -3833,8 +3766,10 @@ impl CodeReviewView {
             );
 
         if let Some(repo_path) = self.repo_path() {
-            // Check for initialized rules
-            if let Some(rules) = ProjectContextModel::as_ref(app).find_applicable_rules(repo_path) {
+            // Check for initialized project-scoped rules.
+            if let Some(rules) =
+                ProjectContextModel::as_ref(app).find_applicable_project_rules(repo_path)
+            {
                 if let Some(first_rule) = rules.active_rules.first() {
                     if let Some(file_name) = first_rule.path.file_name().and_then(|n| n.to_str()) {
                         zero_state_column.add_child(
@@ -5246,11 +5181,17 @@ impl CodeReviewView {
             .finish()
     }
 
-    fn create_file_status_info(&self, path: PathBuf) -> FileStatusInfo {
+    fn create_file_status_info(&self, path: StandardizedPath) -> FileStatusInfo {
+        let Some(local_path) = path.to_local_path() else {
+            return FileStatusInfo {
+                path,
+                status: GitFileStatus::Modified,
+            };
+        };
         let status = match self.state() {
             CodeReviewViewState::Loaded(loaded_state) => loaded_state
                 .file_states
-                .get(&path)
+                .get(&local_path)
                 .map(|fs| fs.file_diff.status.clone())
                 .unwrap_or(GitFileStatus::Modified),
             _ => GitFileStatus::Modified,
@@ -5258,8 +5199,13 @@ impl CodeReviewView {
         FileStatusInfo { path, status }
     }
 
-    fn discard_file(&mut self, path: &Path, should_stash: bool, ctx: &mut ViewContext<Self>) {
-        let file_info = self.create_file_status_info(path.to_path_buf());
+    fn discard_file(
+        &mut self,
+        path: StandardizedPath,
+        should_stash: bool,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let file_info = self.create_file_status_info(path);
 
         let branch_name = match &self.discard_dialog_state.operation_type {
             DiscardOperationType::FileChangesAgainstBranch(None) => {
@@ -5278,7 +5224,7 @@ impl CodeReviewView {
 
     fn discard_multiple_files(
         &mut self,
-        file_paths: Vec<PathBuf>,
+        file_paths: Vec<StandardizedPath>,
         should_stash: bool,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -6709,6 +6655,27 @@ impl View for CodeReviewView {
     fn ui_name() -> &'static str {
         "CodeReviewView"
     }
+
+    fn keymap_context(&self, ctx: &AppContext) -> warpui::keymap::Context {
+        let mut context = Self::default_keymap_context();
+
+        // Suppress pane-level shortcuts (e.g. `F`) when a descendant text editor
+        // is focused; otherwise the binding fires before the editor receives
+        // the keystroke as text input. Covers the three text-input surfaces in
+        // this pane: diff editor (`CodeEditorView`), comment composers
+        // (`RichTextEditorView`), and the find bar (`EditorView`).
+        let editor_focused = ctx
+            .focused_view_id(self.window_id)
+            .and_then(|view_id| ctx.view_name(self.window_id, view_id))
+            .is_some_and(|name| {
+                matches!(name, "EditorView" | "RichTextEditorView" | "CodeEditorView")
+            });
+        if !editor_focused {
+            context.set.insert("CodeReviewView_NotEditing");
+        }
+
+        context
+    }
 }
 
 impl TypedActionView for CodeReviewView {
@@ -6954,18 +6921,22 @@ impl TypedActionView for CodeReviewView {
 
                 if is_discard_all {
                     // Get list of selected files
-                    let selected_files: Vec<PathBuf> = self
+                    let selected_files: Vec<StandardizedPath> = self
                         .discard_dialog_state
                         .discard_file_paths
                         .iter()
-                        .filter(|path| {
-                            *self
+                        .filter_map(|path| {
+                            if !*self
                                 .discard_dialog_state
                                 .selected_files
-                                .get(*path)
+                                .get(path)
                                 .unwrap_or(&false)
+                            {
+                                None
+                            } else {
+                                self.to_standardized_path(path)
+                            }
                         })
-                        .cloned()
                         .collect();
 
                     if !selected_files.is_empty() {
@@ -6981,11 +6952,13 @@ impl TypedActionView for CodeReviewView {
                     .first()
                     .cloned()
                 {
-                    self.discard_file(
-                        &file_path,
-                        self.discard_dialog_state.stash_changes_enabled,
-                        ctx,
-                    );
+                    if let Some(standardized_path) = self.to_standardized_path(&file_path) {
+                        self.discard_file(
+                            standardized_path,
+                            self.discard_dialog_state.stash_changes_enabled,
+                            ctx,
+                        );
+                    }
                 }
                 self.discard_dialog_state.show_discard_confirm_dialog = false;
                 self.discard_dialog_state.discard_file_paths.clear();

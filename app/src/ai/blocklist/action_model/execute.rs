@@ -67,7 +67,8 @@ use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonE
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
     AIAgentAction, AIAgentActionId, AIAgentActionResult, AIAgentActionResultType,
-    AIAgentActionType, CancellationReason, FileContext, FileLocations, ServerOutputId,
+    AIAgentActionType, AIAgentActionTypeDiscriminants, CancellationReason, FileContext,
+    FileLocations, ServerOutputId,
 };
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 #[cfg(feature = "local_fs")]
@@ -706,6 +707,11 @@ impl BlocklistAIActionExecutor {
             return;
         }
         if let Some(running) = self.async_executing_actions.remove(action_id) {
+            let action_kind = AIAgentActionTypeDiscriminants::from(&running.action.action);
+            log::info!(
+                "Canceling running async action of type {action_kind:?} action_id={action_id:?}, reason={reason:?}, backtrace=\n{}",
+                std::backtrace::Backtrace::force_capture()
+            );
             if running.is_shell_command_action() {
                 self.shell_command_executor.update(ctx, |executor, ctx| {
                     executor.cancel_execution(&running.action.id, ctx);

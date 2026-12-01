@@ -14,6 +14,7 @@ use dashmap::DashMap;
 use futures::channel::oneshot;
 use futures::io::{AsyncRead, AsyncWrite};
 use warp_core::{safe_error, safe_warn, SessionId};
+use warp_util::standardized_path::StandardizedPath;
 use warpui::r#async::{executor, FutureExt as _, TransportStream};
 
 use crate::codebase_index_proto::{
@@ -22,16 +23,19 @@ use crate::codebase_index_proto::{
 };
 use crate::proto::{
     client_message, read_file_chunk_response, server_message, Abort, Authenticate, BufferEdit,
-    ClientMessage, CloseBuffer, CreateDirectory, CreateDirectoryResponse, DeleteFile, ErrorCode,
-    ImageFileVersion, Initialize, InitializeResponse, ListDirectory, ListDirectoryResponse,
-    LoadRepoMetadataDirectoryResponse, NavigatedToDirectoryResponse, OpenBuffer,
-    OpenBufferResponse, ReadFileChunk, ReadFileChunkResponse, ReadFileContextRequest,
-    ReadFileContextResponse, ReadImageThumbnail, ReadImageThumbnailResponse, RenameFile,
-    ResolveConflict, ResolveConflictResponse, ResolvePath, ResolvePathResponse, RunCommandRequest,
-    RunCommandResponse, SaveBuffer, SaveBufferResponse, ServerMessage, SessionBootstrapped,
-    TextEdit, WriteFile, WriteFileChunk, WriteFileChunkResponse,
+    ClientMessage, CloseBuffer, CreateDirectory, CreateDirectoryResponse, DeleteFile, DiffMode,
+    DiffStateFileDelta, DiffStateMetadataUpdate, DiffStateSnapshot, DiscardFilesRequest, ErrorCode,
+    FileStatusInfo, GetDiffState, GetDiffStateResponse, ImageFileVersion, Initialize,
+    InitializeResponse, ListDirectory, ListDirectoryResponse, LoadRepoMetadataDirectoryResponse,
+    NavigatedToDirectoryResponse, OpenBuffer, OpenBufferResponse, ReadFileChunk,
+    ReadFileChunkResponse, ReadFileContextRequest, ReadFileContextResponse, ReadImageThumbnail,
+    ReadImageThumbnailResponse, RenameFile, ResolveConflict, ResolveConflictResponse, ResolvePath,
+    ResolvePathResponse, RunCommandRequest, RunCommandResponse, SaveBuffer, SaveBufferResponse,
+    ServerMessage, SessionBootstrapped, TextEdit, UnsubscribeDiffState, WriteFile, WriteFileChunk,
+    WriteFileChunkResponse,
 };
 use crate::protocol::{self, ProtocolError, RequestId};
+use crate::repo_metadata_proto::{proto_snapshot_to_update, proto_to_repo_metadata_update};
 
 /// Default request timeout (2 minutes).
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
@@ -59,6 +63,9 @@ pub enum ClientError {
 
     #[error("File operation failed: {0}")]
     FileOperationFailed(String),
+
+    #[error("Discard files failed: {0}")]
+    DiscardFailed(String),
 }
 
 /// Events received from the remote server, delivered through the event
@@ -94,11 +101,45 @@ pub enum ClientEvent {
     CodebaseIndexStatusUpdated { status: RemoteCodebaseIndexStatus },
     /// A server message could not be decoded and had no parseable request_id.
     MessageDecodingError,
+    /// The file changed on disk while the client had unsaved edits.
+    /// The server did NOT apply the change; the client should show a
+    /// conflict resolution banner.
+    BufferConflictDetected { path: String },
+    /// A full diff state snapshot was pushed by the server.
+    DiffStateSnapshotReceived {
+        repo_path: StandardizedPath,
+        mode: DiffMode,
+        snapshot: DiffStateSnapshot,
+    },
+    /// A metadata-only diff state update was pushed by the server.
+    DiffStateMetadataUpdateReceived {
+        repo_path: StandardizedPath,
+        mode: DiffMode,
+        update: DiffStateMetadataUpdate,
+    },
+    /// A single-file diff delta was pushed by the server.
+    DiffStateFileDeltaReceived {
+        repo_path: StandardizedPath,
+        mode: DiffMode,
+        delta: DiffStateFileDelta,
+    },
 }
+
 /// Parameters for the `Initialize` handshake, sent to the daemon at
 /// connection time.
 pub struct InitializeParams {
     pub crash_reporting_enabled: bool,
+}
+
+/// A request-failure notification emitted by [`RemoteServerClient::send_request`].
+/// Delivered on a dedicated channel separate from the lifecycle
+/// [`ClientEvent`] stream so that holding this sender does not prevent
+/// the lifecycle stream from closing (which would block
+/// `mark_session_disconnected`).
+#[derive(Clone, Debug)]
+pub struct RequestFailedEvent {
+    pub operation: crate::manager::RemoteServerOperation,
+    pub error_kind: crate::manager::RemoteServerErrorKind,
 }
 
 /// Client for communicating with a `remote_server` process over the remote server protocol.
@@ -131,6 +172,12 @@ pub struct RemoteServerClient {
     /// `send_request` after inserting into `pending_requests` to avoid hanging
     /// on a dead connection.
     disconnected: Arc<AtomicBool>,
+
+    /// Dedicated channel for `RequestFailed` telemetry events. Separate from
+    /// the lifecycle `event_tx` so that holding this sender does not keep the
+    /// lifecycle stream alive (which would prevent `spawn_stream_local`'s
+    /// completion callback from firing `mark_session_disconnected`).
+    failure_tx: async_channel::Sender<RequestFailedEvent>,
 }
 
 impl fmt::Debug for RemoteServerClient {
@@ -162,7 +209,11 @@ impl RemoteServerClient {
         stdout: async_process::ChildStdout,
         stderr: async_process::ChildStderr,
         executor: &executor::Background,
-    ) -> (Self, async_channel::Receiver<ClientEvent>) {
+    ) -> (
+        Self,
+        async_channel::Receiver<ClientEvent>,
+        async_channel::Receiver<RequestFailedEvent>,
+    ) {
         spawn_stderr_forwarder(stderr, executor);
         Self::new(stdout, stdin, executor)
     }
@@ -178,12 +229,17 @@ impl RemoteServerClient {
         reader: impl AsyncRead + TransportStream,
         writer: impl AsyncWrite + TransportStream,
         executor: &executor::Background,
-    ) -> (Self, async_channel::Receiver<ClientEvent>) {
+    ) -> (
+        Self,
+        async_channel::Receiver<ClientEvent>,
+        async_channel::Receiver<RequestFailedEvent>,
+    ) {
         let pending_requests: Arc<
             DashMap<RequestId, oneshot::Sender<Result<ServerMessage, ClientError>>>,
         > = Arc::new(DashMap::new());
         let (outbound_tx, outbound_rx) = async_channel::unbounded::<ClientMessage>();
         let (event_tx, event_rx) = async_channel::unbounded::<ClientEvent>();
+        let (failure_tx, failure_rx) = async_channel::unbounded::<RequestFailedEvent>();
         let disconnected = Arc::new(AtomicBool::new(false));
 
         executor
@@ -207,8 +263,10 @@ impl RemoteServerClient {
                 outbound_tx,
                 pending_requests,
                 disconnected,
+                failure_tx,
             },
             event_rx,
+            failure_rx,
         )
     }
 
@@ -227,7 +285,7 @@ impl RemoteServerClient {
             })),
         };
 
-        let response = self.send_request(request_id, msg).await?;
+        let response = self.send_request_internal(request_id, msg).await?;
 
         match response.message {
             Some(server_message::Message::InitializeResponse(resp)) => Ok(resp),
@@ -301,7 +359,13 @@ impl RemoteServerClient {
             )),
         };
 
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::NavigateToDirectory,
+            )
+            .await?;
 
         match response.message {
             Some(server_message::Message::NavigatedToDirectoryResponse(resp)) => Ok(resp),
@@ -332,7 +396,13 @@ impl RemoteServerClient {
             )),
         };
 
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::LoadRepoMetadataDirectory,
+            )
+            .await?;
 
         match response.message {
             Some(server_message::Message::LoadRepoMetadataDirectoryResponse(resp)) => Ok(resp),
@@ -357,7 +427,13 @@ impl RemoteServerClient {
                 content,
             })),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::WriteFile,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::WriteFileResponse(resp)) => match resp.result {
                 Some(crate::proto::write_file_response::Result::Success(_)) | None => Ok(()),
@@ -391,7 +467,13 @@ impl RemoteServerClient {
                 content,
             })),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::RenameFile,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::RenameFileResponse(resp)) => match resp.result {
                 Some(crate::proto::rename_file_response::Result::Success(_)) | None => Ok(()),
@@ -424,7 +506,13 @@ impl RemoteServerClient {
             request_id: request_id.to_string(),
             message: Some(client_message::Message::ReadFileContext(request)),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::ReadFileContext,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::ReadFileContextResponse(resp)) => Ok(resp),
             other => {
@@ -444,7 +532,13 @@ impl RemoteServerClient {
             request_id: request_id.to_string(),
             message: Some(client_message::Message::DeleteFile(DeleteFile { path })),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::DeleteFile,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::DeleteFileResponse(resp)) => match resp.result {
                 Some(crate::proto::delete_file_response::Result::Success(_)) | None => Ok(()),
@@ -474,7 +568,13 @@ impl RemoteServerClient {
                 path,
             })),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::ListDirectory,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::ListDirectoryResponse(resp)) => Ok(resp),
             other => {
@@ -494,7 +594,13 @@ impl RemoteServerClient {
             request_id: request_id.to_string(),
             message: Some(client_message::Message::ResolvePath(ResolvePath { path })),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::ResolvePath,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::ResolvePathResponse(resp)) => Ok(resp),
             other => {
@@ -519,7 +625,13 @@ impl RemoteServerClient {
                 path,
             })),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::CreateDirectory,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::CreateDirectoryResponse(resp)) => Ok(resp),
             other => {
@@ -548,7 +660,13 @@ impl RemoteServerClient {
                 max_bytes,
             })),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::ReadFileChunk,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::ReadFileChunkResponse(resp)) => Ok(resp),
             other => {
@@ -583,7 +701,13 @@ impl RemoteServerClient {
                 },
             )),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::ReadImageThumbnail,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::ReadImageThumbnailResponse(resp)) => Ok(resp),
             other => {
@@ -648,7 +772,13 @@ impl RemoteServerClient {
                 executable,
             })),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::WriteFileChunk,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::WriteFileChunkResponse(resp)) => Ok(resp),
             other => {
@@ -662,13 +792,28 @@ impl RemoteServerClient {
     }
 
     /// Opens a buffer on the remote host for bidirectional syncing.
-    pub async fn open_buffer(&self, path: String) -> Result<OpenBufferResponse, ClientError> {
+    /// When `force_reload` is true, the server discards any in-memory buffer
+    /// state and re-reads the file from disk. Used to resolve conflicts.
+    pub async fn open_buffer(
+        &self,
+        path: String,
+        force_reload: bool,
+    ) -> Result<OpenBufferResponse, ClientError> {
         let request_id = RequestId::new();
         let msg = ClientMessage {
             request_id: request_id.to_string(),
-            message: Some(client_message::Message::OpenBuffer(OpenBuffer { path })),
+            message: Some(client_message::Message::OpenBuffer(OpenBuffer {
+                path,
+                force_reload,
+            })),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::OpenBuffer,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::OpenBufferResponse(resp)) => Ok(resp),
             other => {
@@ -724,7 +869,13 @@ impl RemoteServerClient {
             request_id: request_id.to_string(),
             message: Some(client_message::Message::SaveBuffer(SaveBuffer { path })),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::SaveBuffer,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::SaveBufferResponse(resp)) => Ok(resp),
             other => {
@@ -755,7 +906,13 @@ impl RemoteServerClient {
                 current_client_version,
             })),
         };
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::ResolveConflict,
+            )
+            .await?;
         match response.message {
             Some(server_message::Message::ResolveConflictResponse(resp)) => Ok(resp),
             other => {
@@ -772,11 +929,11 @@ impl RemoteServerClient {
     fn push_message_to_event(msg: ServerMessage) -> Option<ClientEvent> {
         match msg.message? {
             server_message::Message::RepoMetadataSnapshot(snapshot) => {
-                let update = crate::repo_metadata_proto::proto_snapshot_to_update(&snapshot)?;
+                let update = proto_snapshot_to_update(&snapshot)?;
                 Some(ClientEvent::RepoMetadataSnapshotReceived { update })
             }
             server_message::Message::RepoMetadataUpdate(push) => {
-                let update = crate::repo_metadata_proto::proto_to_repo_metadata_update(&push)?;
+                let update = proto_to_repo_metadata_update(&push)?;
                 Some(ClientEvent::RepoMetadataUpdated { update })
             }
             server_message::Message::BufferUpdated(push) => Some(ClientEvent::BufferUpdated {
@@ -794,12 +951,175 @@ impl RemoteServerClient {
                 let status = proto_to_codebase_index_status_updated(&update)?;
                 Some(ClientEvent::CodebaseIndexStatusUpdated { status })
             }
+            server_message::Message::BufferConflictDetected(push) => {
+                Some(ClientEvent::BufferConflictDetected { path: push.path })
+            }
+            server_message::Message::DiffStateSnapshot(snapshot) => {
+                let Some(repo_path) = StandardizedPath::try_new(&snapshot.repo_path).ok() else {
+                    log::warn!(
+                        "DiffStateSnapshot: invalid repo_path: {}",
+                        snapshot.repo_path
+                    );
+                    return None;
+                };
+                let Some(mode) = snapshot.mode.clone() else {
+                    log::warn!(
+                        "DiffStateSnapshot: missing mode for repo_path: {}",
+                        snapshot.repo_path
+                    );
+                    return None;
+                };
+                Some(ClientEvent::DiffStateSnapshotReceived {
+                    repo_path,
+                    mode,
+                    snapshot,
+                })
+            }
+            server_message::Message::DiffStateMetadataUpdate(update) => {
+                let Some(repo_path) = StandardizedPath::try_new(&update.repo_path).ok() else {
+                    log::warn!(
+                        "DiffStateMetadataUpdate: invalid repo_path: {}",
+                        update.repo_path
+                    );
+                    return None;
+                };
+                let Some(mode) = update.mode.clone() else {
+                    log::warn!(
+                        "DiffStateMetadataUpdate: missing mode for repo_path: {}",
+                        update.repo_path
+                    );
+                    return None;
+                };
+                Some(ClientEvent::DiffStateMetadataUpdateReceived {
+                    repo_path,
+                    mode,
+                    update,
+                })
+            }
+            server_message::Message::DiffStateFileDelta(delta) => {
+                let Some(repo_path) = StandardizedPath::try_new(&delta.repo_path).ok() else {
+                    log::warn!("DiffStateFileDelta: invalid repo_path: {}", delta.repo_path);
+                    return None;
+                };
+                let Some(mode) = delta.mode.clone() else {
+                    log::warn!(
+                        "DiffStateFileDelta: missing mode for repo_path: {}",
+                        delta.repo_path
+                    );
+                    return None;
+                };
+                Some(ClientEvent::DiffStateFileDeltaReceived {
+                    repo_path,
+                    mode,
+                    delta,
+                })
+            }
             other => {
                 safe_warn!(
                     safe: ("Unhandled push message variant"),
                     full: ("Unhandled push message variant: {other:?}")
                 );
                 None
+            }
+        }
+    }
+
+    /// Sends a `GetDiffState` request and awaits the response.
+    pub async fn get_diff_state(
+        &self,
+        repo_path: &StandardizedPath,
+        mode: DiffMode,
+    ) -> Result<GetDiffStateResponse, ClientError> {
+        let request_id = RequestId::new();
+        let msg = ClientMessage {
+            request_id: request_id.to_string(),
+            message: Some(client_message::Message::GetDiffState(GetDiffState {
+                repo_path: repo_path.to_string(),
+                mode: Some(mode),
+            })),
+        };
+
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::GetDiffState,
+            )
+            .await?;
+
+        match response.message {
+            Some(server_message::Message::GetDiffStateResponse(resp)) => Ok(resp),
+            other => {
+                safe_error!(
+                    safe: ("Remote server unexpected response for GetDiffState"),
+                    full: ("Remote server unexpected response for GetDiffState: response={other:?}")
+                );
+                Err(ClientError::UnexpectedResponse)
+            }
+        }
+    }
+
+    /// Sends an `UnsubscribeDiffState` notification (fire-and-forget).
+    pub fn unsubscribe_diff_state(&self, repo_path: &StandardizedPath, mode: DiffMode) {
+        let msg = ClientMessage {
+            request_id: String::new(),
+            message: Some(client_message::Message::UnsubscribeDiffState(
+                UnsubscribeDiffState {
+                    repo_path: repo_path.to_string(),
+                    mode: Some(mode),
+                },
+            )),
+        };
+        self.send_notification(msg);
+    }
+
+    /// Sends a `DiscardFiles` request and awaits the response.
+    pub async fn discard_files(
+        &self,
+        repo_path: &StandardizedPath,
+        files: Vec<FileStatusInfo>,
+        should_stash: bool,
+        branch_name: Option<String>,
+        mode: DiffMode,
+    ) -> Result<(), ClientError> {
+        let request_id = RequestId::new();
+        let msg = ClientMessage {
+            request_id: request_id.to_string(),
+            message: Some(client_message::Message::DiscardFiles(DiscardFilesRequest {
+                repo_path: repo_path.to_string(),
+                files,
+                should_stash,
+                branch_name,
+                mode: Some(mode),
+            })),
+        };
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::DiscardFiles,
+            )
+            .await?;
+        match response.message {
+            Some(server_message::Message::DiscardFilesResponse(resp)) => match resp.result {
+                Some(crate::proto::discard_files_response::Result::Success(_)) => Ok(()),
+                Some(crate::proto::discard_files_response::Result::Error(e)) => {
+                    Err(ClientError::DiscardFailed(e.message))
+                }
+                None => {
+                    safe_error!(
+                        safe: ("Remote server empty result for DiscardFiles"),
+                        full: ("Remote server empty result for DiscardFiles")
+                    );
+                    Err(ClientError::UnexpectedResponse)
+                }
+            },
+            other => {
+                safe_error!(
+                    safe: ("Remote server unexpected response for DiscardFiles"),
+                    full: ("Remote server unexpected response for DiscardFiles: response={other:?}")
+                );
+                Err(ClientError::UnexpectedResponse)
             }
         }
     }
@@ -823,7 +1143,13 @@ impl RemoteServerClient {
             })),
         };
 
-        let response = self.send_request(request_id, msg).await?;
+        let response = self
+            .send_request(
+                request_id,
+                msg,
+                crate::manager::RemoteServerOperation::RunCommand,
+            )
+            .await?;
 
         match response.message {
             Some(server_message::Message::RunCommandResponse(resp)) => Ok(resp),
@@ -837,12 +1163,33 @@ impl RemoteServerClient {
         }
     }
 
+    /// Wrapper around [`send_request_internal`] that automatically fires a
+    /// [`ClientEvent::RequestFailed`] event on error, so transport-level
+    /// failures are tracked for telemetry without requiring each caller
+    /// to instrument its own error path.
+    async fn send_request(
+        &self,
+        request_id: RequestId,
+        msg: ClientMessage,
+        operation: crate::manager::RemoteServerOperation,
+    ) -> Result<ServerMessage, ClientError> {
+        let result = self.send_request_internal(request_id, msg).await;
+        if let Err(ref e) = result {
+            let error_kind = crate::manager::RemoteServerErrorKind::from_client_error(e);
+            let _ = self.failure_tx.try_send(RequestFailedEvent {
+                operation,
+                error_kind,
+            });
+        }
+        result
+    }
+
     /// Generic request/response correlation.
     ///
     /// Registers a oneshot channel keyed by `request_id`, sends the message
     /// through the outbound channel, and awaits the correlated response.
     /// Times out after `REQUEST_TIMEOUT` and sends an `Abort` to the server.
-    async fn send_request(
+    async fn send_request_internal(
         &self,
         request_id: RequestId,
         msg: ClientMessage,

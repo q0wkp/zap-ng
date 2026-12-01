@@ -18,6 +18,7 @@ use watcher::HomeDirectoryWatcher;
 use super::settings::initialize_settings_for_tests;
 use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::agent_providers::AgentProviderSecrets;
+use crate::ai::agent_tips::AITipModel;
 use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
 use crate::ai::blocklist::{
     BlocklistAIHistoryModel, BlocklistAIPermissions, SerializedBlockListItem,
@@ -91,6 +92,7 @@ pub fn initialize_app_for_terminal_view(app: &mut App) {
     app.add_singleton_model(AgentProviderSecrets::new);
     app.add_singleton_model(CloudSyncTokenStore::new);
     app.add_singleton_model(LLMPreferences::new);
+    app.add_singleton_model(|ctx| AITipModel::new_for_agent_tips(ctx));
     app.add_singleton_model(DirectoryWatcher::new);
     app.add_singleton_model(|_| DetectedRepositories::default());
     #[cfg(feature = "local_fs")]

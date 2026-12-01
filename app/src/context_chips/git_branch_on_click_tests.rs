@@ -62,3 +62,41 @@ fn test_git_branch_on_click_values_keep_linked_marker_without_path() {
     assert_eq!(value.worktree_path, None);
     assert!(value.is_linked_worktree);
 }
+
+#[test]
+fn test_is_plausible_new_branch_name_accepts_typical_names() {
+    for name in [
+        "feature/xyz",
+        "fix-123",
+        "release/v1.2.3",
+        "user/alice/work",
+        "main",
+    ] {
+        assert!(
+            is_plausible_new_branch_name(name),
+            "expected {name:?} to be accepted",
+        );
+    }
+}
+
+#[test]
+fn test_is_plausible_new_branch_name_rejects_empty_or_whitespace() {
+    for name in ["", "   ", "\t\n"] {
+        assert!(
+            !is_plausible_new_branch_name(name),
+            "expected {name:?} to be rejected",
+        );
+    }
+}
+
+#[test]
+fn test_is_plausible_new_branch_name_rejects_leading_dash() {
+    assert!(!is_plausible_new_branch_name("-foo"));
+    assert!(!is_plausible_new_branch_name("--all"));
+}
+
+#[test]
+fn test_is_plausible_new_branch_name_rejects_internal_whitespace() {
+    assert!(!is_plausible_new_branch_name("my branch"));
+    assert!(!is_plausible_new_branch_name("foo\tbar"));
+}

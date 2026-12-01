@@ -197,7 +197,7 @@ terminal-banner-more-info-lower = 詳細
 terminal-banner-more-info = 詳細
 terminal-banner-completions-not-working-middle = )。{" "}
 terminal-banner-settings = 設定
-terminal-banner-completions-not-working-suffix =  で tmux warpification を有効にすると解決する場合があります。
+terminal-banner-completions-not-working-suffix =  で SSH 拡張機能を有効にすると解決する場合があります。
 terminal-banner-shell-config-incompatible = シェルの設定が ZapNG と互換性がありません...{"  "}
 terminal-banner-did-you-intend = もしかして {" "}
 terminal-banner-move-cursor =  でカーソルを移動しようとしましたか?
@@ -2292,6 +2292,7 @@ settings-external-editor-default-app = 既定アプリ
 
 # --- block 右键菜单(terminal/view.rs) ---
 menu-block-copy = コピー
+menu-terminal-clear-blocks = ブロックをクリア
 menu-block-copy-url = URL をコピー
 menu-block-copy-path = パスをコピー
 menu-block-show-in-finder = Finder で表示

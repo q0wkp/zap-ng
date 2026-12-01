@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use warp_core::HostId;
@@ -40,32 +40,36 @@ impl RemotePath {
     }
 }
 
-/// Uniquely identifies where a buffer's content lives.
-#[derive(Clone, Debug, Eq, PartialEq, Hash)]
-pub enum BufferLocation {
+/// Uniquely identifies where a file lives — either on the local filesystem
+/// or on a remote host. Used across both the buffer model and the
+/// editor/view layers as the canonical file-identity type.
+#[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub enum LocalOrRemotePath {
     /// File on the local filesystem.
     Local(PathBuf),
     /// File on a remote host, identified by host + path.
     Remote(RemotePath),
 }
 
-impl BufferLocation {
-    /// 本地路径(仅 `Local` 变体有);远端文件返回 `None`。
-    pub fn local_path(&self) -> Option<&std::path::Path> {
+impl LocalOrRemotePath {
+    /// Returns the file name component for display (e.g. tab titles).
+    pub fn display_name(&self) -> &str {
         match self {
-            BufferLocation::Local(path) => Some(path.as_path()),
-            BufferLocation::Remote(_) => None,
+            LocalOrRemotePath::Local(path) => path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default(),
+            LocalOrRemotePath::Remote(remote) => remote.file_name(),
         }
     }
 
-    /// 用于 tab / header 显示的文件名。
-    pub fn display_name(&self) -> String {
+    /// Returns the local path if this is a `Local` location, `None` for `Remote`.
+    /// Callers that only work with local files (LSP, save-to-disk, reveal-in-finder)
+    /// should use this to gate their behavior.
+    pub fn to_local_path(&self) -> Option<&Path> {
         match self {
-            BufferLocation::Local(path) => path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| path.display().to_string()),
-            BufferLocation::Remote(remote) => remote.file_name().to_string(),
+            LocalOrRemotePath::Local(path) => Some(path.as_path()),
+            LocalOrRemotePath::Remote(_) => None,
         }
     }
 
@@ -73,9 +77,21 @@ impl BufferLocation {
     /// `PathBuf`(只取后缀,不做文件系统访问)。
     pub fn language_path(&self) -> PathBuf {
         match self {
-            BufferLocation::Local(path) => path.clone(),
-            BufferLocation::Remote(remote) => PathBuf::from(remote.path.as_str()),
+            LocalOrRemotePath::Local(path) => path.clone(),
+            LocalOrRemotePath::Remote(remote) => PathBuf::from(remote.path.as_str()),
         }
+    }
+}
+
+impl From<PathBuf> for LocalOrRemotePath {
+    fn from(path: PathBuf) -> Self {
+        LocalOrRemotePath::Local(path)
+    }
+}
+
+impl From<RemotePath> for LocalOrRemotePath {
+    fn from(remote: RemotePath) -> Self {
+        LocalOrRemotePath::Remote(remote)
     }
 }
 

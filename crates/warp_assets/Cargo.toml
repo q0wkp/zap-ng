@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "zap_ng_assets"
+version = "0.0.0"
+edition = "2024"
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# The code names this crate as Warp does; the package keeps the project's name.
+name = "warp_assets"
+
+[features]
+standalone = []
+
+[dependencies]
+anyhow.workspace = true
+rust-embed.workspace = true
+zap_ng_ui_core.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+# Make sure we embed the data into the wasm binary even when running in debug
+# mode, as it cannot be read directly from the filesystem.
+rust-embed = { workspace = true, features = ["debug-embed"] }

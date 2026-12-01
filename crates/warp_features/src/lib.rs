@@ -253,9 +253,6 @@ pub enum FeatureFlag {
     /// Enables inline review comments on specific lines of code.
     ContextLineReviewComments,
 
-    /// Enables the natural language classification model.
-    NLDClassifierModelEnabled,
-
     /// Enables the fast-forward autoexecute button
     FastForwardAutoexecuteButton,
 
@@ -341,9 +338,6 @@ pub enum FeatureFlag {
     /// Allows opening file links using the $EDITOR environment variable.
     AllowOpeningFileLinksUsingEditorEnv,
 
-    /// Enables improvements to our natural language detection functionality.
-    NldImprovements,
-
     /// Enables the ability to undo closed panes.
     UndoClosedPanes,
 
@@ -391,6 +385,9 @@ pub enum FeatureFlag {
 
     /// Enables find/search in code review pane
     CodeReviewFind,
+
+    /// Enables asynchronous find in terminal, running search on a background thread.
+    AsyncFind,
 
     /// Enables auto-opening code review pane on first agent change and its setting UI.
     AutoOpenCodeReviewPane,
@@ -696,7 +693,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::ImeMarkedText,
     FeatureFlag::RetryTruncatedCodeResponses,
     FeatureFlag::ContextLineReviewComments,
-    FeatureFlag::NLDClassifierModelEnabled,
     FeatureFlag::Projects,
     FeatureFlag::ProviderCommand,
     FeatureFlag::MarkdownImages,

@@ -35,7 +35,7 @@ use warpui::{
     ViewContext, ViewHandle, WindowId,
 };
 
-use super::buffer_location::BufferLocation;
+use super::buffer_location::LocalOrRemotePath;
 use super::diff_viewer::DiffViewer;
 use super::editor::view::{CodeEditorEvent, CodeEditorView};
 use super::editor_management::{CodeManager, CodeSource};
@@ -220,7 +220,7 @@ pub struct TabData {
     path: Option<PathBuf>,
     /// tab 的统一身份(本地路径或远端 `RemotePath`),用于 tab 去重 / 聚焦。
     /// 新建文件(无 backing)为 `None`。
-    location: Option<BufferLocation>,
+    location: Option<LocalOrRemotePath>,
     editor_view: ViewHandle<LocalCodeEditorView>,
     mouse_state_handles: TabDataMouseStateHandles,
     preview: bool,
@@ -243,7 +243,7 @@ impl TabData {
     }
 
     /// tab 的统一身份(本地路径或远端 `RemotePath`)。
-    pub fn location(&self) -> Option<&BufferLocation> {
+    pub fn location(&self) -> Option<&LocalOrRemotePath> {
         self.location.as_ref()
     }
 
@@ -251,7 +251,7 @@ impl TabData {
     fn display_name(&self) -> String {
         self.location
             .as_ref()
-            .map(|loc| loc.display_name())
+            .map(|loc| loc.display_name().to_string())
             .unwrap_or_else(|| "Untitled".to_string())
     }
 }
@@ -343,7 +343,7 @@ impl CodeView {
                 let is_remote = view
                     .tab_at(view.active_tab_index)
                     .and_then(|t| t.location.as_ref())
-                    .is_some_and(|loc| matches!(loc, BufferLocation::Remote(_)));
+                    .is_some_and(|loc| matches!(loc, LocalOrRemotePath::Remote(_)));
                 match (mode, is_remote) {
                     (MarkdownDisplayMode::Rendered, false) => {
                         view.handle_action(&CodeViewAction::RenderMarkdown, ctx);
@@ -451,7 +451,7 @@ impl CodeView {
         let mut view = Self::new_internal(source, ctx);
         for tab_snapshot in tabs {
             // 持久化恢复只可能是本地文件 —— 远端 pane 不持久化。
-            let location = tab_snapshot.path.clone().map(BufferLocation::Local);
+            let location = tab_snapshot.path.clone().map(LocalOrRemotePath::Local);
             let tab_data = view.build_tab_data(location, false, ctx);
             view.tab_group.push(tab_data);
         }
@@ -496,14 +496,20 @@ impl CodeView {
         }
     }
 
-    fn construct_shared_buffer_editor_from_path(
+    /// Construct an editor backed by the global shared buffer for the given location.
+    ///
+    /// For local files, additional features are wired up (selection-as-context, footer).
+    /// Remote files skip local-only tooling and start read-only until the buffer-sync
+    /// protocol has delivered the initial content.
+    fn construct_editor_for_location(
         &mut self,
-        path: &Path,
+        location: LocalOrRemotePath,
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<LocalCodeEditorView> {
+        let is_local = matches!(location, LocalOrRemotePath::Local(_));
         ctx.add_typed_action_view(|ctx| {
             let mut editor = LocalCodeEditorView::new_with_global_buffer(
-                path,
+                location,
                 |buffer_state, ctx| {
                     ctx.add_typed_action_view(|ctx| {
                         CodeEditorView::new(
@@ -529,57 +535,15 @@ impl CodeView {
                     editor.with_selection_as_context(Box::new(get_context_target_terminal_view));
             }
 
-            editor.add_footer(ctx);
-            editor
-        })
-    }
-
-    /// 构造一个绑定到远端 buffer 的编辑器视图。结构与
-    /// [`Self::construct_shared_buffer_editor_from_path`] 一致,但 buffer 经
-    /// `GlobalBufferModel` 的 `BufferLocation::Remote` 路径打开,内容由
-    /// buffer-sync 协议异步填充。
-    #[cfg(feature = "local_tty")]
-    fn construct_shared_buffer_editor_from_remote(
-        &mut self,
-        remote_path: &super::buffer_location::RemotePath,
-        ctx: &mut ViewContext<Self>,
-    ) -> ViewHandle<LocalCodeEditorView> {
-        let remote_path = remote_path.clone();
-        ctx.add_typed_action_view(|ctx| {
-            let mut editor = LocalCodeEditorView::new_with_remote_buffer(
-                remote_path,
-                |buffer_state, ctx| {
-                    ctx.add_typed_action_view(|ctx| {
-                        CodeEditorView::new(
-                            None,
-                            Some(buffer_state.buffer),
-                            CodeEditorRenderOptions::new(VerticalExpansionBehavior::FillMaxHeight),
-                            ctx,
-                        )
-                        .with_horizontal_scrollbar_appearance(
-                            warpui::elements::new_scrollable::ScrollableAppearance::new(
-                                warpui::elements::ScrollbarWidth::Auto,
-                                true,
-                            ),
-                        )
-                    })
-                },
-                false,
-                None,
-                ctx,
-            );
-            if FeatureFlag::HoaCodeReview.is_enabled() {
-                editor =
-                    editor.with_selection_as_context(Box::new(get_context_target_terminal_view));
+            if !is_local {
+                // 远端 buffer 创建时内容为空,初始内容经 buffer-sync 协议异步到达。
+                // 加载窗口内若可编辑,用户输入会被 OpenBufferResponse 的 replace_all()
+                // 覆盖丢失 —— 先锁为 Selectable(可滚动/选择但不可编辑),待
+                // `FileLoaded` 到达后再恢复 Editable。
+                editor.editor().update(ctx, |code_editor, ctx| {
+                    code_editor.set_interaction_state(InteractionState::Selectable, ctx);
+                });
             }
-
-            // 远端 buffer 创建时内容为空,初始内容经 buffer-sync 协议异步到达。
-            // 加载窗口内若可编辑,用户输入会被 OpenBufferResponse 的 replace_all()
-            // 覆盖丢失 —— 先锁为 Selectable(可滚动/选择但不可编辑),待
-            // `FileLoaded` 到达后再恢复 Editable。
-            editor.editor().update(ctx, |code_editor, ctx| {
-                code_editor.set_interaction_state(InteractionState::Selectable, ctx);
-            });
 
             // 与本地 shared-buffer 编辑器一致:补上 footer / 保存冲突 UI。
             editor.add_footer(ctx);
@@ -619,31 +583,20 @@ impl CodeView {
 
     fn build_tab_data(
         &mut self,
-        location: Option<BufferLocation>,
+        location: Option<LocalOrRemotePath>,
         preview: bool,
         ctx: &mut ViewContext<Self>,
     ) -> TabData {
         // 本地路径(仅 `Local` 变体有),用于显示 / repo 检测 / rename。
         let path = location.as_ref().and_then(|loc| match loc {
-            BufferLocation::Local(p) => Some(p.clone()),
-            BufferLocation::Remote(_) => None,
+            LocalOrRemotePath::Local(p) => Some(p.clone()),
+            LocalOrRemotePath::Remote(_) => None,
         });
 
         // Opt out of shared buffer if we are creating a new file.
         // TODO(kevin): Once the file is saved, we should convert that into a shared buffer.
-        let code_editor = match location.as_ref() {
-            Some(BufferLocation::Local(path)) => {
-                self.construct_shared_buffer_editor_from_path(path, ctx)
-            }
-            #[cfg(feature = "local_tty")]
-            Some(BufferLocation::Remote(remote_path)) => {
-                self.construct_shared_buffer_editor_from_remote(remote_path, ctx)
-            }
-            #[cfg(not(feature = "local_tty"))]
-            Some(BufferLocation::Remote(_)) => {
-                log::error!("Remote files require the local_tty feature");
-                self.construct_new_file_editor(ctx)
-            }
+        let code_editor = match &location {
+            Some(loc) => self.construct_editor_for_location(loc.clone(), ctx),
             None => self.construct_new_file_editor(ctx),
         };
 
@@ -680,7 +633,7 @@ impl CodeView {
                 // 远端 buffer 初始内容到达后,解除加载期施加的编辑锁。
                 // 本地文件创建时即可编辑,从不被锁,这里也就是 no-op。
                 if let Some(tab) = me.tab_group.iter().find(|tab| tab.editor_view == emitter) {
-                    if matches!(tab.location, Some(BufferLocation::Remote(_))) {
+                    if matches!(tab.location, Some(LocalOrRemotePath::Remote(_))) {
                         emitter.update(ctx, |local_editor, ctx| {
                             local_editor.editor().update(ctx, |code_editor, ctx| {
                                 code_editor.set_interaction_state(InteractionState::Editable, ctx);
@@ -848,7 +801,7 @@ impl CodeView {
     /// active and editable. `location` 统一覆盖本地与远端文件。
     pub fn open_in_preview_or_promote(
         &mut self,
-        location: BufferLocation,
+        location: LocalOrRemotePath,
         ctx: &mut ViewContext<Self>,
     ) {
         // If the file already is open, set the active tab to the existing tab and return.
@@ -883,7 +836,7 @@ impl CodeView {
         self.set_active_tab_index(active_tab_index, ctx);
 
         // `FileOpened` 仅对本地文件有意义(repo 检测 / OpenedFilesModel)。
-        if let BufferLocation::Local(file_path) = location {
+        if let LocalOrRemotePath::Local(file_path) = location {
             ctx.emit(CodeViewEvent::FileOpened {
                 file_path,
                 tab_index: self.active_tab_index,
@@ -893,7 +846,7 @@ impl CodeView {
 
     pub fn open_in_preview_or_promote_and_jump(
         &mut self,
-        location: BufferLocation,
+        location: LocalOrRemotePath,
         line_col: Option<LineAndColumnArg>,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -905,7 +858,7 @@ impl CodeView {
 
     pub fn open_or_focus_existing(
         &mut self,
-        location: Option<BufferLocation>,
+        location: Option<LocalOrRemotePath>,
         line_col: Option<LineAndColumnArg>,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -923,7 +876,7 @@ impl CodeView {
 
     fn focus_existing_tab_if_present(
         &mut self,
-        location: &Option<BufferLocation>,
+        location: &Option<LocalOrRemotePath>,
         ctx: &mut ViewContext<Self>,
     ) -> Option<usize> {
         // `None` location(新建文件)永不与已有 tab 去重。
@@ -962,7 +915,7 @@ impl CodeView {
 
     fn open_new_tab_for_location(
         &mut self,
-        location: Option<BufferLocation>,
+        location: Option<LocalOrRemotePath>,
         line_col: Option<LineAndColumnArg>,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -972,7 +925,7 @@ impl CodeView {
 
         if let (Some(location), Some(tab)) = (location, self.tab_group.get(active_tab_index)) {
             // `FileOpened` 仅对本地文件有意义(repo 检测 / OpenedFilesModel)。
-            if let BufferLocation::Local(file_path) = &location {
+            if let LocalOrRemotePath::Local(file_path) = &location {
                 ctx.emit(CodeViewEvent::FileOpened {
                     file_path: file_path.clone(),
                     tab_index: active_tab_index,
@@ -1024,6 +977,7 @@ impl CodeView {
             pane_config.set_title(title, ctx);
             pane_config.set_title_secondary(secondary, ctx);
             ctx.emit(PaneConfigurationEvent::TitleUpdated);
+            ctx.emit(PaneConfigurationEvent::HeaderContentChanged);
         });
     }
 
@@ -1185,7 +1139,7 @@ impl CodeView {
                 .as_ref(ctx)
                 .file_path()
                 .map(|p| p.to_path_buf());
-            tab.location = new_path.clone().map(BufferLocation::Local);
+            tab.location = new_path.clone().map(LocalOrRemotePath::Local);
             tab.path = new_path;
         }
     }
@@ -1343,7 +1297,7 @@ impl CodeView {
     ) {
         if let Some(tab) = self.tab_at(index) {
             // 用 `location` 派生文件名:远端文件没有本地 `path`,否则会丢失文件名。
-            let file_name = tab.location().map(|loc| loc.display_name());
+            let file_name = tab.location().map(|loc| loc.display_name().to_string());
             let summary = UnsavedStateSummary::for_editor_tab(
                 file_name,
                 vec![CodeEditorStatus::new(Self::has_unsaved_changes(tab, ctx))],
@@ -1436,12 +1390,12 @@ impl CodeView {
             .and_then(|t| t.location().cloned())
             .map(|location| {
                 let source = match location {
-                    BufferLocation::Local(path) => CodeSource::Link {
+                    LocalOrRemotePath::Local(path) => CodeSource::Link {
                         path,
                         range_start: None,
                         range_end: None,
                     },
-                    BufferLocation::Remote(remote_path) => {
+                    LocalOrRemotePath::Remote(remote_path) => {
                         CodeSource::RemoteFileTree { remote_path }
                     }
                 };
@@ -1590,7 +1544,7 @@ impl CodeView {
         for tab in self.tab_group.iter_mut() {
             if tab.path.as_ref().is_some_and(|path| path == old_path) {
                 tab.path = Some(new_path.to_path_buf());
-                tab.location = Some(BufferLocation::Local(new_path.to_path_buf()));
+                tab.location = Some(LocalOrRemotePath::Local(new_path.to_path_buf()));
                 tab.editor_view.update(ctx, |editor, ctx| {
                     let was_unsaved = editor.has_unsaved_changes(ctx);
 
@@ -2184,13 +2138,32 @@ impl CodeView {
         let tab = self.tab_group.first();
         let tab_handle = tab.map(|tab| tab.mouse_state_handles.tab_handle.clone());
 
+        // Check unsaved changes for the active tab.
+        let has_unsaved = tab.is_some_and(|tab| Self::has_unsaved_changes(tab, app));
+
         // Build the center title element, with a hover tooltip showing the full path.
         let title_element: Box<dyn Element> = match tab_handle {
             Some(handle) => Hoverable::new(handle, |hover_state| {
                 let title_text =
                     render_pane_header_title_text(title.clone(), appearance, ClipConfig::start());
+
+                let mut title_row = Flex::row()
+                    .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                    .with_main_axis_size(MainAxisSize::Min);
+                if has_unsaved {
+                    let dot_color = appearance
+                        .theme()
+                        .sub_text_color(appearance.theme().background());
+                    title_row.add_child(
+                        Container::new(render_unsaved_changes_icon(dot_color.into()))
+                            .with_margin_right(4.)
+                            .finish(),
+                    );
+                }
+                title_row.add_child(title_text);
+
                 let mut stack = Stack::new();
-                stack.add_child(title_text);
+                stack.add_child(title_row.finish());
                 if hover_state.is_hovered() {
                     let tooltip_relative_path = tab
                         .and_then(|tab| tab.path.clone())
@@ -2215,7 +2188,27 @@ impl CodeView {
                 stack.finish()
             })
             .finish(),
-            None => render_pane_header_title_text(title, appearance, ClipConfig::start()),
+            None => {
+                let title_text =
+                    render_pane_header_title_text(title, appearance, ClipConfig::start());
+                if has_unsaved {
+                    let dot_color = appearance
+                        .theme()
+                        .sub_text_color(appearance.theme().background());
+                    let mut row = Flex::row()
+                        .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                        .with_main_axis_size(MainAxisSize::Min);
+                    row.add_child(
+                        Container::new(render_unsaved_changes_icon(dot_color.into()))
+                            .with_margin_right(4.)
+                            .finish(),
+                    );
+                    row.add_child(title_text);
+                    row.finish()
+                } else {
+                    title_text
+                }
+            }
         };
 
         render_three_column_header(
@@ -2282,7 +2275,7 @@ impl CodeView {
 
     /// Merges tabs from another `CodeView`, avoiding duplicates and updating the active tab index.
     pub fn merge_tabs(&mut self, source_code_view: &CodeView, ctx: &mut ViewContext<Self>) {
-        let existing_locations_to_idx: HashMap<BufferLocation, usize> = self
+        let existing_locations_to_idx: HashMap<LocalOrRemotePath, usize> = self
             .tab_group
             .iter()
             .enumerate()

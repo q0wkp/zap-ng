@@ -237,7 +237,7 @@ pane-new-tab-title = New tab
 terminal-banner-completions-not-working-prefix = Seems like your completions are not working (
 terminal-banner-more-info-lower = more info
 terminal-banner-more-info = More info
-terminal-banner-completions-not-working-middle = ). Enabling tmux warpification in {" "}
+terminal-banner-completions-not-working-middle = ). Enabling the SSH extension in {" "}
 terminal-banner-settings = settings
 terminal-banner-completions-not-working-suffix =  may resolve this issue.
 terminal-banner-shell-config-incompatible = Your shell configuration is incompatible with ZapNG...{"  "}
@@ -2387,6 +2387,7 @@ settings-external-editor-default-app = Default App
 
 # --- block 右键菜单(terminal/view.rs) ---
 menu-block-copy = Copy
+menu-terminal-clear-blocks = Clear Blocks
 menu-block-copy-url = Copy URL
 menu-block-copy-path = Copy path
 menu-block-show-in-finder = Show in Finder

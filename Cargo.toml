@@ -57,6 +57,7 @@ node_runtime = { path = "crates/node_runtime" }
 onboarding = { path = "crates/onboarding" }
 persistence = { path = "crates/persistence" }
 prevent_sleep = { path = "crates/prevent_sleep" }
+remote_server = { path = "crates/remote_server" }
 repo_metadata = { path = "crates/repo_metadata" }
 settings = { path = "crates/settings" }
 settings_value = { path = "crates/settings_value", default-features = false }
@@ -70,12 +71,12 @@ vim = { path = "crates/vim" }
 virtual-fs = { path = "crates/virtual_fs" }
 voice_input = { path = "crates/voice_input" }
 zap-ng = { path = "app" }
+zap_ng_assets = { path = "crates/warp_assets" }
 zap_ng_cli = { path = "crates/warp_cli" }
 zap_ng_completer = { path = "crates/warp_completer" }
 zap_ng_core = { path = "crates/warp_core" }
 zap_ng_editor = { path = "crates/editor" }
 zap_ng_features = { path = "crates/warp_features" }
-remote_server = { path = "crates/remote_server" }
 zap_ng_files = { path = "crates/warp_files" }
 zap_ng_isolation_platform = { path = "crates/isolation_platform" }
 zap_ng_logging = { path = "crates/warp_logging" }
@@ -424,6 +425,8 @@ debug = "line-tables-only"
 split-debuginfo = "unpacked"
 
 [profile.dev.package]
+# Improve the performance of core terminal logic.
+zap_ng_terminal.opt-level = 3
 # Minimize the runtime overhead of CPU profiling at the cost of a small
 # increase in compile time for this crate.
 backtrace.opt-level = 3

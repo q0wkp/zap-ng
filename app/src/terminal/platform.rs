@@ -6,9 +6,6 @@
 
 use anyhow::Result;
 
-#[allow(unused_imports)]
-use crate::{Assets, ASSETS};
-
 pub fn init() -> Result<()> {
     #[cfg(target_os = "macos")]
     mac::init()?;

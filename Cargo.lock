@@ -405,7 +405,6 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
- "zap_ng_cli",
 ]
 
 [[package]]
@@ -2718,15 +2717,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cfasttext-sys"
-version = "0.7.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "982185af4edba23861639c25e46b36e077d2d60e553c20d1341c9fbf17fdb369"
-dependencies = [
- "cc",
-]
-
-[[package]]
 name = "cfb"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4927,15 +4917,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f1f227452a390804cdb637b74a86990f2a7d7ba4b7d5693aac9b4dd6defd8d6"
 
 [[package]]
-name = "fasttext"
-version = "0.7.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd26f3978ff7b22e594af9026912da644237fd7d360889d0c5a6ac8ec4f940c8"
-dependencies = [
- "cfasttext-sys",
-]
-
-[[package]]
 name = "fax"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6195,9 +6176,6 @@ dependencies = [
 [[package]]
 name = "handlebars"
 version = "0.0.0"
-dependencies = [
- "zap_ng_ui",
-]
 
 [[package]]
 name = "hash32"
@@ -6982,7 +6960,6 @@ dependencies = [
  "candle-onnx",
  "cfg-if",
  "clap",
- "fasttext",
  "futures",
  "futures-lite 1.13.0",
  "instant",
@@ -6997,9 +6974,9 @@ dependencies = [
  "rust-embed 8.11.0",
  "serde",
  "smol_str",
- "tempfile",
  "tokenizers",
  "zap_ng_completer",
+ "zap_ng_features",
 ]
 
 [[package]]
@@ -17042,6 +17019,7 @@ dependencies = [
  "wgpu",
  "winit",
  "x11rb",
+ "zap_ng_assets",
  "zap_ng_cli",
  "zap_ng_completer",
  "zap_ng_core",
@@ -17062,6 +17040,15 @@ dependencies = [
  "zap_ng_web_event_bus",
  "zbus 5.16.0",
  "zeroize",
+]
+
+[[package]]
+name = "zap_ng_assets"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "rust-embed 8.11.0",
+ "zap_ng_ui_core",
 ]
 
 [[package]]
@@ -17624,6 +17611,8 @@ dependencies = [
 name = "zap_ng_util"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "command",
  "content_inspector",
  "dirs 6.0.0",
  "dunce",
@@ -17633,6 +17622,7 @@ dependencies = [
  "gloo",
  "hex",
  "lazy_static",
+ "log",
  "mime_guess",
  "pathdiff",
  "pin-project",

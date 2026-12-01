@@ -169,6 +169,54 @@ fn resolve_openai_api_key_uses_resolved_map_when_env_empty() {
     assert_eq!(result.as_deref(), Some("sk-from-secret"));
 }
 
+#[test]
+#[serial_test::serial]
+fn prepare_codex_environment_config_honors_codex_home() {
+    let tmp = TempDir::new().unwrap();
+    let codex_home = tmp.path().join("codex-home");
+    let working_dir = tmp.path().join("workspace");
+    fs::create_dir_all(&working_dir).unwrap();
+    let prev_codex_home = std::env::var(CODEX_HOME_ENV).ok();
+    let prev_openai_api_key = std::env::var(OPENAI_API_KEY_ENV).ok();
+    std::env::set_var(CODEX_HOME_ENV, &codex_home);
+    std::env::remove_var(OPENAI_API_KEY_ENV);
+    let resolved = HashMap::from([(
+        OsString::from(OPENAI_API_KEY_ENV),
+        OsString::from("sk-from-secret"),
+    )]);
+
+    let result = prepare_codex_environment_config(
+        &working_dir,
+        Some("system prompt"),
+        &resolved,
+        &HashMap::new(),
+        &HashMap::new(),
+        Some("gpt-5.5"),
+    );
+
+    match prev_codex_home {
+        Some(v) => std::env::set_var(CODEX_HOME_ENV, v),
+        None => std::env::remove_var(CODEX_HOME_ENV),
+    }
+    match prev_openai_api_key {
+        Some(v) => std::env::set_var(OPENAI_API_KEY_ENV, v),
+        None => std::env::remove_var(OPENAI_API_KEY_ENV),
+    }
+
+    result.unwrap();
+    assert_eq!(
+        fs::read_to_string(codex_home.join(CODEX_AGENTS_OVERRIDE_FILE_NAME)).unwrap(),
+        "system prompt"
+    );
+    let auth: Value =
+        serde_json::from_slice(&fs::read(codex_home.join(CODEX_AUTH_FILE_NAME)).unwrap()).unwrap();
+    assert_eq!(auth["OPENAI_API_KEY"], "sk-from-secret");
+    let cfg = read_codex_config(&codex_home.join(CODEX_CONFIG_TOML_FILE_NAME));
+    assert_eq!(cfg["model"].as_str(), Some("gpt-5.5"));
+    assert!(!cfg.contains_key("openai_base_url"));
+    assert!(!tmp.path().join(CODEX_CONFIG_DIR).exists());
+}
+
 fn read_codex_config(path: &std::path::Path) -> toml::Table {
     let content = fs::read_to_string(path).unwrap();
     toml::from_str(&content).unwrap()
@@ -181,16 +229,16 @@ fn prepare_codex_config_toml_writes_fresh_config() {
     let working_dir = tmp.path().join("workspace/proj");
     fs::create_dir_all(&working_dir).unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None).unwrap();
+    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
 
     let canonical = working_dir.canonicalize().unwrap();
     let key = canonical.to_string_lossy().into_owned();
     let cfg = read_codex_config(&config_path);
+    assert_eq!(cfg["check_for_update_on_startup"].as_bool(), Some(false));
     assert_eq!(
         cfg["projects"][&key]["trust_level"].as_str(),
         Some("trusted")
     );
-    assert!(!cfg.contains_key("openai_base_url"));
 }
 
 #[test]
@@ -206,7 +254,7 @@ fn prepare_codex_config_toml_preserves_unrelated_keys() {
     .unwrap();
 
     // Pass `None` for the model id so the helper preserves the user's existing `model = ...`.
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None).unwrap();
+    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
 
     let canonical = working_dir.canonicalize().unwrap();
     let key = canonical.to_string_lossy().into_owned();
@@ -229,9 +277,9 @@ fn prepare_codex_config_toml_is_idempotent() {
     let working_dir = tmp.path().join("workspace");
     fs::create_dir_all(&working_dir).unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None).unwrap();
+    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
     let after_first = fs::read_to_string(&config_path).unwrap();
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None).unwrap();
+    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
     let after_second = fs::read_to_string(&config_path).unwrap();
 
     assert_eq!(after_first, after_second);
@@ -259,7 +307,7 @@ fn prepare_codex_config_toml_upgrades_untrusted_entry() {
     )
     .unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None).unwrap();
+    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
 
     let cfg = read_codex_config(&config_path);
     assert_eq!(
@@ -278,7 +326,7 @@ fn prepare_codex_config_toml_trusts_multiple_child_repos() {
     fs::create_dir_all(repo_a.join(".git")).unwrap();
     fs::create_dir_all(repo_b.join(".git")).unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None).unwrap();
+    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
 
     let cfg = read_codex_config(&config_path);
     let projects = cfg["projects"].as_table().unwrap();
@@ -295,7 +343,7 @@ fn prepare_codex_config_toml_trusts_multiple_child_repos() {
 }
 
 #[test]
-fn prepare_codex_config_toml_keeps_existing_openai_base_url() {
+fn prepare_codex_config_toml_overwrites_stale_openai_base_url() {
     let tmp = TempDir::new().unwrap();
     let config_path = tmp.path().join("config.toml");
     let working_dir = tmp.path().join("workspace");
@@ -306,12 +354,19 @@ fn prepare_codex_config_toml_keeps_existing_openai_base_url() {
     )
     .unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        None,
+        Some("https://custom.api.openai.com/v1"),
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     assert_eq!(
         cfg["openai_base_url"].as_str(),
-        Some("https://proxy.example/v1")
+        Some("https://custom.api.openai.com/v1")
     );
 }
 
@@ -333,7 +388,7 @@ fn write_codex_mcp_servers_cli_server() {
             },
         },
     )]);
-    prepare_codex_config_toml(&config_path, &working_dir, &servers, None).unwrap();
+    prepare_codex_config_toml(&config_path, &working_dir, &servers, None, None).unwrap();
 
     let cfg = read_codex_config(&config_path);
     let mcp = &cfg["mcp_servers"]["my-mcp"];
@@ -364,7 +419,7 @@ fn write_codex_mcp_servers_sse_server() {
             },
         },
     )]);
-    prepare_codex_config_toml(&config_path, &working_dir, &servers, None).unwrap();
+    prepare_codex_config_toml(&config_path, &working_dir, &servers, None, None).unwrap();
 
     let cfg = read_codex_config(&config_path);
     let mcp = &cfg["mcp_servers"]["remote-mcp"];
@@ -390,7 +445,7 @@ fn write_codex_mcp_servers_cli_server_with_cwd() {
             },
         },
     )]);
-    prepare_codex_config_toml(&config_path, &working_dir, &servers, None).unwrap();
+    prepare_codex_config_toml(&config_path, &working_dir, &servers, None, None).unwrap();
 
     let cfg = read_codex_config(&config_path);
     let mcp = &cfg["mcp_servers"]["my-mcp"];
@@ -416,7 +471,7 @@ fn write_codex_mcp_servers_cli_server_without_cwd_omits_key() {
             },
         },
     )]);
-    prepare_codex_config_toml(&config_path, &working_dir, &servers, None).unwrap();
+    prepare_codex_config_toml(&config_path, &working_dir, &servers, None, None).unwrap();
 
     let cfg = read_codex_config(&config_path);
     let mcp = &cfg["mcp_servers"]["my-mcp"];
@@ -434,8 +489,14 @@ fn prepare_codex_config_toml_writes_model_when_specified() {
     let working_dir = tmp.path().join("workspace");
     fs::create_dir_all(&working_dir).unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), Some("gpt-5.5"))
-        .unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        Some("gpt-5.5"),
+        None,
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     assert_eq!(cfg["model"].as_str(), Some("gpt-5.5"));
@@ -454,8 +515,14 @@ fn prepare_codex_config_toml_writes_model_migration_for_older_model() {
     let working_dir = tmp.path().join("workspace");
     fs::create_dir_all(&working_dir).unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), Some("gpt-5.2"))
-        .unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        Some("gpt-5.2"),
+        None,
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     assert_eq!(cfg["model"].as_str(), Some("gpt-5.2"));
@@ -474,8 +541,14 @@ fn prepare_codex_config_toml_skips_model_for_default_sentinel() {
     let working_dir = tmp.path().join("workspace");
     fs::create_dir_all(&working_dir).unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), Some("default"))
-        .unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        Some("default"),
+        None,
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     assert!(
@@ -497,7 +570,7 @@ fn prepare_codex_config_toml_skips_model_when_none() {
     let working_dir = tmp.path().join("workspace");
     fs::create_dir_all(&working_dir).unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None).unwrap();
+    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
 
     let cfg = read_codex_config(&config_path);
     assert!(
@@ -530,4 +603,103 @@ fn find_child_git_repos_returns_empty_when_dir_missing() {
     let tmp = TempDir::new().unwrap();
     let missing = tmp.path().join("does-not-exist");
     assert!(find_child_git_repos(&missing).is_empty());
+}
+
+#[test]
+#[serial_test::serial]
+fn resolve_openai_base_url_from_secret_returns_base_url_when_typed_secret_active() {
+    // When the typed OpenAI secret is the active API key source, the base URL
+    // should be extracted from the structured secret.
+    let prev = std::env::var(OPENAI_API_KEY_ENV).ok();
+    std::env::remove_var(OPENAI_API_KEY_ENV);
+
+    let secrets = HashMap::from([(
+        "openai-key".to_string(),
+        ManagedSecretValue::openai_api_key(
+            "sk-test",
+            Some("https://us.api.openai.com/v1".to_string()),
+        ),
+    )]);
+    let resolved_env =
+        HashMap::from([(OsString::from("OPENAI_API_KEY"), OsString::from("sk-test"))]);
+
+    let result = resolve_openai_base_url_from_secret(&secrets, &resolved_env);
+
+    if let Some(v) = prev {
+        std::env::set_var(OPENAI_API_KEY_ENV, v);
+    }
+    assert_eq!(result.as_deref(), Some("https://us.api.openai.com/v1"));
+}
+
+#[test]
+#[serial_test::serial]
+fn resolve_openai_base_url_from_secret_returns_none_when_worker_env_wins() {
+    // When a worker-injected OPENAI_API_KEY already exists in process env,
+    // the typed-secret base_url should NOT be applied.
+    let prev = std::env::var(OPENAI_API_KEY_ENV).ok();
+    std::env::set_var(OPENAI_API_KEY_ENV, "sk-worker-key");
+
+    let secrets = HashMap::from([(
+        "openai-key".to_string(),
+        ManagedSecretValue::openai_api_key(
+            "sk-secret",
+            Some("https://us.api.openai.com/v1".to_string()),
+        ),
+    )]);
+    let resolved_env = HashMap::new();
+
+    let result = resolve_openai_base_url_from_secret(&secrets, &resolved_env);
+
+    match prev {
+        Some(v) => std::env::set_var(OPENAI_API_KEY_ENV, v),
+        None => std::env::remove_var(OPENAI_API_KEY_ENV),
+    }
+    assert_eq!(result, None);
+}
+
+#[test]
+#[serial_test::serial]
+fn resolve_openai_base_url_from_secret_returns_none_when_no_base_url() {
+    // When the typed OpenAI secret has no base_url, None is returned.
+    let prev = std::env::var(OPENAI_API_KEY_ENV).ok();
+    std::env::remove_var(OPENAI_API_KEY_ENV);
+
+    let secrets = HashMap::from([(
+        "openai-key".to_string(),
+        ManagedSecretValue::openai_api_key("sk-test", None),
+    )]);
+    let resolved_env =
+        HashMap::from([(OsString::from("OPENAI_API_KEY"), OsString::from("sk-test"))]);
+
+    let result = resolve_openai_base_url_from_secret(&secrets, &resolved_env);
+
+    if let Some(v) = prev {
+        std::env::set_var(OPENAI_API_KEY_ENV, v);
+    }
+    assert_eq!(result, None);
+}
+
+#[test]
+#[serial_test::serial]
+fn resolve_openai_base_url_from_secret_returns_none_when_api_key_not_in_resolved() {
+    // When OPENAI_API_KEY is not in the resolved env vars (e.g. the secret was
+    // skipped due to collision), the base URL should not be applied.
+    let prev = std::env::var(OPENAI_API_KEY_ENV).ok();
+    std::env::remove_var(OPENAI_API_KEY_ENV);
+
+    let secrets = HashMap::from([(
+        "openai-key".to_string(),
+        ManagedSecretValue::openai_api_key(
+            "sk-test",
+            Some("https://us.api.openai.com/v1".to_string()),
+        ),
+    )]);
+    let resolved_env = HashMap::new();
+
+    let result = resolve_openai_base_url_from_secret(&secrets, &resolved_env);
+
+    if let Some(v) = prev {
+        std::env::set_var(OPENAI_API_KEY_ENV, v);
+    }
+    assert_eq!(result, None);
 }

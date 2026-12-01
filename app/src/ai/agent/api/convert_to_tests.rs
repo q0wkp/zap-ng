@@ -66,6 +66,8 @@ fn transfer_control_finished_result_converts_to_tool_call_result_input() {
                     block_id: block_id.clone(),
                     output: "done".to_string(),
                     exit_code: ExitCode::from(17),
+                    start_ts: None,
+                    completed_ts: None,
                 },
             ),
         })

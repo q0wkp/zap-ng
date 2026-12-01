@@ -19,6 +19,8 @@ license.workspace = true
 name = "warp_util"
 
 [dependencies]
+anyhow.workspace = true
+command.workspace = true
 content_inspector = "0.2.4"
 pathdiff = "0.2.1"
 rand.workspace = true
@@ -35,6 +37,7 @@ serde.workspace = true
 serde_json.workspace = true
 pin-project.workspace = true
 futures-util.workspace = true
+log.workspace = true
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 gloo.workspace = true

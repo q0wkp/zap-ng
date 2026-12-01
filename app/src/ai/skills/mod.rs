@@ -36,5 +36,7 @@ cfg_if::cfg_if! {
         };
         #[allow(unused_imports)]
         pub use skill_manager::SkillWatcher;
+        #[cfg(test)]
+        pub use skill_manager::BundledSkillActivation;
     }
 }
