@@ -10,6 +10,7 @@
 
 pub mod crypto;
 pub mod gist_client;
+pub mod store;
 pub mod sync_engine;
 pub mod types;
 
