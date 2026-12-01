@@ -225,6 +225,7 @@ use crate::ai::agent::{
 };
 #[cfg(feature = "local_fs")]
 use crate::ai::agent::{CurrentHead, DiffBase};
+use crate::ai::agent_conversations_model::{AgentConversationsModel, AgentConversationsModelEvent};
 use crate::ai::ambient_agents::{conversation_output_status_from_conversation, AmbientAgentTaskId};
 use crate::ai::blocklist::agent_view::agent_input_footer::toolbar_item::AgentToolbarItemKind;
 use crate::ai::blocklist::agent_view::{
@@ -2711,6 +2712,21 @@ pub struct TerminalView {
 
     ambient_agent_view_model: ModelHandle<ambient_agent::AmbientAgentViewModel>,
 
+    /// Conversation details panel (side panel showing conversation/task metadata).
+    /// Available for cloud Oz runs and for any active local AI conversation.
+    conversation_details_panel:
+        ViewHandle<crate::ai::conversation_details_panel::ConversationDetailsPanel>,
+    /// Whether the conversation details panel is currently open.
+    is_conversation_details_panel_open: bool,
+    /// Whether we've already auto-opened the panel when the agent started running.
+    /// This prevents re-opening the panel if the user manually closes it. Only set
+    /// by the cloud-mode auto-open path; local conversations require the user to
+    /// click the pane-header toggle button to open the panel.
+    has_auto_opened_conversation_details_panel: bool,
+    /// Mouse state handle for the conversation details panel toggle button in the pane header.
+    /// Only available on non-WASM platforms (WASM uses a per-window button instead).
+    #[cfg(not(target_arch = "wasm32"))]
+    conversation_details_panel_toggle_mouse_state: warpui::elements::MouseStateHandle,
     /// Mouse state handle for the ambient agent cancel button in the pane header.
     ambient_agent_cancel_mouse_state: warpui::elements::MouseStateHandle,
 
@@ -3455,7 +3471,38 @@ impl TerminalView {
 
         ctx.subscribe_to_model(&ai_controller, |me, handle, event, ctx| {
             me.handle_ai_controller_event(handle, event, ctx);
+            // Refresh the conversation details panel when agent output completes
+            // (may include new artifacts, run time, credits). This applies to both
+            // cloud-task-backed and local AI conversations as long as the panel is open.
+            if matches!(
+                event,
+                BlocklistAIControllerEvent::FinishedReceivingOutput { .. }
+            ) && me.is_conversation_details_panel_open
+            {
+                me.fetch_and_update_conversation_details_panel(ctx);
+            }
         });
+
+        // Subscribe to agent conversations model for task status updates
+        ctx.subscribe_to_model(
+            &AgentConversationsModel::handle(ctx),
+            |me, _, event, ctx| {
+                let should_refresh_details_panel = matches!(
+                    event,
+                    AgentConversationsModelEvent::TasksUpdated
+                        | AgentConversationsModelEvent::ConversationUpdated { .. }
+                        | AgentConversationsModelEvent::ConversationArtifactsUpdated { .. }
+                );
+                // Only refresh panel if it's currently open (avoids unnecessary work)
+                if should_refresh_details_panel
+                    && me.is_conversation_details_panel_open
+                    && me.ambient_agent_view_model.as_ref(ctx).is_ambient_agent()
+                {
+                    me.fetch_and_update_conversation_details_panel(ctx);
+                    ctx.notify();
+                }
+            },
+        );
 
         let _ = ctx.spawn_stream_local(
             throttle(WAKEUP_THROTTLE_PERIOD, wakeups_rx),
@@ -3965,6 +4012,29 @@ impl TerminalView {
             })
         });
 
+        // Conversation details panel (cloud Oz runs and any active local AI conversation).
+        let conversation_details_panel = ctx.add_typed_action_view(|ctx| {
+            crate::ai::conversation_details_panel::ConversationDetailsPanel::new(
+                false, // don't show "Open" button since we're already viewing the conversation
+                320.0, // initial width
+                ctx,
+            )
+        });
+        ctx.subscribe_to_view(&conversation_details_panel, |me, _, event, ctx| {
+            use crate::ai::conversation_details_panel::ConversationDetailsPanelEvent;
+            match event {
+                ConversationDetailsPanelEvent::Close => {
+                    me.is_conversation_details_panel_open = false;
+                    ctx.notify();
+                }
+                ConversationDetailsPanelEvent::OpenPlanNotebook { notebook_uid } => {
+                    // ZapNG opens local plan documents directly in the panel; this
+                    // wasm-era event is kept for API compatibility.
+                    let _ = notebook_uid;
+                }
+            }
+        });
+
         let window_id = ctx.window_id();
         let mut terminal_view = Self {
             model,
@@ -4120,6 +4190,11 @@ impl TerminalView {
             agent_view_back_button,
             is_using_conversation_for_pane_header_title: false,
             ambient_agent_view_model,
+            conversation_details_panel,
+            is_conversation_details_panel_open: false,
+            has_auto_opened_conversation_details_panel: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            conversation_details_panel_toggle_mouse_state: Default::default(),
             ambient_agent_cancel_mouse_state: Default::default(),
 
             is_pending_aws_login: false,
@@ -5332,6 +5407,25 @@ impl TerminalView {
         };
         if !should_handle {
             return;
+        }
+        // If the conversation details panel is open and showing an active local
+        // AI conversation in this terminal view, refresh its data when status,
+        // artifacts, exchanges, or metadata change. Mirrors the WASM transcript
+        // panel refresh logic in `Workspace::handle_history_model_event` for
+        // APP-3595.
+        if self.is_conversation_details_panel_open
+            && matches!(
+                event,
+                BlocklistAIHistoryEvent::UpdatedConversationStatus { .. }
+                    | BlocklistAIHistoryEvent::UpdatedConversationMetadata { .. }
+                    | BlocklistAIHistoryEvent::UpdatedConversationArtifacts { .. }
+                    | BlocklistAIHistoryEvent::UpdatedStreamingExchange { .. }
+                    | BlocklistAIHistoryEvent::AppendedExchange { .. }
+                    | BlocklistAIHistoryEvent::SetActiveConversation { .. }
+                    | BlocklistAIHistoryEvent::RestoredConversations { .. }
+            )
+        {
+            self.fetch_and_update_conversation_details_panel(ctx);
         }
         match event {
             BlocklistAIHistoryEvent::AppendedExchange {
@@ -7067,6 +7161,28 @@ impl TerminalView {
     ) -> Option<AmbientAgentTaskId> {
         let model = self.model.lock();
         self.ambient_agent_task_id_for_details_panel_from_model(&model, app)
+    }
+
+    /// Whether the conversation details side panel should be available in the
+    /// pane header / pane layout for this terminal view.
+    fn can_show_conversation_details_ui_from_model(
+        &self,
+        model: &TerminalModel,
+        app: &AppContext,
+    ) -> bool {
+        self.ambient_agent_task_id_for_details_panel_from_model(model, app)
+            .is_some()
+            || BlocklistAIHistoryModel::as_ref(app)
+                .active_conversation(self.view_id)
+                .is_some_and(|conversation| !conversation.is_empty())
+    }
+
+    /// Convenience wrapper around
+    /// [`Self::can_show_conversation_details_ui_from_model`] that locks the
+    /// terminal model. Do not call from contexts that already hold the lock.
+    fn can_show_conversation_details_ui(&self, app: &AppContext) -> bool {
+        let model = self.model.lock();
+        self.can_show_conversation_details_ui_from_model(&model, app)
     }
 
     pub fn active_session(&self) -> &ModelHandle<ActiveSession> {
@@ -24800,6 +24916,7 @@ impl TypedActionView for TerminalView {
             | OpenConversationsPalette
             | ExitAgentView
             | StartNewAgentConversation
+            | ToggleConversationDetailsPanel
             | CancelAmbientAgentTask
             | OpenInlineHistoryMenu
             | OpenModelSelector
@@ -25805,6 +25922,14 @@ impl TypedActionView for TerminalView {
             AwsCliNotInstalledBanner(action) => {
                 self.handle_aws_cli_not_installed_banner_action(*action, ctx);
             }
+            ToggleConversationDetailsPanel => {
+                let will_open = !self.is_conversation_details_panel_open;
+                self.is_conversation_details_panel_open = will_open;
+                if will_open {
+                    self.fetch_and_update_conversation_details_panel(ctx);
+                }
+                ctx.notify();
+            }
             CancelAmbientAgentTask => {
                 self.ambient_agent_view_model.update(ctx, |model, ctx| {
                     model.cancel_task(ctx);
@@ -25863,8 +25988,6 @@ impl View for TerminalView {
         let appearance = Appearance::as_ref(app);
         let semantic_selection = SemanticSelection::as_ref(app);
         let model = self.model.lock();
-        let ambient_agent_task_id_for_details_panel =
-            self.ambient_agent_task_id_for_details_panel_from_model(&model, app);
         let input_mode = if FeatureFlag::AgentView.is_enabled()
             && self.agent_view_controller.as_ref(app).is_fullscreen()
         {
@@ -26308,8 +26431,35 @@ impl View for TerminalView {
             element
         };
 
-        let _ = ambient_agent_task_id_for_details_panel;
-        final_element
+        // Wrap with conversation details panel on the right if open.
+        // On WASM, the panel is rendered in the wasm_view instead.
+        //
+        // Use the `_from_model` variant since `render` already holds
+        // `self.model.lock()` and the task-id lookup would otherwise re-lock.
+        let should_show_panel = !cfg!(target_family = "wasm")
+            && self.is_conversation_details_panel_open
+            && self.can_show_conversation_details_ui_from_model(&model, app);
+
+        if should_show_panel {
+            // Wrap panel with agent view background for visual consistency
+            let panel_with_background =
+                Container::new(ChildView::new(&self.conversation_details_panel).finish())
+                    .with_background(agent_view_bg_fill(app))
+                    .finish();
+
+            Container::new(
+                Flex::row()
+                    .with_main_axis_size(warpui::elements::MainAxisSize::Max)
+                    .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+                    .with_child(Shrinkable::new(1., final_element).finish())
+                    .with_child(panel_with_background)
+                    .finish(),
+            )
+            .with_border(Border::top(1.0).with_border_fill(appearance.theme().outline()))
+            .finish()
+        } else {
+            final_element
+        }
     }
 
     fn on_focus(&mut self, focus_ctx: &FocusContext, ctx: &mut ViewContext<Self>) {
