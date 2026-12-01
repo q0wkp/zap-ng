@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the WSL and MSYS2 path conversions and the shell argument from the path helpers; renamed the Warp and Zap names to ZapNG.
 
 use typed_path::{TypedPath, TypedPathBuf};
-use warpui::platform::OperatingSystem;
+use warpui_core::platform::OperatingSystem;
 
 fn use_unix_paths() -> bool {
     OperatingSystem::get().is_linux() || OperatingSystem::get().is_mac()

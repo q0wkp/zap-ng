@@ -39,14 +39,14 @@ objc2-app-kit.workspace = true
 objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true
 tempfile.workspace = true
-zap_ng_ui.workspace = true
+zap_ng_ui_core.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 ashpd.workspace = true
 futures.workspace = true
 image.workspace = true
 url.workspace = true
-zap_ng_ui.workspace = true
+zap_ng_ui_core.workspace = true
 x11rb = { workspace = true, features = ["xtest"] }
 zbus.workspace = true
 

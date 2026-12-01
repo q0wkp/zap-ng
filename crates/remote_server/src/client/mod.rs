@@ -15,7 +15,7 @@ use futures::channel::oneshot;
 use futures::io::{AsyncRead, AsyncWrite};
 use warp_core::{safe_error, safe_warn, SessionId};
 use warp_util::standardized_path::StandardizedPath;
-use warpui::r#async::{executor, FutureExt as _, TransportStream};
+use warpui_core::r#async::{executor, FutureExt as _, TransportStream};
 
 use crate::codebase_index_proto::{
     proto_to_codebase_index_status_updated, proto_to_codebase_index_statuses_snapshot,

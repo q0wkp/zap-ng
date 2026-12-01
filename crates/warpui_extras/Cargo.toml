@@ -33,7 +33,7 @@ serde_json = { workspace = true, optional = true }
 sha2.workspace = true
 toml_edit = { workspace = true, optional = true }
 thiserror.workspace = true
-zap_ng_ui.workspace = true
+zap_ng_ui_core.workspace = true
 
 [dev-dependencies]
 # Enable the `test-util` feature for our own package when running tests.

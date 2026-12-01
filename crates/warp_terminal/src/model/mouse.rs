@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use warpui::event::ModifiersState;
+use warpui_core::event::ModifiersState;
 
 use super::indexing::Point;
 

@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use warpui::color::ColorU;
+use warpui_core::color::ColorU;
 
 use self::contrast::{high_enough_contrast, pick_constrasting_color, MinimumAllowedContrast};
 

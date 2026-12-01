@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 
-use warpui::{Entity, SingletonEntity};
+use warpui_core::{Entity, SingletonEntity};
 
 use crate::client::{
     IdentityTokenOptions, ManagedSecretConfigs, ManagedSecretsClient, SecretOwner,

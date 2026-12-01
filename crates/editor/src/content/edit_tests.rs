@@ -12,11 +12,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rangemap::RangeSet;
 use string_offset::CharOffset;
 use warp_core::features::FeatureFlag;
-use warpui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
-use warpui::fonts::{Properties, Style, Weight};
-use warpui::image_cache::ImageType;
-use warpui::text_layout::{LayoutCache, StyleAndFont, TextStyle};
-use warpui::{App, SingletonEntity};
+use warpui_core::assets::asset_cache::{AssetCache, AssetSource, AssetState};
+use warpui_core::fonts::{Properties, Style, Weight};
+use warpui_core::image_cache::ImageType;
+use warpui_core::text_layout::{LayoutCache, StyleAndFont, TextStyle};
+use warpui_core::{App, SingletonEntity};
 
 use super::{
     BlockLocation, LayOutArgs, LayoutTask, MAX_LAYOUT_CONTENT_CHARS_PER_PARALLEL_CHUNK,

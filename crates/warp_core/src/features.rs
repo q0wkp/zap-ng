@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 pub use warp_features::*;
-use warpui::platform::menu::{CustomMenuItem, MenuItem, MenuItemPropertyChanges};
+use warpui_core::platform::menu::{CustomMenuItem, MenuItem, MenuItemPropertyChanges};
 fn feature_flag_menu_item(flag: FeatureFlag) -> MenuItem {
     MenuItem::Custom(CustomMenuItem::new(
         &format!("{flag:?}"),

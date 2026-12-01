@@ -14,7 +14,7 @@ license.workspace = true
 [dependencies]
 rangemap.workspace = true
 arborium.workspace = true
-zap_ng_ui.workspace = true
+zap_ng_ui_core.workspace = true
 zap_ng_editor.workspace = true
 languages.workspace = true
 futures.workspace = true

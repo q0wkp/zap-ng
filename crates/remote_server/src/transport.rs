@@ -23,7 +23,7 @@ use std::pin::Pin;
 
 use async_channel::Receiver;
 use serde::Serialize;
-use warpui::r#async::executor;
+use warpui_core::r#async::executor;
 
 use crate::client::{ClientEvent, RemoteServerClient};
 use crate::manager::RemoteServerExitStatus;

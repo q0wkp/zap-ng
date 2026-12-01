@@ -10,7 +10,7 @@ use async_channel::Sender;
 use async_fs::OpenOptions;
 use futures::channel::oneshot;
 use futures::AsyncWriteExt as _;
-use warpui::r#async::executor::{Background, BackgroundTask};
+use warpui_core::r#async::executor::{Background, BackgroundTask};
 
 pub mod manager;
 

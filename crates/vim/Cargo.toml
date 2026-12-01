@@ -12,7 +12,7 @@ license.workspace = true
 
 [dependencies]
 zap_ng_core.workspace = true
-zap_ng_ui.workspace = true
+zap_ng_ui_core.workspace = true
 log.workspace = true
 itertools.workspace = true
 string-offset.workspace = true

@@ -218,6 +218,7 @@ zap_ng_ssh_manager.workspace = true
 zap_ng_sftp = { path = "../crates/zap_ng_sftp" }
 zap_ng_util.workspace = true
 zap_ng_ui = { workspace = true, features = ["schema_gen", "settings_value"] }
+zap_ng_ui_core.workspace = true
 voice_input = { workspace = true, optional = true }
 zap_ng_ui_extras = { workspace = true, features = ["default", "user_preferences-toml"] }
 syntax_tree.workspace = true
@@ -383,6 +384,7 @@ zap_ng_core = { workspace = true, features = ["test-util"] }
 zap_ng_editor = { workspace = true, features = ["test-util"] }
 zap_ng_terminal = { workspace = true, features = ["test-util"] }
 zap_ng_ui = { workspace = true, features = ["test-util"] }
+zap_ng_ui_core = { workspace = true, features = ["test-util"] }
 zap_ng_ui_extras = { workspace = true, features = ["test-util"] }
 zap_ng_files = { workspace = true, features = ["test-util"] }
 repo_metadata = { workspace = true, features = ["test-util"] }
