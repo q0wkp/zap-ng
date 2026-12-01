@@ -30,10 +30,12 @@ use crate::ai::blocklist::{
     QueuedQueryOrigin,
 };
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::update_manager::UpdateManager;
 use crate::code_review::git_status_update::GitRepoStatusModel;
 #[cfg(feature = "local_fs")]
 use crate::code_review::github_repo_model::GitHubRepoModel;
+use crate::network::NetworkStatus;
+use crate::server::cloud_objects::update_manager::UpdateManager;
+use crate::server::sync_queue::SyncQueue;
 use crate::terminal::cli_agent_sessions::{
     CLIAgentInputEntrypoint, CLIAgentInputState, CLIAgentSession, CLIAgentSessionContext,
     CLIAgentSessionStatus, CLIAgentSessionsModel,
@@ -133,6 +135,8 @@ fn build_test_context_model(app: &mut App) -> ModelHandle<BlocklistAIContextMode
     let terminal_view_id = EntityId::new();
 
     app.add_singleton_model(CloudModel::mock);
+    app.add_singleton_model(|_| NetworkStatus::new());
+    app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(UpdateManager::mock);
 
     let ambient_agent_view_model =

@@ -39,10 +39,10 @@ use crate::ai::mcp::{
     TransportType,
 };
 use crate::banner::{Banner, BannerTextContent};
-use crate::cloud_object::update_manager::InitiatedBy;
-use crate::cloud_object::{CloudObject, CloudObjectUuidLookup, Space};
+use crate::cloud_object::{CloudObject, Space};
 use crate::code::editor::view::{CodeEditorRenderOptions, CodeEditorView};
 use crate::persistence::ModelEvent;
+use crate::server::cloud_objects::update_manager::InitiatedBy;
 use crate::server::telemetry::{MCPTemplateCreationSource, TelemetryEvent};
 use crate::settings_view::mcp_servers::destructive_mcp_confirmation_dialog::{
     DestructiveMCPConfirmationDialog, DestructiveMCPConfirmationDialogEvent,

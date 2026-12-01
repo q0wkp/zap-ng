@@ -5,7 +5,6 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use chrono::Utc;
-use cloud_object_client::MockObjectClient;
 use lazy_static::lazy_static;
 use settings::{RespectUserSyncSetting, SyncToCloud};
 use warpui::{App, ModelHandle};
@@ -68,7 +67,7 @@ fn initialize_app(app: &mut App, cached_objects: Vec<Box<dyn CloudObject>>) {
     app.add_singleton_model(AuthManager::new_for_test);
     app.add_singleton_model(|ctx| UserWorkspaces::mock(vec![TEST_WORKSPACE.clone()], ctx));
     app.add_singleton_model(|_ctx| CloudModel::new(None, cached_objects, None));
-    app.add_singleton_model(|ctx| UpdateManager::new(None, ctx));
+    app.add_singleton_model(|ctx| UpdateManager::new(None, None, ctx));
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
     app.add_singleton_model(CloudViewModel::new);
     app.add_singleton_model(|_| ObjectActions::new(Vec::new()));

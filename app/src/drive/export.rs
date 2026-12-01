@@ -30,7 +30,7 @@ use crate::view_components::DismissibleToast;
 use crate::workspace::{active_terminal_in_window, ToastStack};
 #[cfg(feature = "local_fs")]
 use crate::{
-    cloud_object::update_manager::get_duplicate_object_name, notebooks::export_notebook,
+    notebooks::export_notebook, server::cloud_objects::update_manager::get_duplicate_object_name,
     view_components::ToastLink, workflows::export_workflow::export_serialize,
     workspace::WorkspaceAction,
 };

@@ -4,24 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added per-profile prompt overrides for BYOP models, defaulting to automatic; renamed the Warp and Zap names to ZapNG.
 pub use cloud_object_models::{
-    prompt_overrides, AIExecutionProfile, ActionPermission, AgentModeCommandExecutionPredicate,
-    AskUserQuestionPermission, CloudAIExecutionProfile, CloudAIExecutionProfileModel,
-    ComputerUsePermission, RunAgentsPermission, WriteToPtyPermission,
-    DEFAULT_COMMAND_EXECUTION_ALLOWLIST, DEFAULT_COMMAND_EXECUTION_DENYLIST,
+    prompt_overrides, AIExecutionProfile, ActionPermission, AskUserQuestionPermission,
+    CloudAIExecutionProfile, CloudAIExecutionProfileModel, ComputerUsePermission,
+    WriteToPtyPermission, DEFAULT_COMMAND_EXECUTION_ALLOWLIST,
 };
 use markdown_parser::{FormattedTextFragment, FormattedTextInline};
 use warp_core::features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
 use super::llms::{LLMContextWindow, LLMInfo, LLMPreferences, LLMProvider};
-use crate::cloud_object::model::generic_string_model::{
-    GenericStringModel, GenericStringObjectId, StringModel,
-};
-use crate::cloud_object::model::json_model::{JsonModel, JsonSerializer};
+use crate::cloud_object::model::generic_string_model::StringModel;
+use crate::cloud_object::model::json_model::JsonModel;
 use crate::cloud_object::{
-    GenericCloudObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
-    UniquePer,
+    GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType, Revision, UniquePer,
 };
+use crate::server::sync_queue::QueueItem;
 use crate::settings::AISettings;
 
 pub const PROFILE_NAME_MAX_LENGTH: usize = 50;
@@ -192,6 +189,18 @@ impl StringModel for AIExecutionProfile {
 
     fn should_clear_on_unique_key_conflict(&self) -> bool {
         true
+    }
+
+    fn update_object_queue_item(
+        &self,
+        revision_ts: Option<Revision>,
+        object: &Self::CloudObjectType,
+    ) -> QueueItem {
+        QueueItem::UpdateAIExecutionProfile {
+            model: object.model().clone().into(),
+            id: object.id,
+            revision: revision_ts.or_else(|| object.metadata.revision.clone()),
+        }
     }
 
     fn uniqueness_key(&self) -> Option<GenericStringObjectUniqueKey> {

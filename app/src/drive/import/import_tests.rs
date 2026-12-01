@@ -11,8 +11,8 @@ use warpui::App;
 
 use super::expand_dirs;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::update_manager::UpdateManager;
 use crate::network::NetworkStatus;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider};
 

@@ -33,6 +33,8 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::sync::Arc;
 
+use anyhow::Result;
+use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use derivative::Derivative;
 use lazy_static::lazy_static;
@@ -43,6 +45,7 @@ use warp_core::features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
 use self::breadcrumbs::ContainingObject;
+use self::model::actions::ObjectActions;
 use self::model::generic_string_model::{
     GenericStringModel, GenericStringObjectId, Serializer, StringModel,
 };
@@ -53,9 +56,8 @@ use crate::channel::ChannelState;
 use crate::drive::items::WarpDriveItem;
 use crate::drive::{CloudObjectTypeAndId, OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
 use crate::persistence::ModelEvent;
-use crate::server::ids::{
-    ClientId, HashableId, HashedSqliteId, ObjectUid, ServerId, SyncId, ToServerId,
-};
+use crate::server::ids::{HashableId, HashedSqliteId, ObjectUid, ServerId, SyncId, ToServerId};
+use crate::server::sync_queue::QueueItem;
 use crate::server_time::ServerTimestamp;
 use crate::util::time_format::format_approx_duration_from_now_utc;
 use crate::workflows::{CloudWorkflow, WorkflowSource};
@@ -66,8 +68,6 @@ pub mod breadcrumbs;
 pub mod grab_edit_access_modal;
 pub mod model;
 pub mod toast_message;
-pub mod update_manager;
-
 pub use cloud_objects::cloud_object::*;
 
 /// A CloudObject represents
@@ -156,6 +156,24 @@ pub trait CloudObject: Debug {
 
     /// Returns the "upsert" event for inserting / updating this object in the SQLite DB.
     fn upsert_event(&self) -> ModelEvent;
+
+    /// Returns an optional UpdatedObjectInput to use during initial load, where
+    /// the object's timestamps are sent to the server for comparison.
+    fn versions(&self, app: &AppContext) -> Option<UpdatedObjectInput>;
+
+    /// Returns an optional sync queue item of this object that would allow it to
+    /// created properly on the server. Returns None if it's already been created
+    /// server-side.
+    fn create_object_queue_item(
+        &self,
+        entrypoint: CloudObjectEventEntrypoint,
+        initiated_by: crate::server::cloud_objects::update_manager::InitiatedBy,
+    ) -> Option<QueueItem>;
+
+    /// Returns a sync queue item of this object that would allow it to be updated
+    /// properly on the server.  Takes an optional revision_ts to set as the revision
+    /// in the sync queue item.
+    fn update_object_queue_item(&self, revision_ts: Option<Revision>) -> QueueItem;
 
     // Returns the name of the object.
     fn display_name(&self) -> String;
@@ -421,6 +439,8 @@ pub trait CloudObject: Debug {
 ///
 /// When building new model types (e.g. for settings or launch configs) we should just
 /// have to implement this trait, and not the entire CloudObject trait.
+#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[cfg_attr(target_family = "wasm", async_trait(?Send))]
 pub trait CloudModelType: Debug + Clone + Send + Sync {
     /// The associated CloudObject type for this model (e.g. CloudNotebook, CloudWorkflow, etc)
     type CloudObjectType: CloudObject + 'static;
@@ -473,8 +493,38 @@ pub trait CloudModelType: Debug + Clone + Send + Sync {
     /// Returns a bulk upsert event for putting a list of this model into the SQLite database.
     fn bulk_upsert_event(objects: &[Self::CloudObjectType]) -> ModelEvent;
 
+    /// Returns the sync queue item for creating this model on the server.
+    fn create_object_queue_item(
+        &self,
+        object: &Self::CloudObjectType,
+        entrypoint: CloudObjectEventEntrypoint,
+        initiated_by: crate::server::cloud_objects::update_manager::InitiatedBy,
+    ) -> Option<QueueItem>;
+
+    /// Returns the sync queue item for updating this model on the server.
+    /// Takes an optional revision timestamp to set in the queue item.
+    fn update_object_queue_item(
+        &self,
+        revision_ts: Option<Revision>,
+        object: &Self::CloudObjectType,
+    ) -> QueueItem;
+
     /// Returns a serialized model.
     fn serialized(&self) -> SerializedModel;
+
+    /// Sends a request to the server to create this model.
+    async fn send_create_request(
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        request: CreateObjectRequest,
+    ) -> Result<CreateCloudObjectResult>;
+
+    /// Sends a request to the server to update this model.
+    async fn send_update_request(
+        &self,
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        server_id: ServerId,
+        revision: Option<Revision>,
+    ) -> Result<UpdateCloudObjectResult<GenericServerObject<Self::IdType, Self>>>;
 
     /// Returns whether this model type supports being moved to the given space.
     fn can_move_to_space(&self, _current_space: Space, _new_space: Space) -> bool {
@@ -592,6 +642,37 @@ where
         self.model().warn_if_unsaved_at_quit()
     }
 
+    fn versions(&self, app: &AppContext) -> Option<UpdatedObjectInput> {
+        match (self.id, self.metadata.revision.as_ref()) {
+            (SyncId::ServerId(id), Some(revision)) => {
+                let actions_ts = ObjectActions::as_ref(app)
+                    .get_latest_processed_at_ts(&self.id.uid())
+                    .map(|t| t.into());
+                Some(UpdatedObjectInput {
+                    uid: id.into(),
+                    revision_ts: Some(revision.timestamp()),
+                    metadata_ts: self.metadata.metadata_last_updated_ts,
+                    permissions_ts: self.permissions.permissions_last_updated_ts,
+                    actions_ts,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    fn create_object_queue_item(
+        &self,
+        entrypoint: CloudObjectEventEntrypoint,
+        initiated_by: crate::server::cloud_objects::update_manager::InitiatedBy,
+    ) -> Option<QueueItem> {
+        self.model()
+            .create_object_queue_item(self, entrypoint, initiated_by)
+    }
+
+    fn update_object_queue_item(&self, revision_ts: Option<Revision>) -> QueueItem {
+        self.model().update_object_queue_item(revision_ts, self)
+    }
+
     fn metadata(&self) -> &CloudObjectMetadata {
         &self.metadata
     }
@@ -640,8 +721,25 @@ where
     }
 
     fn replace_object_with_conflict(&mut self) {
+        let mut new_conflict = ConflictStatus::NoConflicts;
+        std::mem::swap(&mut new_conflict, &mut self.conflict_status);
+
         self.set_pending_content_changes_status(CloudObjectSyncStatus::NoLocalChanges);
-        self.conflict_status = ConflictStatus::NoConflicts;
+
+        if let ConflictStatus::ConflictingChanges { object } = new_conflict {
+            if self.model().should_update_after_server_conflict() {
+                // Update metadata revision from the server object.
+                self.metadata.update_revision_from_server(&object.metadata);
+                // Update the model from the server.
+                self.set_model(object.model.clone());
+                // Update conflict status - this may create a new conflict if there are pending changes.
+                if self.metadata.has_pending_content_changes() {
+                    self.conflict_status = ConflictStatus::ConflictingChanges { object };
+                } else {
+                    self.conflict_status = ConflictStatus::NoConflicts;
+                }
+            }
+        }
     }
 
     fn set_server_id(&mut self, server_id: ServerId) {

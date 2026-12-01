@@ -7,7 +7,9 @@
 use warpui::AppContext;
 
 use super::{CloudObject, GenericStringObjectFormat, JsonObjectType, ObjectType};
-use crate::cloud_object::update_manager::{InitiatedBy, ObjectOperation, OperationSuccessType};
+use crate::server::cloud_objects::update_manager::{
+    InitiatedBy, ObjectOperation, OperationSuccessType,
+};
 
 pub struct CloudObjectToastMessage;
 

@@ -250,6 +250,7 @@ zap_ng_isolation_platform.workspace = true
 zap_ng_ripgrep.workspace = true
 zap_ng_managed_secrets.workspace = true
 zap_ng_sync = { path = "../crates/zap_ng_sync" }
+zap_ng_drive_client = { path = "../crates/zap_ng_drive_client" }
 local_control.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -47,11 +47,14 @@ use crate::app_state::AppState;
 use crate::auth::PersistedCurrentUserInformation;
 use crate::cloud_object::model::actions::ObjectAction;
 use crate::cloud_object::model::generic_string_model::CloudStringObject;
-use crate::cloud_object::{CloudObject, CloudObjectMetadata, ObjectIdType};
+use crate::cloud_object::{
+    CloudObject, CloudObjectMetadata, ObjectIdType, RevisionAndLastEditor, ServerCreationInfo,
+};
 use crate::drive::folders::CloudFolder;
 use crate::notebooks::CloudNotebook;
 use crate::server::experiments::ServerExperiment;
 use crate::server::ids::SyncId;
+use crate::server_time::ServerTimestamp;
 use crate::suggestions::ignored_suggestions_model::SuggestionType;
 use crate::terminal::history::PersistedCommand;
 use crate::terminal::model::block::{SerializedAgentViewVisibility, SerializedBlock};
@@ -274,6 +277,18 @@ pub enum ModelEvent {
     UpdateObjectMetadata {
         id: String,
         metadata: CloudObjectMetadata,
+    },
+    /// Persist that an object created with a client id now has the server's id and creation
+    /// metadata.
+    UpdateObjectAfterServerCreation {
+        client_id: String,
+        server_creation_info: ServerCreationInfo,
+    },
+    /// Clear an object's pending flag and store the revision the server returned.
+    MarkObjectAsSynced {
+        hashed_sqlite_id: String,
+        revision_and_editor: RevisionAndLastEditor,
+        metadata_ts: Option<ServerTimestamp>,
     },
     InsertCommand {
         metadata: StartedCommandMetadata,

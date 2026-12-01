@@ -60,7 +60,6 @@ use crate::appearance::Appearance;
 use crate::auth::{AuthManager, AuthState, AuthStateProvider, AuthViewVariant, LoginGatedFeature};
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::model::view::{CloudViewModel, CloudViewModelEvent, UpdateTimestamp};
-use crate::cloud_object::update_manager::{FetchSingleObjectOption, UpdateManager};
 use crate::cloud_object::{
     CloudObject, CloudObjectLocation, GenericCloudObject, GenericStringObjectFormat,
     JsonObjectType, ObjectType, Space,
@@ -72,6 +71,7 @@ use crate::features::FeatureFlag;
 use crate::menu::{Event, Menu, MenuItem, MenuItemFields};
 use crate::network::NetworkStatus;
 use crate::notebooks::CloudNotebookModel;
+use crate::server::cloud_objects::update_manager::{FetchSingleObjectOption, UpdateManager};
 use crate::server::ids::{ClientId, ObjectUid, ServerId, SyncId};
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::app_installation_detection::{
@@ -1100,6 +1100,7 @@ impl DriveIndex {
             | CloudModelEvent::ObjectDeleted { .. }
             | CloudModelEvent::ObjectPermissionsUpdated { .. }
             | CloudModelEvent::NotebookEditorChangedFromServer { .. }
+            | CloudModelEvent::ObjectSynced { .. }
             | CloudModelEvent::InitialLoadCompleted => {}
         }
     }

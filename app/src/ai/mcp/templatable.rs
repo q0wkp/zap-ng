@@ -4,17 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::collections::HashMap;
-
 pub use cloud_object_models::{
     CloudTemplatableMCPServer, CloudTemplatableMCPServerModel, GalleryData, JsonTemplate,
     TemplatableMCPServer, TemplateVariable,
 };
-use handlebars::get_arguments;
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 use warp_core::ui::appearance::Appearance;
-use warpui::{AppContext, SingletonEntity as _};
 
 use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::cloud_object::model::json_model::JsonModel;
@@ -24,6 +18,7 @@ use crate::cloud_object::{
 };
 use crate::drive::items::WarpDriveItem;
 use crate::server::ids::SyncId;
+use crate::server::sync_queue::QueueItem;
 
 const UNIQUENESS_KEY_PREFIX: &str = "templatable_mcp_server";
 
@@ -58,6 +53,18 @@ impl StringModel for TemplatableMCPServer {
 
     fn display_name(&self) -> String {
         self.name.clone()
+    }
+
+    fn update_object_queue_item(
+        &self,
+        revision_ts: Option<Revision>,
+        object: &Self::CloudObjectType,
+    ) -> QueueItem {
+        QueueItem::UpdateTemplatableMCPServer {
+            model: object.model().clone().into(),
+            id: object.id,
+            revision: revision_ts.or_else(|| object.metadata.revision.clone()),
+        }
     }
 
     fn uniqueness_key(&self) -> Option<GenericStringObjectUniqueKey> {

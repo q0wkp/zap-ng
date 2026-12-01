@@ -9,7 +9,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use async_compat::CompatExt as _;
-use futures::FutureExt as _;
 use itertools::Itertools;
 use mcp::oauth::{
     self, load_credentials_from_secure_storage, write_to_secure_storage, AuthContext,
@@ -44,13 +43,13 @@ use crate::ai::mcp::{
 };
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
-use crate::cloud_object::update_manager::{InitiatedBy, UpdateManager};
 use crate::cloud_object::{
     CloudObject, CloudObjectLocation, CloudObjectLookup, CloudObjectMetadataExt,
     CloudObjectUuidLookup, GenericStringObjectFormat, JsonObjectType, Space,
 };
 use crate::drive::CloudObjectTypeAndId;
 use crate::persistence::ModelEvent;
+use crate::server::cloud_objects::update_manager::{InitiatedBy, UpdateManager};
 use crate::server::ids::{ClientId, ServerId, SyncId};
 use crate::server::telemetry::{
     MCPServerModel, MCPServerTelemetryError, MCPServerTelemetryTransportType,

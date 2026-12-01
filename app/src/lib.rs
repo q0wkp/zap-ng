@@ -234,7 +234,6 @@ use crate::changelog_model::ChangelogModel;
 use crate::cloud_object::model::actions::ObjectActions;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::CloudViewModel;
-use crate::cloud_object::update_manager::UpdateManager;
 use crate::code::global_buffer_model::GlobalBufferModel;
 use crate::context_chips::prompt::Prompt;
 use crate::default_terminal::DefaultTerminal;
@@ -255,7 +254,10 @@ use crate::projects::ProjectManagementModel;
 use crate::root_view::{
     quake_mode_window_id, quake_mode_window_is_open, OpenFromRestoredArg, OpenPath,
 };
+use crate::server::cloud_objects::listener::Listener;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::experiments::ServerExperiments;
+use crate::server::sync_queue::SyncQueue;
 pub use crate::server::telemetry::{
     AgentModeEntrypoint, AgentModeEntrypointSelectionType, TelemetryEvent,
 };
@@ -1558,8 +1560,14 @@ pub(crate) fn initialize_app(
 
     ctx.add_singleton_model(|_| AudibleBell::new());
 
-    // ZapNG:UpdateManager 只负责本地 cloud object 的内存/SQLite 同步,不再注入云端 client。
-    ctx.add_singleton_model(|ctx| UpdateManager::new(persistence_writer.sender(), ctx));
+    // Drive sync through the user's own storage. The three models are always registered with
+    // no client, so startup never waits for the store; when the setting is on, the store is
+    // opened in the background and handed to all three through the same path the settings page
+    // uses when the switch is turned on.
+    ctx.add_singleton_model(|ctx| SyncQueue::new_optional(Vec::new(), None, ctx));
+    let update_manager_sender = persistence_writer.sender();
+    ctx.add_singleton_model(move |ctx| UpdateManager::new(update_manager_sender, None, ctx));
+    ctx.add_singleton_model(|ctx| Listener::new_optional(None, ctx));
 
     let toml_file_path = settings::user_preferences_toml_file_path();
     // ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。原同步器负责本地

@@ -225,7 +225,7 @@ impl TryFrom<&str> for JsonObjectType {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq, PartialOrd, Ord)]
+#[derive(Copy, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, PartialOrd, Ord)]
 pub struct Revision(ServerTimestamp);
 
 impl Revision {
@@ -641,6 +641,18 @@ pub struct ServerPermissions {
     pub guests: Vec<ServerObjectGuest>,
     pub anyone_link_sharing: Option<ServerLinkSharing>,
     pub permissions_last_updated_ts: ServerTimestamp,
+}
+
+#[cfg(any(test, feature = "test-util"))]
+impl ServerPermissions {
+    pub fn mock_personal() -> Self {
+        Self {
+            space: Owner::mock_current_user(),
+            guests: Vec::new(),
+            anyone_link_sharing: None,
+            permissions_last_updated_ts: DateTime::<Utc>::default().into(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

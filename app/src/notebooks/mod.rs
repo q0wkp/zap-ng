@@ -24,15 +24,22 @@ use serde::{Deserialize, Serialize};
 use warpui::AppContext;
 
 use crate::appearance::Appearance;
-use crate::cloud_object::{CloudModelType, GenericCloudObject, ObjectType, Owner, SerializedModel};
+use crate::cloud_object::{
+    CloudModelType, CreateCloudObjectResult, CreateObjectRequest, GenericServerObject, ObjectType,
+    Owner, Revision, SerializedModel, UpdateCloudObjectResult,
+};
 use crate::drive::items::notebook::WarpDriveNotebook;
 use crate::drive::items::WarpDriveItem;
 use crate::drive::CloudObjectTypeAndId;
 use crate::persistence::ModelEvent;
+use crate::server::cloud_objects::update_manager::InitiatedBy;
 use crate::server::ids::{ServerId, SyncId};
+use crate::server::sync_queue::QueueItem;
 
 /// `CloudNotebook` is an object-store backed notebook.
 
+#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[cfg_attr(target_family = "wasm", async_trait(?Send))]
 impl CloudModelType for CloudNotebookModel {
     type CloudObjectType = CloudNotebook;
     type IdType = NotebookId;
@@ -71,6 +78,45 @@ impl CloudModelType for CloudNotebookModel {
         ModelEvent::UpsertNotebooks(objects.to_vec())
     }
 
+    fn create_object_queue_item(
+        &self,
+        notebook: &CloudNotebook,
+        entrypoint: crate::cloud_object::CloudObjectEventEntrypoint,
+        initiated_by: InitiatedBy,
+    ) -> Option<QueueItem> {
+        if let SyncId::ClientId(client_id) = notebook.id {
+            let title = Some(notebook.model().display_name())
+                .filter(|name| !name.is_empty())
+                .map(Arc::new);
+            let serialized_model = Some(Arc::new(notebook.model().serialized()));
+            return Some(QueueItem::CreateObject {
+                object_type: self.object_type(),
+                owner: notebook.permissions.owner,
+                id: client_id,
+                title,
+                serialized_model,
+                initial_folder_id: notebook.metadata.folder_id,
+                entrypoint,
+                initiated_by,
+            });
+        }
+        None
+    }
+
+    fn update_object_queue_item(
+        &self,
+        revision_ts: Option<Revision>,
+        notebook: &CloudNotebook,
+    ) -> QueueItem {
+        QueueItem::UpdateNotebook {
+            // Note that this is intentionally a deep clone of the model because we are grabbing
+            // a snapshot to update at a moment in time.
+            model: notebook.model().clone().into(),
+            id: notebook.id,
+            revision: revision_ts.or_else(|| notebook.metadata.revision.clone()),
+        }
+    }
+
     fn should_update_after_server_conflict(&self) -> bool {
         true
     }
@@ -83,6 +129,29 @@ impl CloudModelType for CloudNotebookModel {
         };
         let json = serde_json::to_string(&serialized).expect("Failed to serialize notebook");
         SerializedModel::new(json)
+    }
+
+    async fn send_create_request(
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        request: CreateObjectRequest,
+    ) -> Result<CreateCloudObjectResult> {
+        object_client.create_notebook(request).await
+    }
+
+    async fn send_update_request(
+        &self,
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        server_id: ServerId,
+        revision: Option<Revision>,
+    ) -> Result<UpdateCloudObjectResult<GenericServerObject<NotebookId, Self>>> {
+        object_client
+            .update_notebook(
+                server_id.into(),
+                Some(self.title.clone()),
+                Some(self.data.clone().into()),
+                revision,
+            )
+            .await
     }
 
     fn renders_in_warp_drive(&self) -> bool {

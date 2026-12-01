@@ -17095,6 +17095,7 @@ dependencies = [
  "zap_ng_cli",
  "zap_ng_completer",
  "zap_ng_core",
+ "zap_ng_drive_client",
  "zap_ng_editor",
  "zap_ng_files",
  "zap_ng_isolation_platform",
