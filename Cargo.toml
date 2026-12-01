@@ -83,6 +83,7 @@ zap_ng_cli = { path = "crates/warp_cli" }
 zap_ng_completer = { path = "crates/warp_completer" }
 zap_ng_core = { path = "crates/warp_core" }
 zap_ng_editor = { path = "crates/editor" }
+zap_ng_errors = { path = "crates/warp_errors" }
 zap_ng_features = { path = "crates/warp_features" }
 zap_ng_files = { path = "crates/warp_files" }
 zap_ng_isolation_platform = { path = "crates/isolation_platform" }

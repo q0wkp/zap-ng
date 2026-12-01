@@ -32,6 +32,11 @@ pub mod telemetry;
 pub mod ui;
 pub mod user_preferences;
 
+#[doc(hidden)]
+pub use anyhow as __anyhow;
 pub use app_id::AppId;
 pub use host_id::HostId;
 pub use session_id::SessionId;
+// The error-reporting macros live in the `warp_errors` leaf crate; re-export
+// them at the crate root so `report_error!` etc. keep working.
+pub use warp_errors::{register_error, report_error, report_if_error};

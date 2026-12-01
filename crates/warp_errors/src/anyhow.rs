@@ -1,16 +1,9 @@
-// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
-// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
-// SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
-
 use super::registration::AnyErrorRegistration;
 
-/// A version of [`ErrorExt`] that works for [`anyhow::Error`] (which does not
-/// implement [`std::error::Error`]).
+/// A version of [`ErrorExt`] that works for [`anyhow::Error`] (which does not implement
+/// [`std::error::Error`]).
 pub trait AnyhowErrorExt {
-    /// Returns whether or not an error is something that is actionable by our
-    /// engineering team.
+    /// Returns whether or not an error is something that is actionable by our engineering team.
     fn is_actionable(&self) -> bool;
 
     /// Reports the error.

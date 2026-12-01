@@ -17257,6 +17257,7 @@ dependencies = [
  "tokio",
  "url",
  "websocket",
+ "zap_ng_errors",
  "zap_ng_features",
  "zap_ng_ui_core",
  "zap_ng_ui_extras",
@@ -17336,6 +17337,19 @@ dependencies = [
  "zap_ng_ui",
  "zap_ng_ui_core",
  "zap_ng_util",
+]
+
+[[package]]
+name = "zap_ng_errors"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "http 1.4.2",
+ "inventory",
+ "log",
+ "reqwest",
+ "tokio",
+ "websocket",
 ]
 
 [[package]]

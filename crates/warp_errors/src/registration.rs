@@ -1,8 +1,3 @@
-// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
-// SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
-
 use std::marker::PhantomData;
 
 use super::ErrorExt;
@@ -10,17 +5,16 @@ use super::ErrorExt;
 #[macro_export]
 macro_rules! register_error {
     ($error:ty) => {
-        impl $crate::errors::RegisteredError for $error {}
+        impl $crate::RegisteredError for $error {}
 
-        $crate::errors::submit! {
-            $crate::errors::ErrorRegistration::<$error>::adapt()
+        $crate::submit! {
+            $crate::ErrorRegistration::<$error>::adapt()
         }
     };
 }
-pub use register_error;
 
-/// Marker trait for known error events. We rely on this to implement [`ErrorExt`] for [`anyhow::Error`]
-/// in a way that delegates to errors in the context chain.
+/// Marker trait for known error events. We rely on this to implement [`ErrorExt`] for
+/// [`anyhow::Error`] in a way that delegates to errors in the context chain.
 ///
 /// DO NOT implement this trait directly - use the [`register_error!`] macro instead.
 pub trait RegisteredError {}
