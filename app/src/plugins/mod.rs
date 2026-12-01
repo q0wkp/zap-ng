@@ -27,7 +27,7 @@ use anyhow::{anyhow, Context as _, Result};
 use serde::{Deserialize, Serialize};
 use warp_core::channel::ChannelState;
 use warpui_extras::secure_storage;
-pub use zap_import::{import_ssh_secrets, offer_zap_import, zap_gist_takeover};
+pub use zap_import::{import_ssh_secrets, offer_zap_import, take_next_dialog, zap_gist_takeover};
 use zap_ng_plugin::{discover, load_order, HostDirs, HostServices, Origin, Plugin, PluginHost};
 
 /// The file, in the plugins' working directory, of the calls to make on the next start.
@@ -255,6 +255,13 @@ pub fn run_deferred_calls() {
                 log::info!("Plugin {} finished {}: {answer}", call.plugin, call.hook);
                 if call.plugin == zap_import::PLUGIN_ID && call.hook == "import" {
                     zap_import::mark_ssh_secrets_pending();
+                    zap_import::rename_database_values();
+                    let directories = plugins
+                        .call(&call.plugin, "detect", "", DEFERRED_CALL_TIMEOUT)
+                        .ok()
+                        .and_then(|found| serde_json::from_str::<Vec<String>>(&found).ok())
+                        .unwrap_or_default();
+                    zap_import::mark_removal_pending(&answer, &directories);
                 }
             }
             Err(error) => log::warn!("{error:#}"),

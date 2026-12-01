@@ -15051,6 +15051,10 @@ impl Workspace {
             NativeModalEvent::Close => {
                 self.current_workspace_state.is_native_quit_modal_open = false;
                 ctx.notify();
+                #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+                if let Some(dialog) = crate::plugins::take_next_dialog() {
+                    self.show_native_modal(dialog, ctx);
+                }
             }
         }
     }
