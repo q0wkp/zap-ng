@@ -1213,7 +1213,7 @@ fn active_terminal_view_id_in_window(window_id: WindowId, ctx: &AppContext) -> O
     })
 }
 
-fn find_ambient_agent_terminal_view_id(
+fn find_cloud_mode_terminal_view_id(
     primary_window_id: Option<WindowId>,
     ctx: &AppContext,
 ) -> Option<EntityId> {
@@ -1232,7 +1232,7 @@ fn find_ambient_agent_terminal_view_id(
         };
         for workspace in workspaces {
             if let Some(terminal_view_id) = workspace.read(ctx, |workspace, w_ctx| {
-                find_ambient_agent_terminal_in_workspace(workspace, w_ctx)
+                find_cloud_mode_terminal_in_workspace(workspace, w_ctx)
             }) {
                 return Some(terminal_view_id);
             }
@@ -1242,7 +1242,7 @@ fn find_ambient_agent_terminal_view_id(
     None
 }
 
-fn find_ambient_agent_terminal_in_workspace(
+fn find_cloud_mode_terminal_in_workspace(
     workspace: &Workspace,
     ctx: &AppContext,
 ) -> Option<EntityId> {

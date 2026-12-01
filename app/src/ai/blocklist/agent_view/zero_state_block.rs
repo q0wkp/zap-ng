@@ -88,7 +88,7 @@ impl AgentViewZeroStateBlock {
         should_show_init_callout: bool,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        let ambient_agent_view_model_clone = ambient_agent_view_model.clone();
+        let cloud_agent_view_model_clone = ambient_agent_view_model.clone();
         let model_events_clone = model_events_dispatcher.clone();
         ctx.subscribe_to_model(
             &BlocklistAIHistoryModel::handle(ctx),
@@ -101,7 +101,7 @@ impl AgentViewZeroStateBlock {
                         me.should_hide = true;
                         ctx.unsubscribe_to_model(&model_events_clone);
                         ctx.unsubscribe_to_model(&history_model);
-                        ctx.unsubscribe_to_model(&ambient_agent_view_model_clone);
+                        ctx.unsubscribe_to_model(&cloud_agent_view_model_clone);
                         ctx.notify();
                         return;
                     }
@@ -120,7 +120,7 @@ impl AgentViewZeroStateBlock {
             },
         );
 
-        let ambient_agent_view_model_clone = ambient_agent_view_model.clone();
+        let cloud_agent_view_model_clone = ambient_agent_view_model.clone();
         ctx.subscribe_to_model(
             model_events_dispatcher,
             move |me, model_events_dispatcher, event, ctx| {
@@ -132,7 +132,7 @@ impl AgentViewZeroStateBlock {
                             me.should_hide = true;
                             ctx.unsubscribe_to_model(&model_events_dispatcher);
                             ctx.unsubscribe_to_model(&BlocklistAIHistoryModel::handle(ctx));
-                            ctx.unsubscribe_to_model(&ambient_agent_view_model_clone);
+                            ctx.unsubscribe_to_model(&cloud_agent_view_model_clone);
                             ctx.notify();
                         }
                     }

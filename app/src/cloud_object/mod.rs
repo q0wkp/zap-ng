@@ -12,16 +12,16 @@
 //! 在 ZapNG 中云端同步链路(RTC / UpdateManager / SyncQueue / ServerApiProvider)
 //! 已被剥离(详见 `docs/zap-ng-cloud-removal-plan.md`),本模块**变为纯本地对象抽象**:
 //!
-//! - `StoredObject` trait → 实际语义是 "本地领域对象 trait",承载 metadata / permissions /
+//! - `CloudObject` trait → 实际语义是 "本地领域对象 trait",承载 metadata / permissions /
 //!   versions / display_name / upsert_event / as_any / clone_box;命名上的 `Cloud` 前缀
 //!   仅为减少跨上游 cherry-pick 的 diff 面而保留,不再具有任何云端含义。
-//! - `GenericStoredObject<K, M>` → 本地领域对象的泛型承载结构。
-//! - `StoredObjectModel` trait → 本地对象类型描述。
-//! - `ObjectStoreModel`(`model/persistence.rs`)→ 进程内本地对象全局存储 + SQLite 背存。
-//! - `ObjectStoreEvent` → 本地模型变更事件总线,被本地 UI 视图订阅。
+//! - `GenericCloudObject<K, M>` → 本地领域对象的泛型承载结构。
+//! - `CloudModelType` trait → 本地对象类型描述。
+//! - `CloudModel`(`model/persistence.rs`)→ 进程内本地对象全局存储 + SQLite 背存。
+//! - `CloudModelEvent` → 本地模型变更事件总线,被本地 UI 视图订阅。
 //! - `ObjectTypeAndId` → 本地 ID 判别式,被 Drive UI / search 等 60+ 处使用。
 //!
-//! 之所以采用 "保留原名 + 文档注释" 而非物理重命名(`StoredObject` → `LocalObject`),
+//! 之所以采用 "保留原名 + 文档注释" 而非物理重命名(`CloudObject` → `LocalObject`),
 //! 是为了把重命名的 200+ 处级联改动留到上游同步策略稳定后再统一做,本阶段**只
 //! 标注语义已本地化**,不动符号名。
 //!
@@ -43,7 +43,7 @@ use warp_core::features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
 use self::breadcrumbs::ContainingObject;
-use self::model::persistence::ObjectStoreModel;
+use self::model::persistence::CloudModel;
 use crate::appearance::Appearance;
 use crate::auth::UserUid;
 use crate::channel::ChannelState;
@@ -67,20 +67,20 @@ pub mod update_manager;
 
 pub use cloud_objects::cloud_object::*;
 
-/// A StoredObject represents
+/// A CloudObject represents
 /// therefore shareable and editable (i.e. Notebooks and Workflows). In order
 /// to support collaborative editing of these objects, they must each store local
 /// revision numbers to ensure a stable way of accepting and rejecting edits.
 ///
 /// Note that this trait must be object-safe and non-generic.  The reason for this
 /// is that (a) we need to be able to store instances of it as trait objects in
-/// ObjectStoreModel and (b) we need to be able to support mixed collections of different
-/// instances of it (e.g. in the map of id -> StoredObject in ObjectStoreModel).
+/// CloudModel and (b) we need to be able to support mixed collections of different
+/// instances of it (e.g. in the map of id -> CloudObject in CloudModel).
 ///
 /// There are two closely related types to this:
-/// 1) GenericStoredObject: This is the concrete generic implementation of StoredObject that
-///    holds onto a model of type StoredObjectModel and an id of type SyncId.
-/// 2) StoredObjectModel: This is a trait that defines the model type for a StoredObject -
+/// 1) GenericCloudObject: This is the concrete generic implementation of CloudObject that
+///    holds onto a model of type CloudModelType and an id of type SyncId.
+/// 2) CloudModelType: This is a trait that defines the model type for a CloudObject -
 ///    this is what implementors of new cloud types typically have to implement.
 ///
 /// These types are tightly coupled.  In an ideal world, rust would allow a mechanism
@@ -88,11 +88,11 @@ pub use cloud_objects::cloud_object::*;
 /// be generic on id and model types, but as far as I (zach) can tell, that's not currently
 /// possible.
 ///
-/// The typical usage pattern for these types is to use dyn StoredObject whenever you
-/// don't need access to a model or id, and to downcast to a GenericStoredObject whenever you do.
+/// The typical usage pattern for these types is to use dyn CloudObject whenever you
+/// don't need access to a model or id, and to downcast to a GenericCloudObject whenever you do.
 ///
-/// 由于历史 cloud-object 命名仍保留,当前所有本地 StoredObject 都需要实现
-/// GenericStoredObject。
+/// 由于历史 cloud-object 命名仍保留,当前所有本地 CloudObject 都需要实现
+/// GenericCloudObject。
 ///
 /// Additionally, they must support the "grab the baton" UX for editing, where any
 /// user can grab edit access of an object, revoking it from anyone else currently
@@ -100,7 +100,7 @@ pub use cloud_objects::cloud_object::*;
 ///
 /// For more info on revisions: https://docs.google.com/document/d/1SGtX_5AiSJmUxXCRk5NzGTzrC_XrxQRsio-KZOec_ng/edit
 /// And grab the baton: https://docs.google.com/document/d/1LgGaz8bB40AONTzC0ZFOw5Kg0SD8_RM10V_nyt3zOvY/edit#heading=h.tcup5oqi82p4
-pub trait StoredObject: Debug {
+pub trait CloudObject: Debug {
     /// Returns the name of this model type (e.g. Workflow, Folder, Notebook)
     fn model_type_name(&self) -> &'static str;
 
@@ -114,17 +114,17 @@ pub trait StoredObject: Debug {
     /// prefixed, such as "Workflow-{UID}"
     fn hashed_sqlite_id(&self) -> HashedSqliteId;
 
-    /// Returns the StoredObjectMetadata struct associated with this object.
-    fn metadata(&self) -> &StoredObjectMetadata;
+    /// Returns the CloudObjectMetadata struct associated with this object.
+    fn metadata(&self) -> &CloudObjectMetadata;
 
-    /// Returns a mutable reference to the StoredObjectMetadata struct associated with this object.
-    fn metadata_mut(&mut self) -> &mut StoredObjectMetadata;
+    /// Returns a mutable reference to the CloudObjectMetadata struct associated with this object.
+    fn metadata_mut(&mut self) -> &mut CloudObjectMetadata;
 
-    /// Returns the StoredObjectPermissions struct associated with this object.
-    fn permissions(&self) -> &StoredObjectPermissions;
+    /// Returns the CloudObjectPermissions struct associated with this object.
+    fn permissions(&self) -> &CloudObjectPermissions;
 
-    /// Returnsa mutable reference to the StoredObjectPermissions struct associated with this object.
-    fn permissions_mut(&mut self) -> &mut StoredObjectPermissions;
+    /// Returnsa mutable reference to the CloudObjectPermissions struct associated with this object.
+    fn permissions_mut(&mut self) -> &mut CloudObjectPermissions;
 
     /// Returns the ObjectType i.e. 'Workflow' or 'Notebook'
     fn object_type(&self) -> ObjectType;
@@ -193,7 +193,7 @@ pub trait StoredObject: Debug {
         if self.space(app) == Space::Shared {
             self.metadata()
                 .folder_id
-                .is_none_or(|parent| ObjectStoreModel::as_ref(app).get_folder(&parent).is_none())
+                .is_none_or(|parent| CloudModel::as_ref(app).get_folder(&parent).is_none())
         } else {
             false
         }
@@ -217,8 +217,8 @@ pub trait StoredObject: Debug {
 
         match self.metadata().folder_id {
             Some(folder_id) => {
-                let object_store_model = ObjectStoreModel::as_ref(app);
-                if let Some(folder) = object_store_model.get_folder_by_uid(&folder_id.uid()) {
+                let cloud_model = CloudModel::as_ref(app);
+                if let Some(folder) = cloud_model.get_folder_by_uid(&folder_id.uid()) {
                     let mut path = vec![];
                     let ancestors = folder.containing_objects_path(app);
                     path.extend(ancestors);
@@ -242,7 +242,7 @@ pub trait StoredObject: Debug {
             .join(" / ")
     }
 
-    /// Returns whether this StoredObject is in the given space
+    /// Returns whether this CloudObject is in the given space
     fn is_in_space(&self, space: Space, app: &AppContext) -> bool {
         self.space(app) == space
     }
@@ -254,30 +254,26 @@ pub trait StoredObject: Debug {
     /// Returns the direct location of the object. If the object
     /// is not in a folder, this will be the object's space. Otherwise, it will
     /// be the folder the object is placed in directly, even if that folder is nested.
-    fn location(
-        &self,
-        object_store_model: &ObjectStoreModel,
-        app: &AppContext,
-    ) -> StoredObjectLocation {
+    fn location(&self, cloud_model: &CloudModel, app: &AppContext) -> CloudObjectLocation {
         if let Some(folder_id) = self.metadata().folder_id {
-            if object_store_model.get_folder(&folder_id).is_some() {
-                return StoredObjectLocation::Folder(folder_id);
+            if cloud_model.get_folder(&folder_id).is_some() {
+                return CloudObjectLocation::Folder(folder_id);
             }
         }
 
-        StoredObjectLocation::Space(self.space(app))
+        CloudObjectLocation::Space(self.space(app))
     }
 
     /// Return true is this object or any of its ancestors are trashed. Also returns true
     /// if a cycle is detected.
-    fn is_trashed(&self, object_store_model: &ObjectStoreModel) -> bool {
-        self.is_trashed_internal(object_store_model, &mut HashSet::new())
+    fn is_trashed(&self, cloud_model: &CloudModel) -> bool {
+        self.is_trashed_internal(cloud_model, &mut HashSet::new())
     }
 
     /// Helper function for is_trashed.
     fn is_trashed_internal(
         &self,
-        object_store_model: &ObjectStoreModel,
+        cloud_model: &CloudModel,
         ancestors: &mut HashSet<String>,
     ) -> bool {
         // Base case: If the object is trashed, return true.
@@ -294,10 +290,10 @@ pub trait StoredObject: Debug {
                 }
                 ancestors.insert(hashed_parent_id.clone());
 
-                match object_store_model.get_by_uid(&hashed_parent_id) {
-                    Some(parent) => parent.is_trashed_internal(object_store_model, ancestors),
+                match cloud_model.get_by_uid(&hashed_parent_id) {
+                    Some(parent) => parent.is_trashed_internal(cloud_model, ancestors),
                     None => {
-                        // If the object has a parent, but the parent is not in ObjectStoreModel, assume
+                        // If the object has a parent, but the parent is not in CloudModel, assume
                         // the object is shared, but not its parent. For backwards compatibility,
                         // if sharing is disabled, default to trashed rather than untrashed.
                         !FeatureFlag::SharedWithMe.is_enabled()
@@ -325,11 +321,11 @@ pub trait StoredObject: Debug {
     /// increments the number of in flight requests tracked in the `InFlight` enum.
     fn increment_in_flight_request_count(&mut self) {
         let new_reqs = match &self.metadata().pending_changes_statuses.content_sync_status {
-            StoredObjectSyncStatus::InFlight(reqs) => reqs.0 + 1,
+            CloudObjectSyncStatus::InFlight(reqs) => reqs.0 + 1,
             _ => 1,
         };
 
-        self.set_pending_content_changes_status(StoredObjectSyncStatus::InFlight(
+        self.set_pending_content_changes_status(CloudObjectSyncStatus::InFlight(
             NumInFlightRequests(new_reqs),
         ))
     }
@@ -339,15 +335,15 @@ pub trait StoredObject: Debug {
     /// Returns true if the object is no longer in flight.
     fn decrement_in_flight_request_count(
         &mut self,
-        status_if_no_reqs: StoredObjectSyncStatus,
+        status_if_no_reqs: CloudObjectSyncStatus,
     ) -> bool {
         match &self.metadata().pending_changes_statuses.content_sync_status {
-            StoredObjectSyncStatus::InFlight(reqs) => {
+            CloudObjectSyncStatus::InFlight(reqs) => {
                 if reqs.0 - 1 == 0 {
                     self.set_pending_content_changes_status(status_if_no_reqs);
                     return true;
                 } else {
-                    self.set_pending_content_changes_status(StoredObjectSyncStatus::InFlight(
+                    self.set_pending_content_changes_status(CloudObjectSyncStatus::InFlight(
                         NumInFlightRequests(reqs.0 - 1),
                     ));
                     return false;
@@ -364,7 +360,7 @@ pub trait StoredObject: Debug {
     /// Sets the content change status on this object's metadata
     fn set_pending_content_changes_status(
         &mut self,
-        pending_content_changes_status: StoredObjectSyncStatus,
+        pending_content_changes_status: CloudObjectSyncStatus,
     ) {
         self.metadata_mut()
             .pending_changes_statuses
@@ -382,49 +378,49 @@ pub trait StoredObject: Debug {
 
     /// Returns the trait object as a concrete type reference by downcasting it.
     /// Returns None if the downcast fails.
-    fn as_model_type<K, M>(cloud_object: &dyn StoredObject) -> Option<&GenericStoredObject<K, M>>
+    fn as_model_type<K, M>(cloud_object: &dyn CloudObject) -> Option<&GenericCloudObject<K, M>>
     where
         Self: Sized,
         K: HashableId + ToServerId + Debug + Into<String> + Clone + 'static,
-        M: StoredObjectModel<IdType = K, StoredObjectType = GenericStoredObject<K, M>> + 'static,
+        M: CloudModelType<IdType = K, CloudObjectType = GenericCloudObject<K, M>> + 'static,
     {
         cloud_object
             .as_any()
-            .downcast_ref::<GenericStoredObject<K, M>>()
+            .downcast_ref::<GenericCloudObject<K, M>>()
     }
 
     /// Returns the trait object as a concrete mutable type reference by downcasting it.
     /// Returns None if the downcast fails.
     fn as_model_type_mut<K, M>(
-        cloud_object: &mut dyn StoredObject,
-    ) -> Option<&mut GenericStoredObject<K, M>>
+        cloud_object: &mut dyn CloudObject,
+    ) -> Option<&mut GenericCloudObject<K, M>>
     where
         Self: Sized,
         K: HashableId + ToServerId + Debug + Into<String> + Clone + 'static,
-        M: StoredObjectModel<IdType = K, StoredObjectType = GenericStoredObject<K, M>> + 'static,
+        M: CloudModelType<IdType = K, CloudObjectType = GenericCloudObject<K, M>> + 'static,
     {
         cloud_object
             .as_any_mut()
-            .downcast_mut::<GenericStoredObject<K, M>>()
+            .downcast_mut::<GenericCloudObject<K, M>>()
     }
 
     /// 返回这个 stored object 的 boxed clone。
-    /// 不能直接要求 StoredObject trait derive Clone,否则 trait 不再 object safe。
-    fn clone_box(&self) -> Box<dyn StoredObject>;
+    /// 不能直接要求 CloudObject trait derive Clone,否则 trait 不再 object safe。
+    fn clone_box(&self) -> Box<dyn CloudObject>;
 }
 
 /// Defines a common trait for object store models to implement.
 /// "model" 是 stored object 的领域数据,例如 notebook/workflow/folder 的具体内容;
 /// metadata、permissions、sync status 逻辑不放在这里。
 ///
-/// See the comments for StoredObject to understand the relationship between
-/// this trait, StoredObject and GenericStoredObject.  They are tightly coupled.
+/// See the comments for CloudObject to understand the relationship between
+/// this trait, CloudObject and GenericCloudObject.  They are tightly coupled.
 ///
 /// When building new model types (e.g. for settings or launch configs) we should just
-/// have to implement this trait, and not the entire StoredObject trait.
-pub trait StoredObjectModel: Debug + Clone + Send + Sync {
-    /// The associated StoredObject type for this model (e.g. NotebookObject, WorkflowObject, etc)
-    type StoredObjectType: StoredObject + 'static;
+/// have to implement this trait, and not the entire CloudObject trait.
+pub trait CloudModelType: Debug + Clone + Send + Sync {
+    /// The associated CloudObject type for this model (e.g. NotebookObject, WorkflowObject, etc)
+    type CloudObjectType: CloudObject + 'static;
     // TODO: @ianhodge - remove for sync ID refactor.
     type IdType: HashableId + ToServerId + Debug + Into<String> + Clone + 'static;
 
@@ -457,7 +453,7 @@ pub trait StoredObjectModel: Debug + Clone + Send + Sync {
         &self,
         id: SyncId,
         appearance: &Appearance,
-        object: &Self::StoredObjectType,
+        object: &Self::CloudObjectType,
     ) -> Option<Box<dyn WarpDriveItem>>;
 
     /// Returns the display name for this model (e.g. to show in the Warp Drive index)
@@ -469,10 +465,10 @@ pub trait StoredObjectModel: Debug + Clone + Send + Sync {
     fn set_display_name(&mut self, _name: &str) {}
 
     /// Returns the upsert event for putting this model into the SQLite database.
-    fn upsert_event(&self, object: &Self::StoredObjectType) -> ModelEvent;
+    fn upsert_event(&self, object: &Self::CloudObjectType) -> ModelEvent;
 
     /// Returns a bulk upsert event for putting a list of this model into the SQLite database.
-    fn bulk_upsert_event(objects: &[Self::StoredObjectType]) -> ModelEvent;
+    fn bulk_upsert_event(objects: &[Self::CloudObjectType]) -> ModelEvent;
 
     /// Returns a serialized model.
     fn serialized(&self) -> SerializedModel;
@@ -510,28 +506,28 @@ lazy_static! {
         Regex::new(r"[^a-zA-Z0-9\s-]").expect("Expect regex to be valid");
 }
 
-/// GenericStoredObject 是历史 cloud-object 体系保留下来的本地对象通用实现。
+/// GenericCloudObject 是历史 cloud-object 体系保留下来的本地对象通用实现。
 ///
-/// 新对象可以直接使用 GenericStoredObject<K, M>,其中 K 是 id type,M 是 model type。
+/// 新对象可以直接使用 GenericCloudObject<K, M>,其中 K 是 id type,M 是 model type。
 ///
 /// For example, NotebookObject becomes:
 ///
-///   pub type NotebookObject = GenericStoredObject<NotebookId, NotebookObjectModel>
+///   pub type NotebookObject = GenericCloudObject<NotebookId, NotebookObjectModel>
 ///
 /// The advantage of using the generic model is you get common implementations
-/// of StoredObject methods like ```versions``` for free.
+/// of CloudObject methods like ```versions``` for free.
 ///
-/// See the comments for StoredObject to understand the relationship between
-/// this trait, StoredObject and StoredObjectModel.  They are tightly coupled.
+/// See the comments for CloudObject to understand the relationship between
+/// this trait, CloudObject and CloudModelType.  They are tightly coupled.
 #[derive(Clone, Debug)]
-pub struct GenericStoredObject<K, M>
+pub struct GenericCloudObject<K, M>
 where
     K: HashableId + ToServerId + Debug + Into<String> + Clone + 'static,
-    M: StoredObjectModel<IdType = K> + 'static,
+    M: CloudModelType<IdType = K> + 'static,
 {
     pub id: SyncId,
-    pub metadata: StoredObjectMetadata,
-    pub permissions: StoredObjectPermissions,
+    pub metadata: CloudObjectMetadata,
+    pub permissions: CloudObjectPermissions,
     /// Tracks whether this object has a conflict with the server version.
     /// This is runtime state (not persisted) - conflicts are always NoConflicts when loaded from SQLite.
     pub conflict_status: ConflictStatus,
@@ -548,10 +544,10 @@ where
     model: Arc<M>,
 }
 
-impl<K, M> StoredObject for GenericStoredObject<K, M>
+impl<K, M> CloudObject for GenericCloudObject<K, M>
 where
     K: HashableId + ToServerId + Debug + Into<String> + Clone + 'static,
-    M: StoredObjectModel<IdType = K, StoredObjectType = GenericStoredObject<K, M>> + 'static,
+    M: CloudModelType<IdType = K, CloudObjectType = GenericCloudObject<K, M>> + 'static,
 {
     fn model_type_name(&self) -> &'static str {
         self.model.model_type_name()
@@ -577,19 +573,19 @@ where
         self.model.warn_if_unsaved_at_quit()
     }
 
-    fn metadata(&self) -> &StoredObjectMetadata {
+    fn metadata(&self) -> &CloudObjectMetadata {
         &self.metadata
     }
 
-    fn metadata_mut(&mut self) -> &mut StoredObjectMetadata {
+    fn metadata_mut(&mut self) -> &mut CloudObjectMetadata {
         &mut self.metadata
     }
 
-    fn permissions(&self) -> &StoredObjectPermissions {
+    fn permissions(&self) -> &CloudObjectPermissions {
         &self.permissions
     }
 
-    fn permissions_mut(&mut self) -> &mut StoredObjectPermissions {
+    fn permissions_mut(&mut self) -> &mut CloudObjectPermissions {
         &mut self.permissions
     }
 
@@ -628,7 +624,7 @@ where
         let mut new_conflict = ConflictStatus::NoConflicts;
         std::mem::swap(&mut new_conflict, &mut self.conflict_status);
 
-        self.set_pending_content_changes_status(StoredObjectSyncStatus::NoLocalChanges);
+        self.set_pending_content_changes_status(CloudObjectSyncStatus::NoLocalChanges);
 
         let _ = new_conflict;
         self.conflict_status = ConflictStatus::NoConflicts;
@@ -708,15 +704,15 @@ where
         self
     }
 
-    fn clone_box(&self) -> Box<dyn StoredObject> {
+    fn clone_box(&self) -> Box<dyn CloudObject> {
         Box::new(self.clone())
     }
 }
 
-impl<K, M> GenericStoredObject<K, M>
+impl<K, M> GenericCloudObject<K, M>
 where
     K: HashableId + ToServerId + Debug + Into<String> + Clone + 'static,
-    M: StoredObjectModel<IdType = K, StoredObjectType = GenericStoredObject<K, M>> + 'static,
+    M: CloudModelType<IdType = K, CloudObjectType = GenericCloudObject<K, M>> + 'static,
 {
     /// Gets a reference to the model held by the object.
     pub fn model(&self) -> &M {
@@ -742,8 +738,8 @@ where
     pub fn new(
         id: SyncId,
         model: M,
-        metadata: StoredObjectMetadata,
-        permissions: StoredObjectPermissions,
+        metadata: CloudObjectMetadata,
+        permissions: CloudObjectPermissions,
     ) -> Self {
         Self {
             id,
@@ -754,7 +750,7 @@ where
         }
     }
 
-    /// Creates a new GenericStoredObject with the given model, owner, and initial folder id.
+    /// Creates a new GenericCloudObject with the given model, owner, and initial folder id.
     /// This is for the local creation flow, as opposed to creating from a server update.
     pub fn new_local(
         model: M,
@@ -765,9 +761,9 @@ where
         Self {
             id: SyncId::ClientId(client_id),
             model: model.into(),
-            metadata: StoredObjectMetadata {
-                pending_changes_statuses: StoredObjectStatuses {
-                    content_sync_status: StoredObjectSyncStatus::InFlight(NumInFlightRequests(1)),
+            metadata: CloudObjectMetadata {
+                pending_changes_statuses: CloudObjectStatuses {
+                    content_sync_status: CloudObjectSyncStatus::InFlight(NumInFlightRequests(1)),
                     has_pending_metadata_change: false,
                     has_pending_permissions_change: false,
                     pending_untrash: false,
@@ -784,7 +780,7 @@ where
                 last_editor_uid: None,
                 last_task_run_ts: None,
             },
-            permissions: StoredObjectPermissions {
+            permissions: CloudObjectPermissions {
                 owner,
                 anyone_with_link: None,
                 guests: Default::default(),
@@ -836,37 +832,37 @@ pub fn extract_server_id_and_object_type_from_warp_drive_link(
     })
 }
 
-impl<'a, K, M> From<&'a dyn StoredObject> for Option<&'a GenericStoredObject<K, M>>
+impl<'a, K, M> From<&'a dyn CloudObject> for Option<&'a GenericCloudObject<K, M>>
 where
     K: HashableId + ToServerId + Debug + Into<String> + Clone + 'static,
-    M: StoredObjectModel<IdType = K, StoredObjectType = GenericStoredObject<K, M>> + 'static,
+    M: CloudModelType<IdType = K, CloudObjectType = GenericCloudObject<K, M>> + 'static,
 {
-    fn from(value: &'a dyn StoredObject) -> Self {
-        <GenericStoredObject<K, M> as StoredObject>::as_model_type::<K, M>(value)
+    fn from(value: &'a dyn CloudObject) -> Self {
+        <GenericCloudObject<K, M> as CloudObject>::as_model_type::<K, M>(value)
     }
 }
 
-impl<'a, K, M> From<&'a Box<dyn StoredObject>> for Option<&'a GenericStoredObject<K, M>>
+impl<'a, K, M> From<&'a Box<dyn CloudObject>> for Option<&'a GenericCloudObject<K, M>>
 where
     K: HashableId + ToServerId + Debug + Into<String> + Clone + 'static,
-    M: StoredObjectModel<IdType = K, StoredObjectType = GenericStoredObject<K, M>> + 'static,
+    M: CloudModelType<IdType = K, CloudObjectType = GenericCloudObject<K, M>> + 'static,
 {
-    fn from(value: &'a Box<dyn StoredObject>) -> Self {
-        <GenericStoredObject<K, M> as StoredObject>::as_model_type::<K, M>(value.as_ref())
+    fn from(value: &'a Box<dyn CloudObject>) -> Self {
+        <GenericCloudObject<K, M> as CloudObject>::as_model_type::<K, M>(value.as_ref())
     }
 }
 
-impl<'a, K, M> From<&'a mut Box<dyn StoredObject>> for Option<&'a mut GenericStoredObject<K, M>>
+impl<'a, K, M> From<&'a mut Box<dyn CloudObject>> for Option<&'a mut GenericCloudObject<K, M>>
 where
     K: HashableId + ToServerId + Debug + Into<String> + Clone + 'static,
-    M: StoredObjectModel<IdType = K, StoredObjectType = GenericStoredObject<K, M>> + 'static,
+    M: CloudModelType<IdType = K, CloudObjectType = GenericCloudObject<K, M>> + 'static,
 {
-    fn from(value: &'a mut Box<dyn StoredObject>) -> Self {
-        <GenericStoredObject<K, M> as StoredObject>::as_model_type_mut::<K, M>(value.as_mut())
+    fn from(value: &'a mut Box<dyn CloudObject>) -> Self {
+        <GenericCloudObject<K, M> as CloudObject>::as_model_type_mut::<K, M>(value.as_mut())
     }
 }
 
-impl Clone for Box<dyn StoredObject> {
+impl Clone for Box<dyn CloudObject> {
     fn clone(&self) -> Self {
         self.clone_box()
     }
@@ -905,20 +901,20 @@ pub enum UniquePer {
     User,
 }
 
-impl From<&dyn StoredObject> for ObjectType {
-    fn from(value: &dyn StoredObject) -> Self {
+impl From<&dyn CloudObject> for ObjectType {
+    fn from(value: &dyn CloudObject) -> Self {
         value.object_type()
     }
 }
 
-impl From<&Box<dyn StoredObject>> for ObjectType {
-    fn from(value: &Box<dyn StoredObject>) -> Self {
-        <ObjectType as From<&dyn StoredObject>>::from(value.as_ref())
+impl From<&Box<dyn CloudObject>> for ObjectType {
+    fn from(value: &Box<dyn CloudObject>) -> Self {
+        <ObjectType as From<&dyn CloudObject>>::from(value.as_ref())
     }
 }
 
-/// Extension trait for StoredObjectMetadata with methods that require AppContext.
-pub trait StoredObjectMetadataExt {
+/// Extension trait for CloudObjectMetadata with methods that require AppContext.
+pub trait CloudObjectMetadataExt {
     /// Returns a semantic summary of the last edit to the object. For example, "Alice edited 4 weeks ago".
     /// Returns None if the revision and last_editor are None.
     fn semantic_editing_history(&self, app: &AppContext) -> Option<String>;
@@ -932,7 +928,7 @@ pub trait StoredObjectMetadataExt {
     fn semantic_permadeletion_countdown(&self, app: &AppContext) -> Option<String>;
 }
 
-impl StoredObjectMetadataExt for StoredObjectMetadata {
+impl CloudObjectMetadataExt for CloudObjectMetadata {
     fn semantic_editing_history(&self, app: &AppContext) -> Option<String> {
         let user_profiles = UserProfiles::as_ref(app);
 
@@ -996,10 +992,10 @@ fn get_top_folder_trashed_ts(
     app: &AppContext,
 ) -> Option<ServerTimestamp> {
     let mut folder_id = folder_id;
-    let object_store_model = ObjectStoreModel::as_ref(app);
+    let cloud_model = CloudModel::as_ref(app);
     while let Some(current_folder_id) = folder_id {
-        // If the parent folder isn't in ObjectStoreModel, short-circuit so we don't loop forever.
-        let folder = object_store_model.get_folder_by_uid(&current_folder_id.uid())?;
+        // If the parent folder isn't in CloudModel, short-circuit so we don't loop forever.
+        let folder = cloud_model.get_folder_by_uid(&current_folder_id.uid())?;
 
         if let Some(_parent_folder_id) = folder.metadata.folder_id {
             folder_id = folder.metadata.folder_id
@@ -1042,7 +1038,7 @@ impl Space {
 /// Enum for specifying the location of a warp drive object.
 /// Objects can live in top level spaces, or a specific folder.
 #[derive(Eq, PartialEq, Copy, Clone, Debug, Hash)]
-pub enum StoredObjectLocation {
+pub enum CloudObjectLocation {
     Space(Space),
     Folder(SyncId),
     Trash,

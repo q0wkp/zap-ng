@@ -6,7 +6,7 @@
 
 use warpui::AppContext;
 
-use super::{Space, StoredObject};
+use super::{CloudObject, Space};
 use crate::drive::folders::FolderObject;
 use crate::drive::items::WarpDriveItemId;
 use crate::drive::ObjectTypeAndId;

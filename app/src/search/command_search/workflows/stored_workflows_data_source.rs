@@ -10,7 +10,7 @@ use futures_lite::future::yield_now;
 use warpui::{AppContext, SingletonEntity};
 
 use super::WorkflowSearchItem;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::search::async_snapshot_data_source::AsyncSnapshotDataSource;
 use crate::search::command_search::searcher::CommandSearchItemAction;
 use crate::search::data_source::{Query, QueryResult};
@@ -45,7 +45,7 @@ pub fn stored_workflows_data_source(
             let filter_to_command_workflows =
                 query.filters.contains(&QueryFilter::Workflows) || !is_ai_enabled;
 
-            let object_store_model = ObjectStoreModel::as_ref(app);
+            let cloud_model = CloudModel::as_ref(app);
             let user_workspaces = UserWorkspaces::as_ref(app);
 
             let candidates: Vec<WorkflowMatchCandidate> = user_workspaces
@@ -53,7 +53,7 @@ pub fn stored_workflows_data_source(
                 .into_iter()
                 .flat_map(|space| {
                     let source: WorkflowSource = space.into();
-                    object_store_model
+                    cloud_model
                         .active_workflows_in_space(space, app)
                         .map(move |workflow| WorkflowMatchCandidate {
                             id: workflow.id,

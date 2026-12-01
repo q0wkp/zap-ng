@@ -7,20 +7,20 @@ use std::borrow::Cow;
 use std::fmt;
 use std::str::FromStr;
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use chrono::{DateTime, Utc};
 use derivative::Derivative;
 use pathfinder_geometry::vector::vec2f;
 use serde::{Deserialize, Serialize};
-use warp_core::ui::Icon;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warpui::Element;
+use warp_core::ui::Icon;
 use warpui::elements::{
     Align, ChildAnchor, ConstrainedBox, Hoverable, MouseStateHandle, OffsetPositioning,
     ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
 };
 use warpui::ui_components::components::UiComponent;
+use warpui::Element;
 
 use crate::auth::UserUid;
 use crate::drive::sharing::{SharingAccessLevel, Subject};
@@ -293,7 +293,7 @@ pub enum ServerObjectContainer {
 pub struct NumInFlightRequests(pub usize);
 
 #[derive(Clone, Debug)]
-pub enum StoredObjectSyncStatus {
+pub enum CloudObjectSyncStatus {
     NoLocalChanges,
     InFlight(NumInFlightRequests),
     InConflict,
@@ -304,14 +304,14 @@ const SYNC_ICON_DIMENSIONS: f32 = 16.;
 const SYNC_STATUS_TOOLTIP_ERROR: &str = "Failed to save";
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct StoredObjectPermissions {
+pub struct CloudObjectPermissions {
     pub owner: Owner,
     pub permissions_last_updated_ts: Option<ServerTimestamp>,
     pub anyone_with_link: Option<LinkSharing>,
-    pub guests: Vec<StoredObjectGuest>,
+    pub guests: Vec<CloudObjectGuest>,
 }
 
-impl StoredObjectPermissions {
+impl CloudObjectPermissions {
     #[cfg(any(test, feature = "test-util"))]
     pub fn mock_personal() -> Self {
         Self {
@@ -334,18 +334,18 @@ pub struct LinkSharing {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct StoredObjectGuest {
+pub struct CloudObjectGuest {
     pub subject: Subject,
     pub access_level: SharingAccessLevel,
     pub source: Option<ServerObjectContainer>,
 }
 
 #[derive(Clone, Debug)]
-pub struct StoredObjectMetadata {
+pub struct CloudObjectMetadata {
     pub revision: Option<Revision>,
     pub metadata_last_updated_ts: Option<ServerTimestamp>,
     pub current_editor_uid: Option<String>,
-    pub pending_changes_statuses: StoredObjectStatuses,
+    pub pending_changes_statuses: CloudObjectStatuses,
     pub trashed_ts: Option<ServerTimestamp>,
     pub folder_id: Option<SyncId>,
     pub is_welcome_object: bool,
@@ -354,14 +354,14 @@ pub struct StoredObjectMetadata {
     pub last_task_run_ts: Option<ServerTimestamp>,
 }
 
-impl StoredObjectMetadata {
+impl CloudObjectMetadata {
     #[cfg(any(test, feature = "test-util"))]
     pub fn mock() -> Self {
         Self {
             revision: Some(Revision::now()),
             current_editor_uid: None,
             metadata_last_updated_ts: Some(Utc::now().into()),
-            pending_changes_statuses: StoredObjectStatuses::mock(),
+            pending_changes_statuses: CloudObjectStatuses::mock(),
             trashed_ts: None,
             folder_id: None,
             is_welcome_object: false,
@@ -374,14 +374,14 @@ impl StoredObjectMetadata {
     pub fn has_pending_content_changes(&self) -> bool {
         !matches!(
             self.pending_changes_statuses.content_sync_status,
-            StoredObjectSyncStatus::NoLocalChanges | StoredObjectSyncStatus::InConflict
+            CloudObjectSyncStatus::NoLocalChanges | CloudObjectSyncStatus::InConflict
         )
     }
 
     pub fn is_errored(&self) -> bool {
         matches!(
             self.pending_changes_statuses.content_sync_status,
-            StoredObjectSyncStatus::Errored
+            CloudObjectSyncStatus::Errored
         )
     }
 
@@ -398,19 +398,19 @@ impl StoredObjectMetadata {
 }
 
 #[derive(Clone, Debug)]
-pub struct StoredObjectStatuses {
-    pub content_sync_status: StoredObjectSyncStatus,
+pub struct CloudObjectStatuses {
+    pub content_sync_status: CloudObjectSyncStatus,
     pub has_pending_permissions_change: bool,
     pub has_pending_metadata_change: bool,
     pub pending_untrash: bool,
     pub pending_delete: bool,
 }
 
-impl StoredObjectStatuses {
+impl CloudObjectStatuses {
     #[cfg(any(test, feature = "test-util"))]
     pub fn mock() -> Self {
         Self {
-            content_sync_status: StoredObjectSyncStatus::NoLocalChanges,
+            content_sync_status: CloudObjectSyncStatus::NoLocalChanges,
             has_pending_permissions_change: false,
             has_pending_metadata_change: false,
             pending_untrash: false,
@@ -427,7 +427,7 @@ impl StoredObjectStatuses {
         let theme = appearance.theme();
         let should_show_error_indicator = matches!(
             self.content_sync_status,
-            StoredObjectSyncStatus::Errored | StoredObjectSyncStatus::InConflict
+            CloudObjectSyncStatus::Errored | CloudObjectSyncStatus::InConflict
         );
 
         let icon_and_tooltip_text = if should_show_error_indicator {
@@ -481,7 +481,7 @@ impl StoredObjectStatuses {
 }
 
 #[derive(Copy, Default, Clone, Debug, Eq, PartialEq)]
-pub enum StoredObjectEventEntrypoint {
+pub enum CloudObjectEventEntrypoint {
     TeamSettings,
     ResourceCenter,
     UniversalSearch,

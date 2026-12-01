@@ -48,11 +48,11 @@ use crate::ai::mcp::{
     TemplatableMCPServerInstallation, TransportType,
 };
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::update_manager::{InitiatedBy, UpdateManager};
 use crate::cloud_object::{
-    GenericStringObjectFormat, JsonObjectType, Space, StoredObject, StoredObjectLocation,
-    StoredObjectMetadataExt,
+    CloudObject, CloudObjectLocation, CloudObjectMetadataExt, GenericStringObjectFormat,
+    JsonObjectType, Space,
 };
 use crate::drive::ObjectTypeAndId;
 use crate::persistence::ModelEvent;
@@ -203,9 +203,9 @@ impl TemplatableMCPServerManager {
         });
 
         // TemplatableMCPServerManager is the source of truth for templatable MCP servers stored on the cloud
-        let object_store_model = ObjectStoreModel::handle(ctx);
-        ctx.subscribe_to_model(&object_store_model, |me, event, ctx| match event {
-            ObjectStoreEvent::ObjectUpdated {
+        let cloud_model = CloudModel::handle(ctx);
+        ctx.subscribe_to_model(&cloud_model, |me, event, ctx| match event {
+            CloudModelEvent::ObjectUpdated {
                 type_and_id:
                     ObjectTypeAndId::GenericStringObject {
                         object_type:
@@ -214,7 +214,7 @@ impl TemplatableMCPServerManager {
                     },
                 source: _,
             }
-            | ObjectStoreEvent::ObjectTrashed {
+            | CloudModelEvent::ObjectTrashed {
                 type_and_id:
                     ObjectTypeAndId::GenericStringObject {
                         object_type:
@@ -223,7 +223,7 @@ impl TemplatableMCPServerManager {
                     },
                 source: _,
             }
-            | ObjectStoreEvent::ObjectUntrashed {
+            | CloudModelEvent::ObjectUntrashed {
                 type_and_id:
                     ObjectTypeAndId::GenericStringObject {
                         object_type:
@@ -232,7 +232,7 @@ impl TemplatableMCPServerManager {
                     },
                 source: _,
             }
-            | ObjectStoreEvent::ObjectDeleted {
+            | CloudModelEvent::ObjectDeleted {
                 type_and_id:
                     ObjectTypeAndId::GenericStringObject {
                         object_type:
@@ -241,7 +241,7 @@ impl TemplatableMCPServerManager {
                     },
                 folder_id: _,
             }
-            | ObjectStoreEvent::ObjectMoved {
+            | CloudModelEvent::ObjectMoved {
                 type_and_id:
                     ObjectTypeAndId::GenericStringObject {
                         object_type:
@@ -254,7 +254,7 @@ impl TemplatableMCPServerManager {
             } => {
                 me.refresh_server_objects(ctx);
             },
-            ObjectStoreEvent::ObjectCreated {
+            CloudModelEvent::ObjectCreated {
                 type_and_id:
                     ObjectTypeAndId::GenericStringObject {
                         object_type:
@@ -1465,7 +1465,7 @@ impl TemplatableMCPServerManager {
                 UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
                     update_manager.move_object_to_location(
                         object_type_and_id,
-                        StoredObjectLocation::Space(Space::Team { team_uid }),
+                        CloudObjectLocation::Space(Space::Team { team_uid }),
                         ctx,
                     );
                 });
@@ -1502,7 +1502,7 @@ impl TemplatableMCPServerManager {
             UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
                 update_manager.move_object_to_location(
                     object_type_and_id,
-                    StoredObjectLocation::Space(Space::Personal),
+                    CloudObjectLocation::Space(Space::Personal),
                     ctx,
                 );
             });

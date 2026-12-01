@@ -62,7 +62,7 @@ use crate::ai::execution_profiles::{
 use crate::ai::llms::{LLMContextWindow, LLMId, LLMPreferences, LLMPreferencesEvent};
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::ai::paths::host_native_absolute_path;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::GenericStringObjectFormat::Json;
 use crate::cloud_object::{JsonObjectType, ObjectType};
 use crate::editor::{EditorOptions, InteractionState, SingleLineEditorOptions, TextColors};
@@ -900,11 +900,11 @@ impl AISettingsPageView {
             },
         );
 
-        let object_store_model = ObjectStoreModel::handle(ctx);
-        ctx.subscribe_to_model(&object_store_model, |me, _, event, ctx| {
+        let cloud_model = CloudModel::handle(ctx);
+        ctx.subscribe_to_model(&cloud_model, |me, _, event, ctx| {
             let added_or_deleted_mcp_servers = matches!(
                 event,
-                ObjectStoreEvent::ObjectCreated { type_and_id } | ObjectStoreEvent::ObjectDeleted { type_and_id, .. }
+                CloudModelEvent::ObjectCreated { type_and_id } | CloudModelEvent::ObjectDeleted { type_and_id, .. }
                 if matches!(
                     type_and_id.object_type(),
                     ObjectType::GenericStringObject(Json(JsonObjectType::MCPServer))

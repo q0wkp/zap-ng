@@ -9,11 +9,11 @@ use std::collections::HashMap;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 use super::nodes::{self, FileId};
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::update_manager::{
     InitiatedBy, ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
 };
-use crate::cloud_object::{Owner, StoredObjectEventEntrypoint};
+use crate::cloud_object::{CloudObjectEventEntrypoint, Owner};
 use crate::drive::folders::FolderId;
 use crate::notebooks::NotebookObjectModel;
 use crate::server::ids::{ClientId, SyncId};
@@ -216,7 +216,7 @@ impl ImportQueue {
                                 ai_document_id: None,
                                 conversation_id: None,
                             },
-                            StoredObjectEventEntrypoint::ImportModal,
+                            CloudObjectEventEntrypoint::ImportModal,
                             false,
                             ctx,
                         );
@@ -235,7 +235,7 @@ impl ImportQueue {
                                 workflow_enum,
                                 dequeued_item.owner,
                                 client_id,
-                                StoredObjectEventEntrypoint::ImportModal,
+                                CloudObjectEventEntrypoint::ImportModal,
                                 false,
                                 ctx,
                             );
@@ -248,7 +248,7 @@ impl ImportQueue {
                                 dequeued_item.owner,
                                 parent_id,
                                 client_id,
-                                StoredObjectEventEntrypoint::ImportModal,
+                                CloudObjectEventEntrypoint::ImportModal,
                                 false,
                                 ctx,
                             );
@@ -296,9 +296,9 @@ impl ImportQueue {
                 return;
             }
 
-            let object_store_model = ObjectStoreModel::as_ref(ctx);
+            let cloud_model = CloudModel::as_ref(ctx);
 
-            let Some(folder_id) = object_store_model
+            let Some(folder_id) = cloud_model
                 .get_folder_by_uid(&result.server_id.expect("Expect id").uid())
                 .and_then(|folder| folder.id.into_server())
             else {

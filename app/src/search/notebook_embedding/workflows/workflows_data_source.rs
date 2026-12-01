@@ -8,8 +8,8 @@ use itertools::Itertools;
 use warpui::{AppContext, SingletonEntity};
 
 use super::workflow_search_item::WorkflowSearchItem;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::{Space, StoredObject};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::{CloudObject, Space};
 use crate::search::data_source::{Query, QueryResult};
 use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use crate::search::notebook_embedding::embedded_fuzzy_match::FuzzyMatchEmbeddedObjectResult;
@@ -25,10 +25,10 @@ pub struct EmbeddedWorkflowsDataSource {
 
 impl EmbeddedWorkflowsDataSource {
     pub fn new(notebook_space: Space, app: &mut AppContext) -> Self {
-        let object_store_model = ObjectStoreModel::as_ref(app);
+        let cloud_model = CloudModel::as_ref(app);
         Self {
             embedding_space: notebook_space,
-            workflows: object_store_model
+            workflows: cloud_model
                 .get_all_active_workflows()
                 .filter(|workflow| workflow.id.into_server().is_some()) // Filter out local workflows.
                 .cloned()

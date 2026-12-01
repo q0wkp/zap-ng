@@ -21,10 +21,10 @@ use warpui::{
 use super::{NotebookEvent, NotebookView, SAVE_PERIOD};
 use crate::auth::{AuthManager, AuthStateProvider, UserUid, TEST_USER_EMAIL, TEST_USER_UID};
 use crate::cloud_object::model::actions::ObjectActions;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::model::view::{Editor, EditorState, ObjectStoreViewModel};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::{CloudViewModel, Editor, EditorState};
 use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{Owner, StoredObjectMetadata, StoredObjectPermissions};
+use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Owner};
 use crate::drive::OpenWarpDriveObjectSettings;
 use crate::editor::{DisplayPoint, EditorAction, SelectAction};
 use crate::network::NetworkStatus;
@@ -52,7 +52,7 @@ fn initialize_app(app: &mut App) {
 
     let global_resources = GlobalResourceHandles::mock(app);
     app.add_singleton_model(|_| GlobalResourceHandlesProvider::new(global_resources));
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| Appearance::mock());
     app.add_singleton_model(|_| KeybindingChangedNotifier::new());
@@ -65,7 +65,7 @@ fn initialize_app(app: &mut App) {
     app.add_singleton_model(PrivacySettings::mock);
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(UpdateManager::mock);
-    app.add_singleton_model(ObjectStoreViewModel::mock);
+    app.add_singleton_model(CloudViewModel::mock);
     app.add_singleton_model(|_| UserProfiles::new(vec![]));
     app.add_singleton_model(|_| ActiveSession::default());
     app.add_singleton_model(|_| ObjectActions::new(Vec::new()));
@@ -145,8 +145,8 @@ fn local_notebook_with_id(
             ai_document_id: None,
             conversation_id: None,
         },
-        StoredObjectMetadata::mock(),
-        StoredObjectPermissions::mock_personal(),
+        CloudObjectMetadata::mock(),
+        CloudObjectPermissions::mock_personal(),
     )
 }
 
@@ -154,16 +154,15 @@ fn mock_stored_notebook(title: impl Into<String>, data: impl Into<String>) -> No
     local_notebook_with_id(ServerId::from(123).into(), title, data)
 }
 
-/// Seed changed objects directly into [`ObjectStoreModel`] so tests can simulate local restore.
+/// Seed changed objects directly into [`CloudModel`] so tests can simulate local restore.
 async fn initial_load(app: &mut App, updated_notebooks: impl Into<Vec<NotebookObject>>) {
-    ObjectStoreModel::handle(app).update(app, |model, _| {
+    CloudModel::handle(app).update(app, |model, _| {
         for notebook in updated_notebooks.into() {
             model.add_object(notebook.id, notebook);
         }
     });
     let load_complete = app.read(|ctx| {
-        crate::cloud_object::model::persistence::ObjectStoreModel::as_ref(ctx)
-            .initial_load_complete()
+        crate::cloud_object::model::persistence::CloudModel::as_ref(ctx).initial_load_complete()
     });
     load_complete.await
 }
@@ -358,7 +357,7 @@ fn test_eager_baton_grab_same_current_editor() {
         cloud_notebook.metadata.current_editor_uid = Some(TEST_USER_UID.to_string().clone());
 
         // Add the notebook to object store
-        ObjectStoreModel::handle(&app).update(&mut app, |model, _| {
+        CloudModel::handle(&app).update(&mut app, |model, _| {
             model.add_object(cloud_notebook.id, cloud_notebook.clone())
         });
 
@@ -412,7 +411,7 @@ fn test_not_eager_baton_grab_different_editor() {
         });
 
         // Add the notebook to object store
-        ObjectStoreModel::handle(&app).update(&mut app, |model, _| {
+        CloudModel::handle(&app).update(&mut app, |model, _| {
             model.add_object(cloud_notebook.id, cloud_notebook.clone())
         });
 
@@ -457,8 +456,8 @@ fn test_baton_grab_editor_changed_offline() {
         let cloud_notebook = updated_notebook.clone();
 
         // Add the notebook to the object store, with no editor.
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, _| {
-            object_store_model.add_object(cloud_notebook.id, cloud_notebook.clone());
+        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
+            cloud_model.add_object(cloud_notebook.id, cloud_notebook.clone());
         });
 
         // Open the notebook, before initial load has finished.
@@ -513,8 +512,8 @@ fn test_baton_grab_editor_left_offline() {
         let cloud_notebook = updated_notebook.clone();
 
         // Add the notebook to the object store, with the saved editor.
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, _| {
-            object_store_model.add_object(cloud_notebook.id, cloud_notebook.clone());
+        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
+            cloud_model.add_object(cloud_notebook.id, cloud_notebook.clone());
         });
 
         // Open the notebook, before initial load has finished.
@@ -557,8 +556,8 @@ fn test_close_unmodified() {
         let cloud_notebook = mock_stored_notebook("Test", "Some text");
         let notebook_id = cloud_notebook.id;
 
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, _| {
-            object_store_model.add_object(cloud_notebook.id, cloud_notebook.clone());
+        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
+            cloud_model.add_object(cloud_notebook.id, cloud_notebook.clone());
         });
 
         let (_, notebook_view, _) = create_notebook(&mut app);
@@ -569,7 +568,7 @@ fn test_close_unmodified() {
         notebook_view.update(&mut app, |notebook, ctx| notebook.on_detach(ctx));
 
         app.read(|ctx| {
-            let object = ObjectStoreModel::as_ref(ctx)
+            let object = CloudModel::as_ref(ctx)
                 .get_by_uid(&notebook_id.uid())
                 .expect("Notebook should exist");
             assert!(!object.metadata().has_pending_content_changes());

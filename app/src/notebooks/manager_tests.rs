@@ -14,8 +14,8 @@ use super::NotebookManager;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::auth::{AuthManager, AuthStateProvider};
 use crate::cloud_object::model::actions::ObjectActions;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::cloud_object::Owner;
 use crate::network::NetworkStatus;
@@ -73,7 +73,7 @@ fn initialize_app(app: &mut App) -> TestState {
 
     let global_resources = GlobalResourceHandles::mock(app);
     app.add_singleton_model(|_| GlobalResourceHandlesProvider::new(global_resources));
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| Appearance::mock());
     app.add_singleton_model(PrivacySettings::mock);
@@ -98,7 +98,7 @@ fn initialize_app(app: &mut App) -> TestState {
     app.add_singleton_model(|ctx| UpdateManager::new(Some(sender), ctx));
     // ZapNG(Wave 4):SyncQueue 整删,原 `sync_queue.start_dequeueing(ctx)` 已不适用。
 
-    app.add_singleton_model(ObjectStoreViewModel::mock);
+    app.add_singleton_model(CloudViewModel::mock);
     let manager = app.add_singleton_model(NotebookManager::mock);
     TestState {
         manager,

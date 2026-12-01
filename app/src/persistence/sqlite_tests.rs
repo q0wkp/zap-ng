@@ -22,7 +22,7 @@ use crate::app_state::{
     AppState, CodePaneSnapShot, CodePaneTabSnapshot, LeafContents, LeafSnapshot, PaneNodeSnapshot,
     TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
 };
-use crate::cloud_object::{Owner, StoredObjectPermissions};
+use crate::cloud_object::{CloudObjectPermissions, Owner};
 use crate::code::editor_management::CodeSource;
 use crate::notebooks::{NotebookObject, NotebookObjectModel};
 use crate::persistence::model::ObjectPermissions;
@@ -647,7 +647,7 @@ fn test_deserialize_corrupted_guests() {
     let cloud_permissions = super::to_cloud_object_permissions(&db_permissions, None);
     assert_eq!(
         cloud_permissions,
-        Some(StoredObjectPermissions {
+        Some(CloudObjectPermissions {
             owner: Owner::Team {
                 team_uid: crate::server::ids::ServerId::from_string_lossy("team_uid12345678912345"),
             },

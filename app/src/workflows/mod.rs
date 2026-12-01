@@ -25,8 +25,8 @@ pub mod workflow_view;
 pub use categories::{CategoriesView, CategoriesViewEvent, WorkflowsViewAction};
 
 use crate::appearance::Appearance;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
-use crate::cloud_object::{GenericStoredObject, ObjectType, SerializedModel, StoredObjectModel};
+use crate::cloud_object::model::view::CloudViewModel;
+use crate::cloud_object::{CloudModelType, GenericCloudObject, ObjectType, SerializedModel};
 use crate::drive::items::workflow::WarpDriveWorkflow;
 use crate::drive::items::WarpDriveItem;
 use crate::drive::ObjectTypeAndId;
@@ -90,7 +90,7 @@ impl WorkflowViewMode {
     pub fn supported_edit_mode(workflow_id: Option<SyncId>, app: &AppContext) -> Self {
         let can_edit = workflow_id
             .map(|id| {
-                ObjectStoreViewModel::as_ref(app)
+                CloudViewModel::as_ref(app)
                     .object_editability(&id.uid(), app)
                     .can_edit()
             })
@@ -110,7 +110,7 @@ impl WorkflowViewMode {
     pub fn supported_view_mode(workflow_id: Option<SyncId>, app: &AppContext) -> Self {
         let can_edit = workflow_id
             .map(|id| {
-                ObjectStoreViewModel::as_ref(app)
+                CloudViewModel::as_ref(app)
                     .object_editability(&id.uid(), app)
                     .can_edit()
             })
@@ -222,10 +222,10 @@ impl WorkflowObjectModel {
 }
 
 /// `WorkflowObject` is an object-store backed workflow.
-pub type WorkflowObject = GenericStoredObject<WorkflowId, WorkflowObjectModel>;
+pub type WorkflowObject = GenericCloudObject<WorkflowId, WorkflowObjectModel>;
 
-impl StoredObjectModel for WorkflowObjectModel {
-    type StoredObjectType = WorkflowObject;
+impl CloudModelType for WorkflowObjectModel {
+    type CloudObjectType = WorkflowObject;
     type IdType = WorkflowId;
 
     fn model_type_name(&self) -> &'static str {

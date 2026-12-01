@@ -10,7 +10,7 @@ use warpui::platform::WindowStyle;
 use warpui::App;
 
 use super::*;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::code::editor::view::CodeEditorRenderOptions;
 use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
@@ -28,7 +28,7 @@ fn add_diff(app: &mut App, path: &Path, base: &str, diff: DiffType) -> ViewHandl
     app.add_singleton_model(|_| VimRegisters::new());
     app.add_singleton_model(|_| KeybindingChangedNotifier::mock());
     app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| ActiveSession::default());
     app.add_singleton_model(NotebookKeybindings::new);
     app.add_singleton_model(FileModel::new);

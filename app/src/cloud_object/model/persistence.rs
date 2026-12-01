@@ -19,8 +19,8 @@ use super::generic_string_model::GenericStringObjectId;
 use crate::ai::execution_profiles::AIExecutionProfileObject;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::{
-    GenericStoredObject, GenericStringObjectFormat, JsonObjectType, ObjectIdType, ObjectType,
-    Owner, Revision, Space, StoredObject, StoredObjectLocation, StoredObjectModel,
+    CloudModelType, CloudObject, CloudObjectLocation, GenericCloudObject,
+    GenericStringObjectFormat, JsonObjectType, ObjectIdType, ObjectType, Owner, Revision, Space,
 };
 use crate::drive::folders::{FolderObject, FolderObjectModel};
 use crate::drive::{
@@ -53,7 +53,7 @@ pub enum UpdateSource {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ObjectStoreEvent {
+pub enum CloudModelEvent {
     ObjectMoved {
         type_and_id: ObjectTypeAndId,
         source: UpdateSource,
@@ -103,26 +103,26 @@ enum FolderOpenState {
     Reversed,
 }
 
-/// [StoredObject] 信息的持久化 model。ZapNG 中它对应 SQLite 内的本地 object store。
-/// 超出基础 update/query 的逻辑应放在 [ObjectStoreViewModel] 并在 model_tests.rs 覆盖。
-pub struct ObjectStoreModel {
-    objects_by_id: HashMap<ObjectUid, Box<dyn StoredObject>>,
+/// [CloudObject] 信息的持久化 model。ZapNG 中它对应 SQLite 内的本地 object store。
+/// 超出基础 update/query 的逻辑应放在 [CloudViewModel] 并在 model_tests.rs 覆盖。
+pub struct CloudModel {
+    objects_by_id: HashMap<ObjectUid, Box<dyn CloudObject>>,
     model_event_sender: Option<SyncSender<ModelEvent>>,
     initial_load_complete: Condition,
 
     time_of_next_force_refresh: Option<DateTime<Utc>>,
 }
 
-impl ObjectStoreModel {
+impl CloudModel {
     pub fn new(
         model_event_sender: Option<SyncSender<ModelEvent>>,
-        cached_objects: Vec<Box<dyn StoredObject>>,
+        cached_objects: Vec<Box<dyn CloudObject>>,
         time_of_next_force_refresh: Option<DateTime<Utc>>,
     ) -> Self {
         let objects_by_id = cached_objects
             .into_iter()
             .map(|object| (object.uid().to_owned(), object))
-            .collect::<HashMap<ObjectUid, Box<dyn StoredObject>>>();
+            .collect::<HashMap<ObjectUid, Box<dyn CloudObject>>>();
         let initial_load_complete = Condition::new();
         // ZapNG 没有云端 object 初始拉取；SQLite restore 完成后即可视为可读。
         initial_load_complete.set();
@@ -158,14 +158,14 @@ impl ObjectStoreModel {
     pub fn can_move_object_to_location(
         &self,
         hashed_id: &str,
-        new_location: StoredObjectLocation,
+        new_location: CloudObjectLocation,
         app: &AppContext,
     ) -> bool {
         // TODO(ben): Update as sharing+moving is supported in more cases.
 
         if let Some(object) = self.objects_by_id.get(hashed_id) {
             let object_space = object.space(app);
-            if let StoredObjectLocation::Space(space) = new_location {
+            if let CloudObjectLocation::Space(space) = new_location {
                 if matches!(object_space, Space::Team { .. }) && space == Space::Personal {
                     return false;
                 }
@@ -175,7 +175,7 @@ impl ObjectStoreModel {
                 }
             }
 
-            if let StoredObjectLocation::Folder(target_folder_id) = new_location {
+            if let CloudObjectLocation::Folder(target_folder_id) = new_location {
                 let folder_to_move: Option<&FolderObject> = object.into();
                 if let Some(folder_to_move) = folder_to_move {
                     // We do not want to move a folder into itself.
@@ -210,41 +210,41 @@ impl ObjectStoreModel {
         false
     }
 
-    /// Given a hashed object-id, returns the object's StoredObjectLocation
+    /// Given a hashed object-id, returns the object's CloudObjectLocation
     /// (either a folder or top level space)
     pub fn object_location(
         &self,
         hashed_id: &str,
         app: &AppContext,
-    ) -> Option<StoredObjectLocation> {
+    ) -> Option<CloudObjectLocation> {
         self.objects_by_id
             .get(hashed_id)
             .map(|object| object.location(self, app))
     }
 
-    pub fn get_by_uid(&self, uid: &ObjectUid) -> Option<&dyn StoredObject> {
+    pub fn get_by_uid(&self, uid: &ObjectUid) -> Option<&dyn CloudObject> {
         self.objects_by_id.get(uid).map(|o| o.as_ref())
     }
 
-    pub fn get_mut_by_uid(&mut self, uid: &ObjectUid) -> Option<&mut Box<dyn StoredObject>> {
+    pub fn get_mut_by_uid(&mut self, uid: &ObjectUid) -> Option<&mut Box<dyn CloudObject>> {
         self.objects_by_id.get_mut(uid)
     }
 
-    pub fn cloud_objects(&self) -> impl Iterator<Item = &Box<dyn StoredObject>> {
+    pub fn cloud_objects(&self) -> impl Iterator<Item = &Box<dyn CloudObject>> {
         self.objects_by_id.values()
     }
 
-    pub fn cloud_objects_mut(&mut self) -> impl Iterator<Item = &mut Box<dyn StoredObject>> {
+    pub fn cloud_objects_mut(&mut self) -> impl Iterator<Item = &mut Box<dyn CloudObject>> {
         self.objects_by_id.values_mut()
     }
 
     pub fn create_object(
         &mut self,
         id: SyncId,
-        object: impl StoredObject + 'static,
-        ctx: &mut ModelContext<ObjectStoreModel>,
+        object: impl CloudObject + 'static,
+        ctx: &mut ModelContext<CloudModel>,
     ) {
-        ctx.emit(ObjectStoreEvent::ObjectCreated {
+        ctx.emit(CloudModelEvent::ObjectCreated {
             type_and_id: object.object_type_and_id(),
         });
         self.create_object_internal(id, object);
@@ -253,7 +253,7 @@ impl ObjectStoreModel {
 
     // Does not emit events or notify — used during initial load where
     // InitialLoadCompleted is emitted once afterward instead.
-    fn create_object_internal(&mut self, id: SyncId, object: impl StoredObject + 'static) {
+    fn create_object_internal(&mut self, id: SyncId, object: impl CloudObject + 'static) {
         self.objects_by_id.insert(id.uid(), Box::new(object));
     }
 
@@ -272,7 +272,7 @@ impl ObjectStoreModel {
                     object_type_and_id.object_id_type(),
                 ));
 
-                ctx.emit(ObjectStoreEvent::ObjectDeleted {
+                ctx.emit(CloudModelEvent::ObjectDeleted {
                     type_and_id: object.object_type_and_id(),
                     folder_id: object.metadata().folder_id,
                 });
@@ -283,7 +283,7 @@ impl ObjectStoreModel {
         (sync_ids_and_types, count)
     }
 
-    /// Remove an object and all its descendants from `ObjectStoreModel` recursively.
+    /// Remove an object and all its descendants from `CloudModel` recursively.
     pub fn delete_object_and_descendants(
         &mut self,
         uid: ObjectUid,
@@ -305,7 +305,7 @@ impl ObjectStoreModel {
                 object.sync_id(),
                 object.object_type_and_id().object_id_type(),
             ));
-            ctx.emit(ObjectStoreEvent::ObjectDeleted {
+            ctx.emit(CloudModelEvent::ObjectDeleted {
                 type_and_id: object.object_type_and_id(),
                 folder_id: object.metadata().folder_id,
             });
@@ -369,7 +369,7 @@ impl ObjectStoreModel {
             }
 
             if changed {
-                ctx.emit(ObjectStoreEvent::ObjectMoved {
+                ctx.emit(CloudModelEvent::ObjectMoved {
                     type_and_id: object.object_type_and_id(),
                     source: UpdateSource::Local,
                     from_folder: old_folder,
@@ -388,7 +388,7 @@ impl ObjectStoreModel {
     ) {
         if let Some(notebook) = self.get_notebook_mut(&notebook_id) {
             notebook.metadata.set_current_editor(new_editor_uid.clone());
-            ctx.emit(ObjectStoreEvent::NotebookEditorChangedExternally { notebook_id });
+            ctx.emit(CloudModelEvent::NotebookEditorChangedExternally { notebook_id });
             ctx.notify();
         }
     }
@@ -446,11 +446,11 @@ impl ObjectStoreModel {
             + Send
             + Sync
             + 'static,
-        M: StoredObjectModel<IdType = K, StoredObjectType = GenericStoredObject<K, M>> + 'static,
+        M: CloudModelType<IdType = K, CloudObjectType = GenericCloudObject<K, M>> + 'static,
     {
         if let Some(cloud_object) = self.get_object_of_type_mut(&object_id) {
             cloud_object.set_model(model);
-            ctx.emit(ObjectStoreEvent::ObjectUpdated {
+            ctx.emit(CloudModelEvent::ObjectUpdated {
                 type_and_id: cloud_object.object_type_and_id(),
                 source: UpdateSource::Local,
             });
@@ -467,7 +467,7 @@ impl ObjectStoreModel {
     ) {
         if let Some(workflow_object) = self.get_workflow_mut(&workflow_id) {
             workflow_object.set_model(WorkflowObjectModel::new(workflow));
-            ctx.emit(ObjectStoreEvent::ObjectUpdated {
+            ctx.emit(CloudModelEvent::ObjectUpdated {
                 type_and_id: workflow_object.object_type_and_id(),
                 source: UpdateSource::External,
             });
@@ -488,7 +488,7 @@ impl ObjectStoreModel {
         {
             cloud_env_var_collection
                 .set_model(EnvVarCollectionObjectModel::new(env_var_collection));
-            ctx.emit(ObjectStoreEvent::ObjectUpdated {
+            ctx.emit(CloudModelEvent::ObjectUpdated {
                 type_and_id: cloud_env_var_collection.object_type_and_id(),
                 source: UpdateSource::External,
             });
@@ -508,7 +508,7 @@ impl ObjectStoreModel {
             )
         {
             cloud_workflow_enum.set_model(WorkflowEnumObjectModel::new(workflow_enum));
-            ctx.emit(ObjectStoreEvent::ObjectUpdated {
+            ctx.emit(CloudModelEvent::ObjectUpdated {
                 type_and_id: cloud_workflow_enum.object_type_and_id(),
                 source: UpdateSource::External,
             });
@@ -559,10 +559,10 @@ impl ObjectStoreModel {
     }
 
     /// Collapses all folders for a given location, including the folder provided
-    /// (if location is a StoredObjectLocation::Folder).
+    /// (if location is a CloudObjectLocation::Folder).
     pub fn collapse_all_in_location(
         &mut self,
-        location: StoredObjectLocation,
+        location: CloudObjectLocation,
         index_variant: DriveIndexVariant,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -580,12 +580,12 @@ impl ObjectStoreModel {
     /// adding IDs of any folders found to the folder_ids mutable vector reference.
     fn collapse_all_in_location_helper(
         &self,
-        location: StoredObjectLocation,
+        location: CloudObjectLocation,
         index_variant: DriveIndexVariant,
         folder_ids: &mut Vec<SyncId>,
         app: &AppContext,
     ) {
-        if let StoredObjectLocation::Folder(folder_id) = location {
+        if let CloudObjectLocation::Folder(folder_id) = location {
             folder_ids.push(folder_id);
         }
 
@@ -596,7 +596,7 @@ impl ObjectStoreModel {
                     let folder: Option<&FolderObject> = object.into();
                     if let Some(folder) = folder {
                         self.collapse_all_in_location_helper(
-                            StoredObjectLocation::Folder(folder.id),
+                            CloudObjectLocation::Folder(folder.id),
                             index_variant,
                             folder_ids,
                             app,
@@ -604,13 +604,13 @@ impl ObjectStoreModel {
                     }
                 }),
             DriveIndexVariant::Trash => {
-                if let StoredObjectLocation::Space(space) = location {
+                if let CloudObjectLocation::Space(space) = location {
                     self.directly_trashed_cloud_objects_in_space(space, app)
                         .for_each(|object| {
                             let folder: Option<&FolderObject> = object.into();
                             if let Some(folder) = folder {
                                 self.collapse_all_in_location_helper(
-                                    StoredObjectLocation::Folder(folder.id),
+                                    CloudObjectLocation::Folder(folder.id),
                                     index_variant,
                                     folder_ids,
                                     app,
@@ -625,7 +625,7 @@ impl ObjectStoreModel {
                         let folder: Option<&FolderObject> = object.into();
                         if let Some(folder) = folder {
                             self.collapse_all_in_location_helper(
-                                StoredObjectLocation::Folder(folder.id),
+                                CloudObjectLocation::Folder(folder.id),
                                 index_variant,
                                 folder_ids,
                                 app,
@@ -638,7 +638,7 @@ impl ObjectStoreModel {
     }
 
     /// Force expands the object identified by `hash_id` and any of its ancestors. If an object is
-    /// identified by `id`, [`ObjectStoreEvent::ObjectForceExpanded`] is emitted.
+    /// identified by `id`, [`CloudModelEvent::ObjectForceExpanded`] is emitted.
     pub fn force_expand_object_and_ancestors(&mut self, id: SyncId, ctx: &mut ModelContext<Self>) {
         let hashed_id = &id.uid();
         if !self.objects_by_id.contains_key(hashed_id) {
@@ -646,7 +646,7 @@ impl ObjectStoreModel {
         }
 
         self.force_expand_object_and_ancestors_internal(id, ctx);
-        ctx.emit(ObjectStoreEvent::ObjectForceExpanded {
+        ctx.emit(CloudModelEvent::ObjectForceExpanded {
             id: hashed_id.clone(),
         });
     }
@@ -705,7 +705,7 @@ impl ObjectStoreModel {
         // we have conflict resolution. We should only mark the object as deleted
         // without deleting the content until the server returns successful response.
         if let Some(object) = self.objects_by_id.remove(&id.uid()) {
-            ctx.emit(ObjectStoreEvent::ObjectDeleted {
+            ctx.emit(CloudModelEvent::ObjectDeleted {
                 type_and_id: object.object_type_and_id(),
                 folder_id: object.metadata().folder_id,
             });
@@ -759,7 +759,7 @@ impl ObjectStoreModel {
     ) -> bool {
         let user_uid = AuthStateProvider::as_ref(app).get().user_id();
         self.objects_by_id.values().any(|object| {
-            // We can't use StoredObject::is_in_space, because that reborrows UserWorkspaces.
+            // We can't use CloudObject::is_in_space, because that reborrows UserWorkspaces.
             user_workspaces.owner_to_space(object.permissions().owner, app) == Space::Shared
                 && user_uid.is_some_and(|uid| object.permissions().has_direct_user_access(uid))
         })
@@ -948,10 +948,10 @@ impl ObjectStoreModel {
             .collect::<HashMap<_, _>>()
     }
 
-    pub fn get_object_of_type<K, M>(&self, object_id: &SyncId) -> Option<&GenericStoredObject<K, M>>
+    pub fn get_object_of_type<K, M>(&self, object_id: &SyncId) -> Option<&GenericCloudObject<K, M>>
     where
         K: HashableId + ToServerId + std::fmt::Debug + Into<String> + Clone + 'static,
-        M: StoredObjectModel<IdType = K, StoredObjectType = GenericStoredObject<K, M>> + 'static,
+        M: CloudModelType<IdType = K, CloudObjectType = GenericCloudObject<K, M>> + 'static,
     {
         self.objects_by_id
             .get(&object_id.uid())
@@ -961,20 +961,20 @@ impl ObjectStoreModel {
     pub fn get_object_of_type_mut<K, M>(
         &mut self,
         object_id: &SyncId,
-    ) -> Option<&mut GenericStoredObject<K, M>>
+    ) -> Option<&mut GenericCloudObject<K, M>>
     where
         K: HashableId + ToServerId + std::fmt::Debug + Into<String> + Clone + 'static,
-        M: StoredObjectModel<IdType = K, StoredObjectType = GenericStoredObject<K, M>> + 'static,
+        M: CloudModelType<IdType = K, CloudObjectType = GenericCloudObject<K, M>> + 'static,
     {
         self.objects_by_id
             .get_mut(&object_id.uid())
             .and_then(|object| object.into())
     }
 
-    pub fn get_all_objects_of_type<K, M>(&self) -> impl Iterator<Item = &GenericStoredObject<K, M>>
+    pub fn get_all_objects_of_type<K, M>(&self) -> impl Iterator<Item = &GenericCloudObject<K, M>>
     where
         K: HashableId + ToServerId + std::fmt::Debug + Into<String> + Clone + 'static,
-        M: StoredObjectModel<IdType = K, StoredObjectType = GenericStoredObject<K, M>> + 'static,
+        M: CloudModelType<IdType = K, CloudObjectType = GenericCloudObject<K, M>> + 'static,
     {
         self.objects_by_id
             .values()
@@ -1042,12 +1042,12 @@ impl ObjectStoreModel {
     }
 
     #[cfg(test)]
-    pub fn as_cloud_objects(&self) -> impl Iterator<Item = &'_ Box<dyn StoredObject>> {
+    pub fn as_cloud_objects(&self) -> impl Iterator<Item = &'_ Box<dyn CloudObject>> {
         self.objects_by_id.values()
     }
 
     #[cfg(test)]
-    pub fn add_object(&mut self, id: SyncId, object: impl StoredObject + 'static) {
+    pub fn add_object(&mut self, id: SyncId, object: impl CloudObject + 'static) {
         self.objects_by_id.insert(id.uid(), Box::new(object));
     }
 
@@ -1105,13 +1105,13 @@ impl ObjectStoreModel {
         result
     }
 
-    /// 给定 StoredObjectLocation(folder 或 space),返回直接位于该位置且未被 trashed 的本地对象。
+    /// 给定 CloudObjectLocation(folder 或 space),返回直接位于该位置且未被 trashed 的本地对象。
     /// 这个函数不会递归 nested folders。
     pub fn active_cloud_objects_in_location_without_descendents<'a>(
         &'a self,
-        location: StoredObjectLocation,
+        location: CloudObjectLocation,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a dyn StoredObject> + 'a {
+    ) -> impl Iterator<Item = &'a dyn CloudObject> + 'a {
         self.objects_by_id
             .values()
             .filter(move |object| {
@@ -1120,13 +1120,13 @@ impl ObjectStoreModel {
             .map(|object| object.as_ref())
     }
 
-    /// 给定 StoredObjectLocation(folder 或 space),返回直接位于该位置且已 trashed 的本地对象。
+    /// 给定 CloudObjectLocation(folder 或 space),返回直接位于该位置且已 trashed 的本地对象。
     /// 这个函数不会递归 nested folders。
     pub fn trashed_cloud_objects_in_location_without_descendents<'a>(
         &'a self,
-        location: StoredObjectLocation,
+        location: CloudObjectLocation,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a dyn StoredObject> + 'a {
+    ) -> impl Iterator<Item = &'a dyn CloudObject> + 'a {
         self.objects_by_id
             .values()
             .filter(move |object| object.is_trashed(self) && object.location(self, app) == location)
@@ -1135,7 +1135,7 @@ impl ObjectStoreModel {
 
     pub fn trashed_cloud_object_types_in_location_with_descendants(
         &self,
-        location: StoredObjectLocation,
+        location: CloudObjectLocation,
         app: &AppContext,
     ) -> Vec<ObjectType> {
         let mut trashed_objects: Vec<ObjectType> = Vec::new();
@@ -1152,7 +1152,7 @@ impl ObjectStoreModel {
     /// objects found to the trashed_objects mutable vector reference.
     fn trashed_cloud_object_types_in_location_with_descendants_helper(
         &self,
-        location: StoredObjectLocation,
+        location: CloudObjectLocation,
         trashed_objects: &mut Vec<ObjectType>,
         app: &AppContext,
     ) {
@@ -1164,7 +1164,7 @@ impl ObjectStoreModel {
                 // If any of the direct descendants are folders, recursively traverse through them
                 if let Some(folder) = folder {
                     self.trashed_cloud_object_types_in_location_with_descendants_helper(
-                        StoredObjectLocation::Folder(folder.id),
+                        CloudObjectLocation::Folder(folder.id),
                         trashed_objects,
                         app,
                     );
@@ -1172,13 +1172,13 @@ impl ObjectStoreModel {
             });
     }
 
-    /// 给定 StoredObjectLocation(folder 或 space),返回直接位于该位置、因父级被 trashed 而进入
+    /// 给定 CloudObjectLocation(folder 或 space),返回直接位于该位置、因父级被 trashed 而进入
     /// trash、但未被用户显式 trashed 的本地对象。这个函数不会递归 nested folders。
     pub fn indirectly_trashed_cloud_objects_in_location_without_descendents<'a>(
         &'a self,
-        location: StoredObjectLocation,
+        location: CloudObjectLocation,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a dyn StoredObject> {
+    ) -> impl Iterator<Item = &'a dyn CloudObject> {
         self.objects_by_id
             .values()
             .filter(move |object| {
@@ -1194,7 +1194,7 @@ impl ObjectStoreModel {
         &'a self,
         space: Space,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a dyn StoredObject> + 'a {
+    ) -> impl Iterator<Item = &'a dyn CloudObject> + 'a {
         self.objects_by_id
             .values()
             .filter(move |object| object.is_in_space(space, app) && !object.is_trashed(self))
@@ -1206,7 +1206,7 @@ impl ObjectStoreModel {
         &'a self,
         space: Space,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a dyn StoredObject> + 'a {
+    ) -> impl Iterator<Item = &'a dyn CloudObject> + 'a {
         self.objects_by_id
             .values()
             .filter(move |object| {
@@ -1222,7 +1222,7 @@ impl ObjectStoreModel {
         &'a self,
         space: Space,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a dyn StoredObject> + 'a {
+    ) -> impl Iterator<Item = &'a dyn CloudObject> + 'a {
         self.objects_by_id
             .values()
             .filter(move |object| object.is_in_space(space, app))
@@ -1234,7 +1234,7 @@ impl ObjectStoreModel {
         &'a self,
         space: Space,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a dyn StoredObject> + 'a {
+    ) -> impl Iterator<Item = &'a dyn CloudObject> + 'a {
         self.objects_by_id
             .values()
             .filter(move |object| object.is_in_space(space, app) && object.is_trashed(self))
@@ -1246,7 +1246,7 @@ impl ObjectStoreModel {
         &'a self,
         space: Space,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a dyn StoredObject> {
+    ) -> impl Iterator<Item = &'a dyn CloudObject> {
         self.objects_by_id
             .values()
             .filter(move |object| {
@@ -1343,12 +1343,12 @@ impl ObjectStoreModel {
     }
 }
 
-impl Entity for ObjectStoreModel {
-    type Event = ObjectStoreEvent;
+impl Entity for CloudModel {
+    type Event = CloudModelEvent;
 }
 
-/// Mark ObjectStoreModel as global application state.
-impl SingletonEntity for ObjectStoreModel {}
+/// Mark CloudModel as global application state.
+impl SingletonEntity for CloudModel {}
 
 #[cfg(test)]
 #[path = "model_tests.rs"]

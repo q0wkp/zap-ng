@@ -52,7 +52,7 @@ pub fn terminal_view_for_viewer(app: &mut App) -> ViewHandle<TerminalView> {
             .to_owned()
     });
 
-    let user_uid = UserUid::new("mock_user_uid");
+    let user_uid = UserUid::new("mock_firebase_uid");
     terminal.update(app, |view, ctx| {
         view.on_session_share_joined(
             ParticipantId::new(),

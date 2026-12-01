@@ -286,9 +286,9 @@ use crate::banner::{
     DismissalType,
 };
 use crate::cloud_object::model::actions::ObjectActionType;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, StoredObject};
+use crate::cloud_object::{CloudObject, GenericStringObjectFormat, JsonObjectType};
 #[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
 use crate::code_review::comments::{
@@ -3017,7 +3017,7 @@ impl TerminalView {
                                 && !matches!(
                                     origin,
                                     AgentViewEntryOrigin::SlashInit
-                                        | AgentViewEntryOrigin::ExternalAmbientAgent
+                                        | AgentViewEntryOrigin::ThirdPartyCloudAgent
                                 );
                             if should_insert_zero_state_block {
                                 let mut should_show_init_callout = false;
@@ -6924,7 +6924,7 @@ impl TerminalView {
                     })
                     .and_then(|citation| {
                         if let AIAgentCitation::WarpDriveObject { uid } = citation {
-                            ObjectStoreModel::as_ref(ctx).get_workflow_by_uid(&uid)
+                            CloudModel::as_ref(ctx).get_workflow_by_uid(&uid)
                         } else {
                             None
                         }
@@ -19499,7 +19499,7 @@ impl TerminalView {
                 ctx.emit(Event::OpenAIFactCollection { sync_id: *sync_id });
             }
             AIBlockEvent::OpenWorkflow { sync_id } => {
-                if let Some(object) = ObjectStoreModel::as_ref(ctx).get_workflow(sync_id) {
+                if let Some(object) = CloudModel::as_ref(ctx).get_workflow(sync_id) {
                     ctx.emit(Event::OpenWarpDriveObjectInPane(object.uid()));
                 }
             }
@@ -20389,7 +20389,7 @@ impl TerminalView {
                 }
                 self.create_and_push_docker_sandbox(ctx);
             }
-            InputEvent::ExitAmbientAgentAndStartLocalAgent { initial_prompt } => {
+            InputEvent::ExitCloudModeAndStartLocalAgent { initial_prompt } => {
                 let origin = AgentViewEntryOrigin::Input {
                     was_prompt_autodetected: false,
                 };
@@ -20409,7 +20409,7 @@ impl TerminalView {
                     // pane stack and has no parent terminal to host a local agent conversation.
                     if active_view.id() == self.id() {
                         log::warn!(
-                            "ExitAmbientAgentAndStartLocalAgent received but ambient-agent pane has no parent terminal"
+                            "ExitCloudModeAndStartLocalAgent received but ambient-agent pane has no parent terminal"
                         );
                     } else {
                         active_view.update(ctx, |view, ctx| {
@@ -20418,7 +20418,7 @@ impl TerminalView {
                     }
                 } else {
                     log::warn!(
-                        "ExitAmbientAgentAndStartLocalAgent received but no pane stack available; cannot start local agent without a parent terminal"
+                        "ExitCloudModeAndStartLocalAgent received but no pane stack available; cannot start local agent without a parent terminal"
                     );
                 }
 
@@ -26801,7 +26801,7 @@ impl View for TerminalView {
         if ambient_agent_view_model.is_ambient_agent()
             && !ambient_agent_view_model.has_parent_terminal()
         {
-            context.set.insert(init::ROOT_AMBIENT_AGENT_PANE_KEY);
+            context.set.insert(init::ROOT_CLOUD_MODE_PANE_KEY);
         }
 
         if let Some(WithinBlockBanner::WarpifyBanner(state)) =

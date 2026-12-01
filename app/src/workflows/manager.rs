@@ -11,8 +11,8 @@ use warpui::{Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::workflow::Workflow;
 use super::WorkflowObjectModel;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::{GenericStoredObject, Owner};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::{GenericCloudObject, Owner};
 use crate::drive::OpenWarpDriveObjectSettings;
 use crate::pane_group::{PaneContent, WorkflowPane};
 use crate::server::ids::{ClientId, SyncId};
@@ -77,9 +77,7 @@ impl WorkflowManager {
 
         match source {
             WorkflowOpenSource::Existing(workflow_id) => {
-                let workflow = ObjectStoreModel::as_ref(ctx)
-                    .get_workflow(workflow_id)
-                    .cloned();
+                let workflow = CloudModel::as_ref(ctx).get_workflow(workflow_id).cloned();
                 if let Some(workflow) = workflow {
                     view.update(ctx, |view, ctx| view.load(workflow, settings, mode, ctx));
                 } else {
@@ -119,7 +117,7 @@ impl WorkflowManager {
             } => {
                 view.update(ctx, |view, ctx| {
                     view.load(
-                        GenericStoredObject::new_local(
+                        GenericCloudObject::new_local(
                             WorkflowObjectModel::new(*workflow.clone()),
                             *owner,
                             *initial_folder_id,

@@ -33,8 +33,8 @@ use crate::ai::mcp::{FileBasedMCPManager, FileMCPWatcher};
 use crate::ai::restored_conversations::RestoredAgentConversations;
 use crate::ai::skills::SkillManager;
 use crate::ai::AIRequestUsageModel;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::context_chips::prompt::Prompt;
 use crate::editor::Event;
@@ -80,7 +80,7 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| AutoupdateState::new(Arc::new(http_client::Client::new())));
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(crate::ai::agent_providers::AgentProviderSecrets::new);
     app.add_singleton_model(crate::terminal::cli_agent::CLIAgentInstallModel::new);
@@ -93,7 +93,7 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_ctx| UserProfiles::new(Vec::new()));
     app.add_singleton_model(UpdateManager::mock);
     app.add_singleton_model(MCPGalleryManager::new);
-    app.add_singleton_model(ObjectStoreViewModel::mock);
+    app.add_singleton_model(CloudViewModel::mock);
     app.add_singleton_model(|_| Appearance::mock());
     app.add_singleton_model(AppearanceManager::new);
     app.add_singleton_model(|_| DisplayCount::mock());
@@ -2128,7 +2128,7 @@ fn test_standard_tab_context_menu_shows_hover_only_tab_bar() {
     });
 }
 
-// 已删:test_open_ambient_agent_setup_guide_action_opens_management_view_and_is_idempotent
+// 已删:test_open_cloud_agent_setup_guide_action_opens_management_view_and_is_idempotent
 // agent_management_view 字段连同 agent setup guide 整片功能在 Phase 2c 已删。
 
 #[test]

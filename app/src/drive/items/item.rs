@@ -22,11 +22,9 @@ use warpui::{AppContext, Element, SingletonEntity, ViewHandle};
 
 use super::WarpDriveItemId;
 use crate::appearance::Appearance;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
-use crate::cloud_object::{
-    Owner, Space, StoredObject, StoredObjectLocation, StoredObjectMetadataExt,
-};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
+use crate::cloud_object::{CloudObject, CloudObjectLocation, CloudObjectMetadataExt, Owner, Space};
 use crate::drive::index::{
     DriveIndexAction, AUTOSCROLL_DETECTION_DISTANCE, AUTOSCROLL_SPEED_MULTIPLIER,
     DRIVE_INDEX_VIEW_POSITION_ID, FOLDER_DEPTH_INDENT, INDEX_CONTENT_MARGIN_LEFT, ITEM_FONT_SIZE,
@@ -241,7 +239,7 @@ impl<'a> WarpDriveRow<'a> {
 
     #[allow(clippy::too_many_arguments)]
     pub fn new_from_cloud_object(
-        object: &dyn StoredObject,
+        object: &dyn CloudObject,
         item_states: ItemStates,
         space: Space,
         folder_depth: usize,
@@ -427,13 +425,11 @@ impl<'a> WarpDriveRow<'a> {
             return None;
         };
 
-        if ObjectStoreViewModel::as_ref(app).object_space(&object_id.uid(), app)
-            != Some(Space::Shared)
-        {
+        if CloudViewModel::as_ref(app).object_space(&object_id.uid(), app) != Some(Space::Shared) {
             return None;
         }
 
-        let owner = ObjectStoreModel::as_ref(app)
+        let owner = CloudModel::as_ref(app)
             .get_by_uid(&object_id.uid())?
             .permissions()
             .owner;
@@ -829,12 +825,12 @@ impl UiComponent for WarpDriveRow<'_> {
                             .with_drag_bounds_callback(drag_bounds_callback())
                             .with_accepted_by_drop_target_fn(move |drop_data, app| {
                                 let Some(location) =
-                                    drop_data.as_any().downcast_ref::<StoredObjectLocation>()
+                                    drop_data.as_any().downcast_ref::<CloudObjectLocation>()
                                 else {
                                     return AcceptedByDropTarget::No;
                                 };
-                                let object_store_model = ObjectStoreModel::handle(app);
-                                if object_store_model.as_ref(app).can_move_object_to_location(
+                                let cloud_model = CloudModel::handle(app);
+                                if cloud_model.as_ref(app).can_move_object_to_location(
                                     &item.uid(),
                                     *location,
                                     app,
@@ -846,7 +842,7 @@ impl UiComponent for WarpDriveRow<'_> {
                             })
                             .on_drop(move |ctx, _, _, data| {
                                 if let Some(location) = data.and_then(|data| {
-                                    data.as_any().downcast_ref::<StoredObjectLocation>()
+                                    data.as_any().downcast_ref::<CloudObjectLocation>()
                                 }) {
                                     ctx.dispatch_typed_action(DriveIndexAction::DropIndexItem {
                                         object_type_and_id: item,
@@ -857,7 +853,7 @@ impl UiComponent for WarpDriveRow<'_> {
                             .on_drag(move |ctx, _, dragged_item, data| {
                                 // First, check if we are over a drop target for styling
                                 if let Some(location) = data.and_then(|data| {
-                                    data.as_any().downcast_ref::<StoredObjectLocation>()
+                                    data.as_any().downcast_ref::<CloudObjectLocation>()
                                 }) {
                                     ctx.dispatch_typed_action(
                                         DriveIndexAction::UpdateCurrentDropTarget {

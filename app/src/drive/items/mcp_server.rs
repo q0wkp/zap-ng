@@ -10,7 +10,7 @@ use warpui::{AppContext, Element};
 use super::{WarpDriveItem, WarpDriveItemId};
 use crate::ai::mcp::MCPServerObject;
 use crate::appearance::Appearance;
-use crate::cloud_object::StoredObjectMetadata;
+use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::index::DriveIndexAction;
 use crate::drive::{DriveObjectType, ObjectTypeAndId};
 use crate::themes::theme::Fill;
@@ -31,7 +31,7 @@ impl WarpDriveItem for WarpDriveMCPServer {
     fn display_name(&self) -> Option<String> {
         Some(self.mcp_server.model().string_model.name.clone())
     }
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.mcp_server.metadata)
     }
 

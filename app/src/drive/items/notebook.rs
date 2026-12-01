@@ -11,7 +11,7 @@ use warpui::{AppContext, Element};
 
 use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
-use crate::cloud_object::StoredObjectMetadata;
+use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::index::DriveIndexAction;
 use crate::drive::{DriveObjectType, ObjectTypeAndId};
 use crate::notebooks::NotebookObject;
@@ -43,7 +43,7 @@ impl WarpDriveItem for WarpDriveNotebook {
         }
     }
 
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.notebook.metadata)
     }
 

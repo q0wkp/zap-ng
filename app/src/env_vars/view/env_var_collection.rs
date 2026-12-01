@@ -27,9 +27,9 @@ use super::command_dialog::EnvVarCommandDialog;
 use super::menus::Menus;
 use crate::ai::blocklist::block::secret_redaction::find_secrets_in_text_with_levels;
 use crate::cloud_object::breadcrumbs::ContainingObject;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::update_manager::{FetchSingleObjectOption, UpdateManager};
-use crate::cloud_object::{Owner, StoredObjectEventEntrypoint};
+use crate::cloud_object::{CloudObjectEventEntrypoint, Owner};
 use crate::drive::items::WarpDriveItemId;
 use crate::drive::sharing::ContentEditability;
 use crate::editor::EditorView;
@@ -487,8 +487,8 @@ impl EnvVarCollectionView {
         let appearance = Appearance::as_ref(ctx);
         let ui_font_family = appearance.ui_font_family();
 
-        let object_store_model = ObjectStoreModel::handle(ctx);
-        ctx.subscribe_to_model(&object_store_model, |view, _handle, event, ctx| {
+        let cloud_model = CloudModel::handle(ctx);
+        ctx.subscribe_to_model(&cloud_model, |view, _handle, event, ctx| {
             view.handle_object_store_event(event, ctx);
         });
 
@@ -601,10 +601,10 @@ impl EnvVarCollectionView {
         ctx: &mut ViewContext<Self>,
     ) {
         let initial_load_complete =
-            crate::cloud_object::model::persistence::ObjectStoreModel::as_ref(ctx)
+            crate::cloud_object::model::persistence::CloudModel::as_ref(ctx)
                 .initial_load_complete();
         ctx.spawn(initial_load_complete, move |me, _, ctx| {
-            let env_var_collection = ObjectStoreModel::as_ref(ctx)
+            let env_var_collection = CloudModel::as_ref(ctx)
                 .get_env_var_collection(&env_var_collection_id)
                 .cloned();
             if let Some(env_var_collection) = env_var_collection {
@@ -639,7 +639,7 @@ impl EnvVarCollectionView {
                 )
             });
         ctx.spawn(fetch_cloud_object_rx, move |me, _, ctx| {
-            if let Some(env_var_collection) = ObjectStoreModel::as_ref(ctx)
+            if let Some(env_var_collection) = CloudModel::as_ref(ctx)
                 .get_env_var_collection(&SyncId::ServerId(env_var_collection_id))
                 .cloned()
             {
@@ -744,8 +744,8 @@ impl EnvVarCollectionView {
             .active_env_var_collection
         {
             ActiveEnvVarCollection::CommittedEnvVarCollection(id) => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                if let Some(cloud_env_var) = object_store_model.get_env_var_collection(id) {
+                let cloud_model = CloudModel::as_ref(ctx);
+                if let Some(cloud_env_var) = cloud_model.get_env_var_collection(id) {
                     ctx.emit(EnvVarCollectionEvent::Invoke(EnvVarCollectionType::Object(
                         Box::new(cloud_env_var.clone()),
                     )));
@@ -859,7 +859,7 @@ impl EnvVarCollectionView {
                             env_var_collection.permissions.owner,
                             env_var_collection.metadata.folder_id,
                             EnvVarCollectionObjectModel::new(new_env_var_collection),
-                            StoredObjectEventEntrypoint::Unknown,
+                            CloudObjectEventEntrypoint::Unknown,
                             true,
                             ctx,
                         );
@@ -976,9 +976,9 @@ impl EnvVarCollectionView {
         }
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_object_store_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectCreated { type_and_id, .. } => {
+            CloudModelEvent::ObjectCreated { type_and_id, .. } => {
                 if self
                     .as_active_env_var_collection_id(type_and_id, ctx)
                     .is_some()
@@ -986,11 +986,11 @@ impl EnvVarCollectionView {
                     ctx.notify();
                 }
             }
-            ObjectStoreEvent::ObjectTrashed { .. }
-            | ObjectStoreEvent::ObjectDeleted { .. }
-            | ObjectStoreEvent::ObjectUntrashed { .. }
-            | ObjectStoreEvent::ObjectMoved { .. } => ctx.notify(),
-            ObjectStoreEvent::ObjectPermissionsUpdated { type_and_id, .. }
+            CloudModelEvent::ObjectTrashed { .. }
+            | CloudModelEvent::ObjectDeleted { .. }
+            | CloudModelEvent::ObjectUntrashed { .. }
+            | CloudModelEvent::ObjectMoved { .. } => ctx.notify(),
+            CloudModelEvent::ObjectPermissionsUpdated { type_and_id, .. }
                 if self
                     .as_active_env_var_collection_id(type_and_id, ctx)
                     .is_some() =>

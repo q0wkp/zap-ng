@@ -52,10 +52,10 @@ use crate::ai::blocklist::secret_redaction::find_secrets_in_text;
 use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::appearance::Appearance;
 use crate::cloud_object::grab_edit_access_modal::{GrabEditAccessModal, GrabEditAccessModalEvent};
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel, UpdateSource};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent, UpdateSource};
 use crate::cloud_object::model::view::{Editor, EditorState};
 use crate::cloud_object::update_manager::{FetchSingleObjectOption, UpdateManager};
-use crate::cloud_object::{ObjectType, Owner, Space, StoredObject, StoredObjectEventEntrypoint};
+use crate::cloud_object::{CloudObject, CloudObjectEventEntrypoint, ObjectType, Owner, Space};
 use crate::drive::drive_helpers::has_feature_gated_anonymous_user_reached_notebook_limit;
 use crate::drive::export::ExportManager;
 use crate::drive::items::WarpDriveItemId;
@@ -387,8 +387,8 @@ impl NotebookView {
         let user_workspaces = UserWorkspaces::handle(ctx);
         ctx.observe(&user_workspaces, Self::on_user_workspaces_update);
 
-        let object_store_model = ObjectStoreModel::handle(ctx);
-        ctx.subscribe_to_model(&object_store_model, |notebook, _handle, event, ctx| {
+        let cloud_model = CloudModel::handle(ctx);
+        ctx.subscribe_to_model(&cloud_model, |notebook, _handle, event, ctx| {
             notebook.handle_object_store_event(event, ctx);
         });
 
@@ -700,7 +700,7 @@ impl NotebookView {
 
     /// Given a cloud object ID, check if it's the ID of the active notebook.
     ///
-    /// This is a helper for handling [`ObjectStoreEvent`]s, which should be ignored if they're not
+    /// This is a helper for handling [`CloudModelEvent`]s, which should be ignored if they're not
     /// for the active notebook.
     fn as_active_notebook_id(
         &self,
@@ -714,23 +714,21 @@ impl NotebookView {
         })
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_object_store_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectUpdated {
+            CloudModelEvent::ObjectUpdated {
                 type_and_id,
                 source: UpdateSource::External,
             } => {
                 if let Some(updated_notebook) = self
                     .as_active_notebook_id(type_and_id, ctx)
-                    .and_then(|notebook_id| {
-                        ObjectStoreModel::as_ref(ctx).get_notebook(&notebook_id)
-                    })
+                    .and_then(|notebook_id| CloudModel::as_ref(ctx).get_notebook(&notebook_id))
                     .cloned()
                 {
                     self.handle_notebook_updated(&updated_notebook, ctx);
                 }
             }
-            ObjectStoreEvent::ObjectTrashed { .. } | ObjectStoreEvent::ObjectDeleted { .. } => {
+            CloudModelEvent::ObjectTrashed { .. } | CloudModelEvent::ObjectDeleted { .. } => {
                 // Check is_trashed rather than the event ID, since this notebook could have been
                 // indirectly trashed.
                 if !self
@@ -742,7 +740,7 @@ impl NotebookView {
                     self.give_up_edit_access_and_start_viewing(ctx)
                 }
             }
-            ObjectStoreEvent::ObjectUntrashed { .. } => {
+            CloudModelEvent::ObjectUntrashed { .. } => {
                 // Re-render if this notebook was potentially untrashed. See the ObjectTrashed case
                 // for why we can't rely on the event ID.
                 if self
@@ -754,7 +752,7 @@ impl NotebookView {
                     ctx.notify();
                 }
             }
-            ObjectStoreEvent::ObjectMoved { type_and_id, .. } => {
+            CloudModelEvent::ObjectMoved { type_and_id, .. } => {
                 if self.as_active_notebook_id(type_and_id, ctx).is_some() {
                     if let Some(space) = self.active_notebook_data.as_ref(ctx).space(ctx) {
                         self.input
@@ -762,7 +760,7 @@ impl NotebookView {
                     }
                 }
             }
-            ObjectStoreEvent::ObjectCreated { type_and_id, .. } => {
+            CloudModelEvent::ObjectCreated { type_and_id, .. } => {
                 if self.as_active_notebook_id(type_and_id, ctx).is_some() {
                     // Re-render to update the status bar.
                     ctx.notify();
@@ -828,7 +826,7 @@ impl NotebookView {
                                 ai_document_id: notebook.model().ai_document_id,
                                 conversation_id: notebook.model().conversation_id.clone(),
                             },
-                            StoredObjectEventEntrypoint::Unknown,
+                            CloudObjectEventEntrypoint::Unknown,
                             true,
                             ctx,
                         );
@@ -1273,7 +1271,7 @@ impl NotebookView {
         let active_notebook = self.active_notebook_data.as_ref(ctx).active_notebook();
 
         let ai_document_id = match active_notebook {
-            ActiveNotebook::CommittedNotebook(id) => ObjectStoreModel::as_ref(ctx)
+            ActiveNotebook::CommittedNotebook(id) => CloudModel::as_ref(ctx)
                 .get_notebook(&id)
                 .and_then(|n| n.model().ai_document_id),
             ActiveNotebook::NewNotebook(notebook) => notebook.model().ai_document_id,
@@ -1299,7 +1297,7 @@ impl NotebookView {
                     ai_document_id,
                     conversation_id: None,
                 },
-                StoredObjectEventEntrypoint::Unknown,
+                CloudObjectEventEntrypoint::Unknown,
                 true,
                 ctx,
             );
@@ -1335,7 +1333,7 @@ impl NotebookView {
         object_type_and_id: ObjectTypeAndId,
         app: &AppContext,
     ) -> bool {
-        if let Some(object) = ObjectStoreModel::as_ref(app).get_by_uid(&object_type_and_id.uid()) {
+        if let Some(object) = CloudModel::as_ref(app).get_by_uid(&object_type_and_id.uid()) {
             return self.is_online(app)
                 && object_type_and_id.has_server_id()
                 && !object.metadata().has_pending_online_only_change();
@@ -1347,7 +1345,7 @@ impl NotebookView {
     pub fn notebook_link(&self, ctx: &AppContext) -> Option<String> {
         let id = self.notebook_id(ctx)?;
 
-        if let Some(notebook) = ObjectStoreModel::as_ref(ctx).get_notebook(&id) {
+        if let Some(notebook) = CloudModel::as_ref(ctx).get_notebook(&id) {
             return notebook.object_link();
         }
 
@@ -1501,23 +1499,17 @@ impl NotebookView {
         ctx: &mut ViewContext<Self>,
     ) {
         let initial_load_complete =
-            crate::cloud_object::model::persistence::ObjectStoreModel::as_ref(ctx)
+            crate::cloud_object::model::persistence::CloudModel::as_ref(ctx)
                 .initial_load_complete();
         // TODO @ianhodge CLD-2002: it could be nice to have a loading screen here while we wait for the load
         let settings = settings.clone();
         ctx.spawn(initial_load_complete, move |me, _, ctx| {
-            let notebook = ObjectStoreModel::as_ref(ctx)
-                .get_notebook(&notebook_id)
-                .cloned();
+            let notebook = CloudModel::as_ref(ctx).get_notebook(&notebook_id).cloned();
             let fetch_needed = notebook.is_none()
                 || settings
                     .focused_folder_id
                     .map(SyncId::ServerId)
-                    .map(|folder_id| {
-                        ObjectStoreModel::as_ref(ctx)
-                            .get_folder(&folder_id)
-                            .is_none()
-                    })
+                    .map(|folder_id| CloudModel::as_ref(ctx).get_folder(&folder_id).is_none())
                     .unwrap_or(false);
             if fetch_needed {
                 if let Some(server_id) = notebook_id.into_server() {
@@ -1559,7 +1551,7 @@ impl NotebookView {
             });
         let settings = settings.clone();
         ctx.spawn(fetch_cloud_object_rx, move |me, _, ctx| {
-            if let Some(notebook) = ObjectStoreModel::as_ref(ctx)
+            if let Some(notebook) = CloudModel::as_ref(ctx)
                 .get_notebook(&SyncId::ServerId(notebook_id))
                 .cloned()
             {
@@ -1612,7 +1604,7 @@ impl NotebookView {
         );
 
         // Once we've received metadata from the server, check if we can eagerly edit the notebook.
-        let has_metadata = crate::cloud_object::model::persistence::ObjectStoreModel::as_ref(ctx)
+        let has_metadata = crate::cloud_object::model::persistence::CloudModel::as_ref(ctx)
             .initial_load_complete();
         let baton_future = ctx.spawn(has_metadata, |me, _, ctx| {
             let active_notebook_data = me.active_notebook_data.as_ref(ctx);
@@ -1753,7 +1745,7 @@ impl NotebookView {
                                 ai_document_id: notebook.model().ai_document_id,
                                 conversation_id: notebook.model().conversation_id.clone(),
                             },
-                            StoredObjectEventEntrypoint::Unknown,
+                            CloudObjectEventEntrypoint::Unknown,
                             true,
                             ctx,
                         );
@@ -1833,7 +1825,7 @@ impl NotebookView {
 
         // Load the server's version of the notebook now that the object store has been updated.
         // This will also switch back to edit mode if there isn't an active editor.
-        if let Some(notebook) = ObjectStoreModel::as_ref(ctx).get_notebook(&id) {
+        if let Some(notebook) = CloudModel::as_ref(ctx).get_notebook(&id) {
             self.load(
                 notebook.clone(),
                 &OpenWarpDriveObjectSettings::default(),

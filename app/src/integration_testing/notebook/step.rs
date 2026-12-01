@@ -12,9 +12,9 @@ use warpui::integration::TestStep;
 use warpui::windowing::WindowManager;
 use warpui::{async_assert, App, SingletonEntity, ViewHandle, WindowId};
 
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{Space, StoredObjectEventEntrypoint};
+use crate::cloud_object::{CloudObjectEventEntrypoint, Space};
 use crate::drive::OpenWarpDriveObjectSettings;
 use crate::integration_testing::view_getters::{notebook_view, workspace_view};
 use crate::notebooks::manager::NotebookSource;
@@ -47,7 +47,7 @@ pub fn create_a_personal_notebook(key: impl Into<String>, title: impl Into<Strin
                         .expect("User UID must be set in tests"),
                     None,
                     Default::default(),
-                    StoredObjectEventEntrypoint::ManagementUI,
+                    CloudObjectEventEntrypoint::ManagementUI,
                     true,
                     ctx,
                 );
@@ -59,9 +59,9 @@ pub fn create_a_personal_notebook(key: impl Into<String>, title: impl Into<Strin
             data.insert(key.clone(), sync_id);
         })
         .add_assertion(move |app, _| {
-            ObjectStoreModel::handle(app).read(app, |object_store_model, ctx| {
+            CloudModel::handle(app).read(app, |cloud_model, ctx| {
                 async_assert!(
-                    object_store_model
+                    cloud_model
                         .active_cloud_objects_in_space(Space::Personal, ctx)
                         .count()
                         > 0,

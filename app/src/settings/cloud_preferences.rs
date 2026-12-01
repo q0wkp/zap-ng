@@ -15,7 +15,7 @@ use crate::cloud_object::model::generic_string_model::{
 };
 use crate::cloud_object::model::json_model::{JsonModel, JsonSerializer};
 use crate::cloud_object::{
-    GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
+    GenericCloudObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
     UniquePer,
 };
 define_settings_group!(PreferencesSettings, settings: [
@@ -30,7 +30,7 @@ define_settings_group!(PreferencesSettings, settings: [
    },
 ]);
 
-pub type PreferenceObject = GenericStoredObject<GenericStringObjectId, PreferenceObjectModel>;
+pub type PreferenceObject = GenericCloudObject<GenericStringObjectId, PreferenceObjectModel>;
 pub type PreferenceObjectModel = GenericStringModel<Preference, JsonSerializer>;
 
 /// Defines the platform that a preference was set on.
@@ -132,7 +132,7 @@ impl Preference {
 
 /// Defines a based model for syncing cloud preferences.
 impl StringModel for Preference {
-    type StoredObjectType = PreferenceObject;
+    type CloudObjectType = PreferenceObject;
 
     fn model_type_name(&self) -> &'static str {
         "Preference"

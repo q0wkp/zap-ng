@@ -8,9 +8,7 @@ use super::items::folder::WarpDriveFolder;
 use super::items::WarpDriveItem;
 use super::ObjectTypeAndId;
 use crate::appearance::Appearance;
-use crate::cloud_object::{
-    GenericStoredObject, ObjectType, SerializedModel, Space, StoredObjectModel,
-};
+use crate::cloud_object::{CloudModelType, GenericCloudObject, ObjectType, SerializedModel, Space};
 use crate::persistence::ModelEvent;
 pub use crate::server::ids::FolderId;
 use crate::server::ids::SyncId;
@@ -20,7 +18,7 @@ use crate::server::ids::SyncId;
 pub struct FolderObjectModel {
     pub name: String,
     // TODO: since this is local only state, we should consider only surfacing it as part of the
-    // ObjectStoreViewModel. Right now, every object-backed folder uses FolderObjectModel, which means
+    // CloudViewModel. Right now, every object-backed folder uses FolderObjectModel, which means
     // it hardcodes a value of `false` for this property since it can't know what the local state is.
     pub is_open: bool,
     pub is_warp_pack: bool,
@@ -37,10 +35,10 @@ impl FolderObjectModel {
 }
 
 /// `FolderObject` is an object-store backed folder.
-pub type FolderObject = GenericStoredObject<FolderId, FolderObjectModel>;
+pub type FolderObject = GenericCloudObject<FolderId, FolderObjectModel>;
 
-impl StoredObjectModel for FolderObjectModel {
-    type StoredObjectType = FolderObject;
+impl CloudModelType for FolderObjectModel {
+    type CloudObjectType = FolderObject;
     type IdType = FolderId;
 
     fn model_type_name(&self) -> &'static str {

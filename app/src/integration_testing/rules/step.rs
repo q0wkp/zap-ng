@@ -12,7 +12,7 @@ use warpui::{async_assert, SingletonEntity, WindowId};
 
 use crate::ai::facts::view::AIFactPage;
 use crate::ai::facts::AIMemory;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::cloud_object::Space;
 use crate::integration_testing::view_getters::workspace_view;
@@ -52,9 +52,9 @@ pub fn create_a_personal_rule(
             data.insert(key.clone(), sync_id);
         })
         .add_assertion(move |app, _| {
-            ObjectStoreModel::handle(app).read(app, |object_store_model, ctx| {
+            CloudModel::handle(app).read(app, |cloud_model, ctx| {
                 async_assert!(
-                    object_store_model
+                    cloud_model
                         .active_cloud_objects_in_space(Space::Personal, ctx)
                         .count()
                         > 0,

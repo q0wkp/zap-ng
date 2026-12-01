@@ -72,7 +72,7 @@ use crate::appearance::Appearance;
 use crate::banner::{Banner, BannerEvent, BannerState, BannerTextContent, DismissalType};
 use crate::channel::{Channel, ChannelState};
 #[cfg(target_family = "wasm")]
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::Space;
 use crate::code::active_file::ActiveFileModel;
 use crate::code::buffer_location::LocalOrRemotePath;
@@ -2665,7 +2665,7 @@ impl PaneGroup {
         (PaneData::new(pane_id), focus)
     }
 
-    fn create_ambient_agent_loading_terminal(
+    fn create_cloud_mode_terminal(
         resources: TerminalViewResources,
         view_bounds_size: Vector2F,
         ctx: &mut ViewContext<Self>,
@@ -2687,7 +2687,7 @@ impl PaneGroup {
         ModelHandle<Box<dyn TerminalManager>>,
     ) {
         let (terminal_view, terminal_manager) =
-            Self::create_ambient_agent_loading_terminal(resources, view_bounds_size, ctx);
+            Self::create_cloud_mode_terminal(resources, view_bounds_size, ctx);
 
         (terminal_view, terminal_manager)
     }
@@ -3260,7 +3260,7 @@ impl PaneGroup {
                     // it passes `should_hide_block`'s agent view filter.
                     view.enter_agent_view_for_new_conversation(
                         None,
-                        AgentViewEntryOrigin::ExternalAmbientAgent,
+                        AgentViewEntryOrigin::ThirdPartyCloudAgent,
                         ctx,
                     );
                     if let Some(vehicle_conversation_id) = view.active_conversation_id(ctx) {
@@ -5603,9 +5603,9 @@ impl PaneGroup {
     #[cfg(target_family = "wasm")]
     fn update_browser_url(&self, ctx: &mut ViewContext<Self>) {
         // We need to wait for the app to be loaded before we attempt to get the
-        // shareable links. This is because the links come from ObjectStoreModel objects
+        // shareable links. This is because the links come from CloudModel objects
 
-        let initial_load_complete = ObjectStoreModel::as_ref(ctx).initial_load_complete();
+        let initial_load_complete = CloudModel::as_ref(ctx).initial_load_complete();
         ctx.spawn(initial_load_complete, move |me, _, ctx| {
             if let Some(pane) = me.focused_pane_content(ctx) {
                 match pane.shareable_link(ctx) {

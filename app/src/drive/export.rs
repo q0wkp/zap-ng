@@ -23,7 +23,7 @@ use warpui::r#async::SpawnedFutureHandle;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, WindowId};
 
 use super::ObjectTypeAndId;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::Space;
 use crate::safe_warn;
 use crate::view_components::DismissibleToast;
@@ -105,7 +105,7 @@ impl ExportManager {
         let is_bulk = objects.len() > 1;
         let mut ids = Vec::new();
         for object in objects {
-            match ObjectStoreModel::as_ref(ctx).get_by_uid(&object.uid()) {
+            match CloudModel::as_ref(ctx).get_by_uid(&object.uid()) {
                 None => log::warn!("Tried to export unknown object {object:?}"),
                 Some(obj) if !obj.can_export() => {
                     log::warn!("Tried to export un-exportable object {object:?}")
@@ -268,10 +268,10 @@ impl ExportManager {
         shell_family: ShellFamily,
         ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<SpawnedFutureHandle> {
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
+        let cloud_model = CloudModel::as_ref(ctx);
         let (name, extension, data) = match object {
             ObjectTypeAndId::Workflow(workflow_id) => {
-                let workflow = object_store_model
+                let workflow = cloud_model
                     .get_workflow(&workflow_id)
                     .ok_or_else(|| anyhow!("no workflow for {workflow_id}"))?;
 
@@ -282,7 +282,7 @@ impl ExportManager {
                 (workflow.model().data.name().to_owned(), "yaml", data)
             }
             ObjectTypeAndId::Notebook(notebook_id) => {
-                let notebook = object_store_model
+                let notebook = cloud_model
                     .get_notebook(&notebook_id)
                     .ok_or_else(|| anyhow!("no notebook for {notebook_id}"))?;
                 let internal_data = &notebook.model().data;
@@ -294,7 +294,7 @@ impl ExportManager {
                 (notebook.model().title.clone(), "md", data)
             }
             ObjectTypeAndId::GenericStringObject { object_type, id } => {
-                if let Some(env_var_collection) = object_store_model.get_env_var_collection(&id) {
+                if let Some(env_var_collection) = cloud_model.get_env_var_collection(&id) {
                     let env_var_collection_model = env_var_collection.model();
 
                     let exported_variables = env_var_collection_model
@@ -448,7 +448,7 @@ impl Drop for Export {
 impl ExportId {
     /// Display name for the root object being exported.
     pub fn display_name(self, ctx: &AppContext) -> Option<String> {
-        ObjectStoreModel::as_ref(ctx)
+        CloudModel::as_ref(ctx)
             .get_by_uid(&self.0.uid())
             .map(|object| {
                 let mut name = object.display_name();

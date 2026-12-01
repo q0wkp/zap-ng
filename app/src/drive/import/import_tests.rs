@@ -10,7 +10,7 @@ use warp_core::ui::appearance::Appearance;
 use warpui::App;
 
 use super::expand_dirs;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::network::NetworkStatus;
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -23,7 +23,7 @@ fn test_expand_directories() {
 
         let global_resource_handles = GlobalResourceHandles::mock(&mut app);
         app.add_singleton_model(|_| GlobalResourceHandlesProvider::new(global_resource_handles));
-        app.add_singleton_model(ObjectStoreModel::mock);
+        app.add_singleton_model(CloudModel::mock);
         app.add_singleton_model(UserWorkspaces::default_mock);
         app.add_singleton_model(|_| Appearance::mock());
         app.add_singleton_model(|_| NetworkStatus::new());

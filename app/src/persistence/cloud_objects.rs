@@ -15,8 +15,8 @@ use warp_core::features::FeatureFlag;
 
 use crate::auth::UserUid;
 use crate::cloud_object::{
-    LinkSharing, ObjectIdType, ObjectType, Owner, ServerObjectContainer, StoredObjectGuest,
-    StoredObjectMetadata, StoredObjectPermissions,
+    CloudObjectGuest, CloudObjectMetadata, CloudObjectPermissions, LinkSharing, ObjectIdType,
+    ObjectType, Owner, ServerObjectContainer,
 };
 use crate::drive::sharing::{SharingAccessLevel, Subject, TeamKind, UserKind};
 use crate::persistence::model::ObjectMetadata;
@@ -33,8 +33,8 @@ pub fn upsert_stored_object(
     conn: &mut SqliteConnection,
     cloud_object_type: ObjectType,
     sync_id: crate::server::ids::SyncId,
-    cloud_object_metadata: StoredObjectMetadata,
-    cloud_object_permissions: StoredObjectPermissions,
+    cloud_object_metadata: CloudObjectMetadata,
+    cloud_object_permissions: CloudObjectPermissions,
     create_object_fn: CreateStoredObjectFn,
     update_object_fn: UpdateStoredObjectFn,
 ) -> Result<(), Error> {
@@ -236,7 +236,7 @@ pub fn encode_link_sharing(
     Ok((link_sharing.access_level.to_serializable_value(), source))
 }
 
-pub fn decode_guests(encoded_guests: &[u8]) -> anyhow::Result<Vec<StoredObjectGuest>> {
+pub fn decode_guests(encoded_guests: &[u8]) -> anyhow::Result<Vec<CloudObjectGuest>> {
     let persisted_guests = bincode::deserialize::<Vec<PersistedGuest>>(encoded_guests)?;
     Ok(persisted_guests
         .into_iter()
@@ -244,7 +244,7 @@ pub fn decode_guests(encoded_guests: &[u8]) -> anyhow::Result<Vec<StoredObjectGu
         .collect())
 }
 
-pub fn encode_guests(guests: &[StoredObjectGuest]) -> anyhow::Result<Vec<u8>> {
+pub fn encode_guests(guests: &[CloudObjectGuest]) -> anyhow::Result<Vec<u8>> {
     let persisted_guests = guests
         .iter()
         .map(PersistedGuest::try_from_stored_object_guest)
@@ -267,15 +267,15 @@ enum PersistedSubject {
 }
 
 impl PersistedGuest {
-    pub fn into_stored_object_guest(self) -> StoredObjectGuest {
-        StoredObjectGuest {
+    pub fn into_stored_object_guest(self) -> CloudObjectGuest {
+        CloudObjectGuest {
             subject: self.subject.into_subject(),
             access_level: self.access_level,
             source: self.source,
         }
     }
 
-    pub fn try_from_stored_object_guest(guest: &StoredObjectGuest) -> anyhow::Result<Self> {
+    pub fn try_from_stored_object_guest(guest: &CloudObjectGuest) -> anyhow::Result<Self> {
         Ok(PersistedGuest {
             subject: PersistedSubject::try_from_subject(&guest.subject)?,
             access_level: guest.access_level,

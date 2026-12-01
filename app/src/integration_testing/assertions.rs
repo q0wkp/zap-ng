@@ -7,9 +7,9 @@
 use warpui::integration::TestStep;
 use warpui::{async_assert, async_assert_eq, SingletonEntity};
 
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{Space, StoredObjectEventEntrypoint, StoredObjectLocation};
+use crate::cloud_object::{CloudObjectEventEntrypoint, CloudObjectLocation, Space};
 use crate::network::{NetworkStatus, NetworkStatusKind};
 use crate::server::ids::ClientId;
 use crate::util::bindings::keybinding_name_to_display_string;
@@ -109,18 +109,18 @@ pub fn create_a_personal_workflow() -> TestStep {
                         .expect("User UID must be set in tests"),
                     None,
                     ClientId::default(),
-                    StoredObjectEventEntrypoint::ManagementUI,
+                    CloudObjectEventEntrypoint::ManagementUI,
                     true,
                     ctx,
                 )
             })
         })
         .add_assertion(move |app, _| {
-            ObjectStoreModel::handle(app).read(app, |object_store_model, ctx| {
+            CloudModel::handle(app).read(app, |cloud_model, ctx| {
                 async_assert!(
-                    object_store_model
+                    cloud_model
                         .active_cloud_objects_in_location_without_descendents(
-                            StoredObjectLocation::Space(Space::Personal),
+                            CloudObjectLocation::Space(Space::Personal),
                             ctx,
                         )
                         .count()

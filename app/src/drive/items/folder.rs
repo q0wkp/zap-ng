@@ -10,7 +10,7 @@ use warpui::{AppContext, Element};
 
 use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
-use crate::cloud_object::StoredObjectMetadata;
+use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::folders::FolderObject;
 use crate::drive::index::DriveIndexAction;
@@ -39,7 +39,7 @@ impl WarpDriveItem for WarpDriveFolder {
         }
     }
 
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.folder.metadata)
     }
 

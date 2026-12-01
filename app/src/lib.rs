@@ -232,8 +232,8 @@ use crate::app_state::AppState;
 use crate::autoupdate::{AutoupdateState, RelaunchModel};
 use crate::changelog_model::ChangelogModel;
 use crate::cloud_object::model::actions::ObjectActions;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::code::global_buffer_model::GlobalBufferModel;
 use crate::context_chips::prompt::Prompt;
@@ -1499,8 +1499,8 @@ pub(crate) fn initialize_app(
         .cloned()
         .collect::<Vec<_>>();
 
-    let object_store_model = ctx.add_singleton_model(|_ctx| {
-        ObjectStoreModel::new(
+    let cloud_model = ctx.add_singleton_model(|_ctx| {
+        CloudModel::new(
             persistence_writer.sender(),
             cloud_objects,
             time_of_next_force_object_refresh,
@@ -1509,7 +1509,7 @@ pub(crate) fn initialize_app(
 
     // ZapNG(Wave 4):SyncQueue 整删后,不再有 `unsynced_actions` /
     // `objects_with_pending_changes` 跟踪;本地写入即“完成”。
-    let _ = (&object_store_model, &object_actions);
+    let _ = (&cloud_model, &object_actions);
     // 保留 `ObjectTypeAndId` import 供同 crate 其他模块按 `crate::` 路径访问。
     let _: Option<ObjectTypeAndId> = None;
 
@@ -1597,9 +1597,9 @@ pub(crate) fn initialize_app(
     // SkillManager is used to cache SKILL.md files for all active terminal views and their working directories
     ctx.add_singleton_model(SkillManager::new);
 
-    // ObjectStoreViewModel subscribes to UpdateManager so that it can be notified when objects are
+    // CloudViewModel subscribes to UpdateManager so that it can be notified when objects are
     // created or mutated in the local object store.
-    ctx.add_singleton_model(ObjectStoreViewModel::new);
+    ctx.add_singleton_model(CloudViewModel::new);
 
     // AIDocumentModel subscribes to UpdateManager so that it can be notified when notebooks are created locally.
     ctx.add_singleton_model(AIDocumentModel::new);

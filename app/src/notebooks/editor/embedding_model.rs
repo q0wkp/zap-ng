@@ -34,8 +34,8 @@ use super::notebook_command::{
 use super::view::EditorViewAction;
 use super::{rich_text_styles, NotebookWorkflow};
 use crate::appearance::Appearance;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::StoredObject;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::CloudObject;
 use crate::completer::SessionAgnosticContext;
 use crate::notebooks::styles::block_footer_action_button;
 use crate::notebooks::telemetry::{ActionEntrypoint, BlockInfo};
@@ -183,16 +183,16 @@ impl NotebookEmbed {
     }
 
     fn maybe_get_workflow<'a>(&self, ctx: &'a AppContext) -> Option<&'a WorkflowObject> {
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
+        let cloud_model = CloudModel::as_ref(ctx);
 
         // Currently we are only supporting embedded workflows. We could support
         // more drive objects in the future.
         let id = WorkflowId::from_hash(&self.hashed_id)?;
-        object_store_model
+        cloud_model
             .get_by_uid(&id.to_server_id().uid())
             .and_then(|object| object.as_any().downcast_ref::<WorkflowObject>())
             .and_then(|workflow| {
-                if workflow.is_trashed(object_store_model) {
+                if workflow.is_trashed(cloud_model) {
                     None
                 } else {
                     Some(workflow)

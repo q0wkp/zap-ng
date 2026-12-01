@@ -16,9 +16,9 @@ use warp_util::path::ShellFamily;
 use warpui::{AddSingletonModel, App, SingletonEntity, WindowId};
 
 use super::{safe_filename, ExportEvent, ExportId, ExportManager};
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{
-    ObjectIdType, ObjectType, Space, StoredObjectMetadata, StoredObjectPermissions,
+    CloudObjectMetadata, CloudObjectPermissions, ObjectIdType, ObjectType, Space,
 };
 use crate::drive::ObjectTypeAndId;
 use crate::notebooks::{NotebookId, NotebookObject, NotebookObjectModel};
@@ -106,7 +106,7 @@ impl ExportTest {
 fn initialize_app(app: &mut App) {
     // An untitled object's file name comes from the message files.
     crate::i18n::init(Some("en"));
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(ExportManager::new);
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(|_| ToastStack);
@@ -114,14 +114,14 @@ fn initialize_app(app: &mut App) {
 
 /// Add a mocked workflow.
 fn add_workflow(id: SyncId, workflow: Workflow, app: &mut App) {
-    ObjectStoreModel::handle(app).update(app, |object_store_model, _ctx| {
-        object_store_model.add_object(
+    CloudModel::handle(app).update(app, |cloud_model, _ctx| {
+        cloud_model.add_object(
             id,
             WorkflowObject::new(
                 id,
                 WorkflowObjectModel::new(workflow),
-                StoredObjectMetadata::mock(),
-                StoredObjectPermissions::mock_personal(),
+                CloudObjectMetadata::mock(),
+                CloudObjectPermissions::mock_personal(),
             ),
         );
     });
@@ -129,8 +129,8 @@ fn add_workflow(id: SyncId, workflow: Workflow, app: &mut App) {
 
 /// Add a mocked notebook.
 fn add_notebook(id: SyncId, title: impl Into<String>, data: impl Into<String>, app: &mut App) {
-    ObjectStoreModel::handle(app).update(app, |object_store_model, _ctx| {
-        object_store_model.add_object(
+    CloudModel::handle(app).update(app, |cloud_model, _ctx| {
+        cloud_model.add_object(
             id,
             NotebookObject::new(
                 id,
@@ -140,8 +140,8 @@ fn add_notebook(id: SyncId, title: impl Into<String>, data: impl Into<String>, a
                     ai_document_id: None,
                     conversation_id: None,
                 },
-                StoredObjectMetadata::mock(),
-                StoredObjectPermissions::mock_personal(),
+                CloudObjectMetadata::mock(),
+                CloudObjectPermissions::mock_personal(),
             ),
         );
     });

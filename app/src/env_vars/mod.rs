@@ -19,7 +19,7 @@ use crate::cloud_object::model::generic_string_model::{
 };
 use crate::cloud_object::model::json_model::{JsonModel, JsonSerializer};
 use crate::cloud_object::{
-    GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
+    GenericCloudObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
 };
 use crate::drive::items::env_var_collection::WarpDriveEnvVarCollection;
 use crate::drive::items::WarpDriveItem;
@@ -43,7 +43,7 @@ impl EnvVarCollectionType {
 }
 
 pub type EnvVarCollectionObject =
-    GenericStoredObject<GenericStringObjectId, EnvVarCollectionObjectModel>;
+    GenericCloudObject<GenericStringObjectId, EnvVarCollectionObjectModel>;
 pub type EnvVarCollectionObjectModel = GenericStringModel<EnvVarCollection, JsonSerializer>;
 
 /// Defines the data model for a single environment variable
@@ -150,7 +150,7 @@ impl EnvVarCollection {
 }
 
 impl StringModel for EnvVarCollection {
-    type StoredObjectType = EnvVarCollectionObject;
+    type CloudObjectType = EnvVarCollectionObject;
 
     fn model_type_name(&self) -> &'static str {
         "Environment variables"

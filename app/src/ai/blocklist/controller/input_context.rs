@@ -22,10 +22,10 @@ use crate::ai::blocklist::BlocklistAIContextModel;
 use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel};
 use crate::ai::facts::AIFactObjectModel;
 use crate::ai::skills::list_skills;
-use crate::cloud_object::model::generic_string_model::{GenericStringObjectId, StoredStringObject};
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::generic_string_model::{CloudStringObject, GenericStringObjectId};
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{
-    GenericStoredObject, GenericStringObjectFormat, JsonObjectType, ObjectType,
+    GenericCloudObject, GenericStringObjectFormat, JsonObjectType, ObjectType,
 };
 use crate::terminal::model::block::BlockId;
 use crate::terminal::model::session::active_session::ActiveSession;
@@ -247,7 +247,7 @@ pub(crate) fn plan_attachment_for_reference(
     let content = AIDocumentModel::as_ref(ctx)
         .get_document_content(&ai_doc_id, ctx)
         .or_else(|| {
-            ObjectStoreModel::as_ref(ctx)
+            CloudModel::as_ref(ctx)
                 .get_all_active_notebooks()
                 .find(|nb| nb.model().ai_document_id.as_ref() == Some(&ai_doc_id))
                 .map(|nb| nb.model().data.clone())
@@ -266,7 +266,7 @@ pub(crate) fn plan_attachment_for_reference(
     None
 }
 
-/// 从 ObjectStoreModel 中按 UID 和类型取对象 payload。
+/// 从 CloudModel 中按 UID 和类型取对象 payload。
 /// 找不到对象时返回 None。
 fn get_object_attachment_payload(
     uid: &str,
@@ -274,33 +274,29 @@ fn get_object_attachment_payload(
     ctx: &AppContext,
 ) -> Option<DriveObjectPayload> {
     match object_type {
-        ObjectType::Workflow => {
-            ObjectStoreModel::as_ref(ctx)
-                .get_workflow_by_uid(uid)
-                .map(|workflow| {
-                    let workflow_data = &workflow.model().data;
-                    DriveObjectPayload::Workflow {
-                        name: workflow_data.name().to_string(),
-                        description: workflow_data.description().cloned().unwrap_or_default(),
-                        command: workflow_data.content().to_string(),
-                    }
-                })
-        }
-        ObjectType::Notebook => {
-            ObjectStoreModel::as_ref(ctx)
-                .get_notebook_by_uid(uid)
-                .map(|notebook| DriveObjectPayload::Notebook {
-                    title: notebook.model().title.clone(),
-                    content: notebook.model().data.clone(),
-                })
-        }
+        ObjectType::Workflow => CloudModel::as_ref(ctx)
+            .get_workflow_by_uid(uid)
+            .map(|workflow| {
+                let workflow_data = &workflow.model().data;
+                DriveObjectPayload::Workflow {
+                    name: workflow_data.name().to_string(),
+                    description: workflow_data.description().cloned().unwrap_or_default(),
+                    command: workflow_data.content().to_string(),
+                }
+            }),
+        ObjectType::Notebook => CloudModel::as_ref(ctx)
+            .get_notebook_by_uid(uid)
+            .map(|notebook| DriveObjectPayload::Notebook {
+                title: notebook.model().title.clone(),
+                content: notebook.model().data.clone(),
+            }),
         ObjectType::GenericStringObject(_) => {
             // For generic string objects, we only support AI facts (rules) for now
-            ObjectStoreModel::as_ref(ctx)
+            CloudModel::as_ref(ctx)
                 .get_by_uid(&uid.to_string())
                 .and_then(|object| {
-                    if let Some(ai_fact) = object.as_any().downcast_ref::<GenericStoredObject<GenericStringObjectId, AIFactObjectModel>>() {
-                        let string_object = ai_fact as &dyn StoredStringObject;
+                    if let Some(ai_fact) = object.as_any().downcast_ref::<GenericCloudObject<GenericStringObjectId, AIFactObjectModel>>() {
+                        let string_object = ai_fact as &dyn CloudStringObject;
                         let object_type =
                             generic_string_object_format_name(string_object.generic_string_object_format());
                         Some(DriveObjectPayload::GenericStringObject {

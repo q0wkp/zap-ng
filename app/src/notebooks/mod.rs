@@ -20,9 +20,7 @@ use warpui::AppContext;
 
 use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::appearance::Appearance;
-use crate::cloud_object::{
-    GenericStoredObject, ObjectType, Owner, SerializedModel, StoredObjectModel,
-};
+use crate::cloud_object::{CloudModelType, GenericCloudObject, ObjectType, Owner, SerializedModel};
 use crate::drive::items::notebook::WarpDriveNotebook;
 use crate::drive::items::WarpDriveItem;
 use crate::drive::ObjectTypeAndId;
@@ -48,10 +46,10 @@ pub struct NotebookObjectModel {
     pub conversation_id: Option<String>,
 }
 
-pub type NotebookObject = GenericStoredObject<NotebookId, NotebookObjectModel>;
+pub type NotebookObject = GenericCloudObject<NotebookId, NotebookObjectModel>;
 
-impl StoredObjectModel for NotebookObjectModel {
-    type StoredObjectType = NotebookObject;
+impl CloudModelType for NotebookObjectModel {
+    type CloudObjectType = NotebookObject;
     type IdType = NotebookId;
 
     fn model_type_name(&self) -> &'static str {

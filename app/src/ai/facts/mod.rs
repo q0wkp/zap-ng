@@ -13,7 +13,7 @@ use crate::cloud_object::model::generic_string_model::{
 };
 use crate::cloud_object::model::json_model::{JsonModel, JsonSerializer};
 use crate::cloud_object::{
-    GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
+    GenericCloudObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
 };
 use crate::drive::items::ai_fact::WarpDriveAIFact;
 use crate::drive::items::WarpDriveItem;
@@ -51,11 +51,11 @@ impl AIFact {
     }
 }
 
-pub type AIFactObject = GenericStoredObject<GenericStringObjectId, AIFactObjectModel>;
+pub type AIFactObject = GenericCloudObject<GenericStringObjectId, AIFactObjectModel>;
 pub type AIFactObjectModel = GenericStringModel<AIFact, JsonSerializer>;
 
 impl StringModel for AIFact {
-    type StoredObjectType = AIFactObject;
+    type CloudObjectType = AIFactObject;
 
     fn model_type_name(&self) -> &'static str {
         "Rule"

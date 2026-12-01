@@ -115,12 +115,12 @@ pub fn render_agent_shortcuts_view(
 ) -> Box<dyn Element> {
     let appearance = Appearance::as_ref(app);
 
-    let hide_ambient_zero_state_items =
+    let hide_cloud_zero_state_items =
         context.is_ambient_agent && !context.has_submitted_first_prompt;
 
     let mut shortcuts = vec![];
 
-    if !hide_ambient_zero_state_items {
+    if !hide_cloud_zero_state_items {
         shortcuts.push(render_shortcut(
             ShortcutProps {
                 keystroke: Keystroke {
@@ -208,7 +208,7 @@ pub fn render_agent_shortcuts_view(
         app,
     ));
 
-    if !hide_ambient_zero_state_items {
+    if !hide_cloud_zero_state_items {
         if let Some(keystroke) =
             keybinding_name_to_keystroke(TOGGLE_AUTOEXECUTE_MODE_KEYBINDING, app)
         {

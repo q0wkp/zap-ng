@@ -43,7 +43,7 @@ use crate::ai::skills::SkillManager;
 use crate::ai::AIRequestUsageModel;
 use crate::auth::{AuthManager, AuthStateProvider};
 use crate::changelog_model::ChangelogModel;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::update_manager::UpdateManager;
 use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType, Owner};
 use crate::context_chips::prompt::Prompt;
@@ -194,7 +194,7 @@ pub fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
     app.add_singleton_model(|_| Prompt::mock());
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(
         |_| crate::cloud_object::model::actions::ObjectActions::new(Vec::new()),
     );
@@ -327,10 +327,10 @@ fn enable_vim_mode(app: &mut App) {
 }
 
 fn create_cloud_workflow(app: &mut App, workflow: Workflow) -> SyncId {
-    ObjectStoreModel::handle(app).update(app, |object_store_model, ctx| {
+    CloudModel::handle(app).update(app, |cloud_model, ctx| {
         let client_id = ClientId::new();
         let sync_id = SyncId::ClientId(client_id);
-        object_store_model.create_object(
+        cloud_model.create_object(
             sync_id,
             WorkflowObject::new_local(
                 WorkflowObjectModel::new(workflow),
@@ -350,10 +350,10 @@ fn create_cloud_notebook(
     data: impl Into<String>,
     ai_document_id: Option<AIDocumentId>,
 ) -> SyncId {
-    ObjectStoreModel::handle(app).update(app, |object_store_model, ctx| {
+    CloudModel::handle(app).update(app, |cloud_model, ctx| {
         let client_id = ClientId::new();
         let sync_id = SyncId::ClientId(client_id);
-        object_store_model.create_object(
+        cloud_model.create_object(
             sync_id,
             NotebookObject::new_local(
                 NotebookObjectModel {
@@ -373,10 +373,10 @@ fn create_cloud_notebook(
 }
 
 fn create_cloud_rule(app: &mut App, name: impl Into<String>, content: impl Into<String>) -> SyncId {
-    ObjectStoreModel::handle(app).update(app, |object_store_model, ctx| {
+    CloudModel::handle(app).update(app, |cloud_model, ctx| {
         let client_id = ClientId::new();
         let sync_id = SyncId::ClientId(client_id);
-        object_store_model.create_object(
+        cloud_model.create_object(
             sync_id,
             AIFactObject::new_local(
                 AIFactObjectModel::new(AIFact::Memory(AIMemory {

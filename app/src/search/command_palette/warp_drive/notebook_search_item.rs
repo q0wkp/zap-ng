@@ -10,7 +10,7 @@ use warpui::fonts::{Properties, Weight};
 use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::appearance::Appearance;
-use crate::cloud_object::StoredObject;
+use crate::cloud_object::CloudObject;
 use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::{DriveObjectType, ObjectTypeAndId};
 use crate::notebooks::NotebookObject;

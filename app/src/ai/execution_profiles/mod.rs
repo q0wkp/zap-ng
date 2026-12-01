@@ -19,7 +19,7 @@ use crate::cloud_object::model::generic_string_model::{
 };
 use crate::cloud_object::model::json_model::{JsonModel, JsonSerializer};
 use crate::cloud_object::{
-    GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
+    GenericCloudObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
     UniquePer,
 };
 use crate::settings::{
@@ -475,11 +475,11 @@ pub(crate) fn should_show_long_context_pricing_warning(
 }
 
 pub type AIExecutionProfileObject =
-    GenericStoredObject<GenericStringObjectId, AIExecutionProfileObjectModel>;
+    GenericCloudObject<GenericStringObjectId, AIExecutionProfileObjectModel>;
 pub type AIExecutionProfileObjectModel = GenericStringModel<AIExecutionProfile, JsonSerializer>;
 
 impl StringModel for AIExecutionProfile {
-    type StoredObjectType = AIExecutionProfileObject;
+    type CloudObjectType = AIExecutionProfileObject;
 
     fn model_type_name(&self) -> &'static str {
         "AIExecutionProfile"

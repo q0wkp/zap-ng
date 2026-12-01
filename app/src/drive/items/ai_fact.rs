@@ -12,7 +12,7 @@ use warpui::{AppContext, Element};
 use super::{WarpDriveItem, WarpDriveItemId};
 use crate::ai::facts::{AIFact, AIFactObject, AIMemory};
 use crate::appearance::Appearance;
-use crate::cloud_object::StoredObjectMetadata;
+use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::index::DriveIndexAction;
 use crate::drive::{DriveObjectType, ObjectTypeAndId};
 use crate::themes::theme::Fill;
@@ -45,7 +45,7 @@ impl WarpDriveItem for WarpDriveAIFact {
             }
         }
     }
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.ai_fact.metadata)
     }
 

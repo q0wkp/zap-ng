@@ -11,7 +11,7 @@ use warpui::{SingletonEntity, ViewContext, ViewHandle};
 
 use super::env_var_collection::{EnvVarCollectionAction, EnvVarCollectionView, VariableRowIndex};
 use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{GenericStringObjectFormat, Space, StoredObject};
+use crate::cloud_object::{CloudObject, GenericStringObjectFormat, Space};
 use crate::drive::drive_helpers::has_feature_gated_anonymous_user_reached_env_var_limit;
 use crate::drive::export::ExportManager;
 use crate::drive::ObjectTypeAndId;
@@ -23,7 +23,7 @@ use crate::ui_components::icons::Icon;
 use crate::util::bindings::{
     keybinding_name_to_display_string, trigger_to_keystroke, CustomAction,
 };
-use crate::{AppContext, FeatureFlag, ObjectStoreModel};
+use crate::{AppContext, CloudModel, FeatureFlag};
 
 const PANE_MENU_WIDTH: f32 = 200.;
 
@@ -420,7 +420,7 @@ impl EnvVarCollectionView {
 
     pub(super) fn env_var_collection_link(&self, ctx: &AppContext) -> Option<String> {
         self.env_var_collection_id(ctx)
-            .and_then(|id| ObjectStoreModel::as_ref(ctx).get_env_var_collection(&id))
+            .and_then(|id| CloudModel::as_ref(ctx).get_env_var_collection(&id))
             .map(|env_var_collection| env_var_collection.object_link())?
     }
 

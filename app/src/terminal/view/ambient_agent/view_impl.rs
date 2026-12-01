@@ -313,7 +313,7 @@ impl TerminalView {
 
         self.enter_agent_view_for_new_conversation(
             None,
-            AgentViewEntryOrigin::ExternalAmbientAgent,
+            AgentViewEntryOrigin::ThirdPartyCloudAgent,
             ctx,
         );
 

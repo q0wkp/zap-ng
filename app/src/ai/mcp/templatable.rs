@@ -16,9 +16,9 @@ use crate::cloud_object::model::generic_string_model::{
     GenericStringModel, GenericStringObjectId, StringModel,
 };
 use crate::cloud_object::model::json_model::{JsonModel, JsonSerializer};
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{
-    GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
+    GenericCloudObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
     UniquePer,
 };
 use crate::drive::items::WarpDriveItem;
@@ -205,12 +205,12 @@ impl TemplatableMCPServer {
 }
 
 pub type TemplatableMCPServerObject =
-    GenericStoredObject<GenericStringObjectId, TemplatableMCPServerObjectModel>;
+    GenericCloudObject<GenericStringObjectId, TemplatableMCPServerObjectModel>;
 pub type TemplatableMCPServerObjectModel = GenericStringModel<TemplatableMCPServer, JsonSerializer>;
 
 impl TemplatableMCPServerObject {
     pub fn get_all(app: &AppContext) -> Vec<TemplatableMCPServerObject> {
-        ObjectStoreModel::as_ref(app)
+        CloudModel::as_ref(app)
             .get_all_objects_of_type::<GenericStringObjectId, TemplatableMCPServerObjectModel>()
             .cloned()
             .collect()
@@ -220,7 +220,7 @@ impl TemplatableMCPServerObject {
         sync_id: &'a SyncId,
         app: &'a AppContext,
     ) -> Option<&'a TemplatableMCPServerObject> {
-        ObjectStoreModel::as_ref(app)
+        CloudModel::as_ref(app)
             .get_object_of_type::<GenericStringObjectId, TemplatableMCPServerObjectModel>(sync_id)
     }
 
@@ -228,14 +228,14 @@ impl TemplatableMCPServerObject {
         uuid: &'a uuid::Uuid,
         app: &'a AppContext,
     ) -> Option<&'a TemplatableMCPServerObject> {
-        ObjectStoreModel::as_ref(app)
+        CloudModel::as_ref(app)
             .get_all_objects_of_type::<GenericStringObjectId, TemplatableMCPServerObjectModel>()
             .find(|server| server.model().string_model.uuid == *uuid)
     }
 }
 
 impl StringModel for TemplatableMCPServer {
-    type StoredObjectType = TemplatableMCPServerObject;
+    type CloudObjectType = TemplatableMCPServerObject;
 
     fn model_type_name(&self) -> &'static str {
         "MCP server"

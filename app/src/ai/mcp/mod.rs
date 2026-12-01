@@ -20,9 +20,9 @@ use crate::cloud_object::model::generic_string_model::{
     GenericStringModel, GenericStringObjectId, StringModel,
 };
 use crate::cloud_object::model::json_model::{JsonModel, JsonSerializer};
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{
-    GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
+    GenericCloudObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
 };
 use crate::drive::items::mcp_server::WarpDriveMCPServer;
 use crate::drive::items::WarpDriveItem;
@@ -249,19 +249,19 @@ pub struct ServerSentEvents {
     pub headers: Vec<StaticHeader>,
 }
 
-pub type MCPServerObject = GenericStoredObject<GenericStringObjectId, MCPServerObjectModel>;
+pub type MCPServerObject = GenericCloudObject<GenericStringObjectId, MCPServerObjectModel>;
 pub type MCPServerObjectModel = GenericStringModel<MCPServer, JsonSerializer>;
 
 impl MCPServerObject {
     pub fn get_all(app: &AppContext) -> Vec<MCPServerObject> {
-        ObjectStoreModel::as_ref(app)
+        CloudModel::as_ref(app)
             .get_all_objects_of_type::<GenericStringObjectId, MCPServerObjectModel>()
             .cloned()
             .collect()
     }
 
     pub fn get_by_id<'a>(sync_id: &'a SyncId, app: &'a AppContext) -> Option<&'a MCPServerObject> {
-        ObjectStoreModel::as_ref(app)
+        CloudModel::as_ref(app)
             .get_object_of_type::<GenericStringObjectId, MCPServerObjectModel>(sync_id)
     }
 
@@ -269,14 +269,14 @@ impl MCPServerObject {
         uuid: &'a uuid::Uuid,
         app: &'a AppContext,
     ) -> Option<&'a MCPServerObject> {
-        ObjectStoreModel::as_ref(app)
+        CloudModel::as_ref(app)
             .get_all_objects_of_type::<GenericStringObjectId, MCPServerObjectModel>()
             .find(|server| server.model().string_model.uuid == *uuid)
     }
 }
 
 impl StringModel for MCPServer {
-    type StoredObjectType = MCPServerObject;
+    type CloudObjectType = MCPServerObject;
 
     fn model_type_name(&self) -> &'static str {
         "MCP server"

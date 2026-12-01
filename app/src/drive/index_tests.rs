@@ -12,10 +12,10 @@ use super::{DriveIndex, DriveIndexAction};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::auth::{AuthManager, AuthStateProvider};
 use crate::cloud_object::model::actions::ObjectActions;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{ObjectType, Owner, Space, StoredObjectSyncStatus};
+use crate::cloud_object::{CloudObjectSyncStatus, ObjectType, Owner, Space};
 use crate::drive::items::WarpDriveItemId;
 use crate::drive::ObjectTypeAndId;
 use crate::menu::MenuItem;
@@ -33,14 +33,14 @@ use crate::ASSETS;
 fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);
 
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| Appearance::mock());
     app.add_singleton_model(|_| AuthStateProvider::new_for_test());
     app.add_singleton_model(AuthManager::new_for_test);
     app.add_singleton_model(UpdateManager::mock);
-    app.add_singleton_model(ObjectStoreViewModel::mock);
+    app.add_singleton_model(CloudViewModel::mock);
     app.add_singleton_model(|_| ObjectActions::new(Vec::new()));
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
     app.add_singleton_model(|_| KeybindingChangedNotifier::mock());
@@ -55,11 +55,11 @@ fn create_index(app: &mut App) -> ViewHandle<DriveIndex> {
 }
 
 fn create_workflow(app: &mut App) -> SyncId {
-    ObjectStoreModel::handle(app).update(app, |object_store_model, ctx| {
+    CloudModel::handle(app).update(app, |cloud_model, ctx| {
         let client_id = ClientId::new();
         let sync_id = SyncId::ClientId(client_id);
         let workflow = Workflow::new("my workflow", "my command");
-        object_store_model.create_object(
+        cloud_model.create_object(
             sync_id,
             WorkflowObject::new_local(
                 WorkflowObjectModel::new(workflow),
@@ -74,10 +74,10 @@ fn create_workflow(app: &mut App) -> SyncId {
 }
 
 fn create_notebook(app: &mut App) -> SyncId {
-    ObjectStoreModel::handle(app).update(app, |object_store_model, ctx| {
+    CloudModel::handle(app).update(app, |cloud_model, ctx| {
         let client_id = ClientId::new();
         let sync_id = SyncId::ClientId(client_id);
-        object_store_model.create_object(
+        cloud_model.create_object(
             sync_id,
             NotebookObject::new_local(
                 NotebookObjectModel::default(),
@@ -92,11 +92,11 @@ fn create_notebook(app: &mut App) -> SyncId {
 }
 
 fn set_object_in_error(app: &mut App, object_type_and_id: &ObjectTypeAndId) {
-    ObjectStoreModel::handle(app).update(
+    CloudModel::handle(app).update(
         app,
-        |object_store_model, _ctx: &mut warpui::ModelContext<'_, ObjectStoreModel>| {
-            if let Some(object) = object_store_model.get_mut_by_uid(&object_type_and_id.uid()) {
-                object.set_pending_content_changes_status(StoredObjectSyncStatus::Errored);
+        |cloud_model, _ctx: &mut warpui::ModelContext<'_, CloudModel>| {
+            if let Some(object) = cloud_model.get_mut_by_uid(&object_type_and_id.uid()) {
+                object.set_pending_content_changes_status(CloudObjectSyncStatus::Errored);
             }
         },
     );
@@ -180,8 +180,8 @@ fn test_retry_menu_item_logic() {
         });
 
         // the item is now in flight
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, _ctx| {
-            if let Some(object) = object_store_model.get_mut_by_uid(&object_type_and_id.uid()) {
+        CloudModel::handle(&app).update(&mut app, |cloud_model, _ctx| {
+            if let Some(object) = cloud_model.get_mut_by_uid(&object_type_and_id.uid()) {
                 let _ = object;
             }
         });

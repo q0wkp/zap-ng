@@ -9,7 +9,7 @@ use warpui::Element;
 
 use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
-use crate::cloud_object::{Space, StoredObjectMetadata};
+use crate::cloud_object::{CloudObjectMetadata, Space};
 use crate::drive::index::DriveIndexAction;
 use crate::drive::DriveObjectType;
 use crate::themes::theme::Fill;
@@ -31,7 +31,7 @@ impl WarpDriveItem for WarpDriveSpace {
         None
     }
 
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         None
     }
 

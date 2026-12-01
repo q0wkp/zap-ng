@@ -13,8 +13,8 @@ use warpui::fonts::FamilyId;
 use warpui::{AppContext, SingletonEntity};
 
 use super::{AcceptSlashCommandOrSavedPrompt, InlineItem};
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::StoredObject;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::CloudObject;
 use crate::search::async_snapshot_data_source::AsyncSnapshotDataSource;
 use crate::search::data_source::{Query, QueryResult};
 use crate::search::mixer::{BoxFuture, DataSourceRunErrorWrapper};
@@ -52,7 +52,7 @@ pub(crate) fn saved_prompts_data_source(
             let ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
             // Skip the workflow scan entirely when AI is off; the match step will return empty.
             let candidates: Vec<SavedPromptCandidate> = if ai_enabled {
-                ObjectStoreModel::as_ref(app)
+                CloudModel::as_ref(app)
                     .get_all_active_workflows()
                     .filter(|cw| cw.model().data.is_agent_mode_workflow())
                     .map(|cw| SavedPromptCandidate {

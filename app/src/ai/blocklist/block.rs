@@ -141,7 +141,7 @@ use crate::ai::skills::SkillOpenOrigin;
 use crate::ai::skills::{SkillManager, SkillTelemetryEvent};
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::code::editor::comment_editor::create_readonly_comment_markdown_editor;
 use crate::code::editor::view::{CodeEditorEvent, CodeEditorRenderOptions, CodeEditorView};
 use crate::code::editor_management::CodeSource;
@@ -2081,7 +2081,7 @@ impl AIBlock {
                 .collect_vec();
 
             let existing_rules: HashSet<SuggestedLoggingId> = {
-                ObjectStoreModel::as_ref(ctx)
+                CloudModel::as_ref(ctx)
                     .get_all_objects_of_type::<GenericStringObjectId, AIFactObjectModel>()
                     .filter_map(|fact| {
                         let AIFact::Memory(AIMemory {

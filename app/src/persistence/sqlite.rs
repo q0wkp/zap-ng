@@ -73,11 +73,11 @@ use crate::app_state::{
 };
 use crate::auth::{AuthStateProvider, PersistedCurrentUserInformation, UserUid};
 use crate::cloud_object::model::actions::{ObjectAction, ObjectActionSubtype};
-use crate::cloud_object::model::generic_string_model::{GenericStringObjectId, StoredStringObject};
+use crate::cloud_object::model::generic_string_model::{CloudStringObject, GenericStringObjectId};
 use crate::cloud_object::{
-    JsonObjectType, NumInFlightRequests, ObjectIdType, ObjectType, Owner, Revision, StoredObject,
-    StoredObjectMetadata, StoredObjectPermissions, StoredObjectStatuses, StoredObjectSyncStatus,
-    GENERIC_STRING_OBJECT_PREFIX, JSON_OBJECT_PREFIX,
+    CloudObject, CloudObjectMetadata, CloudObjectPermissions, CloudObjectStatuses,
+    CloudObjectSyncStatus, JsonObjectType, NumInFlightRequests, ObjectIdType, ObjectType, Owner,
+    Revision, GENERIC_STRING_OBJECT_PREFIX, JSON_OBJECT_PREFIX,
 };
 use crate::code::editor_management::CodeSource;
 use crate::drive::folders::{FolderId, FolderObject, FolderObjectModel};
@@ -2143,7 +2143,7 @@ fn delete_cloud_object(
 fn update_object_metadata(
     conn: &mut SqliteConnection,
     hashed_id: String,
-    metadata: StoredObjectMetadata,
+    metadata: CloudObjectMetadata,
 ) -> Result<(), Error> {
     use schema::object_metadata::dsl::*;
     let metadata_last_updated_at = metadata
@@ -2171,7 +2171,7 @@ fn update_object_metadata(
 
 fn upsert_generic_string_objects(
     conn: &mut SqliteConnection,
-    cloud_generic_string_objects: Vec<Box<dyn StoredStringObject>>,
+    cloud_generic_string_objects: Vec<Box<dyn CloudStringObject>>,
 ) -> Result<(), Error> {
     use schema::generic_string_objects::dsl::*;
     conn.transaction::<(), Error, _>(|conn| {
@@ -2894,7 +2894,7 @@ fn read_sqlite_data(
         .map(|permissions| (permissions.object_metadata_id, permissions))
         .collect::<HashMap<_, _>>();
 
-    let mut cloud_objects: Vec<Box<dyn StoredObject>> = Vec::new();
+    let mut cloud_objects: Vec<Box<dyn CloudObject>> = Vec::new();
     cloud_objects.extend(
         schema::workflows::dsl::workflows
             .load::<model::Workflow>(conn)?
@@ -2914,7 +2914,7 @@ fn read_sqlite_data(
                         workflow_content
                             .zip(workflow_id)
                             .map(|(content, workflow_id)| {
-                                let boxed: Box<dyn StoredObject> = Box::new(WorkflowObject::new(
+                                let boxed: Box<dyn CloudObject> = Box::new(WorkflowObject::new(
                                     workflow_id,
                                     WorkflowObjectModel::new(content),
                                     to_cloud_object_metadata(metadata),
@@ -2947,7 +2947,7 @@ fn read_sqlite_data(
                                 notebook.ai_document_id.as_ref().and_then(|doc_id_str| {
                                     AIDocumentId::try_from(doc_id_str.as_str()).ok()
                                 });
-                            let boxed: Box<dyn StoredObject> = Box::new(NotebookObject::new(
+                            let boxed: Box<dyn CloudObject> = Box::new(NotebookObject::new(
                                 server_id,
                                 NotebookObjectModel {
                                     title: notebook.title.clone().unwrap_or_default(),
@@ -2981,7 +2981,7 @@ fn read_sqlite_data(
                         let cloud_object_permissions =
                             to_cloud_object_permissions(permissions, current_user_id)?;
                         folder_id.map(|server_id| {
-                            let boxed: Box<dyn StoredObject> = Box::new(FolderObject::new(
+                            let boxed: Box<dyn CloudObject> = Box::new(FolderObject::new(
                                 server_id,
                                 FolderObjectModel {
                                     name: folder.name.clone(),
@@ -3021,7 +3021,7 @@ fn read_sqlite_data(
                             JsonObjectType::Preference => {
                                 let model = PreferenceObjectModel::deserialize_owned(&object.data);
                                 model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
+                                    let boxed: Box<dyn CloudObject> =
                                         Box::new(PreferenceObject::new(
                                             server_id,
                                             model,
@@ -3035,7 +3035,7 @@ fn read_sqlite_data(
                                 let model =
                                     EnvVarCollectionObjectModel::deserialize_owned(&object.data);
                                 model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
+                                    let boxed: Box<dyn CloudObject> =
                                         Box::new(EnvVarCollectionObject::new(
                                             server_id,
                                             model,
@@ -3049,7 +3049,7 @@ fn read_sqlite_data(
                                 let model =
                                     WorkflowEnumObjectModel::deserialize_owned(&object.data);
                                 model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
+                                    let boxed: Box<dyn CloudObject> =
                                         Box::new(WorkflowEnumObject::new(
                                             server_id,
                                             model,
@@ -3062,7 +3062,7 @@ fn read_sqlite_data(
                             JsonObjectType::AIFact => {
                                 let model = AIFactObjectModel::deserialize_owned(&object.data);
                                 model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> = Box::new(AIFactObject::new(
+                                    let boxed: Box<dyn CloudObject> = Box::new(AIFactObject::new(
                                         server_id,
                                         model,
                                         to_cloud_object_metadata(metadata),
@@ -3074,7 +3074,7 @@ fn read_sqlite_data(
                             JsonObjectType::MCPServer => {
                                 let model = MCPServerObjectModel::deserialize_owned(&object.data);
                                 model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
+                                    let boxed: Box<dyn CloudObject> =
                                         Box::new(MCPServerObject::new(
                                             server_id,
                                             model,
@@ -3089,7 +3089,7 @@ fn read_sqlite_data(
                                     &object.data,
                                 );
                                 model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
+                                    let boxed: Box<dyn CloudObject> =
                                         Box::new(TemplatableMCPServerObject::new(
                                             server_id,
                                             model,
@@ -3103,7 +3103,7 @@ fn read_sqlite_data(
                                 let model =
                                     AIExecutionProfileObjectModel::deserialize_owned(&object.data);
                                 model.ok().map(|model| {
-                                    let boxed: Box<dyn StoredObject> =
+                                    let boxed: Box<dyn CloudObject> =
                                         Box::new(AIExecutionProfileObject::new(
                                             server_id,
                                             model,
@@ -3247,7 +3247,7 @@ fn read_sqlite_data(
         running_mcp_servers,
     };
 
-    // Find the smallest refresh timestamp to pass into ObjectStoreModel.
+    // Find the smallest refresh timestamp to pass into CloudModel.
     let time_of_next_force_object_refresh: Option<DateTime<Utc>> =
         schema::cloud_objects_refreshes::dsl::cloud_objects_refreshes
             .load_iter::<model::ObjectStoreRefresh, DefaultLoadingMode>(conn)?
@@ -3294,8 +3294,8 @@ fn id_from_metadata<K: HashableId + ToServerId>(metadata: &ObjectMetadata) -> Op
     }
 }
 
-fn to_cloud_object_metadata(metadata: &ObjectMetadata) -> StoredObjectMetadata {
-    StoredObjectMetadata {
+fn to_cloud_object_metadata(metadata: &ObjectMetadata) -> CloudObjectMetadata {
+    CloudObjectMetadata {
         current_editor_uid: metadata.current_editor.clone(),
         metadata_last_updated_ts: metadata
             .metadata_last_updated_ts
@@ -3303,12 +3303,12 @@ fn to_cloud_object_metadata(metadata: &ObjectMetadata) -> StoredObjectMetadata {
         revision: metadata
             .revision_ts
             .and_then(|epoch| Revision::from_unix_timestamp_micros(epoch).ok()),
-        pending_changes_statuses: StoredObjectStatuses {
+        pending_changes_statuses: CloudObjectStatuses {
             pending_delete: false,
             content_sync_status: if metadata.is_pending {
-                StoredObjectSyncStatus::InFlight(NumInFlightRequests(1))
+                CloudObjectSyncStatus::InFlight(NumInFlightRequests(1))
             } else {
-                StoredObjectSyncStatus::NoLocalChanges
+                CloudObjectSyncStatus::NoLocalChanges
             },
             has_pending_metadata_change: false,
             has_pending_permissions_change: false,
@@ -3339,7 +3339,7 @@ fn to_cloud_object_metadata(metadata: &ObjectMetadata) -> StoredObjectMetadata {
 fn to_cloud_object_permissions(
     permissions: &ObjectPermissions,
     default_user_id: Option<UserUid>,
-) -> Option<StoredObjectPermissions> {
+) -> Option<CloudObjectPermissions> {
     let owner = owner_for_permissions(permissions, default_user_id)?;
     let permissions_last_updated_ts = permissions
         .permissions_last_updated_at
@@ -3373,7 +3373,7 @@ fn to_cloud_object_permissions(
         None
     };
 
-    Some(StoredObjectPermissions {
+    Some(CloudObjectPermissions {
         owner,
         permissions_last_updated_ts,
         guests,

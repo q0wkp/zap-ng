@@ -14,7 +14,7 @@ use warpui::{AppContext, Element, SingletonEntity};
 use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
 use crate::cloud_object::model::actions::{ObjectActionType, ObjectActions};
-use crate::cloud_object::StoredObjectMetadata;
+use crate::cloud_object::CloudObjectMetadata;
 use crate::drive::index::DriveIndexAction;
 use crate::drive::{DriveObjectType, ObjectTypeAndId};
 use crate::env_vars::{EnvVarCollectionObject, EnvVarValue};
@@ -40,7 +40,7 @@ impl WarpDriveItem for WarpDriveEnvVarCollection {
         self.env_var_collection.model().string_model.title.clone()
     }
 
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.env_var_collection.metadata)
     }
 

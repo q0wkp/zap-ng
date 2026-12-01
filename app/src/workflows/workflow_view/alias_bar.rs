@@ -24,8 +24,8 @@ use warpui::{
     ViewHandle,
 };
 
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::StoredObject;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::CloudObject;
 use crate::editor::{
     EditOrigin, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
     SingleLineEditorOptions, TextOptions, ValidInputType,
@@ -133,7 +133,7 @@ impl AliasBar {
 
     /// The current workflow's space for telemetry events.
     fn workflow_space(&self, app: &AppContext) -> Option<TelemetrySpace> {
-        let workflow = ObjectStoreModel::as_ref(app).get_workflow(&self.workflow_id)?;
+        let workflow = CloudModel::as_ref(app).get_workflow(&self.workflow_id)?;
         Some(workflow.space(app).into())
     }
 
@@ -213,7 +213,7 @@ impl AliasBar {
                 self.mark_dirty(true, ctx);
 
                 let env_vars_space: Option<TelemetrySpace> = sync_id
-                    .and_then(|id| ObjectStoreModel::as_ref(ctx).get_env_var_collection(&id))
+                    .and_then(|id| CloudModel::as_ref(ctx).get_env_var_collection(&id))
                     .map(|env_vars| env_vars.space(ctx))
                     .map(Into::into);
 

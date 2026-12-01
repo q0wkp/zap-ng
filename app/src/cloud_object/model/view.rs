@@ -10,12 +10,12 @@ use std::collections::HashMap;
 use chrono::{Duration, Utc};
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
-use super::persistence::{ObjectStoreEvent, ObjectStoreModel};
+use super::persistence::{CloudModel, CloudModelEvent};
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::cloud_object::update_manager::{
     ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
 };
-use crate::cloud_object::{Space, StoredObject, StoredObjectLocation};
+use crate::cloud_object::{CloudObject, CloudObjectLocation, Space};
 use crate::drive::folders::FolderObject;
 use crate::drive::sharing::{ContentEditability, SharingAccessLevel};
 use crate::safe_info;
@@ -55,28 +55,25 @@ impl Editor {
 }
 
 /// Singleton model for storing and querying the data and logic logic needed by various view, based on the information
-/// stored in [ObjectStoreModel]. As a general, rule, any new API that requires logic beyond just retrieving the raw value
-/// in [ObjectStoreModel], should be stored here. This includes logic such as object trashed status, the object current editor,
+/// stored in [CloudModel]. As a general, rule, any new API that requires logic beyond just retrieving the raw value
+/// in [CloudModel], should be stored here. This includes logic such as object trashed status, the object current editor,
 /// and object location.
 ///
 /// Any API added to this model should be unit tested in model_tests.rs
-pub struct ObjectStoreViewModel {
+pub struct CloudViewModel {
     folder_timestamp_cache: FolderTimestampCache,
 }
 
 type FolderTimestampCache = RefCell<HashMap<SyncId, ServerTimestamp>>;
 
-pub enum ObjectStoreViewModelEvent {
+pub enum CloudViewModelEvent {
     /// A model change has invalidated object sort timestamps.
     SortTimestampsChanged,
 }
 
-impl ObjectStoreViewModel {
+impl CloudViewModel {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
-        ctx.subscribe_to_model(
-            &ObjectStoreModel::handle(ctx),
-            Self::handle_object_store_event,
-        );
+        ctx.subscribe_to_model(&CloudModel::handle(ctx), Self::handle_object_store_event);
         ctx.subscribe_to_model(
             &UpdateManager::handle(ctx),
             Self::handle_update_manager_event,
@@ -91,15 +88,15 @@ impl ObjectStoreViewModel {
         Self::new(ctx)
     }
 
-    /// Returns the current editor of the object based on what current exists in ObjectStoreModel. If the current editor
+    /// Returns the current editor of the object based on what current exists in CloudModel. If the current editor
     /// matches the logged in user's email, we assume that that user is the current editor.
     /// If the current editor hasn't made an edit in the past 15 minutes, they are considered idle and
     /// we instead just return Editor::OtherUserIdle. This is to prevent introducing friction into the baton grabbing process
     /// when it's not needed. For more info see:
     /// https://docs.google.com/document/d/1KgDFLApPg1uDVP-vOwhZzL1kRIviS8mMECIZg2VCKLY/edit
     pub fn object_current_editor(&self, uid: &ObjectUid, ctx: &AppContext) -> Option<Editor> {
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
-        let object = object_store_model.get_by_uid(uid)?;
+        let cloud_model = CloudModel::as_ref(ctx);
+        let object = cloud_model.get_by_uid(uid)?;
 
         match &object.metadata().current_editor_uid {
             Some(uid) => {
@@ -160,7 +157,7 @@ impl ObjectStoreViewModel {
 
     /// Get the [`Space`] that contains an object.
     pub fn object_space(&self, id: &ObjectUid, app: &AppContext) -> Option<Space> {
-        ObjectStoreModel::as_ref(app)
+        CloudModel::as_ref(app)
             .get_by_uid(id)
             .map(|object| object.space(app))
     }
@@ -171,13 +168,13 @@ impl ObjectStoreViewModel {
     /// server is the source of truth for all permission data, and it may reject a request that the
     /// client expects is allowed.
     pub fn access_level(&self, object_uid: &ObjectUid, app: &AppContext) -> SharingAccessLevel {
-        match ObjectStoreModel::as_ref(app).get_by_uid(object_uid) {
+        match CloudModel::as_ref(app).get_by_uid(object_uid) {
             Some(object) => Self::object_access_level(object, app),
             None => SharingAccessLevel::View,
         }
     }
 
-    fn object_access_level(object: &dyn StoredObject, app: &AppContext) -> SharingAccessLevel {
+    fn object_access_level(object: &dyn CloudObject, app: &AppContext) -> SharingAccessLevel {
         match object.space(app) {
             // For now, users have full access to all objects in their own drives. We may introduce
             // drive-level ACLs in the future.
@@ -221,7 +218,7 @@ impl ObjectStoreViewModel {
         object_uid: &ObjectUid,
         app: &AppContext,
     ) -> ContentEditability {
-        match ObjectStoreModel::as_ref(app).get_by_uid(object_uid) {
+        match CloudModel::as_ref(app).get_by_uid(object_uid) {
             Some(object) => {
                 let access_level = Self::object_access_level(object, app);
                 if access_level < SharingAccessLevel::Edit {
@@ -240,7 +237,7 @@ impl ObjectStoreViewModel {
                     ContentEditability::Editable
                 }
             }
-            // Assume objects not yet in ObjectStoreModel are new, and therefore editable.
+            // Assume objects not yet in CloudModel are new, and therefore editable.
             None => ContentEditability::Editable,
         }
     }
@@ -248,7 +245,7 @@ impl ObjectStoreViewModel {
     /// Get the timestamp to sort `object` according to `timestamp_kind`.
     pub fn object_sorting_timestamp(
         &self,
-        object: &dyn StoredObject,
+        object: &dyn CloudObject,
         timestamp_kind: UpdateTimestamp,
         app: &AppContext,
     ) -> Option<ServerTimestamp> {
@@ -260,7 +257,7 @@ impl ObjectStoreViewModel {
             // When sorting in the main index, we consider all of the children of a folder. This
             // can be expensive, so it's cached.
             UpdateTimestamp::Revision => {
-                self.sorting_timestamp_rec(object, ObjectStoreModel::as_ref(app), app)
+                self.sorting_timestamp_rec(object, CloudModel::as_ref(app), app)
             }
         }
     }
@@ -271,8 +268,8 @@ impl ObjectStoreViewModel {
     /// * For other objects, this is the object's own timestamp.
     fn sorting_timestamp_rec(
         &self,
-        object: &dyn StoredObject,
-        object_store_model: &ObjectStoreModel,
+        object: &dyn CloudObject,
+        cloud_model: &CloudModel,
         app: &AppContext,
     ) -> Option<ServerTimestamp> {
         let folder: Option<&FolderObject> = object.into();
@@ -287,16 +284,14 @@ impl ObjectStoreViewModel {
                 .ok()
                 .and_then(|cache| cache.get(&folder.id).cloned())
                 .or_else(|| {
-                    let max_child_timestamp = object_store_model
+                    let max_child_timestamp = cloud_model
                         .active_cloud_objects_in_location_without_descendents(
-                            StoredObjectLocation::Folder(folder.id),
+                            CloudObjectLocation::Folder(folder.id),
                             app,
                         )
                         // TODO(ben): This check won't be needed soon.
                         .filter(|child| child.permissions().owner == folder.permissions().owner)
-                        .filter_map(|child| {
-                            self.sorting_timestamp_rec(child, object_store_model, app)
-                        })
+                        .filter_map(|child| self.sorting_timestamp_rec(child, cloud_model, app))
                         .max();
                     // The `Ord` implementation of `Option` always considers `None` less than
                     // `Some`.
@@ -314,24 +309,18 @@ impl ObjectStoreViewModel {
         }
     }
 
-    fn handle_object_store_event(
-        &mut self,
-        event: &ObjectStoreEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn handle_object_store_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectUpdated { type_and_id, .. }
-            | ObjectStoreEvent::ObjectTrashed { type_and_id, .. }
-            | ObjectStoreEvent::ObjectUntrashed { type_and_id, .. }
-            | ObjectStoreEvent::ObjectPermissionsUpdated { type_and_id, .. } => {
+            CloudModelEvent::ObjectUpdated { type_and_id, .. }
+            | CloudModelEvent::ObjectTrashed { type_and_id, .. }
+            | CloudModelEvent::ObjectUntrashed { type_and_id, .. }
+            | CloudModelEvent::ObjectPermissionsUpdated { type_and_id, .. } => {
                 // If an object is updated, we need to recompute the timestamps of its parents.
-                if self
-                    .invalidate_object_timestamps(&type_and_id.uid(), ObjectStoreModel::as_ref(ctx))
-                {
-                    ctx.emit(ObjectStoreViewModelEvent::SortTimestampsChanged);
+                if self.invalidate_object_timestamps(&type_and_id.uid(), CloudModel::as_ref(ctx)) {
+                    ctx.emit(CloudViewModelEvent::SortTimestampsChanged);
                 }
             }
-            ObjectStoreEvent::ObjectMoved {
+            CloudModelEvent::ObjectMoved {
                 from_folder,
                 to_folder,
                 ..
@@ -339,18 +328,18 @@ impl ObjectStoreViewModel {
                 // Both the old parent and the new parent need to be invalidated, since this object
                 // could affect the sort timestamp of both. Even if the moved object were a folder,
                 // its own sort timestamp isn't affected.
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
+                let cloud_model = CloudModel::as_ref(ctx);
                 let old_parent_changed = from_folder.is_some_and(|folder_id| {
-                    self.invalidate_folder_timestamps(&folder_id, object_store_model)
+                    self.invalidate_folder_timestamps(&folder_id, cloud_model)
                 });
                 let new_parent_changed = to_folder.is_some_and(|folder_id| {
-                    self.invalidate_folder_timestamps(&folder_id, object_store_model)
+                    self.invalidate_folder_timestamps(&folder_id, cloud_model)
                 });
                 if old_parent_changed || new_parent_changed {
-                    ctx.emit(ObjectStoreViewModelEvent::SortTimestampsChanged);
+                    ctx.emit(CloudViewModelEvent::SortTimestampsChanged);
                 }
             }
-            ObjectStoreEvent::ObjectCreated { type_and_id } => {
+            CloudModelEvent::ObjectCreated { type_and_id } => {
                 // There are three cases for an ObjectCreated event:
                 // 1. We created a new object locally (in which case type_and_id is a client ID)
                 // 2. We loaded or restored an object created elsewhere.
@@ -358,24 +347,22 @@ impl ObjectStoreViewModel {
                 // Because we sort on durable timestamps, only the second or third cases can affect
                 // sorting.
                 if type_and_id.has_server_id()
-                    && self.invalidate_object_timestamps(
-                        &type_and_id.uid(),
-                        ObjectStoreModel::as_ref(ctx),
-                    )
+                    && self
+                        .invalidate_object_timestamps(&type_and_id.uid(), CloudModel::as_ref(ctx))
                 {
-                    ctx.emit(ObjectStoreViewModelEvent::SortTimestampsChanged);
+                    ctx.emit(CloudViewModelEvent::SortTimestampsChanged);
                 }
             }
-            ObjectStoreEvent::ObjectDeleted { folder_id, .. } => {
+            CloudModelEvent::ObjectDeleted { folder_id, .. } => {
                 if let Some(folder_id) = folder_id {
-                    if self.invalidate_folder_timestamps(folder_id, ObjectStoreModel::as_ref(ctx)) {
-                        ctx.emit(ObjectStoreViewModelEvent::SortTimestampsChanged);
+                    if self.invalidate_folder_timestamps(folder_id, CloudModel::as_ref(ctx)) {
+                        ctx.emit(CloudViewModelEvent::SortTimestampsChanged);
                     }
                 }
             }
-            ObjectStoreEvent::NotebookEditorChangedExternally { .. }
-            | ObjectStoreEvent::ObjectForceExpanded { .. }
-            | ObjectStoreEvent::InitialLoadCompleted => (),
+            CloudModelEvent::NotebookEditorChangedExternally { .. }
+            | CloudModelEvent::ObjectForceExpanded { .. }
+            | CloudModelEvent::InitialLoadCompleted => (),
         }
     }
 
@@ -392,15 +379,12 @@ impl ObjectStoreViewModel {
             return;
         }
 
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
+        let cloud_model = CloudModel::as_ref(ctx);
         if let ObjectOperation::Create { .. } = result.operation {
             // If a folder was created, remove the cache entry tied to its client ID.
             // TODO @ianhodge: Update the way we do this check once we remove the generic
             let server_id = &result.server_id.expect("Expect server id on success");
-            if object_store_model
-                .get_folder_by_uid(&server_id.uid())
-                .is_some()
-            {
+            if cloud_model.get_folder_by_uid(&server_id.uid()).is_some() {
                 if let Some(client_id) = result.client_id {
                     let sync_id = SyncId::ClientId(client_id);
                     self.folder_timestamp_cache.borrow_mut().remove(&sync_id);
@@ -409,32 +393,28 @@ impl ObjectStoreViewModel {
 
             // For any new object, we need to recalculate its ancestors' timestamp with their
             // new child.
-            if let Some(parent_id) = object_store_model
+            if let Some(parent_id) = cloud_model
                 .get_by_uid(&server_id.uid())
                 .and_then(|object| object.metadata().folder_id)
             {
-                if self.invalidate_folder_timestamps(&parent_id, object_store_model) {
-                    ctx.emit(ObjectStoreViewModelEvent::SortTimestampsChanged);
+                if self.invalidate_folder_timestamps(&parent_id, cloud_model) {
+                    ctx.emit(CloudViewModelEvent::SortTimestampsChanged);
                 }
             }
         }
     }
 
     /// Invalidate all cached timestamps for the object with the given ID, and its parents.
-    fn invalidate_object_timestamps(
-        &mut self,
-        uid: &ObjectUid,
-        object_store_model: &ObjectStoreModel,
-    ) -> bool {
-        let Some(object) = object_store_model.get_by_uid(uid) else {
+    fn invalidate_object_timestamps(&mut self, uid: &ObjectUid, cloud_model: &CloudModel) -> bool {
+        let Some(object) = cloud_model.get_by_uid(uid) else {
             return false;
         };
         let folder: Option<&FolderObject> = object.into();
         match folder {
-            Some(folder) => self.invalidate_folder_timestamps(&folder.id, object_store_model),
+            Some(folder) => self.invalidate_folder_timestamps(&folder.id, cloud_model),
             None => {
                 if let Some(parent_id) = object.metadata().folder_id {
-                    self.invalidate_folder_timestamps(&parent_id, object_store_model)
+                    self.invalidate_folder_timestamps(&parent_id, cloud_model)
                 } else {
                     false
                 }
@@ -446,7 +426,7 @@ impl ObjectStoreViewModel {
     fn invalidate_folder_timestamps(
         &mut self,
         folder_id: &SyncId,
-        object_store_model: &ObjectStoreModel,
+        cloud_model: &CloudModel,
     ) -> bool {
         let had_revision_ts = self
             .folder_timestamp_cache
@@ -454,20 +434,20 @@ impl ObjectStoreViewModel {
             .remove(folder_id)
             .is_some();
 
-        let had_parent_ts = object_store_model
+        let had_parent_ts = cloud_model
             .get_folder(folder_id)
             .and_then(|folder| folder.metadata().folder_id.as_ref())
-            .is_some_and(|parent| self.invalidate_folder_timestamps(parent, object_store_model));
+            .is_some_and(|parent| self.invalidate_folder_timestamps(parent, cloud_model));
         had_revision_ts || had_parent_ts
     }
 }
 
-impl Entity for ObjectStoreViewModel {
-    type Event = ObjectStoreViewModelEvent;
+impl Entity for CloudViewModel {
+    type Event = CloudViewModelEvent;
 }
 
-/// Mark ObjectStoreViewModel as global application state.
-impl SingletonEntity for ObjectStoreViewModel {}
+/// Mark CloudViewModel as global application state.
+impl SingletonEntity for CloudViewModel {}
 
 /// The timestamp to use when sorting objects by their last updated time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

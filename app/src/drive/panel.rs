@@ -25,11 +25,11 @@ use super::items::WarpDriveItemId;
 use super::{DriveObjectType, ObjectTypeAndId};
 use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::ai::facts::AIFactObjectModel;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::update_manager::{InitiatedBy, UpdateManager};
 use crate::cloud_object::{
-    GenericStringObjectFormat, JsonObjectType, Owner, Space, StoredObjectEventEntrypoint,
+    CloudObjectEventEntrypoint, GenericStringObjectFormat, JsonObjectType, Owner, Space,
 };
 use crate::env_vars::manager::EnvVarCollectionSource;
 use crate::env_vars::EnvVarCollectionObject;
@@ -131,7 +131,7 @@ impl DrivePanel {
         app: &AppContext,
     ) -> Option<Owner> {
         match initial_folder_id {
-            Some(folder_id) => ObjectStoreModel::as_ref(app)
+            Some(folder_id) => CloudModel::as_ref(app)
                 .get_folder(folder_id)
                 .map(|folder| folder.permissions.owner),
             None => UserWorkspaces::as_ref(app).space_to_owner(space, app),
@@ -239,8 +239,8 @@ impl DrivePanel {
                 object_type_and_id,
                 open_mode,
             } => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                let object = object_store_model.get_by_uid(&object_type_and_id.uid());
+                let cloud_model = CloudModel::as_ref(ctx);
+                let object = cloud_model.get_by_uid(&object_type_and_id.uid());
 
                 let workflow: Option<&WorkflowObject> = object.and_then(|object| object.into());
                 if let Some(workflow) = workflow {
@@ -248,8 +248,8 @@ impl DrivePanel {
                 }
             }
             DriveIndexEvent::OpenObject(object_type_and_id) => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                let object = object_store_model.get_by_uid(&object_type_and_id.uid());
+                let cloud_model = CloudModel::as_ref(ctx);
+                let object = cloud_model.get_by_uid(&object_type_and_id.uid());
 
                 let notebook_id = object.and_then(|object| {
                     let notebook: Option<&NotebookObject> = object.into();
@@ -286,8 +286,8 @@ impl DrivePanel {
                 // No-op when no local filesystem.
             }
             DriveIndexEvent::RunObject(id) => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                let object = object_store_model.get_by_uid(&id.uid());
+                let cloud_model = CloudModel::as_ref(ctx);
+                let object = cloud_model.get_by_uid(&id.uid());
                 if let Some(cloud_object) = object {
                     let workflow: Option<&WorkflowObject> = cloud_object.into();
                     let env_var_collection: Option<&EnvVarCollectionObject> = cloud_object.into();
@@ -312,8 +312,8 @@ impl DrivePanel {
                     *team_uid,
                 )),
             DriveIndexEvent::InvokeEnvVarCollectionInSubshell(id) => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                let object = object_store_model.get_by_uid(&id.uid());
+                let cloud_model = CloudModel::as_ref(ctx);
+                let object = cloud_model.get_by_uid(&id.uid());
                 if let Some(cloud_object) = object {
                     let env_var_collection: Option<&EnvVarCollectionObject> = cloud_object.into();
                     if let Some(env_var_collection) = env_var_collection {
@@ -333,7 +333,7 @@ impl DrivePanel {
                             AIFactObjectModel::new(fact.clone()),
                             owner,
                             client_id,
-                            StoredObjectEventEntrypoint::Blocklist,
+                            CloudObjectEventEntrypoint::Blocklist,
                             true,
                             *initial_folder_id,
                             // When adding the initiated_by parameter to this function call, InitiatedBy::User was set as a default value.
@@ -361,7 +361,7 @@ impl DrivePanel {
         // Check if object being duplicated is in team space, if it is, then check
         // corresponding object limits for that team.
         if let Some(space) =
-            ObjectStoreViewModel::as_ref(ctx).object_space(&object_type_and_id.uid(), ctx)
+            CloudViewModel::as_ref(ctx).object_space(&object_type_and_id.uid(), ctx)
         {
             match space {
                 Space::Team { team_uid } => {

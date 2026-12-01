@@ -37,7 +37,7 @@ fn init_byop_test_app(app: &mut warpui::App) {
     app.add_singleton_model(|_| AuthStateProvider::new_for_test());
     app.add_singleton_model(AuthManager::new_for_test);
     app.add_singleton_model(UserWorkspaces::default_mock);
-    app.add_singleton_model(crate::cloud_object::model::persistence::ObjectStoreModel::mock);
+    app.add_singleton_model(crate::cloud_object::model::persistence::CloudModel::mock);
     app.add_singleton_model(|_| {
         crate::ai::mcp::templatable_manager::TemplatableMCPServerManager::default()
     });

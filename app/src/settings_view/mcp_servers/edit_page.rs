@@ -40,7 +40,7 @@ use crate::ai::mcp::{
 };
 use crate::banner::{Banner, BannerTextContent};
 use crate::cloud_object::update_manager::InitiatedBy;
-use crate::cloud_object::{Space, StoredObject};
+use crate::cloud_object::{CloudObject, Space};
 use crate::code::editor::view::{CodeEditorRenderOptions, CodeEditorView};
 use crate::persistence::ModelEvent;
 use crate::server::telemetry::{MCPTemplateCreationSource, TelemetryEvent};
