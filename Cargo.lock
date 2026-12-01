@@ -17203,6 +17203,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "zap_ng_drive_client"
+version = "0.1.0"
+dependencies = [
+ "ai",
+ "anyhow",
+ "async-channel",
+ "async-io",
+ "async-trait",
+ "chrono",
+ "cloud_object_client",
+ "cloud_object_models",
+ "cloud_objects",
+ "hex",
+ "log",
+ "rand 0.8.6",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "zap_ng_sync",
+]
+
+[[package]]
 name = "zap_ng_editor"
 version = "0.1.0"
 dependencies = [

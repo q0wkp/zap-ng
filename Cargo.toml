@@ -91,6 +91,7 @@ zap_ng_search_core = { path = "crates/warp_search_core" }
 zap_ng_ssh_manager = { path = "crates/zap_ng_ssh_manager" }
 zap_ng_terminal = { path = "crates/warp_terminal" }
 zap_ng_util = { path = "crates/warp_util" }
+zap_ng_drive_client = { path = "crates/zap_ng_drive_client" }
 zap_ng_sync = { path = "crates/zap_ng_sync" }
 zap_ng_web_event_bus = { path = "crates/warp_web_event_bus" }
 zap_ng_ui = { path = "crates/warpui" }
