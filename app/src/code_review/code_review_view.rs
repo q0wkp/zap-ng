@@ -6236,7 +6236,11 @@ impl CodeReviewView {
                     button.set_icon(Some(Icon::GitCommit), ctx);
                     button.set_disabled(disabled, ctx);
                     button.set_tooltip(
-                        disabled.then_some(crate::t!("code-review-no-changes-to-commit")),
+                        Some(if disabled {
+                            crate::t!("code-review-no-changes-to-commit")
+                        } else {
+                            crate::t!("code-review-commit-changes-locally")
+                        }),
                         ctx,
                     );
                     button.set_on_click(
@@ -6258,7 +6262,7 @@ impl CodeReviewView {
                     button.set_label(crate::t!("common-push"), ctx);
                     button.set_icon(Some(Icon::ArrowUp), ctx);
                     button.set_disabled(false, ctx);
-                    button.clear_tooltip(ctx);
+                    button.set_tooltip(Some(crate::t!("code-review-push-commits-to-remote")), ctx);
                     button.set_on_click(
                         |ctx| ctx.dispatch_typed_action(CodeReviewAction::OpenPushDialog),
                         ctx,
@@ -6274,7 +6278,7 @@ impl CodeReviewView {
                     button.set_label(crate::t!("code-review-create-pr"), ctx);
                     button.set_icon(Some(Icon::Github), ctx);
                     button.set_disabled(false, ctx);
-                    button.clear_tooltip(ctx);
+                    button.set_tooltip(Some(crate::t!("code-review-create-pull-request")), ctx);
                     button.set_on_click(
                         |ctx| ctx.dispatch_typed_action(CodeReviewAction::OpenCreatePrDialog),
                         ctx,
@@ -6294,7 +6298,11 @@ impl CodeReviewView {
                         button.set_icon(Some(Icon::Github), ctx);
                         button.set_disabled(is_pr_info_refreshing, ctx);
                         button.set_tooltip(
-                            is_pr_info_refreshing.then_some("Refreshing PR info"),
+                            Some(if is_pr_info_refreshing {
+                                "Refreshing PR info".to_owned()
+                            } else {
+                                crate::t!("code-review-view-pr-on-github")
+                            }),
                             ctx,
                         );
                         button.set_on_click(
@@ -6312,7 +6320,8 @@ impl CodeReviewView {
                     button.set_label(crate::t!("common-publish"), ctx);
                     button.set_icon(Some(Icon::UploadCloud), ctx);
                     button.set_disabled(false, ctx);
-                    button.clear_tooltip(ctx);
+                    button
+                        .set_tooltip(Some(crate::t!("code-review-publish-branch-to-remote")), ctx);
                     button.set_on_click(
                         |ctx| ctx.dispatch_typed_action(CodeReviewAction::PublishBranch),
                         ctx,
