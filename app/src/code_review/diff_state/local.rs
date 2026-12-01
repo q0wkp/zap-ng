@@ -47,7 +47,7 @@ cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
         use std::collections::HashSet;
         use std::time::Duration;
-        use crate::code_review::file_invalidation_queue::{FileInvalidationError, FileInvalidationTask};
+        use crate::code_review::file_invalidation_queue::FileInvalidationTask;
         use warp_core::sync_queue::SyncQueue;
         use crate::throttle::throttle;
         use repo_metadata::repositories::{DetectedRepositories, RepoDetectionSource};
@@ -60,10 +60,12 @@ cfg_if::cfg_if! {
         use warpui::ModelHandle;
     }
 }
+#[cfg(feature = "local_fs")]
+use super::DiffOperation;
 use super::{
-    DiffHunk, DiffLine, DiffLineType, DiffMetadata, DiffMetadataAgainstBase, DiffMode, DiffState,
-    DiffStateModelEvent, DiffStats, FileDiff, FileDiffAndContent, FileStatusInfo, GitDiffData,
-    GitDiffWithBaseContent, GitFileStatus,
+    BackendOrigin, DiffHunk, DiffLine, DiffLineType, DiffMetadata, DiffMetadataAgainstBase,
+    DiffMode, DiffState, DiffStateError, DiffStateModelEvent, DiffStats, FileDiff,
+    FileDiffAndContent, FileStatusInfo, GitDiffData, GitDiffWithBaseContent, GitFileStatus,
 };
 
 // Unicode bidirectional characters that should be flagged
@@ -194,6 +196,7 @@ pub struct LocalDiffStateModel {
     #[cfg(feature = "local_fs")]
     subscriber_id: Option<SubscriberId>,
     state: InternalDiffState,
+    backend_origin: BackendOrigin,
     mode: DiffMode,
     metadata: Option<DiffMetadata>,
     computing_diffs_abort_handle: Option<SpawnedFutureHandle>,
@@ -219,7 +222,11 @@ struct GitNumStatMetadata {
 
 impl LocalDiffStateModel {
     #[cfg(feature = "local_fs")]
-    pub fn new(repo_path: Option<String>, ctx: &mut ModelContext<Self>) -> Self {
+    pub fn new(
+        repo_path: Option<String>,
+        backend_origin: BackendOrigin,
+        ctx: &mut ModelContext<Self>,
+    ) -> Self {
         // Set up file invalidation queue and subscribe to results
         // so the model can emit SingleFileUpdated events.
         let queue = SyncQueue::new_streaming(&ctx.background_executor());
@@ -227,7 +234,7 @@ impl LocalDiffStateModel {
 
         ctx.spawn_stream_local(
             rx,
-            |me, broadcast_result: Result<_, Arc<FileInvalidationError>>, ctx| {
+            |me, broadcast_result: Result<_, Arc<DiffStateError>>, ctx| {
                 if me.file_invalidation.invalidate_all_pending {
                     return;
                 }
@@ -247,7 +254,13 @@ impl LocalDiffStateModel {
                         warp_core::report_error!(err.as_ref());
                         send_telemetry_from_ctx!(
                             CodeReviewTelemetryEvent::LoadDiffFailed {
-                                error: err.kind.to_string(),
+                                backend_origin: me.backend_origin,
+                                operation: DiffOperation::FileInvalidation,
+                                mode: me.mode.clone(),
+                                error: err.to_string(),
+                                // Per-file invalidation errors are not tied to a full
+                                // tracked load, so `load_duration` is intentionally `None`.
+                                load_duration: None,
                             },
                             ctx
                         );
@@ -266,6 +279,7 @@ impl LocalDiffStateModel {
             },
             subscriber_id: None,
             mode: DiffMode::default(),
+            backend_origin,
             metadata: None,
             computing_diffs_abort_handle: None,
             computing_metadata_abort_handle: None,
@@ -303,9 +317,14 @@ impl LocalDiffStateModel {
     }
 
     #[cfg(not(feature = "local_fs"))]
-    pub fn new(_repo_path: Option<String>, _ctx: &mut ModelContext<Self>) -> Self {
+    pub fn new(
+        _repo_path: Option<String>,
+        backend_origin: BackendOrigin,
+        _ctx: &mut ModelContext<Self>,
+    ) -> Self {
         Self {
             state: InternalDiffState::default(),
+            backend_origin,
             mode: DiffMode::default(),
             metadata: None,
             computing_diffs_abort_handle: None,
@@ -1385,9 +1404,13 @@ impl LocalDiffStateModel {
                 self.metadata = Some(metadata);
             }
             Err(e) => {
+                let err = DiffStateError::from(e);
+                warp_core::report_error!(&err);
                 send_telemetry_from_ctx!(
-                    CodeReviewTelemetryEvent::CalculateDiffMetadataFailed {
-                        error: e.to_string()
+                    CodeReviewTelemetryEvent::LoadMetadataFailed {
+                        backend_origin: self.backend_origin,
+                        mode: self.mode.clone(),
+                        error: err.to_string(),
                     },
                     ctx
                 );
@@ -1419,9 +1442,15 @@ impl LocalDiffStateModel {
         ctx: &mut ModelContext<Self>,
     ) {
         if let Err(e) = &diffs.changes {
+            let err = DiffStateError::from_message(e);
+            warp_core::report_error!(&err);
             send_telemetry_from_ctx!(
                 CodeReviewTelemetryEvent::LoadDiffFailed {
-                    error: e.to_string(),
+                    backend_origin: self.backend_origin,
+                    operation: DiffOperation::DiffLoad,
+                    mode: self.mode.clone(),
+                    error: err.to_string(),
+                    load_duration: None,
                 },
                 ctx
             );
@@ -1520,8 +1549,13 @@ impl LocalDiffStateModel {
             let is_binary = binary_files.contains(&file_path);
             let mut file_diff =
                 Self::get_file_diff(repo_path, &file_path, &status, is_binary, None).await?;
-            let content_at_head =
-                Self::get_file_content_at_head(repo_path, &file_path, &status).await;
+            // Never read or ship base content for binary files: it can't be
+            // inline-rendered and, after lossy UTF-8 decoding, can balloon ~3x.
+            let content_at_head = if is_binary {
+                None
+            } else {
+                Self::get_file_content_at_head(repo_path, &file_path, &status).await
+            };
 
             file_diff.is_autogenerated =
                 is_file_autogenerated(&file_path, content_at_head.as_deref());
@@ -1696,23 +1730,29 @@ impl LocalDiffStateModel {
             return Ok(None);
         }
 
-        let content_at_head = match &merge_base {
-            Some(base) => {
-                match status {
-                    GitFileStatus::New | GitFileStatus::Untracked => {
-                        // For new and untracked files that don't exist in the merge base,
-                        // provide empty baseline content. The diff hunks will show
-                        // all content as additions, which is the correct representation.
-                        Some(String::new())
+        // Never read or ship base content for binary files: it can't be
+        // inline-rendered and, after lossy UTF-8 decoding, can balloon ~3x.
+        let content_at_head = if is_binary {
+            None
+        } else {
+            match &merge_base {
+                Some(base) => {
+                    match status {
+                        GitFileStatus::New | GitFileStatus::Untracked => {
+                            // For new and untracked files that don't exist in the merge base,
+                            // provide empty baseline content. The diff hunks will show
+                            // all content as additions, which is the correct representation.
+                            Some(String::new())
+                        }
+                        GitFileStatus::Renamed { old_path } => {
+                            // The original content is in the old path of the given base commit.
+                            Self::get_file_content_at_commit(repo_path, old_path, base).await
+                        }
+                        _ => Self::get_file_content_at_commit(repo_path, file_path, base).await,
                     }
-                    GitFileStatus::Renamed { old_path } => {
-                        // The original content is in the old path of the given base commit.
-                        Self::get_file_content_at_commit(repo_path, old_path, base).await
-                    }
-                    _ => Self::get_file_content_at_commit(repo_path, file_path, base).await,
                 }
+                None => Self::get_file_content_at_head(repo_path, file_path, status).await,
             }
-            None => Self::get_file_content_at_head(repo_path, file_path, status).await,
         };
 
         file_diff.is_autogenerated = is_file_autogenerated(file_path, content_at_head.as_deref());
@@ -2622,6 +2662,7 @@ impl LocalDiffStateModel {
             state: InternalDiffState::default(),
             #[cfg(feature = "local_fs")]
             subscriber_id: None,
+            backend_origin: BackendOrigin::ClientLocal,
             mode: DiffMode::default(),
             metadata: None,
             computing_diffs_abort_handle: None,

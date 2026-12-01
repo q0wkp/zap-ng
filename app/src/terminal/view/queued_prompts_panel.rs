@@ -4,8 +4,8 @@
 //! Reads from the `QueuedQueryModel` singleton (keyed by `AIConversationId`) for the queue of the
 //! currently-active conversation in its parent terminal view, looked up via
 //! [`BlocklistAIHistoryModel::active_conversation_id`]. Tracks panel-only UI state (collapse,
-//! hover, drag) locally. Emits two high-level events: [`QueuedPromptsPanelEvent::RowDeleted`] and
-//! [`QueuedPromptsPanelEvent::EditEnded`], which the host uses to update the input editor.
+//! hover, drag) locally. Emits high-level events for immediate submission, deletion, and edit
+//! completion, which the host uses to submit or update the input editor.
 use std::collections::HashMap;
 
 use pathfinder_color::ColorU;
@@ -20,12 +20,14 @@ use warpui::elements::{
 };
 use warpui::fonts::{Properties, Style, Weight};
 use warpui::platform::Cursor;
+use warpui::text_layout::ClipConfig;
 use warpui::{
     AppContext, BlurContext, Element, Entity, EntityId, FocusContext, ModelHandle, SingletonEntity,
     TypedActionView, View, ViewContext, ViewHandle,
 };
 
 use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::blocklist::block::cli_controller::{CLISubagentController, CLISubagentEvent};
 use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, QueuedQueryEvent, QueuedQueryId,
     QueuedQueryModel,
@@ -41,6 +43,8 @@ use crate::util::truncation::truncate_from_end;
 use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme};
 
 const MAX_PROMPT_LINES: f32 = 5.;
+/// Max characters shown in a row's single-line preview before truncation.
+const PROMPT_PREVIEW_MAX_CHARS: usize = 500;
 
 /// Returns the position-cache id used to look up a row's bounding rect during a drag.
 /// Indexed by the row's current visual index so swaps maintain stable lookups.
@@ -50,8 +54,18 @@ fn queue_row_position_id(panel_view_id: EntityId, index: usize) -> String {
 
 fn build_row_state(
     query_id: QueuedQueryId,
+    text: &str,
     ctx: &mut ViewContext<QueuedPromptsPanelView>,
 ) -> QueuedPromptRowState {
+    let send_now_button = ctx.add_typed_action_view(move |_| {
+        ActionButton::new("", NakedTheme)
+            .with_icon(TerminalIcon::ArrowUp)
+            .with_tooltip(crate::t!("queued-prompt-tooltip-send-now"))
+            .with_size(ButtonSize::XSmall)
+            .on_click(move |ctx| {
+                ctx.dispatch_typed_action(QueuedPromptsPanelAction::SendNow(query_id));
+            })
+    });
     let edit_button = ctx.add_typed_action_view(move |_| {
         ActionButton::new("", NakedTheme)
             .with_icon(TerminalIcon::Pencil)
@@ -72,7 +86,12 @@ fn build_row_state(
     });
 
     QueuedPromptRowState {
+        preview_text: truncate_from_end(
+            &text.lines().collect::<Vec<_>>().join(" "),
+            PROMPT_PREVIEW_MAX_CHARS,
+        ),
         mouse_state: MouseStateHandle::default(),
+        send_now_button,
         edit_button,
         delete_button,
         draggable_state: DraggableState::default(),
@@ -81,7 +100,10 @@ fn build_row_state(
 
 #[derive(Clone)]
 struct QueuedPromptRowState {
+    /// Cached single-line preview; refreshed only when the row's text changes.
+    preview_text: String,
     mouse_state: MouseStateHandle,
+    send_now_button: ViewHandle<ActionButton>,
     edit_button: ViewHandle<ActionButton>,
     delete_button: ViewHandle<ActionButton>,
     draggable_state: DraggableState,
@@ -111,11 +133,15 @@ pub struct QueuedPromptsPanelView {
     row_states: HashMap<QueuedQueryId, QueuedPromptRowState>,
     dragging_query_id: Option<QueuedQueryId>,
     drag_start_index: Option<usize>,
+    /// Controller for the active long-running-command subagent (the "full terminal use agent").
+    /// Used to retarget the send-now tooltip while that subagent is in control.
+    cli_subagent_controller: ModelHandle<CLISubagentController>,
 }
 
 #[derive(Clone, Debug)]
 pub enum QueuedPromptsPanelAction {
     ToggleCollapsed,
+    SendNow(QueuedQueryId),
     StartEditingRow(QueuedQueryId),
     DeleteRow(QueuedQueryId),
     StartDrag(QueuedQueryId),
@@ -123,13 +149,19 @@ pub enum QueuedPromptsPanelAction {
     DropEnd,
 }
 
-/// Events emitted to the parent view ([`TerminalView`]). Two variants cover everything the host
-/// needs: place text on delete, and refocus the input box after an edit-mode transition.
+/// Events emitted to the host input view.
 #[derive(Clone, Debug)]
 pub enum QueuedPromptsPanelEvent {
-    /// A row was deleted via the trash button. The host should place `text` into the input editor
-    /// when the editor is empty, and focus the input.
-    RowDeleted { text: String },
+    /// A row's send-now button was clicked. The row is left in the queue so the host can dispatch
+    /// it according to its kind, read prompt attachments by id, and remove it after dispatch.
+    SendNow {
+        conversation_id: AIConversationId,
+        query_id: QueuedQueryId,
+        text: String,
+        is_command: bool,
+    },
+    /// A row was deleted via the trash button. The host should refocus the input.
+    RowDeleted,
     /// An inline edit was committed or cancelled. The host should refocus the input.
     EditEnded,
 }
@@ -142,6 +174,7 @@ impl QueuedPromptsPanelView {
     pub fn new(
         terminal_view_id: EntityId,
         suggestions_mode_model: ModelHandle<InputSuggestionsModeModel>,
+        cli_subagent_controller: ModelHandle<CLISubagentController>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         let edit_editor = build_edit_editor(ctx);
@@ -163,6 +196,10 @@ impl QueuedPromptsPanelView {
             me.handle_queued_query_event(event, ctx);
         });
 
+        ctx.subscribe_to_model(&cli_subagent_controller, |me, _, event, ctx| {
+            me.handle_cli_subagent_event(event, ctx);
+        });
+
         let mut me = Self {
             view_id: ctx.view_id(),
             terminal_view_id,
@@ -176,6 +213,7 @@ impl QueuedPromptsPanelView {
             row_states: HashMap::new(),
             dragging_query_id: None,
             drag_start_index: None,
+            cli_subagent_controller,
         };
         if let Some(conv_id) = active_conversation_id {
             me.seed_row_states_for(conv_id, ctx);
@@ -190,16 +228,58 @@ impl QueuedPromptsPanelView {
 
     /// Reseed `row_states` for `conv_id`'s queue, dropping any state for rows not in that queue.
     fn seed_row_states_for(&mut self, conv_id: AIConversationId, ctx: &mut ViewContext<Self>) {
-        let query_ids: Vec<QueuedQueryId> = QueuedQueryModel::as_ref(ctx)
+        let rows: Vec<(QueuedQueryId, String)> = QueuedQueryModel::as_ref(ctx)
             .queue(conv_id)
             .iter()
-            .map(|q| q.id())
+            .map(|q| (q.id(), q.text().to_owned()))
             .collect();
-        self.row_states.retain(|id, _| query_ids.contains(id));
-        for id in query_ids {
+        let row_ids: Vec<QueuedQueryId> = rows.iter().map(|(id, _)| *id).collect();
+        self.row_states.retain(|id, _| row_ids.contains(id));
+        for (id, text) in rows {
             self.row_states
                 .entry(id)
-                .or_insert_with(|| build_row_state(id, ctx));
+                .or_insert_with(|| build_row_state(id, &text, ctx));
+        }
+        self.update_send_now_availability(ctx);
+    }
+
+    /// Updates each row's "send now" tooltip: while a long-running-command subagent controls the
+    /// terminal, the button says it sends to that subagent; otherwise it is the default "Send now".
+    fn update_send_now_availability(&mut self, ctx: &mut ViewContext<Self>) {
+        let tooltip = if self
+            .cli_subagent_controller
+            .as_ref(ctx)
+            .is_agent_in_control()
+        {
+            crate::t!("queued-prompt-tooltip-send-now-lrc")
+        } else {
+            crate::t!("queued-prompt-tooltip-send-now")
+        };
+        let buttons: Vec<ViewHandle<ActionButton>> = self
+            .row_states
+            .values()
+            .map(|state| state.send_now_button.clone())
+            .collect();
+        for button in buttons {
+            button.update(ctx, |button, ctx| {
+                button.set_tooltip(Some(tooltip.clone()), ctx);
+            });
+        }
+    }
+
+    /// Recomputes send-now availability when the long-running-command subagent's control state
+    /// changes, so the send-now tooltip stays in sync with whether the full terminal use agent
+    /// is currently in control.
+    fn handle_cli_subagent_event(&mut self, event: &CLISubagentEvent, ctx: &mut ViewContext<Self>) {
+        match event {
+            CLISubagentEvent::SpawnedSubagent { .. }
+            | CLISubagentEvent::FinishedSubagent { .. }
+            | CLISubagentEvent::UpdatedControl { .. }
+            | CLISubagentEvent::ControlHandedBackAfterTransfer => {
+                self.update_send_now_availability(ctx);
+            }
+            CLISubagentEvent::UpdatedLastSnapshot { .. }
+            | CLISubagentEvent::ToggledHideResponses => {}
         }
     }
 
@@ -253,6 +333,9 @@ impl QueuedPromptsPanelView {
             }
             | QueuedQueryEvent::Cleared { conversation_id }
             | QueuedQueryEvent::QueueNextPromptToggled { conversation_id } => *conversation_id,
+            // The queue panel doesn't display the auto-queue toggle state, so a
+            // change to the cached default doesn't affect what it renders.
+            QueuedQueryEvent::DefaultModeChanged => return,
         };
         if event_conv_id != active_conv_id {
             return;
@@ -277,11 +360,27 @@ impl QueuedPromptsPanelView {
                 self.edit_editor_is_single_logical_line = !initial_text.contains('\n');
                 self.edit_editor.update(ctx, |editor, ctx| {
                     editor.system_reset_buffer_text(&initial_text, ctx);
-                    editor.select_all(ctx);
                 });
                 ctx.focus(&self.edit_editor);
             }
-            QueuedQueryEvent::EditCommitted { .. } | QueuedQueryEvent::EditCancelled { .. } => {
+            QueuedQueryEvent::EditCommitted { query_id, .. } => {
+                self.edit_editor.update(ctx, |editor, ctx| {
+                    editor.clear_buffer(ctx);
+                });
+
+                // The row's text changed, so refresh its cached preview.
+                let row = QueuedQueryModel::as_ref(ctx)
+                    .queue(active_conv_id)
+                    .iter()
+                    .find(|row| row.id() == *query_id);
+                if let (Some(row), Some(state)) = (row, self.row_states.get_mut(query_id)) {
+                    state.preview_text = truncate_from_end(
+                        &row.text().lines().collect::<Vec<_>>().join(" "),
+                        PROMPT_PREVIEW_MAX_CHARS,
+                    );
+                }
+            }
+            QueuedQueryEvent::EditCancelled { .. } => {
                 self.edit_editor.update(ctx, |editor, ctx| {
                     editor.clear_buffer(ctx);
                 });
@@ -292,12 +391,20 @@ impl QueuedPromptsPanelView {
                 self.collapsed = false;
             }
             QueuedQueryEvent::Appended { query_id, .. } => {
-                self.row_states
-                    .entry(*query_id)
-                    .or_insert_with(|| build_row_state(*query_id, ctx));
+                if let Some(text) = QueuedQueryModel::as_ref(ctx)
+                    .queue(active_conv_id)
+                    .iter()
+                    .find(|row| row.id() == *query_id)
+                    .map(|row| row.text().to_owned())
+                {
+                    self.row_states
+                        .entry(*query_id)
+                        .or_insert_with(|| build_row_state(*query_id, &text, ctx));
+                }
             }
             QueuedQueryEvent::Reordered { .. }
-            | QueuedQueryEvent::QueueNextPromptToggled { .. } => {}
+            | QueuedQueryEvent::QueueNextPromptToggled { .. }
+            | QueuedQueryEvent::DefaultModeChanged => {}
         }
         ctx.notify();
     }
@@ -390,6 +497,28 @@ impl TypedActionView for QueuedPromptsPanelView {
                 self.collapsed = !self.collapsed;
                 ctx.notify();
             }
+            QueuedPromptsPanelAction::SendNow(query_id) => {
+                let query_id = *query_id;
+                if self.editing_row_id(ctx) == Some(query_id) {
+                    self.commit_edit(ctx);
+                }
+
+                // Leave the row in the queue so the host can read its attachments by id when it
+                // fires; the host removes the fired row afterward.
+                let row = QueuedQueryModel::as_ref(ctx)
+                    .queue(conv_id)
+                    .iter()
+                    .find(|row| row.id() == query_id)
+                    .map(|row| (row.text().to_owned(), row.is_command()));
+                if let Some((text, is_command)) = row {
+                    ctx.emit(QueuedPromptsPanelEvent::SendNow {
+                        conversation_id: conv_id,
+                        query_id,
+                        text,
+                        is_command,
+                    });
+                }
+            }
             QueuedPromptsPanelAction::StartEditingRow(query_id) => {
                 let query_id = *query_id;
                 QueuedQueryModel::handle(ctx).update(ctx, |model, ctx| {
@@ -400,10 +529,8 @@ impl TypedActionView for QueuedPromptsPanelView {
                 let query_id = *query_id;
                 let removed = QueuedQueryModel::handle(ctx)
                     .update(ctx, |model, ctx| model.remove_by_id(conv_id, query_id, ctx));
-                if let Some(removed) = removed {
-                    ctx.emit(QueuedPromptsPanelEvent::RowDeleted {
-                        text: removed.text().to_owned(),
-                    });
+                if removed.is_some() {
+                    ctx.emit(QueuedPromptsPanelEvent::RowDeleted);
                 }
             }
             QueuedPromptsPanelAction::StartDrag(query_id) => {
@@ -498,6 +625,7 @@ impl View for QueuedPromptsPanelView {
             .with_child(header);
 
         if !collapsed {
+            let show_drag_handle = queue.len() > 1;
             let mut body = Flex::column();
 
             for (index, query) in queue.iter().enumerate() {
@@ -508,19 +636,22 @@ impl View for QueuedPromptsPanelView {
                     .clone();
                 let is_in_edit_mode = editing_row_id == Some(query.id());
                 let is_being_dragged = self.dragging_query_id == Some(query.id());
-                let row = render_row(RenderRowProps {
-                    query_id: query.id(),
-                    panel_view_id,
-                    index,
-                    text: query.text().to_owned(),
-                    is_in_edit_mode,
-                    is_being_dragged,
-                    edit_editor: &self.edit_editor,
-                    edit_editor_is_single_logical_line: self.edit_editor_is_single_logical_line,
-                    edit_editor_scroll_state: &self.edit_editor_scroll_state,
-                    row_state,
-                    appearance,
-                });
+                let row = render_row(
+                    RenderRowProps {
+                        query_id: query.id(),
+                        panel_view_id,
+                        index,
+                        is_command: query.is_command(),
+                        is_in_edit_mode,
+                        is_being_dragged,
+                        show_drag_handle,
+                        edit_editor: &self.edit_editor,
+                        edit_editor_is_single_logical_line: self.edit_editor_is_single_logical_line,
+                        edit_editor_scroll_state: &self.edit_editor_scroll_state,
+                        row_state,
+                    },
+                    app,
+                );
                 body.add_child(row);
             }
 
@@ -538,7 +669,8 @@ impl View for QueuedPromptsPanelView {
 
 fn build_edit_editor(ctx: &mut ViewContext<QueuedPromptsPanelView>) -> ViewHandle<EditorView> {
     let appearance = Appearance::as_ref(ctx);
-    let text_options = TextOptions::ui_text(Some(appearance.ui_font_size()), appearance);
+    // Match the prompt input, which renders at the monospace font size.
+    let text_options = TextOptions::ui_text(Some(appearance.monospace_font_size()), appearance);
     ctx.add_typed_action_view(|ctx| {
         let options = EditorOptions {
             autogrow: true,
@@ -650,45 +782,47 @@ struct RenderRowProps<'a> {
     query_id: QueuedQueryId,
     panel_view_id: EntityId,
     index: usize,
-    text: String,
+    /// Whether this row is a shell command (rendered with a blue `!` prefix) vs an agent prompt.
+    is_command: bool,
     is_in_edit_mode: bool,
     is_being_dragged: bool,
+    show_drag_handle: bool,
     edit_editor: &'a ViewHandle<EditorView>,
     edit_editor_is_single_logical_line: bool,
     edit_editor_scroll_state: &'a ClippedScrollStateHandle,
     row_state: QueuedPromptRowState,
-    appearance: &'a Appearance,
 }
 
-fn render_row(props: RenderRowProps<'_>) -> Box<dyn Element> {
+fn render_row(props: RenderRowProps<'_>, app: &AppContext) -> Box<dyn Element> {
     let RenderRowProps {
         query_id,
         panel_view_id,
         index,
-        text,
+        is_command,
         is_in_edit_mode,
         is_being_dragged,
+        show_drag_handle,
         edit_editor,
         edit_editor_is_single_logical_line,
         edit_editor_scroll_state,
         row_state,
-        appearance,
     } = props;
 
+    let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
-    let dimmed_color: ColorU = theme.sub_text_color(theme.surface_1()).into();
-    let foreground_color: ColorU = theme.foreground().into();
-    let row_hover_background: Fill = theme.surface_overlay_1().into();
-    let ui_font_family = appearance.ui_font_family();
-    let ui_font_size = appearance.ui_font_size();
-    let editor_line_height = ui_font_size * DEFAULT_UI_LINE_HEIGHT_RATIO;
-    let max_prompt_height = editor_line_height * MAX_PROMPT_LINES;
-    let preview_text = truncate_from_end(&text, 200);
+    // Match the prompt input, which renders at the monospace font size.
+    let queued_input_font_size = appearance.monospace_font_size();
+    // Blue used for the `!` prefix on command rows, matching shell-mode input styling.
+    let command_prefix_color = theme.ansi_fg_blue();
+
+    let row_action_button_size = ButtonSize::XSmall.button_height(appearance, app);
     let editor_handle = edit_editor.clone();
     let editor_scroll_state = edit_editor_scroll_state.clone();
 
     let QueuedPromptRowState {
+        preview_text,
         mouse_state,
+        send_now_button,
         edit_button,
         delete_button,
         draggable_state,
@@ -722,27 +856,57 @@ fn render_row(props: RenderRowProps<'_>) -> Box<dyn Element> {
                     .with_horizontal_padding(4.)
                     .finish(),
             )
-            .with_max_height(max_prompt_height)
+            .with_max_height(
+                queued_input_font_size * DEFAULT_UI_LINE_HEIGHT_RATIO * MAX_PROMPT_LINES,
+            )
             .finish()
         } else {
-            ConstrainedBox::new(
-                Text::new(preview_text.clone(), ui_font_family, ui_font_size)
-                    .with_color(foreground_color)
-                    .with_selectable(false)
-                    .finish(),
+            // Single-line preview that truncates by width with a trailing ellipsis.
+            let preview = Text::new(
+                preview_text.clone(),
+                appearance.ui_font_family(),
+                queued_input_font_size,
             )
-            .with_max_height(max_prompt_height)
-            .finish()
+            .with_color(theme.foreground().into())
+            .with_selectable(false)
+            .soft_wrap(false)
+            .with_clip(ClipConfig::ellipsis())
+            .finish();
+            // Command rows are prefaced with a blue `!` so they read as shell commands; prompt
+            // rows render their text directly.
+            if is_command {
+                Flex::row()
+                    .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                    .with_spacing(4.)
+                    .with_child(
+                        Text::new("!", appearance.ui_font_family(), queued_input_font_size)
+                            .with_color(command_prefix_color)
+                            .with_selectable(false)
+                            .finish(),
+                    )
+                    .with_child(Expanded::new(1., preview).finish())
+                    .finish()
+            } else {
+                preview
+            }
         };
 
-        let drag_handle: Box<dyn Element> = ConstrainedBox::new(
-            TerminalIcon::DragIndicator
-                .to_warpui_icon(dimmed_color.into())
-                .finish(),
-        )
-        .with_height(24.)
-        .with_width(24.)
-        .finish();
+        let drag_handle: Box<dyn Element> = if !show_drag_handle {
+            // Reserve the handle's footprint without drawing it (single-row queue).
+            ConstrainedBox::new(Empty::new().finish())
+                .with_height(20.)
+                .with_width(20.)
+                .finish()
+        } else {
+            ConstrainedBox::new(
+                TerminalIcon::DragIndicatorVertical
+                    .to_warpui_icon(theme.sub_text_color(theme.surface_1()))
+                    .finish(),
+            )
+            .with_height(20.)
+            .with_width(20.)
+            .finish()
+        };
 
         let mut row = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
@@ -750,16 +914,27 @@ fn render_row(props: RenderRowProps<'_>) -> Box<dyn Element> {
             .with_child(drag_handle)
             .with_child(Expanded::new(1., prompt_text_or_editor).finish());
 
-        if state.is_hovered() && !is_being_dragged {
+        // Trailing actions reveal on hover. When hidden, reserve their exact footprint so the
+        // prompt text never reflows. send-now and delete always show; edit only outside edit mode.
+        let show_actions = state.is_hovered() && !is_being_dragged;
+        let action_spacing = 4.;
+        let actions: Box<dyn Element> = if show_actions {
             let mut buttons = Flex::row()
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                .with_spacing(4.);
+                .with_spacing(action_spacing);
+            buttons.add_child(ChildView::new(&send_now_button).finish());
             if !is_in_edit_mode {
                 buttons.add_child(ChildView::new(&edit_button).finish());
             }
             buttons.add_child(ChildView::new(&delete_button).finish());
-            row.add_child(buttons.finish());
-        }
+            buttons.finish()
+        } else {
+            let count = if is_in_edit_mode { 2. } else { 3. };
+            ConstrainedBox::new(Empty::new().finish())
+                .with_width(count * row_action_button_size + (count - 1.) * action_spacing)
+                .finish()
+        };
+        row.add_child(actions);
 
         let row_content = ConstrainedBox::new(row.finish())
             .with_min_height(32.)
@@ -769,7 +944,7 @@ fn render_row(props: RenderRowProps<'_>) -> Box<dyn Element> {
             .with_vertical_padding(4.)
             .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
         if is_being_dragged || state.is_hovered() {
-            container = container.with_background(row_hover_background);
+            container = container.with_background(theme.surface_overlay_1());
         }
         container.finish()
     })
@@ -777,7 +952,7 @@ fn render_row(props: RenderRowProps<'_>) -> Box<dyn Element> {
 
     let position_id = queue_row_position_id(panel_view_id, index);
 
-    if is_in_edit_mode {
+    if is_in_edit_mode || !show_drag_handle {
         return SavePosition::new(row_inner, &position_id).finish();
     }
 

@@ -3243,6 +3243,7 @@ impl PaneGroup {
                         LoadedConversationData::CLIAgent(cli_conversation),
                         true,
                         RestoreConversationEntryBehavior::PreserveAgentViewState,
+                        false,
                         |_, _| {},
                         ctx,
                     );

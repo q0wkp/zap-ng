@@ -26,12 +26,14 @@ pub(crate) mod blocklist;
 pub(crate) mod byop_compaction;
 pub(crate) mod byop_readiness;
 pub mod control_code_parser;
+pub(crate) mod conversation_details_panel;
 pub(crate) mod conversation_navigation;
 pub(crate) mod conversation_status_ui;
 pub(crate) mod conversation_utils;
 pub(crate) mod document;
 pub(crate) mod harness_display;
 pub(crate) mod llms;
+pub(crate) mod metadata_project_rules;
 pub mod onboarding;
 pub(crate) mod predict;
 pub(crate) mod project_rules_persister;
@@ -63,4 +65,5 @@ pub fn init(app: &mut AppContext) {
     blocklist::suggested_agent_mode_workflow_modal::init(app);
     blocklist::suggested_rule_modal::init(app);
     ai_document_view::init(app);
+    conversation_details_panel::init(app);
 }

@@ -9,15 +9,15 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::str::FromStr;
 use std::sync::Arc;
 
 use ai::project_context::model::ProjectContextModel;
 use parking_lot::FairMutex;
 use warp_core::features::FeatureFlag;
-use warpui::{
-    AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle,
-};
+use warp_util::local_or_remote_path::LocalOrRemotePath;
+#[cfg(feature = "local_fs")]
+use warpui::WeakModelHandle;
+use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::agent_view::{AgentViewController, AgentViewEntryOrigin, EnterAgentViewError};
 use super::block::DirectoryContext;
@@ -33,13 +33,15 @@ use crate::ai::agent::{
 use crate::ai::block_context::BlockContext;
 use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
-use crate::code_review::git_status_update::GitRepoStatusModel;
+#[cfg(feature = "local_fs")]
+use crate::code_review::github_repo_model::GitHubRepoModel;
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::event::{BlockCompletedEvent, BlockType};
 use crate::terminal::model::block::{BlockId, BlockMetadata};
 use crate::terminal::model::session::Sessions;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::TerminalModel;
+#[cfg(any(feature = "local_fs", test))]
 use crate::util::git::{PrInfo, RepositoryInfo};
 
 /// A non-image file picked via the "attach file" button, stored until query submission.
@@ -348,7 +350,8 @@ impl PendingQueryState {
 pub struct BlocklistAIContextModel {
     terminal_model: Arc<FairMutex<TerminalModel>>,
     directory_context: DirectoryContext,
-    git_repo_status: Option<WeakModelHandle<GitRepoStatusModel>>,
+    #[cfg(feature = "local_fs")]
+    github_repo_model: Option<WeakModelHandle<GitHubRepoModel>>,
 
     /// `BlockId`s corresponding to blocks to be included as context with the next AI query.
     pending_context_block_ids: HashSet<BlockId>,
@@ -528,7 +531,8 @@ impl BlocklistAIContextModel {
         Self {
             terminal_model,
             directory_context: Default::default(),
-            git_repo_status: None,
+            #[cfg(feature = "local_fs")]
+            github_repo_model: None,
             pending_context_block_ids: HashSet::new(),
             pending_context_selected_text: None,
             pending_attachments: Default::default(),
@@ -557,7 +561,8 @@ impl BlocklistAIContextModel {
         Self {
             terminal_model,
             directory_context: Default::default(),
-            git_repo_status: None,
+            #[cfg(feature = "local_fs")]
+            github_repo_model: None,
             pending_context_block_ids: HashSet::new(),
             pending_context_selected_text: None,
             pending_attachments: Default::default(),
@@ -643,26 +648,21 @@ impl BlocklistAIContextModel {
     /// Returns `AIAgentContext` for the blocks to be included in the current AI query.
     /// If `is_user_query` is true, includes blocks, selected text, and images as context.
     /// If false, excludes these user-specific contexts but includes everything else.
-    pub fn pending_context(&self, app: &AppContext, is_user_query: bool) -> Vec<AIAgentContext> {
+    pub fn pending_context(
+        &self,
+        app: &AppContext,
+        is_user_query: bool,
+        current_working_directory_location: Option<&LocalOrRemotePath>,
+    ) -> Vec<AIAgentContext> {
+        // `pwd` is the shell-reported path used for directory context and local indexing.
+        // The location is passed separately because it preserves remote host identity for rules.
         let pwd = self.current_pwd();
         // ZapNG:原会查 RepoOutlines 判断当前 pwd 下仓库是否已建索引,以便
         // 可选择“使用代码库语义搜索”作为上下文。现 outline 已下线,总是为 false。
         let is_pwd_indexed = false;
 
-        let project_rules = if let Some(pwd) = pwd.clone().and_then(|path| {
-            PathBuf::from_str(&path)
-                .ok()
-                .and_then(|s| s.canonicalize().ok())
-        }) {
-            // 优先走正常路径(零 IO,异步索引完成后从 HashMap 拿结果);
-            // 未就绪时同步 fast-path stat + 读 cwd/祖先目录的规则文件。
-            // 对齐 opencode `findUp` 模式,保证 cd 后立即发问也能拿到 AGENTS.md 。
-            // fast-path 内部有 cache + 时间预算,UI 绝不阻塞。详见
-            // `crates/ai/src/project_context/model.rs::find_rules_with_fast_path`。
-            ProjectContextModel::as_ref(app).find_rules_with_fast_path(&pwd)
-        } else {
-            None
-        };
+        let project_rules = current_working_directory_location
+            .and_then(|pwd| ProjectContextModel::as_ref(app).find_applicable_rules(pwd));
 
         let mut context = Vec::new();
 
@@ -699,14 +699,14 @@ impl BlocklistAIContextModel {
         // Always include project rules if available
         if let Some(rules) = project_rules {
             context.push(AIAgentContext::ProjectRules {
-                root_path: rules.root_path.to_string_lossy().into(),
+                root_path: rules.root_path.display_path(),
                 active_rules: rules
                     .active_rules
                     .into_iter()
                     .map(|rule| {
                         let line_count = rule.content.lines().count();
                         FileContext {
-                            file_name: rule.path.to_string_lossy().into(),
+                            file_name: rule.path.display_path(),
                             content: AnyFileContent::StringContent(rule.content.clone()),
                             line_range: None,
                             last_modified: None,
@@ -744,14 +744,6 @@ impl BlocklistAIContextModel {
             if let Some(selected_text) = &self.pending_context_selected_text {
                 context.push(AIAgentContext::SelectedText(selected_text.clone()));
             }
-
-            // Add images from pending attachments
-            for attachment in &self.pending_attachments {
-                if let PendingAttachment::Image(image) = attachment {
-                    context.push(AIAgentContext::Image(image.clone()));
-                }
-            }
-
             // ZapNG P0/P1: 把 PendingFile 同步读入并以 AIAgentContext::File 推进 context。
             // - text-like (UTF-8 解析成功) → StringContent → 走 user_context.rs::render_file
             //   渲染成 <file> XML 块(BYOP)/ api::input_context::File(warp-own)
@@ -1346,19 +1338,26 @@ impl BlocklistAIContextModel {
         }
     }
 
-    pub fn set_git_repo_status(&mut self, handle: Option<WeakModelHandle<GitRepoStatusModel>>) {
-        self.git_repo_status = handle;
+    #[cfg(feature = "local_fs")]
+    pub fn set_github_repo_model(&mut self, handle: Option<WeakModelHandle<GitHubRepoModel>>) {
+        self.github_repo_model = handle;
     }
 
     /// Builds an `AIAgentContext::Repository` from cached git remote metadata, if available.
+    #[cfg(feature = "local_fs")]
     fn repository_context(&self, app: &AppContext) -> Option<AIAgentContext> {
-        let handle = self.git_repo_status.as_ref()?.upgrade(app)?;
+        let handle = self.github_repo_model.as_ref()?.upgrade(app)?;
         let repository_info = handle.as_ref(app).repository_info()?;
         Some(Self::repository_context_from_repository_info(
             repository_info,
         ))
     }
+    #[cfg(not(feature = "local_fs"))]
+    fn repository_context(&self, _app: &AppContext) -> Option<AIAgentContext> {
+        None
+    }
 
+    #[cfg(any(feature = "local_fs", test))]
     fn repository_context_from_repository_info(repository_info: &RepositoryInfo) -> AIAgentContext {
         AIAgentContext::Repository {
             name: repository_info.name.clone(),
@@ -1366,12 +1365,18 @@ impl BlocklistAIContextModel {
         }
     }
 
+    #[cfg(feature = "local_fs")]
     fn pull_request_context(&self, app: &AppContext) -> Option<AIAgentContext> {
-        let handle = self.git_repo_status.as_ref()?.upgrade(app)?;
+        let handle = self.github_repo_model.as_ref()?.upgrade(app)?;
         let pr_info = handle.as_ref(app).pr_info()?;
         Self::pull_request_context_from_pr_info(pr_info)
     }
+    #[cfg(not(feature = "local_fs"))]
+    fn pull_request_context(&self, _app: &AppContext) -> Option<AIAgentContext> {
+        None
+    }
 
+    #[cfg(any(feature = "local_fs", test))]
     fn pull_request_context_from_pr_info(pr_info: &PrInfo) -> Option<AIAgentContext> {
         Some(AIAgentContext::PullRequest {
             number: i32::try_from(pr_info.number).ok()?,
@@ -1395,7 +1400,8 @@ impl BlocklistAIContextModel {
 
     /// Drains all pending attachments, returning them, and emits the same update event as
     /// [`Self::clear_pending_attachments`] so the input's attachment chips disappear. Used to
-    /// move staged attachments into a forked conversation with its initial prompt.
+    /// move staged attachments onto a queued prompt row at enqueue time, or into a forked
+    /// conversation with its initial prompt.
     pub fn take_pending_attachments(
         &mut self,
         ctx: &mut ModelContext<Self>,

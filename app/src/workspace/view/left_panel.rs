@@ -304,7 +304,7 @@ impl LeftPanelView {
                 ctx.emit(LeftPanelEvent::OpenSkillFile {
                     source: CodeSource::Skill {
                         reference,
-                        path: path.clone(),
+                        location: LocalOrRemotePath::Local(path.clone()),
                         origin: SkillOpenOrigin::SkillManager,
                     },
                 });

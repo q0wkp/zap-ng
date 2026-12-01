@@ -13,15 +13,14 @@ use warp_multi_agent_api as api;
 
 use crate::agent::action::{
     AIAgentActionType, AIAgentPtyWriteMode, CommentSide, FileEdit, InsertReviewComment,
-    InsertedCommentLine, InsertedCommentLocation, ReadFilesRequest, ReadSkillRequest,
-    ShellCommandDelay, SuggestPromptRequest,
+    InsertedCommentLine, InsertedCommentLocation, ReadFilesRequest, ShellCommandDelay,
+    SuggestPromptRequest,
 };
 use crate::agent::action_result::{AnyFileContent, FileContext};
 use crate::agent::convert::ToolToAIAgentActionError;
 use crate::agent::FileLocations;
 use crate::diff_validation::{ParsedDiff, V4AHunk};
 use crate::document::AIDocumentId;
-use crate::skills::SkillReference;
 
 impl From<api::message::tool_call::RunShellCommand> for AIAgentActionType {
     fn from(value: api::message::tool_call::RunShellCommand) -> Self {
@@ -383,31 +382,6 @@ impl From<api::message::tool_call::TransferShellCommandControlToUser> for AIAgen
     fn from(value: api::message::tool_call::TransferShellCommandControlToUser) -> Self {
         AIAgentActionType::TransferShellCommandControlToUser {
             reason: value.reason,
-        }
-    }
-}
-
-impl TryFrom<api::message::tool_call::ReadSkill> for AIAgentActionType {
-    type Error = ToolToAIAgentActionError;
-
-    fn try_from(value: api::message::tool_call::ReadSkill) -> Result<Self, Self::Error> {
-        match value.skill_reference {
-            Some(reference) => Ok(AIAgentActionType::ReadSkill(ReadSkillRequest {
-                skill: SkillReference::from(reference),
-            })),
-            None => Err(ToolToAIAgentActionError::MissingSkillReference),
-        }
-    }
-}
-
-impl From<api::message::tool_call::read_skill::SkillReference> for SkillReference {
-    fn from(value: api::message::tool_call::read_skill::SkillReference) -> Self {
-        use warp_multi_agent_api::message::tool_call::read_skill::SkillReference as ApiSkillReference;
-        match value {
-            ApiSkillReference::SkillPath(skill_path) => {
-                SkillReference::Path(PathBuf::from(skill_path))
-            }
-            ApiSkillReference::BundledSkillId(id) => SkillReference::BundledSkillId(id),
         }
     }
 }

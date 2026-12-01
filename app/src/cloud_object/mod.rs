@@ -62,44 +62,10 @@ use crate::workspaces::user_workspaces::UserWorkspaces;
 pub mod breadcrumbs;
 pub mod grab_edit_access_modal;
 pub mod model;
-mod server_types;
 pub mod toast_message;
 pub mod update_manager;
 
-pub use server_types::*;
-
-/// 包装一个 model 序列化后字符串的 newtype。
-///
-/// ZapNG(Wave 4):原定义在 `crate::server::sync_queue`,SyncQueue 整删后
-/// 迁到这里。多个 model 的 `serialized()` 仍然返回它(本地写 sqlite 时使用)。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SerializedModel(String);
-
-impl SerializedModel {
-    pub fn new(s: String) -> Self {
-        Self(s)
-    }
-
-    pub fn model_as_str(&self) -> &str {
-        &self.0
-    }
-
-    pub fn take(self) -> String {
-        self.0
-    }
-}
-
-impl From<String> for SerializedModel {
-    fn from(s: String) -> Self {
-        Self(s)
-    }
-}
-
-impl From<&str> for SerializedModel {
-    fn from(s: &str) -> Self {
-        Self(s.to_string())
-    }
-}
+pub use cloud_objects::cloud_object::*;
 
 /// A StoredObject represents
 /// therefore shareable and editable (i.e. Notebooks and Workflows). In order

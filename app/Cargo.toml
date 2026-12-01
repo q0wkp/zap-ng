@@ -64,6 +64,7 @@ cfg-if.workspace = true
 channel_versions.workspace = true
 chrono.workspace = true
 clap.workspace = true
+cloud_objects.workspace = true
 command = { workspace = true }
 command-corrections.workspace = true
 computer_use.workspace = true
@@ -246,6 +247,7 @@ zap_ng_isolation_platform.workspace = true
 zap_ng_ripgrep.workspace = true
 zap_ng_managed_secrets.workspace = true
 zap_ng_sync = { path = "../crates/zap_ng_sync" }
+local_control.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block.workspace = true
@@ -367,6 +369,7 @@ x11rb.workspace = true
 zbus.workspace = true
 
 [dev-dependencies]
+cloud_objects = { workspace = true, features = ["test-util"] }
 ai = { workspace = true, features = ["test-util"] }
 async-process.workspace = true
 jsonschema = { workspace = true, default-features = false }
@@ -805,6 +808,8 @@ vertical_tabs = []
 vertical_tabs_summary_mode = []
 tab_configs = []
 grouped_tabs = []
+pinned_tabs = []
+warp_control_cli = []
 agent_harness = []
 hoa_notifications = []
 open_code_notifications = []

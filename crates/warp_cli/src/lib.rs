@@ -24,6 +24,7 @@ pub mod completions;
 pub mod config_file;
 // ZapNG Wave 7-2:`environment` CLI 随 cloud ambient agent 主体子系统物理删。
 pub mod json_filter;
+pub mod local_control;
 pub mod mcp;
 pub mod model;
 pub mod provider;
