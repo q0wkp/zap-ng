@@ -12,6 +12,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+zap_ng_errors.workspace = true
 anyhow.workspace = true
 async-compat.workspace = true
 async-fs.workspace = true

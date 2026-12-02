@@ -15,6 +15,7 @@ license.workspace = true
 test-util = []
 
 [dependencies]
+zap_ng_errors.workspace = true
 anyhow.workspace = true
 async-compat.workspace = true
 async-stream.workspace = true

@@ -5,8 +5,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warp_core::features::FeatureFlag;
-use warp_core::report_if_error;
 use warp_core::settings::ToggleableSetting as _;
+use warp_errors::report_if_error;
 use warpui::elements::{Element, MouseStateHandle};
 use warpui::ui_components::components::UiComponent;
 use warpui::ui_components::switch::SwitchStateHandle;

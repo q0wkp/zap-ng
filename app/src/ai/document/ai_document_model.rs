@@ -35,6 +35,7 @@ use crate::notebooks::editor::model::{
 use crate::notebooks::editor::rich_text_styles;
 use crate::notebooks::file::MarkdownDisplayMode;
 use crate::persistence::ModelEvent;
+use crate::report_error;
 use crate::settings::FontSettings;
 use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::session::Session;
@@ -796,7 +797,10 @@ impl AIDocumentModel {
         if let Err(e) = self.save_tx.try_send(AIDocumentSaveRequest {
             document_id: *document_id,
         }) {
-            log::error!("Error enqueueing content save for {}: {}", document_id, e);
+            report_error!(
+                anyhow::Error::new(e).context("Error enqueueing content save"),
+                extra: { "document_id" => %document_id }
+            );
         }
     }
 
@@ -838,7 +842,10 @@ impl AIDocumentModel {
             title: doc.title.clone(),
         };
         if let Err(err) = sender.try_send(event) {
-            log::error!("Error persisting AI document content for {id}: {err}");
+            report_error!(
+                anyhow::Error::new(err).context("Error persisting AI document content"),
+                extra: { "id" => %id }
+            );
         }
     }
 

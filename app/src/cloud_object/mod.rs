@@ -56,6 +56,7 @@ use crate::channel::ChannelState;
 use crate::drive::items::WarpDriveItem;
 use crate::drive::{CloudObjectTypeAndId, OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
 use crate::persistence::ModelEvent;
+use crate::report_error;
 use crate::server::ids::{HashableId, HashedSqliteId, ObjectUid, ServerId, SyncId, ToServerId};
 use crate::server::sync_queue::QueueItem;
 use crate::server_time::ServerTimestamp;
@@ -370,7 +371,7 @@ pub trait CloudObject: Debug {
                     return false;
                 }
             }
-            _ => log::error!(
+            _ => report_error!(
                 "called decrement_in_flight_request_count with a non-`InFlight` stored-object status"
             ),
         }

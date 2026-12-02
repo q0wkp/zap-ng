@@ -26,7 +26,7 @@ use crate::ai::blocklist::context_model::{
 use crate::ai::blocklist::queued_query::{QueuedQueryId, QueuedQueryModel};
 use crate::search::slash_command_menu::static_commands::commands;
 use crate::terminal::input::slash_commands::SlashCommandTrigger;
-use crate::BlocklistAIHistoryModel;
+use crate::{report_error, BlocklistAIHistoryModel};
 
 pub enum SlashCommandRequest {
     CreateNewProject {
@@ -152,7 +152,7 @@ impl SlashCommandRequest {
             if FeatureFlag::AgentView.is_enabled() {
                 controller.context_model.update(ctx, |context_model, ctx| {
                     context_model
-                        .try_enter_agent_view_for_new_conversation(
+                        .try_start_new_conversation(
                             AgentViewEntryOrigin::SlashCommand {
                                 trigger: SlashCommandTrigger::input(),
                             },
@@ -164,7 +164,7 @@ impl SlashCommandRequest {
                 Some(controller.start_new_conversation_for_request(ctx).id())
             }
         }) else {
-            log::error!("Failed to get conversation ID for slash command request");
+            report_error!("Failed to get conversation ID for slash command request");
             return;
         };
 
@@ -173,14 +173,15 @@ impl SlashCommandRequest {
         else {
             return;
         };
+        let task_id = conversation.get_root_task_id().clone();
 
         let request_input = RequestInput::for_task(
             inputs,
-            conversation.get_root_task_id().clone(),
+            task_id,
             &controller.active_session,
             controller.get_current_response_initiator(),
             conversation_id,
-            controller.terminal_view_id,
+            controller.terminal_surface_id,
             ctx,
         );
         let model_id = request_input.model_id.clone();
@@ -215,7 +216,7 @@ impl SlashCommandRequest {
                     });
                 }
             }
-            Err(e) => log::error!("Failed to send agent slash command request: {e:?}"),
+            Err(e) => report_error!(e.context("Failed to send agent slash command request")),
         }
     }
 

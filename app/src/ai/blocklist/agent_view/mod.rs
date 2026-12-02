@@ -10,6 +10,7 @@ mod agent_view_block;
 pub mod child_agent_status_card;
 mod controller;
 pub(crate) mod conversation_navigation_links;
+mod conversation_selection;
 mod ephemeral_message_model;
 mod inline_agent_view_header;
 pub mod shortcuts;
@@ -21,15 +22,14 @@ pub use agent_input_footer::*;
 pub use agent_message_bar::*;
 pub use agent_view_block::*;
 pub use controller::*;
+pub(crate) use conversation_selection::AgentViewConversationSelection;
 pub use ephemeral_message_model::*;
 pub use inline_agent_view_header::*;
 use pathfinder_color::ColorU;
 use warp_core::ui::appearance::Appearance;
-use warp_core::ui::color::blend::Blend;
 use warp_core::ui::theme::Fill;
 use warpui::fonts::Properties;
 use warpui::keymap::Keystroke;
-use warpui::{AppContext, SingletonEntity};
 pub use zero_state_block::*;
 
 use crate::view_components::action_button::ActionButtonTheme;
@@ -52,17 +52,6 @@ pub static ENTER_AGENT_VIEW_NEW_CONVERSATION_KEYSTROKE: LazyLock<Keystroke> = La
         }
     }
 });
-
-pub fn agent_view_bg_fill(app: &AppContext) -> Fill {
-    let appearance = Appearance::as_ref(app);
-    appearance.theme().surface_overlay_1()
-}
-
-pub fn agent_view_bg_color(app: &AppContext) -> ColorU {
-    agent_view_bg_fill(app)
-        .blend(&Appearance::as_ref(app).theme().background())
-        .into_solid()
-}
 
 pub struct AgentViewHeaderTheme;
 

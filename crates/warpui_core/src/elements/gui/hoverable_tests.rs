@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use pathfinder_geometry::vector::vec2f;
@@ -18,7 +18,8 @@ use crate::fonts::FamilyId;
 use crate::platform::WindowStyle;
 use crate::r#async::Timer;
 use crate::{
-    App, AppContext, Entity, Event, Presenter, TypedActionView, ViewContext, WindowInvalidation,
+    App, AppContext, Entity, EntityIdSet, Event, Presenter, TypedActionView, ViewContext,
+    WindowInvalidation,
 };
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq, Debug)]
@@ -239,7 +240,7 @@ fn test_hoverable_element_click_handling() {
 
         let mut presenter = Presenter::new(window_id);
 
-        let mut updated = HashSet::new();
+        let mut updated = EntityIdSet::default();
         updated.insert(app.root_view_id(window_id).unwrap());
         let invalidation = WindowInvalidation {
             updated,
@@ -348,7 +349,7 @@ fn test_hoverable_element_hover_handling_no_delay() {
 
         let mut presenter = Presenter::new(window_id);
 
-        let mut updated = HashSet::new();
+        let mut updated = EntityIdSet::default();
         updated.insert(app.root_view_id(window_id).unwrap());
         let invalidation = WindowInvalidation {
             updated,
@@ -425,7 +426,7 @@ fn test_hoverable_element_hover_handling_with_hover_in_delay() {
         let presenter = Rc::new(RefCell::new(Presenter::new(window_id)));
         let presenter_clone = presenter.clone();
 
-        let mut updated = HashSet::new();
+        let mut updated = EntityIdSet::default();
         updated.insert(app.root_view_id(window_id).unwrap());
         let invalidation = WindowInvalidation {
             updated,
@@ -510,7 +511,7 @@ fn test_hoverable_element_hover_handling_with_hover_out_delay() {
         let presenter = Rc::new(RefCell::new(Presenter::new(window_id)));
         let presenter_clone = presenter.clone();
 
-        let mut updated = HashSet::new();
+        let mut updated = EntityIdSet::default();
         updated.insert(app.root_view_id(window_id).unwrap());
         let invalidation = WindowInvalidation {
             updated,
@@ -594,7 +595,7 @@ fn test_hoverable_element_hover_handling_with_hover_in_out_delay() {
 
         let presenter = Rc::new(RefCell::new(Presenter::new(window_id)));
 
-        let mut updated = HashSet::new();
+        let mut updated = EntityIdSet::default();
         updated.insert(app.root_view_id(window_id).unwrap());
         let invalidation = WindowInvalidation {
             updated,

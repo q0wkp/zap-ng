@@ -19,10 +19,10 @@ use super::iterm_image::ITermImage;
 use super::kitty::{KittyAction, KittyResponse};
 use super::selection::ScrollDelta;
 use super::session::SessionInfo;
-use crate::safe_debug;
 use crate::terminal::event::Event as TerminalEvent;
 use crate::terminal::event_listener::ChannelEventListener;
 use crate::terminal::view::CONTROL_MASTER_ERROR_REGEX;
+use crate::{report_error, safe_debug};
 
 #[cfg(test)]
 #[path = "early_output_tests.rs"]
@@ -429,8 +429,16 @@ impl ansi::Handler for EarlyOutputHandler<'_> {
         );
     }
 
-    fn precmd(&mut self, _data: ansi::PrecmdValue) {
-        panic!("Called EarlyOutput::precmd handler method instead of Block::precmd");
+    fn precmd_with_completion_metadata(&mut self, _data: ansi::PrecmdValue) {
+        panic!(
+            "Called EarlyOutput::precmd_with_completion_metadata handler method instead of Block::precmd_with_completion_metadata"
+        );
+    }
+
+    fn prompt_only_precmd(&mut self, _data: ansi::PromptMetadata) {
+        panic!(
+            "Called EarlyOutput::prompt_only_precmd handler method instead of Block::prompt_only_precmd"
+        );
     }
 
     /*
@@ -656,7 +664,7 @@ impl ansi::Handler for EarlyOutputHandler<'_> {
     }
 
     fn prompt_marker(&mut self, _marker: ansi::PromptMarker) {
-        log::error!(
+        report_error!(
             "Received prompt_marker in EarlyOutput, but it should be sent to the active block by the blocklist"
         );
     }

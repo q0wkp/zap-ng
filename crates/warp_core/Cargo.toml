@@ -16,10 +16,13 @@ license.workspace = true
 name = "warp_core"
 
 [features]
-crash_reporting = []
+crash_reporting = ["zap_ng_errors/crash_reporting"]
 integration_tests = []
 local_fs = []
 release_bundle = []
+# Enabled when building the self-contained standalone CLI binary (see the bundle
+# script). Keep in sync with the `app` crate's `standalone` feature.
+standalone = []
 test-util = ["dep:mockito", "zap_ng_features/test-util"]
 
 [dependencies]
@@ -32,6 +35,7 @@ directories.workspace = true
 shellexpand.workspace = true
 enum-iterator.workspace = true
 futures-lite.workspace = true
+zap_ng_errors = { workspace = true, features = ["reqwest-errors"] }
 zap_ng_features.workspace = true
 itertools.workspace = true
 getset.workspace = true
@@ -69,6 +73,7 @@ chrono.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio.workspace = true
+zap_ng_errors = { workspace = true, features = ["tokio-errors", "websocket-errors"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { workspace = true, features = [

@@ -23,7 +23,8 @@ use uuid::Uuid;
 use warp_cli::agent::{Harness, OutputFormat};
 use warp_cli::mcp::MCPSpec;
 use warp_core::features::FeatureFlag;
-use warp_core::{report_if_error, safe_debug, safe_error, safe_info};
+use warp_core::{safe_debug, safe_error, safe_info};
+use warp_errors::{report_error, report_if_error};
 use warp_managed_secrets::ManagedSecretValue;
 use warpui::r#async::{FutureExt, TimeoutError};
 use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
@@ -462,7 +463,7 @@ impl AgentDriver {
                 let result = Self::run_internal(task, foreground.clone()).await;
 
                 if tx.send(result).is_err() {
-                    log::error!("Caller did not wait for agent driver to finish");
+                    report_error!("Caller did not wait for agent driver to finish");
                 }
             },
             |_, _, _| {},
@@ -1083,7 +1084,7 @@ impl AgentDriver {
                     .await?
                     .await
                     .map_err(|_| {
-                        log::error!("Subscription dropped before agent finished");
+                        report_error!("Subscription dropped before agent finished");
                         AgentDriverError::InvalidRuntimeState
                     })?;
 
@@ -1526,7 +1527,7 @@ impl AgentDriver {
         let conversation_id_cell_for_handler = Arc::clone(&conversation_id_cell);
 
         ctx.subscribe_to_model(&history_model_handle, move |me, _, event, ctx| {
-            if event.terminal_view_id().is_some_and(|id| id != terminal_id) {
+            if event.terminal_surface_id().is_some_and(|id| id != terminal_id) {
                 return;
             }
 
@@ -1602,7 +1603,7 @@ impl AgentDriver {
 
                 }
 
-                BlocklistAIHistoryEvent::UpdatedConversationStatus { terminal_view_id: conversation_terminal_id, conversation_id, .. } => {
+                BlocklistAIHistoryEvent::UpdatedConversationStatus { terminal_surface_id: conversation_terminal_id, conversation_id, .. } => {
                     if *conversation_terminal_id != terminal_id {
                         return;
                     }
@@ -1699,7 +1700,7 @@ impl AgentDriver {
                 }
                 BlocklistAIHistoryEvent::StartedNewConversation { .. }
                 | BlocklistAIHistoryEvent::ReassignedExchange { .. }
-                | BlocklistAIHistoryEvent::ClearedConversationsInTerminalView { .. }
+                | BlocklistAIHistoryEvent::ClearedConversationsForTerminalSurface { .. }
                 | BlocklistAIHistoryEvent::UpdatedAutoexecuteOverride { .. }
                 | BlocklistAIHistoryEvent::SplitConversation { .. }
                 | BlocklistAIHistoryEvent::RemoveConversation { .. }
@@ -1712,7 +1713,7 @@ impl AgentDriver {
                 | BlocklistAIHistoryEvent::ClearedActiveConversation { .. }
                 | BlocklistAIHistoryEvent::UpdatedConversationArtifacts { .. }
                 | BlocklistAIHistoryEvent::ConversationAgentIdAssigned { .. }
-                | BlocklistAIHistoryEvent::ConversationOwnershipTransferred { .. } => (),
+                | BlocklistAIHistoryEvent::ConversationTransferredBetweenTerminalSurfaces { .. } => (),
             }
         });
 

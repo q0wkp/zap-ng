@@ -5,8 +5,7 @@
 
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
-use warp_core::errors::{AnyhowErrorExt, ErrorExt};
-use warp_core::register_error;
+use warp_errors::{register_error, AnyhowErrorExt, ErrorExt};
 
 use crate::ai::agent_providers::context_overflow::ByopContextOverflowError;
 use crate::ai::byop_compaction::commit::IncompleteSummaryError;

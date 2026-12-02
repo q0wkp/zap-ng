@@ -5,6 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
+use warp_errors::report_if_error;
 use warpui::elements::{
     Align, CrossAxisAlignment, Flex, MainAxisSize, MouseStateHandle, ParentElement as _,
 };
@@ -15,7 +16,7 @@ use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::appearance::Appearance;
-use crate::report_if_error;
+use crate::report_error;
 use crate::settings::app_installation_detection::{
     UserAppInstallDetectionSettings, UserAppInstallStatus,
 };
@@ -263,7 +264,7 @@ impl TypedActionView for WasmNUXDialog {
                         .user_native_redirect_preference
                         .set_value(UserNativePreference::Web, ctx)
                 }) {
-                    log::error!("Failed to set the open preference to web. {e}");
+                    report_error!(e.context("Failed to set the open preference to web"));
                 };
                 ctx.emit(WasmNUXDialogEvent::Close);
             }
@@ -280,7 +281,7 @@ impl TypedActionView for WasmNUXDialog {
                         },
                     );
                 } else {
-                    log::error!("Failed to open in app. Could not determine current url");
+                    report_error!("Failed to open in app. Could not determine current url");
                 }
             }
             WasmNUXDialogAction::OpenDownloadDesktopAppLink => {

@@ -462,9 +462,6 @@ impl TerminalDriver {
                 Err(BootstrapError::InternalError)
             };
 
-            if let Err(ref e) = result {
-                log::error!("Terminal bootstrap failed: {e}");
-            }
             result
         }
     }

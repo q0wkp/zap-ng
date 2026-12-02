@@ -13,6 +13,7 @@ use chrono::{DateTime, Local, TimeDelta};
 use futures::channel::oneshot;
 use futures_util::StreamExt;
 use uuid::Uuid;
+use warp_errors::report_error;
 use warp_multi_agent_api::response_event;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
@@ -23,7 +24,7 @@ use crate::ai::api_error::AIApiError;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::byop_readiness::BlockedByopReadinessError;
 use crate::network::NetworkStatus;
-use crate::{report_error, send_telemetry_from_ctx};
+use crate::send_telemetry_from_ctx;
 
 /// BYOP 路径的请求分流参数。从 LLMId、settings、conversation 中提取后
 /// 一次性塞给 spawn closure(ctx 不能跨 await 边界)。
@@ -317,6 +318,17 @@ pub struct ResponseStream {
 }
 
 impl ResponseStream {
+    /// Emits a synthetic successful response event through the normal controller subscription.
+    #[cfg(test)]
+    pub fn emit_response_event_for_test(
+        &mut self,
+        event: warp_multi_agent_api::ResponseEvent,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        ctx.emit(ResponseStreamEvent::ReceivedEvent(Consumable::new(Ok(
+            event,
+        ))));
+    }
     #[cfg(test)]
     pub fn new_for_test(id: ResponseStreamId) -> Self {
         let (cancellation_tx, _rx) = oneshot::channel();
@@ -550,7 +562,9 @@ impl ResponseStream {
                 );
             }
             Err(e) => {
-                log::error!("Failed to send request to multi-agent API: {e:?}");
+                report_error!(
+                    anyhow::anyhow!("{e:?}").context("Failed to send request to multi-agent API")
+                );
                 if self.current_request_id.is_none_or(|id| id != request_id) {
                     return;
                 }

@@ -30,6 +30,7 @@ sha2.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
 zap_ng_core.workspace = true
+zap_ng_errors.workspace = true
 zap_ng_util.workspace = true
 zap_ng_ui_core.workspace = true
 

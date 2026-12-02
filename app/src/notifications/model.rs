@@ -236,7 +236,7 @@ impl NotificationsModel {
         }
 
         let BlocklistAIHistoryEvent::UpdatedConversationStatus {
-            terminal_view_id,
+            terminal_surface_id,
             conversation_id,
             // 启动恢复对话不应触发通知。
             update: ConversationStatusUpdate::Changed { .. },
@@ -265,7 +265,7 @@ impl NotificationsModel {
             &status,
             *conversation_id,
             latest_query,
-            *terminal_view_id,
+            *terminal_surface_id,
             ctx,
         );
     }

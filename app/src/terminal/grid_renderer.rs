@@ -41,6 +41,7 @@ use super::model::grid::RespectDisplayedOutput;
 use super::model::image_map::{ImagePlacementData, StoredImageMetadata};
 use super::model::terminal_model::RangeInModel;
 use crate::appearance::Appearance;
+use crate::report_error;
 use crate::settings::EnforceMinimumContrast;
 use crate::terminal::grid_size_util::calculate_grid_baseline_position;
 use crate::terminal::model::ansi::{Color, CursorShape, CursorStyle};
@@ -648,12 +649,16 @@ fn render_grid_without_ligatures<'a>(
             // the desync persists across paints.
             if !OUT_OF_BOUNDS_ROW_REPORTED_NO_LIGATURES.swap(true, AtomicOrdering::Relaxed) {
                 let total_rows = grid.total_rows();
-                log::error!(
-                    "grid_renderer should not try to render an out-of-bounds row \
-                     (row_idx={row_idx} total_rows={total_rows} \
-                     start_row={start_row} end_row={end_row} \
-                     used_displayed_output_rows={used_displayed_output_rows} \
-                     use_ligature_rendering=false)"
+                report_error!(
+                    "grid_renderer should not try to render an out-of-bounds row",
+                    extra: {
+                        "row_idx" => %row_idx,
+                        "total_rows" => %total_rows,
+                        "start_row" => %start_row,
+                        "end_row" => %end_row,
+                        "used_displayed_output_rows" => %used_displayed_output_rows,
+                        "use_ligature_rendering" => false
+                    }
                 );
             }
             continue;
@@ -1179,12 +1184,16 @@ fn render_grid_with_ligatures<'a>(
             // the desync persists across paints.
             if !OUT_OF_BOUNDS_ROW_REPORTED_LIGATURES.swap(true, AtomicOrdering::Relaxed) {
                 let total_rows = grid.total_rows();
-                log::error!(
-                    "grid_renderer should not try to render an out-of-bounds row \
-                     (row_idx={row_idx} total_rows={total_rows} \
-                     start_row={start_row} end_row={end_row} \
-                     used_displayed_output_rows={used_displayed_output_rows} \
-                     use_ligature_rendering=true)"
+                report_error!(
+                    "grid_renderer should not try to render an out-of-bounds row",
+                    extra: {
+                        "row_idx" => %row_idx,
+                        "total_rows" => %total_rows,
+                        "start_row" => %start_row,
+                        "end_row" => %end_row,
+                        "used_displayed_output_rows" => %used_displayed_output_rows,
+                        "use_ligature_rendering" => true
+                    }
                 );
             }
             continue;

@@ -7,6 +7,7 @@
 use settings::Setting as _;
 use warp_core::execution_mode::AppExecutionMode;
 use warp_core::settings::ToggleableSetting as _;
+use warp_errors::report_if_error;
 use warpui::assets::asset_cache::AssetSource;
 use warpui::elements::{
     Align, CacheOption, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Image,
@@ -24,7 +25,6 @@ use super::{LocalOnlyIconState, SettingsSection, ToggleState};
 use crate::appearance::Appearance;
 use crate::autoupdate::{self, github, AutoupdateStage, AutoupdateState};
 use crate::channel::ChannelState;
-use crate::report_if_error;
 use crate::settings::AutoupdateSettings;
 use crate::workspace::WorkspaceAction;
 

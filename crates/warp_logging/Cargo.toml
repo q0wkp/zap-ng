@@ -22,6 +22,7 @@ cfg-if.workspace = true
 env_logger.workspace = true
 log.workspace = true
 zap_ng_core.workspace = true
+zap_ng_errors.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 dirs.workspace = true
@@ -34,6 +35,7 @@ js-sys = "0.3.63"
 wasm-bindgen.workspace = true
 web-sys.workspace = true
 zap_ng_web_event_bus.workspace = true
+zap_ng_errors.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 tempfile.workspace = true

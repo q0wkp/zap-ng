@@ -419,6 +419,10 @@ pub enum FeatureFlag {
     /// Enables rendering markdown tables in notebooks.
     MarkdownTables,
 
+    /// Renders `.ipynb` (Jupyter) files as a formatted, read-only notebook in
+    /// Warp's notebook viewer instead of showing the raw JSON in the code editor.
+    JupyterNotebookRendering,
+
     /// Enables rendering markdown tables inline in AI block list responses.
     BlocklistMarkdownTableRendering,
     /// Enables rendering markdown images inline in AI block list responses.
@@ -672,6 +676,19 @@ pub enum FeatureFlag {
     /// and whole tab groups so they stay at the front of the tab list and
     /// are protected from reordering.
     PinnedTabs,
+
+    /// Enables state-mutating recovery for abnormal terminal lifecycle sequences.
+    TerminalLifecycleRecovery,
+
+    /// Renders MCP tool-call request and response JSON as an interactive
+    /// collapsible tree with typed colors and per-row Copy JSON, instead of
+    /// a flat pretty-printed blob.
+    McpJsonTreeView,
+
+    /// Enables the one-time "custom model router" feature-intro popover. This is
+    /// the first feature announced through the reusable feature-intro framework
+    /// (see `FEATURE_INTROS`); each registry entry is gated by its own flag.
+    CustomModelRouterIntro,
 }
 
 static FLAG_STATES: [AtomicBool; cardinality::<FeatureFlag>()] =
@@ -734,6 +751,8 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::AsyncFind,
     FeatureFlag::GroupedTabs,
     FeatureFlag::RestorePromptOnInlineModelSelectorSearch,
+    FeatureFlag::McpJsonTreeView,
+    FeatureFlag::CustomModelRouterIntro,
 ];
 
 /// Features enabled for feature preview build users (e.g.: Friends of Warp).

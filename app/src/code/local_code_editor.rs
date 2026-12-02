@@ -137,6 +137,7 @@ struct LoadedFileMetadata {
 }
 
 pub use super::diff_viewer::DisplayMode;
+use crate::report_error;
 
 type TerminalTargetFn = dyn Fn(WindowId, &AppContext) -> Option<ViewHandle<TerminalView>>;
 
@@ -328,7 +329,7 @@ impl LocalCodeEditorView {
         };
 
         if let Err(err) = result {
-            log::error!("Failed to save file: {err:?}");
+            report_error!(&err);
             ctx.emit(LocalCodeEditorEvent::FailedToSave {
                 error: Arc::new(err),
             });
@@ -715,7 +716,7 @@ impl LocalCodeEditorView {
             .update(ctx, move |model, ctx| {
                 model.save(file_id, content, buffer_version, ctx)
             }) {
-            log::error!("Failed to save file to new path: {err:?}");
+            report_error!(&err);
             ctx.emit(LocalCodeEditorEvent::FailedToSave {
                 error: Arc::new(err),
             });
@@ -1104,7 +1105,7 @@ impl TypedActionView for LocalCodeEditorView {
             }
             LocalCodeEditorAction::SaveFile => {
                 if let Err(ImmediateSaveError::FailedToSave(err)) = self.save_local(ctx) {
-                    log::error!("Failed to save file {err:?}");
+                    report_error!(&err);
                     ctx.emit(LocalCodeEditorEvent::FailedToSave {
                         error: Arc::new(err),
                     });

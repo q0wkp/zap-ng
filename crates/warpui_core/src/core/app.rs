@@ -25,6 +25,7 @@ use parking_lot::Mutex;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
 use rustc_hash::FxHashMap;
+use warp_errors::report_error;
 
 use super::{
     autotracking, ActionCallback, BlurContext, FocusContext, GlobalActionCallback, GlobalShortcut,
@@ -62,10 +63,11 @@ use crate::windowing::{self, WindowCallbacks, WindowManager};
 use crate::{
     assets, rendering, AccessibilityData, Action, AddSingletonModel, AddWindowOptions, AnyModel,
     AnyModelHandle, ApplicationBundleInfo, Clipboard, CurrentRenderWindowGuard, CursorInfo, Effect,
-    Element, Entity, EntityId, Event, GetSingletonModelHandle, ModelAsRef, ModelContext,
-    ModelHandle, NextNewWindowsHasThisWindowsBoundsUponClose, Presenter, ReadModel, ReadView,
-    Scene, SingletonEntity, SpawnedFuture, TaskId, TypedActionView, UpdateModel, UpdateView, View,
-    ViewAsRef, ViewContext, ViewHandle, WindowId, WindowInvalidation, ZoomFactor,
+    Element, Entity, EntityId, EntityIdMap, EntityIdSet, Event, GetSingletonModelHandle,
+    ModelAsRef, ModelContext, ModelHandle, NextNewWindowsHasThisWindowsBoundsUponClose, Presenter,
+    ReadModel, ReadView, Scene, SingletonEntity, SpawnedFuture, TaskId, TypedActionView,
+    UpdateModel, UpdateView, View, ViewAsRef, ViewContext, ViewHandle, WindowId,
+    WindowInvalidation, ZoomFactor,
 };
 
 #[cfg(feature = "tui")]
@@ -242,7 +244,7 @@ impl App {
             let responder_chain = ctx.get_responder_chain(window_id);
             let res = ctx.dispatch_standard_action(action, window_id, &responder_chain);
             if let Err(error) = res {
-                log::error!("error dispatching standard action: {error}");
+                report_error!(error.context("error dispatching standard action"));
             }
         });
     }
@@ -586,7 +588,7 @@ pub struct AppContext {
     /////////////////////////
     // Fields from AppContext
     /////////////////////////
-    pub(super) models: HashMap<EntityId, Box<dyn AnyModel>>,
+    pub(super) models: EntityIdMap<Box<dyn AnyModel>>,
     /// A mapping from type ID -> handle to the single global model of that
     /// type.  The handle is a strong reference, ensuring the model will not be
     /// dropped during the lifetime of the application.
@@ -621,8 +623,8 @@ pub struct AppContext {
     keystroke_matcher: Matcher,
     next_task_id: usize,
     weak_self: rc::Weak<RefCell<Self>>,
-    pub(super) subscriptions: HashMap<EntityId, Vec<Subscription>>,
-    pub(super) observations: HashMap<EntityId, Vec<Observation>>,
+    pub(super) subscriptions: EntityIdMap<Vec<Subscription>>,
+    pub(super) observations: EntityIdMap<Vec<Observation>>,
     /// Tracks pending unsubscribes during event emission.
     /// When `emit_event` is processing callbacks, unsubscribes are deferred here to avoid
     /// O(N²) tombstone scanning. The unsubscribes are processed at the end of event emission.
@@ -699,7 +701,7 @@ pub struct AppContext {
     /// Visibility is `pub(super)` because the `view::handle` module needs to access
     /// this field for dynamic window lookup in `ViewHandle::window_id()`,
     /// `WeakViewHandle::upgrade()`, and `WeakViewHandle::window_id()`.
-    pub(super) view_to_window: HashMap<EntityId, WindowId>,
+    pub(super) view_to_window: EntityIdMap<WindowId>,
 
     /// Maps child view → parent view for views created via `add_typed_action_view_with_parent`.
     /// Unlike the presenter's layout-time parent map, this persists across renders and
@@ -708,12 +710,12 @@ pub struct AppContext {
     ///
     /// Populated by `add_typed_action_view_internal` when a parent_view_id is provided,
     /// and cleaned up in `remove_dropped_items` when views are dropped.
-    structural_child_to_parent: HashMap<EntityId, EntityId>,
+    structural_child_to_parent: EntityIdMap<EntityId>,
 
     /// Reverse of `structural_child_to_parent`: maps parent view → set of child views.
     /// Enables efficient traversal in `transfer_structural_children` without iterating
     /// all views in the source window.
-    structural_parent_to_children: HashMap<EntityId, HashSet<EntityId>>,
+    structural_parent_to_children: EntityIdMap<EntityIdSet>,
 
     /// Backend-neutral child-view → parent-view map, per window. This is the view
     /// hierarchy the shared core walks for [`Self::view_ancestors`], the responder
@@ -725,7 +727,7 @@ pub struct AppContext {
     /// child-view embeddings it discovers while laying out a frame
     /// ([`Self::report_view_embeddings`]). Entries are removed when views are
     /// dropped or transferred out of the window, and when the window closes.
-    view_parents: HashMap<WindowId, HashMap<EntityId, EntityId>>,
+    view_parents: HashMap<WindowId, EntityIdMap<EntityId>>,
 
     /// When set, all focus changes to this window are suppressed.
     /// Used during tab drag to prevent the new window from stealing focus.
@@ -1349,7 +1351,10 @@ impl AppContext {
                         )
                     }
                     None => {
-                        log::error!("Could not downcast argument for action {name_clone}");
+                        report_error!(
+                            "Could not downcast argument for action",
+                            extra: { "action" => name_clone }
+                        );
                         false
                     }
                 }
@@ -1383,7 +1388,10 @@ impl AppContext {
                         false,
                         "Could not downcast argument for action {name_clone}: {location:?}"
                     );
-                    log::error!("Could not downcast argument for action {name_clone}");
+                    report_error!(
+                        "Could not downcast argument for action",
+                        extra: { "action" => name_clone }
+                    );
                 }
             },
         );
@@ -1463,7 +1471,7 @@ impl AppContext {
     pub fn report_view_embeddings(
         &mut self,
         window_id: WindowId,
-        embeddings: HashMap<EntityId, EntityId>,
+        embeddings: EntityIdMap<EntityId>,
     ) {
         self.view_parents
             .entry(window_id)
@@ -1479,7 +1487,10 @@ impl AppContext {
         if let Some(parents) = self.view_parents.get(&window_id) {
             while let Some(parent_id) = parents.get(&view_id) {
                 if chain.contains(parent_id) {
-                    log::error!("Cycle detected in the view hierarchy at view {parent_id}");
+                    report_error!(
+                        "Cycle detected in the view hierarchy",
+                        extra: { "view" => parent_id }
+                    );
                     break;
                 }
                 view_id = *parent_id;
@@ -1923,7 +1934,7 @@ impl AppContext {
         match self.contexts_from_responder_chain(window_id, &responder_chain) {
             Ok(ctxs) => ctxs,
             Err(error) => {
-                log::error!("Unable to fetch Key Bindings for View: {error}");
+                report_error!(error.context("Unable to fetch Key Bindings for View"));
                 Vec::new()
             }
         }
@@ -1970,7 +1981,7 @@ impl AppContext {
         let contexts = match self.contexts_from_responder_chain(window_id, &responder_chain) {
             Ok(ctxs) => ctxs,
             Err(error) => {
-                log::error!("Unable to fetch Key Bindings for View: {error}");
+                report_error!(error.context("Unable to fetch Key Bindings for View"));
                 return Vec::new();
             }
         };
@@ -2077,7 +2088,7 @@ impl AppContext {
             }
 
             if let Err(error) = res {
-                log::error!("error dispatching custom action: {error}");
+                report_error!(error.context("error dispatching custom action"));
             }
         } else {
             // We hit this case when the user is in the course of editing their keybindings.
@@ -2496,7 +2507,7 @@ impl AppContext {
                 let responder_chain = ctx.get_responder_chain(window_id);
                 let res = ctx.dispatch_standard_action(action, window_id, &responder_chain);
                 if let Err(error) = res {
-                    log::error!("error dispatching standard action: {error}");
+                    report_error!(error.context("error dispatching standard action"));
                 }
             }),
             event_callback: Box::new(move |event, ctx| {
@@ -2638,7 +2649,7 @@ impl AppContext {
 
         match window_result {
             Err(err) => {
-                log::error!("error opening window: {err}");
+                report_error!("error opening window", extra: { "error" => %err });
             }
             Ok(_) => {
                 self.on_window_invalidated(window_id, move |window_id, ctx| {
@@ -2736,11 +2747,11 @@ impl AppContext {
         self.view_parents.remove(&window_id);
         autotracking::close_window(window_id);
 
-        let mut subscriptions = HashMap::new();
-        let mut observations = HashMap::new();
+        let mut subscriptions = EntityIdMap::default();
+        let mut observations = EntityIdMap::default();
         // Back up view_to_window mappings so they can be restored if the window is reopened
         // via reopen_closed_window(). This preserves the view-to-window associations.
-        let mut view_to_window_backup = HashMap::new();
+        let mut view_to_window_backup = EntityIdMap::default();
         for view_id in view_ids.into_iter().flatten() {
             if let Some(subs) = self.subscriptions.remove(&view_id) {
                 subscriptions.insert(view_id, subs);
@@ -2767,7 +2778,7 @@ impl AppContext {
             self.windows.remove(&window_id),
             self.window_bounds.remove(&window_id),
         ) else {
-            log::error!("Closed a window that was missing underlying window data!");
+            report_error!("Closed a window that was missing underlying window data!");
             self.flush_effects();
             return None;
         };
@@ -2798,7 +2809,7 @@ impl AppContext {
         } = data;
 
         let Some(bounds) = bounds else {
-            log::error!("Had no bounds for cached closed window!");
+            report_error!("Had no bounds for cached closed window!");
             return;
         };
 
@@ -3304,7 +3315,7 @@ impl AppContext {
         root_view_id: EntityId,
         window_id: WindowId,
     ) -> Vec<EntityId> {
-        let mut seen: HashSet<EntityId> = HashSet::new();
+        let mut seen = EntityIdSet::default();
         let mut order: Vec<EntityId> = Vec::new();
         let mut stack: Vec<EntityId> = vec![root_view_id];
 
@@ -3344,7 +3355,7 @@ impl AppContext {
         target_window_id: WindowId,
         transferred: &mut Vec<EntityId>,
     ) {
-        let mut transferred_set: HashSet<EntityId> = transferred.iter().copied().collect();
+        let mut transferred_set: EntityIdSet = transferred.iter().copied().collect();
         let mut to_process: Vec<EntityId> = transferred.clone();
 
         while let Some(parent_id) = to_process.pop() {
@@ -3535,7 +3546,7 @@ impl AppContext {
                             keystroke_handled = handled;
                         }
                         Err(error) => {
-                            log::error!("error dispatching keystroke: {error}");
+                            report_error!(error.context("error dispatching keystroke"));
                         }
                     }
                 }
@@ -3690,7 +3701,7 @@ impl AppContext {
                     log::warn!("Unable to load requested fallback font: {e:?}");
                 }
                 AssetState::Loading { .. } => {
-                    log::error!("Fallback font asset should not be in a loading state");
+                    report_error!("Fallback font asset should not be in a loading state");
                 }
             }
         }
@@ -4508,7 +4519,7 @@ impl AppContext {
     }
 
     /// Snapshot of the window's child-view → parent-view map (for debug tooling).
-    fn view_parent_map(&self, window_id: WindowId) -> HashMap<EntityId, EntityId> {
+    fn view_parent_map(&self, window_id: WindowId) -> EntityIdMap<EntityId> {
         self.view_parents
             .get(&window_id)
             .cloned()
@@ -4664,9 +4675,9 @@ impl AddSingletonModel for AppContext {
 pub struct ClosedWindowData {
     pub window_id: WindowId,
     window: Window,
-    subscriptions: HashMap<EntityId, Vec<Subscription>>,
-    observations: HashMap<EntityId, Vec<Observation>>,
-    view_to_window: HashMap<EntityId, WindowId>,
+    subscriptions: EntityIdMap<Vec<Subscription>>,
+    observations: EntityIdMap<Vec<Observation>>,
+    view_to_window: EntityIdMap<WindowId>,
     // TODO(vorporeal): why is AppContext.window_bounds holding an option?
     bounds: Option<RectF>,
     fullscreen_state: FullscreenState,
@@ -4797,7 +4808,7 @@ impl AppContext {
     // allow is needed because the filter half of `filter_map` is only
     // exercised when the additive `tui` feature adds the non-GUI variant.
     #[allow(clippy::unnecessary_filter_map)]
-    pub fn render_views(&self, window_id: WindowId) -> Result<HashMap<EntityId, Box<dyn Element>>> {
+    pub fn render_views(&self, window_id: WindowId) -> Result<EntityIdMap<Box<dyn Element>>> {
         // See `render_view` above.
         let _render_window_guard = CurrentRenderWindowGuard::new(window_id);
 
@@ -4811,7 +4822,7 @@ impl AppContext {
                         #[cfg(feature = "tui")]
                         StoredView::Tui(_) => None,
                     })
-                    .collect::<HashMap<_, _>>()
+                    .collect::<EntityIdMap<_>>()
             })
             .ok_or_else(|| anyhow!("window not found"))
     }

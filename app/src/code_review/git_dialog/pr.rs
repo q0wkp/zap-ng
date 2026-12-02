@@ -14,6 +14,7 @@ use crate::code_review::git_dialog::{
     render_branch_section, render_file_changes_box, show_toast, user_facing_git_error, GitDialog,
     GitDialogAction, GitDialogEvent, GitDialogMode,
 };
+use crate::report_error;
 use crate::ui_components::icons::Icon;
 use crate::util::git::{FileChangeEntry, PrInfo};
 use crate::view_components::{DismissibleToast, ToastLink};
@@ -132,7 +133,7 @@ pub(super) fn finish_create_pr(
     match &result {
         Ok(pr_info) => show_pr_created_toast(pr_info, ctx),
         Err(err) => {
-            log::error!("Failed to create PR: {err}");
+            report_error!(err);
             show_toast(user_facing_git_error(&err.to_string()), ctx);
         }
     }

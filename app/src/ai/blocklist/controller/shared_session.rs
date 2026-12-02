@@ -17,6 +17,7 @@ use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
 use crate::ai::agent::AIAgentActionId;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
+use crate::report_error;
 use crate::terminal::shared_session::ParticipantId;
 
 #[derive(Default)]
@@ -73,14 +74,14 @@ impl BlocklistAIController {
     ) {
         let stream_id = ResponseStreamId::for_shared_session(&init_event);
         self.shared_session_state.current_response_id = Some(stream_id.clone());
-        let terminal_view_id = self.terminal_view_id;
+        let terminal_surface_id = self.terminal_surface_id;
         let history = BlocklistAIHistoryModel::handle(ctx);
 
         // 如果共享会话 conversation token 已经绑定到本地对话,直接复用。
         // 否则,当当前 agent view 对话为空时复用该本地对话 ID,并绑定传入的共享 token。
         // 这样可以保留当前 agent view 里已创建终端 block 的可见性。
         let conversation_id = self
-            .find_existing_conversation_by_shared_token(&init_event.conversation_id, ctx)
+            .find_existing_conversation_by_server_token(&init_event.conversation_id, ctx)
             .or_else(|| {
                 let selected_conversation_id = self
                     .context_model
@@ -116,13 +117,14 @@ impl BlocklistAIController {
             })
             .unwrap_or_else(|| {
                 history.update(ctx, |h, ctx| {
-                    h.start_new_conversation(terminal_view_id, false, true, ctx)
+                    h.start_new_conversation(terminal_surface_id, false, true, ctx)
                 })
             });
 
         let Some(conversation) = history.as_ref(ctx).conversation(&conversation_id) else {
-            log::error!(
-                "Tried to initialize shared session stream for non-existent conversation  {conversation_id:?}"
+            report_error!(
+                "Tried to initialize shared session stream for non-existent conversation",
+                extra: { "conversation_id" => ?conversation_id }
             );
             return;
         };
@@ -142,30 +144,34 @@ impl BlocklistAIController {
                     &self.active_session,
                     self.get_current_response_initiator(),
                     conversation_id,
-                    self.terminal_view_id,
+                    self.terminal_surface_id,
                     ctx,
                 ),
                 stream_id.clone(),
-                self.terminal_view_id,
+                self.terminal_surface_id,
                 ctx,
             );
 
             history_model.initialize_output_for_response_stream(
                 &stream_id,
                 conversation_id,
-                self.terminal_view_id,
+                self.terminal_surface_id,
                 init_event.clone(),
                 ctx,
             );
 
             // Mark conversation as in progress and active/selected
             history_model.update_conversation_status(
-                self.terminal_view_id,
+                self.terminal_surface_id,
                 conversation_id,
                 ConversationStatus::InProgress,
                 ctx,
             );
-            history_model.set_active_conversation_id(conversation_id, self.terminal_view_id, ctx);
+            history_model.set_active_conversation_id(
+                conversation_id,
+                self.terminal_surface_id,
+                ctx,
+            );
         });
         self.context_model.update(ctx, |context_model, ctx| {
             context_model.set_pending_query_state_for_existing_conversation(
@@ -204,17 +210,19 @@ impl BlocklistAIController {
                 &stream_id,
                 actions.actions,
                 conversation_id,
-                self.terminal_view_id,
+                self.terminal_surface_id,
                 &skill_path_origin,
                 ctx,
             ) {
-                log::error!(
-                    "Failed to apply client actions to conversation for shared session: {e:?}"
-                );
+                report_error!(anyhow::Error::new(e)
+                    .context("Failed to apply client actions to conversation for shared session"));
             }
         });
         let Some(conversation) = history_model.as_ref(ctx).conversation(&conversation_id) else {
-            log::error!("Failed to find conversation with id: {conversation_id:?}");
+            report_error!(
+                "Failed to find conversation with id",
+                extra: { "conversation_id" => ?conversation_id }
+            );
             return;
         };
 
@@ -306,7 +314,10 @@ impl BlocklistAIController {
 
         let history_model = BlocklistAIHistoryModel::handle(ctx);
         let Some(conversation) = history_model.as_ref(ctx).conversation(&conversation_id) else {
-            log::error!("Failed to find conversation with id: {conversation_id:?}");
+            report_error!(
+                "Failed to find conversation with id",
+                extra: { "conversation_id" => ?conversation_id }
+            );
             return;
         };
 
@@ -344,8 +355,9 @@ impl BlocklistAIController {
         );
     }
 
-    /// 查找与共享会话 conversation token 对应的本地对话。
-    pub fn find_existing_conversation_by_shared_token(
+    /// Finds an existing client conversation whose server_conversation_token matches `server_token`.
+    /// Searches only live conversations for this terminal surface. Returns None if no match is found.
+    pub fn find_existing_conversation_by_server_token(
         &self,
         conversation_token: &str,
         ctx: &mut ModelContext<Self>,
@@ -353,7 +365,7 @@ impl BlocklistAIController {
         let history = BlocklistAIHistoryModel::handle(ctx);
         history
             .as_ref(ctx)
-            .all_live_conversations_for_terminal_view(self.terminal_view_id)
+            .all_live_conversations_for_terminal_surface(self.terminal_surface_id)
             .find_map(|conv| {
                 conv.server_conversation_token()
                     .and_then(|t| (t.as_str() == conversation_token).then_some(conv.id()))
@@ -414,7 +426,7 @@ impl BlocklistAIController {
 
         // Find the conversation with the forked_from token
         if let Some(conversation_id) =
-            self.find_existing_conversation_by_shared_token(forked_from_token, ctx)
+            self.find_existing_conversation_by_server_token(forked_from_token, ctx)
         {
             // Update the conversation's server_conversation_token to the new one
             BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {

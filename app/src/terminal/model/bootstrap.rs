@@ -5,6 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 /// Stages during the course of bootstrapping the shell.  
+use crate::report_error;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum BootstrapStage {
     /// Warp is re-parsing historical blocks for this session. We haven't yet started
@@ -26,12 +27,12 @@ impl BootstrapStage {
             BootstrapStage::RestoreBlocks => BootstrapStage::WarpInput,
             BootstrapStage::WarpInput => BootstrapStage::ScriptExecution,
             BootstrapStage::ScriptExecution => {
-                log::error!("calling next_stage on a block that should be bootstrapped");
+                report_error!("calling next_stage on a block that should be bootstrapped");
                 BootstrapStage::ScriptExecution
             }
             BootstrapStage::Bootstrapped => BootstrapStage::PostBootstrapPrecmd,
             BootstrapStage::PostBootstrapPrecmd => {
-                log::error!(
+                report_error!(
                     "calling next_stage on an already bootstrapped block that has seen precmd"
                 );
                 BootstrapStage::PostBootstrapPrecmd

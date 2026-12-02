@@ -18,6 +18,7 @@ use instant::SystemTime;
 use selection::BlockListSelection;
 pub use selection::SelectionRange;
 use sum_tree::{Dimension, Item, SeekBias, SumTree};
+use warp_core::command::ExitCode;
 use warp_core::features::FeatureFlag;
 use warp_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
 use warpui::color::ColorU;
@@ -32,6 +33,7 @@ use super::grid::grid_handler::{FragmentBoundary, GridHandler, Link, PossiblePat
 use super::grid::RespectDisplayedOutput;
 use super::image_map::StoredImageMetadata;
 use super::kitty::{KittyAction, KittyResponse};
+use super::lifecycle::NextBlockIdDisposition;
 use super::rich_content::RichContentType;
 use super::secrets::RespectObfuscatedSecrets;
 use super::selection::ScrollDelta;
@@ -47,9 +49,9 @@ use crate::terminal::event::{AfterBlockCompletedEvent, BlockType, Event as Termi
 use crate::terminal::event_listener::ChannelEventListener;
 use crate::terminal::model::ansi;
 use crate::terminal::model::ansi::{
-    Attr, BootstrappedValue, CharsetIndex, ClearMode, CommandFinishedValue, CursorShape,
-    CursorStyle, LineClearMode, Mode, PrecmdValue, PreexecValue, Processor, StandardCharset,
-    TabulationClearMode,
+    Attr, BootstrappedValue, CharsetIndex, ClearMode, CommandFinishedValue, CompletionMetadata,
+    CursorShape, CursorStyle, LineClearMode, Mode, PrecmdValue, PreexecValue, Processor,
+    PromptMetadata, StandardCharset, TabulationClearMode,
 };
 use crate::terminal::model::block::{AgentViewVisibility, Block, SerializedBlock};
 use crate::terminal::model::blockgrid::BlockGrid;
@@ -65,6 +67,11 @@ use crate::terminal::{BlockPadding, ShellHost, SizeInfo, SizeUpdate};
 #[cfg(feature = "local_fs")]
 const RESTORED_BLOCK_SEPARATOR_HEIGHT: f64 = 1.5;
 pub(in crate::terminal) const INLINE_BANNER_HEIGHT: f64 = 2.5;
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ActiveBlockCompletion {
+    AlreadyFinished,
+    NewlyFinished,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RichContentItem {
@@ -298,6 +305,9 @@ pub struct BlockList {
     restored_session_ts: Option<DateTime<Local>>,
 
     latest_block_finished_time: Option<SystemTime>,
+    /// Whether the next prompt must avoid repeating deferred completion work for an already-finished
+    /// active block that recovery advanced past.
+    skip_next_after_block_completed_event: bool,
 
     /// The number of in-band commands that are "in-flight", where "in-flight" is defined as
     /// written to the PTY without yet a completed block.
@@ -323,7 +333,7 @@ pub struct BlockList {
     /// necessary to recompute the precmd payload after an in-band command runs. Thus we send an
     /// unpopulated precmd payload for in-band commands to make their execution as fast as
     /// possible.
-    last_populated_precmd_payload: Option<PrecmdValue>,
+    last_populated_precmd_payload: Option<PromptMetadata>,
 
     /// Cached data about the prompt that was visible in the input the last time
     /// the user submitted a command.  Some prompt tools update the prompt just
@@ -591,16 +601,16 @@ impl BlockList {
     ///
     /// 1. Create the block list.
     /// 2. Add any restored blocks via `restore_block`. Note that this works
-    /// in a different way from the `finalize_block_and_advance_list` function. `restore_block` will take
+    /// in a different way from the `complete_active_block_and_advance` function. `restore_block` will take
     /// the block as the input and consider that one whole block to create,
-    /// feed input into, and finish whereas `finalize_block_and_advance_list` will create the _subsequent_
+    /// feed input into, and finish whereas `complete_active_block_and_advance` will create the _subsequent_
     /// block.
     /// 3. Create the `BootstrapStage::WarpInput` block through
     /// `create_warp_input_block`. From here on, there is always a default
     /// block which is hidden while it is empty.
-    /// 4. We progress through the bootstrap stages with the `finalize_block_and_advance_list` function.
+    /// 4. We progress through the bootstrap stages with the `complete_active_block_and_advance` function.
     /// 5. After we hit `BootstrapStage::PostBootstrapPrecmd`, it's normal
-    /// execution. `finalize_block_and_advance_list` is still the main function to advance the block list.
+    /// execution. `complete_active_block_and_advance` is still the main function to advance the block list.
     /// 6. If `reinit_shell` is called, we are bootstrapping another shell
     /// session. We would revert back to step 3. The invariant of the default
     /// block always being there is unchanged.
@@ -644,6 +654,7 @@ impl BlockList {
             is_restored_session: false,
             restored_session_ts: None,
             latest_block_finished_time: None,
+            skip_next_after_block_completed_event: false,
             early_output: EarlyOutput::new(event_proxy),
             in_flight_in_band_command_count: 0,
             pending_clear_visible_screen: false,
@@ -843,6 +854,25 @@ impl BlockList {
     pub fn active_block_id(&self) -> &BlockId {
         self.active_block().id()
     }
+    pub(super) fn classify_next_block_id(&self, next_block_id: &BlockId) -> NextBlockIdDisposition {
+        if self.active_block_id() == next_block_id {
+            NextBlockIdDisposition::ActiveDuplicate
+        } else if self.block_index_for_id(next_block_id).is_some() {
+            NextBlockIdDisposition::ExistingCollision
+        } else {
+            NextBlockIdDisposition::Novel
+        }
+    }
+
+    /// Returns the exit code of the completed command immediately preceding the active block.
+    pub(super) fn previous_command_exit_code(&self) -> Option<ExitCode> {
+        [2usize, 3usize]
+            .into_iter()
+            .flat_map(|offset| self.blocks.len().checked_sub(offset))
+            .map(|idx| &self.blocks[idx])
+            .find(|block| !block.is_background() && block.finished())
+            .map(Block::exit_code)
+    }
 
     fn next_gap_height(&self) -> Option<Lines> {
         self.next_gap_height_in_lines
@@ -925,7 +955,7 @@ impl BlockList {
         let gap_height = if let Some(height) = self.next_gap_height() {
             height
         } else {
-            log::error!("Expected gap height to be set before clear");
+            report_error!("Expected gap height to be set before clear");
             // Since the gap was removed from the block_heights tree, clear active_gap.
             // We do not expect to be in this state, but if we are, we shouldn't
             // leave the model inconsistent.
@@ -1629,6 +1659,11 @@ impl BlockList {
         &self.agent_view_state
     }
 
+    /// Returns the selected conversation cached in the terminal render snapshot.
+    pub fn active_conversation_id(&self) -> Option<AIConversationId> {
+        self.agent_view_state.active_conversation_id()
+    }
+
     /// Sets the agent view state for this blocklist.
     ///
     /// With `FeatureFlag::AgentView` enabled, if the state is active, only blocks corresponding to
@@ -1821,8 +1856,9 @@ impl BlockList {
         let block_height = if let Some(block) = self.block_at(block_index) {
             block.height(&self.agent_view_state).into()
         } else {
-            log::error!(
-                "Tried to update height of block at {block_index:?}, but no such block exists"
+            report_error!(
+                "Tried to update height of block, but no such block exists",
+                extra: { "block_index" => ?block_index }
             );
             return;
         };
@@ -1880,7 +1916,7 @@ impl BlockList {
 
                 Some(tree_before_gap)
             } else {
-                log::error!("a gap is not contained at the active gap index");
+                report_error!("a gap is not contained at the active gap index");
                 None
             }
         });
@@ -2181,7 +2217,7 @@ impl BlockList {
                                 block.height(agent_view_state).into(),
                             ));
                         } else {
-                            log::error!("invalid block index in block heights");
+                            report_error!("invalid block index in block heights");
                         }
                     }
                     BlockHeightItem::Gap(_) => {
@@ -2611,18 +2647,18 @@ impl BlockList {
         &mut self,
         block_id: BlockId,
         bootstrap_stage: BootstrapStage,
-        precmd_value: Option<PrecmdValue>,
+        prompt_metadata: Option<PromptMetadata>,
         restored_block_was_local: bool,
     ) {
         self.create_new_block(
             block_id,
             bootstrap_stage,
-            precmd_value,
+            prompt_metadata,
             Some(restored_block_was_local),
         );
     }
 
-    /// If a precmd_value is provided, then we delegate the precmd
+    /// If prompt metadata is provided, then we delegate the precmd
     /// message to the block. In normal execution, we don't have
     /// this data here because it comes from a different hook dedicated
     /// to precmd itself. One place we provide the value is session
@@ -2632,7 +2668,7 @@ impl BlockList {
         &mut self,
         block_id: BlockId,
         bootstrap_stage: BootstrapStage,
-        precmd_value: Option<PrecmdValue>,
+        prompt_metadata: Option<PromptMetadata>,
         restored_block_was_local: Option<bool>,
     ) {
         let honor_ps1 = self.honor_ps1;
@@ -2680,8 +2716,8 @@ impl BlockList {
             .insert(block.id().clone(), block.index());
         self.blocks.push(block);
 
-        if let Some(precmd_value) = precmd_value {
-            delegate_to_block!(self.precmd(precmd_value));
+        if let Some(prompt_metadata) = prompt_metadata {
+            delegate_to_block!(self.prompt_only_precmd(prompt_metadata));
         }
     }
 
@@ -2818,25 +2854,39 @@ impl BlockList {
     ///
     /// This should usually not be called directly. Call start_command_execution in [`super::TerminalModel`] instead so relevant terminal events are emitted.
     pub(super) fn start_active_block(&mut self) {
-        // Cache the prompt in preexec. By the time preexec is called, the shell should have
-        // emitted the prompt (either via precmd or in between precmd and preexec).
-        let active_block = self.active_block();
-        let previous_prompt_grid = active_block.prompt_grid().clone();
-        let previous_rprompt_grid = active_block.rprompt_grid().clone();
-        self.cached_prompt_data = Some(CachedPromptData {
-            prompt_grid: previous_prompt_grid,
-            rprompt_grid: previous_rprompt_grid,
-            block_creation_time: *active_block.creation_ts(),
-        });
+        self.cache_active_prompt_data();
 
         self.active_block_mut().start();
         self.early_output.reset_user_input();
     }
+    /// Prepares an active block whose command start was not observed.
+    pub(super) fn ensure_active_block_started(&mut self) {
+        self.active_block_mut().ensure_started_for_preexec();
+    }
+
+    /// Moves an unfinished active block through a minimal preexec-equivalent transition so its
+    /// completion records that execution occurred.
+    pub(super) fn ensure_active_block_executing_for_completion(&mut self) {
+        if self.active_block().finished() || self.active_block().state() == BlockState::Executing {
+            return;
+        }
+        if self.is_bootstrapping_precmd_done() {
+            EarlyOutput::preexec(self);
+        }
+        self.ensure_active_block_started();
+        self.active_block_mut().ensure_executing_for_completion();
+    }
 
     /// Increments `self.in_flight_in_band_command_count` and starts the active block as usual.
     pub fn start_active_block_for_in_band_command(&mut self) {
-        // Cache the prompt in preexec. By the time preexec is called, the shell should have
-        // emitted the prompt (either via precmd or in between precmd and preexec).
+        self.cache_active_prompt_data();
+
+        self.in_flight_in_band_command_count += 1;
+        self.active_block_mut().start_for_in_band_command();
+    }
+    fn cache_active_prompt_data(&mut self) {
+        // Cache the prompt before command execution. By the time preexec is called, the shell
+        // should have emitted the prompt either via precmd or between precmd and preexec.
         let active_block = self.active_block();
         let previous_prompt_grid = active_block.prompt_grid().clone();
         let previous_rprompt_grid = active_block.rprompt_grid().clone();
@@ -2845,9 +2895,6 @@ impl BlockList {
             rprompt_grid: previous_rprompt_grid,
             block_creation_time: *active_block.creation_ts(),
         });
-
-        self.in_flight_in_band_command_count += 1;
-        self.active_block_mut().start_for_in_band_command();
     }
 
     /// Sets the shell host for the active block.
@@ -2922,7 +2969,7 @@ impl BlockList {
         bootstrap_stage: BootstrapStage,
         processor: &mut Processor,
     ) {
-        let precmd_value = PrecmdValue {
+        let prompt_metadata = PromptMetadata {
             pwd: block.pwd.clone(),
             git_head: block.git_head.clone(),
             git_branch: block.git_branch_name.clone(),
@@ -2941,7 +2988,7 @@ impl BlockList {
         self.create_new_block(
             block.id.clone(),
             bootstrap_stage,
-            Some(precmd_value),
+            Some(prompt_metadata),
             block.is_local,
         );
         if let Some(shell_host) = &block.shell_host {
@@ -3037,14 +3084,26 @@ impl BlockList {
         }
     }
 
-    /// This is the main function that marks the end of a block, and the beginning of a new block.
+    /// Marks the end of the active block and creates the next block.
     /// 1. Increment stage if we should.
     /// 2. Finish the active block.
     /// 3. Update block heights.
     /// 4. Adjust selection based on changed heights.
     /// 5. Create a new block.
-    fn finalize_block_and_advance_list(&mut self, data: CommandFinishedValue) {
-        record_trace_event!("command_execution:blocks:finalize_block_and_advance_list");
+    pub(super) fn complete_active_block_and_advance(
+        &mut self,
+        data: CompletionMetadata,
+    ) -> ActiveBlockCompletion {
+        record_trace_event!("command_execution:blocks:complete_active_block_and_advance");
+        let next_block_id_disposition = self.classify_next_block_id(&data.next_block_id);
+        log::trace!(
+            "Completing active block with next ID disposition {next_block_id_disposition:?}"
+        );
+        let active_block_was_finished = self.active_block().finished();
+        if self.active_block().is_for_in_band_command {
+            self.in_flight_in_band_command_count =
+                self.in_flight_in_band_command_count.saturating_sub(1);
+        }
         let next_bootstrap_stage = if !self.bootstrap_stage.is_done() {
             self.bootstrap_stage.next_stage()
         } else {
@@ -3055,14 +3114,21 @@ impl BlockList {
             self.finish_background_block();
         }
 
-        self.active_block_mut().finish(data.exit_code);
+        if active_block_was_finished {
+            self.skip_next_after_block_completed_event = true;
+            self.latest_block_finished_time = None;
+        } else {
+            self.skip_next_after_block_completed_event = false;
+            self.active_block_mut().finish(data.exit_code);
+            self.latest_block_finished_time = Some(instant::SystemTime::now());
+        }
         self.update_active_block_height();
 
         self.update_selection_after_height_change();
         self.create_new_block(
             data.next_block_id,
             next_bootstrap_stage,
-            None, /*precmd_value*/
+            None, /* prompt_metadata */
             None, /* restored_block_was_local */
         );
         if next_bootstrap_stage == BootstrapStage::ScriptExecution {
@@ -3077,6 +3143,90 @@ impl BlockList {
             );
             self.bootstrap_stage = next_bootstrap_stage;
         }
+        if active_block_was_finished {
+            ActiveBlockCompletion::AlreadyFinished
+        } else {
+            ActiveBlockCompletion::NewlyFinished
+        }
+    }
+
+    /// Applies normal prompt metadata to the active block and finalizes the previous block's
+    /// deferred completion work.
+    pub(super) fn apply_precmd_to_active(&mut self, data: PromptMetadata) {
+        let latest_block_finished_time = self.latest_block_finished_time.take();
+        // We don't need to log this delay during the bootstrapping process, since these
+        // are not blocks that the user has created. The delay here also can be very high
+        // and skews the metrics.
+        let block_finished_to_precmd_delay = if self.bootstrap_stage.is_done() {
+            latest_block_finished_time.and_then(|instant| instant.elapsed().ok())
+        } else {
+            None
+        };
+
+        // Since typeahead is only generated by user input, we don't start collecting
+        // it (or separating it from background output) until the session is fully bootstrapped.
+        if self.is_bootstrapping_precmd_done() {
+            self.early_output.precmd();
+        }
+
+        // If this is the Precmd following an in-band command, the payload is not populated. If the payload
+        // is not populated, use the last populated Precmd payload to initialize the new active block.
+        //
+        // In-band commands are guaranteed not to modify the context for which information is sent
+        // in the Precmd payload, so it's not necessary to recompute the precmd payload after an
+        // in-band command runs. Thus we send an unpopulated precmd payload for in-band commands to
+        // make their execution as fast as possible.
+        if data.was_sent_after_in_band_command() {
+            let mut prompt_metadata = self.last_populated_precmd_payload.clone().unwrap_or(data);
+            prompt_metadata.is_after_in_band_command = true;
+            self.active_block_mut().apply_precmd(prompt_metadata);
+        } else {
+            self.active_block_mut().apply_precmd(data.clone());
+            self.last_populated_precmd_payload = Some(data);
+        }
+
+        // Depending on whether or not there's a background block active, the previous
+        // completed block is at blocks.len - 2 or blocks.len - 3.
+        let previous_block = [2usize, 3usize]
+            .into_iter()
+            .flat_map(|offset| self.blocks.len().checked_sub(offset))
+            .map(|idx| &self.blocks[idx])
+            .find(|block| !block.is_background());
+        if self.skip_next_after_block_completed_event {
+            self.skip_next_after_block_completed_event = false;
+        } else if let Some(previous_block) = previous_block {
+            self.send_after_block_completed_event(previous_block, block_finished_to_precmd_delay);
+        } else {
+            self.event_proxy
+                .send_terminal_event(TerminalEvent::BootstrapPrecmdDone);
+        }
+
+        // 如果之前 Ctrl+L 被延迟了 (active block 当时 prompt 还没到),现在远端
+        // prompt 已重画,可以真正清一次屏。如果 active block 仍然不合适 (例如
+        // 连续 in-band 命令 还在跑) 则保持 pending,下一次 precmd 再试。
+        if self.pending_clear_visible_screen
+            && !self.should_defer_clear_for_unprepared_active_block()
+        {
+            self.pending_clear_visible_screen = false;
+            log::info!(
+                "[ctrl-l] running deferred clear_visible_screen now that active block has a prompt; \
+                 active_block_index={:?}",
+                self.active_block().index(),
+            );
+            self.do_clear_visible_screen();
+        }
+    }
+
+    pub(super) fn apply_preexec_to_active(&mut self, data: PreexecValue) {
+        // We don't start handling early output until the session is fully bootstrapped,
+        // because the distinction between typeahead and background output only
+        // matters for user input.
+        if self.is_bootstrapping_precmd_done() {
+            EarlyOutput::preexec(self);
+        }
+        self.ensure_active_block_started();
+
+        self.active_block_mut().apply_preexec(data);
     }
 
     /// Sends the `AfterBlockCompleted` event to the view.
@@ -3408,7 +3558,7 @@ impl BlockList {
 
 impl ansi::Handler for BlockList {
     fn set_title(&mut self, _: Option<String>) {
-        log::error!("Handler method BlockList::set_title should never be called. This should be handled by TerminalModel.");
+        report_error!("Handler method BlockList::set_title should never be called. This should be handled by TerminalModel.");
     }
 
     fn set_cursor_style(&mut self, style: Option<CursorStyle>) {
@@ -3686,11 +3836,11 @@ impl ansi::Handler for BlockList {
     }
 
     fn push_title(&mut self) {
-        log::error!("Handler method BlockList::push_title should never be called. This should be handled by TerminalModel.");
+        report_error!("Handler method BlockList::push_title should never be called. This should be handled by TerminalModel.");
     }
 
     fn pop_title(&mut self) {
-        log::error!("Handler method BlockList::pop_title should never be called. This should be handled by TerminalModel.");
+        report_error!("Handler method BlockList::pop_title should never be called. This should be handled by TerminalModel.");
     }
 
     fn text_area_size_pixels<W: io::Write>(&mut self, writer: &mut W) {
@@ -3736,12 +3886,7 @@ impl ansi::Handler for BlockList {
     /// possible. Anything that could be costly should be handled in
     /// precmd / `AfterBlockCompleted` instead.
     fn command_finished(&mut self, data: CommandFinishedValue) {
-        if self.active_block().is_for_in_band_command {
-            self.in_flight_in_band_command_count =
-                self.in_flight_in_band_command_count.saturating_sub(1);
-        }
-        self.finalize_block_and_advance_list(data);
-        self.latest_block_finished_time = Some(instant::SystemTime::now());
+        self.complete_active_block_and_advance(data.completion_metadata);
     }
 
     fn set_current_working_directory(&mut self, path: String) {
@@ -3752,78 +3897,16 @@ impl ansi::Handler for BlockList {
     /// responsible for sending the `AfterBlockCompleted` event to
     /// the view. This is where we want to perform any costly
     /// operations relevant to the _previous_ block.
-    fn precmd(&mut self, data: PrecmdValue) {
-        let latest_block_finished_time = self.latest_block_finished_time.take();
-        // We don't need to log this delay during the bootstrapping process, since these
-        // are not blocks that the user has created. The delay here also can be very high
-        // and skews the metrics.
-        let block_finished_to_precmd_delay = if self.bootstrap_stage.is_done() {
-            latest_block_finished_time.and_then(|instant| instant.elapsed().ok())
-        } else {
-            None
-        };
+    fn precmd_with_completion_metadata(&mut self, data: PrecmdValue) {
+        self.apply_precmd_to_active(data.prompt_metadata);
+    }
 
-        // Since typeahead is only generated by user input, we don't start collecting
-        // it (or separating it from background output) until the session is fully bootstrapped.
-        if self.is_bootstrapping_precmd_done() {
-            self.early_output.precmd();
-        }
-
-        // If this is the Precmd following an in-band command, the payload is not populated. If the payload
-        // is not populated, use the last populated Precmd payload to initialize the new active block.
-        //
-        // In-band commands are guaranteed not to modify the context for which information is sent
-        // in the Precmd payload, so it's not necessary to recompute the precmd payload after an
-        // in-band command runs. Thus we send an unpopulated precmd payload for in-band commands to
-        // make their execution as fast as possible.
-        if data.was_sent_after_in_band_command() {
-            let mut precmd_value = self.last_populated_precmd_payload.clone().unwrap_or(data);
-            precmd_value.is_after_in_band_command = true;
-            delegate_to_block!(self.precmd(precmd_value));
-        } else {
-            delegate_to_block!(self.precmd(data.clone()));
-            self.last_populated_precmd_payload = Some(data);
-        }
-
-        // Depending on whether or not there's a background block active, the previous
-        // completed block is at blocks.len - 2 or blocks.len - 3.
-        let previous_block = [2usize, 3usize]
-            .into_iter()
-            .flat_map(|offset| self.blocks.len().checked_sub(offset))
-            .map(|idx| &self.blocks[idx])
-            .find(|block| !block.is_background());
-        if let Some(previous_block) = previous_block {
-            self.send_after_block_completed_event(previous_block, block_finished_to_precmd_delay);
-        } else {
-            self.event_proxy
-                .send_terminal_event(TerminalEvent::BootstrapPrecmdDone);
-        }
-
-        // 如果之前 Ctrl+L 被延迟了 (active block 当时 prompt 还没到),现在远端
-        // prompt 已重画,可以真正清一次屏。如果 active block 仍然不合适 (例如
-        // 连续 in-band 命令 还在跑) 则保持 pending,下一次 precmd 再试。
-        if self.pending_clear_visible_screen
-            && !self.should_defer_clear_for_unprepared_active_block()
-        {
-            self.pending_clear_visible_screen = false;
-            log::info!(
-                "[ctrl-l] running deferred clear_visible_screen now that active block has a prompt; \
-                 active_block_index={:?}",
-                self.active_block().index(),
-            );
-            self.do_clear_visible_screen();
-        }
+    fn prompt_only_precmd(&mut self, data: PromptMetadata) {
+        self.apply_precmd_to_active(data);
     }
 
     fn preexec(&mut self, data: PreexecValue) {
-        // We don't start handling early output until the session is fully bootstrapped,
-        // because the distinction between typeahead and background output only
-        // matters for user input.
-        if self.is_bootstrapping_precmd_done() {
-            EarlyOutput::preexec(self);
-        }
-
-        delegate_to_block!(self.preexec(data));
+        self.apply_preexec_to_active(data);
     }
 
     fn bootstrapped(&mut self, _data: BootstrappedValue) {
@@ -3983,3 +4066,4 @@ impl ToTotalIndex for BlockIndex {
 mod tests;
 #[cfg(test)]
 pub use self::tests::insert_block;
+use crate::report_error;

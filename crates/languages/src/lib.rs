@@ -24,7 +24,7 @@ lazy_static! {
     static ref LANGUAGE_REGISTRY: LanguageRegistry = LanguageRegistry::new();
 }
 
-pub const SUPPORTED_LANGUAGES: [&str; 48] = [
+pub const SUPPORTED_LANGUAGES: [&str; 49] = [
     "rust",
     "golang",
     "yaml",
@@ -73,6 +73,7 @@ pub const SUPPORTED_LANGUAGES: [&str; 48] = [
     "clojure",
     "elm",
     "cmake",
+    "markdown",
 ];
 
 /// Registry that holds all of the supported languages.
@@ -119,8 +120,8 @@ pub fn language_by_local_filename(path: &Path) -> Option<Arc<Language>> {
     )
 }
 
-/// Normalizes common markdown language aliases to their internal names.
-/// For example, "go" -> "golang", "bash" -> "shell", etc.
+/// Normalizes common language-name aliases to their canonical internal names.
+/// For example, "go" -> "golang", "bash" -> "shell", "md" -> "markdown".
 fn normalize_language_name(name: &str) -> &str {
     match name {
         "go" => "golang",
@@ -144,6 +145,7 @@ fn normalize_language_name(name: &str) -> &str {
         "gql" => "graphql",
         "protobuf" => "proto",
         "clj" | "cljs" | "cljc" => "clojure",
+        "md" => "markdown",
         other => other,
     }
 }
@@ -239,6 +241,7 @@ fn language_by_filename_parts(
         "clj" | "cljs" | "cljc" | "edn" => language_by_name("clojure"),
         "elm" => language_by_name("elm"),
         "cmake" => language_by_name("cmake"),
+        "md" | "markdown" => language_by_name("markdown"),
         _ => None,
     }
 }
@@ -352,6 +355,7 @@ fn get_arborium_highlight_query(lang: &str) -> Option<&str> {
         "clojure" => Some(arborium::lang_clojure::HIGHLIGHTS_QUERY),
         "elm" => Some(arborium::lang_elm::HIGHLIGHTS_QUERY),
         "cmake" => Some(arborium::lang_cmake::HIGHLIGHTS_QUERY),
+        "markdown" => Some(arborium::lang_markdown::HIGHLIGHTS_QUERY),
         _ => None,
     }
 }
@@ -384,7 +388,6 @@ fn load_language(lang: &str) -> Option<Language> {
         })
         .collect();
 
-    // Use arborium's bundled highlight query instead of loading from custom .scm files
     let highlight_query_str = get_arborium_highlight_query(lang)?;
     let highlight_query = Query::new(&grammar, highlight_query_str)
         .expect("arborium highlight query should be valid");

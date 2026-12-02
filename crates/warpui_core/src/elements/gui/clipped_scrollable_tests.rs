@@ -3,15 +3,13 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::collections::HashSet;
-
 use pathfinder_geometry::vector::vec2f;
 
 use super::{ClippedScrollStateHandle, ClippedScrollable, ScrollTarget, ScrollToPositionMode};
 use crate::elements::{Axis, ConstrainedBox, Empty, Flex, ParentElement, SavePosition, Stack};
 use crate::platform::WindowStyle;
 use crate::units::IntoPixels;
-use crate::{App, Element, Entity, Presenter, TypedActionView, WindowInvalidation};
+use crate::{App, Element, Entity, EntityIdSet, Presenter, TypedActionView, WindowInvalidation};
 
 macro_rules! assert_float_eq {
     ($lhs:expr, $rhs:expr) => {{
@@ -82,7 +80,7 @@ fn test_scroll_to_position() {
 
         let mut presenter = Presenter::new(window_id);
 
-        let mut updated = HashSet::new();
+        let mut updated = EntityIdSet::default();
         updated.insert(app.root_view_id(window_id).unwrap());
         let invalidation = WindowInvalidation {
             updated,

@@ -3,15 +3,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use std::cell::RefCell;
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use pathfinder_geometry::vector::vec2f;
 use warpui::platform::WindowStyle;
 use warpui::{
-    App, AppContext, Entity, Event, Presenter, SingletonEntity, TypedActionView, View, ViewContext,
-    WindowInvalidation,
+    App, AppContext, Entity, EntityIdSet, Event, Presenter, SingletonEntity, TypedActionView, View,
+    ViewContext, WindowInvalidation,
 };
 
 use super::*;
@@ -83,8 +82,10 @@ fn clicking_panel_background_does_not_toggle_transfer_panel() {
             app.add_window(WindowStyle::NotStealFocus, |_| TransferPanelTestView::new());
         let root_view_id = app.root_view_id(window_id).expect("测试窗口应包含根视图");
         let presenter = Rc::new(RefCell::new(Presenter::new(window_id)));
+        let mut updated = EntityIdSet::default();
+        updated.insert(root_view_id);
         let invalidation = WindowInvalidation {
-            updated: HashSet::from([root_view_id]),
+            updated,
             ..Default::default()
         };
 

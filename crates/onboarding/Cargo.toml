@@ -35,6 +35,7 @@ strum.workspace = true
 strum_macros.workspace = true
 uuid.workspace = true
 zap_ng_core = { workspace = true }
+zap_ng_errors.workspace = true
 zap_ng_ui.workspace = true
 zap_ng_ui_core.workspace = true
 zap_ng_logging.workspace = true

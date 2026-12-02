@@ -87,7 +87,7 @@ fn smoke_build_byop_models_by_feature_uses_placeholder_when_misconfigured() {
         init_byop_test_app(&mut app);
 
         app.read(|ctx| {
-            let default = LLMPreferences::as_ref(ctx).get_default_base_model();
+            let default = LLMPreferences::as_ref(ctx).get_default_base_model(ctx);
             assert_eq!(
                 default.disable_reason,
                 Some(DisableReason::Unavailable),
@@ -111,7 +111,7 @@ fn smoke_build_byop_models_by_feature_skips_empty_base_url() {
         });
 
         app.read(|ctx| {
-            let default = LLMPreferences::as_ref(ctx).get_default_base_model();
+            let default = LLMPreferences::as_ref(ctx).get_default_base_model(ctx);
             assert_eq!(
                 default.disable_reason,
                 Some(DisableReason::Unavailable),

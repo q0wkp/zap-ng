@@ -226,6 +226,7 @@ dependencies = [
  "warp_multi_agent_api",
  "watcher",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_terminal",
  "zap_ng_ui_core",
  "zap_ng_ui_extras",
@@ -493,6 +494,7 @@ dependencies = [
  "arborium-julia",
  "arborium-kotlin",
  "arborium-lua",
+ "arborium-markdown",
  "arborium-nix",
  "arborium-objc",
  "arborium-ocaml",
@@ -807,6 +809,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d037b6afc4ac7240c9e1219bb4bf7c50e0c02721d8e9485e0e0f9b03663b25cc"
 dependencies = [
  "arborium-sysroot",
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "arborium-markdown"
+version = "2.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ddfca4251ca8fbe058634631742b8fe4e168a0692d2fd857ce3b2f1d9c15debc"
+dependencies = [
+ "arborium-html",
+ "arborium-sysroot",
+ "arborium-toml",
+ "arborium-yaml",
  "cc",
  "tree-sitter-language",
 ]
@@ -1213,6 +1229,7 @@ dependencies = [
  "log",
  "reqwest",
  "url",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 
@@ -2976,6 +2993,7 @@ dependencies = [
  "warp-workflows",
  "zap_ng_cli",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_util",
 ]
 
@@ -3251,6 +3269,7 @@ checksum = "cc14f565cf027a105f7a44ccf9e5b424348421a1d8952a8fc9d499d313107789"
 name = "computer_use"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
  "ashpd",
  "async-trait",
  "cfg-if",
@@ -3274,6 +3293,7 @@ dependencies = [
  "tokio",
  "url",
  "x11rb",
+ "zap_ng_errors",
  "zap_ng_ui_core",
  "zbus 5.16.0",
 ]
@@ -6602,6 +6622,7 @@ dependencies = [
  "serde_urlencoded",
  "wasm-bindgen-futures",
  "zap_ng_core",
+ "zap_ng_errors",
 ]
 
 [[package]]
@@ -7084,6 +7105,7 @@ dependencies = [
  "smol_str",
  "tokenizers",
  "zap_ng_completer",
+ "zap_ng_errors",
  "zap_ng_features",
 ]
 
@@ -7268,20 +7290,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ipnet"
+version = "2.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d98f6fed1fde3f8c21bc40a1abb88dd75e67924f9cffc3ef95607bad8017f8e2"
+
+[[package]]
 name = "ipynb_parser"
 version = "0.1.0"
 dependencies = [
  "markdown_parser",
  "serde",
  "serde_json",
- "thiserror 2.0.17",
+ "thiserror 2.0.18",
 ]
-
-[[package]]
-name = "ipnet"
-version = "2.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d98f6fed1fde3f8c21bc40a1abb88dd75e67924f9cffc3ef95607bad8017f8e2"
 
 [[package]]
 name = "is-docker"
@@ -7627,6 +7649,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 
@@ -8309,6 +8332,7 @@ dependencies = [
  "url",
  "uuid",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui",
  "zap_ng_ui_extras",
 ]
@@ -9659,6 +9683,7 @@ dependencies = [
  "ui_components",
  "uuid",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_logging",
  "zap_ng_ui",
  "zap_ng_ui_core",
@@ -11443,6 +11468,7 @@ dependencies = [
  "tokio-util",
  "uuid",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui_core",
  "zap_ng_util",
 ]
@@ -11489,6 +11515,7 @@ dependencies = [
  "walkdir",
  "watcher",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui",
  "zap_ng_ui_core",
  "zap_ng_util",
@@ -12558,6 +12585,7 @@ dependencies = [
  "serde_json",
  "settings_value",
  "tempfile",
+ "zap_ng_errors",
  "zap_ng_features",
  "zap_ng_ui_core",
  "zap_ng_ui_extras",
@@ -13135,6 +13163,7 @@ dependencies = [
  "log",
  "rand 0.8.6",
  "sum_tree",
+ "zap_ng_errors",
 ]
 
 [[package]]
@@ -14904,6 +14933,7 @@ dependencies = [
  "parking_lot",
  "rubato",
  "thiserror 2.0.18",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 
@@ -15461,6 +15491,7 @@ dependencies = [
  "futures",
  "log",
  "notify-debouncer-full",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 
@@ -17108,6 +17139,7 @@ dependencies = [
  "zap_ng_core",
  "zap_ng_drive_client",
  "zap_ng_editor",
+ "zap_ng_errors",
  "zap_ng_files",
  "zap_ng_isolation_platform",
  "zap_ng_logging",
@@ -17242,6 +17274,7 @@ dependencies = [
  "tokio",
  "url",
  "websocket",
+ "zap_ng_errors",
  "zap_ng_features",
  "zap_ng_ui_core",
  "zap_ng_ui_extras",
@@ -17318,9 +17351,23 @@ dependencies = [
  "vec1",
  "vim",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui",
  "zap_ng_ui_core",
  "zap_ng_util",
+]
+
+[[package]]
+name = "zap_ng_errors"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "http 1.4.2",
+ "inventory",
+ "log",
+ "reqwest",
+ "tokio",
+ "websocket",
 ]
 
 [[package]]
@@ -17383,6 +17430,7 @@ dependencies = [
  "wasm-bindgen",
  "web-sys",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_web_event_bus",
  "zip 2.4.2",
 ]
@@ -17469,6 +17517,7 @@ dependencies = [
  "strum_macros 0.27.2",
  "tantivy",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 
@@ -17566,6 +17615,7 @@ dependencies = [
  "vte",
  "zap_ng_completer",
  "zap_ng_core",
+ "zap_ng_errors",
  "zap_ng_ui_core",
  "zap_ng_util",
 ]
@@ -17605,6 +17655,7 @@ dependencies = [
  "font-kit",
  "fontconfig",
  "fontdb",
+ "foreign-types 0.5.0",
  "futures",
  "futures-lite 1.13.0",
  "futures-timer",
@@ -17657,6 +17708,7 @@ dependencies = [
  "winit",
  "x11-dl",
  "x11rb",
+ "zap_ng_errors",
  "zap_ng_ui",
  "zap_ng_ui_core",
  "zbus 5.16.0",
@@ -17739,6 +17791,7 @@ dependencies = [
  "vec1",
  "wasm-bindgen-futures",
  "woothee",
+ "zap_ng_errors",
  "zap_ng_ui_core",
  "zap_ng_util",
 ]
@@ -17764,6 +17817,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "toml_edit 0.25.12+spec-1.1.0",
+ "zap_ng_errors",
  "zap_ng_ui_core",
  "zap_ng_ui_extras",
 ]
@@ -17793,6 +17847,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "typed-path 0.10.0",
+ "zap_ng_errors",
  "zap_ng_ui_core",
 ]
 

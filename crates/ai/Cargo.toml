@@ -58,6 +58,7 @@ futures.workspace = true
 generic-array = "0.14.7"
 derivative.workspace = true
 zap_ng_core.workspace = true
+zap_ng_errors.workspace = true
 zap_ng_terminal.workspace = true
 zap_ng_util.workspace = true
 chrono.workspace = true

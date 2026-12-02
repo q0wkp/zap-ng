@@ -15,6 +15,7 @@ use strum_macros::EnumIter;
 use warp_util::path::ShellFamily;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
+use crate::report_error;
 use crate::terminal::ssh::util::{parse_interactive_ssh_command, SshWarpifyCommand};
 
 // Cannot directly use Vec<Regex> here b/c Regex doesn't impl Eq, Serialize, and Deserialize.
@@ -23,6 +24,7 @@ maybe_define_setting!(AddedSubshellCommands, group: WarpifySettings, {
     default: Vec::new(),
     supported_platforms: SupportedPlatforms::ALL,
     sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "warpify.subshells.added_subshell_commands",
     description: "Additional regex patterns for commands that should be recognized as subshells.",
@@ -33,6 +35,7 @@ maybe_define_setting!(SubshellCommandsDenylist, group: WarpifySettings, {
     default: Vec::new(),
     supported_platforms: SupportedPlatforms::ALL,
     sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "warpify.subshells.subshell_commands_denylist",
     description: "Commands that should not trigger the subshell warpification prompt.",
@@ -43,6 +46,7 @@ maybe_define_setting!(SshHostsDenylist, group: WarpifySettings, {
     default: Vec::new(),
     supported_platforms: SupportedPlatforms::ALL,
     sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "warpify.ssh.ssh_hosts_denylist",
     description: "SSH hosts that should not trigger the warpification prompt.",
@@ -53,6 +57,7 @@ maybe_define_setting!(EnableSshWarpification, group: WarpifySettings, {
     default: true,
     supported_platforms: SupportedPlatforms::ALL,
     sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "warpify.ssh.enable_ssh_warpification",
     description: "Whether to enable ZapNG features in SSH sessions.",
@@ -70,6 +75,7 @@ maybe_define_setting!(EnableSshWrapper, group: WarpifySettings, {
     default: true,
     supported_platforms: SupportedPlatforms::ALL,
     sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     storage_key: "EnableSSHWrapper",
     toml_path: "warpify.ssh.enable_legacy_ssh_wrapper",
@@ -86,6 +92,7 @@ maybe_define_setting!(UseSshTmuxWrapper, group: WarpifySettings, {
     default: false,
     supported_platforms: SupportedPlatforms::OR(SupportedPlatforms::MAC.into(), SupportedPlatforms::LINUX.into()),
     sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "warpify.ssh.use_ssh_tmux_wrapper",
     description: "Deprecated: whether to use a tmux-based wrapper for SSH warpification.",
@@ -100,6 +107,7 @@ maybe_define_setting!(SshTmuxDeprecationNoticePending, group: WarpifySettings, {
     default: false,
     supported_platforms: SupportedPlatforms::OR(SupportedPlatforms::MAC.into(), SupportedPlatforms::LINUX.into()),
     sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "warpify.ssh.ssh_tmux_deprecation_notice_pending",
     description: "Internal: whether to show the one-time tmux SSH deprecation notice.",
@@ -139,6 +147,7 @@ maybe_define_setting!(SshExtensionInstallModeSetting, group: WarpifySettings, {
     default: SshExtensionInstallMode::default(),
     supported_platforms: SupportedPlatforms::ALL,
     sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "warpify.ssh.ssh_extension_install_mode",
     description: "Controls SSH extension installation behavior.",
@@ -343,12 +352,12 @@ impl WarpifySettings {
         handle.update(ctx, |me, ctx| {
             if me.enable_ssh_wrapper.is_value_explicitly_set() && !*me.enable_ssh_wrapper.value() {
                 if let Err(e) = me.enable_ssh_warpification.set_value(false, ctx) {
-                    log::error!(
-                        "Failed to migrate enable_ssh_wrapper → enable_ssh_warpification: {e}"
-                    );
+                    report_error!(e.context(
+                        "Failed to migrate enable_ssh_wrapper → enable_ssh_warpification"
+                    ));
                 }
                 if let Err(e) = me.enable_ssh_wrapper.set_value(true, ctx) {
-                    log::error!("Failed to reset enable_ssh_wrapper after migration: {e}");
+                    report_error!(e.context("Failed to reset enable_ssh_wrapper after migration"));
                 }
             }
         });
@@ -362,10 +371,10 @@ impl WarpifySettings {
             if me.use_ssh_tmux_wrapper.is_value_explicitly_set() && *me.use_ssh_tmux_wrapper.value()
             {
                 if let Err(e) = me.ssh_tmux_deprecation_notice_pending.set_value(true, ctx) {
-                    log::error!("Failed to set ssh_tmux_deprecation_notice_pending: {e}");
+                    report_error!(e.context("Failed to set ssh_tmux_deprecation_notice_pending"));
                 }
                 if let Err(e) = me.use_ssh_tmux_wrapper.set_value(false, ctx) {
-                    log::error!("Failed to reset use_ssh_tmux_wrapper: {e}");
+                    report_error!(e.context("Failed to reset use_ssh_tmux_wrapper"));
                 }
             }
         });
@@ -535,7 +544,7 @@ impl WarpifySettings {
             .ssh_tmux_deprecation_notice_pending
             .set_value(false, ctx)
         {
-            log::error!("Failed to clear ssh_tmux_deprecation_notice_pending: {e}");
+            report_error!(e.context("Failed to clear ssh_tmux_deprecation_notice_pending"));
         }
         ctx.notify();
     }
