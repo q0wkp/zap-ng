@@ -45,6 +45,8 @@ pub(crate) struct VerdictKey {
     pub argument_revision: u64,
     /// The working directory the operation would run in.
     pub cwd: Option<PathBuf>,
+    /// The registry snapshot revision against which this verdict was computed.
+    pub registry_revision: u64,
 }
 
 impl VerdictKey {
@@ -244,6 +246,7 @@ pub(crate) fn begin_or_lookup(
             .current_working_directory()
             .cloned()
             .map(PathBuf::from),
+        registry_revision: snapshot.revision,
     };
     let action_key = key.action_key();
     let cached = runtime.update(ctx, |runtime, _| {
