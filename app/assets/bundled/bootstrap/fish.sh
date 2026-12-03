@@ -129,7 +129,6 @@ end
 function warp_preexec --on-event fish_preexec
     set -l command (warp_escape_json "$argv")
     warp_send_json_message "{\"hook\": \"Preexec\", \"value\": {\"command\": \"$command\", \"session_id\": $WARP_SESSION_ID}}"
-    warp_maybe_send_reset_grid_osc
 
     # If this preexec is called for user command, kill ongoing generator command jobs.
     if not string match -q "warp_run_generator_command*" -- (string trim -- $argv[1])
@@ -245,7 +244,6 @@ function warp_precmd --on-event fish_prompt --on-event fish_posterror
 
     set -l next_block_id "precmd-$WARP_SESSION_ID-$block_id"
     warp_send_json_message "{\"hook\": \"CommandFinished\", \"value\": {\"exit_code\": $exit_code, \"next_block_id\": \"$next_block_id\", \"session_id\": $WARP_SESSION_ID}}"
-    warp_maybe_send_reset_grid_osc
 
     set block_id (math $block_id + 1)
 
