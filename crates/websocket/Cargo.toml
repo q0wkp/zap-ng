@@ -37,5 +37,5 @@ hyper = { workspace = true, features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 tokio = { workspace = true, features = ["io-util", "net", "time"] }
 tokio-rustls = "0.26.4"
-rustls = "0.23.29"
+rustls.workspace = true
 rustls-platform-verifier = "0.7.0"
