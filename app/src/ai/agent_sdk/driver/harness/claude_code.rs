@@ -341,12 +341,15 @@ impl HarnessRunner for ClaudeHarnessRunner {
     ) -> Result<CommandHandle, AgentDriverError> {
         let conversation_id = AIConversationId::new();
         log::info!("Created local Claude conversation {conversation_id}");
+        log::info!("Claude harness startup: stage=message_bridge event=started");
         self.start_parent_bridge(foreground)
             .await
             .map_err(AgentDriverError::ConfigBuildFailed)?;
+        log::info!("Claude harness startup: stage=message_bridge event=completed");
 
         let command = self.command.clone();
         let terminal_driver = self.terminal_driver.clone();
+        log::info!("Claude harness startup: stage=command_start event=started");
         let command_handle = match foreground
             .spawn(move |_, ctx| {
                 terminal_driver.update(ctx, |driver, ctx| driver.execute_command(&command, ctx))
@@ -361,6 +364,7 @@ impl HarnessRunner for ClaudeHarnessRunner {
                 return Err(err);
             }
         };
+        log::info!("Claude harness startup: stage=command_start event=completed");
 
         // Only store conversation info once the CLI command has started.
         *self.state.lock() = ClaudeRunnerState::Running {
