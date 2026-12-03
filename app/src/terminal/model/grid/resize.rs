@@ -13,6 +13,7 @@ use warp_terminal::model::grid::Dimensions as _;
 use warp_terminal::model::{Point, VisiblePoint, VisibleRow};
 
 use super::{FullGridClearBehavior, GridHandler};
+#[cfg(debug_assertions)]
 use crate::report_error;
 use crate::terminal::model::grid::Cursor;
 use crate::terminal::SizeInfo;
