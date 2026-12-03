@@ -140,6 +140,30 @@ impl PluginHost {
         config: &str,
         timeout: Duration,
     ) -> Result<String> {
+        // The call runs on a thread of its own: WASI's synchronous file system functions block on
+        // a Tokio runtime of their own and panic on a thread that is already inside one, as the
+        // application's background executor's threads are.
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| self.call_on_this_thread(plugin, hook, payload, config, timeout))
+                .join()
+                .unwrap_or_else(|_| {
+                    Err(anyhow!(
+                        "the plugin {} panicked on {hook}",
+                        plugin.manifest.id
+                    ))
+                })
+        })
+    }
+
+    fn call_on_this_thread(
+        &self,
+        plugin: &Plugin,
+        hook: &str,
+        payload: &str,
+        config: &str,
+        timeout: Duration,
+    ) -> Result<String> {
         let id = &plugin.manifest.id;
         let wasm_path = plugin
             .wasm_path()

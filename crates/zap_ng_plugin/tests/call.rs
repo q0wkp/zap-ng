@@ -174,6 +174,21 @@ fn a_plugin_reaches_its_working_directory_and_what_it_was_granted() {
     assert!(!home.join("escaped").exists());
 }
 
+/// The application calls plugins from its background executor, whose threads are inside a Tokio
+/// runtime; WASI's file system functions must still work there.
+#[test]
+fn a_call_from_inside_a_tokio_runtime_reaches_the_file_system() {
+    let Some(fixture) = fixture("") else { return };
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        fixture.call("write", "/work/state=kept").unwrap();
+        assert_eq!(fixture.call("read", "/work/state").unwrap(), "kept");
+    });
+}
+
 #[test]
 fn the_keychain_needs_the_capability() {
     let Some(without) = fixture("") else { return };
