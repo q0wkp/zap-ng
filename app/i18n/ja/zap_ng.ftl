@@ -424,6 +424,7 @@ terminal-message-to-cycle-tabs = {" "}でタブを切り替え
 terminal-message-to-select = {" "}で選択
 terminal-message-select-save-profile = {" "}選択してプロファイルに保存
 terminal-message-open-plan = {" "}プランを開く
+terminal-message-attach-output-as-context = {" "}`{ $command }` の出力をエージェントのコンテキストとして添付
 terminal-starting-shell = シェルを起動中...
 terminal-input-no-skills-found = スキルが見つかりません
 terminal-model-specs-title = モデル仕様
@@ -957,6 +958,7 @@ settings-ai-natural-language-denylist = 自然言語拒否リスト
 settings-ai-natural-language-denylist-description = ここに登録したコマンドは自然言語検出をトリガーしません。
 settings-ai-openai-long-context-warning = コンテキストが 272,000 トークンを超えると、OpenAI の長コンテキスト料金が自動的に適用されます。
 settings-ai-let-us-know = フィードバックを送る
+settings-ai-incorrect-detection = 検出が間違っていましたか？{" "}
 
 # MCP Servers
 settings-ai-learn-more = 詳細を見る
@@ -977,6 +979,8 @@ settings-ai-rules-description = ルールは、ZapNG エージェントがコー
 settings-ai-voice-input-label = 音声入力
 settings-ai-voice-key = 音声入力を有効化するキー
 settings-ai-voice-key-hint = 押し続けると有効になります。
+settings-ai-voice-description-prefix = 音声入力を使うと、ターミナルに直接話しかけて ZapNG を操作できます（{" "}
+settings-ai-voice-description-suffix = {" "}を利用）。
 
 # Other section
 settings-ai-show-use-agent-footer = 「Use Agent」フッターを表示

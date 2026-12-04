@@ -473,6 +473,7 @@ terminal-message-to-cycle-tabs = {" "}to cycle tabs
 terminal-message-to-select = {" "}to select
 terminal-message-select-save-profile = {" "}select and save to profile
 terminal-message-open-plan = {" "}open plan
+terminal-message-attach-output-as-context = {" "}attach `{ $command }` output as agent context
 terminal-starting-shell = Starting shell...
 terminal-input-no-skills-found = No skills found
 terminal-model-specs-title = Model Specs
@@ -1066,6 +1067,7 @@ settings-ai-natural-language-denylist = Natural language denylist
 settings-ai-natural-language-denylist-description = Commands listed here will never trigger natural language detection.
 settings-ai-openai-long-context-warning = OpenAI automatically applies long-context pricing when context exceeds 272,000 tokens.
 settings-ai-let-us-know = Let us know
+settings-ai-incorrect-detection = Encountered an incorrect detection?{" "}
 
 # MCP Servers
 settings-ai-learn-more = Learn more
@@ -1086,6 +1088,8 @@ settings-ai-rules-description = Rules help the ZapNG Agent follow your conventio
 settings-ai-voice-input-label = Voice Input
 settings-ai-voice-key = Key for Activating Voice Input
 settings-ai-voice-key-hint = Press and hold to activate.
+settings-ai-voice-description-prefix = Voice input allows you to control ZapNG by speaking directly to your terminal (powered by{" "}
+settings-ai-voice-description-suffix = ).
 
 # Other section
 settings-ai-show-use-agent-footer = Show "Use Agent" footer

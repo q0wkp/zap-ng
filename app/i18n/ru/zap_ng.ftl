@@ -471,6 +471,7 @@ terminal-message-to-cycle-tabs = {" "}чтобы переключать вкла
 terminal-message-to-select = {" "}чтобы выбрать
 terminal-message-select-save-profile = {" "}выберите и сохраните в профиль
 terminal-message-open-plan = {" "}открыть план
+terminal-message-attach-output-as-context = {" "}прикрепить вывод `{ $command }` как контекст агента
 terminal-starting-shell = Запуск shell…
 terminal-input-no-skills-found = Навыки не найдены
 terminal-model-specs-title = Характеристики моделей
@@ -1018,6 +1019,7 @@ settings-ai-natural-language-denylist = Черный список естеств
 settings-ai-natural-language-denylist-description = Команды из этого списка никогда не будут распознаны как естественный язык.
 settings-ai-openai-long-context-warning = Когда контекст превышает 272 000 токенов, OpenAI автоматически применяет тарифы для длинного контекста.
 settings-ai-let-us-know = Расскажите нам
+settings-ai-incorrect-detection = Обнаружение сработало неверно?{" "}
 
 # MCP Servers
 settings-ai-learn-more = Подробнее
@@ -1038,6 +1040,8 @@ settings-ai-rules-description = Правила помогают агенту Zap
 settings-ai-voice-input-label = Голосовой ввод
 settings-ai-voice-key = Клавиша активации голосового ввода
 settings-ai-voice-key-hint = Нажмите и удерживайте для активации.
+settings-ai-voice-description-prefix = Голосовой ввод позволяет управлять ZapNG, говоря прямо в терминал (на базе{" "}
+settings-ai-voice-description-suffix = ).
 
 # Other section
 settings-ai-show-use-agent-footer = Показывать нижнюю панель «Использовать агента»

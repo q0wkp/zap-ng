@@ -468,6 +468,7 @@ terminal-message-to-cycle-tabs = {" "}切换标签页
 terminal-message-to-select = {" "}选择
 terminal-message-select-save-profile = {" "}选择并保存到配置
 terminal-message-open-plan = {" "}打开计划
+terminal-message-attach-output-as-context = {" "}将 `{ $command }` 的输出附加为智能体上下文
 terminal-starting-shell = 正在启动 shell...
 terminal-input-no-skills-found = 未找到技能
 terminal-model-specs-title = 模型规格
@@ -596,7 +597,7 @@ settings-section-warp-agent = ZapNG 智能体
 settings-section-agent-profiles = 配置
 settings-section-agent-mcp-servers = MCP 服务器
 settings-section-agent-providers = 提供商
-settings-section-knowledge = Rules
+settings-section-knowledge = 规则
 settings-section-third-party-cli-agents = 第三方 CLI 智能体
 settings-section-code = 代码
 settings-section-editor-and-code-review = 编辑器与代码评审
@@ -1049,6 +1050,7 @@ settings-ai-natural-language-denylist = 自然语言拒绝列表
 settings-ai-natural-language-denylist-description = 列出的命令永远不会触发自然语言检测。
 settings-ai-openai-long-context-warning = 当上下文超过 272,000 个 token 时，OpenAI 会自动应用长上下文定价。
 settings-ai-let-us-know = 告诉我们
+settings-ai-incorrect-detection = 检测结果不对？
 
 # MCP 服务器
 settings-ai-learn-more = 了解更多
@@ -1069,6 +1071,8 @@ settings-ai-rules-description = 规则帮助 ZapNG 智能体遵循你的约定�
 settings-ai-voice-input-label = 语音输入
 settings-ai-voice-key = 激活语音输入的按键
 settings-ai-voice-key-hint = 按住以激活。
+settings-ai-voice-description-prefix = 语音输入让你直接对终端说话来控制 ZapNG（由{" "}
+settings-ai-voice-description-suffix = {" "}提供支持）。
 
 # 其他区段
 settings-ai-show-use-agent-footer = 显示「使用智能体」页脚

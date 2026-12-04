@@ -49,8 +49,9 @@ use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
-// 顶部标题保留英文 "Rules"(用户偏好,不译为知识库)。
-pub const HEADER_TEXT: &str = "Rules";
+pub fn header_text() -> String {
+    crate::t!("settings-ai-rules-label")
+}
 const DESCRIPTION_TEXT: &str = "Rules enhance the agent by providing structured guidelines that help maintain consistency, enforce best practices, and adapt to specific workflows, including codebases or broader tasks.";
 
 const SEARCH_PLACEHOLDER_TEXT: &str = "Search rules";
@@ -469,7 +470,7 @@ impl RuleView {
             .with_child(
                 appearance
                     .ui_builder()
-                    .wrappable_text(HEADER_TEXT, true)
+                    .wrappable_text(header_text(), true)
                     .with_style(style::header_text())
                     .build()
                     .finish(),

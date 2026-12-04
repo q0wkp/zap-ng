@@ -179,9 +179,9 @@ impl MessageProvider<TerminalMessageArgs<'_>> for ErroredBlockMessageProducer {
         let keystroke = keybinding_name_to_keystroke(SELECT_PREVIOUS_BLOCK_ACTION_NAME, args.app)?;
         Some(Message::new(vec![
             MessageItem::keystroke(keystroke),
-            MessageItem::text(format!(
-                " attach `{}` output as agent context",
-                truncated_command_for_block(&block.command_to_string())
+            MessageItem::text(crate::t!(
+                "terminal-message-attach-output-as-context",
+                command = truncated_command_for_block(&block.command_to_string())
             )),
         ]))
     }
