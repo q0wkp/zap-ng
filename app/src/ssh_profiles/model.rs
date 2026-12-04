@@ -1,0 +1,212 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! The application's SSH profiles: read once at start, changed only through this model, which
+//! writes every change to disk and tells the views.
+
+use std::path::PathBuf;
+
+use warpui::{Entity, ModelContext, SingletonEntity};
+use zap_ng_ssh_manager::SshRepository;
+use zap_ng_ssh_manager::profiles::{
+    LegacyHosts, ManagerState, PROFILES_FILE_NAME, Profile, ProfilesDocument, STATE_FILE_NAME,
+    import_openssh_profiles, load_profiles, load_state, migrate_legacy_hosts, save_profiles,
+    save_state, template_profile,
+};
+
+pub struct SshProfiles {
+    document: ProfilesDocument,
+    state: ManagerState,
+    /// The template and the hosts of `~/.ssh/config`.
+    builtins: Vec<Profile>,
+    profiles_path: PathBuf,
+    state_path: PathBuf,
+    /// Why the profiles file could not be read. While it is set nothing is written, so that a
+    /// file the user damaged by hand is not replaced by an empty one.
+    load_error: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub enum SshProfilesEvent {
+    /// The profiles, the groups, the options or the built-in profiles changed.
+    Changed,
+    /// The recent profiles or the folded groups changed.
+    StateChanged,
+}
+
+impl Entity for SshProfiles {
+    type Event = SshProfilesEvent;
+}
+
+impl SingletonEntity for SshProfiles {}
+
+/// The login ssh uses where nothing names one.
+fn local_user() -> String {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("LOGNAME"))
+        .unwrap_or_default()
+}
+
+fn read_builtins() -> Vec<Profile> {
+    let mut builtins = vec![template_profile()];
+    if let Some(home) = dirs::home_dir() {
+        builtins.extend(import_openssh_profiles(
+            &home.join(".ssh").join("config"),
+            &home,
+            &local_user(),
+        ));
+    }
+    builtins
+}
+
+/// What the earlier SSH manager stored in the database.
+fn read_legacy_hosts() -> Option<LegacyHosts> {
+    zap_ng_ssh_manager::with_conn(|conn| {
+        let nodes = SshRepository::list_nodes(conn)?;
+        let mut servers = Vec::new();
+        for node in &nodes {
+            if let Some(server) = SshRepository::get_server(conn, &node.id)? {
+                servers.push(server);
+            }
+        }
+        let credentials = SshRepository::list_onekey_credentials(conn)?;
+        Ok(LegacyHosts {
+            nodes,
+            servers,
+            credentials,
+        })
+    })
+    .inspect_err(|error| log::warn!("ssh profiles: could not read the earlier hosts: {error}"))
+    .ok()
+}
+
+impl SshProfiles {
+    /// Reads the profiles and the state from the configuration and state directories. The
+    /// hosts of the earlier SSH manager are added as profiles the first time.
+    pub fn new() -> Self {
+        Self::load(
+            warp_core::paths::config_local_dir().join(PROFILES_FILE_NAME),
+            warp_core::paths::state_dir().join(STATE_FILE_NAME),
+            read_legacy_hosts(),
+            read_builtins(),
+        )
+    }
+
+    fn load(
+        profiles_path: PathBuf,
+        state_path: PathBuf,
+        legacy: Option<LegacyHosts>,
+        builtins: Vec<Profile>,
+    ) -> Self {
+        let (mut document, load_error) = match load_profiles(&profiles_path) {
+            Ok(document) => (document, None),
+            Err(error) => {
+                log::error!("ssh profiles: {error}");
+                (ProfilesDocument::default(), Some(error.to_string()))
+            }
+        };
+        let state = load_state(&state_path)
+            .inspect_err(|error| log::warn!("ssh profiles: {error}"))
+            .unwrap_or_default();
+        let mut model = Self {
+            document: ProfilesDocument::default(),
+            state,
+            builtins,
+            profiles_path,
+            state_path,
+            load_error,
+        };
+        if model.load_error.is_none() {
+            if let Some(legacy) = legacy {
+                let before = document.clone();
+                migrate_legacy_hosts(&mut document, &legacy, &local_user());
+                if document != before {
+                    model.document = document.clone();
+                    model.save();
+                }
+            }
+        }
+        model.document = document;
+        model
+    }
+
+    fn save(&self) {
+        if self.load_error.is_some() {
+            return;
+        }
+        if let Err(error) = save_profiles(&self.profiles_path, &self.document) {
+            log::error!("ssh profiles: {error}");
+        }
+    }
+
+    pub fn document(&self) -> &ProfilesDocument {
+        &self.document
+    }
+
+    pub fn state(&self) -> &ManagerState {
+        &self.state
+    }
+
+    pub fn builtins(&self) -> &[Profile] {
+        &self.builtins
+    }
+
+    /// Why the profiles file could not be read, if it could not.
+    pub fn load_error(&self) -> Option<&str> {
+        self.load_error.as_deref()
+    }
+
+    /// The stored or built-in profile of that id.
+    pub fn find(&self, id: &str) -> Option<&Profile> {
+        self.document.profile(id).or_else(|| {
+            self.builtins
+                .iter()
+                .find(|profile| !id.is_empty() && profile.id == id)
+        })
+    }
+
+    /// Changes the profiles, writes them and tells the views.
+    pub fn update<R>(
+        &mut self,
+        ctx: &mut ModelContext<Self>,
+        change: impl FnOnce(&mut ProfilesDocument) -> R,
+    ) -> R {
+        let result = change(&mut self.document);
+        self.save();
+        ctx.emit(SshProfilesEvent::Changed);
+        result
+    }
+
+    /// Changes the state, writes it and tells the views.
+    pub fn update_state<R>(
+        &mut self,
+        ctx: &mut ModelContext<Self>,
+        change: impl FnOnce(&mut ManagerState) -> R,
+    ) -> R {
+        let result = change(&mut self.state);
+        if let Err(error) = save_state(&self.state_path, &self.state) {
+            log::warn!("ssh profiles: {error}");
+        }
+        ctx.emit(SshProfilesEvent::StateChanged);
+        result
+    }
+
+    /// Puts `profile` at the head of the recent ones.
+    pub fn note_launch(&mut self, profile: &Profile, ctx: &mut ModelContext<Self>) {
+        let limit = self.document.options.show_recent_profiles;
+        self.update_state(ctx, |state| state.note_launch(profile, limit));
+    }
+
+    /// Reads `~/.ssh/config` again.
+    pub fn refresh_builtins(&mut self, ctx: &mut ModelContext<Self>) {
+        let builtins = read_builtins();
+        if builtins != self.builtins {
+            self.builtins = builtins;
+            ctx.emit(SshProfilesEvent::Changed);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "model_tests.rs"]
+mod tests;

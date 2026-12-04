@@ -1,0 +1,81 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use chrono::NaiveDateTime;
+use zap_ng_ssh_manager::{AuthType, NodeKind, SshNode, SshServerInfo};
+
+use super::*;
+
+fn legacy() -> LegacyHosts {
+    let mut server = SshServerInfo::new_default("s1".into());
+    server.host = "web.lan".into();
+    server.username = "deploy".into();
+    server.auth_type = AuthType::Password;
+    LegacyHosts {
+        nodes: vec![SshNode {
+            id: "s1".into(),
+            parent_id: None,
+            kind: NodeKind::Server,
+            name: "web".into(),
+            sort_order: 0,
+            created_at: NaiveDateTime::default(),
+            updated_at: NaiveDateTime::default(),
+            is_collapsed: false,
+        }],
+        servers: vec![server],
+        credentials: Vec::new(),
+    }
+}
+
+fn paths(directory: &tempfile::TempDir) -> (PathBuf, PathBuf) {
+    (
+        directory.path().join(PROFILES_FILE_NAME),
+        directory.path().join(STATE_FILE_NAME),
+    )
+}
+
+#[test]
+fn the_earlier_hosts_become_profiles_and_are_written_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let (profiles, state) = paths(&directory);
+    let model = SshProfiles::load(profiles.clone(), state.clone(), Some(legacy()), Vec::new());
+    assert_eq!(model.document().profiles.len(), 1);
+    assert_eq!(load_profiles(&profiles).unwrap(), *model.document());
+
+    let written = std::fs::metadata(&profiles).unwrap().modified().unwrap();
+    let again = SshProfiles::load(profiles.clone(), state, Some(legacy()), Vec::new());
+    assert_eq!(again.document(), model.document());
+    assert_eq!(
+        std::fs::metadata(&profiles).unwrap().modified().unwrap(),
+        written
+    );
+}
+
+#[test]
+fn a_profiles_file_that_cannot_be_read_is_never_overwritten() {
+    let directory = tempfile::tempdir().unwrap();
+    let (profiles, state) = paths(&directory);
+    std::fs::write(&profiles, "[[profiles]\n").unwrap();
+    let model = SshProfiles::load(profiles.clone(), state, Some(legacy()), Vec::new());
+    assert!(model.load_error().is_some());
+    assert!(model.document().profiles.is_empty());
+    model.save();
+    assert_eq!(std::fs::read_to_string(&profiles).unwrap(), "[[profiles]\n");
+}
+
+#[test]
+fn a_profile_is_found_among_the_stored_and_the_built_in_ones() {
+    let directory = tempfile::tempdir().unwrap();
+    let (profiles, state) = paths(&directory);
+    let model = SshProfiles::load(profiles, state, Some(legacy()), vec![template_profile()]);
+    assert_eq!(
+        model.find("s1").map(|profile| profile.name.as_str()),
+        Some("web")
+    );
+    assert!(
+        model
+            .find(zap_ng_ssh_manager::profiles::TEMPLATE_PROFILE_ID)
+            .is_some()
+    );
+    assert!(model.find("").is_none());
+}

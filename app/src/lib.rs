@@ -84,6 +84,7 @@ mod session_management;
 mod sftp_manager;
 mod skill_manager;
 mod ssh_manager;
+mod ssh_profiles;
 mod suggestions;
 mod system;
 mod tab;
@@ -530,6 +531,16 @@ fn apply_scroll_multiplier(event: &mut Event, app: &AppContext) {
 
 /// Runs the app. If a subcommand was requested, it'll be run instead of the main application.
 pub fn run() -> Result<()> {
+    // Started by ssh as its askpass program: pass ssh's question on to the running
+    // application, print the answer and leave.
+    if let Some(status) = zap_ng_ssh_manager::profiles::askpass::run_if_askpass(
+        std::env::args(),
+        |name| std::env::var(name).ok(),
+        &mut std::io::stdout(),
+    ) {
+        std::process::exit(status);
+    }
+
     // POSIX locale 兜底:在 LANG/LC_* 全部未设置时,给依赖这些环境变量的 C/Rust 库
     // (chrono 数字格式化、libc strftime 等) 一个合理的 UTF-8 默认值。
     // macOS 如果桌面打开 Bundle 也是没有环境变量的, 但它的 `DesktopLanguageRequester`
@@ -1494,6 +1505,8 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|_| SystemStats::new());
     ctx.add_singleton_model(|_| KeybindingChangedNotifier::new());
     ctx.add_singleton_model(|_| crate::ssh_manager::SshTreeChangedNotifier::new());
+    ctx.add_singleton_model(|_| crate::ssh_profiles::SshProfiles::new());
+    ctx.add_singleton_model(crate::ssh_profiles::SshAskpass::new);
     ctx.add_singleton_model(|_| search::command_palette::SelectedItems::new());
     ctx.add_singleton_model(search::files::model::FileSearchModel::new);
     ctx.add_singleton_model(|_| VimRegisters::new());

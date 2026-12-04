@@ -13,6 +13,7 @@ pub mod login_script;
 pub mod migrate;
 pub mod openssh;
 pub mod prompts;
+pub mod questions;
 pub mod quick_connect;
 pub mod selector;
 pub mod session_end;
@@ -37,6 +38,9 @@ pub use openssh::{
 pub use prompts::{
     ChangedHostKey, PasswordAnswer, PasswordPrompts, SshPrompt, asks_for_password,
     authentication_was_rejected, parse_changed_host_key, parse_prompt,
+};
+pub use questions::{
+    Launch, Outcome, Question, Questions, SecretSlot, passphrase_slot, password_slot,
 };
 pub use quick_connect::{parse_quick_connect, quick_connect_string};
 pub use selector::{
