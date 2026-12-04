@@ -6,6 +6,7 @@
 
 use zap_ng_ssh_manager::profiles::{
     CommandOptions, LoginUser, ProfilesDocument, ResolvedProfile, control_path, login_user,
+    own_control_path,
 };
 
 /// Who a connection to `profile` logs in as: `asked_user` when the user was asked for one,
@@ -42,6 +43,29 @@ pub fn command_options(
             .map(|program| program.to_string_lossy().to_string()),
         ..Default::default()
     }
+}
+
+/// The options a terminal session of `profile` starts its ssh with, and the socket at which
+/// that connection takes commands while it runs (forwarding a port, being asked whether it
+/// is there). Where the profile's connections share a socket it is that one, the same a
+/// file transfer goes over; a profile that shares none gets a socket of this connection
+/// alone, named after `nonce`.
+pub fn session_command_options(
+    document: &ProfilesDocument,
+    profile: &ResolvedProfile,
+    user: Option<&str>,
+    nonce: &str,
+) -> (CommandOptions, String) {
+    let mut options = command_options(document, profile, user);
+    let socket = match &options.control_path {
+        Some(shared) => shared.clone(),
+        None => {
+            let own = own_control_path(&crate::terminal::local_tty::shell::ssh_socket_dir(), nonce);
+            options.own_control_path = Some(own.clone());
+            own
+        }
+    };
+    (options, socket)
 }
 
 #[cfg(test)]

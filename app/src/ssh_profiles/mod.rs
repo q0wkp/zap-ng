@@ -14,8 +14,9 @@ mod model;
 pub mod password_prompt;
 pub mod prompt_view;
 mod selector_view;
+pub mod session;
+pub mod session_toolbar;
 pub mod shell_prompt;
-pub mod startup_command_injector;
 pub mod su_password_injector;
 #[cfg(any(test, feature = "integration_tests"))]
 pub(crate) mod test_support;
@@ -24,13 +25,15 @@ pub mod widgets;
 
 pub use askpass::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent};
 pub use editor::{SshProfileEditor, SshProfileEditorEvent};
-pub use launch::SshProfileLaunch;
+pub use launch::{SshProfileLaunch, plan_ssh_launch, plan_ssh_launch_again};
 pub(crate) use model::legacy_hosts_in_database;
 pub use model::{SshProfiles, SshProfilesEvent};
 pub use prompt_view::{SshPromptEvent, SshPromptView, UsernameRequest};
 pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};
 #[cfg(feature = "integration_tests")]
 pub use selector_view::SshProfileSelectorAction;
+pub use session::{SshSessions, backspace_bytes};
+pub use session_toolbar::SshSessionToolbar;
 
 /// What the profile editor is opened on.
 #[derive(Clone, Debug)]

@@ -4354,3 +4354,27 @@ ssh-profiles-sftp-open = SFTP
 # SECTION: ssh-profiles-palette
 
 ssh-profiles-palette-accessibility-label = SSH 配置 { $name }，{ $host }
+# SECTION: ssh-profiles-session
+ssh-profiles-session-reconnect = 重新连接
+ssh-profiles-session-sftp = SFTP
+ssh-profiles-session-ports = 端口
+ssh-profiles-session-pin = 固定
+ssh-profiles-session-unpin = 取消固定
+ssh-profiles-session-badge = SSH
+ssh-profiles-session-connecting = 正在连接 { $name }
+ssh-profiles-session-closed = { $host }：会话已关闭
+ssh-profiles-session-press-any-key = 按任意键重新连接
+ssh-profiles-session-rejected = 认证被拒绝
+ssh-profiles-session-forwarded-ports = 转发的端口
+ssh-profiles-session-add-port-forward = 添加端口转发
+ssh-profiles-session-forward-local = 本地
+ssh-profiles-session-forward-remote = 远程
+ssh-profiles-session-forward-dynamic = 动态
+ssh-profiles-session-forward-socks-proxy = SOCKS 代理
+ssh-profiles-session-forward-description = 说明
+ssh-profiles-session-forward-port = 转发端口
+ssh-profiles-session-forward-error-port = 端口是 1 到 65535 之间的数字
+ssh-profiles-session-forwarded = 已转发 { $forward }
+ssh-profiles-session-forward-failed = 转发端口 { $forward } 失败
+ssh-profiles-session-forward-stopped = 已停止转发 { $forward }
+ssh-profiles-session-forward-stop-failed = 停止转发 { $forward } 失败

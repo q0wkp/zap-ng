@@ -145,7 +145,7 @@ use crate::view_components::ToastFlavor;
 use crate::workflows::workflow::Workflow;
 use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
 use crate::workspace::tab_group::TabGroupId;
-use crate::workspace::view::ssh_profiles::plan_ssh_launch_again;
+use crate::ssh_profiles::plan_ssh_launch_again;
 use crate::workspace::{
     self, CommandSearchOptions, PaneViewLocator, TabBarLocation, WorkspaceAction,
 };
@@ -1589,11 +1589,12 @@ impl PaneGroup {
 
                 let terminal_view_id = terminal_view.id();
                 if let Some(plan) = ssh_plan {
+                    // What the profile types after login is typed here too, so that its
+                    // zmx session is attached to again.
                     crate::ssh_profiles::launch::start_session(
                         &terminal_view,
-                        plan.launch,
-                        &plan.line,
-                        plan.after_login,
+                        plan,
+                        true, /* types_after_login */
                         ctx,
                     );
                 }
@@ -3477,9 +3478,8 @@ impl PaneGroup {
             if let Some(plan) = ssh_plan {
                 crate::ssh_profiles::launch::start_session(
                     &view,
-                    plan.launch,
-                    &plan.line,
-                    None, /* after_login */
+                    plan,
+                    false, /* types_after_login */
                     ctx,
                 );
             }

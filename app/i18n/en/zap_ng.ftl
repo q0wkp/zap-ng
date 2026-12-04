@@ -4441,3 +4441,27 @@ ssh-profiles-sftp-open = SFTP
 # SECTION: ssh-profiles-palette
 
 ssh-profiles-palette-accessibility-label = SSH profile { $name }, { $host }
+# SECTION: ssh-profiles-session
+ssh-profiles-session-reconnect = Reconnect
+ssh-profiles-session-sftp = SFTP
+ssh-profiles-session-ports = Ports
+ssh-profiles-session-pin = Pin
+ssh-profiles-session-unpin = Unpin
+ssh-profiles-session-badge = SSH
+ssh-profiles-session-connecting = Connecting to { $name }
+ssh-profiles-session-closed = { $host }: session closed
+ssh-profiles-session-press-any-key = Press any key to reconnect
+ssh-profiles-session-rejected = Authentication rejected
+ssh-profiles-session-forwarded-ports = Forwarded ports
+ssh-profiles-session-add-port-forward = Add a port forward
+ssh-profiles-session-forward-local = Local
+ssh-profiles-session-forward-remote = Remote
+ssh-profiles-session-forward-dynamic = Dynamic
+ssh-profiles-session-forward-socks-proxy = SOCKS proxy
+ssh-profiles-session-forward-description = Description
+ssh-profiles-session-forward-port = Forward port
+ssh-profiles-session-forward-error-port = A port is a number from 1 to 65535
+ssh-profiles-session-forwarded = Forwarded { $forward }
+ssh-profiles-session-forward-failed = Failed to forward port { $forward }
+ssh-profiles-session-forward-stopped = Stopped forwarding { $forward }
+ssh-profiles-session-forward-stop-failed = Failed to stop forwarding { $forward }

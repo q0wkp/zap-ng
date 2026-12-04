@@ -2497,6 +2497,12 @@ pub struct TerminalView {
     /// The details of a currently focused secret tooltip (either grid or rich content).
     open_secret_tool_tip: Option<SecretTooltip>,
 
+    /// The toolbar of the SSH profile's session that runs in this terminal, if one does.
+    ssh_session_toolbar: Option<ViewHandle<crate::ssh_profiles::SshSessionToolbar>>,
+    /// What the backspace key sends while an SSH profile's session runs here, in place of
+    /// DEL.
+    ssh_backspace: Option<&'static [u8]>,
+
     control_master_error_banner: ViewHandle<Banner<TerminalAction>>,
     control_master_error_banner_state: ControlMasterErrorBannerState,
     /// Whether the user has permanently dismissed the control master error banner.
@@ -4147,6 +4153,8 @@ impl TerminalView {
             is_incompatible_configuration_banner_open: false,
             emacs_bindings_banner,
             is_emacs_bindings_banner_open: false,
+            ssh_session_toolbar: None,
+            ssh_backspace: None,
             control_master_error_banner,
             control_master_error_banner_state: Default::default(),
             control_master_error_banner_suppressed,
@@ -8538,6 +8546,22 @@ impl TerminalView {
         ctx.notify();
     }
 
+    /// Shows `toolbar` at the top of the terminal: the toolbar of the SSH profile's session
+    /// that runs here.
+    pub(crate) fn set_ssh_session_toolbar(
+        &mut self,
+        toolbar: Option<ViewHandle<crate::ssh_profiles::SshSessionToolbar>>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.ssh_session_toolbar = toolbar;
+        ctx.notify();
+    }
+
+    /// Sets what the backspace key sends in place of DEL; `None` for DEL itself.
+    pub(crate) fn set_ssh_backspace(&mut self, bytes: Option<&'static [u8]>) {
+        self.ssh_backspace = bytes;
+    }
+
     pub(crate) fn write_to_pty<B: Into<Cow<'static, [u8]>>>(
         &mut self,
         data: B,
@@ -8647,7 +8671,7 @@ impl TerminalView {
             }
         }
 
-        let bytes = data.into();
+        let bytes = crate::ssh_profiles::backspace_bytes(self.ssh_backspace, data.into());
         let bytes_vec = bytes.to_vec();
         self.clear_selected_blocks(ctx);
         self.update_scroll_position_locking(ScrollPositionUpdate::AfterWriteUserBytesToPty, ctx);
@@ -14589,6 +14613,12 @@ impl TerminalView {
     /// session connects to the same profile and a restored window opens it again.
     pub fn set_ssh_profile_launch(&mut self, launch: SshProfileLaunch) {
         self.ssh_profile_launch = Some(launch);
+    }
+
+    /// The SSH profile launched in this terminal, whether or not its session still runs:
+    /// what a session that ended is connected again from.
+    pub fn launched_ssh_profile(&self) -> Option<&SshProfileLaunch> {
+        self.ssh_profile_launch.as_ref()
     }
 
     /// The SSH profile this terminal is connected to: the one launched in it, while the
@@ -26673,6 +26703,10 @@ impl View for TerminalView {
             if sharer.is_inactivity_warning_modal_open() {
                 stack.add_child(ChildView::new(sharer.inactivity_modal()).finish())
             }
+        }
+
+        if let Some(toolbar) = &self.ssh_session_toolbar {
+            stack.add_child(ChildView::new(toolbar).finish());
         }
 
         if self.ssh_file_upload.as_ref(app).has_upload() {

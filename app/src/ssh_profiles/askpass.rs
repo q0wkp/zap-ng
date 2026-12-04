@@ -320,6 +320,17 @@ impl SshAskpass {
         ]
     }
 
+    /// Starts the questions of the connection attempt `token` over for another attempt in
+    /// the same tab, whose ssh carries the same token.
+    pub fn restart_launch(&mut self, token: &str, launch: Launch) {
+        self.questions.register(token, launch);
+    }
+
+    /// The tab whose ssh carried `token` is gone.
+    pub fn end_launch(&mut self, token: &str) {
+        self.questions.unregister(token);
+    }
+
     /// The question the user is to answer next.
     pub fn first_pending(&self) -> Option<&Question> {
         self.pending.first().map(|(question, _)| question)

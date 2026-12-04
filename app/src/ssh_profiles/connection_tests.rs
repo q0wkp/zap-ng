@@ -57,3 +57,25 @@ fn a_profile_that_reuses_its_session_shares_one_socket_per_user() {
         None
     );
 }
+
+#[test]
+fn a_terminal_session_always_has_a_socket() {
+    let document = ProfilesDocument::default();
+    // Where the profile shares its connection, the session is at the socket a file
+    // transfer goes over.
+    let shared = document.resolve(&profile(|_| {}));
+    let (options, socket) = session_command_options(&document, &shared, Some("deploy"), "one");
+    assert_eq!(
+        Some(socket),
+        command_options(&document, &shared, Some("deploy")).control_path
+    );
+    assert_eq!(options.own_control_path, None);
+
+    // Where it shares none, each session has its own.
+    let alone = document.resolve(&profile(|p| p.settings.reuse_session = Some(false)));
+    let (options, first) = session_command_options(&document, &alone, Some("deploy"), "one");
+    assert_eq!(options.control_path, None);
+    assert_eq!(options.own_control_path, Some(first.clone()));
+    let (_, second) = session_command_options(&document, &alone, Some("deploy"), "two");
+    assert_ne!(first, second);
+}
