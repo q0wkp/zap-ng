@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! The profile selector: a field on top of the list of profiles to connect to. Typing filters
-//! the list, and an address typed (`[user@]host[:port]`) can be connected to directly.
+//! the list, and an address typed (`[user@]host[:port]`) can be connected to directly: the row
+//! for it stands under the matches for whatever is typed, and says so when the text is no
+//! address.
 
 use std::time::{Duration, Instant};
 
 use pathfinder_color::ColorU;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warp_core::ui::theme::color::internal_colors;
 use warp_editor::editor::NavigationKey;
 use warpui::elements::{
     Align, Border, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
@@ -27,11 +28,11 @@ use warpui::{
     ViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    GROUP_PATH_SEPARATOR, Profile, SelectorAction, SelectorGroup, SelectorOption, color_rgb,
-    filter_options, group_profiles, move_selection, parse_quick_connect, selector_options,
+    GROUP_PATH_SEPARATOR, Profile, SelectorAction, SelectorGroup, SelectorOption, filter_options,
+    group_profiles, move_selection, parse_quick_connect, selector_options,
 };
 
-use super::SshProfiles;
+use super::{SshProfiles, icons, widgets};
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpEscapeKey, PropagateAndNoOpNavigationKeys,
     SingleLineEditorOptions, TextOptions,
@@ -138,6 +139,9 @@ pub struct SshProfileSelector {
     row_states: Vec<MouseStateHandle>,
     scroll_state: ClippedScrollStateHandle,
     question: Option<OpenGroupQuestion>,
+    /// The text that was to be connected to and reads as no address. It stays in the field,
+    /// and the notice goes with the next change to it.
+    unparsed: Option<String>,
     open_button: MouseStateHandle,
     cancel_button: MouseStateHandle,
     backspace: BackspaceHold,
@@ -175,23 +179,23 @@ fn row_icon(option: &SelectorOption) -> Icon {
     match &option.action {
         SelectorAction::Recent(_) => Icon::History,
         SelectorAction::ClearRecent => Icon::XCircle,
-        SelectorAction::Launch(_) => {
+        // The profile's own icon; one without is a server, or a network where it is built in.
+        SelectorAction::Launch(_) => icons::icon_by_name(&option.icon).unwrap_or({
             if option.group == SelectorGroup::BuiltIn {
                 Icon::Dataflow
             } else {
                 Icon::Server01
             }
-        }
+        }),
         SelectorAction::OpenGroup { .. } => Icon::LayersThree01,
         SelectorAction::ManageProfiles => Icon::Settings,
         SelectorAction::QuickConnect => Icon::ArrowRight,
     }
 }
 
-/// The rows to list for `filter`: those it matches, best first, and the row that connects to
-/// the address typed while the text reads as one.
+/// The rows to list for `filter`: those it matches, best first, then the row that connects
+/// to what is typed, whatever is typed.
 fn rows_for(options: &[SelectorOption], filter: &str) -> Vec<SelectorOption> {
-    let is_address = parse_quick_connect(filter).is_some();
     filter_options(
         options,
         filter,
@@ -200,9 +204,6 @@ fn rows_for(options: &[SelectorOption], filter: &str) -> Vec<SelectorOption> {
             fuzzy_match::match_indices_case_insensitive(text, query).map(|result| result.score)
         },
     )
-    .into_iter()
-    .filter(|option| !option.is_quick_connect() || is_address)
-    .collect()
 }
 
 impl SshProfileSelector {
@@ -238,6 +239,7 @@ impl SshProfileSelector {
             row_states: Vec::new(),
             scroll_state: ClippedScrollStateHandle::default(),
             question: None,
+            unparsed: None,
             open_button: MouseStateHandle::default(),
             cancel_button: MouseStateHandle::default(),
             backspace: BackspaceHold::default(),
@@ -254,6 +256,7 @@ impl SshProfileSelector {
         });
         self.filter.clear();
         self.question = None;
+        self.unparsed = None;
         self.backspace.reset();
         self.selected = 0;
         self.reload(ctx);
@@ -296,6 +299,7 @@ impl SshProfileSelector {
         if filter != self.filter {
             self.filter = filter;
             self.question = None;
+            self.unparsed = None;
             self.refresh(ctx);
         }
     }
@@ -409,11 +413,15 @@ impl SshProfileSelector {
                 ctx.notify();
             }
             SelectorAction::ManageProfiles => ctx.emit(SshProfileSelectorEvent::ManageProfiles),
-            SelectorAction::QuickConnect => {
-                if let Some(profile) = parse_quick_connect(&self.filter) {
-                    ctx.emit(SshProfileSelectorEvent::Launch(vec![profile]));
+            SelectorAction::QuickConnect => match parse_quick_connect(&self.filter) {
+                Some(profile) => ctx.emit(SshProfileSelectorEvent::Launch(vec![profile])),
+                None => {
+                    // The text stays in the field to be corrected.
+                    self.selected = index;
+                    self.unparsed = Some(self.filter.trim().to_string());
+                    ctx.notify();
                 }
-            }
+            },
         }
     }
 
@@ -435,6 +443,38 @@ impl SshProfileSelector {
             .with_vertical_padding(INPUT_PADDING_VERTICAL)
             .with_horizontal_padding(PADDING_HORIZONTAL)
             .finish()
+    }
+
+    /// The notice that the text typed could not be connected to, under the field.
+    fn render_unparsed(&self, query: &str, appearance: &Appearance) -> Box<dyn Element> {
+        let error = appearance.theme().ui_error_color();
+        Container::new(
+            Flex::row()
+                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                .with_spacing(8.)
+                .with_child(widgets::icon(
+                    Icon::AlertTriangle,
+                    Fill::Solid(error),
+                    ICON_SIZE,
+                ))
+                .with_child(
+                    Shrinkable::new(
+                        1.,
+                        Text::new_inline(
+                            crate::t!("ssh-profiles-selector-could-not-parse", query = query),
+                            appearance.ui_font_family(),
+                            appearance.ui_font_size(),
+                        )
+                        .with_color(error)
+                        .finish(),
+                    )
+                    .finish(),
+                )
+                .finish(),
+        )
+        .with_padding_bottom(8.)
+        .with_horizontal_padding(PADDING_HORIZONTAL)
+        .finish()
     }
 
     /// The line above the first row of a group: its name, or for a group inside others the
@@ -510,7 +550,7 @@ impl SshProfileSelector {
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let color: ColorU = theme.sub_text_color(theme.surface_2()).into();
-        Container::new(
+        widgets::badge_box(
             Flex::row()
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
                 .with_spacing(4.)
@@ -530,12 +570,8 @@ impl SshProfileSelector {
                         .finish(),
                 )
                 .finish(),
+            theme,
         )
-        .with_vertical_padding(2.)
-        .with_horizontal_padding(6.)
-        .with_background(internal_colors::fg_overlay_2(theme))
-        .with_corner_radius(CornerRadius::with_all(Radius::Pixels(3.)))
-        .finish()
     }
 
     fn render_row(
@@ -553,19 +589,11 @@ impl SshProfileSelector {
             option.action,
             SelectorAction::Recent(_) | SelectorAction::Launch(_)
         );
-        let icon_color = match color_rgb(&option.color) {
-            Some([red, green, blue]) => ColorU::new(red, green, blue, 255),
-            None if is_profile => main_color,
-            None => sub_color,
-        };
-        let icon = ConstrainedBox::new(
-            row_icon(option)
-                .to_warpui_icon(Fill::Solid(icon_color))
-                .finish(),
-        )
-        .with_width(ICON_SIZE)
-        .with_height(ICON_SIZE)
-        .finish();
+        let icon_color = icons::tint(
+            &option.color,
+            Fill::Solid(if is_profile { main_color } else { sub_color }),
+        );
+        let icon = widgets::icon(row_icon(option), icon_color, ICON_SIZE);
 
         let title = row_label(option, &self.filter);
         let description = row_description(option);
@@ -573,25 +601,11 @@ impl SshProfileSelector {
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(8.);
         if !description.is_empty() && description != title {
-            texts.add_child(
-                Text::new_inline(
-                    title,
-                    appearance.ui_font_family(),
-                    appearance.ui_font_body_large(),
-                )
-                .with_color(main_color)
-                .finish(),
-            );
+            texts.add_child(widgets::name_text(title, main_color, appearance).finish());
             texts.add_child(
                 Shrinkable::new(
                     1.,
-                    Text::new_inline(
-                        description,
-                        appearance.ui_font_family(),
-                        appearance.ui_font_size(),
-                    )
-                    .with_color(sub_color)
-                    .finish(),
+                    widgets::description_text(description, sub_color, appearance).finish(),
                 )
                 .finish(),
             );
@@ -599,13 +613,7 @@ impl SshProfileSelector {
             texts.add_child(
                 Shrinkable::new(
                     1.,
-                    Text::new_inline(
-                        title,
-                        appearance.ui_font_family(),
-                        appearance.ui_font_body_large(),
-                    )
-                    .with_color(main_color)
-                    .finish(),
+                    widgets::name_text(title, main_color, appearance).finish(),
                 )
                 .finish(),
             );
@@ -633,17 +641,22 @@ impl SshProfileSelector {
         }
         let row = row.finish();
 
-        let selected_background = internal_colors::fg_overlay_3(theme);
-        let hovered_background = internal_colors::fg_overlay_1(theme);
+        let selected_background = widgets::row_background(theme, true, false);
+        let hovered_background = widgets::row_background(theme, false, true);
         let row = Hoverable::new(self.row_states[index].clone(), move |mouse| {
             let mut container = Container::new(row)
                 .with_vertical_padding(ROW_PADDING_VERTICAL)
                 .with_horizontal_padding(PADDING_HORIZONTAL - ROW_GUTTER)
                 .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
-            if selected {
-                container = container.with_background(selected_background);
+            let background = if selected {
+                selected_background
             } else if mouse.is_hovered() {
-                container = container.with_background(hovered_background);
+                hovered_background
+            } else {
+                None
+            };
+            if let Some(background) = background {
+                container = container.with_background(background);
             }
             container.finish()
         })
@@ -805,9 +818,13 @@ impl View for SshProfileSelector {
             Some(question) => self.render_question(question, appearance),
             None => self.render_list(appearance),
         };
-        let content = Flex::column()
+        let mut content = Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
-            .with_child(self.render_input())
+            .with_child(self.render_input());
+        if let Some(query) = &self.unparsed {
+            content.add_child(self.render_unparsed(query, appearance));
+        }
+        let content = content
             .with_child(Shrinkable::new(1., body).finish())
             .finish();
 

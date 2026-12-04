@@ -10,7 +10,8 @@ use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Element, Empty, Fill,
     Flex, Hoverable, MainAxisAlignment, MainAxisSize, OffsetPositioning, ParentAnchor,
-    ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth, Shrinkable, Stack, Text, Wrap,
+    ParentElement, ParentOffsetBounds, Radius, SavePosition, ScrollbarWidth, Shrinkable, Stack,
+    Text, Wrap,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::platform::Cursor;
@@ -37,6 +38,10 @@ use crate::ui_components::icons::Icon;
 use crate::ui_components::tab_selector::{SettingsTab, render_tab_selector};
 use crate::view_components::dropdown::Dropdown;
 
+/// The least space left between a panel of the editor and the window's edges.
+const WINDOW_MARGIN: f32 = 24.;
+/// Where the dialog was drawn, by this name.
+pub(super) const DIALOG_POSITION_ID: &str = "ssh_profile_editor_dialog";
 const DIALOG_WIDTH: f32 = 940.;
 const DIALOG_HEIGHT: f32 = 640.;
 const LEFT_COLUMN_WIDTH: f32 = 290.;
@@ -1822,9 +1827,10 @@ impl SshProfileEditor {
         .with_height(DIALOG_HEIGHT)
         .finish();
         // Clicks on the dialog's own background end here.
-        Hoverable::new(self.mouse("dialog"), move |_| panel)
+        let panel = Hoverable::new(self.mouse("dialog"), move |_| panel)
             .on_mouse_down(|_, _, _| {})
-            .finish()
+            .finish();
+        within_window(SavePosition::new(panel, DIALOG_POSITION_ID).finish())
     }
 
     /// A small panel over the dialog. The one on top takes every click: one outside it
@@ -1852,14 +1858,15 @@ impl SshProfileEditor {
         let panel = Hoverable::new(self.mouse(key), move |_| panel)
             .on_mouse_down(|_, _, _| {})
             .finish();
-        if on_top {
+        let panel = if on_top {
             Dismiss::new(panel)
                 .prevent_interaction_with_other_elements()
                 .on_dismiss(move |ctx, _| ctx.dispatch_typed_action(dismiss.clone()))
                 .finish()
         } else {
             panel
-        }
+        };
+        within_window(panel)
     }
 
     fn buttons_row(buttons: Vec<Box<dyn Element>>) -> Box<dyn Element> {
@@ -2147,7 +2154,10 @@ impl SshProfileEditor {
                 appearance,
                 crate::t!("ssh-profiles-editor-credentials-title"),
             ))
-            .with_child(ConstrainedBox::new(body).with_height(340.).finish())
+            // The list gives way first when the window is lower than the panel.
+            .with_child(
+                Shrinkable::new(1., ConstrainedBox::new(body).with_height(340.).finish()).finish(),
+            )
             .with_child(Self::buttons_row(vec![
                 self.button(
                     appearance,
@@ -2207,6 +2217,15 @@ impl SshProfileEditor {
             .on_mouse_down(|_, _, _| {})
             .finish()
     }
+}
+
+/// `panel` kept off the window's edges. A panel is laid out within the window less this
+/// margin, so one larger than a small window shrinks to it and scrolls inside, where it
+/// would otherwise be cut off.
+fn within_window(panel: Box<dyn Element>) -> Box<dyn Element> {
+    Container::new(panel)
+        .with_uniform_margin(WINDOW_MARGIN)
+        .finish()
 }
 
 /// The icon a profile or a group has when it stores none.

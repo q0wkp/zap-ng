@@ -7,12 +7,9 @@
 
 use std::collections::HashMap;
 
-use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
-use warp_core::ui::color::hex_color::coloru_from_hex_string;
 use warp_core::ui::theme::Fill;
-use warp_core::ui::theme::color::internal_colors;
 use warp_editor::editor::NavigationKey;
 use warpui::elements::{
     AcceptedByDropTarget, Border, ChildAnchor, ChildView, ClippedScrollStateHandle,
@@ -32,16 +29,16 @@ use warpui::{
 };
 use zap_ng_ssh_manager::profiles::{
     BUILT_IN_GROUP_ID, GroupNode, IMPORTED_GROUP_NAME, Profile, ProfileGroup, TreeGroupRow,
-    TreeProfileRow, TreeRow, TreeRowId, UNGROUPED_ID, move_tree_selection, parent_row,
-    template_profile, tree_is_empty, tree_rows,
+    TreeProfileRow, TreeRow, TreeRowId, UNGROUPED_ID, move_targets, move_tree_selection,
+    parent_row, template_profile, tree_is_empty, tree_rows,
 };
 
-use super::{SshEditTarget, SshProfiles, SshProfilesEvent};
+use super::{SshEditTarget, SshProfiles, SshProfilesEvent, icons, widgets};
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpEscapeKey, PropagateAndNoOpNavigationKeys,
     SingleLineEditorOptions, TextOptions,
 };
-use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
+use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, SubMenu};
 use crate::ui_components::buttons::icon_button_with_color;
 use crate::ui_components::icons::Icon;
 use crate::workspace::WorkspaceAction;
@@ -61,6 +58,8 @@ const TOOLBAR_BUTTON_ICON_SIZE: f32 = 14.0;
 const TOOLBAR_BUTTON_PADDING: f32 = 5.0;
 const CONFIRMATION_WIDTH: f32 = 280.0;
 
+/// In the key bindings' context while the panel asks a question.
+const ASKING_CONTEXT: &str = "SshProfileTreeAsking";
 const POSITION_ID: &str = "ssh_profile_tree";
 const SELECTED_ROW_POSITION_ID: &str = "ssh_profile_tree_selected_row";
 
@@ -92,6 +91,12 @@ pub fn init(app: &mut AppContext) {
             "enter",
             SshProfileTreeAction::LaunchSelected,
             id!(SshProfileTree::ui_name()),
+        ),
+        // Escape leaves a question as a click beside it does.
+        FixedBinding::new(
+            "escape",
+            SshProfileTreeAction::Confirm(ConfirmationChoice::Dismiss),
+            id!(SshProfileTree::ui_name()) & id!(ASKING_CONTEXT),
         ),
     ]);
 }
@@ -252,15 +257,6 @@ fn find_group<'a>(nodes: &'a [GroupNode], id: &str) -> Option<&'a GroupNode> {
             find_group(&node.children, id)
         }
     })
-}
-
-/// A colour as the profiles store it (`#rrggbb`); none when it is empty or not one.
-fn parse_color(color: &str) -> Option<ColorU> {
-    let color = color.trim();
-    if color.is_empty() {
-        return None;
-    }
-    coloru_from_hex_string(color).ok()
 }
 
 impl SshProfileTree {
@@ -571,6 +567,8 @@ impl SshProfileTree {
 
     fn ask(&mut self, confirmation: Confirmation, ctx: &mut ViewContext<Self>) {
         self.confirmation = Some(confirmation);
+        // The keys go to the panel, so that Escape leaves the question.
+        ctx.focus_self();
         ctx.notify();
     }
 
@@ -637,6 +635,43 @@ impl SshProfileTree {
         self.select(Some(TreeRowId::Profile(profile.to_string())), ctx);
     }
 
+    /// The groups a stored profile can be moved to, as a menu: "Ungrouped", then the user's
+    /// groups as the tree nests them. The group it is in is listed and cannot be chosen.
+    fn move_to_group_items(
+        profile: &Profile,
+        profiles: &SshProfiles,
+    ) -> Vec<MenuItem<SshProfileTreeAction>> {
+        let target = |label: String, icon: Icon, group: String| {
+            MenuItemFields::new(label)
+                .with_icon(icon)
+                .with_disabled(profile.group == group)
+                .with_on_select_action(SshProfileTreeAction::MoveProfile {
+                    profile: profile.id.clone(),
+                    group,
+                })
+                .into_item()
+        };
+        let document = profiles.document();
+        let mut items = vec![target(
+            crate::t!("ssh-profiles-tree-ungrouped"),
+            Icon::Folder,
+            String::new(),
+        )];
+        for (id, path) in move_targets(document) {
+            let Some(group) = document.group(&id) else {
+                continue;
+            };
+            // A group inside another stands under it, moved in by its depth.
+            let indent = "    ".repeat(path.len().saturating_sub(1));
+            items.push(target(
+                format!("{indent}{}", group.name),
+                icons::group_icon(&group.icon),
+                id,
+            ));
+        }
+        items
+    }
+
     fn menu_items(
         &self,
         target: Option<&TreeRowId>,
@@ -676,12 +711,19 @@ impl SshProfileTree {
                     .into_item(),
                     item(
                         crate::t!("ssh-profiles-tree-hide"),
-                        None,
+                        Some(Icon::Slash),
                         SshProfileTreeAction::HideProfile(id.clone()),
                     )
                     .into_item(),
                 ];
                 if stored {
+                    items.push(MenuItem::Submenu {
+                        fields: MenuItemFields::new_submenu(crate::t!(
+                            "ssh-profiles-tree-move-to-group"
+                        ))
+                        .with_icon(Icon::Folder),
+                        menu: SubMenu::new(Self::move_to_group_items(&row.profile, profiles)),
+                    });
                     items.push(MenuItem::Separator);
                     items.push(
                         item(
@@ -858,28 +900,10 @@ impl SshProfileTree {
         focused_border: bool,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
-        let theme = appearance.theme();
-        let border: Fill = if focused_border {
-            theme.accent()
-        } else {
-            internal_colors::neutral_3(theme).into()
-        };
         appearance
             .ui_builder()
             .text_input(editor.clone())
-            .with_style(UiComponentStyles {
-                padding: Some(Coords {
-                    left: 8.,
-                    right: 8.,
-                    top: 5.,
-                    bottom: 5.,
-                }),
-                background: Some(theme.surface_2().into()),
-                border_color: Some(border.into()),
-                border_width: Some(1.0),
-                border_radius: Some(CornerRadius::with_all(Radius::Pixels(4.0))),
-                ..Default::default()
-            })
+            .with_style(widgets::input_styles(appearance.theme(), focused_border))
             .build()
             .finish()
     }
@@ -888,14 +912,7 @@ impl SshProfileTree {
     /// are laid out.
     fn render_new_group_row(&self, appearance: &Appearance) -> Box<dyn Element> {
         let theme = appearance.theme();
-        let icon = ConstrainedBox::new(
-            Icon::Folder
-                .to_warpui_icon(theme.sub_text_color(theme.background()))
-                .finish(),
-        )
-        .with_width(ROW_ICON_SIZE)
-        .with_height(ROW_ICON_SIZE)
-        .finish();
+        let icon = Self::render_icon(Icon::Folder, theme.sub_text_color(theme.background()));
         Container::new(
             Flex::row()
                 .with_main_axis_size(MainAxisSize::Max)
@@ -918,10 +935,7 @@ impl SshProfileTree {
     }
 
     fn render_icon(icon: Icon, color: Fill) -> Box<dyn Element> {
-        ConstrainedBox::new(icon.to_warpui_icon(color).finish())
-            .with_width(ROW_ICON_SIZE)
-            .with_height(ROW_ICON_SIZE)
-            .finish()
+        widgets::icon(icon, color, ROW_ICON_SIZE)
     }
 
     fn render_indent(depth: usize) -> Box<dyn Element> {
@@ -939,8 +953,8 @@ impl SshProfileTree {
         appearance: &Appearance,
     ) -> Hoverable {
         let is_selected = self.selected.as_ref() == Some(&id);
-        let selected_background = internal_colors::fg_overlay_3(appearance.theme());
-        let hovered_background = internal_colors::fg_overlay_1(appearance.theme());
+        let selected_background = widgets::row_background(appearance.theme(), true, false);
+        let hovered_background = widgets::row_background(appearance.theme(), false, true);
         let click_id = id.clone();
         let double_click_id = id.clone();
         let menu_id = id;
@@ -956,10 +970,15 @@ impl SshProfileTree {
             .with_padding_left(ROW_PADDING_HORIZONTAL)
             .with_padding_right(ROW_PADDING_HORIZONTAL)
             .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.0)));
-            if is_selected {
-                container = container.with_background(selected_background);
+            let background = if is_selected {
+                selected_background
             } else if hovered {
-                container = container.with_background(hovered_background);
+                hovered_background
+            } else {
+                None
+            };
+            if let Some(background) = background {
+                container = container.with_background(background);
             }
             container.finish()
         })
@@ -1002,22 +1021,18 @@ impl SshProfileTree {
             },
             muted,
         );
-        let folder_color = parse_color(&group.color).map(Fill::from).unwrap_or(muted);
-        let folder = Self::render_icon(Icon::Folder, folder_color);
-        let name = Text::new_inline(
+        // The group's own icon in its own colour; one without is a folder.
+        let folder = Self::render_icon(
+            icons::group_icon(&group.icon),
+            icons::tint(&group.color, muted),
+        );
+        let name = widgets::name_text(
             Self::group_label(group),
-            appearance.ui_font_family(),
-            appearance.ui_font_subheading(),
+            theme.main_text_color(theme.background()).into(),
+            appearance,
         )
-        .with_color(theme.main_text_color(theme.background()).into())
         .finish();
-        let count = Text::new_inline(
-            group.count.to_string(),
-            appearance.ui_font_family(),
-            appearance.ui_font_size(),
-        )
-        .with_color(muted.into())
-        .finish();
+        let count = widgets::badge(group.count.to_string(), appearance);
         let content = Flex::row()
             .with_main_axis_size(MainAxisSize::Max)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
@@ -1071,23 +1086,17 @@ impl SshProfileTree {
         let is_stored = !row.profile.is_builtin;
 
         let icon = Self::render_icon(
-            Icon::Server01,
-            parse_color(&row.color).map(Fill::from).unwrap_or(muted),
+            icons::profile_icon(&row.profile.icon),
+            icons::tint(&row.color, muted),
         );
-        let name = Text::new_inline(
+        let name = widgets::name_text(
             row.profile.name.clone(),
-            appearance.ui_font_family(),
-            appearance.ui_font_subheading(),
+            theme.main_text_color(theme.background()).into(),
+            appearance,
         )
-        .with_color(theme.main_text_color(theme.background()).into())
         .finish();
-        let description = Text::new_inline(
-            row.description.clone(),
-            appearance.ui_font_family(),
-            appearance.ui_font_size(),
-        )
-        .with_color(muted.into())
-        .finish();
+        let description =
+            widgets::description_text(row.description.clone(), muted.into(), appearance).finish();
         let texts = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(ROW_SPACING)
@@ -1518,6 +1527,14 @@ impl View for SshProfileTree {
     }
 
     fn on_focus(&mut self, _focus_ctx: &FocusContext, _ctx: &mut ViewContext<Self>) {}
+
+    fn keymap_context(&self, _: &AppContext) -> warpui::keymap::Context {
+        let mut context = Self::default_keymap_context();
+        if self.confirmation.is_some() {
+            context.set.insert(ASKING_CONTEXT);
+        }
+        context
+    }
 
     fn render(&self, app: &AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);

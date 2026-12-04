@@ -9,16 +9,15 @@
 use std::collections::HashMap;
 
 use pathfinder_geometry::vector::vec2f;
-use warp_core::ui::color::hex_color::coloru_from_hex_string;
 use warp_core::ui::theme::Fill as ThemeFill;
-use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
     CornerRadius, CrossAxisAlignment, Dismiss, Element, Empty, Fill, Flex, Hoverable,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
     ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth, Shrinkable, Stack, Text,
 };
-use warpui::fonts::{Properties, Weight};
+use warpui::fonts::Properties;
+use warpui::keymap::FixedBinding;
 use warpui::platform::Cursor;
 use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
@@ -41,7 +40,8 @@ use crate::editor::{
 };
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant};
 use crate::search_bar::SearchBar;
-use crate::ssh_profiles::{SshEditTarget, SshProfiles, SshProfilesEvent};
+use crate::ssh_profiles::icons::{group_icon, icon_by_name, profile_icon, tint};
+use crate::ssh_profiles::{SshEditTarget, SshProfiles, SshProfilesEvent, widgets};
 use crate::ui_components::buttons::icon_button_with_color;
 use crate::ui_components::dialog::{Dialog, dialog_styles};
 use crate::ui_components::icons::Icon;
@@ -52,6 +52,20 @@ use crate::workspace::WorkspaceAction;
 pub(crate) const MAX_RECENT_PROFILES: usize = 99;
 
 /// How far each level of the tree stands in from the one above it.
+/// In the key bindings' context while the page asks a question.
+const ASKING_CONTEXT: &str = "SshProfilesSettingsPageAsking";
+
+/// Escape leaves a question of the page as its Cancel or Keep button does.
+pub fn init(app: &mut AppContext) {
+    use warpui::keymap::macros::*;
+
+    app.register_fixed_bindings([FixedBinding::new(
+        "escape",
+        SshProfilesPageAction::ConfirmDecline,
+        id!(SshProfilesPageView::ui_name()) & id!(ASKING_CONTEXT),
+    )]);
+}
+
 const INDENT: f32 = 16.;
 const ROW_ICON_SIZE: f32 = 14.;
 /// The room the buttons of a row take, kept free in every row so that the row's texts do not
@@ -605,7 +619,7 @@ impl SshProfilesPageView {
                 fields = fields.with_right_side_label(group, Properties::default());
             }
             fields
-                .with_icon(Icon::Server01)
+                .with_icon(profile_icon(&choice.profile.icon))
                 .with_on_select_action(SshProfilesPageAction::NewProfileFrom(
                     choice.profile.id.clone(),
                 ))
@@ -854,6 +868,10 @@ impl TypedActionView for SshProfilesPageView {
             | SshProfilesPageAction::EditGroup(_)
             | SshProfilesPageAction::EditGlobalDefaults => self.close_menus(),
         }
+        if self.confirmation.is_some() {
+            // The keys go to the page, so that Escape leaves the question.
+            ctx.focus_self();
+        }
         ctx.notify();
     }
 }
@@ -865,6 +883,14 @@ impl View for SshProfilesPageView {
 
     fn render(&self, app: &AppContext) -> Box<dyn Element> {
         self.page.render(self, app)
+    }
+
+    fn keymap_context(&self, _: &AppContext) -> warpui::keymap::Context {
+        let mut context = Self::default_keymap_context();
+        if self.confirmation.is_some() {
+            context.set.insert(ASKING_CONTEXT);
+        }
+        context
     }
 }
 
@@ -915,37 +941,8 @@ fn group_display_name(id: &str, name: &str) -> String {
     }
 }
 
-/// The colour an icon is tinted with: the profile's or group's own, or `fallback`.
-fn tint(color: &str, fallback: ThemeFill) -> ThemeFill {
-    coloru_from_hex_string(color)
-        .map(ThemeFill::Solid)
-        .unwrap_or(fallback)
-}
-
 fn render_icon(icon: Icon, color: ThemeFill) -> Box<dyn Element> {
-    ConstrainedBox::new(icon.to_warpui_icon(color).finish())
-        .with_width(ROW_ICON_SIZE)
-        .with_height(ROW_ICON_SIZE)
-        .finish()
-}
-
-/// A small label in a box of its own, as a row's count and states are shown.
-fn render_badge(text: String, appearance: &Appearance) -> Box<dyn Element> {
-    let theme = appearance.theme();
-    Container::new(
-        Text::new_inline(
-            text,
-            appearance.ui_font_family(),
-            appearance.ui_font_overline(),
-        )
-        .with_color(theme.sub_text_color(theme.background()).into())
-        .finish(),
-    )
-    .with_horizontal_padding(6.)
-    .with_vertical_padding(2.)
-    .with_background(internal_colors::fg_overlay_2(theme))
-    .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
-    .finish()
+    widgets::icon(icon, color, ROW_ICON_SIZE)
 }
 
 fn render_scrollable(
@@ -1147,19 +1144,7 @@ impl SshProfilesPageView {
         let input = appearance
             .ui_builder()
             .text_input(self.group_name_editor.clone())
-            .with_style(UiComponentStyles {
-                padding: Some(Coords {
-                    left: 10.,
-                    right: 10.,
-                    top: 6.,
-                    bottom: 6.,
-                }),
-                background: Some(theme.surface_2().into()),
-                border_color: Some(internal_colors::neutral_3(theme).into()),
-                border_width: Some(1.),
-                border_radius: Some(CornerRadius::with_all(Radius::Pixels(4.))),
-                ..Default::default()
-            })
+            .with_style(widgets::input_styles(theme, false))
             .build()
             .finish();
         let button = |variant, state: &MouseStateHandle, label, action: SshProfilesPageAction| {
@@ -1254,8 +1239,10 @@ impl SshProfilesPageView {
                 .with_vertical_padding(4.)
                 .with_horizontal_padding(8.)
                 .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
-            if shown {
-                container = container.with_background(internal_colors::fg_overlay_2(theme));
+            if let Some(background) =
+                widgets::row_background(theme, keep_buttons, mouse.is_hovered())
+            {
+                container = container.with_background(background);
             }
             container.finish()
         })
@@ -1303,24 +1290,23 @@ impl SshProfilesPageView {
         } else {
             Icon::ChevronDown
         };
-        let folder = if group.collapsed {
+        // The group's own icon; one without is a folder, closed while it is collapsed.
+        let folder = icon_by_name(&group.icon).unwrap_or(if group.collapsed {
             Icon::FolderClosed
         } else {
-            Icon::Folder
-        };
-        let name = Text::new_inline(
+            group_icon("")
+        });
+        let name = widgets::name_text(
             group_display_name(&group.id, &group.name),
-            appearance.ui_font_family(),
-            appearance.ui_font_size(),
+            theme.main_text_color(theme.background()).into(),
+            appearance,
         )
-        .with_style(Properties::default().weight(Weight::Semibold))
-        .with_color(theme.main_text_color(theme.background()).into())
         .finish();
         let content = vec![
             render_icon(chevron, muted),
             render_icon(folder, tint(&group.color, muted)),
             name,
-            render_badge(group.count.to_string(), appearance),
+            widgets::badge(group.count.to_string(), appearance),
         ];
         // The made-up groups are neither edited nor deleted.
         let buttons = group.editable.then(|| {
@@ -1377,35 +1363,28 @@ impl SshProfilesPageView {
         };
         let description_color = if row.hidden { disabled } else { muted };
         let mut content = vec![
-            render_icon(Icon::Server01, icon_color),
-            Text::new_inline(
-                row.profile.name.clone(),
-                appearance.ui_font_family(),
-                appearance.ui_font_size(),
-            )
-            .with_color(name_color.into())
-            .finish(),
-            Text::new_inline(
+            render_icon(profile_icon(&row.profile.icon), icon_color),
+            widgets::name_text(row.profile.name.clone(), name_color.into(), appearance).finish(),
+            widgets::description_text(
                 row.description.clone(),
-                appearance.ui_font_family(),
-                appearance.ui_font_size(),
+                description_color.into(),
+                appearance,
             )
-            .with_color(description_color.into())
             .finish(),
         ];
         match row.origin {
             ProfileOrigin::Stored => {}
-            ProfileOrigin::Imported => content.push(render_badge(
+            ProfileOrigin::Imported => content.push(widgets::badge(
                 crate::t!("ssh-profiles-settings-badge-imported"),
                 appearance,
             )),
-            ProfileOrigin::BuiltIn => content.push(render_badge(
+            ProfileOrigin::BuiltIn => content.push(widgets::badge(
                 crate::t!("ssh-profiles-settings-badge-built-in"),
                 appearance,
             )),
         }
         if row.hidden {
-            content.push(render_badge(
+            content.push(widgets::badge(
                 crate::t!("ssh-profiles-settings-badge-hidden"),
                 appearance,
             ));
@@ -1460,19 +1439,7 @@ impl SshProfilesPageView {
             appearance
                 .ui_builder()
                 .text_input(editor.clone())
-                .with_style(UiComponentStyles {
-                    padding: Some(Coords {
-                        left: 10.,
-                        right: 10.,
-                        top: 6.,
-                        bottom: 6.,
-                    }),
-                    background: Some(theme.surface_2().into()),
-                    border_color: Some(internal_colors::neutral_3(theme).into()),
-                    border_width: Some(1.),
-                    border_radius: Some(CornerRadius::with_all(Radius::Pixels(4.))),
-                    ..Default::default()
-                })
+                .with_style(widgets::input_styles(theme, false))
                 .build()
                 .finish(),
         )

@@ -87,6 +87,6 @@ pub use store::{
     save_state,
 };
 pub use tree::{
-    TreeGroupRow, TreeProfileRow, TreeRow, TreeRowId, move_tree_selection, parent_row,
-    tree_is_empty, tree_rows,
+    TreeGroupRow, TreeProfileRow, TreeRow, TreeRowId, move_targets, move_tree_selection,
+    parent_row, tree_is_empty, tree_rows,
 };

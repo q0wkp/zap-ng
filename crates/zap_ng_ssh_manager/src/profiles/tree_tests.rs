@@ -225,3 +225,22 @@ fn a_row_stands_under_its_group() {
     );
     assert_eq!(parent_row(&rows, &TreeRowId::Group("w".into())), None);
 }
+
+#[test]
+fn a_profile_can_be_moved_to_every_group_of_the_users() {
+    let targets = move_targets(&document());
+    let listed: Vec<(&str, String)> = targets
+        .iter()
+        .map(|(id, path)| (id.as_str(), path.join("/")))
+        .collect();
+    // By the names on the path, a group right before the groups inside it.
+    assert_eq!(
+        listed,
+        [
+            ("e", "Empty".to_string()),
+            ("w", "Work".to_string()),
+            ("d", "Work/Databases".to_string())
+        ]
+    );
+    assert!(move_targets(&ProfilesDocument::default()).is_empty());
+}

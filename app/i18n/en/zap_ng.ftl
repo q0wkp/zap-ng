@@ -4179,6 +4179,7 @@ ssh-profiles-selector-open = Open
 ssh-profiles-selector-manage-profiles = Manage profiles
 ssh-profiles-selector-quick-connect = Connect to "{ $address }"...
 ssh-profiles-selector-quick-connect-type = (SSH)
+ssh-profiles-selector-could-not-parse = Could not parse "{ $query }"
 ssh-profiles-selector-key-backspace = BACKSPACE
 ssh-profiles-selector-key-enter = ENTER
 # SECTION: ssh-profiles-settings
@@ -4237,6 +4238,7 @@ ssh-profiles-tree-run = Run
 ssh-profiles-tree-edit-profile = Edit profile
 ssh-profiles-tree-duplicate = Duplicate
 ssh-profiles-tree-hide = Hide
+ssh-profiles-tree-move-to-group = Move to group
 ssh-profiles-tree-delete = Delete
 ssh-profiles-tree-keep = Keep
 ssh-profiles-tree-delete-question = Delete "{ $name }"?

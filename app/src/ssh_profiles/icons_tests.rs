@@ -29,3 +29,24 @@ fn the_picker_filters_by_name() {
     assert_eq!(found, ["github", "ubuntu"]);
     assert_eq!(matching_icons("").len(), PROFILE_ICONS.len());
 }
+
+#[test]
+fn a_stored_colour_tints_and_anything_else_falls_back() {
+    let fallback = Fill::Solid(ColorU::new(1, 2, 3, 255));
+    assert_eq!(
+        stored_color("#5cb85c"),
+        Some(ColorU::new(0x5c, 0xb8, 0x5c, 255))
+    );
+    assert_eq!(
+        stored_color(" #fd0 "),
+        Some(ColorU::new(0xff, 0xdd, 0, 255))
+    );
+    assert_eq!(stored_color(""), None);
+    assert_eq!(stored_color("green"), None);
+    assert_eq!(
+        tint("#0275d8", fallback),
+        Fill::Solid(ColorU::new(0x02, 0x75, 0xd8, 255))
+    );
+    assert_eq!(tint("", fallback), fallback);
+    assert_eq!(tint("#12", fallback), fallback);
+}

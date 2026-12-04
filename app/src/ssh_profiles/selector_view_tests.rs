@@ -149,11 +149,12 @@ fn opening_lists_the_profiles_and_typing_filters_them_at_once() {
         });
         build_scene(&mut app, window_id);
 
-        // Text that is no address and matches nothing leaves no row, and no selection past
-        // the end.
+        // Text that matches nothing leaves the row that connects to it alone, and no
+        // selection past the end.
         type_text(&mut app, &selector, "no such host");
         selector.read(&app, |selector, _| {
-            assert!(selector.shown.is_empty(), "{:?}", titles(selector));
+            assert_eq!(selector.shown.len(), 1, "{:?}", titles(selector));
+            assert!(selector.shown[0].is_quick_connect());
             assert_eq!(selector.selected, 0);
         });
         build_scene(&mut app, window_id);
@@ -288,6 +289,45 @@ fn an_address_typed_is_connected_to_without_a_profile() {
         assert_eq!(profile.settings.host.as_deref(), Some("192.0.2.7"));
         assert_eq!(profile.settings.user.as_deref(), Some("admin"));
         assert_eq!(profile.settings.port, Some(2200));
+    });
+}
+
+#[test]
+fn text_that_is_no_address_gets_the_row_too_and_is_reported_when_chosen() {
+    App::test((), |mut app| async move {
+        let directory = tempfile::tempdir().unwrap();
+        let (window_id, selector, events) = open_selector(&mut app, &directory, sample_document());
+
+        // A space makes it no host name; nothing else matches it either.
+        type_text(&mut app, &selector, "two words");
+        selector.read(&app, |selector, _| {
+            assert_eq!(selector.shown.len(), 1);
+            assert!(selector.shown[0].is_quick_connect());
+            assert_eq!(selector.unparsed, None);
+        });
+        key(&mut app, &selector, EditorEvent::Enter);
+        build_scene(&mut app, window_id);
+        // Nothing is connected to, and the text stays to be corrected.
+        assert_eq!(taken(&events), []);
+        selector.read(&app, |selector, app| {
+            assert_eq!(selector.unparsed.as_deref(), Some("two words"));
+            assert_eq!(selector.editor.as_ref(app).buffer_text(app), "two words");
+        });
+
+        // The notice goes with the next change to the text.
+        type_text(&mut app, &selector, "two.words");
+        selector.read(&app, |selector, _| assert_eq!(selector.unparsed, None));
+        key(
+            &mut app,
+            &selector,
+            EditorEvent::Navigate(NavigationKey::Up),
+        );
+        key(&mut app, &selector, EditorEvent::Enter);
+        let events = taken(&events);
+        let [SshProfileSelectorEvent::Launch(profiles)] = events.as_slice() else {
+            panic!("{events:?}");
+        };
+        assert_eq!(profiles[0].settings.host.as_deref(), Some("two.words"));
     });
 }
 
@@ -468,4 +508,33 @@ fn clearing_the_recent_profiles_forgets_them_and_closes() {
         app.read(|ctx| assert!(SshProfiles::as_ref(ctx).state().recent.is_empty()));
         selector.read(&app, |selector, _| assert_eq!(selector.shown.len(), 5));
     });
+}
+
+#[test]
+fn a_profile_row_draws_the_icon_the_profile_carries() {
+    let option = |icon: &str, group: SelectorGroup| SelectorOption {
+        action: SelectorAction::Launch(Profile::default()),
+        name: "web".into(),
+        description: String::new(),
+        group,
+        icon: icon.into(),
+        color: String::new(),
+        weight: 1,
+        free_input_equivalent: None,
+    };
+    assert_eq!(row_icon(&option("globe", SelectorGroup::None)), Icon::Globe);
+    assert_eq!(
+        row_icon(&option("globe", SelectorGroup::BuiltIn)),
+        Icon::Globe
+    );
+    // A profile without an icon, or with one that is not known, keeps the default of its kind.
+    assert_eq!(row_icon(&option("", SelectorGroup::None)), Icon::Server01);
+    assert_eq!(
+        row_icon(&option("fas fa-desktop", SelectorGroup::BuiltIn)),
+        Icon::Dataflow
+    );
+    // A recent profile is marked as recent, whatever its own icon.
+    let mut recent = option("globe", SelectorGroup::Recent);
+    recent.action = SelectorAction::Recent(Profile::default());
+    assert_eq!(row_icon(&recent), Icon::History);
 }

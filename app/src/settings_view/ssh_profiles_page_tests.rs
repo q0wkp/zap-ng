@@ -268,9 +268,16 @@ fn a_profile_is_hidden_and_deleted_with_its_secret() {
             );
         });
         build_scene(&mut app, window_id);
+        // Escape is bound to "Keep" while the question is asked, and only then.
+        view.read(&app, |view, app| {
+            assert!(view.keymap_context(app).set.contains(ASKING_CONTEXT));
+        });
         view.update(&mut app, |view, ctx| {
             view.handle_action(&SshProfilesPageAction::ConfirmDecline, ctx);
             assert_eq!(view.confirmation, None);
+        });
+        view.read(&app, |view, app| {
+            assert!(!view.keymap_context(app).set.contains(ASKING_CONTEXT));
         });
         app.read(|ctx| {
             let profiles = SshProfiles::as_ref(ctx);

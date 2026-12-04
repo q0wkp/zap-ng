@@ -4092,6 +4092,7 @@ ssh-profiles-selector-open = 打开
 ssh-profiles-selector-manage-profiles = 管理配置
 ssh-profiles-selector-quick-connect = 连接到“{ $address }”…
 ssh-profiles-selector-quick-connect-type = (SSH)
+ssh-profiles-selector-could-not-parse = 无法解析“{ $query }”
 ssh-profiles-selector-key-backspace = 退格
 ssh-profiles-selector-key-enter = 回车
 # SECTION: ssh-profiles-settings
@@ -4150,6 +4151,7 @@ ssh-profiles-tree-run = 运行
 ssh-profiles-tree-edit-profile = 编辑配置
 ssh-profiles-tree-duplicate = 创建副本
 ssh-profiles-tree-hide = 隐藏
+ssh-profiles-tree-move-to-group = 移到分组
 ssh-profiles-tree-delete = 删除
 ssh-profiles-tree-keep = 保留
 ssh-profiles-tree-delete-question = 删除“{ $name }”？

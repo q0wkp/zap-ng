@@ -209,6 +209,25 @@ pub fn parent_row(rows: &[TreeRow], id: &TreeRowId) -> Option<TreeRowId> {
     }
 }
 
+/// The groups a profile can be moved to: each group of the user's with the names on its
+/// path, from the top down, ordered by that path.
+pub fn move_targets(document: &ProfilesDocument) -> Vec<(String, Vec<String>)> {
+    let mut targets: Vec<(String, Vec<String>)> = document
+        .groups
+        .iter()
+        .map(|group| (group.id.clone(), document.group_path(&group.id)))
+        .collect();
+    targets.sort_by(|a, b| {
+        let key = |path: &[String]| {
+            path.iter()
+                .map(|name| name.to_lowercase())
+                .collect::<Vec<_>>()
+        };
+        key(&a.1).cmp(&key(&b.1)).then_with(|| a.0.cmp(&b.0))
+    });
+    targets
+}
+
 #[cfg(test)]
 #[path = "tree_tests.rs"]
 mod tests;

@@ -637,6 +637,8 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         );
     }
 
+    ssh_profiles_page::init(app);
+
     let context = id!("SettingsViewInTab") & !id!("IMEOpen");
     app.register_fixed_bindings([
         FixedBinding::new("down", SettingsAction::Down, context.clone()),

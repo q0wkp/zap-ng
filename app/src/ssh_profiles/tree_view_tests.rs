@@ -237,7 +237,28 @@ fn the_menus_offer_what_each_row_allows() {
                 labels(&stored),
                 ["Run", "Edit profile", "Duplicate", "Hide", "Delete"]
             );
-            // A built-in profile is neither edited in place nor deleted.
+            // A stored profile can be moved: out of its group, or into another; the group it
+            // is in is listed and cannot be chosen.
+            let MenuItem::Submenu {
+                fields,
+                menu: targets,
+            } = &stored[4]
+            else {
+                panic!("expected the groups to move to");
+            };
+            assert_eq!(fields.label(), "Move to group");
+            assert_eq!(labels(targets.items()), ["Ungrouped", "Work"]);
+            let [MenuItem::Item(ungrouped), MenuItem::Item(work)] = targets.items() else {
+                panic!("expected two groups");
+            };
+            assert!(!ungrouped.is_disabled());
+            assert!(work.is_disabled());
+            assert!(matches!(
+                ungrouped.on_select_action(),
+                Some(SshProfileTreeAction::MoveProfile { profile, group })
+                    if profile == "p-web" && group.is_empty()
+            ));
+            // A built-in profile is neither edited in place nor deleted, and stays where it is.
             let built_in = menu(Some(TreeRowId::Profile("openssh-config:box".into())));
             assert_eq!(
                 labels(&built_in),
@@ -247,6 +268,11 @@ fn the_menus_offer_what_each_row_allows() {
                 panic!("expected an item");
             };
             assert!(edit.is_disabled());
+            assert!(
+                !built_in
+                    .iter()
+                    .any(|item| matches!(item, MenuItem::Submenu { .. }))
+            );
 
             assert_eq!(
                 labels(&menu(Some(TreeRowId::Group("w".into())))),
@@ -268,6 +294,21 @@ fn the_menus_offer_what_each_row_allows() {
                 labels(&menu(None)),
                 ["New profile", "New profile group", "Manage profiles"]
             );
+        });
+
+        // Choosing a group in that menu moves the profile there.
+        view.update(&mut app, |view, ctx| {
+            view.handle_action(
+                &SshProfileTreeAction::MoveProfile {
+                    profile: "p-web".into(),
+                    group: String::new(),
+                },
+                ctx,
+            );
+        });
+        app.read(|app| {
+            let document = SshProfiles::as_ref(app).document();
+            assert_eq!(document.profile("p-web").unwrap().group, "");
         });
 
         view.update(&mut app, |view, ctx| {
@@ -593,6 +634,42 @@ fn a_tree_without_profiles_offers_to_make_one() {
             assert_eq!((profile.id.as_str(), profile.name.as_str()), ("", ""));
             assert_eq!(profile.settings.port, Some(22));
             assert!(!profile.is_template);
+        });
+    });
+}
+
+#[test]
+fn escape_is_bound_only_while_a_question_is_asked() {
+    App::test((), |mut app| async move {
+        let directory = tempfile::tempdir().unwrap();
+        let (_, view) = open_tree(&mut app, &directory, document());
+        let asking = |app: &App| {
+            view.read(app, |view, app| {
+                view.keymap_context(app).set.contains(ASKING_CONTEXT)
+            })
+        };
+
+        assert!(!asking(&app));
+        view.update(&mut app, |view, ctx| {
+            view.handle_action(&SshProfileTreeAction::AskDeleteProfile("p-web".into()), ctx);
+        });
+        assert!(asking(&app));
+        // What Escape is bound to leaves the question and the profile.
+        view.update(&mut app, |view, ctx| {
+            view.handle_action(
+                &SshProfileTreeAction::Confirm(ConfirmationChoice::Dismiss),
+                ctx,
+            );
+            assert!(view.confirmation.is_none());
+        });
+        assert!(!asking(&app));
+        app.read(|app| {
+            assert!(
+                SshProfiles::as_ref(app)
+                    .document()
+                    .profile("p-web")
+                    .is_some()
+            );
         });
     });
 }

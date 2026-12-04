@@ -239,3 +239,51 @@ fn a_password_is_kept_in_the_store_and_forgotten_with_a_discarded_new_profile() 
         assert!(store.0.lock().unwrap().is_empty());
     })
 }
+
+/// Lays the editor's window out at `size` and returns where the dialog was drawn.
+fn dialog_bounds(
+    app: &mut App,
+    editor: &ViewHandle<SshProfileEditor>,
+    size: pathfinder_geometry::vector::Vector2F,
+) -> pathfinder_geometry::rect::RectF {
+    let window_id = app.read(|ctx| editor.window_id(ctx));
+    let presenter = app.presenter(window_id).unwrap();
+    let mut updated = warpui::EntityIdSet::default();
+    updated.insert(app.root_view_id(window_id).unwrap());
+    app.update(|ctx| {
+        let mut presenter = presenter.borrow_mut();
+        presenter.invalidate(
+            warpui::WindowInvalidation {
+                updated,
+                ..Default::default()
+            },
+            ctx,
+        );
+        presenter.build_scene(size, 1., None, ctx);
+        presenter
+            .position_cache()
+            .get_position(super::render::DIALOG_POSITION_ID)
+            .expect("the dialog is drawn")
+    })
+}
+
+#[test]
+fn the_dialog_shrinks_to_a_window_smaller_than_it() {
+    use pathfinder_geometry::vector::vec2f;
+
+    App::test((), |mut app| async move {
+        let directory = tempfile::tempdir().unwrap();
+        let (editor, _) = editor(&mut app, &directory, |_| {});
+        let target = SshEditTarget::Profile(template_profile());
+        editor.update(&mut app, |editor, ctx| editor.open(&target, ctx));
+
+        // With room to spare it has its own size.
+        let bounds = dialog_bounds(&mut app, &editor, vec2f(1400., 900.));
+        assert_eq!(bounds.size(), vec2f(940., 640.));
+
+        // In a smaller window it keeps a margin to every edge and scrolls inside.
+        let bounds = dialog_bounds(&mut app, &editor, vec2f(700., 420.));
+        assert_eq!(bounds.size(), vec2f(700. - 48., 420. - 48.));
+        assert_eq!(bounds.origin(), vec2f(24., 24.));
+    })
+}

@@ -4,6 +4,10 @@
 //! The icons a profile or a group can carry. The profiles file stores an icon by the name
 //! given here, so the names stay as they are once released.
 
+use pathfinder_color::ColorU;
+use warp_core::ui::theme::Fill;
+use zap_ng_ssh_manager::profiles::color_rgb;
+
 use crate::ui_components::icons::Icon;
 
 /// The icons offered, each with the name it is stored under, in the order the picker shows
@@ -62,6 +66,18 @@ pub fn profile_icon(name: &str) -> Icon {
 /// The icon of a group: its own, or a folder where it has none.
 pub fn group_icon(name: &str) -> Icon {
     icon_by_name(name).unwrap_or(Icon::Folder)
+}
+
+/// A colour as the profiles store it (`#rrggbb` or `#rgb`); none when it is empty or
+/// written another way.
+pub fn stored_color(color: &str) -> Option<ColorU> {
+    color_rgb(color).map(|[red, green, blue]| ColorU::new(red, green, blue, 255))
+}
+
+/// The colour an icon is drawn in: the profile's or the group's own, or `fallback` where
+/// it has none.
+pub fn tint(color: &str, fallback: Fill) -> Fill {
+    stored_color(color).map(Fill::Solid).unwrap_or(fallback)
 }
 
 /// The names of the icons whose name contains `query`, in the picker's order.
