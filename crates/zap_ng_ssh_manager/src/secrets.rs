@@ -108,20 +108,6 @@ pub fn copy_secrets_from_service<'a>(
     Ok(copied)
 }
 
-/// Removes every secret saved for `node_ids` from ZapNG's own service, and returns how many
-/// could not be removed.
-pub fn delete_secrets<'a>(node_ids: impl IntoIterator<Item = &'a str>) -> usize {
-    let mut failed = 0;
-    for node_id in node_ids {
-        for kind in KINDS {
-            if KeychainSecretStore.delete(node_id, kind).is_err() {
-                failed += 1;
-            }
-        }
-    }
-    failed
-}
-
 impl SshSecretStore for KeychainSecretStore {
     fn set(
         &self,

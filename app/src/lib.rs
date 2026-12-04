@@ -1057,9 +1057,9 @@ pub(crate) fn initialize_app(
     let (sqlite_data, writer_handles) = persistence::initialize(ctx);
     timer.mark_interval_end("SQLITE_INITIALIZED");
 
-    // SSH 管理器在主写线程外开自己的写连接(WAL + busy_timeout 保证安全)。
-    // 必须在 persistence::initialize 跑完 migration 之后才设路径,否则首个
-    // SshManager 操作可能撞 missing-table。
+    // The gist sync keeps its records through a connection of its own, beside the writer
+    // thread's. Its path is set only once `persistence::initialize` has run the migrations,
+    // so that the table it reads exists.
     zap_ng_ssh_manager::set_database_path(persistence::database_file_path());
 
     let persistence_writer = PersistenceWriter::new(writer_handles);

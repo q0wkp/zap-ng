@@ -1,20 +1,17 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; described the connection as the gist sync's.
 
-//! 全进程共享一个 `Mutex<SqliteConnection>` 给 SSH 管理器用。
+//! One connection to the application's database, shared by the whole process, for the gist
+//! sync's records (`sync_meta`).
 //!
-//! 现状: ZapNG 的主写入连接在专门的写线程里(see `app/src/persistence/sqlite.rs`)
-//! 通过 `ModelEvent` channel 异步处理。给 SSH 管理器接入那个事件总线要加 6+ enum
-//! 变体 + 跨 crate 的类型暴露,代价过高。
+//! The application's main writes go through its own writer thread. SQLite's WAL mode allows a
+//! second writing connection (writes exclude one another, and `busy_timeout` retries), so this
+//! crate opens one of its own; its writes happen only when a sync runs.
 //!
-//! 替代方案:**SQLite WAL 模式天然支持多写连接**(写互斥但带 busy_timeout 重试),
-//! 这里再开一个独立写连接,行为完全本地化在本 crate 里。SSH 管理器的写操作是
-//! 用户驱动(创建/删除节点),频率极低,与主写线程的冲突可忽略。
-//!
-//! 路径由调用方在初始化时传入(`set_database_path`),避免本 crate 直接依赖 app
-//! 层的 `database_file_path()`。未传路径时,`with_conn` 返回 `Err(NotInitialized)`。
+//! The application passes the database's path once at start (`set_database_path`), so that
+//! this crate does not depend on the application; before that, `with_conn` fails.
 
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
@@ -27,8 +24,8 @@ use diesel::sqlite::SqliteConnection;
 static DB_PATH: OnceLock<PathBuf> = OnceLock::new();
 static CONN: OnceLock<Mutex<SqliteConnection>> = OnceLock::new();
 
-/// 由 app 启动时调用一次,传入 sqlite db 文件路径。重复调用会被忽略
-/// (OnceLock 语义)。
+/// Called once when the application starts, with the path of its SQLite database. Later
+/// calls are ignored.
 pub fn set_database_path(path: PathBuf) {
     let _ = DB_PATH.set(path);
 }
@@ -36,7 +33,7 @@ pub fn set_database_path(path: PathBuf) {
 fn open() -> Result<SqliteConnection> {
     let path = DB_PATH
         .get()
-        .ok_or_else(|| anyhow!("warp_ssh_manager::db: database path not initialized"))?;
+        .ok_or_else(|| anyhow!("zap_ng_ssh_manager::db: database path not initialized"))?;
     let url = path.to_string_lossy();
     let mut conn = SqliteConnection::establish(&url)?;
     conn.batch_execute(
@@ -47,11 +44,11 @@ fn open() -> Result<SqliteConnection> {
     Ok(conn)
 }
 
-/// 锁内执行闭包。首次调用时 lazy 打开连接;后续调用复用。
+/// Runs `f` with the connection, which the first call opens.
 pub fn with_conn<R>(f: impl FnOnce(&mut SqliteConnection) -> Result<R>) -> Result<R> {
-    let mtx = CONN.get_or_init(|| Mutex::new(open().expect("warp_ssh_manager db open")));
+    let mtx = CONN.get_or_init(|| Mutex::new(open().expect("zap_ng_ssh_manager db open")));
     let mut guard = mtx
         .lock()
-        .map_err(|_| anyhow!("warp_ssh_manager db mutex poisoned"))?;
+        .map_err(|_| anyhow!("zap_ng_ssh_manager db mutex poisoned"))?;
     f(&mut guard)
 }

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use chrono::NaiveDateTime;
 use zap_ng_ssh_manager::{AuthType, NodeKind, SshNode, SshServerInfo};
 
 use super::*;
@@ -18,9 +17,6 @@ fn legacy() -> LegacyHosts {
             kind: NodeKind::Server,
             name: "web".into(),
             sort_order: 0,
-            created_at: NaiveDateTime::default(),
-            updated_at: NaiveDateTime::default(),
-            is_collapsed: false,
         }],
         servers: vec![server],
         credentials: Vec::new(),

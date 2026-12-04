@@ -507,7 +507,6 @@ path = [
     "crates/zap_ng_plugin/tests/fixtures/probe/Cargo.toml",
     "crates/zap_ng_plugin/tests/fixtures/probe/src/lib.rs",
     "crates/zap_ng_plugin/wit/plugin.wit",
-    "crates/zap_ng_ssh_manager/src/askpass.sh",
     "plugins/import-zap/plugin.toml",
     "WINDOWS_REMOVAL.csv",
 ]

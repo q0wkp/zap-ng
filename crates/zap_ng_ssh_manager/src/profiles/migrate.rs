@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use super::document::{CredentialKind, Profile, ProfileGroup, ProfilesDocument, SharedCredential};
 use super::settings::{AuthMethod, LoginScript, ProfileSettings};
-use crate::types::{
+use crate::legacy::{
     AuthType, NodeKind, OneKeyCredentialKind, SshNode, SshOneKeyCredential, SshServerInfo,
 };
 
@@ -155,9 +155,6 @@ pub fn read_legacy_hosts(
             kind,
             name: row.name,
             sort_order: row.sort_order,
-            created_at: Default::default(),
-            updated_at: Default::default(),
-            is_collapsed: false,
         });
     }
 
@@ -192,7 +189,6 @@ pub fn read_legacy_hosts(
             startup_command: row.startup_command,
             zmx_session: row.zmx_session,
             notes: row.notes,
-            last_connected_at: None,
         });
     }
 
@@ -218,8 +214,6 @@ pub fn read_legacy_hosts(
                 username: row.username,
                 kind,
                 key_path: row.key_path,
-                created_at: Default::default(),
-                updated_at: Default::default(),
             });
         }
     }

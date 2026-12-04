@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use chrono::NaiveDateTime;
-
 use super::*;
 
 fn node(id: &str, parent: Option<&str>, kind: NodeKind, name: &str) -> SshNode {
@@ -12,9 +10,6 @@ fn node(id: &str, parent: Option<&str>, kind: NodeKind, name: &str) -> SshNode {
         kind,
         name: name.into(),
         sort_order: 0,
-        created_at: NaiveDateTime::default(),
-        updated_at: NaiveDateTime::default(),
-        is_collapsed: false,
     }
 }
 
@@ -55,8 +50,6 @@ fn legacy() -> LegacyHosts {
             username: "ops".into(),
             kind: OneKeyCredentialKind::Key,
             key_path: Some("/keys/ops".into()),
-            created_at: NaiveDateTime::default(),
-            updated_at: NaiveDateTime::default(),
         }],
     }
 }

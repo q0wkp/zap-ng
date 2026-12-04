@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by Tianyu (Sky) Lu in 2026: made tempfile a regular dependency in place of futures-lite for the askpass helper, and dropped a Windows remark from a comment; renamed the Warp and Zap names to ZapNG.
+# Modified by Tianyu (Sky) Lu in 2026: made tempfile a regular dependency in place of futures-lite, and dropped a Windows remark from a comment; renamed the Warp and Zap names to ZapNG; dropped the dependencies only the tree of folders and servers used.
 
 [package]
 name = "zap_ng_ssh_manager"
@@ -14,11 +14,9 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 base64.workspace = true
-chrono.workspace = true
 command.workspace = true
-diesel = { workspace = true, features = ["chrono", "sqlite"] }
+diesel = { workspace = true, features = ["sqlite"] }
 dirs.workspace = true
-instant.workspace = true
 keyring.workspace = true
 log.workspace = true
 persistence.workspace = true
@@ -30,13 +28,10 @@ shell-escape.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 toml = "0.8.13"
-tokio = { workspace = true, features = ["time", "rt-multi-thread"] }
 uuid.workspace = true
 zap_ng_sync = { path = "../zap_ng_sync" }
 zeroize = "1.8"
 
 [dev-dependencies]
-diesel = { workspace = true, features = ["chrono", "sqlite", "returning_clauses_for_sqlite_3_35"] }
-diesel_migrations = "2.2.0"
 # 静态链接 SQLite,避免依赖系统级 sqlite3。
 libsqlite3-sys = { version = "0.33.0", features = ["bundled"] }
