@@ -239,10 +239,12 @@ fn the_menus_offer_what_each_row_allows() {
             );
             // A stored profile can be moved: out of its group, or into another; the group it
             // is in is listed and cannot be chosen.
-            let MenuItem::Submenu {
+            let Some(MenuItem::Submenu {
                 fields,
                 menu: targets,
-            } = &stored[4]
+            }) = stored
+                .iter()
+                .find(|item| matches!(item, MenuItem::Submenu { .. }))
             else {
                 panic!("expected the groups to move to");
             };
