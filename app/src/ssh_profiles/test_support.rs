@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! A secret store in memory, for tests that must not touch the keychain.
+//! A secret store in memory, for tests that must not touch the keychain: the unit tests and
+//! the integration tests, which run the whole app.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -26,6 +27,7 @@ fn kind_name(kind: SecretKind) -> &'static str {
 
 impl MemorySecretStore {
     /// The number of secrets stored.
+    #[cfg(test)]
     pub fn count(&self) -> usize {
         self.secrets.lock().unwrap().len()
     }

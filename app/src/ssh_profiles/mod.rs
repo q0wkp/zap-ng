@@ -17,7 +17,7 @@ mod selector_view;
 pub mod shell_prompt;
 pub mod startup_command_injector;
 pub mod su_password_injector;
-#[cfg(test)]
+#[cfg(any(test, feature = "integration_tests"))]
 pub(crate) mod test_support;
 pub mod tree_view;
 pub mod widgets;
@@ -29,6 +29,8 @@ pub(crate) use model::legacy_hosts_in_database;
 pub use model::{SshProfiles, SshProfilesEvent};
 pub use prompt_view::{SshPromptEvent, SshPromptView, UsernameRequest};
 pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};
+#[cfg(feature = "integration_tests")]
+pub use selector_view::SshProfileSelectorAction;
 
 /// What the profile editor is opened on.
 #[derive(Clone, Debug)]

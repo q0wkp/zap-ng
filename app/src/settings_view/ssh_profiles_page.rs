@@ -1080,6 +1080,15 @@ impl SettingsWidget for SshProfilesWidget {
 }
 
 impl SshProfilesPageView {
+    /// Scrolls the list and the Advanced tab to `start` pixels from their top.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn scroll_tabs_to(&mut self, start: f32, ctx: &mut ViewContext<Self>) {
+        let start = warpui::units::Pixels::new(start);
+        self.list_scroll_state.scroll_to(start);
+        self.advanced_scroll_state.scroll_to(start);
+        ctx.notify();
+    }
+
     fn render_profiles_tab(&self, appearance: &Appearance) -> Box<dyn Element> {
         let mut list = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
         for row in &self.rows {

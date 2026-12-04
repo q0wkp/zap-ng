@@ -356,6 +356,12 @@ impl SshProfileTree {
         ctx.notify();
     }
 
+    /// Gives the keys to the filter box, as a click into it does.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn focus_filter(&mut self, ctx: &mut ViewContext<Self>) {
+        ctx.focus(&self.filter_editor);
+    }
+
     fn row(&self, id: &TreeRowId) -> Option<&TreeRow> {
         self.rows.iter().find(|row| row.id() == *id)
     }

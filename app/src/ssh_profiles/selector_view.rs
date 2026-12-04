@@ -425,6 +425,23 @@ impl SshProfileSelector {
         }
     }
 
+    /// Chooses the first listed row that opens a whole group, as a click on it does. Returns
+    /// whether there was one.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn choose_first_open_group_row(&mut self, ctx: &mut ViewContext<Self>) -> bool {
+        let index = self
+            .shown
+            .iter()
+            .position(|option| matches!(option.action, SelectorAction::OpenGroup { .. }));
+        match index {
+            Some(index) => {
+                self.choose(index, ctx);
+                true
+            }
+            None => false,
+        }
+    }
+
     fn confirm_open_group(&mut self, ctx: &mut ViewContext<Self>) {
         let Some(question) = self.question.take() else {
             return;

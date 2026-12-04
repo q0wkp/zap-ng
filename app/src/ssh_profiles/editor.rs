@@ -1272,9 +1272,18 @@ impl SshProfileEditor {
     }
 
     /// Keeps secrets in `store` and not in the keychain.
-    #[cfg(test)]
-    fn set_store(&mut self, store: Arc<dyn SshSecretStore>) {
+    #[cfg(any(test, feature = "integration_tests"))]
+    pub(crate) fn set_store(&mut self, store: Arc<dyn SshSecretStore>) {
         self.store = store;
+    }
+
+    /// Scrolls both columns to `start` pixels from their top.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn scroll_columns_to(&mut self, start: f32, ctx: &mut ViewContext<Self>) {
+        let start = warpui::units::Pixels::new(start);
+        self.left_scroll.scroll_to(start);
+        self.right_scroll.scroll_to(start);
+        ctx.notify();
     }
 
     #[cfg(test)]

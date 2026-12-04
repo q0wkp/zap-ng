@@ -396,7 +396,7 @@ impl SshAskpass {
     }
 
     /// Puts `question` among those waiting for the user, as ssh's askpass process does.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "integration_tests"))]
     pub fn ask_for_test(
         &mut self,
         question: Question,

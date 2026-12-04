@@ -86,7 +86,7 @@ mod nav;
 mod network_page;
 pub mod pane_manager;
 mod plugins_page;
-mod ssh_profiles_page;
+pub(crate) mod ssh_profiles_page;
 // ZapNG Wave 3-1:`platform` / `platform_page` 随 `OzCloudAPIKeys` settings 入口 +
 // ZapNG Inc 云端 API key 管理 UI 一同物理删。
 // ZapNG Wave 6-8:`referrals_page` / `show_blocks_view` 随 `ReferralsClient` /

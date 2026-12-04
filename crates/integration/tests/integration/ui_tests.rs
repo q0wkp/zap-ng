@@ -361,6 +361,12 @@ integration_tests! {
     #[ignore = "Manual test: requires real display for frame capture"]
     test_video_recording,
 
+    // Pictures of the SSH profile manager's views — require a real display, run manually
+    #[ignore = "Manual test: requires real display for frame capture"]
+    test_ssh_profiles_ui,
+    #[ignore = "Manual test: requires real display for frame capture"]
+    test_ssh_profiles_ui_zh_cn,
+
     // SFTP browser popup tests
     test_sftp_pane_opens_in_workspace,
     test_sftp_pane_focus_and_keyboard,

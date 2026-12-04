@@ -220,6 +220,12 @@ impl SshProfiles {
         )
     }
 
+    /// Keeps the profiles' secrets in `secrets` and not in the keychain.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn set_secret_store(&mut self, secrets: Box<dyn SshSecretStore>) {
+        self.secrets = secrets;
+    }
+
     fn save(&self) {
         if self.load_error.is_some() {
             return;
