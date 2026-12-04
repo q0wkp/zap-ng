@@ -41,7 +41,7 @@ pub struct GroupRow {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProfileRow {
     pub profile: Profile,
-    /// The line beside the name: who it logs in as, and where.
+    /// The muted text beside the name, as every list of profiles shows it.
     pub description: String,
     /// The profile's colour with what it inherits; empty for none.
     pub color: String,
@@ -111,7 +111,7 @@ fn push_group(
                 return None;
             }
             let resolved = document.resolve(profile);
-            let description = resolved.suggested_name();
+            let description = resolved.description().to_string();
             if !options.filter.is_empty()
                 && !ProfilesDocument::matches_filter(profile, &description, options.filter)
             {
@@ -164,7 +164,7 @@ pub struct BaseChoice {
     /// The names of the groups it is in, from the top down; for a built-in profile, the name
     /// of its made-up group.
     pub group_path: Vec<String>,
-    /// Who it logs in as, and where.
+    /// The muted text beside the name, as every list of profiles shows it.
     pub description: String,
 }
 
@@ -182,7 +182,7 @@ pub fn base_profile_choices(
         } else {
             Vec::new()
         };
-        let description = document.resolve(&profile).suggested_name();
+        let description = document.resolve(&profile).description().to_string();
         BaseChoice {
             profile,
             group_path,

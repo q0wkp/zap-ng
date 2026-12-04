@@ -134,7 +134,7 @@ fn a_profile_row_says_who_logs_in_where_and_where_it_comes_from() {
             ListRow::Group(_) => None,
         })
         .collect();
-    assert_eq!(profiles[0].description, "deploy@solo.lan:22");
+    assert_eq!(profiles[0].description, "solo.lan");
     assert_eq!(profiles[0].color, "#5cb85c");
     assert_eq!(profiles[0].origin, ProfileOrigin::Stored);
     assert_eq!(profiles.last().unwrap().origin, ProfileOrigin::Imported);
@@ -243,7 +243,7 @@ fn a_new_profile_starts_from_the_template_or_a_profile_that_is_not_hidden() {
         .collect();
     assert_eq!(names, ["paris", "web", "solo", "bastion (.ssh/config)"]);
     assert_eq!(others[0].group_path, ["prod", "eu"]);
-    assert_eq!(others[0].description, "root@paris.example:22");
+    assert_eq!(others[0].description, "paris.example");
     assert!(others[2].group_path.is_empty());
     assert_eq!(others[3].group_path, ["Imported from .ssh/config"]);
 }

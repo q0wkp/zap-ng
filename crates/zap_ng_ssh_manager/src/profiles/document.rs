@@ -551,7 +551,8 @@ impl ProfilesDocument {
 }
 
 impl ResolvedProfile {
-    /// The line under the profile's name in the lists.
+    /// The muted text beside the profile's name in every list (the selector, the tree, the
+    /// settings, the profiles a new one starts from): the host, as in Tabby.
     pub fn description(&self) -> &str {
         &self.settings.host
     }
