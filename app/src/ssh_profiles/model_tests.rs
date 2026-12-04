@@ -79,3 +79,15 @@ fn a_profile_is_found_among_the_stored_and_the_built_in_ones() {
     );
     assert!(model.find("").is_none());
 }
+
+#[test]
+fn a_migrated_profile_deleted_since_does_not_come_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let (profiles, state) = paths(&directory);
+    let mut model = SshProfiles::load(profiles.clone(), state.clone(), Some(legacy()), Vec::new());
+    assert!(model.document.delete_profile("s1").is_some());
+    model.save();
+
+    let again = SshProfiles::load(profiles, state, Some(legacy()), Vec::new());
+    assert!(again.document().profiles.is_empty());
+}

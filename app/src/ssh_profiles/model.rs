@@ -117,12 +117,20 @@ impl SshProfiles {
             load_error,
         };
         if model.load_error.is_none() {
+            // Only what was not turned into profiles before: a profile deleted since stays so.
+            let legacy = legacy
+                .map(|legacy| legacy.without(&model.state.migrated))
+                .filter(|legacy| legacy.ids().next().is_some());
             if let Some(legacy) = legacy {
-                let before = document.clone();
                 migrate_legacy_hosts(&mut document, &legacy, &local_user());
-                if document != before {
-                    model.document = document.clone();
-                    model.save();
+                model.document = document.clone();
+                model.save();
+                model
+                    .state
+                    .migrated
+                    .extend(legacy.ids().map(str::to_string));
+                if let Err(error) = save_state(&model.state_path, &model.state) {
+                    log::warn!("ssh profiles: {error}");
                 }
             }
         }
@@ -195,6 +203,27 @@ impl SshProfiles {
     pub fn note_launch(&mut self, profile: &Profile, ctx: &mut ModelContext<Self>) {
         let limit = self.document.options.show_recent_profiles;
         self.update_state(ctx, |state| state.note_launch(profile, limit));
+    }
+
+    /// Reads the profiles file again, after something else wrote it (a download of the
+    /// settings sync), and tells the views.
+    pub fn reload(&mut self, ctx: &mut ModelContext<Self>) {
+        match load_profiles(&self.profiles_path) {
+            Ok(document) => {
+                self.document = document;
+                self.load_error = None;
+            }
+            Err(error) => {
+                log::error!("ssh profiles: {error}");
+                self.load_error = Some(error.to_string());
+            }
+        }
+        ctx.emit(SshProfilesEvent::Changed);
+    }
+
+    /// Where the profiles are stored.
+    pub fn profiles_path(&self) -> &std::path::Path {
+        &self.profiles_path
     }
 
     /// Reads `~/.ssh/config` again.

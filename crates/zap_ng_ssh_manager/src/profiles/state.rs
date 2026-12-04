@@ -4,7 +4,7 @@
 //! What the profile manager remembers about its use, apart from the profiles themselves: the
 //! profiles used recently and which groups are folded.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +20,11 @@ pub struct ManagerState {
     /// The folded groups, by id.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub collapsed: BTreeMap<String, bool>,
+    /// The ids of the earlier SSH manager's folders, servers and credentials already turned
+    /// into groups, profiles and shared credentials, so that one deleted since is not added
+    /// again.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub migrated: BTreeSet<String>,
 }
 
 impl ManagerState {

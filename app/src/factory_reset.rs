@@ -118,6 +118,20 @@ fn remove_secrets(app: &mut AppContext) {
         }
         Err(error) => log::warn!("Can't list the SSH servers to remove their secrets: {error:#}"),
     }
+    // The SSH profiles' are saved under the ids of the profiles, the shared credentials and
+    // the keys.
+    use zap_ng_ssh_manager::profiles::{PROFILES_FILE_NAME, load_profiles, sync::secret_slots};
+    use zap_ng_ssh_manager::secrets::SshSecretStore as _;
+    match load_profiles(&warp_core::paths::config_local_dir().join(PROFILES_FILE_NAME)) {
+        Ok(document) => {
+            for (owner, kind) in secret_slots(&document) {
+                if let Err(error) = zap_ng_ssh_manager::KeychainSecretStore.delete(&owner, kind) {
+                    log::warn!("A secret of an SSH profile could not be removed: {error}");
+                }
+            }
+        }
+        Err(error) => log::warn!("Can't read the SSH profiles to remove their secrets: {error}"),
+    }
     if let Err(error) = app.secure_storage().remove_all_values() {
         log::warn!("Can't remove the saved secrets: {error}");
     }

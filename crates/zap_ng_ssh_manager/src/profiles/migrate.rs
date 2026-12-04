@@ -20,6 +20,27 @@ pub struct LegacyHosts {
     pub credentials: Vec<SshOneKeyCredential>,
 }
 
+impl LegacyHosts {
+    /// The ids of everything in it.
+    pub fn ids(&self) -> impl Iterator<Item = &str> {
+        self.nodes.iter().map(|node| node.id.as_str()).chain(
+            self.credentials
+                .iter()
+                .map(|credential| credential.id.as_str()),
+        )
+    }
+
+    /// Leaves out what `done` names.
+    pub fn without(mut self, done: &std::collections::BTreeSet<String>) -> Self {
+        self.nodes.retain(|node| !done.contains(&node.id));
+        self.servers
+            .retain(|server| !done.contains(&server.node_id));
+        self.credentials
+            .retain(|credential| !done.contains(&credential.id));
+        self
+    }
+}
+
 /// Adds the earlier hosts to `document`: a folder becomes a group and a server a profile, both
 /// under the id they had, so that the secrets stored under those ids in the keychain stay
 /// theirs. What `document` already holds under an id is left as it is, so running it again

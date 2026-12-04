@@ -19,26 +19,27 @@ use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
-use zap_ng_ssh_manager::{with_conn, DbVersionStore, SshSyncProvider, SyncMetaRepository};
+use zap_ng_ssh_manager::profiles::sync::ProfilesSyncProvider;
+use zap_ng_ssh_manager::{DbVersionStore, KeychainSecretStore, SyncMetaRepository, with_conn};
 use zap_ng_sync::{
     GistClient, GistClientError, SyncEngine, SyncEngineError, SyncPlatform, SyncResult,
 };
 
-use super::settings_page::{
-    render_body_item, AdditionalInfo, LocalOnlyIconState, MatchData, PageType, SettingsPageEvent,
-    SettingsPageMeta, SettingsWidget, ToggleState,
-};
 use super::SettingsSection;
+use super::settings_page::{
+    AdditionalInfo, LocalOnlyIconState, MatchData, PageType, SettingsPageEvent, SettingsPageMeta,
+    SettingsWidget, ToggleState, render_body_item,
+};
 use crate::appearance::Appearance;
 use crate::editor::{EditorView, SingleLineEditorOptions, TextOptions};
 use crate::settings::{
-    CloudSyncSettings, CloudSyncTokenStore, DriveSyncBackend, SyncPlatformSetting,
-    DRIVE_GIST_TOKEN_KEY, DRIVE_PASSPHRASE_KEY, DRIVE_S3_SECRET_KEY, DRIVE_WEBDAV_PASSWORD_KEY,
-    GITEE_TOKEN_KEY, GITHUB_TOKEN_KEY,
+    CloudSyncSettings, CloudSyncTokenStore, DRIVE_GIST_TOKEN_KEY, DRIVE_PASSPHRASE_KEY,
+    DRIVE_S3_SECRET_KEY, DRIVE_WEBDAV_PASSWORD_KEY, DriveSyncBackend, GITEE_TOKEN_KEY,
+    GITHUB_TOKEN_KEY, SyncPlatformSetting,
 };
-use crate::ssh_manager::{SshTreeChangedEvent, SshTreeChangedNotifier};
+use crate::ssh_profiles::{SshProfiles, SshProfilesEvent};
 use crate::view_components::dropdown::{Dropdown, DropdownItem};
-use crate::zap_ng_drive_sync::{disable_drive_sync, enable_drive_sync, DriveSyncConfig};
+use crate::zap_ng_drive_sync::{DriveSyncConfig, disable_drive_sync, enable_drive_sync};
 
 const INPUT_AREA_MAX_WIDTH: f32 = 420.0;
 const BUTTON_PADDING: f32 = 6.0;
@@ -77,6 +78,14 @@ fn sync_engine() -> SyncEngine<GistClient> {
         Some(how) => client.taking_over(zap_ng_sync::ZAP_GIST, how),
         None => client,
     })
+}
+
+/// The synced section that carries the SSH profiles and their secrets.
+fn ssh_profiles_provider() -> ProfilesSyncProvider<KeychainSecretStore> {
+    ProfilesSyncProvider::new(
+        warp_core::paths::config_local_dir().join(zap_ng_ssh_manager::profiles::PROFILES_FILE_NAME),
+        KeychainSecretStore,
+    )
 }
 
 fn localize_gist_error(error: &GistClientError) -> String {
@@ -224,7 +233,7 @@ pub struct CloudSyncPageView {
     /// 自动同步开关状态
     auto_sync_mouse: MouseStateHandle,
     auto_sync_switch: SwitchStateHandle,
-    /// 自动同步抑制计数 — 大于 0 时跳过 SshTreeChanged 触发的自动上传，每次事件递减
+    /// 自动同步抑制计数 — 大于 0 时跳过 SSH profile 变更触发的自动上传，每次事件递减
     suppress_auto_upload: u8,
     drive_switch: SwitchStateHandle,
     drive_backend_dropdown: ViewHandle<Dropdown<CloudSyncPageAction>>,
@@ -566,9 +575,9 @@ impl CloudSyncPageView {
 
         // 订阅 SSH 树变更事件，用于自动同步上传
         ctx.subscribe_to_model(
-            &SshTreeChangedNotifier::handle(ctx),
+            &SshProfiles::handle(ctx),
             move |me: &mut Self, _, event, ctx| {
-                me.handle_ssh_tree_changed(event, ctx);
+                me.handle_ssh_profiles_changed(event, ctx);
             },
         );
 
@@ -599,7 +608,7 @@ impl CloudSyncPageView {
                     ctx.spawn(
                         async move {
                             let engine = sync_engine();
-                            let provider = SshSyncProvider::new();
+                            let provider = ssh_profiles_provider();
                             let version_store = DbVersionStore;
                             engine
                                 .download(sync_platform, &spawn_token, &[&provider], &version_store)
@@ -609,10 +618,9 @@ impl CloudSyncPageView {
                         move |view, result, ctx| {
                             match &result {
                                 Ok(SyncResult::Success { .. }) => {
-                                    view.suppress_auto_upload = 2;
-                                    SshTreeChangedNotifier::handle(ctx).update(ctx, |_, ctx| {
-                                        ctx.emit(SshTreeChangedEvent::TreeChanged);
-                                    });
+                                    view.suppress_auto_upload = 1;
+                                    SshProfiles::handle(ctx)
+                                        .update(ctx, |profiles, ctx| profiles.reload(ctx));
                                     view.refresh_sync_cache();
                                     ctx.notify();
                                 }
@@ -664,7 +672,7 @@ impl CloudSyncPageView {
     /// 必须从本 View 的 render 路径调用,以保证点击事件可路由回 handle_action
     /// (overlay 由 SettingsView 渲染会丢失 view chain)。
     fn build_modal_element(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
-        use crate::ui_components::dialog::{dialog_styles, Dialog};
+        use crate::ui_components::dialog::{Dialog, dialog_styles};
         if self.conflict_visible {
             let description_text = if self.conflict_local_version == self.conflict_remote_version {
                 crate::t!("settings-cloud-sync-conflict-description-equal")
@@ -914,7 +922,7 @@ impl CloudSyncPageView {
         ctx.spawn(
             async move {
                 let engine = sync_engine();
-                let provider = SshSyncProvider::new();
+                let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
                     .upload(platform, &spawn_token, &[&provider], &version_store)
@@ -963,7 +971,7 @@ impl CloudSyncPageView {
         ctx.spawn(
             async move {
                 let engine = sync_engine();
-                let provider = SshSyncProvider::new();
+                let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
                     .download(platform, &token, &[&provider], &version_store)
@@ -1011,7 +1019,7 @@ impl CloudSyncPageView {
         ctx.spawn(
             async move {
                 let engine = sync_engine();
-                let provider = SshSyncProvider::new();
+                let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
                     .force_upload(platform, &token, &[&provider], &version_store)
@@ -1031,20 +1039,23 @@ impl CloudSyncPageView {
         );
     }
 
-    /// 处理 SSH 树变更事件 — 自动同步上传的入口
-    fn handle_ssh_tree_changed(
+    /// A change of the SSH profiles starts the automatic upload, unless it is the change a
+    /// download just made.
+    fn handle_ssh_profiles_changed(
         &mut self,
-        event: &SshTreeChangedEvent,
+        event: &SshProfilesEvent,
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
-            SshTreeChangedEvent::TreeChanged => {
+            SshProfilesEvent::Changed => {
                 if self.suppress_auto_upload > 0 {
                     self.suppress_auto_upload -= 1;
                     return;
                 }
                 self.spawn_auto_upload(ctx);
             }
+            // The recent profiles and the folded groups belong to this machine.
+            SshProfilesEvent::StateChanged => {}
         }
     }
 
@@ -1081,7 +1092,7 @@ impl CloudSyncPageView {
             async move {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 let engine = sync_engine();
-                let provider = SshSyncProvider::new();
+                let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
                     .upload(platform, &spawn_token, &[&provider], &version_store)
@@ -1274,10 +1285,9 @@ impl TypedActionView for CloudSyncPageView {
                         // 非冲突结局:清掉 conflict_token,避免 PAT 长期驻留在 view 内存
                         self.conflict_token.clear();
                         if direction == SyncDirection::Download {
-                            self.suppress_auto_upload = 2;
-                            SshTreeChangedNotifier::handle(ctx).update(ctx, |_, ctx| {
-                                ctx.emit(SshTreeChangedEvent::TreeChanged);
-                            });
+                            self.suppress_auto_upload = 1;
+                            SshProfiles::handle(ctx)
+                                .update(ctx, |profiles, ctx| profiles.reload(ctx));
                         }
                     }
                     Ok(SyncResult::Conflict {
