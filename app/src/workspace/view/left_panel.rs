@@ -48,7 +48,7 @@ use crate::server::telemetry::CodePanelsFileOpenEntrypoint;
 use crate::server::telemetry::{FileTreeSource, WarpDriveSource};
 use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
 use crate::skill_manager::{SkillManagerPanel, SkillManagerPanelEvent};
-use crate::ssh_manager::SshManagerPanel;
+use crate::ssh_profiles::tree_view::SshProfileTree;
 use crate::terminal::model::session::Session;
 use crate::terminal::resizable_data::{ModalType, ResizableData};
 use crate::ui_components::buttons::{icon_button, icon_button_with_color};
@@ -131,22 +131,6 @@ pub enum LeftPanelEvent {
         conversation_title: String,
         terminal_view_id: Option<warpui::EntityId>,
     },
-    /// 用户从 SSH 管理器树点击 server / 双击 / 右键 "编辑" → 主窗口应在中央
-    /// 区开/聚焦 `SshServerPane`(具体 `WorkspaceView::open_ssh_server`)。
-    OpenSshServerEditor {
-        node_id: String,
-    },
-    /// 用户从 SSH 管理器右键 "连接" → 主窗口在新 terminal pane 跑 `ssh ...`
-    /// 并启动 SecretInjector(Commit 3 实施;当前为占位事件)。
-    OpenSshTerminal {
-        node_id: String,
-        server: zap_ng_ssh_manager::SshServerInfo,
-    },
-    /// 用户从 SSH 管理器右键 "SFTP 浏览" → 主窗口开 SFTP 文件浏览器 pane。
-    OpenSftpPane {
-        node_id: String,
-        server: zap_ng_ssh_manager::SshServerInfo,
-    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,7 +209,7 @@ pub struct LeftPanelView {
     close_button_mouse_state: MouseStateHandle,
     warp_drive_view: ViewHandle<DrivePanel>,
     conversation_list_view: ViewHandle<ConversationListView>,
-    ssh_manager_view: ViewHandle<SshManagerPanel>,
+    ssh_manager_view: ViewHandle<SshProfileTree>,
     server_file_browser_view: ViewHandle<ServerFileBrowserView>,
     skill_manager_view: ViewHandle<SkillManagerPanel>,
     active_view: active_view_state::ActiveViewState,
@@ -272,34 +256,9 @@ impl LeftPanelView {
         };
         let warp_drive_view = ctx.add_typed_action_view(DrivePanel::new);
         let conversation_list_view = ctx.add_typed_action_view(ConversationListView::new);
-        let ssh_manager_view = ctx.add_typed_action_view(SshManagerPanel::new);
+        let ssh_manager_view = ctx.add_typed_action_view(SshProfileTree::new);
         let server_file_browser_view = ctx.add_typed_action_view(ServerFileBrowserView::new);
         let skill_manager_view = ctx.add_typed_action_view(SkillManagerPanel::new);
-        ctx.subscribe_to_view(&ssh_manager_view, |_me, _, event, ctx| {
-            use crate::ssh_manager::SshManagerPanelEvent;
-            match event {
-                SshManagerPanelEvent::OpenServerEditor { node_id } => {
-                    ctx.emit(LeftPanelEvent::OpenSshServerEditor {
-                        node_id: node_id.clone(),
-                    });
-                }
-                SshManagerPanelEvent::OpenSshTerminal { node_id, server } => {
-                    ctx.emit(LeftPanelEvent::OpenSshTerminal {
-                        node_id: node_id.clone(),
-                        server: server.clone(),
-                    });
-                }
-                SshManagerPanelEvent::OpenSftpPane { node_id, server } => {
-                    ctx.emit(LeftPanelEvent::OpenSftpPane {
-                        node_id: node_id.clone(),
-                        server: server.clone(),
-                    });
-                }
-                SshManagerPanelEvent::PersistenceError(msg) => {
-                    log::error!("ssh_manager persistence error: {msg}");
-                }
-            }
-        });
         ctx.subscribe_to_view(&skill_manager_view, |_me, _, event, ctx| match event {
             SkillManagerPanelEvent::OpenSkillFile { path } => {
                 let reference = SkillManager::as_ref(ctx).reference_for_skill_path(path);

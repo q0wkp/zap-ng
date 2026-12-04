@@ -25,7 +25,6 @@ pub mod su_password_injector;
 #[allow(unused_imports)]
 pub use candidates::CandidatesViewModel;
 pub use notifier::{SshTreeChangedEvent, SshTreeChangedNotifier};
-pub use panel::SshManagerPanel;
 // Re-exports for downstream UI consumers (Commit 2b).
 #[allow(unused_imports)]
-pub use panel::{SshManagerPanelAction, SshManagerPanelEvent};
+pub use panel::{SshManagerPanel, SshManagerPanelAction, SshManagerPanelEvent};

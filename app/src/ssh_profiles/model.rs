@@ -160,6 +160,37 @@ impl SshProfiles {
         model
     }
 
+    /// A model on the files in `directory` holding `document`, for tests.
+    #[cfg(test)]
+    pub fn for_test_with(
+        directory: &std::path::Path,
+        document: ProfilesDocument,
+        builtins: Vec<Profile>,
+    ) -> Self {
+        let profiles_path = directory.join(PROFILES_FILE_NAME);
+        save_profiles(&profiles_path, &document).expect("the profiles file can be written");
+        Self::load(
+            profiles_path,
+            directory.join(STATE_FILE_NAME),
+            None,
+            builtins,
+        )
+    }
+
+    /// A model without profiles, for tests of views that only need one to exist. Its files,
+    /// written when something changes it, go to a directory of its own.
+    #[cfg(test)]
+    pub fn mock() -> Self {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-ssh-profiles-test-{}", uuid::Uuid::new_v4()));
+        Self::load(
+            directory.join(PROFILES_FILE_NAME),
+            directory.join(STATE_FILE_NAME),
+            None,
+            vec![zap_ng_ssh_manager::profiles::template_profile()],
+        )
+    }
+
     fn save(&self) {
         if self.load_error.is_some() {
             return;

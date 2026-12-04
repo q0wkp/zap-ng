@@ -5717,15 +5717,6 @@ impl Workspace {
                     ctx,
                 );
             }
-            LeftPanelEvent::OpenSshServerEditor { node_id } => {
-                self.open_ssh_server(node_id.clone(), ctx);
-            }
-            LeftPanelEvent::OpenSshTerminal { node_id, server } => {
-                self.open_ssh_terminal(node_id.clone(), server.clone(), ctx);
-            }
-            LeftPanelEvent::OpenSftpPane { node_id, server: _ } => {
-                self.open_sftp_pane(node_id.clone(), ctx);
-            }
         }
     }
 
