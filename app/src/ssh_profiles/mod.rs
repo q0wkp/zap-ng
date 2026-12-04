@@ -9,3 +9,15 @@ mod model;
 
 pub use askpass::{SshAskpass, SshAskpassEvent};
 pub use model::{SshProfiles, SshProfilesEvent};
+
+/// What the profile editor is opened on.
+#[derive(Clone, Debug)]
+pub enum SshEditTarget {
+    /// A profile: a stored one, or a new one (not yet in the document) to be saved.
+    Profile(zap_ng_ssh_manager::profiles::Profile),
+    /// A group: its name, and the defaults of its profiles. A group not yet in the document
+    /// is created on save.
+    Group(zap_ng_ssh_manager::profiles::ProfileGroup),
+    /// The defaults of every profile.
+    GlobalDefaults,
+}

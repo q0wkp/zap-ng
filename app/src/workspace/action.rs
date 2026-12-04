@@ -265,6 +265,15 @@ pub enum WorkspaceAction {
     },
     /// 打开/关闭左侧 panel 的 SSH 管理器视图(ZapNG 独有)。
     ToggleSshManager,
+    /// Opens the SSH profile selector.
+    OpenSshProfileSelector,
+    /// Opens a tab connected to an SSH profile; `note_recent` puts it among the recent ones.
+    LaunchSshProfile {
+        profile: Box<zap_ng_ssh_manager::profiles::Profile>,
+        note_recent: bool,
+    },
+    /// Opens the SSH profile editor.
+    EditSshProfile(Box<crate::ssh_profiles::SshEditTarget>),
     /// 打开/关闭左侧 panel 的 Skill 管理器视图(ZapNG 独有)。
     ToggleSkillManager,
     AddTabWithShell {
@@ -870,6 +879,9 @@ impl WorkspaceAction {
             | AddTerminalTab { .. }
             | OpenSshTerminal { .. }
             | ToggleSshManager
+            | OpenSshProfileSelector
+            | LaunchSshProfile { .. }
+            | EditSshProfile(_)
             | ToggleSkillManager
             | AddTabWithShell { .. }
             | AddGetStartedTab

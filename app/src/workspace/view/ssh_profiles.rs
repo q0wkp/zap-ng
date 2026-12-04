@@ -134,4 +134,15 @@ impl Workspace {
                 .update(ctx, |profiles, ctx| profiles.note_launch(profile, ctx));
         }
     }
+
+    /// Shows the profile selector.
+    pub(super) fn open_ssh_profile_selector(&mut self, _ctx: &mut ViewContext<Self>) {}
+
+    /// Shows the profile editor on `target`.
+    pub(super) fn open_ssh_profile_editor(
+        &mut self,
+        _target: &crate::ssh_profiles::SshEditTarget,
+        _ctx: &mut ViewContext<Self>,
+    ) {
+    }
 }

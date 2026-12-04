@@ -23160,6 +23160,12 @@ impl TypedActionView for Workspace {
                     self.toggle_left_panel_view(&LeftPanelAction::WarpDrive, is_showing, ctx);
                 }
             }
+            OpenSshProfileSelector => self.open_ssh_profile_selector(ctx),
+            LaunchSshProfile {
+                profile,
+                note_recent,
+            } => self.launch_ssh_profile(profile, *note_recent, ctx),
+            EditSshProfile(target) => self.open_ssh_profile_editor(target, ctx),
             ToggleSshManager => {
                 let is_showing =
                     self.left_panel_view.as_ref(ctx).active_view() == ToolPanelView::SshManager;
