@@ -5,7 +5,7 @@
 
 //! SFTP 文件浏览器 pane(中央 pane,通过 SSH profile 的菜单打开)。
 //!
-//! 仿 `ssh_server_pane.rs` 的极简结构。pane 不持久化(
+//! pane 不持久化(
 //! `LeafContents::Sftp { .. }` 在 `is_persisted()` 返回 false),
 //! 业务数据走 SFTP 连接操作。
 //! author: logic

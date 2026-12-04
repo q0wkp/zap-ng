@@ -95,7 +95,7 @@ impl PtyRecorder {
     }
 
     /// Returns a clone of the inactive PTY-reads broadcast receiver,
-    /// for non-recording listeners(SSH manager 的 SecretInjector 用)。
+    /// for non-recording listeners (an SSH profile's session reads the output through it)。
     /// Wasm / no-local_fs 版本永远是 `None`。
     pub fn inactive_pty_reads_rx(&self) -> Option<InactiveReceiver<Arc<Vec<u8>>>> {
         self.pty_reads_rx.clone()

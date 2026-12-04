@@ -42,7 +42,7 @@ define_settings_group!(SshSettings,
             private: false,
             storage_key: "SplitPaneOnSameSshHost",
             toml_path: "warpify.ssh.split_pane_on_same_host",
-            description: "Whether splitting a pane whose shell is in an SSH session opens the new pane on the same host, by running the same ssh command (or connecting through the SSH manager with the server's saved credentials) and then changing to the same directory there. Splitting with a chosen shell always opens a local shell.",
+            description: "Whether splitting a pane whose shell is in an SSH session opens the new pane on the same host, by running the same ssh command (or connecting to the same SSH profile, with its saved credentials) and then changing to the same directory there. Splitting with a chosen shell always opens a local shell.",
         },
         prefer_official_extension: PreferOfficialSshExtension {
             type: bool,
