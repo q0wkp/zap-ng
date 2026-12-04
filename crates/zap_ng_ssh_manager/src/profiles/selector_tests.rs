@@ -220,3 +220,48 @@ fn a_single_step_wraps_and_a_page_stops_at_the_ends() {
     assert_eq!(move_selection(9, 5, 0), 4);
     assert_eq!(move_selection(2, 0, 1), 0);
 }
+
+#[test]
+fn opening_a_group_takes_its_profiles_and_those_of_the_groups_in_it_but_not_hidden_ones() {
+    let (mut document, _, _) = sample();
+    document.groups.push(ProfileGroup {
+        id: "inner".into(),
+        name: "eu".into(),
+        parent: "g".into(),
+        ..Default::default()
+    });
+    stored(&mut document, "cache", "inner", "cache.example.com");
+    let names = |document: &ProfilesDocument, group: &str| {
+        let mut names: Vec<String> = group_profiles(document, group)
+            .into_iter()
+            .map(|profile| profile.name)
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(&document, "g"), ["cache", "db", "web"]);
+    assert_eq!(names(&document, "inner"), ["cache"]);
+    assert!(names(&document, "no such group").is_empty());
+
+    let db = document
+        .profiles
+        .iter()
+        .find(|p| p.name == "db")
+        .unwrap()
+        .id
+        .clone();
+    document.set_hidden(&db, true);
+    assert_eq!(names(&document, "g"), ["cache", "web"]);
+}
+
+#[test]
+fn a_colour_is_read_from_its_hexadecimal_forms_only() {
+    assert_eq!(color_rgb("#0d6efd"), Some([0x0d, 0x6e, 0xfd]));
+    assert_eq!(color_rgb(" #FFF "), Some([255, 255, 255]));
+    assert_eq!(color_rgb("#a1c"), Some([0xaa, 0x11, 0xcc]));
+    assert_eq!(color_rgb(""), None);
+    assert_eq!(color_rgb("red"), None);
+    assert_eq!(color_rgb("#12345"), None);
+    assert_eq!(color_rgb("#gggggg"), None);
+    assert_eq!(color_rgb("#ééé"), None);
+}

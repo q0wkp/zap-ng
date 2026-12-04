@@ -55,8 +55,8 @@ pub use questions::{
 };
 pub use quick_connect::{parse_quick_connect, quick_connect_string};
 pub use selector::{
-    GROUP_PATH_SEPARATOR, SelectorAction, SelectorGroup, SelectorOption, filter_options,
-    move_selection, selector_options,
+    GROUP_PATH_SEPARATOR, SelectorAction, SelectorGroup, SelectorOption, color_rgb,
+    filter_options, group_profiles, move_selection, selector_options,
 };
 pub use session_end::{InputTail, SessionEndAction, on_session_end};
 pub use settings::{

@@ -268,6 +268,58 @@ pub fn filter_options(
     shown
 }
 
+/// The profiles that opening a whole group connects to: those of the group and of the groups
+/// in it, the hidden ones left out, as the count on its row says.
+pub fn group_profiles(document: &ProfilesDocument, group: &str) -> Vec<Profile> {
+    fn find<'a>(
+        nodes: &'a [super::document::GroupNode],
+        group: &str,
+    ) -> Option<&'a super::document::GroupNode> {
+        nodes.iter().find_map(|node| {
+            if node.id == group {
+                Some(node)
+            } else {
+                find(&node.children, group)
+            }
+        })
+    }
+    let tree = document.group_tree(&[]);
+    find(&tree, group)
+        .map(|node| {
+            node.all_profiles()
+                .into_iter()
+                .filter(|profile| !document.is_hidden(&profile.id))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The red, green and blue of a profile's colour, written `#rrggbb` or `#rgb`. `None` for no
+/// colour or one written another way.
+pub fn color_rgb(color: &str) -> Option<[u8; 3]> {
+    let digits = color.trim().strip_prefix('#')?;
+    if !digits.chars().all(|digit| digit.is_ascii_hexdigit()) {
+        return None;
+    }
+    let channel = |text: &str| u8::from_str_radix(text, 16).ok();
+    match digits.len() {
+        6 => Some([
+            channel(&digits[0..2])?,
+            channel(&digits[2..4])?,
+            channel(&digits[4..6])?,
+        ]),
+        3 => {
+            let mut rgb = [0; 3];
+            for (index, digit) in digits.chars().enumerate() {
+                rgb[index] = channel(&digit.to_string())? * 17;
+            }
+            Some(rgb)
+        }
+        _ => None,
+    }
+}
+
 /// Where the selection lands after a key, in a list of `len` rows: it wraps around at the
 /// ends for a single step and stops at them for a page.
 pub fn move_selection(selected: usize, len: usize, delta: isize) -> usize {
