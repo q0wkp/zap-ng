@@ -117,11 +117,11 @@ fn a_profiles_menu_offers_what_can_be_done_with_it() {
     use ProfileMenuEntry::*;
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::Stored, false)),
-        [Run, Sftp, Duplicate, Hide, Delete]
+        [Edit, Run, Sftp, Duplicate, Hide, Delete]
     );
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::Stored, true)),
-        [Run, Sftp, Duplicate, Show, Delete]
+        [Edit, Run, Sftp, Duplicate, Show, Delete]
     );
     // A profile that is not the user's own is copied, never deleted.
     assert_eq!(
@@ -194,16 +194,7 @@ fn the_page_lists_filters_and_folds_the_profiles() {
         });
         view.read(&app, |view, _| {
             assert_eq!(view.filter, "WEB");
-            assert_eq!(
-                outline(view),
-                [
-                    "ungrouped(0)",
-                    "g-prod(1)",
-                    "web",
-                    "g-spare(0)",
-                    "imported-from-ssh-config(0)",
-                ]
-            );
+            assert_eq!(outline(view), ["g-prod(2)", "web"]);
         });
         // A click on a group changes nothing while the filter shows every group open.
         view.update(&mut app, |view, ctx| {

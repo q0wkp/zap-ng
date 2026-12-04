@@ -25,7 +25,7 @@ fn profile(name: &str, group: &str, host: &str) -> Profile {
 }
 
 /// A group "prod" holding "db" (deploy@db.example.com:2222) and "web", and "loose" in no
-/// group. With nothing typed the selector lists: loose, Open all in group, db, web, Manage
+/// group. With nothing typed the selector lists: loose, db, web, Open all in group, Manage
 /// profiles.
 fn sample_document() -> ProfilesDocument {
     let mut document = ProfilesDocument::default();
@@ -125,7 +125,7 @@ fn opening_lists_the_profiles_and_typing_filters_them_at_once() {
         selector.read(&app, |selector, _| {
             assert_eq!(
                 titles(selector),
-                ["loose", "Open all in group", "db", "web", "Manage profiles"]
+                ["loose", "db", "web", "Open all in group", "Manage profiles"]
             );
             assert_eq!(selector.selected, 0);
         });
@@ -242,7 +242,7 @@ fn a_click_connects_to_the_row_clicked_and_manage_profiles_asks_for_the_page() {
         let (_, selector, events) = open_selector(&mut app, &directory, sample_document());
 
         selector.update(&mut app, |selector, ctx| {
-            selector.handle_action(&SshProfileSelectorAction::Choose(3), ctx);
+            selector.handle_action(&SshProfileSelectorAction::Choose(2), ctx);
         });
         let launched = taken(&events);
         let [SshProfileSelectorEvent::Launch(profiles)] = launched.as_slice() else {
@@ -338,6 +338,17 @@ fn opening_a_group_asks_first_and_the_question_can_be_left() {
         let (window_id, selector, events) = open_selector(&mut app, &directory, sample_document());
         let question = |app: &App| selector.read(app, |selector, _| selector.question.clone());
 
+        // "Open all in group" closes its group: the fourth row.
+        key(
+            &mut app,
+            &selector,
+            EditorEvent::Navigate(NavigationKey::Down),
+        );
+        key(
+            &mut app,
+            &selector,
+            EditorEvent::Navigate(NavigationKey::Down),
+        );
         key(
             &mut app,
             &selector,
@@ -391,12 +402,7 @@ fn backspace_with_nothing_typed_puts_the_selected_address_into_the_field() {
         let directory = tempfile::tempdir().unwrap();
         let (window_id, selector, _) = open_selector(&mut app, &directory, sample_document());
 
-        // "db", the third row.
-        key(
-            &mut app,
-            &selector,
-            EditorEvent::Navigate(NavigationKey::Down),
-        );
+        // "db", the second row.
         key(
             &mut app,
             &selector,

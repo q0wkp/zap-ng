@@ -160,11 +160,7 @@ pub fn selector_options(
     ) {
         for node in nodes {
             if node.editable {
-                let count = node
-                    .all_profiles()
-                    .iter()
-                    .filter(|profile| !document.is_hidden(&profile.id))
-                    .count();
+                let count = document.group_count(node);
                 if count > 1 {
                     options.push(SelectorOption {
                         action: SelectorAction::OpenGroup {
@@ -210,7 +206,9 @@ pub fn selector_options(
 
 /// The rows to show for the text typed, in order.
 ///
-/// With nothing typed: every row but quick connect, by weight, then group, then name. With
+/// With nothing typed: every row but quick connect, by weight, then group, then name; the
+/// row that opens a whole group closes its group, whatever it is named in the interface's
+/// language. With
 /// text: the rows `score` matches (it gets the row's name, group and description in one
 /// string, and the text trimmed and in lower case), best first, then quick connect whether it
 /// matched or not. `label` gives the name of a row the interface names itself.
@@ -233,6 +231,8 @@ pub fn filter_options(
         SelectorGroup::BuiltIn => "Built-in".to_string(),
         SelectorGroup::None => String::new(),
     };
+    let opens_group =
+        |option: &SelectorOption| matches!(option.action, SelectorAction::OpenGroup { .. });
     let query = filter.trim().to_lowercase();
     if query.is_empty() {
         let mut shown: Vec<SelectorOption> = options
@@ -244,6 +244,7 @@ pub fn filter_options(
             a.weight
                 .cmp(&b.weight)
                 .then_with(|| a.group.cmp(&b.group))
+                .then_with(|| opens_group(a).cmp(&opens_group(b)))
                 .then_with(|| name(a).cmp(&name(b)))
         });
         return shown;

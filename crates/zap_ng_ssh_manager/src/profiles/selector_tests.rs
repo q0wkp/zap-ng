@@ -84,15 +84,17 @@ fn with_nothing_typed_rows_go_by_weight_then_group_then_name() {
             "web",
             "Clear recent profiles",
             "loose",
-            "Open all in group",
             "db",
             "web",
+            "Open all in group",
             "alias (.ssh/config)",
             "Manage profiles",
         ]
     );
     assert_eq!(shown[0].group, SelectorGroup::Recent);
-    assert_eq!(shown[4].group, SelectorGroup::Path("prod".into()));
+    assert_eq!(shown[3].group, SelectorGroup::Path("prod".into()));
+    // The row that opens the whole group closes it, wherever its name would sort.
+    assert!(matches!(shown[5].action, SelectorAction::OpenGroup { .. }));
     assert_eq!(shown[6].group, SelectorGroup::BuiltIn);
 }
 

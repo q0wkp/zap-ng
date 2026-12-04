@@ -25,6 +25,7 @@ path = [
     "CHANGELOG.md",
     "app/assets/bundled/svg/antigravity.svg",
     "app/assets/bundled/svg/deepseek.svg",
+    "app/assets/bundled/svg/eye-off.svg",
     "app/assets/bundled/svg/goose.svg",
     "app/assets/bundled/svg/omp.svg",
     "app/assets/bundled/svg/server-01.svg",

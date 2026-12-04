@@ -587,3 +587,27 @@ fn a_question_from_ssh_is_shown_before_a_changed_host_key() {
         assert_eq!(answer.try_recv().ok(), Some(AskpassReply::Cancelled));
     });
 }
+
+#[test]
+fn a_fingerprint_in_a_confirmation_is_set_apart_from_its_sentence() {
+    assert_eq!(
+        confirm_parts(
+            "Allow use of key /home/sky/.ssh/id_ed25519?\nKey fingerprint SHA256:Zx8kT1o0mJq3vN7yB2cR5dW9eF4gH6iK8lM0nP2qS4u."
+        ),
+        [
+            (
+                "Allow use of key /home/sky/.ssh/id_ed25519?".to_string(),
+                false
+            ),
+            ("Key fingerprint".to_string(), false),
+            (
+                "SHA256:Zx8kT1o0mJq3vN7yB2cR5dW9eF4gH6iK8lM0nP2qS4u".to_string(),
+                true
+            ),
+        ]
+    );
+    assert_eq!(
+        confirm_parts("Continue?"),
+        [("Continue?".to_string(), false)]
+    );
+}

@@ -327,6 +327,51 @@ impl SshSessions {
         ctx.emit(SshSessionsEvent::Changed(id));
     }
 
+    /// Shows `terminal` as running `connection` with the session open and the profile's
+    /// ports forwarded, without starting ssh: nothing follows the terminal's output.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn show_open_for_test(
+        &mut self,
+        terminal: &ViewHandle<TerminalView>,
+        connection: SshConnection,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let id = terminal.id();
+        let mut session = Session::new(connection.setup.clone());
+        session.command_started();
+        let _ = session.opened(Instant::now(), |_| false);
+        let forwards = self
+            .forwards
+            .entry(connection.control_path.clone())
+            .or_default();
+        for forward in &connection.forwards {
+            forwards.add(forward.clone());
+        }
+        self.sessions.insert(
+            id,
+            TrackedSession {
+                types_after_login: false,
+                session,
+                connection,
+                askpass_token: None,
+                terminal: terminal.downgrade(),
+                attempt: 0,
+                asked_host_key: None,
+                confirming_end: false,
+            },
+        );
+        ctx.emit(SshSessionsEvent::Changed(id));
+    }
+
+    /// Shows the session of the terminal `id` as ended by its host, without acting on it.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn show_ended_for_test(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        if let Some(tracked) = self.sessions.get_mut(&id) {
+            let _ = tracked.session.ssh_exited();
+            ctx.emit(SshSessionsEvent::Changed(id));
+        }
+    }
+
     /// The terminal `id` is gone.
     fn forget(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
         let Some(tracked) = self.sessions.remove(&id) else {

@@ -321,7 +321,7 @@ fn the_menus_offer_what_each_row_allows() {
                 },
                 ctx,
             );
-            assert_eq!(view.selected, Some(TreeRowId::Profile("p-web".into())));
+            assert_eq!(view.menu_target, Some(TreeRowId::Profile("p-web".into())));
         });
         build_scene(&mut app, window_id);
     });
@@ -586,7 +586,7 @@ fn opening_a_whole_group_asks_first_and_leaves_built_in_profiles_out() {
             view.handle_action(&SshProfileTreeAction::OpenAllInGroup("w".into()), ctx);
             assert!(matches!(
                 &view.confirmation,
-                Some(Confirmation::OpenAll { profiles }) if profiles.len() == 2
+                Some(Confirmation::OpenAll { profiles, .. }) if profiles.len() == 2
             ));
             assert_eq!(launched(view).len(), 1);
         });

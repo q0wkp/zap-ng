@@ -275,6 +275,9 @@ pub struct SshProfileEditor {
     credentials_scroll: ClippedScrollStateHandle,
 }
 
+/// Wider than either column of the dialog, so a list's box fills its column.
+const DROPDOWN_MAX_WIDTH: f32 = 2000.;
+
 fn text_options(appearance: &Appearance) -> TextOptions {
     let theme = appearance.theme();
     TextOptions {
@@ -302,6 +305,13 @@ fn single_line_editor(
             ..Default::default()
         };
         let mut editor = EditorView::single_line(options, ctx);
+        // An empty field with no placeholder is laid out without a line of text and
+        // collapses to its padding; a blank placeholder keeps the line.
+        let placeholder = if placeholder.is_empty() {
+            " ".to_string()
+        } else {
+            placeholder
+        };
         editor.set_placeholder_text(placeholder, ctx);
         editor
     })
@@ -426,6 +436,8 @@ impl SshProfileEditor {
             ctx.add_typed_action_view(|ctx| {
                 let mut dropdown = Dropdown::new(ctx);
                 dropdown.set_main_axis_size(warpui::elements::MainAxisSize::Max, ctx);
+                // As wide as the column it is in, like the text fields beside it.
+                dropdown.set_top_bar_max_width(DROPDOWN_MAX_WIDTH);
                 dropdown
             })
         };
@@ -1277,6 +1289,13 @@ impl SshProfileEditor {
         self.store = store;
     }
 
+    /// Opens or closes the list of groups, as a click on it does.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn toggle_group_list(&mut self, ctx: &mut ViewContext<Self>) {
+        self.group_dropdown
+            .update(ctx, |dropdown, ctx| dropdown.toggle_expanded(ctx));
+    }
+
     /// Scrolls both columns to `start` pixels from their top.
     #[cfg(feature = "integration_tests")]
     pub(crate) fn scroll_columns_to(&mut self, start: f32, ctx: &mut ViewContext<Self>) {
@@ -1349,7 +1368,7 @@ impl TypedActionView for SshProfileEditor {
                         crate::t!("ssh-profiles-editor-restore-defaults-title")
                     },
                     detail: None,
-                    accept: crate::t!("common-delete"),
+                    accept: crate::t!("common-restore"),
                     cancel: crate::t!("ssh-profiles-editor-keep"),
                     dangerous: true,
                     then: ConfirmThen::RestoreDefaults,

@@ -27,6 +27,7 @@ use super::super::editor_form::{
     TextField, color_components,
 };
 use super::super::icons::{group_icon, matching_icons, profile_icon};
+use super::super::widgets;
 use super::{
     Confirm, CredentialManager, EditorTab, Prompt, SshProfileEditor,
     SshProfileEditorAction as Action,
@@ -49,6 +50,10 @@ const PADDING: f32 = 24.;
 const FIELD_GAP: f32 = 12.;
 const LABEL_GAP: f32 = 4.;
 const PORT_WIDTH: f32 = 96.;
+/// The side of the dimming layer under a box laid over the dialog: larger than any window.
+const BACKDROP_SIZE: f32 = 20000.;
+/// The width of the names in the list of colour schemes, so the previews form a column.
+const SCHEME_NAME_WIDTH: f32 = 190.;
 /// The colours offered beside the hex field, as Tabby offers them for tabs: each with its
 /// name.
 fn palette() -> [(String, &'static str); 6] {
@@ -549,7 +554,7 @@ impl SshProfileEditor {
                 self.button(
                     appearance,
                     &format!("{key}-forget"),
-                    ButtonVariant::Warn,
+                    ButtonVariant::Error,
                     crate::t!("ssh-profiles-editor-forget"),
                     forget,
                 ),
@@ -582,6 +587,7 @@ impl SshProfileEditor {
         appearance: &Appearance,
         form: &EditorForm,
         field: TextField,
+        label: String,
         set: fn(String) -> Action,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
@@ -647,15 +653,7 @@ impl SshProfileEditor {
         let keys: Vec<SettingKey> = field.setting().into_iter().collect();
         let mut children = vec![swatches.finish(), hex_row.finish()];
         children.extend(self.field_note(appearance, form, field, None));
-        labelled(
-            self.label(
-                appearance,
-                form,
-                crate::t!("ssh-profiles-editor-color"),
-                &keys,
-            ),
-            children,
-        )
+        labelled(self.label(appearance, form, label, &keys), children)
     }
 
     /// The icon with the button that opens the icons to choose from, and those icons.
@@ -754,12 +752,18 @@ impl SshProfileEditor {
         let mut children = Vec::new();
         match form.kind() {
             FormKind::Profile => {
+                // A profile may go without a name; say what it is listed as then.
+                let name_note = form
+                    .text(TextField::Name)
+                    .trim()
+                    .is_empty()
+                    .then(|| crate::t!("ssh-profiles-editor-name-empty-hint"));
                 children.push(self.field(
                     appearance,
                     form,
                     TextField::Name,
                     crate::t!("common-name"),
-                    None,
+                    name_note,
                 ));
                 children.push(self.dropdown_field(
                     appearance,
@@ -792,6 +796,7 @@ impl SshProfileEditor {
                     appearance,
                     form,
                     TextField::GroupColor,
+                    crate::t!("ssh-profiles-editor-group-color"),
                     Action::SetGroupColor,
                 ));
             }
@@ -829,7 +834,19 @@ impl SshProfileEditor {
             }
             children.push(section.finish());
         }
-        children.push(self.color_field(appearance, form, TextField::Color, Action::SetColor));
+        // A group has a colour of its own above; this one is what its profiles get.
+        let color_label = if form.kind() == FormKind::Group {
+            crate::t!("ssh-profiles-editor-profile-color")
+        } else {
+            crate::t!("ssh-profiles-editor-color")
+        };
+        children.push(self.color_field(
+            appearance,
+            form,
+            TextField::Color,
+            color_label,
+            Action::SetColor,
+        ));
         children.push(self.switch_row(
             appearance,
             form,
@@ -1049,7 +1066,9 @@ impl SshProfileEditor {
         if matches!(values.auth, AuthMethod::Auto | AuthMethod::PublicKey) {
             let mut keys = Vec::new();
             for (index, key) in values.private_keys.iter().enumerate() {
-                let mut row = Flex::row()
+                // The path at the left, what is done with the key at the row's right end,
+                // as in the rows of forwarded ports.
+                let path = Flex::row()
                     .with_cross_axis_alignment(CrossAxisAlignment::Center)
                     .with_spacing(8.)
                     .with_child(icon_element(Icon::Key, sub_color(appearance), 14.))
@@ -1059,7 +1078,14 @@ impl SshProfileEditor {
                             inline(appearance, key.clone(), main_color(appearance)),
                         )
                         .finish(),
-                    );
+                    )
+                    .finish();
+                let mut row = Flex::row()
+                    .with_main_axis_size(MainAxisSize::Max)
+                    .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
+                    .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                    .with_spacing(8.)
+                    .with_child(Shrinkable::new(1., path).finish());
                 if self.key_passphrases.get(index).copied().unwrap_or(false) {
                     row.add_child(self.button(
                         appearance,
@@ -1078,17 +1104,13 @@ impl SshProfileEditor {
                 ));
                 keys.push(row.finish());
             }
-            keys.push(
-                Align::new(self.button(
-                    appearance,
-                    "add-key",
-                    ButtonVariant::Secondary,
-                    crate::t!("ssh-profiles-editor-add-private-key"),
-                    Action::AddPrivateKey,
-                ))
-                .left()
-                .finish(),
-            );
+            keys.push(natural_width(self.button(
+                appearance,
+                "add-key",
+                ButtonVariant::Secondary,
+                crate::t!("ssh-profiles-editor-add-private-key"),
+                Action::AddPrivateKey,
+            )));
             children.push(labelled(
                 self.label(
                     appearance,
@@ -1144,14 +1166,43 @@ impl SshProfileEditor {
         if !forwards.is_empty() || form.overrides(SettingKey::ForwardedPorts) {
             let mut rows = Vec::new();
             for (index, forward) in forwards.iter().enumerate() {
+                // Which side each address is on is a badge of its own before it.
+                let address = |side: String, address: String| -> [Box<dyn Element>; 2] {
+                    [
+                        widgets::badge(side, appearance),
+                        inline(appearance, address, main_color(appearance)),
+                    ]
+                };
+                let local = crate::t!("ssh-profiles-editor-forward-side-local");
+                let remote = crate::t!("ssh-profiles-editor-forward-side-remote");
+                let listen = format!("{}:{}", forward.host, forward.port);
+                let target = format!("{}:{}", forward.target_address, forward.target_port);
+                let mut line = Flex::row()
+                    .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                    .with_spacing(6.);
+                let arrow = || inline(appearance, "\u{2192}".to_string(), sub_color(appearance));
+                match forward.kind {
+                    ForwardType::Local => {
+                        line.extend(address(local, listen));
+                        line.add_child(arrow());
+                        line.extend(address(remote, target));
+                    }
+                    ForwardType::Remote => {
+                        line.extend(address(remote, listen));
+                        line.add_child(arrow());
+                        line.extend(address(local, target));
+                    }
+                    ForwardType::Dynamic => {
+                        line.extend(address(
+                            crate::t!("ssh-profiles-editor-forward-side-dynamic"),
+                            listen,
+                        ));
+                    }
+                }
                 let mut texts = Flex::column()
                     .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
                     .with_spacing(2.)
-                    .with_child(inline(
-                        appearance,
-                        forward.to_string(),
-                        main_color(appearance),
-                    ));
+                    .with_child(line.finish());
                 if !forward.description.is_empty() {
                     texts.add_child(hint(appearance, forward.description.clone()));
                 }
@@ -1483,7 +1534,8 @@ impl SshProfileEditor {
             .buffer_text(app)
             .trim()
             .to_lowercase();
-        let hovered = internal_colors::fg_overlay_3(theme);
+        let hovered = internal_colors::fg_overlay_1(theme);
+        let chosen_background = internal_colors::fg_overlay_3(theme);
         let mut list = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
         for scheme in self
             .schemes
@@ -1508,10 +1560,15 @@ impl SshProfileEditor {
                 .with_spacing(8.)
                 .with_child(check)
                 .with_child(
-                    Shrinkable::new(
-                        1.,
-                        inline(appearance, scheme.name.clone(), main_color(appearance)),
+                    ConstrainedBox::new(
+                        widgets::description_text(
+                            scheme.name.clone(),
+                            main_color(appearance),
+                            appearance,
+                        )
+                        .finish(),
                     )
+                    .with_width(SCHEME_NAME_WIDTH)
                     .finish(),
                 )
                 .with_child(preview.finish())
@@ -1523,7 +1580,9 @@ impl SshProfileEditor {
                         .with_horizontal_padding(8.)
                         .with_vertical_padding(5.)
                         .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
-                    if mouse.is_hovered() {
+                    if selected {
+                        container = container.with_background(chosen_background);
+                    } else if mouse.is_hovered() {
                         container = container.with_background(hovered);
                     }
                     container.finish()
@@ -1684,7 +1743,10 @@ impl SshProfileEditor {
             EditorTab::LoginScripts => self.render_scripts(appearance, form),
             EditorTab::Input => self.render_input(appearance, form),
         };
+        // The column takes the dialog's whole height, so the rule at its left runs from the
+        // header to the footer however little the tab holds.
         Flex::column()
+            .with_main_axis_size(MainAxisSize::Max)
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
             .with_child(
                 Container::new(tab_bar)
@@ -1937,7 +1999,7 @@ impl SshProfileEditor {
                 appearance,
                 "confirm-accept",
                 if confirm.dangerous {
-                    ButtonVariant::Warn
+                    ButtonVariant::Error
                 } else {
                     ButtonVariant::Accent
                 },
@@ -2126,17 +2188,13 @@ impl SshProfileEditor {
                             Action::CredentialForgetSecret,
                         ));
                     }
-                    fields.push(
-                        Align::new(self.button(
-                            appearance,
-                            "credential-delete",
-                            ButtonVariant::Warn,
-                            crate::t!("common-delete"),
-                            Action::CredentialDelete,
-                        ))
-                        .left()
-                        .finish(),
-                    );
+                    fields.push(natural_width(self.button(
+                        appearance,
+                        "credential-delete",
+                        ButtonVariant::Error,
+                        crate::t!("common-delete"),
+                        Action::CredentialDelete,
+                    )));
                     column(fields)
                 }
             };
@@ -2194,18 +2252,21 @@ impl SshProfileEditor {
         stack.add_positioned_child(self.render_dialog(appearance, form, app), centered());
         if let Some(manager) = &self.credentials {
             let on_top = self.prompt.is_none() && self.confirm.is_none();
+            stack.add_positioned_overlay_child(backdrop(), backdrop_position());
             stack.add_positioned_overlay_child(
                 self.render_credentials(appearance, manager, on_top),
                 centered(),
             );
         }
         if let Some(prompt) = &self.prompt {
+            stack.add_positioned_overlay_child(backdrop(), backdrop_position());
             stack.add_positioned_overlay_child(
                 self.render_prompt(appearance, prompt, self.confirm.is_none()),
                 centered(),
             );
         }
         if let Some(confirm) = &self.confirm {
+            stack.add_positioned_overlay_child(backdrop(), backdrop_position());
             stack
                 .add_positioned_overlay_child(self.render_confirm(appearance, confirm), centered());
         }
@@ -2226,6 +2287,35 @@ fn within_window(panel: Box<dyn Element>) -> Box<dyn Element> {
     Container::new(panel)
         .with_uniform_margin(WINDOW_MARGIN)
         .finish()
+}
+
+/// `element` at its own width at the left of a column that stretches its children.
+fn natural_width(element: Box<dyn Element>) -> Box<dyn Element> {
+    Flex::row()
+        .with_main_axis_size(MainAxisSize::Max)
+        .with_child(element)
+        .finish()
+}
+
+/// A layer that dims everything under the box laid over the dialog next.
+fn backdrop() -> Box<dyn Element> {
+    ConstrainedBox::new(
+        Container::new(Empty::new().finish())
+            .with_background_color(ColorU::new(0, 0, 0, 115))
+            .finish(),
+    )
+    .with_width(BACKDROP_SIZE)
+    .with_height(BACKDROP_SIZE)
+    .finish()
+}
+
+fn backdrop_position() -> OffsetPositioning {
+    OffsetPositioning::offset_from_parent(
+        vec2f(0., 0.),
+        ParentOffsetBounds::Unbounded,
+        ParentAnchor::Center,
+        ChildAnchor::Center,
+    )
 }
 
 /// The icon a profile or a group has when it stores none.

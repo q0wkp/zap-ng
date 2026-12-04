@@ -250,7 +250,7 @@ fn make_editor(is_password: bool, ctx: &mut ViewContext<SshPromptView>) -> ViewH
                 is_password,
                 text: TextOptions {
                     font_size_override: Some(appearance.ui_font_size()),
-                    font_family_override: Some(appearance.monospace_font_family()),
+                    font_family_override: Some(appearance.ui_font_family()),
                     text_colors_override: Some(TextColors {
                         default_color: theme.active_ui_text_color(),
                         disabled_color: theme.disabled_ui_text_color(),
@@ -269,6 +269,33 @@ fn make_editor(is_password: bool, ctx: &mut ViewContext<SshPromptView>) -> ViewH
         _ => {}
     });
     editor
+}
+
+/// The text of ssh's yes-or-no question as the parts drawn one under the other, each with
+/// whether it is a key's fingerprint: a fingerprint (`SHA256:...`, `MD5:...`) is taken out
+/// of its line, without the full stop ssh ends the sentence with.
+pub(super) fn confirm_parts(text: &str) -> Vec<(String, bool)> {
+    let mut parts: Vec<(String, bool)> = Vec::new();
+    for line in text.lines() {
+        let mut plain: Vec<&str> = Vec::new();
+        let mut fingerprints = Vec::new();
+        for word in line.split_whitespace() {
+            if word.starts_with("SHA256:") || word.starts_with("MD5:") {
+                fingerprints.push(word.trim_end_matches('.').to_string());
+            } else {
+                plain.push(word);
+            }
+        }
+        if !plain.is_empty() {
+            parts.push((plain.join(" "), false));
+        }
+        parts.extend(
+            fingerprints
+                .into_iter()
+                .map(|fingerprint| (fingerprint, true)),
+        );
+    }
+    parts
 }
 
 impl SshPromptView {
@@ -559,21 +586,23 @@ impl SshPromptView {
         .with_background(Fill::Solid(color).with_opacity(15))
         .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
         .finish();
-        let key = Flex::row()
-            .with_cross_axis_alignment(CrossAxisAlignment::Start)
+        // The key's type stands beside the label, so the fingerprint has the whole width
+        // of the dialog and stays on one line.
+        let heading = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(8.)
-            .with_child(badge)
-            .with_child(Shrinkable::new(1., Self::monospace(fingerprint, appearance)).finish())
-            .finish();
-        Flex::column()
-            .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
-            .with_spacing(6.)
             .with_child(Self::paragraph(
                 &label,
                 theme.sub_text_color(theme.background()),
                 appearance,
             ))
-            .with_child(key)
+            .with_child(badge)
+            .finish();
+        Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .with_spacing(6.)
+            .with_child(heading)
+            .with_child(Self::monospace(fingerprint, appearance))
             .finish()
     }
 
@@ -813,7 +842,18 @@ impl SshPromptView {
                     column.add_child(self.render_host_key(host, key_type, fingerprint, appearance))
                 }
                 SshPrompt::Passphrase { key } => column.add_child(Self::monospace(key, appearance)),
-                SshPrompt::Confirm { text } | SshPrompt::Other { text } => {
+                SshPrompt::Confirm { text } => {
+                    // ssh's question, with a key's fingerprint set apart as in the host
+                    // key dialog.
+                    for (part, is_fingerprint) in confirm_parts(text) {
+                        column.add_child(if is_fingerprint {
+                            Self::monospace(&part, appearance)
+                        } else {
+                            Self::paragraph(&part, main_text, appearance)
+                        });
+                    }
+                }
+                SshPrompt::Other { text } => {
                     // The server's text as it is.
                     column.add_child(Self::paragraph(text, main_text, appearance));
                 }
@@ -873,14 +913,14 @@ impl SshPromptView {
                     appearance,
                 ))
                 .with_child(Self::stacked_button(
-                    ButtonVariant::Warn,
+                    ButtonVariant::Secondary,
                     &self.mouse_states.second_button,
                     crate::t!("ssh-profiles-prompt-host-key-accept-once"),
                     SshPromptAction::AcceptOnce,
                     appearance,
                 ))
                 .with_child(Self::stacked_button(
-                    ButtonVariant::Secondary,
+                    ButtonVariant::Accent,
                     &self.mouse_states.third_button,
                     crate::t!("ssh-profiles-prompt-host-key-disconnect"),
                     SshPromptAction::Cancel,
@@ -908,7 +948,7 @@ impl SshPromptView {
                     appearance,
                 ))
                 .with_child(Self::stacked_button(
-                    ButtonVariant::Warn,
+                    ButtonVariant::Error,
                     &self.mouse_states.third_button,
                     crate::t!("ssh-profiles-prompt-host-key-disconnect"),
                     SshPromptAction::Cancel,

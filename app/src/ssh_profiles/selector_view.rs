@@ -9,23 +9,24 @@
 use std::time::{Duration, Instant};
 
 use pathfinder_color::ColorU;
+use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
 use warp_editor::editor::NavigationKey;
 use warpui::elements::{
-    Align, Border, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
-    Container, CornerRadius, CrossAxisAlignment, Dismiss, DropShadow, Element, Empty,
-    Fill as ElementFill, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
-    ParentElement, Radius, SavePosition, ScrollTarget, ScrollToPositionMode, ScrollbarWidth,
-    Shrinkable, Text,
+    Align, Border, ChildAnchor, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable,
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, DropShadow, Element,
+    Empty, Fill as ElementFill, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, SavePosition,
+    ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Shrinkable, Stack, Text,
 };
 use warpui::platform::Cursor;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::UiComponent;
 use warpui::units::IntoPixels;
 use warpui::{
-    AppContext, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
+    AppContext, Entity, FocusContext, Gradient, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
     GROUP_PATH_SEPARATOR, Profile, SelectorAction, SelectorGroup, SelectorOption, filter_options,
@@ -54,6 +55,9 @@ const BACKDROP_OPACITY: u8 = 102;
 /// The rows PageUp and PageDown move by.
 const PAGE: isize = 10;
 const SELECTED_ROW_POSITION_ID: &str = "ssh_profile_selector:selected_row";
+/// The height over which the rows fade out at the lower edge of the list, where it is cut:
+/// the list goes on below.
+const LIST_FADE_HEIGHT: f32 = 24.;
 
 /// What the selector asks of the workspace.
 #[derive(Clone, Debug, PartialEq)]
@@ -495,10 +499,12 @@ impl SshProfileSelector {
     }
 
     /// The line above the first row of a group: its name, or for a group inside others the
-    /// names on its path; a rule where rows of no group follow.
+    /// names on its path. The profiles of no group stand under "Ungrouped"; the other rows
+    /// of no group (the one that manages the profiles) under a rule.
     fn render_group_header(
         &self,
         group: &SelectorGroup,
+        first: &SelectorOption,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
@@ -513,6 +519,9 @@ impl SshProfileSelector {
             .finish()
         };
         let content = match group {
+            SelectorGroup::None if matches!(first.action, SelectorAction::Launch(_)) => {
+                name(crate::t!("ssh-profiles-selector-group-ungrouped"))
+            }
             SelectorGroup::None => {
                 return Container::new(
                     ConstrainedBox::new(Empty::new().finish())
@@ -658,20 +667,15 @@ impl SshProfileSelector {
         }
         let row = row.finish();
 
+        // Only the selected row is marked, as in the command palette: a second mark under
+        // the pointer would read as a second selection.
         let selected_background = widgets::row_background(theme, true, false);
-        let hovered_background = widgets::row_background(theme, false, true);
-        let row = Hoverable::new(self.row_states[index].clone(), move |mouse| {
+        let row = Hoverable::new(self.row_states[index].clone(), move |_| {
             let mut container = Container::new(row)
                 .with_vertical_padding(ROW_PADDING_VERTICAL)
                 .with_horizontal_padding(PADDING_HORIZONTAL - ROW_GUTTER)
                 .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
-            let background = if selected {
-                selected_background
-            } else if mouse.is_hovered() {
-                hovered_background
-            } else {
-                None
-            };
+            let background = if selected { selected_background } else { None };
             if let Some(background) = background {
                 container = container.with_background(background);
             }
@@ -721,22 +725,58 @@ impl SshProfileSelector {
                 None => option.group != SelectorGroup::None,
             };
             if any_group && starts_group {
-                list.add_child(self.render_group_header(&option.group, appearance));
+                list.add_child(self.render_group_header(&option.group, option, appearance));
             }
             previous = Some(&option.group);
             list.add_child(self.render_row(index, option, appearance));
         }
 
-        ClippedScrollable::vertical(
+        // The room under the last row keeps it clear of the fade once the list is scrolled
+        // to its end.
+        let list = Container::new(list.finish())
+            .with_padding_bottom(LIST_FADE_HEIGHT)
+            .finish();
+        let scrollable = ClippedScrollable::vertical(
             self.scroll_state.clone(),
-            list.finish(),
+            list,
             ScrollbarWidth::Auto,
             theme.nonactive_ui_detail().into(),
             theme.active_ui_detail().into(),
             ElementFill::None,
         )
         .with_overlayed_scrollbar()
-        .finish()
+        .finish();
+        let background: ColorU = theme.surface_2().into();
+        let fade = ConstrainedBox::new(
+            Container::new(Empty::new().finish())
+                .with_background_gradient(
+                    vec2f(0., 0.),
+                    vec2f(0., 1.),
+                    Gradient {
+                        start: ColorU::new(background.r, background.g, background.b, 0),
+                        end: background,
+                    },
+                )
+                .finish(),
+        )
+        .with_width(WIDTH - 2.)
+        .with_height(LIST_FADE_HEIGHT)
+        .finish();
+        let mut stack = Stack::new().with_child(scrollable);
+        // The keys bring the last row to the list's lower edge, where the fade would lie
+        // over it: with that row selected the list has no more to hint at.
+        if self.selected + 1 < self.shown.len() {
+            stack.add_positioned_child(
+                fade,
+                OffsetPositioning::offset_from_parent(
+                    vec2f(0., 0.),
+                    ParentOffsetBounds::ParentByPosition,
+                    ParentAnchor::BottomLeft,
+                    ChildAnchor::BottomLeft,
+                ),
+            );
+        }
+        stack.finish()
     }
 
     /// The question in the place of the list, with its two answers.
@@ -855,7 +895,7 @@ impl View for SshProfileSelector {
         .with_corner_radius(CornerRadius::with_all(Radius::Pixels(8.)))
         .with_border(Border::all(1.).with_border_fill(theme.outline()))
         .with_margin_top(MARGIN_TOP)
-        .with_padding_bottom(10.)
+        .with_padding_bottom(4.)
         .with_drop_shadow(DropShadow::default())
         .finish();
 

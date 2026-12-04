@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! The settings page "Profiles & connections": the SSH profiles in their groups, with a
+//! The settings page "SSH profiles": the SSH profiles in their groups, with a
 //! filter and the controls that create, run, copy, hide and delete them, and the options of
 //! the profile manager and of SSH connections as a whole. The page follows the profile
 //! settings of Tabby (https://github.com/Eugeny/tabby).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::theme::Fill as ThemeFill;
@@ -16,9 +17,9 @@ use warpui::elements::{
     MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
     ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth, Shrinkable, Stack, Text,
 };
-use warpui::fonts::Properties;
 use warpui::keymap::FixedBinding;
 use warpui::platform::Cursor;
+use warpui::text_layout::ClipConfig;
 use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::SwitchStateHandle;
@@ -72,7 +73,11 @@ const ROW_ICON_SIZE: f32 = 14.;
 /// move when the buttons appear.
 const ROW_BUTTONS_WIDTH: f32 = 56.;
 const ROW_MENU_WIDTH: f32 = 220.;
-const BASE_MENU_WIDTH: f32 = 380.;
+const BASE_MENU_WIDTH: f32 = 480.;
+/// Room for about ten profiles before the list scrolls.
+const BASE_MENU_HEIGHT: f32 = 340.;
+/// The side of the dimming layer under a question: larger than any window.
+const BACKDROP_SIZE: f32 = 20000.;
 const OPTION_INPUT_WIDTH: f32 = 240.;
 const GROUP_NAME_INPUT_WIDTH: f32 = 280.;
 const DIALOG_WIDTH: f32 = 420.;
@@ -115,6 +120,8 @@ enum Confirmation {
 /// An entry of a profile's "⋮" menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ProfileMenuEntry {
+    /// Opens the editor on the profile; only for one of the user's own.
+    Edit,
     Run,
     /// Opens the profile's SFTP file browser.
     Sftp,
@@ -129,7 +136,11 @@ pub(crate) enum ProfileMenuEntry {
 /// The entries of a profile's menu, top to bottom. Only a stored profile can be deleted.
 pub(crate) fn profile_menu_entries(row: &ProfileRow) -> Vec<ProfileMenuEntry> {
     let stored = row.origin == ProfileOrigin::Stored;
-    let mut entries = vec![
+    let mut entries = Vec::new();
+    if stored {
+        entries.push(ProfileMenuEntry::Edit);
+    }
+    entries.extend([
         ProfileMenuEntry::Run,
         ProfileMenuEntry::Sftp,
         if stored {
@@ -142,7 +153,7 @@ pub(crate) fn profile_menu_entries(row: &ProfileRow) -> Vec<ProfileMenuEntry> {
         } else {
             ProfileMenuEntry::Hide
         },
-    ];
+    ]);
     if stored {
         entries.push(ProfileMenuEntry::Delete);
     }
@@ -323,11 +334,13 @@ impl SshProfilesPageView {
             }
         });
         let base_menu: ViewHandle<Menu<SshProfilesPageAction>> = ctx.add_typed_action_view(|_| {
-            Menu::new()
+            let mut menu = Menu::new()
                 .with_width(BASE_MENU_WIDTH)
                 .with_menu_variant(MenuVariant::scrollable())
                 .prevent_interaction_with_other_elements()
-                .with_drop_shadow()
+                .with_drop_shadow();
+            menu.set_height(BASE_MENU_HEIGHT);
+            menu
         });
         ctx.subscribe_to_view(&base_menu, |me, _, event, ctx| {
             if let MenuEvent::Close { .. } = event {
@@ -548,6 +561,11 @@ impl SshProfilesPageView {
             .into_iter()
             .map(|entry| {
                 let (label, icon, action) = match entry {
+                    ProfileMenuEntry::Edit => (
+                        crate::t!("ssh-profiles-settings-edit"),
+                        Icon::Pencil,
+                        SshProfilesPageAction::ClickProfile(id.clone()),
+                    ),
                     ProfileMenuEntry::Run => (
                         crate::t!("ssh-profiles-settings-run"),
                         Icon::Play,
@@ -570,7 +588,7 @@ impl SshProfilesPageView {
                     ),
                     ProfileMenuEntry::Hide => (
                         crate::t!("ssh-profiles-settings-hide"),
-                        Icon::Slash,
+                        Icon::EyeOff,
                         SshProfilesPageAction::SetHidden {
                             id: id.clone(),
                             hidden: true,
@@ -614,20 +632,23 @@ impl SshProfilesPageView {
             } else {
                 choice.profile.name.clone()
             };
-            let mut fields = if choice.profile.is_template {
+            let fields = if choice.profile.is_template {
                 MenuItemFields::new(name)
             } else {
-                MenuItemFields::new_with_label(name, choice.description.clone())
-            };
-            if !choice.group_path.is_empty() {
-                let group = choice
+                let description = choice.description.clone();
+                let path: Vec<String> = choice
                     .group_path
                     .iter()
                     .map(|name| group_display_name("", name))
-                    .collect::<Vec<_>>()
-                    .join(" / ");
-                fields = fields.with_right_side_label(group, Properties::default());
-            }
+                    .collect();
+                let label = name.clone();
+                MenuItemFields::new_with_custom_label(
+                    Arc::new(move |_, _, appearance, _| {
+                        render_base_choice(&name, &description, &path, appearance)
+                    }),
+                    Some(label),
+                )
+            };
             fields
                 .with_icon(profile_icon(&choice.profile.icon))
                 .with_on_select_action(SshProfilesPageAction::NewProfileFrom(
@@ -955,6 +976,79 @@ fn group_display_name(id: &str, name: &str) -> String {
     }
 }
 
+/// A profile in the list a new one starts from: its name and who it logs in as, as in
+/// every list of profiles, and at the right the groups it is in, from the top down, each
+/// name an element of its own with a chevron between two.
+fn render_base_choice(
+    name: &str,
+    description: &str,
+    path: &[String],
+    appearance: &Appearance,
+) -> Box<dyn Element> {
+    let theme = appearance.theme();
+    let main = theme.main_text_color(theme.surface_2());
+    let muted = theme.sub_text_color(theme.surface_2());
+    let texts = Flex::row()
+        .with_cross_axis_alignment(CrossAxisAlignment::Center)
+        .with_spacing(8.)
+        .with_child(
+            Shrinkable::new(
+                3.,
+                widgets::description_text(name.to_string(), main.into(), appearance).finish(),
+            )
+            .finish(),
+        )
+        .with_child(
+            Shrinkable::new(
+                1.,
+                Text::new_inline(
+                    description.to_string(),
+                    appearance.ui_font_family(),
+                    appearance.ui_font_footnote(),
+                )
+                .with_color(muted.into())
+                .with_clip(ClipConfig::ellipsis())
+                .finish(),
+            )
+            .finish(),
+        )
+        .finish();
+    let mut groups = Flex::row()
+        .with_cross_axis_alignment(CrossAxisAlignment::Center)
+        .with_spacing(4.);
+    for (index, group) in path.iter().enumerate() {
+        if index > 0 {
+            groups.add_child(
+                ConstrainedBox::new(Icon::ChevronRight.to_warpui_icon(muted).finish())
+                    .with_width(10.)
+                    .with_height(10.)
+                    .finish(),
+            );
+        }
+        groups.add_child(
+            Text::new_inline(
+                group.clone(),
+                appearance.ui_font_family(),
+                appearance.ui_font_footnote(),
+            )
+            .with_color(muted.into())
+            .finish(),
+        );
+    }
+    Shrinkable::new(
+        4.,
+        Flex::row()
+            .with_main_axis_size(MainAxisSize::Max)
+            .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(12.)
+            .with_child(Shrinkable::new(1., texts).finish())
+            .with_child(groups.finish())
+            .finish(),
+    )
+    .finish()
+}
+
 fn render_icon(icon: Icon, color: ThemeFill) -> Box<dyn Element> {
     widgets::icon(icon, color, ROW_ICON_SIZE)
 }
@@ -1066,6 +1160,24 @@ impl SettingsWidget for SshProfilesWidget {
         };
         let mut stack = Stack::new();
         stack.add_child(column.finish());
+        // The window under the question is dimmed, as under the app's own dialogs: the layer
+        // is laid out as large as the window and moved to lie inside it.
+        stack.add_positioned_overlay_child(
+            ConstrainedBox::new(
+                Container::new(Empty::new().finish())
+                    .with_background_color(pathfinder_color::ColorU::new(0, 0, 0, 128))
+                    .finish(),
+            )
+            .with_width(BACKDROP_SIZE)
+            .with_height(BACKDROP_SIZE)
+            .finish(),
+            OffsetPositioning::offset_from_parent(
+                vec2f(0., 0.),
+                ParentOffsetBounds::WindowByPosition,
+                ParentAnchor::Center,
+                ChildAnchor::Center,
+            ),
+        );
         stack.add_positioned_overlay_child(
             dialog,
             OffsetPositioning::offset_from_parent(
@@ -1080,6 +1192,12 @@ impl SettingsWidget for SshProfilesWidget {
 }
 
 impl SshProfilesPageView {
+    /// Puts the keys into the filter above the list.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn focus_filter(&mut self, ctx: &mut ViewContext<Self>) {
+        ctx.focus(&self.filter_editor);
+    }
+
     /// Scrolls the list and the Advanced tab to `start` pixels from their top.
     #[cfg(feature = "integration_tests")]
     pub(crate) fn scroll_tabs_to(&mut self, start: f32, ctx: &mut ViewContext<Self>) {
@@ -1091,7 +1209,44 @@ impl SshProfilesPageView {
 
     fn render_profiles_tab(&self, appearance: &Appearance) -> Box<dyn Element> {
         let mut list = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
-        for row in &self.rows {
+        // Nothing of the user's yet: say how to start, where the list would be.
+        let nothing_yet = self.filter.is_empty()
+            && self.rows.iter().all(|row| match row {
+                ListRow::Group(group) => !group.editable && group.count == 0,
+                ListRow::Profile(_) => false,
+            });
+        if nothing_yet {
+            let theme = appearance.theme();
+            list.add_child(
+                Container::new(
+                    Flex::column()
+                        .with_cross_axis_alignment(CrossAxisAlignment::Start)
+                        .with_spacing(4.)
+                        .with_child(
+                            widgets::name_text(
+                                crate::t!("ssh-profiles-settings-empty-title"),
+                                theme.main_text_color(theme.background()).into(),
+                                appearance,
+                            )
+                            .finish(),
+                        )
+                        .with_child(
+                            Text::new(
+                                crate::t!("ssh-profiles-settings-empty-hint"),
+                                appearance.ui_font_family(),
+                                appearance.ui_font_size(),
+                            )
+                            .with_color(theme.sub_text_color(theme.background()).into())
+                            .finish(),
+                        )
+                        .finish(),
+                )
+                .with_vertical_padding(16.)
+                .with_horizontal_padding(8.)
+                .finish(),
+            );
+        }
+        for row in self.rows.iter().filter(|_| !nothing_yet) {
             list.add_child(match row {
                 ListRow::Group(group) => self.render_group_row(group, appearance),
                 ListRow::Profile(row) => self.render_profile_row(row, appearance),
@@ -1227,21 +1382,23 @@ impl SshProfilesPageView {
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         Hoverable::new(state, move |mouse| {
+            // What the row says at the left, its buttons at the row's right end.
             let mut row = Flex::row()
                 .with_main_axis_size(MainAxisSize::Max)
+                .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                .with_spacing(8.)
-                .with_child(
-                    ConstrainedBox::new(Empty::new().finish())
-                        .with_width(depth as f32 * INDENT)
-                        .finish(),
-                );
+                .with_spacing(8.);
             row.add_child(
                 Shrinkable::new(
                     1.,
                     Flex::row()
                         .with_cross_axis_alignment(CrossAxisAlignment::Center)
                         .with_spacing(8.)
+                        .with_child(
+                            ConstrainedBox::new(Empty::new().finish())
+                                .with_width(depth as f32 * INDENT)
+                                .finish(),
+                        )
                         .with_children(content)
                         .finish(),
                 )
@@ -1313,12 +1470,9 @@ impl SshProfilesPageView {
         } else {
             Icon::ChevronDown
         };
-        // The group's own icon; one without is a folder, closed while it is collapsed.
-        let folder = icon_by_name(&group.icon).unwrap_or(if group.collapsed {
-            Icon::FolderClosed
-        } else {
-            group_icon("")
-        });
+        // The group's own icon; one without is a folder. The chevron alone says whether
+        // the group is folded.
+        let folder = icon_by_name(&group.icon).unwrap_or(group_icon(""));
         let name = widgets::name_text(
             group_display_name(&group.id, &group.name),
             theme.main_text_color(theme.background()).into(),
@@ -1605,7 +1759,7 @@ impl SshProfilesPageView {
             ),
             Confirmation::RestoreDefaults => (
                 crate::t!("ssh-profiles-settings-confirm-restore-defaults"),
-                crate::t!("common-delete"),
+                crate::t!("common-restore"),
                 crate::t!("ssh-profiles-settings-keep"),
             ),
         };
@@ -1632,7 +1786,7 @@ impl SshProfilesPageView {
             ))
             .with_bottom_row_child(
                 Container::new(button(
-                    ButtonVariant::Warn,
+                    ButtonVariant::Error,
                     &self.confirm_accept_state,
                     accept,
                     SshProfilesPageAction::ConfirmAccept,

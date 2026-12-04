@@ -9,6 +9,7 @@ use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::{Fill, WarpTheme};
 use warpui::elements::{ConstrainedBox, Container, CornerRadius, Element, Radius, Text};
+use warpui::text_layout::ClipConfig;
 use warpui::ui_components::components::{Coords, UiComponentStyles};
 
 use crate::ui_components::icons::Icon;
@@ -46,7 +47,8 @@ pub fn badge_box(content: Box<dyn Element>, theme: &WarpTheme) -> Box<dyn Elemen
         .finish()
 }
 
-/// The name of a profile or a group in a row.
+/// The name of a profile or a group in a row. Where the row is too narrow for it, it ends
+/// in an ellipsis.
 pub fn name_text(text: String, color: ColorU, appearance: &Appearance) -> Text {
     Text::new_inline(
         text,
@@ -54,11 +56,14 @@ pub fn name_text(text: String, color: ColorU, appearance: &Appearance) -> Text {
         appearance.ui_font_body_large(),
     )
     .with_color(color)
+    .with_clip(ClipConfig::ellipsis())
 }
 
 /// The muted text beside a name.
 pub fn description_text(text: String, color: ColorU, appearance: &Appearance) -> Text {
-    Text::new_inline(text, appearance.ui_font_family(), appearance.ui_font_size()).with_color(color)
+    Text::new_inline(text, appearance.ui_font_family(), appearance.ui_font_size())
+        .with_color(color)
+        .with_clip(ClipConfig::ellipsis())
 }
 
 /// The background of a row: marked while it is selected (or its menu is open), lighter

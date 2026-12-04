@@ -126,7 +126,8 @@ fn a_filter_keeps_the_matches_and_opens_their_groups_without_unfolding_them() {
     let rows = tree_rows(&document(), &builtins(), &state, " DB.L ");
     assert_eq!(outline(&rows), ["0:[w]", "1:[d]", "2:p-db"]);
     assert!(!group_row(&rows, "w").collapsed);
-    assert_eq!(group_row(&rows, "w").count, 1);
+    // The count is the group's, not that of the matches.
+    assert_eq!(group_row(&rows, "w").count, 2);
     // The folded state itself is as it was.
     assert!(state.is_collapsed("w"));
 

@@ -188,6 +188,19 @@ impl GroupNode {
     }
 }
 
+impl ProfilesDocument {
+    /// How many profiles a group is said to hold, wherever its count is shown (the tree,
+    /// the settings, the selector): the profiles in it and in the groups below it that can
+    /// be connected to, so neither the hidden ones nor templates. It is the number of tabs
+    /// "Open all in group" opens for a group of the user's.
+    pub fn group_count(&self, node: &GroupNode) -> usize {
+        node.all_profiles()
+            .into_iter()
+            .filter(|profile| !profile.is_template && !self.is_hidden(&profile.id))
+            .count()
+    }
+}
+
 fn lowercase_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.to_lowercase()
         .cmp(&b.to_lowercase())

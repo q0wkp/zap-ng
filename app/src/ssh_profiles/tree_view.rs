@@ -13,11 +13,11 @@ use warp_core::ui::theme::Fill;
 use warp_editor::editor::NavigationKey;
 use warpui::elements::{
     AcceptedByDropTarget, Border, ChildAnchor, ChildView, ClippedScrollStateHandle,
-    ClippedScrollable, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss,
-    Draggable, DraggableState, DropTarget, DropTargetData, Element, Empty, Fill as ElementFill,
-    Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
-    ParentAnchor, ParentElement, ParentOffsetBounds, Radius, SavePosition, ScrollTarget,
-    ScrollToPositionMode, ScrollbarWidth, Shrinkable, Stack, Text,
+    ClippedScrollable, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Draggable,
+    DraggableState, DropTarget, DropTargetData, Element, Empty, Fill as ElementFill, Flex,
+    Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Radius, SavePosition, ScrollTarget, ScrollToPositionMode,
+    ScrollbarWidth, Shrinkable, Stack, Text, Wrap,
 };
 use warpui::keymap::FixedBinding;
 use warpui::platform::Cursor;
@@ -52,16 +52,18 @@ const ROW_CONTENT_HEIGHT: f32 = 22.0;
 const ROW_SPACING: f32 = 8.0;
 const ROW_ICON_SIZE: f32 = 14.0;
 const DEPTH_INDENT: f32 = 16.0;
-const ROW_BUTTON_ICON_SIZE: f32 = 12.0;
-const ROW_BUTTON_PADDING: f32 = 4.0;
-const TOOLBAR_BUTTON_ICON_SIZE: f32 = 14.0;
-const TOOLBAR_BUTTON_PADDING: f32 = 5.0;
-const CONFIRMATION_WIDTH: f32 = 280.0;
+/// The side of a row's button, with the padding around its icon inside it.
+const ROW_BUTTON_SIZE: f32 = 20.0;
+const ROW_BUTTON_PADDING: f32 = 3.0;
+/// The side of a toolbar button, as the buttons of the left panel's own toolbar.
+const TOOLBAR_BUTTON_SIZE: f32 = 24.0;
+const TOOLBAR_BUTTON_PADDING: f32 = 4.0;
 
 /// In the key bindings' context while the panel asks a question.
 const ASKING_CONTEXT: &str = "SshProfileTreeAsking";
 const POSITION_ID: &str = "ssh_profile_tree";
 const SELECTED_ROW_POSITION_ID: &str = "ssh_profile_tree_selected_row";
+const QUESTION_POSITION_ID: &str = "ssh_profile_tree_question";
 
 pub fn init(app: &mut AppContext) {
     use warpui::keymap::macros::*;
@@ -169,8 +171,22 @@ enum Confirmation {
         id: String,
     },
     OpenAll {
+        group: String,
         profiles: Vec<Profile>,
     },
+}
+
+impl Confirmation {
+    /// The row the question is about: it is asked right under it.
+    fn row(&self) -> TreeRowId {
+        match self {
+            Confirmation::DeleteProfile { id, .. } => TreeRowId::Profile(id.clone()),
+            Confirmation::DeleteGroup { id, .. } | Confirmation::DeleteGroupProfiles { id } => {
+                TreeRowId::Group(id.clone())
+            }
+            Confirmation::OpenAll { group, .. } => TreeRowId::Group(group.clone()),
+        }
+    }
 }
 
 /// What a row keeps between renders.
@@ -211,14 +227,14 @@ pub struct SshProfileTree {
 
     menu: ViewHandle<Menu<SshProfileTreeAction>>,
     menu_position: Option<Vector2F>,
+    /// The row whose menu is open: it is marked while the menu is.
+    menu_target: Option<TreeRowId>,
 
     /// The name of a new group is typed here; the row is shown until Enter or Escape.
     new_group_editor: ViewHandle<EditorView>,
     is_naming_new_group: bool,
 
     confirmation: Option<Confirmation>,
-    confirmation_position: Vector2F,
-    confirmation_panel_state: MouseStateHandle,
     confirmation_proceed_button: MouseStateHandle,
     confirmation_decline_button: MouseStateHandle,
 
@@ -280,11 +296,20 @@ impl SshProfileTree {
                 .prevent_interaction_with_other_elements()
                 .with_drop_shadow()
         });
+        // Only the menu closing changes what the tree draws. The menu also reports every
+        // move of the pointer over its items, and drawing the tree again for each of those
+        // moves the pointer over them once more, without end.
         ctx.subscribe_to_view(&menu, |me, _, event, ctx| {
-            if let MenuEvent::Close { .. } = event {
+            if let MenuEvent::Close { via_select_item } = event {
                 me.menu_position = None;
+                me.menu_target = None;
+                // The keys come back to the tree, unless the item chosen gave them to
+                // something else already.
+                if !via_select_item || me.menu.is_focused(ctx) {
+                    ctx.focus_self();
+                }
+                ctx.notify();
             }
-            ctx.notify();
         });
 
         ctx.subscribe_to_model(&SshProfiles::handle(ctx), |me, _, event, ctx| match event {
@@ -305,11 +330,10 @@ impl SshProfileTree {
             background_state: MouseStateHandle::default(),
             menu,
             menu_position: None,
+            menu_target: None,
             new_group_editor,
             is_naming_new_group: false,
             confirmation: None,
-            confirmation_position: Vector2F::zero(),
-            confirmation_panel_state: MouseStateHandle::default(),
             confirmation_proceed_button: MouseStateHandle::default(),
             confirmation_decline_button: MouseStateHandle::default(),
             scroll_state: ClippedScrollStateHandle::default(),
@@ -582,6 +606,10 @@ impl SshProfileTree {
 
     fn ask(&mut self, confirmation: Confirmation, ctx: &mut ViewContext<Self>) {
         self.confirmation = Some(confirmation);
+        self.scroll_state.scroll_to_position(ScrollTarget {
+            position_id: QUESTION_POSITION_ID.to_string(),
+            mode: ScrollToPositionMode::FullyIntoView,
+        });
         // The keys go to the panel, so that Escape leaves the question.
         ctx.focus_self();
         ctx.notify();
@@ -605,7 +633,7 @@ impl SshProfileTree {
                     .iter()
                     .any(|profile| profile.group == id);
                 if has_profiles {
-                    self.confirmation = Some(Confirmation::DeleteGroupProfiles { id });
+                    self.ask(Confirmation::DeleteGroupProfiles { id }, ctx);
                 } else {
                     SshProfiles::handle(ctx).update(ctx, |profiles, ctx| {
                         profiles.delete_group(&id, false, ctx);
@@ -620,7 +648,7 @@ impl SshProfileTree {
                     profiles.delete_group(&id, delete_profiles, ctx);
                 });
             }
-            (Confirmation::OpenAll { profiles }, ConfirmationChoice::Proceed) => {
+            (Confirmation::OpenAll { profiles, .. }, ConfirmationChoice::Proceed) => {
                 self.open_profiles(profiles, ctx);
             }
             _ => {}
@@ -732,7 +760,7 @@ impl SshProfileTree {
                     .into_item(),
                     item(
                         crate::t!("ssh-profiles-tree-hide"),
-                        Some(Icon::Slash),
+                        Some(Icon::EyeOff),
                         SshProfileTreeAction::HideProfile(id.clone()),
                     )
                     .into_item(),
@@ -759,15 +787,22 @@ impl SshProfileTree {
             }
             Some(TreeRow::Group(group)) => {
                 let id = group.id.clone();
-                let fold_label = if group.collapsed {
-                    crate::t!("ssh-profiles-tree-expand-group")
+                // The chevron the group's row gets by it.
+                let (fold_label, fold_icon) = if group.collapsed {
+                    (
+                        crate::t!("ssh-profiles-tree-expand-group"),
+                        Icon::ChevronDown,
+                    )
                 } else {
-                    crate::t!("ssh-profiles-tree-collapse-group")
+                    (
+                        crate::t!("ssh-profiles-tree-collapse-group"),
+                        Icon::ChevronRight,
+                    )
                 };
                 let mut items = vec![
                     item(
                         fold_label,
-                        None,
+                        Some(fold_icon),
                         SshProfileTreeAction::ToggleGroup(id.clone()),
                     )
                     .with_disabled(!self.filter.trim().is_empty())
@@ -841,11 +876,11 @@ impl SshProfileTree {
         }
     }
 
-    /// A small icon button with a tooltip.
+    /// An icon button `size` wide and high, its icon `padding` inside it, with a tooltip.
     fn icon_button(
         appearance: &Appearance,
         icon: Icon,
-        icon_size: f32,
+        size: f32,
         padding: f32,
         tooltip: String,
         state: MouseStateHandle,
@@ -861,8 +896,8 @@ impl SshProfileTree {
             theme.sub_text_color(theme.background()),
         )
         .with_style(UiComponentStyles {
-            width: Some(icon_size),
-            height: Some(icon_size),
+            width: Some(size),
+            height: Some(size),
             padding: Some(Coords::uniform(padding)),
             ..Default::default()
         })
@@ -878,7 +913,7 @@ impl SshProfileTree {
             Self::icon_button(
                 appearance,
                 icon,
-                TOOLBAR_BUTTON_ICON_SIZE,
+                TOOLBAR_BUTTON_SIZE,
                 TOOLBAR_BUTTON_PADDING,
                 key,
                 state.clone(),
@@ -973,7 +1008,14 @@ impl SshProfileTree {
         content: impl FnOnce(bool) -> Box<dyn Element> + 'static,
         appearance: &Appearance,
     ) -> Hoverable {
-        let is_selected = self.selected.as_ref() == Some(&id);
+        // The row is marked while it is selected, while its menu is open and while a
+        // question about it is asked.
+        let is_selected = self.selected.as_ref() == Some(&id)
+            || self.menu_target.as_ref() == Some(&id)
+            || self
+                .confirmation
+                .as_ref()
+                .is_some_and(|confirmation| confirmation.row() == id);
         let selected_background = widgets::row_background(appearance.theme(), true, false);
         let hovered_background = widgets::row_background(appearance.theme(), false, true);
         let click_id = id.clone();
@@ -1004,6 +1046,8 @@ impl SshProfileTree {
             container.finish()
         })
         .with_cursor(Cursor::PointingHand)
+        // A click on one of the row's buttons is the button's alone.
+        .with_defer_events_to_children()
         .on_click(move |ctx, _, _| {
             ctx.dispatch_typed_action(SshProfileTreeAction::ClickRow(click_id.clone()));
         })
@@ -1089,7 +1133,7 @@ impl SshProfileTree {
         } else {
             row
         };
-        self.mark_if_selected(&id, row)
+        self.with_question(&id, self.mark_if_selected(&id, row), appearance)
     }
 
     fn render_profile_row(
@@ -1121,14 +1165,15 @@ impl SshProfileTree {
         let texts = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(ROW_SPACING)
-            .with_child(name)
+            // The name gives way last: a long one keeps three quarters of the row.
+            .with_child(Shrinkable::new(3.0, name).finish())
             .with_child(Shrinkable::new(1.0, description).finish())
             .finish();
 
         let launch_button = Self::icon_button(
             appearance,
             Icon::Play,
-            ROW_BUTTON_ICON_SIZE,
+            ROW_BUTTON_SIZE,
             ROW_BUTTON_PADDING,
             crate::t!("ssh-profiles-tree-run"),
             state.launch_button.clone(),
@@ -1139,7 +1184,7 @@ impl SshProfileTree {
             Self::icon_button(
                 appearance,
                 Icon::Pencil,
-                ROW_BUTTON_ICON_SIZE,
+                ROW_BUTTON_SIZE,
                 ROW_BUTTON_PADDING,
                 crate::t!("ssh-profiles-tree-edit-profile"),
                 state.edit_button.clone(),
@@ -1149,7 +1194,7 @@ impl SshProfileTree {
             Self::icon_button(
                 appearance,
                 Icon::Copy,
-                ROW_BUTTON_ICON_SIZE,
+                ROW_BUTTON_SIZE,
                 ROW_BUTTON_PADDING,
                 crate::t!("ssh-profiles-tree-duplicate"),
                 state.edit_button.clone(),
@@ -1233,7 +1278,7 @@ impl SshProfileTree {
         } else {
             row_element
         };
-        self.mark_if_selected(&id, row_element)
+        self.with_question(&id, self.mark_if_selected(&id, row_element), appearance)
     }
 
     /// Notes where the selected row is, for scrolling it into view.
@@ -1242,6 +1287,24 @@ impl SshProfileTree {
             SavePosition::new(row, SELECTED_ROW_POSITION_ID).finish()
         } else {
             row
+        }
+    }
+
+    /// The row with the question asked about it right under it, when there is one.
+    fn with_question(
+        &self,
+        id: &TreeRowId,
+        row: Box<dyn Element>,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        match &self.confirmation {
+            Some(confirmation) if confirmation.row() == *id => Flex::column()
+                .with_main_axis_size(MainAxisSize::Min)
+                .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .with_child(row)
+                .with_child(self.render_confirmation(confirmation, appearance))
+                .finish(),
+            _ => row,
         }
     }
 
@@ -1305,6 +1368,12 @@ impl SshProfileTree {
                 .finish(),
             );
         } else {
+            // A question about a row that is not listed (its group is folded) stands first.
+            if let Some(confirmation) = &self.confirmation {
+                if self.row(&confirmation.row()).is_none() {
+                    column.add_child(self.render_confirmation(confirmation, appearance));
+                }
+            }
             for row in &self.rows {
                 column.add_child(match row {
                     TreeRow::Group(group) => self.render_group_row(group, appearance),
@@ -1327,16 +1396,16 @@ impl SshProfileTree {
             Confirmation::DeleteProfile { name, .. } | Confirmation::DeleteGroup { name, .. } => (
                 crate::t!("ssh-profiles-tree-delete-question", name = name.clone()),
                 crate::t!("ssh-profiles-tree-delete"),
-                ButtonVariant::Warn,
+                ButtonVariant::Error,
                 crate::t!("ssh-profiles-tree-keep"),
             ),
             Confirmation::DeleteGroupProfiles { .. } => (
                 crate::t!("ssh-profiles-tree-delete-group-profiles-question"),
                 crate::t!("ssh-profiles-tree-delete"),
-                ButtonVariant::Warn,
+                ButtonVariant::Error,
                 crate::t!("ssh-profiles-tree-move-to-ungrouped"),
             ),
-            Confirmation::OpenAll { profiles } => (
+            Confirmation::OpenAll { profiles, .. } => (
                 crate::t!(
                     "ssh-profiles-tree-open-all-question",
                     count = profiles.len()
@@ -1349,7 +1418,7 @@ impl SshProfileTree {
         let message = Text::new(
             message,
             appearance.ui_font_family(),
-            appearance.ui_font_subheading(),
+            appearance.ui_font_size(),
         )
         .with_color(theme.main_text_color(theme.surface_2()).into())
         .finish();
@@ -1365,10 +1434,11 @@ impl SshProfileTree {
                 .with_cursor(Cursor::PointingHand)
                 .finish()
         };
-        let buttons = Flex::row()
-            .with_main_axis_size(MainAxisSize::Max)
-            .with_main_axis_alignment(MainAxisAlignment::End)
+        // The buttons wrap where the panel is too narrow for both in one line.
+        let buttons = Wrap::row()
+            .with_main_axis_size(MainAxisSize::Min)
             .with_spacing(8.0)
+            .with_run_spacing(8.0)
             .with_child(button(
                 ButtonVariant::Secondary,
                 &self.confirmation_decline_button,
@@ -1382,36 +1452,25 @@ impl SshProfileTree {
                 ConfirmationChoice::Proceed,
             ))
             .finish();
-        let panel = ConstrainedBox::new(
-            Container::new(
-                Flex::column()
-                    .with_main_axis_size(MainAxisSize::Min)
-                    .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
-                    .with_spacing(12.0)
-                    .with_child(message)
-                    .with_child(buttons)
-                    .finish(),
-            )
-            .with_uniform_padding(12.0)
-            .with_background(theme.surface_2())
-            .with_border(Border::all(1.0).with_border_fill(theme.outline()))
-            .with_corner_radius(CornerRadius::with_all(Radius::Pixels(6.0)))
-            .finish(),
+        // The question is part of the list, as wide as the panel's rows, so it never
+        // reaches past the panel.
+        let panel = Container::new(
+            Flex::column()
+                .with_main_axis_size(MainAxisSize::Min)
+                .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .with_spacing(10.0)
+                .with_child(message)
+                .with_child(buttons)
+                .finish(),
         )
-        .with_width(CONFIRMATION_WIDTH)
+        .with_uniform_padding(12.0)
+        .with_margin_top(4.0)
+        .with_margin_bottom(4.0)
+        .with_background(theme.surface_2())
+        .with_border(Border::all(1.0).with_border_fill(theme.outline()))
+        .with_corner_radius(CornerRadius::with_all(Radius::Pixels(6.0)))
         .finish();
-        // A click on the question itself is not a click outside it.
-        let panel = Hoverable::new(self.confirmation_panel_state.clone(), move |_| panel)
-            .on_mouse_down(|_, _, _| {})
-            .finish();
-        Dismiss::new(panel)
-            .prevent_interaction_with_other_elements()
-            .on_dismiss(|ctx, _| {
-                ctx.dispatch_typed_action(SshProfileTreeAction::Confirm(
-                    ConfirmationChoice::Dismiss,
-                ));
-            })
-            .finish()
+        SavePosition::new(panel, QUESTION_POSITION_ID).finish()
     }
 }
 
@@ -1425,6 +1484,8 @@ impl TypedActionView for SshProfileTree {
     fn handle_action(&mut self, action: &SshProfileTreeAction, ctx: &mut ViewContext<Self>) {
         match action {
             SshProfileTreeAction::ClickRow(id) => {
+                // A click beside a question leaves it, as Escape does.
+                self.answer(ConfirmationChoice::Dismiss, ctx);
                 ctx.focus_self();
                 self.select(Some(id.clone()), ctx);
                 if let TreeRowId::Group(group) = id {
@@ -1456,17 +1517,15 @@ impl TypedActionView for SshProfileTree {
             }
             SshProfileTreeAction::OpenMenu { target, position } => {
                 let items = self.menu_items(target.as_ref(), SshProfiles::as_ref(ctx));
+                self.answer(ConfirmationChoice::Dismiss, ctx);
                 self.menu_position = Some(*position);
-                // A question asked from the menu takes the menu's place.
-                self.confirmation_position = *position;
-                self.confirmation = None;
+                self.menu_target = target.clone().filter(|id| self.row(id).is_some());
                 self.menu.update(ctx, |menu, ctx| {
                     menu.set_items(items, ctx);
                     ctx.notify();
                 });
-                if let Some(target) = target.clone().filter(|id| self.row(id).is_some()) {
-                    self.selected = Some(target);
-                }
+                // The menu takes the keys: the arrows move through it, Escape closes it.
+                ctx.focus(&self.menu);
                 ctx.notify();
             }
             SshProfileTreeAction::EditProfile(id) => {
@@ -1499,7 +1558,13 @@ impl TypedActionView for SshProfileTree {
                 let profiles = Self::profiles_to_open(id, SshProfiles::as_ref(ctx));
                 // More than one tab is opened only after asking.
                 if profiles.len() > 1 {
-                    self.ask(Confirmation::OpenAll { profiles }, ctx);
+                    self.ask(
+                        Confirmation::OpenAll {
+                            group: id.clone(),
+                            profiles,
+                        },
+                        ctx,
+                    );
                 } else {
                     self.open_profiles(profiles, ctx);
                 }
@@ -1576,6 +1641,8 @@ impl View for SshProfileTree {
             let rows = self.render_rows(appearance);
             move |_| rows
         })
+        // A right click on a row is the row's alone.
+        .with_defer_events_to_children()
         .on_right_click(|ctx, _, position| {
             let offset = match ctx.element_position_by_id(POSITION_ID) {
                 Some(bounds) => position - bounds.origin(),
@@ -1619,16 +1686,6 @@ impl View for SshProfileTree {
                 ChildView::new(&self.menu).finish(),
                 OffsetPositioning::offset_from_parent(
                     position,
-                    ParentOffsetBounds::WindowByPosition,
-                    ParentAnchor::TopLeft,
-                    ChildAnchor::TopLeft,
-                ),
-            );
-        } else if let Some(confirmation) = &self.confirmation {
-            stack.add_positioned_overlay_child(
-                self.render_confirmation(confirmation, appearance),
-                OffsetPositioning::offset_from_parent(
-                    self.confirmation_position,
                     ParentOffsetBounds::WindowByPosition,
                     ParentAnchor::TopLeft,
                     ChildAnchor::TopLeft,

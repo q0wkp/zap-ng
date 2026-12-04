@@ -27,7 +27,8 @@ pub struct TreeGroupRow {
     pub depth: usize,
     /// Whether the rows below it are left out.
     pub collapsed: bool,
-    /// How many profiles the tree shows in it and in the groups below it.
+    /// How many profiles it holds, by [`ProfilesDocument::group_count`]: the filter does not
+    /// change it.
     pub count: usize,
 }
 
@@ -64,6 +65,9 @@ struct Shown<'a> {
     node: &'a GroupNode,
     profiles: Vec<(&'a Profile, String, String)>,
     children: Vec<Shown<'a>>,
+    /// How many profiles the tree lists in it and in the groups below it.
+    listed: usize,
+    /// The count its row shows.
     count: usize,
 }
 
@@ -84,12 +88,13 @@ fn shown<'a>(document: &ProfilesDocument, node: &'a GroupNode, filter: &str) -> 
         .iter()
         .map(|child| shown(document, child, filter))
         .collect();
-    let count = profiles.len() + children.iter().map(|child| child.count).sum::<usize>();
+    let listed = profiles.len() + children.iter().map(|child| child.listed).sum::<usize>();
     Shown {
         node,
         profiles,
         children,
-        count,
+        listed,
+        count: document.group_count(node),
     }
 }
 
@@ -102,12 +107,12 @@ fn push_rows(
 ) {
     // While a filter is typed, only the groups holding a match are listed, and they are
     // listed open whatever their folded state, which stays as it is.
-    if filtering && group.count == 0 {
+    if filtering && group.listed == 0 {
         return;
     }
     // A made-up group exists only for its profiles; the group of the profiles that are in
     // none stays, as the place a profile is dragged to in order to leave its group.
-    if !group.node.editable && group.count == 0 && group.node.id != UNGROUPED_ID {
+    if !group.node.editable && group.listed == 0 && group.node.id != UNGROUPED_ID {
         return;
     }
     let collapsed = !filtering && state.is_collapsed(&group.node.id);

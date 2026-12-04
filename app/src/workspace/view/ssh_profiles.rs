@@ -44,6 +44,12 @@ impl Workspace {
         }
     }
 
+    /// Opens the left panel on the profile tree, whatever it shows now.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn show_ssh_profile_tree(&mut self, ctx: &mut ViewContext<Self>) {
+        self.open_left_panel_view(&super::LeftPanelAction::SshManager, ctx);
+    }
+
     /// Opens the SFTP file browser of `profile` in a pane. It connects as a session of the
     /// profile does, over the connection the profile's sessions share where there is one; a
     /// profile that names no user is browsed once the user has said who to log in as.

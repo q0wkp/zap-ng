@@ -18,23 +18,28 @@ use warpui::event::Event;
 use warpui::integration::TestStep;
 use warpui::{App, SingletonEntity, TypedActionView, View, ViewContext, WindowId, async_assert};
 use zap_ng_ssh_manager::SecretKind;
-use zap_ng_ssh_manager::profiles::{Profile, Question, SshPrompt, TreeRowId, template_profile};
+use zap_ng_ssh_manager::profiles::{
+    ChangedHostKey, ChangedHostKeyChoice, Profile, Question, SshPrompt, TreeRowId, template_profile,
+};
 
 use super::seed::*;
 use crate::integration_testing::view_getters::workspace_view;
-use crate::menu::{Menu, MenuAction};
 use crate::settings_view::ssh_profiles_page::{
     PageTab, SshProfilesPageAction, SshProfilesPageView,
 };
+use crate::sftp_manager::{ConnectionState, SftpBrowserView, SftpTarget};
 use crate::ssh_profiles::editor::{EditorTab, SshProfileEditorAction};
 use crate::ssh_profiles::editor_form::BoolField;
 use crate::ssh_profiles::prompt_view::SshPromptAction;
+use crate::ssh_profiles::session::prepare_connection;
+use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
 use crate::ssh_profiles::test_support::MemorySecretStore;
 use crate::ssh_profiles::tree_view::{ConfirmationChoice, SshProfileTree, SshProfileTreeAction};
 use crate::ssh_profiles::{
     SshAskpass, SshEditTarget, SshProfileEditor, SshProfileSelector, SshProfileSelectorAction,
-    SshProfiles, SshPromptView, UsernameRequest,
+    SshProfiles, SshPromptView, SshSessionToolbar, SshSessions, UsernameRequest,
 };
+use crate::terminal::TerminalView;
 use crate::workspace::{Workspace, WorkspaceAction};
 
 /// How long a view is given to draw a change (a menu placed by the position of its row
@@ -180,8 +185,7 @@ fn scroll_page(start: f32) -> TestStep {
     })
 }
 
-/// Moves the pointer to the middle of the terminal, off every row and menu of the panel. A
-/// menu that opens over a pointer left on a row keeps the app drawing without end.
+/// Moves the pointer to the middle of the terminal, off every row and menu of the panel.
 fn move_mouse_away() -> TestStep {
     TestStep::new("Move the pointer away")
         .with_event_fn(|app, window_id| {
@@ -199,12 +203,9 @@ fn move_mouse_away() -> TestStep {
         .set_post_step_pause(SETTLE)
 }
 
-/// Closes the tree's menu, as a click outside it does. Escape does not reach the menu: the
-/// tree does not focus it.
+/// Closes the tree's menu with Escape: the menu has the keys while it is open.
 fn close_tree_menu() -> TestStep {
-    on_view::<Menu<SshProfileTreeAction>, _>("Close the tree's menu", |menu, ctx| {
-        menu.handle_action(&MenuAction::Close(false), ctx)
-    })
+    press(&["escape"])
 }
 
 /// Waits until the window has its workspace.
@@ -339,8 +340,15 @@ pub fn tree_steps(tag: &str) -> Vec<TestStep> {
         TestStep::new("Right-click the profile")
             .with_right_click_on_saved_position(TREE_SELECTED_ROW)
             .set_post_step_pause(SETTLE),
+        // The pointer rests where it clicked, on the menu's first entries.
         shot(tag, "tree-06-profile-menu"),
+        // "Move to group" is the sixth entry; Right opens what it leads to.
+        press(&["down", "down", "down", "down", "down", "down"]),
+        press(&["right"]),
+        shot(tag, "tree-06b-move-to-group-submenu"),
         close_tree_menu(),
+        shot(tag, "tree-06c-menu-closed-with-escape"),
+        move_mouse_away(),
         // A click on a group also folds it: the second click opens it again.
         tree(
             "Select a group",
@@ -393,6 +401,24 @@ pub fn tree_steps(tag: &str) -> Vec<TestStep> {
         type_text("Clients"),
         shot(tag, "tree-12-new-group-row"),
         press(&["escape"]),
+        // A question about a profile of a folded group stands at the top of the list.
+        tree(
+            "Fold the group of the profile",
+            SshProfileTreeAction::ToggleGroup(GROUP_PRODUCTION.into()),
+        ),
+        tree(
+            "Ask to delete a profile that is not listed",
+            SshProfileTreeAction::AskDeleteProfile(PROFILE_WEB_1.into()),
+        ),
+        shot(tag, "tree-13-question-about-a-folded-profile"),
+        tree(
+            "Leave the question",
+            SshProfileTreeAction::Confirm(ConfirmationChoice::Dismiss),
+        ),
+        tree(
+            "Unfold the group",
+            SshProfileTreeAction::ToggleGroup(GROUP_PRODUCTION.into()),
+        ),
     ]
 }
 
@@ -439,10 +465,19 @@ pub fn tree_brief_steps(tag: &str) -> Vec<TestStep> {
 pub fn empty_state_steps(tag: &str) -> Vec<TestStep> {
     vec![
         clear_profiles(),
-        shot(tag, "empty-01-tree-and-settings-page"),
+        shot(tag, "empty-01-settings-page"),
         open_selector(),
         shot(tag, "empty-02-selector"),
         close_selector(),
+        // The tree is in the left panel of a terminal tab.
+        workspace("Show the first tab", WorkspaceAction::ActivateTab(0)),
+        TestStep::new("Open the profile tree")
+            .with_action(|app, window_id, _| {
+                let workspace = workspace_view(app, window_id);
+                workspace.update(app, |workspace, ctx| workspace.show_ssh_profile_tree(ctx));
+            })
+            .set_post_step_pause(SETTLE),
+        shot(tag, "empty-03-tree"),
     ]
 }
 
@@ -476,6 +511,16 @@ pub fn selector_steps(tag: &str) -> Vec<TestStep> {
         open_selector(),
         type_text("admin@203.0.113.9:2222"),
         shot(tag, "selector-05-quick-connect-address"),
+        close_selector(),
+        open_selector(),
+        // A port that is none: Enter on the quick-connect row says so.
+        type_text("admin@203.0.113.9:99999"),
+        press(&["enter"]),
+        shot(tag, "selector-05b-could-not-parse"),
+        close_selector(),
+        open_selector(),
+        press(&["up"]),
+        shot(tag, "selector-07-scrolled-to-the-last-row"),
         close_selector(),
         open_selector(),
         on_view::<SshProfileSelector, _>("Choose a row that opens a group", |selector, ctx| {
@@ -595,6 +640,30 @@ pub fn editor_steps(tag: &str) -> Vec<TestStep> {
     let mut steps = vec![edit_stored_profile(PROFILE_WEB_1)];
     steps.extend(editor_tab_shots(tag, "profile"));
     steps.extend([
+        on_view::<SshProfileEditor, _>("Open the list of groups", |editor, ctx| {
+            editor.toggle_group_list(ctx)
+        }),
+        shot(tag, "editor-profile-07b-group-list-open"),
+        on_view::<SshProfileEditor, _>("Close the list of groups", |editor, ctx| {
+            editor.toggle_group_list(ctx)
+        }),
+        editor(
+            "Show the colour schemes",
+            SshProfileEditorAction::SelectTab(EditorTab::Colors),
+        ),
+        editor(
+            "Choose a colour scheme",
+            SshProfileEditorAction::SetColorScheme("Dracula".into()),
+        ),
+        shot(tag, "editor-profile-07c-color-scheme-chosen"),
+        editor(
+            "Back to the app's colours",
+            SshProfileEditorAction::SetColorScheme(String::new()),
+        ),
+        editor(
+            "Back to the first tab",
+            SshProfileEditorAction::SelectTab(EditorTab::General),
+        ),
         editor("Open the icons", SshProfileEditorAction::ToggleIconBrowser),
         shot(tag, "editor-profile-08-icon-browser"),
         type_text("u"),
@@ -732,6 +801,10 @@ pub fn settings_steps(tag: &str) -> Vec<TestStep> {
             "Close it",
             SshProfilesPageAction::ToggleProfileMenu(PROFILE_OLD_NAS.into()),
         ),
+        on_view::<SshProfilesPageView, _>("Focus the filter", |page, ctx| page.focus_filter(ctx)),
+        type_text("db"),
+        shot(tag, "settings-06b-filter"),
+        press(&["backspace", "backspace"]),
         page("Name a new group", SshProfilesPageAction::NewGroup),
         type_text("Clients"),
         shot(tag, "settings-07-new-group-name"),
@@ -1017,4 +1090,132 @@ pub fn prompt_brief_steps(tag: &str) -> Vec<TestStep> {
         None,
     ));
     steps
+}
+
+/// The dialog for a host whose key is not the one known for it. Answered with Disconnect,
+/// which leaves the known key where it is.
+pub fn changed_host_key_steps(tag: &str) -> Vec<TestStep> {
+    vec![
+        TestStep::new("ssh refuses a changed host key")
+            .with_action(|app, _, _| {
+                let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+                askpass.update(app, |askpass, ctx| {
+                    askpass.ask_changed_host_key(
+                        ChangedHostKey {
+                            host: "web-1.example.com".into(),
+                            key_type: "ED25519".into(),
+                            fingerprint: "SHA256:Qm4rT9w2LxA7uC1dZ6pYb3nV8sHk0eJgFiO5tRlNcXy"
+                                .into(),
+                            // No such file: nothing is read or removed.
+                            known_hosts_file: "/nonexistent/known_hosts".into(),
+                            line: 7,
+                        },
+                        "web-1".into(),
+                        ctx,
+                    );
+                });
+            })
+            .set_post_step_pause(SETTLE),
+        shot(tag, "prompt-08-changed-host-key"),
+        TestStep::new("Stay disconnected")
+            .with_action(|app, _, _| {
+                let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+                askpass.update(app, |askpass, ctx| {
+                    if let Some(id) = askpass.first_changed_host_key().map(|question| question.id) {
+                        askpass.choose_changed_host_key(id, ChangedHostKeyChoice::Disconnect, ctx);
+                    }
+                });
+            })
+            .set_post_step_pause(SETTLE),
+    ]
+}
+
+fn toolbar(name: &str, action: SshSessionToolbarAction) -> TestStep {
+    act::<SshSessionToolbar>(name, action)
+}
+
+/// The toolbar of a terminal that runs a profile's session: open and pinned, with its list
+/// of forwarded ports, and after the session ended. No ssh is started: the first terminal
+/// is shown as if the profile `web-1` ran in it. Expects a terminal tab in front.
+pub fn session_toolbar_steps(tag: &str) -> Vec<TestStep> {
+    vec![
+        TestStep::new("Show a session as open in the terminal")
+            .with_action(|app, window_id, _| {
+                let Some(terminal) = first_view::<TerminalView>(app, window_id) else {
+                    log::error!("ssh profiles ui: no terminal for the session toolbar");
+                    return;
+                };
+                let connection = app.read(|ctx| {
+                    let profile = SshProfiles::as_ref(ctx)
+                        .document()
+                        .profile(PROFILE_WEB_1)
+                        .cloned()?;
+                    prepare_connection(&profile, None, ctx).ok()
+                });
+                let Some((connection, _)) = connection else {
+                    log::error!("ssh profiles ui: no connection for the session toolbar");
+                    return;
+                };
+                let sessions = app.read(|ctx| SshSessions::handle(ctx));
+                sessions.update(app, |sessions, ctx| {
+                    sessions.show_open_for_test(&terminal, connection, ctx);
+                });
+                let terminal_id = terminal.id();
+                terminal.update(app, |view, ctx| {
+                    let toolbar =
+                        ctx.add_typed_action_view(|ctx| SshSessionToolbar::new(terminal_id, ctx));
+                    view.set_ssh_session_toolbar(Some(toolbar), ctx);
+                });
+            })
+            .set_post_step_pause(SETTLE),
+        toolbar("Pin the toolbar", SshSessionToolbarAction::TogglePin),
+        shot(tag, "session-01-toolbar-open"),
+        toolbar("Open the ports", SshSessionToolbarAction::TogglePorts),
+        shot(tag, "session-02-ports"),
+        toolbar("Close the ports", SshSessionToolbarAction::ClosePorts),
+        toolbar("Unpin the toolbar", SshSessionToolbarAction::TogglePin),
+        TestStep::new("The session ends")
+            .with_action(|app, window_id, _| {
+                let Some(terminal) = first_view::<TerminalView>(app, window_id) else {
+                    return;
+                };
+                let sessions = app.read(|ctx| SshSessions::handle(ctx));
+                sessions.update(app, |sessions, ctx| {
+                    sessions.show_ended_for_test(terminal.id(), ctx);
+                });
+            })
+            .set_post_step_pause(SETTLE),
+        shot(tag, "session-03-ended"),
+        TestStep::new("Take the toolbar away")
+            .with_action(|app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    terminal.update(app, |view, ctx| view.set_ssh_session_toolbar(None, ctx));
+                }
+            })
+            .set_post_step_pause(SETTLE),
+    ]
+}
+
+/// The SFTP pane after its connection failed. Nothing is connected to: the pane is opened
+/// on a target without a host, which fails at once, and shown with what ssh says about a
+/// host that does not answer.
+pub fn sftp_failure_steps(tag: &str) -> Vec<TestStep> {
+    vec![
+        TestStep::new("Open an SFTP pane that cannot connect")
+            .with_action(|app, window_id, _| {
+                let workspace = workspace_view(app, window_id);
+                workspace.update(app, |workspace, ctx| {
+                    workspace.open_sftp_pane(SftpTarget::without_host(), ctx);
+                });
+            })
+            // The toast of the failure leaves before the picture.
+            .set_post_step_pause(Duration::from_secs(8)),
+        on_view::<SftpBrowserView, _>("Show ssh's reason", |pane, ctx| {
+            pane.connection = ConnectionState::Failed(
+                "ssh: connect to host web-1.example.com port 2222: Operation timed out".into(),
+            );
+            ctx.notify();
+        }),
+        shot(tag, "sftp-01-connection-failed"),
+    ]
 }

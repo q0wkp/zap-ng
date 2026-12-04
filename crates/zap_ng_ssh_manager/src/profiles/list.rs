@@ -33,7 +33,8 @@ pub struct GroupRow {
     /// Whether its rows are left out. While a filter is typed every group is shown open,
     /// whatever its folded state.
     pub collapsed: bool,
-    /// How many of its own profiles the list holds, shown or folded away.
+    /// How many profiles it holds, by [`ProfilesDocument::group_count`]: neither the filter
+    /// nor the hidden profiles the list shows change it.
     pub count: usize,
 }
 
@@ -138,7 +139,7 @@ fn push_group(
         editable: node.editable,
         depth,
         collapsed,
-        count: profiles.len(),
+        count: document.group_count(node),
     }));
     let mut any = !profiles.is_empty();
     // The rows of a folded group are built all the same, to learn whether it holds any.
@@ -147,7 +148,8 @@ fn push_group(
     for child in &node.children {
         any |= push_group(document, state, options, child, depth + 1, &mut inside);
     }
-    if !any && !options.keep_empty_groups {
+    // A filter leaves only the groups that hold a match, whatever is kept without one.
+    if !any && (!options.keep_empty_groups || !options.filter.is_empty()) {
         rows.truncate(header);
         return false;
     }
