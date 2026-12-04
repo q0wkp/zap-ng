@@ -21,6 +21,7 @@ pub mod session_end;
 pub mod settings;
 pub mod state;
 pub mod store;
+pub mod sync;
 
 pub use command::{
     CommandError, CommandOptions, LoginUser, SshCommand, after_login_line, change_directory_line,
