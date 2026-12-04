@@ -89,6 +89,8 @@ impl NativeModal {
         for _ in 0..alert_dialog.button_data.len() {
             self.modal_button_mouse_states.push(Default::default());
         }
+        // The box starts unticked for every dialog: ticked, it turns that dialog off for good.
+        self.dont_show_again = false;
         self.alert_dialog = Some(alert_dialog);
     }
 

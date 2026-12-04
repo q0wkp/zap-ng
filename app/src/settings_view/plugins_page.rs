@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! The plugin settings: the plugins on this machine, each with a switch that turns it on or
-//! off and a button for whatever its manifest offers to start from here; and restoring the
-//! factory settings.
+//! off, a switch for every setting of its manifest and a button for whatever the manifest
+//! offers to start from here; and restoring the factory settings.
 
 use warpui::elements::{
     Container, CrossAxisAlignment, Element, Flex, MouseStateHandle, ParentElement, Shrinkable,
@@ -21,15 +21,25 @@ use super::{LocalOnlyIconState, SettingsSection, ToggleState};
 use crate::appearance::Appearance;
 use crate::plugins::{self, Origin, PluginInfo, SkipReason, UnusablePlugin};
 use crate::ui_components::blended_colors;
+use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
 use crate::workspace::WorkspaceAction;
 
 /// The space between a plugin and the next one.
 const PLUGIN_BOTTOM_MARGIN: f32 = 24.;
 
+/// How far a plugin's own settings stand in from its name.
+const SETTING_LEFT_MARGIN: f32 = 16.;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum PluginsPageAction {
     /// Turn the plugin with this id on or off.
     SetEnabled { id: String, enabled: bool },
+    /// Turn a setting of the plugin with this id on or off.
+    SetSetting {
+        id: String,
+        key: String,
+        enabled: bool,
+    },
 }
 
 pub struct PluginsPageView {
@@ -41,7 +51,16 @@ pub struct PluginsPageView {
 }
 
 impl PluginsPageView {
-    pub fn new(_ctx: &mut ViewContext<Self>) -> Self {
+    pub fn new(ctx: &mut ViewContext<Self>) -> Self {
+        // The page is built once and shown many times, while zap-ng.toml changes under it: a
+        // question's own button turns that question off, and the file is edited by hand.
+        ctx.subscribe_to_model(&WarpConfig::handle(ctx), |view, _, event, ctx| {
+            if matches!(event, WarpConfigUpdateEvent::Settings) {
+                let (plugins, unusable) = plugins::list();
+                view.set_plugins(plugins, unusable);
+                ctx.notify();
+            }
+        });
         let (plugins, unusable) = plugins::list();
         let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
             Box::new(HeaderWidget),
@@ -76,6 +95,11 @@ impl PluginsPageView {
                     .iter()
                     .map(|_| MouseStateHandle::default())
                     .collect(),
+                setting_switch_states: plugin
+                    .settings
+                    .iter()
+                    .map(|_| SwitchStateHandle::default())
+                    .collect(),
             })
             .collect();
         self.plugins = plugins;
@@ -91,23 +115,25 @@ impl TypedActionView for PluginsPageView {
     type Action = PluginsPageAction;
 
     fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
-        match action {
-            PluginsPageAction::SetEnabled { id, enabled } => {
-                if let Err(error) = plugins::set_enabled(id, *enabled) {
-                    log::warn!("{error:#}");
-                    return;
-                }
-                // The settings hold the file that was just changed in memory, and would write
-                // their copy over the change.
-                if let Err(error) = settings::PublicPreferences::as_ref(ctx).reload_from_disk() {
-                    log::warn!("Can't read the settings again: {error}");
-                }
-                // Turning one plugin off can keep another from loading.
-                let (plugins, unusable) = plugins::list();
-                self.set_plugins(plugins, unusable);
-                ctx.notify();
+        let written = match action {
+            PluginsPageAction::SetEnabled { id, enabled } => plugins::set_enabled(id, *enabled),
+            PluginsPageAction::SetSetting { id, key, enabled } => {
+                plugins::set_setting(id, key, *enabled)
             }
+        };
+        if let Err(error) = written {
+            log::warn!("{error:#}");
+            return;
         }
+        // The settings hold the file that was just changed in memory, and would write their
+        // copy over the change.
+        if let Err(error) = settings::PublicPreferences::as_ref(ctx).reload_from_disk() {
+            log::warn!("Can't read the settings again: {error}");
+        }
+        // Turning one plugin off can keep another from loading.
+        let (plugins, unusable) = plugins::list();
+        self.set_plugins(plugins, unusable);
+        ctx.notify();
     }
 }
 
@@ -235,6 +261,7 @@ struct PluginListWidget {
 struct PluginRow {
     switch_state: SwitchStateHandle,
     action_button_states: Vec<MouseStateHandle>,
+    setting_switch_states: Vec<SwitchStateHandle>,
 }
 
 /// Why a plugin that is turned on is not loaded, in the interface's language.
@@ -307,6 +334,35 @@ fn render_plugin(
     ));
     if let Some(reason) = plugin.not_loaded.as_ref().and_then(not_loaded_text) {
         column.add_child(render_note(reason, appearance));
+    }
+    for (setting, switch_state) in plugin.settings.iter().zip(&row.setting_switch_states) {
+        let (id, key, enabled) = (plugin.id.clone(), setting.key.clone(), setting.enabled);
+        let switch = appearance
+            .ui_builder()
+            .switch(switch_state.clone())
+            .check(enabled)
+            .build()
+            .on_click(move |ctx, _, _| {
+                ctx.dispatch_typed_action(PluginsPageAction::SetSetting {
+                    id: id.clone(),
+                    key: key.clone(),
+                    enabled: !enabled,
+                });
+            })
+            .finish();
+        column.add_child(
+            Container::new(render_body_item::<PluginsPageAction>(
+                setting.title.clone(),
+                None,
+                LocalOnlyIconState::Hidden,
+                ToggleState::Enabled,
+                appearance,
+                switch,
+                (!setting.description.is_empty()).then(|| setting.description.clone()),
+            ))
+            .with_margin_left(SETTING_LEFT_MARGIN)
+            .finish(),
+        );
     }
     // A plugin that is not loaded can't be called.
     if plugin.not_loaded.is_none() {

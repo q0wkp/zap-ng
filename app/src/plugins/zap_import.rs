@@ -30,8 +30,14 @@ const ZAP_SETTING_VALUES: &[(&str, &str, &str)] = &[
     ("code.editor.open_code_panels_file_editor", "zap", "warp"),
 ];
 
-/// The file whose presence says the user is not to be asked (again).
-const ASKED_FILE_NAME: &str = "asked";
+/// The file that says a Zap install was imported. It holds what Zap's settings looked like
+/// then, as the plugin's `fingerprint` hook describes them.
+const IMPORTED_FILE_NAME: &str = "imported";
+
+/// The settings of the plugin's manifest: whether to ask, on a start, to import a Zap install
+/// that was not imported yet, and to import Zap's settings again once they changed.
+const ASK_TO_IMPORT: &str = "ask_to_import";
+const ASK_TO_UPDATE: &str = "ask_to_update";
 
 /// How long looking for a Zap install may take.
 const DETECT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -84,7 +90,6 @@ fn zap_has_sync() -> bool {
 
 /// Leaves the import for the next start and restarts, with what was chosen for the sync.
 fn start_import(choice: SyncChoice, app: &mut warpui::AppContext) {
-    mark_asked();
     let (gist_choice, skip_secrets): (Option<&str>, &[&str]) = match choice {
         SyncChoice::NoSync => (None, &[]),
         SyncChoice::Copy => (Some("copy"), &[]),
@@ -106,6 +111,21 @@ fn start_import(choice: SyncChoice, app: &mut warpui::AppContext) {
         "settings_values": ZAP_SETTING_VALUES,
         "skip_secrets": skip_secrets,
     });
+    defer_import_and_restart(payload, app);
+}
+
+/// Leaves, for the next start, importing Zap's settings files again, and restarts. Nothing
+/// else of Zap is copied.
+fn start_settings_update(app: &mut warpui::AppContext) {
+    let payload = serde_json::json!({
+        "settings_routes": crate::settings::zap_ng_file::ZAP_NG_SETTINGS,
+        "settings_values": ZAP_SETTING_VALUES,
+        "only_settings": true,
+    });
+    defer_import_and_restart(payload, app);
+}
+
+fn defer_import_and_restart(payload: serde_json::Value, app: &mut warpui::AppContext) {
     match defer_call(DeferredCall {
         plugin: PLUGIN_ID.to_owned(),
         hook: "import".to_owned(),
@@ -114,6 +134,14 @@ fn start_import(choice: SyncChoice, app: &mut warpui::AppContext) {
         Ok(()) => crate::restart::restart_app(app),
         Err(error) => log::warn!("Can't leave the import for the next start: {error:#}"),
     }
+}
+
+/// Whether the payload of an `import` call asks for the settings files alone.
+pub(super) fn is_settings_update(payload: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(payload)
+        .ok()
+        .and_then(|payload| payload.get("only_settings")?.as_bool())
+        .unwrap_or(false)
 }
 
 /// The file that says an import has run and the SSH manager's secrets are still to be copied.
@@ -168,18 +196,47 @@ pub fn import_ssh_secrets() {
     }
 }
 
-fn asked_file() -> std::path::PathBuf {
-    work_dir().join(PLUGIN_ID).join(ASKED_FILE_NAME)
+fn imported_file() -> std::path::PathBuf {
+    work_dir().join(PLUGIN_ID).join(IMPORTED_FILE_NAME)
 }
 
-fn mark_asked() {
-    let path = asked_file();
+/// Notes that Zap was imported, with what its settings looked like then.
+pub(super) fn mark_imported(fingerprint: &str) {
+    let path = imported_file();
     let result = path
         .parent()
         .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&path, ""));
+        .and_then(|()| std::fs::write(&path, fingerprint));
     if let Err(error) = result {
         log::warn!("Can't write {}: {error}", path.display());
+    }
+}
+
+/// What Zap's settings look like now, as the plugin describes them; `None` when the plugin
+/// could not be asked.
+fn settings_fingerprint() -> Option<String> {
+    Plugins::load()
+        .and_then(|plugins| plugins.call(PLUGIN_ID, "fingerprint", "", DETECT_TIMEOUT))
+        .inspect_err(|error| log::info!("Not comparing Zap's settings: {error:#}"))
+        .ok()
+}
+
+/// Whether Zap's settings, described by `now`, are to be offered again after an import that
+/// found them as `imported` describes: they changed, and Zap still has some.
+fn settings_changed(imported: &str, now: &str) -> bool {
+    !now.is_empty() && now != imported
+}
+
+/// Turns off one of the plugin's questions for the starts to come.
+fn stop_asking(setting: &str, app: &mut warpui::AppContext) {
+    if let Err(error) = super::set_setting(PLUGIN_ID, setting, false) {
+        log::warn!("{error:#}");
+        return;
+    }
+    // The settings hold the changed file in memory, and would write their copy over it.
+    let preferences = <settings::PublicPreferences as warpui::SingletonEntity>::as_ref(app);
+    if let Err(error) = preferences.reload_from_disk() {
+        log::warn!("Can't read the settings again: {error}");
     }
 }
 
@@ -353,10 +410,11 @@ const RENAME_DATABASE_VALUES: &str = r#"UPDATE panels
     )
     WHERE left_panel LIKE '%"left_panel_displayed_tab":"ZapDrive"%';"#;
 
-/// On the start after an import, tells how to remove what Zap left. Otherwise asks, when a Zap
-/// install is found, whether to import it, until the user imports or says not to be asked again.
-/// Looking for the install happens in the background; the question appears in the window that
-/// was opened first.
+/// On the start after an import, tells how to remove what Zap left. Otherwise, while no Zap
+/// install was imported, asks whether to import the one found; and after an import, asks
+/// whether to import Zap's settings again once they are no longer what was imported. The
+/// plugin's settings turn either question off. Looking at Zap's files happens in the
+/// background; the question appears in the window that was opened first.
 pub fn offer_zap_import(ctx: &mut ViewContext<Workspace>) {
     if OFFERED_THIS_RUN.swap(true, Ordering::Relaxed) {
         return;
@@ -367,14 +425,55 @@ pub fn offer_zap_import(ctx: &mut ViewContext<Workspace>) {
         });
         return;
     }
-    if asked_file().exists() {
-        return;
+    match std::fs::read_to_string(imported_file()) {
+        Ok(imported) => {
+            if super::setting_enabled(PLUGIN_ID, ASK_TO_UPDATE) {
+                offer_settings_update(imported, ctx);
+            }
+        }
+        Err(_) => {
+            if super::setting_enabled(PLUGIN_ID, ASK_TO_IMPORT) {
+                look_and_offer(false, ctx);
+            }
+        }
     }
-    look_and_offer(false, ctx);
 }
 
-/// Offers the import because the user asked for it in the plugin settings, also after "Don't
-/// Ask Again" or an import, and says so when there is no Zap install to import.
+/// Asks whether to import Zap's settings again, when they are no longer what `imported`
+/// describes.
+fn offer_settings_update(imported: String, ctx: &mut ViewContext<Workspace>) {
+    ctx.spawn(
+        async { settings_fingerprint() },
+        move |workspace, now, ctx| {
+            let Some(now) = now.filter(|now| settings_changed(&imported, now)) else {
+                return;
+            };
+            let dialog = AlertDialogWithCallbacks::for_app(
+                crate::t!("zap-import-update-title"),
+                crate::t!("zap-import-update-body"),
+                vec![
+                    ModalButton::for_app(crate::t!("zap-import-update-accept"), |app| {
+                        start_settings_update(app)
+                    }),
+                    // Zap's settings as they are now are not offered again; a later change is.
+                    ModalButton::for_app(crate::t!("zap-import-update-skip"), move |_| {
+                        mark_imported(&now)
+                    }),
+                    // The last button is the one Escape presses: nothing is noted, so the
+                    // question comes again on the next start.
+                    ModalButton::for_app(crate::t!("zap-import-offer-later"), |_| {}),
+                ],
+                // The dialog's "Don't show again" box turns the question off.
+                |app| stop_asking(ASK_TO_UPDATE, app),
+            );
+            workspace.show_native_modal(dialog, ctx);
+        },
+    );
+}
+
+/// Offers the import because the user asked for it in the plugin settings, also when the
+/// question at startup is turned off or Zap was imported before, and says so when there is no
+/// Zap install to import.
 pub fn offer_zap_import_again(ctx: &mut ViewContext<Workspace>) {
     look_and_offer(true, ctx);
 }
@@ -388,14 +487,7 @@ fn look_and_offer(on_request: bool, ctx: &mut ViewContext<Workspace>) {
         move |workspace, found, ctx| {
             let found = match found {
                 Some((found, has_sync)) if !found.is_empty() => Some(has_sync),
-                Some(_) => {
-                    if !on_request {
-                        // Nothing to import, and nothing to look for on the starts to come.
-                        mark_asked();
-                    }
-                    None
-                }
-                None => None,
+                Some(_) | None => None,
             };
             let Some(has_sync) = found else {
                 if on_request {
@@ -421,13 +513,6 @@ fn look_and_offer(on_request: bool, ctx: &mut ViewContext<Workspace>) {
                     start_import(SyncChoice::NoSync, app)
                 })
             };
-            let mut buttons = vec![accept];
-            if !on_request {
-                buttons.push(ModalButton::for_app(
-                    crate::t!("zap-import-offer-never"),
-                    |_| mark_asked(),
-                ));
-            }
             // The last button is the one Escape presses: nothing is noted, so the question
             // comes again on the next start.
             let later = if on_request {
@@ -435,12 +520,12 @@ fn look_and_offer(on_request: bool, ctx: &mut ViewContext<Workspace>) {
             } else {
                 crate::t!("zap-import-offer-later")
             };
-            buttons.push(ModalButton::for_app(later, |_| {}));
             let dialog = AlertDialogWithCallbacks::for_app(
                 crate::t!("zap-import-offer-title"),
                 crate::t!("zap-import-offer-body"),
-                buttons,
-                |_| {},
+                vec![accept, ModalButton::for_app(later, |_| {})],
+                // The dialog's "Don't show again" box turns the question at startup off.
+                |app| stop_asking(ASK_TO_IMPORT, app),
             );
             workspace.show_native_modal(dialog, ctx);
         },

@@ -7,6 +7,8 @@ app/frameworks/**/*.xcframework
 /lib/*
 !/lib/rust-genai/
 /lib/rust-genai/target/
+/plugins/*/target/
+/crates/zap_ng_plugin/tests/fixtures/*/target/
 /warp.xcworkspace
 .idea/
 .DS_Store

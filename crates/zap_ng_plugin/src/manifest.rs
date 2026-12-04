@@ -47,6 +47,9 @@ pub struct Manifest {
     /// What the user can start from the plugin settings.
     #[serde(default)]
     pub actions: Vec<Action>,
+    /// What the user can turn on or off in the plugin settings.
+    #[serde(default)]
+    pub settings: Vec<Setting>,
 }
 
 /// A text of a manifest: the same in every language, or one for each language.
@@ -123,6 +126,21 @@ pub struct Capabilities {
     pub secrets: bool,
 }
 
+/// Something of a plugin the user can turn on or off: a switch in the plugin settings, whose
+/// state is kept in the plugin's table of `zap-ng.toml` as `[plugins.<id>.config] <key>`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Setting {
+    /// The name in the plugin's configuration: lowercase letters, digits and underscores.
+    pub key: String,
+    /// What holds while the user has set nothing.
+    pub default: bool,
+    /// The switch's label.
+    pub title: Text,
+    #[serde(default)]
+    pub description: Text,
+}
+
 impl Capabilities {
     pub fn is_empty(&self) -> bool {
         self.read.is_empty() && self.write.is_empty() && !self.secrets
@@ -168,6 +186,25 @@ impl Manifest {
             }
             if action.title.is_empty() {
                 bail!("the action {:?} has no title", action.hook);
+            }
+        }
+        for (index, setting) in manifest.settings.iter().enumerate() {
+            let key = &setting.key;
+            if key.is_empty()
+                || !key
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            {
+                bail!("the setting {key:?} must be lowercase letters, digits and underscores");
+            }
+            if manifest.settings[..index]
+                .iter()
+                .any(|other| other.key == *key)
+            {
+                bail!("the setting {key:?} is listed twice");
+            }
+            if setting.title.is_empty() {
+                bail!("the setting {key:?} has no title");
             }
         }
         for grant in manifest

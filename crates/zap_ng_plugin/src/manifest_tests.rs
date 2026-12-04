@@ -48,6 +48,21 @@ fn bad_manifests_are_refused() {
         (format!("{MINIMAL}surprise = 1\n"), "unknown field"),
         (MINIMAL.replace("Demo", ""), "name must not be empty"),
         (
+            format!("{MINIMAL}[[settings]]\nkey = \"Ask\"\ndefault = true\ntitle = \"Ask\"\n"),
+            "lowercase letters, digits and underscores",
+        ),
+        (
+            format!(
+                "{MINIMAL}[[settings]]\nkey = \"ask\"\ndefault = true\ntitle = \"Ask\"\n\
+                 [[settings]]\nkey = \"ask\"\ndefault = false\ntitle = \"Ask\"\n"
+            ),
+            "listed twice",
+        ),
+        (
+            format!("{MINIMAL}[[settings]]\nkey = \"ask\"\ndefault = true\ntitle = \"\"\n"),
+            "no title",
+        ),
+        (
             format!("{MINIMAL}wasm = \"p.wasm\"\nhooks = [\"a\"]\n[[actions]]\nhook = \"b\"\ntitle = \"B\"\n"),
             "doesn't list",
         ),
@@ -78,6 +93,13 @@ fn actions_and_texts_by_language() {
     assert_eq!(action.title.get(&languages(&["ru"])), "掃除");
     assert_eq!(action.description.get(&languages(&["ru"])), "Cleans.");
     assert!(manifest.description.is_empty());
+
+    let manifest = Manifest::parse(&format!(
+        "{MINIMAL}[[settings]]\nkey = \"ask_first\"\ndefault = true\ntitle = \"Ask first\"\n"
+    ))
+    .unwrap();
+    assert_eq!(manifest.settings[0].key, "ask_first");
+    assert!(manifest.settings[0].default && manifest.settings[0].description.is_empty());
 }
 
 #[test]

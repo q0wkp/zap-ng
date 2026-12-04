@@ -42,3 +42,28 @@ fn removal_command_quotes_each_directory() {
         r#"rm -rf -- "$HOME/.zap" "$HOME/Library/Application Support/dev.zap.Zap""#
     );
 }
+
+#[test]
+fn zaps_settings_are_offered_again_only_once_they_changed() {
+    let imported = ".zap/settings.toml 0000000000000001\n";
+    assert!(!settings_changed(imported, imported));
+    assert!(settings_changed(
+        imported,
+        ".zap/settings.toml 0000000000000002\n"
+    ));
+    // An import that found no settings file, and one appearing later.
+    assert!(settings_changed("", imported));
+    // Zap's settings are gone: nothing to import.
+    assert!(!settings_changed(imported, ""));
+}
+
+#[test]
+fn an_import_of_the_settings_alone_is_told_from_a_full_one() {
+    assert!(is_settings_update(
+        r#"{"only_settings":true,"settings_routes":[]}"#
+    ));
+    assert!(!is_settings_update(
+        r#"{"settings_routes":[],"skip_secrets":[]}"#
+    ));
+    assert!(!is_settings_update("not json"));
+}

@@ -11,7 +11,10 @@
 
 mod import;
 
-pub use import::{detect, import_files, rename_values, split_settings, Report, DIRECTORIES};
+pub use import::{
+    detect, import_files, import_settings, rename_values, settings_fingerprint, split_settings,
+    Report, DIRECTORIES,
+};
 
 #[cfg(target_arch = "wasm32")]
 mod guest {
@@ -49,6 +52,9 @@ mod guest {
         /// The secrets the user chose not to import.
         #[serde(default)]
         skip_secrets: Vec<String>,
+        /// Whether only the settings files are imported: no other file, and no secret.
+        #[serde(default)]
+        only_settings: bool,
     }
 
     struct ImportZap;
@@ -61,16 +67,27 @@ mod guest {
                     let found = crate::detect(home);
                     serde_json::to_string(&found).map_err(|error| error.to_string())
                 }
+                "fingerprint" => Ok(crate::settings_fingerprint(home)),
                 "import" => {
                     let request: ImportRequest =
                         serde_json::from_str(&payload).map_err(|error| error.to_string())?;
-                    let mut report = crate::import_files(
-                        home,
-                        &request.settings_routes,
-                        &request.settings_values,
-                    );
+                    let mut report = if request.only_settings {
+                        crate::import_settings(
+                            home,
+                            &request.settings_routes,
+                            &request.settings_values,
+                        )
+                    } else {
+                        crate::import_files(
+                            home,
+                            &request.settings_routes,
+                            &request.settings_values,
+                        )
+                    };
                     for key in SECRET_KEYS {
-                        if request.skip_secrets.iter().any(|skipped| skipped == key) {
+                        if request.only_settings
+                            || request.skip_secrets.iter().any(|skipped| skipped == key)
+                        {
                             continue;
                         }
                         match host::read_secret(ZAP_KEYCHAIN_SERVICE, key) {

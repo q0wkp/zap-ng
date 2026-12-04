@@ -52,6 +52,9 @@ pub fn detect(home: &Path) -> Vec<&'static str> {
         .collect()
 }
 
+/// The file of a Zap directory that holds the settings.
+const SETTINGS_FILE_NAME: &str = "settings.toml";
+
 /// Copies Zap's directories under `home` to ZapNG's, then gives each copied `settings.toml` the
 /// values ZapNG reads and splits it.
 pub fn import_files(
@@ -67,23 +70,81 @@ pub fn import_files(
         }
         let to = home.join(zap_ng);
         copy_dir(&from, &to, &mut report);
-        let settings = to.join("settings.toml");
-        if settings.is_file() {
-            match rename_values_file(&settings, settings_values) {
-                Ok(renamed) => report.settings_renamed += renamed,
-                Err(error) => report
-                    .errors
-                    .push(format!("{}: {error}", settings.display())),
-            }
-            match split_settings_file(&settings, &to.join("zap-ng.toml"), settings_routes) {
-                Ok(moved) => report.settings_moved += moved,
-                Err(error) => report
-                    .errors
-                    .push(format!("{}: {error}", settings.display())),
-            }
-        }
+        adapt_settings(&to, settings_routes, settings_values, &mut report);
     }
     report
+}
+
+/// Copies only Zap's settings files under `home` to ZapNG's directories, replacing ZapNG's, and
+/// adapts each as [`import_files`] does. Everything else ZapNG has is left as it is.
+pub fn import_settings(
+    home: &Path,
+    settings_routes: &[(String, String)],
+    settings_values: &[(String, String, String)],
+) -> Report {
+    let mut report = Report::default();
+    for (zap, zap_ng) in DIRECTORIES {
+        let from = home.join(zap).join(SETTINGS_FILE_NAME);
+        if !from.is_file() {
+            continue;
+        }
+        let to = home.join(zap_ng);
+        let copied = std::fs::create_dir_all(&to)
+            .and_then(|()| std::fs::copy(&from, to.join(SETTINGS_FILE_NAME)));
+        match copied {
+            Ok(_) => report.files += 1,
+            Err(error) => {
+                report.errors.push(format!("{}: {error}", from.display()));
+                continue;
+            }
+        }
+        adapt_settings(&to, settings_routes, settings_values, &mut report);
+    }
+    report
+}
+
+/// Gives the `settings.toml` copied into `to`, if there is one, the values ZapNG reads, and
+/// moves the settings that belong in `zap-ng.toml` there.
+fn adapt_settings(
+    to: &Path,
+    settings_routes: &[(String, String)],
+    settings_values: &[(String, String, String)],
+    report: &mut Report,
+) {
+    let settings = to.join(SETTINGS_FILE_NAME);
+    if !settings.is_file() {
+        return;
+    }
+    match rename_values_file(&settings, settings_values) {
+        Ok(renamed) => report.settings_renamed += renamed,
+        Err(error) => report
+            .errors
+            .push(format!("{}: {error}", settings.display())),
+    }
+    match split_settings_file(&settings, &to.join("zap-ng.toml"), settings_routes) {
+        Ok(moved) => report.settings_moved += moved,
+        Err(error) => report
+            .errors
+            .push(format!("{}: {error}", settings.display())),
+    }
+}
+
+/// A text that changes whenever one of Zap's settings files under `home` changes, appears or
+/// goes away: a line for each, with the file and a hash of what it holds. Empty when Zap has
+/// no settings file.
+pub fn settings_fingerprint(home: &Path) -> String {
+    let mut fingerprint = String::new();
+    for (zap, _) in DIRECTORIES {
+        let Ok(contents) = std::fs::read(home.join(zap).join(SETTINGS_FILE_NAME)) else {
+            continue;
+        };
+        // FNV-1a, 64 bits: enough to tell two versions of a file apart.
+        let hash = contents.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+        fingerprint.push_str(&format!("{zap}/{SETTINGS_FILE_NAME} {hash:016x}\n"));
+    }
+    fingerprint
 }
 
 fn copy_dir(from: &Path, to: &Path, report: &mut Report) {

@@ -73,16 +73,23 @@ hooks = ["<hook>"]
 hook = "<hook>"
 title = "<Button text>"
 description = "<What the button does>"
+
+[[settings]]
+key = "<setting>"
+default = true
+title = "<Switch label>"
+description = "<What the switch turns on>"
 ```
 
-- `name`, `description` and an action's `title` and `description` are either one text or a table with one text per language, such as `name = { en = "Example", zh-CN = "示例" }`; ZapNG shows the one of its interface language, or else the English one.
+- `name`, `description` and the `title` and `description` of an action or a setting are either one text or a table with one text per language, such as `name = { en = "Example", zh-CN = "示例" }`; ZapNG shows the one of its interface language, or else the English one.
+- A setting is a switch in the plugin settings. Its state is `<setting>` in the plugin's configuration, which the plugin reads with the host's `plugin-config`; `default` holds while nothing is set.
 - An action is a button in the plugin settings: it calls the plugin for `hook`, one of its `hooks`, with an empty payload, and shows what the plugin answers.
 
 - A plugin runs in a sandbox: it sees a working directory of its own and the functions of the host interface.
 - Directories outside its working directory, and the system keychain, are given only to the plugins shipped with ZapNG.
 - A plugin can provide a name that others require (`provides = ["runtime:<name>"]`, `requires = ["runtime:<name>"]`), such as a language runtime, and is loaded before them.
 
-Settings > Plugins lists the plugins found, each with a switch that turns it on or off and the buttons of its actions, and says why a plugin is not loaded. `zap-ng.toml` holds what the switch sets, and a plugin's configuration:
+Settings > Plugins lists the plugins found, each with a switch that turns it on or off, the switches of its settings and the buttons of its actions, and says why a plugin is not loaded. `zap-ng.toml` holds what the switch sets, and a plugin's configuration:
 
 ```toml
 [plugins.<id>]
@@ -108,7 +115,7 @@ max_total_size_mb = 500
 
 ## Importing from Zap
 
-When it starts, ZapNG looks for a Zap install and, when it finds one, asks whether to import it: you can import, be asked again on the next start, or not be asked again. The Import button of the plugin Import from Zap, in Settings > Plugins, asks the same at any time. The import copies Zap's settings, files, history and data to ZapNG's directories, moves the settings that belong in `zap-ng.toml` there, gives the values Zap wrote under names of its own the names ZapNG reads, sets the tab the left panel showed to the name ZapNG reads, and copies the secrets saved in the system keychain, those of the SSH manager's servers included. Where Zap had its sync set up, the question also asks what becomes of the gist Zap synced to, since ZapNG names its gist otherwise and does not find it as it is: a copy is made for ZapNG, or the gist is renamed to be ZapNG's (Zap then no longer finds it), or the sync is not imported. Zap's own files are not changed or removed: once the import is done, ZapNG shows the shell command that removes Zap's directories, for you to run yourself.
+When it starts, ZapNG looks for a Zap install and, when it finds one, asks whether to import it: you can import, be asked again on the next start, or turn the question off. The Import button of the plugin Import from Zap, in Settings > Plugins, asks the same at any time. After an import, ZapNG asks at startup whether to import Zap's settings again once Zap's `settings.toml` is no longer what was imported: accepting replaces ZapNG's `settings.toml` with Zap's and copies nothing else. That question can be skipped for the change at hand. The plugin has a switch for each of the two questions in Settings > Plugins, and ticking Don't show again in a question turns its switch off. The import copies Zap's settings, files, history and data to ZapNG's directories, moves the settings that belong in `zap-ng.toml` there, gives the values Zap wrote under names of its own the names ZapNG reads, sets the tab the left panel showed to the name ZapNG reads, and copies the secrets saved in the system keychain, those of the SSH manager's servers included. Where Zap had its sync set up, the question also asks what becomes of the gist Zap synced to, since ZapNG names its gist otherwise and does not find it as it is: a copy is made for ZapNG, or the gist is renamed to be ZapNG's (Zap then no longer finds it), or the sync is not imported. Zap's own files are not changed or removed: once the import is done, ZapNG shows the shell command that removes Zap's directories, for you to run yourself.
 
 The import replaces what ZapNG already has, so it is meant for a ZapNG that has not been used yet. Once the question is accepted, ZapNG restarts and imports before it opens its files. On macOS, the settings Zap kept in the system preferences are not imported.
 

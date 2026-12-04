@@ -17,6 +17,6 @@ mod manifest;
 pub use host::{HostDirs, HostServices, PluginHost, GUEST_HOME_DIR, GUEST_WORK_DIR};
 pub use load_order::{load_order, SkipReason, Skipped};
 pub use manifest::{
-    discover, Action, Capabilities, Manifest, Origin, Plugin, Rejected, Text, API_VERSION,
+    discover, Action, Capabilities, Manifest, Origin, Plugin, Rejected, Setting, Text, API_VERSION,
     MANIFEST_FILE_NAME,
 };

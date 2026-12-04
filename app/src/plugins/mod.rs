@@ -182,6 +182,48 @@ pub struct PluginInfo {
     /// Why the plugin is not loaded; `None` for a loaded one.
     pub not_loaded: Option<SkipReason>,
     pub actions: Vec<ActionInfo>,
+    pub settings: Vec<SettingInfo>,
+}
+
+/// Something of a plugin the user can turn on or off in the plugin settings, in the
+/// interface's language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingInfo {
+    pub key: String,
+    pub title: String,
+    pub description: String,
+    /// What the user set, or else the manifest's default.
+    pub enabled: bool,
+}
+
+/// Whether the setting `key` is on in a plugin's `config` table, given as TOML text; `default`
+/// when the table doesn't say.
+fn setting_in(config: Option<&String>, key: &str, default: bool) -> bool {
+    config
+        .and_then(|config| config.parse::<toml::Table>().ok())
+        .and_then(|config| config.get(key)?.as_bool())
+        .unwrap_or(default)
+}
+
+/// Whether a setting of a plugin's manifest is on: what `zap-ng.toml` says, or else the
+/// manifest's default. `false` for a plugin or a setting that doesn't exist.
+pub fn setting_enabled(id: &str, key: &str) -> bool {
+    let (found, _) = find();
+    let Some(default) = found
+        .iter()
+        .find(|plugin| plugin.manifest.id == id)
+        .and_then(|plugin| {
+            plugin
+                .manifest
+                .settings
+                .iter()
+                .find(|setting| setting.key == key)
+        })
+        .map(|setting| setting.default)
+    else {
+        return false;
+    };
+    setting_in(PluginSettings::read().config.get(id), key, default)
 }
 
 /// A directory that looks like a plugin but can't be used.
@@ -192,13 +234,14 @@ pub struct UnusablePlugin {
     pub reason: String,
 }
 
-/// Describes `found` for the plugin settings: `enabled` is what the user set, `languages` the
+/// Describes `found` for the plugin settings: `settings` is what the user set, `languages` the
 /// interface's languages, the preferred one first.
 fn describe(
     found: Vec<Plugin>,
-    enabled: &HashMap<String, bool>,
+    settings: &PluginSettings,
     languages: &[String],
 ) -> Vec<PluginInfo> {
+    let enabled = &settings.enabled;
     let (_, skipped) = load_order(found.clone(), enabled);
     // Of two plugins with the same id only the first can be loaded, and the reason the second
     // is not is listed under the id they share.
@@ -234,6 +277,20 @@ fn describe(
                         description: action.description.get(languages).to_owned(),
                     })
                     .collect(),
+                settings: manifest
+                    .settings
+                    .iter()
+                    .map(|setting| SettingInfo {
+                        key: setting.key.clone(),
+                        title: setting.title.get(languages).to_owned(),
+                        description: setting.description.get(languages).to_owned(),
+                        enabled: setting_in(
+                            settings.config.get(&manifest.id),
+                            &setting.key,
+                            setting.default,
+                        ),
+                    })
+                    .collect(),
                 id: manifest.id,
             }
         })
@@ -248,7 +305,7 @@ pub fn list() -> (Vec<PluginInfo>, Vec<UnusablePlugin>) {
         .iter()
         .map(ToString::to_string)
         .collect();
-    let plugins = describe(found, &PluginSettings::read().enabled, &languages);
+    let plugins = describe(found, &PluginSettings::read(), &languages);
     let unusable = unusable
         .into_iter()
         .map(|rejected| UnusablePlugin {
@@ -259,57 +316,77 @@ pub fn list() -> (Vec<PluginInfo>, Vec<UnusablePlugin>) {
     (plugins, unusable)
 }
 
-/// Sets `[plugins.<id>] enabled` in the text of `zap-ng.toml`, keeping the rest as it is.
-fn with_enabled(text: &str, id: &str, enabled: bool) -> Result<String> {
+/// Sets a switch of a plugin in the text of `zap-ng.toml`, keeping the rest as it is:
+/// `[plugins.<id>] enabled`, or with a `setting` its `[plugins.<id>.config] <setting>`.
+fn with_value(text: &str, id: &str, setting: Option<&str>, value: bool) -> Result<String> {
     let mut document: toml_edit::DocumentMut = text.parse()?;
+    // Only the innermost table is written, no empty `[plugins]` above it.
+    let implicit_table = || {
+        let mut table = toml_edit::Table::new();
+        table.set_implicit(true);
+        toml_edit::Item::Table(table)
+    };
     let plugins = document
         .entry("plugins")
-        .or_insert_with(|| {
-            let mut table = toml_edit::Table::new();
-            // Only `[plugins.<id>]` is written, no empty `[plugins]` above it.
-            table.set_implicit(true);
-            toml_edit::Item::Table(table)
-        })
+        .or_insert_with(implicit_table)
         .as_table_mut()
         .ok_or_else(|| anyhow!("plugins is not a table"))?;
-    let plugin = plugins
+    let mut table = plugins
         .entry(id)
-        .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()))
+        .or_insert_with(|| match setting {
+            Some(_) => implicit_table(),
+            None => toml_edit::Item::Table(toml_edit::Table::new()),
+        })
         .as_table_like_mut()
         .ok_or_else(|| anyhow!("plugins.{id} is not a table"))?;
-    match plugin
-        .get_mut("enabled")
-        .and_then(toml_edit::Item::as_value_mut)
-    {
+    if setting.is_some() {
+        table = table
+            .entry("config")
+            .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()))
+            .as_table_like_mut()
+            .ok_or_else(|| anyhow!("plugins.{id}.config is not a table"))?;
+    }
+    let key = setting.unwrap_or("enabled");
+    match table.get_mut(key).and_then(toml_edit::Item::as_value_mut) {
         // A comment after the value stays.
-        Some(value) => {
-            let decor = value.decor().clone();
-            *value = enabled.into();
-            *value.decor_mut() = decor;
+        Some(existing) => {
+            let decor = existing.decor().clone();
+            *existing = value.into();
+            *existing.decor_mut() = decor;
         }
         None => {
-            plugin.insert("enabled", toml_edit::value(enabled));
+            table.insert(key, toml_edit::value(value));
         }
     }
     Ok(document.to_string())
 }
 
-/// Turns a plugin on or off in `zap-ng.toml`. The caller has the settings read again, since
+/// Writes a switch of a plugin to `zap-ng.toml`. The caller has the settings read again, since
 /// they hold that file in memory.
-pub fn set_enabled(id: &str, enabled: bool) -> Result<()> {
+fn write_value(id: &str, setting: Option<&str>, value: bool) -> Result<()> {
     let path = crate::settings::zap_ng_file::zap_ng_settings_file_path();
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(error).with_context(|| format!("can't read {}", path.display())),
     };
-    let text = with_enabled(&text, id, enabled)
+    let text = with_value(&text, id, setting, value)
         .with_context(|| format!("can't change {}", path.display()))?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("can't create {}", parent.display()))?;
     }
     std::fs::write(&path, text).with_context(|| format!("can't write {}", path.display()))
+}
+
+/// Turns a plugin on or off in `zap-ng.toml`.
+pub fn set_enabled(id: &str, enabled: bool) -> Result<()> {
+    write_value(id, None, enabled)
+}
+
+/// Turns a setting of a plugin on or off in `zap-ng.toml`.
+pub fn set_setting(id: &str, key: &str, enabled: bool) -> Result<()> {
+    write_value(id, Some(key), enabled)
 }
 
 /// Calls a plugin for the hook of one of its actions, with an empty payload, and returns what
@@ -430,6 +507,14 @@ pub fn run_deferred_calls() {
             Ok(answer) => {
                 log::info!("Plugin {} finished {}: {answer}", call.plugin, call.hook);
                 if call.plugin == zap_import::PLUGIN_ID && call.hook == "import" {
+                    // What Zap's settings look like now is what was imported.
+                    match plugins.call(&call.plugin, "fingerprint", "", DEFERRED_CALL_TIMEOUT) {
+                        Ok(fingerprint) => zap_import::mark_imported(&fingerprint),
+                        Err(error) => log::warn!("{error:#}"),
+                    }
+                    if zap_import::is_settings_update(&call.payload) {
+                        continue;
+                    }
                     zap_import::mark_ssh_secrets_pending();
                     zap_import::rename_database_values();
                     let directories = plugins
