@@ -7,12 +7,13 @@
 use std::path::PathBuf;
 
 use warpui::{Entity, ModelContext, SingletonEntity};
-use zap_ng_ssh_manager::SshRepository;
+use zap_ng_ssh_manager::profiles::sync::delete_profile_secrets;
 use zap_ng_ssh_manager::profiles::{
     LegacyHosts, ManagerState, PROFILES_FILE_NAME, Profile, ProfilesDocument, STATE_FILE_NAME,
     import_openssh_profiles, load_profiles, load_state, migrate_legacy_hosts, save_profiles,
     save_state, template_profile,
 };
+use zap_ng_ssh_manager::{KeychainSecretStore, SshRepository, SshSecretStore};
 
 pub struct SshProfiles {
     document: ProfilesDocument,
@@ -24,6 +25,8 @@ pub struct SshProfiles {
     /// Why the profiles file could not be read. While it is set nothing is written, so that a
     /// file the user damaged by hand is not replaced by an empty one.
     load_error: Option<String>,
+    /// Where the profiles' secrets are kept: the keychain.
+    secrets: Box<dyn SshSecretStore>,
 }
 
 #[derive(Clone, Debug)]
@@ -115,6 +118,7 @@ impl SshProfiles {
             profiles_path,
             state_path,
             load_error,
+            secrets: Box::new(KeychainSecretStore),
         };
         if model.load_error.is_none() {
             // Only what was not turned into profiles before: a profile deleted since stays so.
@@ -135,6 +139,24 @@ impl SshProfiles {
             }
         }
         model.document = document;
+        model
+    }
+
+    /// A model on files of its own in `directory`, with these built-in profiles and its
+    /// secrets in `secrets`.
+    #[cfg(test)]
+    pub fn for_test(
+        directory: &std::path::Path,
+        builtins: Vec<Profile>,
+        secrets: Box<dyn SshSecretStore>,
+    ) -> Self {
+        let mut model = Self::load(
+            directory.join(PROFILES_FILE_NAME),
+            directory.join(STATE_FILE_NAME),
+            None,
+            builtins,
+        );
+        model.secrets = secrets;
         model
     }
 
@@ -197,6 +219,32 @@ impl SshProfiles {
         }
         ctx.emit(SshProfilesEvent::StateChanged);
         result
+    }
+
+    /// Deletes the stored profile `id`, and what the keychain holds for it alone.
+    pub fn delete_profile(&mut self, id: &str, ctx: &mut ModelContext<Self>) {
+        if self
+            .update(ctx, |document| document.delete_profile(id))
+            .is_none()
+        {
+            return;
+        }
+        if let Err(error) = delete_profile_secrets(self.secrets.as_ref(), id) {
+            log::warn!("ssh profiles: could not delete the secrets of a deleted profile: {error}");
+        }
+    }
+
+    /// Deletes the group `id`. Its own profiles are deleted with it, each with what the
+    /// keychain holds for it alone, or left without a group.
+    pub fn delete_group(&mut self, id: &str, delete_profiles: bool, ctx: &mut ModelContext<Self>) {
+        let deleted = self.update(ctx, |document| document.delete_group(id, delete_profiles));
+        for profile in deleted {
+            if let Err(error) = delete_profile_secrets(self.secrets.as_ref(), &profile.id) {
+                log::warn!(
+                    "ssh profiles: could not delete the secrets of a deleted profile: {error}"
+                );
+            }
+        }
     }
 
     /// Puts `profile` at the head of the recent ones.

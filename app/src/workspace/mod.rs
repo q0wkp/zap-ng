@@ -1519,6 +1519,13 @@ fn add_open_setting_pages_as_editable_binding(app: &mut AppContext) {
         .with_group(bindings::BindingGroup::Settings.as_str())
         .with_context_predicate(id!("Workspace")),
         EditableBinding::new(
+            "workspace:open_ssh_profiles_settings",
+            BindingDescription::new(crate::t!("ssh-profiles-settings-keybinding")),
+            WorkspaceAction::OpenSshProfilesSettings,
+        )
+        .with_group(bindings::BindingGroup::Settings.as_str())
+        .with_context_predicate(id!("Workspace")),
+        EditableBinding::new(
             "workspace:show_ai_settings_page",
             BindingDescription::new(crate::t!("keybinding-desc-workspace-show-settings-ai")),
             WorkspaceAction::ShowSettingsPage(SettingsSection::WarpAgent),

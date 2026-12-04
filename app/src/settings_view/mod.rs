@@ -86,6 +86,7 @@ mod nav;
 mod network_page;
 pub mod pane_manager;
 mod plugins_page;
+mod ssh_profiles_page;
 // ZapNG Wave 3-1:`platform` / `platform_page` 随 `OzCloudAPIKeys` settings 入口 +
 // ZapNG Inc 云端 API key 管理 UI 一同物理删。
 // ZapNG Wave 6-8:`referrals_page` / `show_blocks_view` 随 `ReferralsClient` /
@@ -222,6 +223,8 @@ pub enum SettingsSection {
     CloudSync,
     /// The plugin settings.
     Plugins,
+    /// The SSH profiles and the options of SSH connections.
+    SshProfiles,
     // ZapNG Wave 3-1:`OzCloudAPIKeys` enum variant 随 ZapNG Inc API key 管理 UI
     // 一同物理删。
     // ZapNG Wave 7-3:`CloudEnvironments` 随 ambient-agent UI 子系统物理删。
@@ -254,6 +257,7 @@ impl Display for SettingsSection {
             }
             SettingsSection::CloudSync => crate::t!("settings-section-cloud-sync"),
             SettingsSection::Plugins => crate::t!("settings-section-plugins"),
+            SettingsSection::SshProfiles => crate::t!("ssh-profiles-settings-title"),
             // 代理设置页面。i18n key `settings-section-network` 已在 en / zh-CN / ja 三种语言中齐全。
             SettingsSection::Network => crate::t!("settings-section-network"),
             SettingsSection::Scripting => crate::t!("settings-section-scripting"),
@@ -338,6 +342,7 @@ impl FromStr for SettingsSection {
             "Network" | "网络" => Ok(Self::Network),
             "CloudSync" | "Cloud Sync" | "云同步" => Ok(Self::CloudSync),
             "Plugins" => Ok(Self::Plugins),
+            "SshProfiles" | "Profiles & connections" => Ok(Self::SshProfiles),
             // ZapNG Wave 3-1:`OzCloudAPIKeys` 随 UI 一同物理删。
             // ZapNG Wave 7-3:`CloudEnvironments` FromStr arm 随 variant 物理删。
             _ => Err(()),
@@ -1026,6 +1031,7 @@ macro_rules! update_page {
             SettingsPageViewHandle::Network(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::CloudSync(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::Plugins(handle) => $ctx.update_view(handle, $update),
+            SettingsPageViewHandle::SshProfiles(handle) => $ctx.update_view(handle, $update),
         }
     };
 }
@@ -1204,6 +1210,9 @@ impl SettingsView {
         settings_pages.push(SettingsPage::new(
             ctx.add_typed_action_view(plugins_page::PluginsPageView::new),
         ));
+        settings_pages.push(SettingsPage::new(
+            ctx.add_typed_action_view(ssh_profiles_page::SshProfilesPageView::new),
+        ));
 
         // 去中心化分支:本地模式下移除所有云端账号 / 计费 / 团队 / 同步 / 分享相关的
         // 设置入口。
@@ -1217,6 +1226,7 @@ impl SettingsView {
             SettingsNavItem::Page(SettingsSection::Features),
             SettingsNavItem::Page(SettingsSection::Keybindings),
             SettingsNavItem::Page(SettingsSection::Warpify),
+            SettingsNavItem::Page(SettingsSection::SshProfiles),
             SettingsNavItem::Page(SettingsSection::CloudSync),
             SettingsNavItem::Page(SettingsSection::Plugins),
             SettingsNavItem::Page(SettingsSection::About),
@@ -1933,6 +1943,7 @@ impl SettingsView {
             SettingsPageViewHandle::Network(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::CloudSync(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::Plugins(v) => v.as_ref(app).should_render(app),
+            SettingsPageViewHandle::SshProfiles(v) => v.as_ref(app).should_render(app),
         }
     }
 

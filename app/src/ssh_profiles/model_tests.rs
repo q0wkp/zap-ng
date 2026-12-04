@@ -91,3 +91,63 @@ fn a_migrated_profile_deleted_since_does_not_come_back() {
     let again = SshProfiles::load(profiles, state, Some(legacy()), Vec::new());
     assert!(again.document().profiles.is_empty());
 }
+
+fn stored(id: &str, group: &str) -> Profile {
+    Profile {
+        id: id.into(),
+        name: id.into(),
+        group: group.into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn deleting_a_profile_deletes_its_secrets_and_no_others() {
+    use warpui::App;
+    use zap_ng_ssh_manager::{SecretKind, SshSecretStore};
+
+    use super::super::test_support::MemorySecretStore;
+
+    App::test((), |mut app| async move {
+        let directory = tempfile::tempdir().unwrap();
+        let secrets = MemorySecretStore::default();
+        secrets.set("a", SecretKind::Password, "pw").unwrap();
+        secrets.set("a", SecretKind::RootPassword, "root").unwrap();
+        secrets.set("b", SecretKind::Password, "kept").unwrap();
+        secrets.set("c", SecretKind::Passphrase, "words").unwrap();
+        let store = secrets.clone();
+        let path = directory.path().to_path_buf();
+        let model = app.add_model(move |_| {
+            let mut model = SshProfiles::for_test(&path, Vec::new(), Box::new(store));
+            model
+                .document
+                .groups
+                .push(zap_ng_ssh_manager::profiles::ProfileGroup {
+                    id: "g".into(),
+                    name: "prod".into(),
+                    ..Default::default()
+                });
+            model.document.profiles = vec![stored("a", ""), stored("b", ""), stored("c", "g")];
+            model.document.set_hidden("a", true);
+            model
+        });
+
+        model.update(&mut app, |model, ctx| {
+            // A profile that is not stored deletes nothing.
+            model.delete_profile("nobody", ctx);
+            assert_eq!(model.document().profiles.len(), 3);
+            model.delete_profile("a", ctx);
+            assert!(model.document().profile("a").is_none());
+            assert!(!model.document().is_hidden("a"));
+        });
+        assert_eq!(secrets.count(), 2);
+        assert!(secrets.get("b", SecretKind::Password).unwrap().is_some());
+
+        model.update(&mut app, |model, ctx| model.delete_group("g", true, ctx));
+        assert_eq!(secrets.count(), 1);
+        model.read(&app, |model, _| {
+            assert!(model.document().groups.is_empty());
+            assert_eq!(model.document().profiles.len(), 1);
+        });
+    });
+}

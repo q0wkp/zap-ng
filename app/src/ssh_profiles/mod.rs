@@ -8,6 +8,8 @@ mod askpass;
 mod model;
 pub mod prompt_view;
 mod selector_view;
+#[cfg(test)]
+pub(crate) mod test_support;
 
 pub use askpass::{SshAskpass, SshAskpassEvent};
 pub use model::{SshProfiles, SshProfilesEvent};

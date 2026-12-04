@@ -14,6 +14,7 @@ use zap_ng_ssh_manager::profiles::{
 };
 
 use super::{DismissibleToast, NewTerminalOptions, PanesLayout, Workspace};
+use crate::settings_view::SettingsSection;
 use crate::ssh_profiles::{
     SshAskpass, SshProfileSelector, SshProfileSelectorEvent, SshProfiles, SshPromptEvent,
     UsernameRequest,
@@ -245,14 +246,16 @@ impl Workspace {
         }
     }
 
-    /// Shows the settings page that lists the profiles.
-    pub(super) fn open_ssh_profiles_settings(&mut self, _ctx: &mut ViewContext<Self>) {}
-
     /// Shows the profile editor on `target`.
     pub(super) fn open_ssh_profile_editor(
         &mut self,
         _target: &crate::ssh_profiles::SshEditTarget,
         _ctx: &mut ViewContext<Self>,
     ) {
+    }
+
+    /// Shows the settings page of the profiles and connections.
+    pub(super) fn open_ssh_profiles_settings(&mut self, ctx: &mut ViewContext<Self>) {
+        self.show_settings_with_section(Some(SettingsSection::SshProfiles), ctx);
     }
 }

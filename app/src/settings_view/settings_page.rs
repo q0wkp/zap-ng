@@ -40,6 +40,7 @@ use super::keybindings::KeybindingsView;
 use super::mcp_servers_page::MCPServersSettingsPageView;
 use super::network_page::NetworkPageView;
 use super::plugins_page::PluginsPageView;
+use super::ssh_profiles_page::SshProfilesPageView;
 use super::scripting_page::ScriptingSettingsPageView;
 use super::warp_drive_page::WarpDriveSettingsPageView;
 use super::warpify_page::WarpifyPageView;
@@ -117,6 +118,8 @@ pub enum SettingsPageViewHandle {
     CloudSync(ViewHandle<CloudSyncPageView>),
     /// The plugin settings.
     Plugins(ViewHandle<PluginsPageView>),
+    /// The SSH profiles and the options of SSH connections.
+    SshProfiles(ViewHandle<SshProfilesPageView>),
 }
 
 impl SettingsPageViewHandle {
@@ -139,6 +142,7 @@ impl SettingsPageViewHandle {
             Network(view_handle) => ChildView::new(view_handle).finish(),
             CloudSync(view_handle) => ChildView::new(view_handle).finish(),
             Plugins(view_handle) => ChildView::new(view_handle).finish(),
+            SshProfiles(view_handle) => ChildView::new(view_handle).finish(),
         }
     }
 }

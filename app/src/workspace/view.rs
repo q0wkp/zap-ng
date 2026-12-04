@@ -23172,12 +23172,12 @@ impl TypedActionView for Workspace {
                 }
             }
             OpenSshProfileSelector => self.open_ssh_profile_selector(ctx),
-            OpenSshProfilesSettings => self.open_ssh_profiles_settings(ctx),
             LaunchSshProfile {
                 profile,
                 note_recent,
             } => self.launch_ssh_profile(profile, *note_recent, ctx),
             EditSshProfile(target) => self.open_ssh_profile_editor(target, ctx),
+            OpenSshProfilesSettings => self.open_ssh_profiles_settings(ctx),
             ToggleSshManager => {
                 let is_showing =
                     self.left_panel_view.as_ref(ctx).active_view() == ToolPanelView::SshManager;
