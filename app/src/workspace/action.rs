@@ -267,6 +267,8 @@ pub enum WorkspaceAction {
     ToggleSshManager,
     /// Opens the SSH profile selector.
     OpenSshProfileSelector,
+    /// Opens the settings page that lists the SSH profiles.
+    OpenSshProfilesSettings,
     /// Opens a tab connected to an SSH profile; `note_recent` puts it among the recent ones.
     LaunchSshProfile {
         profile: Box<zap_ng_ssh_manager::profiles::Profile>,
@@ -880,6 +882,7 @@ impl WorkspaceAction {
             | OpenSshTerminal { .. }
             | ToggleSshManager
             | OpenSshProfileSelector
+            | OpenSshProfilesSettings
             | LaunchSshProfile { .. }
             | EditSshProfile(_)
             | ToggleSkillManager

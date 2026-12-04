@@ -978,6 +978,7 @@ pub struct Workspace {
     codex_modal: ViewHandle<CodexModal>,
     /// The dialog for ssh's questions; drawn while it has one to show.
     ssh_prompt: ViewHandle<crate::ssh_profiles::SshPromptView>,
+    ssh_profile_selector: ViewHandle<crate::ssh_profiles::SshProfileSelector>,
     toast_stack: ViewHandle<DismissibleToastStack<WorkspaceAction>>,
     agent_toast_stack: ViewHandle<AgentToastStack>,
     update_toast_stack: ViewHandle<DismissibleToastStack<WorkspaceAction>>,
@@ -2696,6 +2697,7 @@ impl Workspace {
         ctx.subscribe_to_view(&ssh_prompt, |me, _, event, ctx| {
             me.handle_ssh_prompt_event(event, ctx);
         });
+        let ssh_profile_selector = Self::build_ssh_profile_selector(ctx);
 
         let require_login_modal = Self::build_require_login_modal(ctx);
 
@@ -3143,6 +3145,7 @@ impl Workspace {
             feature_intro_modal: feature_intro_view,
             codex_modal,
             ssh_prompt,
+            ssh_profile_selector,
             lightbox_view: None,
             hoa_onboarding_flow: None,
             hoa_vtabs_callout_pinned_position: None,
@@ -23169,6 +23172,7 @@ impl TypedActionView for Workspace {
                 }
             }
             OpenSshProfileSelector => self.open_ssh_profile_selector(ctx),
+            OpenSshProfilesSettings => self.open_ssh_profiles_settings(ctx),
             LaunchSshProfile {
                 profile,
                 note_recent,
@@ -24484,6 +24488,11 @@ impl View for Workspace {
             stack.add_child(ChildView::new(&self.codex_modal).finish());
         }
 
+        if self.current_workspace_state.is_ssh_profile_selector_open {
+            stack.add_child(ChildView::new(&self.ssh_profile_selector).finish());
+        }
+
+        // Above the selector: a question may arrive while it is open.
         if self.ssh_prompt.as_ref(app).is_showing() {
             stack.add_child(ChildView::new(&self.ssh_prompt).finish());
         }

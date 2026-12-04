@@ -726,6 +726,16 @@ pub fn init(app: &mut AppContext) {
         .with_mac_key_binding("ctrl-5")
         .with_linux_or_windows_key_binding("alt-5"),
         EditableBinding::new(
+            "workspace:open_ssh_profile_selector",
+            BindingDescription::new(crate::t!("ssh-profiles-selector-keybinding-desc")),
+            WorkspaceAction::OpenSshProfileSelector,
+        )
+        .with_group(bindings::BindingGroup::Navigation.as_str())
+        .with_context_predicate(id!("Workspace"))
+        .with_mac_key_binding("cmd-e")
+        // Ctrl-Shift-E splits the pane down on Linux.
+        .with_linux_or_windows_key_binding("alt-shift-E"),
+        EditableBinding::new(
             LEFT_PANEL_SKILL_MANAGER_BINDING_NAME,
             BindingDescription::new(crate::t!(
                 "keybinding-desc-workspace-left-panel-skill-manager"

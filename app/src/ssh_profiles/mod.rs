@@ -7,10 +7,12 @@
 mod askpass;
 mod model;
 pub mod prompt_view;
+mod selector_view;
 
 pub use askpass::{SshAskpass, SshAskpassEvent};
 pub use model::{SshProfiles, SshProfilesEvent};
 pub use prompt_view::{SshPromptEvent, SshPromptView, UsernameRequest};
+pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};
 
 /// What the profile editor is opened on.
 #[derive(Clone, Debug)]

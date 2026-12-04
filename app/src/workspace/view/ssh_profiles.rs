@@ -7,14 +7,17 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::sync::Arc;
 
-use warpui::{SingletonEntity, ViewContext};
+use warpui::{SingletonEntity, ViewContext, ViewHandle};
 use zap_ng_ssh_manager::profiles::{
     CommandOptions, Launch, LoginUser, Profile, after_login_line, asks_for_user, control_path,
     login_user, ssh_command,
 };
 
 use super::{DismissibleToast, NewTerminalOptions, PanesLayout, Workspace};
-use crate::ssh_profiles::{SshAskpass, SshProfiles, SshPromptEvent, UsernameRequest};
+use crate::ssh_profiles::{
+    SshAskpass, SshProfileSelector, SshProfileSelectorEvent, SshProfiles, SshPromptEvent,
+    UsernameRequest,
+};
 
 impl Workspace {
     /// Opens a tab connected to `profile`. `note_recent` puts the profile at the head of the
@@ -194,8 +197,56 @@ impl Workspace {
         }
     }
 
-    /// Shows the profile selector.
-    pub(super) fn open_ssh_profile_selector(&mut self, _ctx: &mut ViewContext<Self>) {}
+    pub(super) fn build_ssh_profile_selector(
+        ctx: &mut ViewContext<Self>,
+    ) -> ViewHandle<SshProfileSelector> {
+        let selector = ctx.add_typed_action_view(SshProfileSelector::new);
+        ctx.subscribe_to_view(&selector, |me, _, event, ctx| {
+            me.handle_ssh_profile_selector_event(event, ctx);
+        });
+        selector
+    }
+
+    /// Shows the profile selector. One already showing stays as it is.
+    pub(super) fn open_ssh_profile_selector(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.current_workspace_state.is_ssh_profile_selector_open {
+            return;
+        }
+        self.close_all_overlays(ctx);
+        // The selector starts over before it is drawn, so that it never shows what it listed
+        // the last time.
+        self.ssh_profile_selector
+            .update(ctx, |selector, ctx| selector.on_open(ctx));
+        self.current_workspace_state.is_ssh_profile_selector_open = true;
+        ctx.focus(&self.ssh_profile_selector);
+        ctx.notify();
+    }
+
+    fn close_ssh_profile_selector(&mut self, ctx: &mut ViewContext<Self>) {
+        self.current_workspace_state.is_ssh_profile_selector_open = false;
+        self.focus_active_tab(ctx);
+        ctx.notify();
+    }
+
+    fn handle_ssh_profile_selector_event(
+        &mut self,
+        event: &SshProfileSelectorEvent,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.close_ssh_profile_selector(ctx);
+        match event {
+            SshProfileSelectorEvent::Close => {}
+            SshProfileSelectorEvent::Launch(profiles) => {
+                for profile in profiles {
+                    self.launch_ssh_profile(profile, true, ctx);
+                }
+            }
+            SshProfileSelectorEvent::ManageProfiles => self.open_ssh_profiles_settings(ctx),
+        }
+    }
+
+    /// Shows the settings page that lists the profiles.
+    pub(super) fn open_ssh_profiles_settings(&mut self, _ctx: &mut ViewContext<Self>) {}
 
     /// Shows the profile editor on `target`.
     pub(super) fn open_ssh_profile_editor(

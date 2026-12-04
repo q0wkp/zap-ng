@@ -92,7 +92,7 @@ impl SshProfiles {
         )
     }
 
-    fn load(
+    pub(super) fn load(
         profiles_path: PathBuf,
         state_path: PathBuf,
         legacy: Option<LegacyHosts>,
