@@ -50,7 +50,6 @@ use crate::context_chips::git_branch_on_click::{
 };
 use crate::context_chips::node_version_popup::{NodeVersionPopupEvent, NodeVersionPopupView};
 use crate::context_chips::spacing;
-use crate::remote_server::manager::RemoteServerManager;
 use crate::settings::{AISettings, AISettingsChangedEvent, InputSettings};
 use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
@@ -236,7 +235,7 @@ const DROP_SHADOW_COLOR: ColorU = ColorU {
     a: 32,
 };
 
-const CHIP_MARGIN_RIGHT: f32 = 8.;
+pub(crate) const CHIP_MARGIN_RIGHT: f32 = 8.;
 const UDI_CHIP_MAX_NUM_CHARACTERS: usize = 40;
 
 const CHIP_CORNER_RADIUS: f32 = 4.0;
@@ -251,7 +250,7 @@ pub(crate) const CHIP_BORDER_WIDTH: f32 = 1.0;
 const CHIP_INNER_CORNER_RADIUS: f32 = CHIP_CORNER_RADIUS - CHIP_BORDER_WIDTH;
 
 /// Standard positioning for tooltip overlays on UDI chips
-fn udi_tooltip_positioning() -> OffsetPositioning {
+pub(crate) fn udi_tooltip_positioning() -> OffsetPositioning {
     OffsetPositioning::offset_from_parent(
         vec2f(0., -8.),
         ParentOffsetBounds::WindowByPosition,
@@ -1857,24 +1856,7 @@ impl DisplayChip {
             appearance.theme().ansi_fg_blue()
         };
 
-        // Behind the login, which SSH extension serves the session: ZapNG's own (zapify) or
-        // Warp's official one (warpify), which lacks what ZapNG added. Nothing while the
-        // session has none.
-        let extension = self
-            .session_context
-            .as_ref()
-            .and_then(|context| {
-                RemoteServerManager::as_ref(app).client_for_session(context.session.id())
-            })
-            .map(|client| match client.server_flavor() {
-                remote_server::setup::ServerFlavor::Zapify => "zapify",
-                remote_server::setup::ServerFlavor::Warpify => "warpify",
-            });
-        let text = match extension {
-            Some(extension) => format!("{} · {extension}", self.text),
-            None => self.text.clone(),
-        };
-        let mut config = UdiChipConfig::new_with_icon(Icon::User, color, text);
+        let mut config = UdiChipConfig::new_with_icon(Icon::User, color, self.text.clone());
         if self.is_in_agent_view {
             config = config.for_agent_view();
         }

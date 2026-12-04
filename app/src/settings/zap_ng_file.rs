@@ -131,6 +131,7 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "ssh.prefer_official_extension",
     ),
     ("warpify.ssh.extension_by_host", "ssh.extension_by_host"),
+    ("warpify.ssh.show_zapify_chip", "ssh.show_zapify_chip"),
     // Settings sync and updates.
     ("cloud_sync.auto_sync", "sync.auto_sync"),
     ("cloud_sync.sync_platform", "sync.platform"),

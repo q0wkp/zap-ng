@@ -6,11 +6,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use settings::Setting as _;
 use warp_core::features::FeatureFlag;
 use warpui::elements::{
-    ChildView, Clipped, Container, CrossAxisAlignment, Element, Flex, MainAxisAlignment,
-    MainAxisSize, ParentElement, Wrap,
+    ChildView, Clipped, Container, CrossAxisAlignment, Element, Flex, Hoverable, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, ParentElement, Stack, Wrap,
 };
+use warpui::ui_components::components::UiComponent as _;
 use warpui::{
     AppContext, Entity, EntityId, FocusContext, ModelHandle, SingletonEntity, TypedActionView,
     View, ViewContext, ViewHandle,
@@ -27,9 +29,17 @@ use crate::ai::blocklist::{
 use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
 use crate::completer::SessionContext;
 use crate::context_chips::display_chip::{DisplayChipAction, PromptChipShellCommand};
-use crate::settings::InputSettings;
+use remote_server::setup::ServerFlavor;
+
+use crate::appearance::Appearance;
+use crate::context_chips::display_chip::{
+    render_udi_chip, udi_tooltip_positioning, UdiChipConfig, CHIP_MARGIN_RIGHT,
+};
+use crate::remote_server::manager::RemoteServerManager;
+use crate::settings::{InputSettings, SshSettings};
 use crate::terminal::input::MenuPositioningProvider;
 use crate::terminal::model_events::ModelEventDispatcher;
+use crate::ui_components::icons::Icon;
 
 /// Enum introduced to abstract over the different row types we use for the prompt display,
 /// between the non-UDI and UDI cases.
@@ -54,8 +64,60 @@ impl RowBuilder {
     }
 }
 
+impl PromptDisplay {
+    /// The chip that says which SSH extension serves the session: Warp's official one, in the
+    /// compatibility mode, always; ZapNG's own, zapify, only where the settings ask for it.
+    /// `None` for a session no extension serves.
+    fn render_ssh_extension_chip(&self, app: &AppContext) -> Option<Box<dyn Element>> {
+        let flavor = RemoteServerManager::as_ref(app)
+            .client_for_session(self.session_context.as_ref()?.session.id())?
+            .server_flavor();
+        let (icon, name, tooltip) = match flavor {
+            ServerFlavor::Warpify => (
+                Icon::WarpOfficialLogo,
+                "warpify",
+                crate::t!("context-chip-ssh-extension-warpify"),
+            ),
+            ServerFlavor::Zapify => {
+                if !*SshSettings::as_ref(app).show_zapify_chip.value() {
+                    return None;
+                }
+                (
+                    Icon::ZapNgLogo,
+                    "zapify",
+                    crate::t!("context-chip-ssh-extension-zapify"),
+                )
+            }
+        };
+        let appearance = Appearance::as_ref(app);
+        let color = appearance.theme().ansi_fg_blue();
+        let hoverable = Hoverable::new(self.ssh_extension_mouse_state.clone(), move |state| {
+            let config = UdiChipConfig::new_with_icon(icon, color, name.to_owned())
+                .with_hovered(state.is_hovered());
+            let mut stack = Stack::new().with_child(render_udi_chip(config, appearance));
+            if state.is_hovered() {
+                let tool_tip = appearance
+                    .ui_builder()
+                    .tool_tip(tooltip.clone())
+                    .build()
+                    .finish();
+                stack.add_positioned_overlay_child(tool_tip, udi_tooltip_positioning());
+            }
+            stack.finish()
+        });
+        // The other chips, each a view of its own, keep the same distance from the next one.
+        Some(
+            Container::new(hoverable.finish())
+                .with_margin_right(CHIP_MARGIN_RIGHT)
+                .finish(),
+        )
+    }
+}
+
 /// A view for displaying the prompt.
 pub struct PromptDisplay {
+    /// The hover state of the chip of the SSH extension.
+    ssh_extension_mouse_state: MouseStateHandle,
     prompt: ModelHandle<PromptType>,
     display_chips: Vec<ViewHandle<DisplayChip>>,
     ai_input_model: ModelHandle<BlocklistAIInputModel>,
@@ -150,6 +212,7 @@ impl PromptDisplay {
         Self {
             prompt,
             display_chips: vec![],
+            ssh_extension_mouse_state: Default::default(),
             ai_input_model,
             ai_context_model,
             terminal_view_id,
@@ -425,6 +488,9 @@ impl View for PromptDisplay {
             )
         };
 
+        // The chip of the SSH extension is no part of the layout the user arranges: it stands
+        // after the login chip, or last where the layout has none.
+        let mut ssh_extension_chip = self.render_ssh_extension_chip(app);
         self.display_chips.iter().for_each(|display_chip| {
             let chip = display_chip.as_ref(app);
             // AgentPlanAndTodoList is only shown in the agent input footer
@@ -433,8 +499,16 @@ impl View for PromptDisplay {
             }
             if chip.should_render(app) {
                 row.add_child(ChildView::new(display_chip).finish());
+                if matches!(chip.chip_kind(), ContextChipKind::Ssh) {
+                    if let Some(extension_chip) = ssh_extension_chip.take() {
+                        row.add_child(extension_chip);
+                    }
+                }
             }
         });
+        if let Some(extension_chip) = ssh_extension_chip {
+            row.add_child(extension_chip);
+        }
 
         // This is a hack to apply horizontal clipping without vertical clipping (for padding).
         Container::new(

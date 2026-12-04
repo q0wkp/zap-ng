@@ -72,6 +72,10 @@ pub enum Icon {
     WarpDrive,
     Warp,
     WarpLogoLight,
+    /// Warp's own logo, for what is Warp's and not ZapNG's: its official SSH extension.
+    WarpOfficialLogo,
+    /// ZapNG's logo.
+    ZapNgLogo,
     ArrowLeft,
     ArrowBlockLeft,
     ArrowBlockUp,
@@ -406,6 +410,8 @@ impl From<Icon> for &'static str {
             Icon::WarpDrive => "bundled/svg/warp.svg",
             Icon::Warp => "bundled/svg/warp-drive.svg",
             Icon::WarpLogoLight => "bundled/svg/warp-drive.svg",
+            Icon::WarpOfficialLogo => "bundled/svg/warp-official-logo.svg",
+            Icon::ZapNgLogo => "bundled/svg/warp-logo-neutral.svg",
             Icon::ArrowLeft => "bundled/svg/arrow-left.svg",
             Icon::ArrowBlockLeft => "bundled/svg/arrow-block-left.svg",
             Icon::ArrowBlockUp => "bundled/svg/arrow-block-up.svg",
