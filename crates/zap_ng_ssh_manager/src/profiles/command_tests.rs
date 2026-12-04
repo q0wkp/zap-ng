@@ -1,0 +1,396 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use super::*;
+use crate::profiles::document::SharedCredential;
+use crate::profiles::settings::{ForwardedPort, ProfileSettings};
+
+fn verify() -> CommandOptions {
+    CommandOptions {
+        verify_host_keys: true,
+        ..Default::default()
+    }
+}
+
+fn profile(host: &str, change: impl FnOnce(&mut ProfileSettings)) -> Profile {
+    let mut profile = Profile {
+        name: host.into(),
+        ..Default::default()
+    };
+    profile.settings.host = Some(host.into());
+    // Keepalives are in every command line: leave them out of what the tests compare.
+    profile.settings.keepalive_interval = Some(0);
+    change(&mut profile.settings);
+    profile
+}
+
+fn args_with(
+    document: &ProfilesDocument,
+    profile: &Profile,
+    user: Option<&str>,
+    options: &CommandOptions,
+) -> Vec<String> {
+    ssh_command(
+        document,
+        &[],
+        &document.resolve(profile),
+        user.map(str::to_string),
+        options,
+    )
+    .expect("a command")
+    .args
+}
+
+fn args(profile: &Profile, user: Option<&str>) -> Vec<String> {
+    args_with(&ProfilesDocument::default(), profile, user, &verify())
+}
+
+#[test]
+fn a_plain_profile_is_user_and_host() {
+    assert_eq!(
+        args(&profile("example.com", |_| {}), Some("root")),
+        ["-l", "root", "--", "example.com"]
+    );
+}
+
+#[test]
+fn another_port_is_named() {
+    let custom = profile("example.com", |s| s.port = Some(2222));
+    assert_eq!(args(&custom, None), ["-p", "2222", "--", "example.com"]);
+}
+
+#[test]
+fn a_host_that_looks_like_an_option_stays_a_host() {
+    let odd = profile("-oProxyCommand=evil", |_| {});
+    let args = args(&odd, None);
+    assert_eq!(&args[args.len() - 2..], ["--", "-oProxyCommand=evil"]);
+}
+
+#[test]
+fn the_user_setting_asks_names_or_reads_the_environment() {
+    let env = |name: &str| (name == "SET").then(|| "from-env".to_string());
+    assert_eq!(login_user("", env), LoginUser::Ask);
+    assert_eq!(login_user("deploy", env), LoginUser::Named("deploy".into()));
+    assert_eq!(login_user("$SET", env), LoginUser::Named("from-env".into()));
+    assert_eq!(login_user("$UNSET", env), LoginUser::Named("$UNSET".into()));
+}
+
+#[test]
+fn each_authentication_method_limits_ssh_to_it() {
+    let with = |auth| args(&profile("h", |s| s.auth = Some(auth)), None).join(" ");
+    assert_eq!(with(AuthMethod::Auto), "-- h");
+    assert_eq!(
+        with(AuthMethod::Password),
+        "-o PreferredAuthentications=password -- h"
+    );
+    assert_eq!(
+        with(AuthMethod::PublicKey),
+        "-o PreferredAuthentications=publickey -- h"
+    );
+    assert_eq!(
+        with(AuthMethod::KeyboardInteractive),
+        "-o PreferredAuthentications=keyboard-interactive -- h"
+    );
+    assert_eq!(
+        with(AuthMethod::Agent),
+        "-o PreferredAuthentications=publickey -o IdentityFile=none -o IdentitiesOnly=no -- h"
+    );
+}
+
+#[test]
+fn private_keys_are_offered_unless_the_method_rules_them_out() {
+    let keys = |auth| {
+        let with_keys = profile("h", |s| {
+            s.auth = Some(auth);
+            s.private_keys = Some(vec!["file:///keys/a".into(), "/keys/%h".into()]);
+        });
+        args(&with_keys, None).join(" ")
+    };
+    assert_eq!(keys(AuthMethod::Auto), "-i /keys/a -i /keys/%h -- h");
+    assert!(keys(AuthMethod::PublicKey).contains("-i /keys/a -i /keys/%h"));
+    assert!(!keys(AuthMethod::Password).contains("-i"));
+    assert!(!keys(AuthMethod::Agent).contains("-i /keys"));
+}
+
+#[test]
+fn a_shared_credential_supplies_the_user_and_the_key() {
+    let mut document = ProfilesDocument::default();
+    document.credentials.push(SharedCredential {
+        id: "c".into(),
+        username: "ops".into(),
+        kind: CredentialKind::Key,
+        key_path: "/keys/ops".into(),
+        ..Default::default()
+    });
+    let shared = profile("h", |s| s.credential = Some("c".into()));
+    assert_eq!(
+        args_with(&document, &shared, Some("root"), &verify()).join(" "),
+        "-o PreferredAuthentications=publickey -i /keys/ops -l ops -- h"
+    );
+    document.credentials[0].kind = CredentialKind::Password;
+    assert_eq!(
+        args_with(&document, &shared, Some("root"), &verify()).join(" "),
+        "-o PreferredAuthentications=password -l ops -- h"
+    );
+}
+
+#[test]
+fn keepalive_and_timeout_are_given_in_seconds() {
+    let tuned = profile("h", |s| {
+        s.keepalive_interval = Some(5000);
+        s.keepalive_count_max = Some(4);
+        s.ready_timeout = Some(20_400);
+    });
+    assert_eq!(
+        args(&tuned, None).join(" "),
+        "-o ServerAliveInterval=5 -o ServerAliveCountMax=4 -o ConnectTimeout=20 -- h"
+    );
+    let short = profile("h", |s| s.keepalive_interval = Some(200));
+    assert!(
+        args(&short, None)
+            .join(" ")
+            .contains("ServerAliveInterval=1 ")
+    );
+}
+
+#[test]
+fn chosen_algorithms_are_passed_and_empty_lists_left_to_ssh() {
+    let chosen = profile("h", |s| {
+        s.cipher = Some(vec!["aes256-ctr".into(), "aes128-ctr".into()]);
+        s.compression = Some(vec!["zlib".into()]);
+    });
+    assert_eq!(
+        args(&chosen, None).join(" "),
+        "-o Ciphers=aes256-ctr,aes128-ctr -o Compression=yes -- h"
+    );
+}
+
+#[test]
+fn forwards_and_session_options_are_added() {
+    let rich = profile("h", |s| {
+        s.x11 = Some(true);
+        s.agent_forward = Some(true);
+        s.skip_banner = Some(true);
+        s.forwarded_ports = Some(vec![
+            ForwardedPort::default(),
+            ForwardedPort {
+                kind: ForwardType::Remote,
+                host: "::1".into(),
+                port: 9000,
+                target_address: "localhost".into(),
+                target_port: 3000,
+                description: String::new(),
+            },
+            ForwardedPort {
+                kind: ForwardType::Dynamic,
+                port: 1080,
+                ..Default::default()
+            },
+        ]);
+    });
+    assert_eq!(
+        args(&rich, None).join(" "),
+        "-o LogLevel=ERROR -X -A -L 127.0.0.1:8000:127.0.0.1:80 -R [::1]:9000:localhost:3000 -D 127.0.0.1:1080 -- h"
+    );
+}
+
+#[test]
+fn host_keys_are_not_checked_when_turned_off() {
+    let plain = profile("h", |_| {});
+    let off = args_with(
+        &ProfilesDocument::default(),
+        &plain,
+        None,
+        &CommandOptions::default(),
+    );
+    assert_eq!(
+        off.join(" "),
+        "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -- h"
+    );
+}
+
+#[test]
+fn a_shared_socket_is_named_only_for_a_profile_that_reuses_its_session() {
+    let options = CommandOptions {
+        control_path: Some("/run/zap/%C".into()),
+        ..verify()
+    };
+    let document = ProfilesDocument::default();
+    let reusing = profile("h", |_| {});
+    assert_eq!(
+        args_with(&document, &reusing, None, &options).join(" "),
+        "-o ControlPath=/run/zap/%C -- h"
+    );
+    let alone = profile("h", |s| s.reuse_session = Some(false));
+    assert_eq!(
+        args_with(&document, &alone, None, &options).join(" "),
+        "-- h"
+    );
+}
+
+#[test]
+fn the_agent_socket_can_be_set() {
+    let options = CommandOptions {
+        agent_path: "/run/agent.sock".into(),
+        ..verify()
+    };
+    let plain = profile("h", |_| {});
+    let args = args_with(&ProfilesDocument::default(), &plain, None, &options);
+    assert_eq!(args.join(" "), "-o IdentityAgent=/run/agent.sock -- h");
+}
+
+#[test]
+fn proxies_become_a_proxy_command() {
+    let command = profile("h", |s| s.proxy_command = Some("corp-tunnel %h %p".into()));
+    assert_eq!(
+        args(&command, None).join(" "),
+        "-o ProxyCommand=corp-tunnel %h %p -- h"
+    );
+    let socks = profile("h", |s| s.socks_proxy_host = Some("proxy".into()));
+    assert_eq!(
+        args(&socks, None).join(" "),
+        "-o ProxyCommand=nc -X 5 -x proxy:1080 %h %p -- h"
+    );
+    let http = profile("h", |s| {
+        s.http_proxy_host = Some("proxy".into());
+        s.http_proxy_port = Some(3128);
+    });
+    let options = CommandOptions {
+        proxy_helper: Some("/opt/zap ng/zap-ng".into()),
+        ..verify()
+    };
+    assert_eq!(
+        args_with(&ProfilesDocument::default(), &http, None, &options).join(" "),
+        "-o ProxyCommand='/opt/zap ng/zap-ng' http proxy 3128 %h %p -- h"
+    );
+}
+
+#[test]
+fn a_jump_host_carries_its_own_options_and_only_the_connection() {
+    let mut document = ProfilesDocument::default();
+    let bastion = document.write_profile(profile("bastion", |s| {
+        s.port = Some(2200);
+        s.user = Some("jump".into());
+        s.private_keys = Some(vec!["/keys/%h".into()]);
+        s.agent_forward = Some(true);
+        s.forwarded_ports = Some(vec![ForwardedPort::default()]);
+    }));
+    let target = profile("inner", |s| s.jump_host = Some(bastion.clone()));
+    assert_eq!(
+        args_with(&document, &target, Some("root"), &verify()).join(" "),
+        "-o ProxyCommand=ssh -W %h:%p -o ControlPath=none -i '/keys/%%h' -p 2200 -l jump -- bastion -l root -- inner"
+    );
+}
+
+#[test]
+fn jump_hosts_chain() {
+    let mut document = ProfilesDocument::default();
+    let outer = document.write_profile(profile("outer", |s| s.user = Some("".into())));
+    let middle = document.write_profile(profile("middle", |s| s.jump_host = Some(outer.clone())));
+    let target = profile("inner", |s| s.jump_host = Some(middle.clone()));
+    let line = args_with(&document, &target, None, &verify()).join(" ");
+    assert_eq!(
+        line,
+        "-o ProxyCommand=ssh -W %h:%p -o ControlPath=none -o 'ProxyCommand=ssh -W %%h:%%p -o ControlPath=none -- outer' -l root -- middle -- inner"
+    );
+}
+
+#[test]
+fn a_missing_or_circular_jump_host_is_an_error() {
+    let mut document = ProfilesDocument::default();
+    let lost = profile("inner", |s| s.jump_host = Some("gone".into()));
+    let error = ssh_command(&document, &[], &document.resolve(&lost), None, &verify()).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "inner: jump host \"gone\" not found in your config"
+    );
+
+    let a = document.write_profile(profile("a", |_| {}));
+    let b = document.write_profile(profile("b", |s| s.jump_host = Some(a.clone())));
+    let mut first = document.profile(&a).unwrap().clone();
+    first.settings.jump_host = Some(b);
+    document.write_profile(first.clone());
+    let error =
+        ssh_command(&document, &[], &document.resolve(&first), None, &verify()).unwrap_err();
+    assert!(matches!(error, CommandError::JumpHostLoop { .. }));
+}
+
+#[test]
+fn an_imported_host_is_named_by_its_alias_also_as_a_jump_host() {
+    let imported = Profile {
+        id: "openssh-config:x".into(),
+        name: "box (.ssh/config)".into(),
+        is_builtin: true,
+        openssh_alias: Some("box".into()),
+        ..Default::default()
+    };
+    let document = ProfilesDocument::default();
+    let command = ssh_command(
+        &document,
+        &[],
+        &document.resolve(&imported),
+        Some("root".into()),
+        &verify(),
+    )
+    .unwrap();
+    assert_eq!(command.args, ["box"]);
+    let target = profile("inner", |s| s.jump_host = Some("openssh-config:x".into()));
+    let builtins = [imported];
+    let command = ssh_command(
+        &document,
+        &builtins,
+        &document.resolve(&target),
+        None,
+        &verify(),
+    )
+    .unwrap();
+    assert_eq!(
+        command.args.join(" "),
+        "-o ProxyCommand=ssh -W %h:%p -o ControlPath=none box -- inner"
+    );
+}
+
+#[test]
+fn a_profile_without_a_host_cannot_connect_unless_a_command_stands_in() {
+    let document = ProfilesDocument::default();
+    let empty = profile("", |_| {});
+    assert_eq!(
+        ssh_command(&document, &[], &document.resolve(&empty), None, &verify()),
+        Err(CommandError::NoHost)
+    );
+    let through = profile("", |s| s.proxy_command = Some("tunnel".into()));
+    assert!(ssh_command(&document, &[], &document.resolve(&through), None, &verify()).is_ok());
+}
+
+#[test]
+fn the_shell_line_sets_the_terminal_type_and_quotes_its_words() {
+    let odd = profile("h", |s| {
+        s.term = Some("vt100".into());
+        s.proxy_command = Some("tunnel 'a b' %h".into());
+    });
+    let document = ProfilesDocument::default();
+    let command = ssh_command(&document, &[], &document.resolve(&odd), None, &verify()).unwrap();
+    assert_eq!(
+        command.shell_line(),
+        r#"TERM=vt100 ssh -o 'ProxyCommand=tunnel '\''a b'\'' %h' -- h"#
+    );
+}
+
+#[test]
+fn the_directory_to_change_to_is_quoted() {
+    let mut settings = ResolvedSettings::default();
+    assert_eq!(change_directory_line(&settings), None);
+    settings.cwd = "/srv/my app".into();
+    assert_eq!(
+        change_directory_line(&settings).as_deref(),
+        Some(" cd -- '/srv/my app'")
+    );
+}
+
+#[test]
+fn a_live_forward_is_named_as_on_the_command_line() {
+    assert_eq!(
+        forward_args(&ForwardedPort::default()),
+        ["-L", "127.0.0.1:8000:127.0.0.1:80"]
+    );
+}

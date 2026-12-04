@@ -6,29 +6,44 @@
 //! selector and the lists built on it, follow the profile manager of Tabby
 //! (https://github.com/Eugeny/tabby).
 
+pub mod askpass;
+pub mod command;
 pub mod document;
+pub mod login_script;
 pub mod migrate;
 pub mod openssh;
+pub mod prompts;
 pub mod quick_connect;
 pub mod selector;
+pub mod session_end;
 pub mod settings;
 pub mod state;
 pub mod store;
 
+pub use command::{
+    CommandError, CommandOptions, LoginUser, SshCommand, change_directory_line, forward_args,
+    login_user, ssh_command,
+};
 pub use document::{
     BUILT_IN_GROUP_ID, CredentialKind, GroupNode, ManagerOptions, Profile, ProfileGroup,
     ProfilesDocument, ResolvedProfile, SharedCredential, TEMPLATE_PROFILE_ID, UNGROUPED_ID,
     template_profile,
 };
+pub use login_script::{LoginScripts, unescape};
 pub use migrate::{LegacyHosts, migrate_legacy_hosts};
 pub use openssh::{
     IMPORTED_GROUP_NAME, default_private_keys, import_openssh_profiles, imported_profile_id,
+};
+pub use prompts::{
+    ChangedHostKey, PasswordAnswer, PasswordPrompts, SshPrompt, asks_for_password,
+    authentication_was_rejected, parse_changed_host_key, parse_prompt,
 };
 pub use quick_connect::{parse_quick_connect, quick_connect_string};
 pub use selector::{
     GROUP_PATH_SEPARATOR, SelectorAction, SelectorGroup, SelectorOption, filter_options,
     move_selection, selector_options,
 };
+pub use session_end::{InputTail, SessionEndAction, on_session_end};
 pub use settings::{
     AuthMethod, BackspaceMode, ConnectionMode, ForwardType, ForwardedPort, LoginScript,
     ProfileSettings, ResolvedSettings, SessionEndBehavior, WarnOnClose,

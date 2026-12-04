@@ -1,0 +1,388 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! The ssh command line that connects to a profile.
+
+use std::borrow::Cow;
+use std::collections::HashSet;
+
+use super::document::{CredentialKind, Profile, ProfilesDocument, ResolvedProfile};
+use super::settings::{AuthMethod, ConnectionMode, ForwardType, ResolvedSettings};
+
+/// Who to log in as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoginUser {
+    /// The profile names nobody: the user is asked on every connection.
+    Ask,
+    Named(String),
+}
+
+/// Reads a profile's user setting. `$NAME` stands for the environment variable `NAME`, and for
+/// itself when the variable is not set.
+pub fn login_user(setting: &str, env: impl Fn(&str) -> Option<String>) -> LoginUser {
+    if setting.is_empty() {
+        return LoginUser::Ask;
+    }
+    match setting.strip_prefix('$') {
+        Some(name) => LoginUser::Named(env(name).unwrap_or_else(|| setting.to_string())),
+        None => LoginUser::Named(setting.to_string()),
+    }
+}
+
+/// What a connection needs besides the profile.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommandOptions {
+    /// Check host keys, asking about an unknown one. Off, every key is accepted and none kept.
+    pub verify_host_keys: bool,
+    /// The socket a profile's connections share, with ssh's `%` tokens, used when the profile
+    /// reuses its session.
+    pub control_path: Option<String>,
+    /// The program that connects through a SOCKS or HTTP proxy, called as
+    /// `<program> <socks5|http> <proxy host> <proxy port> %h %p`. Without it, `nc` is used.
+    pub proxy_helper: Option<String>,
+    /// The agent's socket, in place of `SSH_AUTH_SOCK`.
+    pub agent_path: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum CommandError {
+    #[error("No host")]
+    NoHost,
+    #[error("{host}: jump host \"{id}\" not found in your config")]
+    JumpHostNotFound { host: String, id: String },
+    #[error("{host}: its jump hosts lead back to it")]
+    JumpHostLoop { host: String },
+}
+
+/// An ssh invocation: the variables to set for it and its arguments.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SshCommand {
+    pub env: Vec<(String, String)>,
+    pub args: Vec<String>,
+}
+
+fn shell_quote(text: &str) -> String {
+    shell_escape::unix::escape(Cow::Borrowed(text)).into_owned()
+}
+
+impl SshCommand {
+    /// The command as a line for a POSIX shell.
+    pub fn shell_line(&self) -> String {
+        let mut words: Vec<String> = self
+            .env
+            .iter()
+            .map(|(name, value)| format!("{name}={}", shell_quote(value)))
+            .collect();
+        words.push("ssh".to_string());
+        words.extend(self.args.iter().map(|arg| shell_quote(arg)));
+        words.join(" ")
+    }
+}
+
+fn option(args: &mut Vec<String>, name: &str, value: impl std::fmt::Display) {
+    args.push("-o".to_string());
+    args.push(format!("{name}={value}"));
+}
+
+/// Milliseconds as the whole seconds ssh takes, at least one.
+fn seconds(milliseconds: u32) -> u32 {
+    ((milliseconds as f64 / 1000.0).round() as u32).max(1)
+}
+
+/// A key as the profile names it, as a path for ssh.
+fn key_path(key: &str) -> &str {
+    key.strip_prefix("file://").unwrap_or(key)
+}
+
+fn bracketed(host: &str) -> String {
+    if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    }
+}
+
+struct Builder<'a> {
+    document: &'a ProfilesDocument,
+    builtins: &'a [Profile],
+    options: &'a CommandOptions,
+}
+
+impl Builder<'_> {
+    fn find(&self, id: &str) -> Option<&Profile> {
+        self.document.profile(id).or_else(|| {
+            self.builtins
+                .iter()
+                .find(|profile| !id.is_empty() && profile.id == id)
+        })
+    }
+
+    /// The options that say how to authenticate, and the user and keys a shared credential
+    /// puts in place of the profile's.
+    fn authentication(
+        &self,
+        settings: &ResolvedSettings,
+        user: &mut Option<String>,
+        args: &mut Vec<String>,
+    ) {
+        let mut auth = settings.auth;
+        let mut keys: Vec<String> = settings.private_keys.clone();
+        if let Some(credential) = self.document.credential(&settings.credential) {
+            if !credential.username.is_empty() {
+                *user = Some(credential.username.clone());
+            }
+            match credential.kind {
+                CredentialKind::Password => auth = AuthMethod::Password,
+                CredentialKind::Key => {
+                    auth = AuthMethod::PublicKey;
+                    keys = vec![credential.key_path.clone()];
+                }
+            }
+        }
+        match auth {
+            AuthMethod::Auto => {}
+            AuthMethod::Password => option(args, "PreferredAuthentications", "password"),
+            AuthMethod::PublicKey => option(args, "PreferredAuthentications", "publickey"),
+            AuthMethod::Agent => {
+                option(args, "PreferredAuthentications", "publickey");
+                option(args, "IdentityFile", "none");
+                option(args, "IdentitiesOnly", "no");
+            }
+            AuthMethod::KeyboardInteractive => {
+                option(args, "PreferredAuthentications", "keyboard-interactive");
+            }
+        }
+        if matches!(auth, AuthMethod::Auto | AuthMethod::PublicKey) {
+            for key in keys.iter().filter(|key| !key.is_empty()) {
+                args.push("-i".to_string());
+                args.push(key_path(key).to_string());
+            }
+        }
+        if !self.options.agent_path.is_empty()
+            && matches!(auth, AuthMethod::Auto | AuthMethod::Agent)
+        {
+            option(args, "IdentityAgent", &self.options.agent_path);
+        }
+    }
+
+    /// The command that stands in for the network connection, when the profile has one.
+    fn proxy_command(
+        &self,
+        profile: &ResolvedProfile,
+        visiting: &mut HashSet<String>,
+    ) -> Result<Option<String>, CommandError> {
+        let settings = &profile.settings;
+        let helper =
+            |kind: &str, flag: &str, host: &str, port: u16| match &self.options.proxy_helper {
+                Some(program) => format!(
+                    "{} {kind} {} {port} %h %p",
+                    shell_quote(program).replace('%', "%%"),
+                    shell_quote(host).replace('%', "%%"),
+                ),
+                None => format!(
+                    "nc -X {flag} -x {}:{port} %h %p",
+                    shell_quote(&bracketed(host)).replace('%', "%%"),
+                ),
+            };
+        Ok(match settings.connection_mode() {
+            ConnectionMode::Direct => None,
+            ConnectionMode::ProxyCommand => Some(settings.proxy_command.clone()),
+            ConnectionMode::SocksProxy => Some(helper(
+                "socks5",
+                "5",
+                &settings.socks_proxy_host,
+                settings.socks_port(),
+            )),
+            ConnectionMode::HttpProxy => Some(helper(
+                "http",
+                "connect",
+                &settings.http_proxy_host,
+                settings.http_port(),
+            )),
+            ConnectionMode::JumpHost => {
+                let not_found = || CommandError::JumpHostNotFound {
+                    host: settings.host.clone(),
+                    id: settings.jump_host.clone(),
+                };
+                let jump = self.find(&settings.jump_host).ok_or_else(not_found)?;
+                let jump = self.document.resolve(jump);
+                let user = match login_user(&jump.settings.user, |name| std::env::var(name).ok()) {
+                    LoginUser::Named(user) => Some(user),
+                    // Nobody can be asked for a hop's user: ssh picks it.
+                    LoginUser::Ask => None,
+                };
+                let mut command = self.build(&jump, user, true, visiting)?;
+                // The hop only carries the connection: it shares no socket of its own and
+                // forwards nothing.
+                // `-W` stands before the `--` that ends the options.
+                let words: Vec<String> = ["ssh", "-W", "%h:%p"]
+                    .into_iter()
+                    .map(str::to_string)
+                    .chain(
+                        command
+                            .args
+                            .drain(..)
+                            .map(|arg| shell_quote(&arg).replace('%', "%%")),
+                    )
+                    .collect();
+                Some(words.join(" "))
+            }
+        })
+    }
+
+    fn build(
+        &self,
+        profile: &ResolvedProfile,
+        user: Option<String>,
+        as_hop: bool,
+        visiting: &mut HashSet<String>,
+    ) -> Result<SshCommand, CommandError> {
+        let settings = &profile.settings;
+        let key = if profile.id.is_empty() {
+            format!("\0{}", profile.name)
+        } else {
+            profile.id.clone()
+        };
+        if !visiting.insert(key.clone()) {
+            return Err(CommandError::JumpHostLoop {
+                host: settings.host.clone(),
+            });
+        }
+        let mut command = SshCommand::default();
+        let args = &mut command.args;
+
+        if !self.options.verify_host_keys {
+            option(args, "StrictHostKeyChecking", "no");
+            option(args, "UserKnownHostsFile", "/dev/null");
+        }
+        if as_hop {
+            option(args, "ControlPath", "none");
+        }
+
+        if let Some(alias) = &profile.openssh_alias {
+            // ssh's own configuration says everything about this host.
+            args.push(alias.clone());
+            visiting.remove(&key);
+            return Ok(command);
+        }
+        if settings.host.trim().is_empty()
+            && settings.connection_mode() != ConnectionMode::ProxyCommand
+        {
+            return Err(CommandError::NoHost);
+        }
+
+        let mut user = user;
+        self.authentication(settings, &mut user, args);
+
+        if settings.keepalive_interval > 0 {
+            option(
+                args,
+                "ServerAliveInterval",
+                seconds(settings.keepalive_interval),
+            );
+            option(args, "ServerAliveCountMax", settings.keepalive_count_max);
+        }
+        if settings.ready_timeout > 0 {
+            option(args, "ConnectTimeout", seconds(settings.ready_timeout));
+        }
+        if settings.skip_banner {
+            option(args, "LogLevel", "ERROR");
+        }
+        for (name, list) in [
+            ("KexAlgorithms", &settings.kex),
+            ("HostKeyAlgorithms", &settings.host_key),
+            ("Ciphers", &settings.cipher),
+            ("MACs", &settings.hmac),
+        ] {
+            if !list.is_empty() {
+                option(args, name, list.join(","));
+            }
+        }
+        if !settings.compression.is_empty() {
+            let on = settings.compression.iter().any(|name| name != "none");
+            option(args, "Compression", if on { "yes" } else { "no" });
+        }
+        if let Some(proxy) = self.proxy_command(profile, visiting)? {
+            option(args, "ProxyCommand", proxy);
+        }
+
+        if !as_hop {
+            if settings.x11 {
+                args.push("-X".to_string());
+            }
+            if settings.agent_forward {
+                args.push("-A".to_string());
+            }
+            for forward in &settings.forwarded_ports {
+                args.extend(forward_args(forward));
+            }
+            if let (Some(path), true) = (&self.options.control_path, settings.reuse_session) {
+                option(args, "ControlPath", path);
+            }
+            command
+                .env
+                .push(("TERM".to_string(), settings.term_or_default().to_string()));
+        }
+
+        let args = &mut command.args;
+        if settings.port != 22 {
+            args.push("-p".to_string());
+            args.push(settings.port.to_string());
+        }
+        if let Some(user) = user.filter(|user| !user.is_empty()) {
+            args.push("-l".to_string());
+            args.push(user);
+        }
+        // What follows is the host even when it starts with a dash.
+        args.push("--".to_string());
+        args.push(settings.host.trim().to_string());
+        visiting.remove(&key);
+        Ok(command)
+    }
+}
+
+/// The ssh invocation that opens a session on `profile`, logging in as `user` (`None` leaves
+/// the user to ssh). `builtins` are the profiles a jump host may also name.
+pub fn ssh_command(
+    document: &ProfilesDocument,
+    builtins: &[Profile],
+    profile: &ResolvedProfile,
+    user: Option<String>,
+    options: &CommandOptions,
+) -> Result<SshCommand, CommandError> {
+    let builder = Builder {
+        document,
+        builtins,
+        options,
+    };
+    builder.build(profile, user, false, &mut HashSet::new())
+}
+
+/// What is typed after login to change to the profile's directory, when it names one.
+pub fn change_directory_line(settings: &ResolvedSettings) -> Option<String> {
+    if settings.cwd.is_empty() {
+        return None;
+    }
+    // The leading space keeps the line out of the shell's history where the shell is set so.
+    Some(format!(" cd -- {}", shell_quote(&settings.cwd)))
+}
+
+/// The arguments for `ssh -O forward` or `-O cancel` that add or remove `forward` on a live
+/// connection.
+pub fn forward_args(forward: &super::settings::ForwardedPort) -> Vec<String> {
+    let listen = format!("{}:{}", bracketed(&forward.host), forward.port);
+    let target = format!(
+        "{}:{}",
+        bracketed(&forward.target_address),
+        forward.target_port
+    );
+    match forward.kind {
+        ForwardType::Local => vec!["-L".to_string(), format!("{listen}:{target}")],
+        ForwardType::Remote => vec!["-R".to_string(), format!("{listen}:{target}")],
+        ForwardType::Dynamic => vec!["-D".to_string(), listen],
+    }
+}
+
+#[cfg(test)]
+#[path = "command_tests.rs"]
+mod tests;
