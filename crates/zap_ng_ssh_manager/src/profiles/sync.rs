@@ -53,6 +53,37 @@ fn kind_named(name: &str) -> Option<SecretKind> {
     .find(|kind| kind_name(*kind) == name)
 }
 
+/// The places the keychain may hold a secret of the profile `id` alone: its password, root
+/// password and passphrase. The passphrase of a private key belongs to the key, and a shared
+/// credential's secret to the credential, whichever profiles use them.
+pub fn profile_secret_slots(id: &str) -> Vec<SecretSlot> {
+    [
+        SecretKind::Password,
+        SecretKind::RootPassword,
+        SecretKind::Passphrase,
+    ]
+    .into_iter()
+    .map(|kind| (id.to_string(), kind))
+    .collect()
+}
+
+/// Removes from `store` what it holds for the profile `id` alone. Returns the first failure;
+/// the other secrets are removed all the same.
+pub fn delete_profile_secrets(
+    store: &dyn SshSecretStore,
+    id: &str,
+) -> Result<(), crate::secrets::SshSecretStoreError> {
+    let mut result = Ok(());
+    for (owner, kind) in profile_secret_slots(id) {
+        if let Err(error) = store.delete(&owner, kind) {
+            if result.is_ok() {
+                result = Err(error);
+            }
+        }
+    }
+    result
+}
+
 /// Every place the keychain may hold a secret for `document`: each profile's password, root
 /// password and passphrase, each shared credential's secret, and the passphrase of each
 /// private key a profile, a group's defaults or the global defaults name.
@@ -68,13 +99,7 @@ pub fn secret_slots(document: &ProfilesDocument) -> Vec<SecretSlot> {
     }
     for profile in &document.profiles {
         note_keys(&profile.settings.private_keys);
-        for kind in [
-            SecretKind::Password,
-            SecretKind::RootPassword,
-            SecretKind::Passphrase,
-        ] {
-            slots.push((profile.id.clone(), kind));
-        }
+        slots.extend(profile_secret_slots(&profile.id));
     }
     for credential in &document.credentials {
         slots.push((credential.id.clone(), SecretKind::OneKeyPassword));

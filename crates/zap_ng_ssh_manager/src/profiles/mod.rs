@@ -11,6 +11,7 @@ pub mod command;
 pub mod dialogs;
 pub mod document;
 pub mod known_hosts;
+pub mod list;
 pub mod login_script;
 pub mod migrate;
 pub mod openssh;
@@ -40,6 +41,10 @@ pub use document::{
 };
 pub use known_hosts::{
     OneTimeHostKey, key_fingerprint, known_hosts_files, user_known_hosts_files, without_added_key,
+};
+pub use list::{
+    BaseChoice, GroupRow, ListOptions, ListRow, ProfileOrigin, ProfileRow, base_profile_choices,
+    list_rows,
 };
 pub use login_script::{LoginScripts, unescape};
 pub use migrate::{LegacyHosts, migrate_legacy_hosts};

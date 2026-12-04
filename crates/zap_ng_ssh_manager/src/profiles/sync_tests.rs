@@ -135,3 +135,29 @@ fn the_slots_cover_profiles_credentials_and_keys() {
         1
     );
 }
+
+#[test]
+fn deleting_a_profiles_secrets_leaves_those_it_shares_with_others() {
+    let store = InMemorySecretStore::default();
+    for kind in [
+        SecretKind::Password,
+        SecretKind::RootPassword,
+        SecretKind::Passphrase,
+    ] {
+        store.set("p", kind, "secret").unwrap();
+    }
+    store.set("other", SecretKind::Password, "kept").unwrap();
+    store.set("c", SecretKind::OneKeyPassword, "kept").unwrap();
+    let (key, kind) = passphrase_slot("/keys/id");
+    store.set(&key, kind, "kept").unwrap();
+
+    delete_profile_secrets(&store, "p").unwrap();
+    assert_eq!(store.count(), 3);
+    for kind in [
+        SecretKind::Password,
+        SecretKind::RootPassword,
+        SecretKind::Passphrase,
+    ] {
+        assert!(store.get("p", kind).unwrap().is_none());
+    }
+}
