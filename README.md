@@ -18,6 +18,7 @@ ZapNG is a local-first agentic terminal for Linux and macOS, forked from [Warp](
 - [Overview](#overview)
 - [Features](#features)
 - [Configuration](#configuration)
+- [SSH extension](#ssh-extension)
 - [Plugins](#plugins)
 - [Logs](#logs)
 - [Importing from Zap](#importing-from-zap)
@@ -39,6 +40,7 @@ ZapNG aims to be a superset of Warp, apart from the Warp features Zap removed on
 - **Other vendors' CLI agents**: CLI agents run in the terminal with ZapNG's agent interface, also inside zmx sessions.
 - **SSH manager**: saved hosts with their credentials in the system keychain, a file browser over SFTP, and the zmx sessions of a host to attach to.
 - **Image previews**: clicking a path to an image shows a thumbnail in the link's tooltip, also for a path on an SSH host.
+- **SSH extension**: ZapNG installs its own extension, zapify, on a host you connect to, and can instead use Warp's official extension where the host has it. See [SSH extension](#ssh-extension).
 - **Plugins**: WebAssembly components that run in a sandbox. See [Plugins](#plugins).
 - **Import from Zap**: see [Importing from Zap](#importing-from-zap).
 - **Interface languages**: English, Chinese, Japanese and Russian.
@@ -56,6 +58,14 @@ ZapNG keeps its settings in two files in the same directory, `~/.config/zap-ng` 
 | `zap-ng.toml` | The settings only ZapNG has (model providers, BYOP, CLI agents, the interface language and fonts, the proxy, the SSH manager, sync, updates), and what concerns plugins and the log files' size |
 
 Both files are watched: a change takes effect without a restart.
+
+## SSH extension
+
+In an SSH session, a program on the host gives ZapNG what the shell alone can't: the files, the repository state, running commands for the agent. ZapNG's own is called zapify. It is downloaded from ZapNG's release, checked against the release's signed SHA-256, and kept in `~/.zap-ng/remote-server` on the host.
+
+ZapNG also speaks to Warp's official extension, which Warp installs in `~/.warp/remote-server`, for everything the two protocols share. With it, what ZapNG added is not available: the server file browser, chunked file transfer and remote image previews. ZapNG never changes Warp's install.
+
+When a host has no zapify, ZapNG asks what to do: install zapify, use Warp's extension (offered where the host has it), or continue without an extension. With Remember for this host ticked, the answer is kept for that host, which is then not asked about again; Settings > Warpify lists these hosts, and removing one has it asked about again. Settings > Features has a switch that uses Warp's extension without asking wherever a host has it and no zapify. Where zapify can't be installed and the host has Warp's extension, ZapNG falls back to that. The login chip of the prompt shows which one serves the session: `zapify` or `warpify`.
 
 ## Plugins
 

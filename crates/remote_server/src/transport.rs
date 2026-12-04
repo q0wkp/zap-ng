@@ -303,4 +303,10 @@ pub trait RemoteTransport: Send + Sync + std::fmt::Debug {
     /// code 255) should return `false`, which tells the manager to skip
     /// the reconnect loop entirely.
     fn is_reconnectable(&self, exit_status: Option<&RemoteServerExitStatus>) -> bool;
+
+    /// Which server [`connect`](RemoteTransport::connect) starts: ZapNG's own unless the
+    /// transport settled on Warp's official one, found on the host.
+    fn server_flavor(&self) -> crate::setup::ServerFlavor {
+        crate::setup::ServerFlavor::Zapify
+    }
 }

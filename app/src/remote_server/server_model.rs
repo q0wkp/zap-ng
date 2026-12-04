@@ -963,6 +963,19 @@ impl ServerModel {
                     Some(host_scoped_request::Message::RipgrepSearch(m)) => {
                         self.handle_ripgrep_search(m, &request_id, conn_id, ctx)
                     }
+                    // ZapNG's client asks for a rename on its own connection; a client that
+                    // follows Warp's protocol asks the host.
+                    #[cfg(feature = "local_fs")]
+                    Some(host_scoped_request::Message::RenameFile(m)) => {
+                        self.handle_rename_file(m, &request_id, conn_id, ctx)
+                    }
+                    #[cfg(not(feature = "local_fs"))]
+                    Some(host_scoped_request::Message::RenameFile(_)) => {
+                        HandlerOutcome::Sync(server_message::Message::Error(ErrorResponse {
+                            code: ErrorCode::InvalidRequest.into(),
+                            message: "Buffer syncing requires the local_fs feature".to_string(),
+                        }))
+                    }
                     None => {
                         log::warn!(
                             "HostScopedRequest with no inner message (request_id={request_id})"

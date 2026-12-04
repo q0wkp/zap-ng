@@ -50,6 +50,7 @@ use crate::context_chips::git_branch_on_click::{
 };
 use crate::context_chips::node_version_popup::{NodeVersionPopupEvent, NodeVersionPopupView};
 use crate::context_chips::spacing;
+use crate::remote_server::manager::RemoteServerManager;
 use crate::settings::{AISettings, AISettingsChangedEvent, InputSettings};
 use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
@@ -1849,7 +1850,24 @@ impl DisplayChip {
             appearance.theme().ansi_fg_blue()
         };
 
-        let mut config = UdiChipConfig::new_with_icon(Icon::User, color, self.text.clone());
+        // Behind the login, which SSH extension serves the session: ZapNG's own (zapify) or
+        // Warp's official one (warpify), which lacks what ZapNG added. Nothing while the
+        // session has none.
+        let extension = self
+            .session_context
+            .as_ref()
+            .and_then(|context| {
+                RemoteServerManager::as_ref(app).client_for_session(context.session.id())
+            })
+            .map(|client| match client.server_flavor() {
+                remote_server::setup::ServerFlavor::Zapify => "zapify",
+                remote_server::setup::ServerFlavor::Warpify => "warpify",
+            });
+        let text = match extension {
+            Some(extension) => format!("{} · {extension}", self.text),
+            None => self.text.clone(),
+        };
+        let mut config = UdiChipConfig::new_with_icon(Icon::User, color, text);
         if self.is_in_agent_view {
             config = config.for_agent_view();
         }

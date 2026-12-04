@@ -185,7 +185,8 @@ impl RemoteServerErrorKind {
             ClientError::ServerError { .. } => Self::ServerError,
             ClientError::Protocol(_)
             | ClientError::UnexpectedResponse
-            | ClientError::FileOperationFailed(_) => Self::Other,
+            | ClientError::FileOperationFailed(_)
+            | ClientError::UnsupportedByOfficialServer => Self::Other,
         }
     }
 }
@@ -685,7 +686,8 @@ impl From<crate::client::ClientError> for HostRequestError {
             ClientError::ServerError { code, message } => Self::ServerError { code, message },
             ClientError::Protocol(_)
             | ClientError::UnexpectedResponse
-            | ClientError::FileOperationFailed(_) => Self::UnexpectedResponse,
+            | ClientError::FileOperationFailed(_)
+            | ClientError::UnsupportedByOfficialServer => Self::UnexpectedResponse,
         }
     }
 }
@@ -2037,6 +2039,8 @@ impl RemoteServerManager {
             .await
             .map_err(ConnectAndHandshakeError::Connect)?;
 
+        let server_flavor = transport.server_flavor();
+        client.set_server_flavor(server_flavor);
         let client = Arc::new(client);
         let client_for_init = Arc::clone(&client);
 
@@ -2088,6 +2092,9 @@ impl RemoteServerManager {
         // [`should_enforce_remote_version_check`] 的注释。
         let client_version = ChannelState::app_version();
         let enforce_version_check = should_enforce_remote_version_check(ChannelState::channel());
+        // Warp's official server carries Warp's version, and its binary is never removed.
+        let enforce_version_check =
+            enforce_version_check && server_flavor == crate::setup::ServerFlavor::Zapify;
         if enforce_version_check && !version_is_compatible(client_version, &resp.server_version) {
             log::warn!(
                 "Remote server version mismatch, removing stale binary: session={session_id:?} \
@@ -2116,7 +2123,7 @@ impl RemoteServerManager {
 
         log::info!(
             "[Remote codebase indexing] Remote server initialize handshake complete: session={session_id:?} \
-             host={} server_version={:?}",
+             host={} server_version={:?} flavor={server_flavor:?}",
             resp.host_id,
             resp.server_version,
         );

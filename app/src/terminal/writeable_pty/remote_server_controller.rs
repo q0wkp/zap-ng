@@ -21,8 +21,8 @@ use super::pty_controller::{EventLoopSender, PtyController};
 use crate::auth::AuthStateProvider;
 use crate::remote_server::auth_context::server_api_auth_context;
 use crate::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
-use crate::remote_server::ssh_transport::SshTransport;
-use crate::settings::PrivacySettings;
+use crate::remote_server::ssh_transport::{OfficialServerChoice, SshTransport};
+use crate::settings::{ssh_extension_host_key, PrivacySettings, SshExtensionChoice, SshSettings};
 // ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用 — `auth_client`
 // 调用点随 AuthClient 一同物理删。
 use crate::terminal::model::session::{IsSSHWrapperSession, SessionInfo};
@@ -86,6 +86,8 @@ pub struct RemoteServerController<T: EventLoopSender> {
     /// Outcome of the preinstall check from the binary check phase,
     /// used for telemetry on the supported path.
     preinstall_check: Option<PreinstallCheckResult>,
+    /// Which server the current SSH connection's transports settled on.
+    official_server_choice: OfficialServerChoice,
 }
 
 impl<T: EventLoopSender> Entity for RemoteServerController<T> {
@@ -177,6 +179,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             did_install: false,
             remote_platform: None,
             preinstall_check: None,
+            official_server_choice: Default::default(),
         }
     }
 
@@ -234,7 +237,9 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                 self.flush_stashed_bootstrap(old_info, ctx);
             }
         }
-        let transport = SshTransport::new(
+        // A new SSH connection: nothing is settled yet.
+        self.official_server_choice = Default::default();
+        let transport = self.new_transport(
             socket_path,
             self.build_auth_context(ctx),
             warp_owns_control_master,
@@ -289,6 +294,14 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             return;
         }
 
+        let host = ssh_extension_host_key(&session_info.user, &session_info.hostname);
+        let (host_choice, prefer_official) = {
+            let ssh_settings = SshSettings::as_ref(ctx);
+            (
+                ssh_settings.extension_choice_for_host(&host),
+                *ssh_settings.prefer_official_extension.value(),
+            )
+        };
         match result {
             Ok(true) => {
                 let socket_path = transport.socket_path().clone();
@@ -304,6 +317,26 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                     warp_owns_control_master,
                     ctx,
                 );
+            }
+            // ZapNG's own extension is missing. What was remembered for this host comes first,
+            // then the preference for Warp's official extension where the host has it.
+            Ok(false)
+                if transport.official_server_available()
+                    && match host_choice {
+                        Some(choice) => choice == SshExtensionChoice::Warpify,
+                        None => prefer_official,
+                    } =>
+            {
+                self.connect_with_official_server(
+                    session_id,
+                    session_info,
+                    transport,
+                    setup_start,
+                    ctx,
+                );
+            }
+            Ok(false) if host_choice == Some(SshExtensionChoice::None) => {
+                self.flush_stashed_bootstrap(session_info, ctx);
             }
             Ok(false) if has_old_binary => {
                 // Auto-update: a prior install exists, so skip the modal
@@ -321,18 +354,31 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                 });
             }
             Ok(false) => {
-                let install_mode = *WarpifySettings::as_ref(ctx)
-                    .ssh_extension_install_mode
-                    .value();
+                let install_mode = match host_choice {
+                    // Remembered for this host. The official extension, were it remembered
+                    // and still there, was settled on above: without it the host is asked
+                    // about again.
+                    Some(SshExtensionChoice::Zapify) => SshExtensionInstallMode::AlwaysInstall,
+                    Some(SshExtensionChoice::Warpify) => SshExtensionInstallMode::AlwaysAsk,
+                    Some(SshExtensionChoice::None) | None => *WarpifySettings::as_ref(ctx)
+                        .ssh_extension_install_mode
+                        .value(),
+                };
                 match install_mode {
                     SshExtensionInstallMode::AlwaysAsk => {
+                        let official_available = transport.official_server_available();
                         self.state = SshInitState::AwaitingUserChoice {
                             session_info,
                             transport,
                             setup_start,
                         };
                         self.model_event_dispatcher.update(ctx, |d, ctx| {
-                            d.request_remote_server_block(session_id, ctx);
+                            d.request_remote_server_block(
+                                session_id,
+                                host,
+                                official_available,
+                                ctx,
+                            );
                         });
                     }
                     SshExtensionInstallMode::AlwaysInstall => {
@@ -559,6 +605,68 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         Arc::new(server_api_auth_context(auth_state, crash_reporting_enabled))
     }
 
+    /// A transport for the current SSH connection, which starts the server the connection's
+    /// other transports settled on.
+    fn new_transport(
+        &self,
+        socket_path: PathBuf,
+        auth_context: Arc<RemoteServerAuthContext>,
+        warp_owns_control_master: bool,
+    ) -> SshTransport {
+        SshTransport::new(socket_path, auth_context, warp_owns_control_master)
+            .sharing_server_choice(self.official_server_choice.clone())
+    }
+
+    /// Serves the session with Warp's official SSH extension, which the host has: the
+    /// transport settles on it and connects.
+    fn connect_with_official_server(
+        &mut self,
+        session_id: SessionId,
+        session_info: SessionInfo,
+        transport: SshTransport,
+        setup_start: Instant,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        if !transport.use_official_server() {
+            self.flush_stashed_bootstrap(session_info, ctx);
+            return;
+        }
+        let socket_path = transport.socket_path().clone();
+        let warp_owns_control_master = transport.warp_owns_control_master();
+        self.state = SshInitState::AwaitingConnect {
+            session_id,
+            session_info,
+            setup_start,
+        };
+        self.connect_session_for_current_identity(
+            session_id,
+            socket_path,
+            warp_owns_control_master,
+            ctx,
+        );
+    }
+
+    /// Called when the user chose, in the block that asks about a missing extension, to use
+    /// Warp's official one.
+    pub fn handle_ssh_remote_server_use_official(
+        &mut self,
+        session_id: SessionId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let SshInitState::AwaitingUserChoice {
+            session_info,
+            transport,
+            setup_start,
+        } = std::mem::replace(&mut self.state, SshInitState::Idle)
+        else {
+            log::warn!(
+                "Official remote server requested in unexpected state: session={session_id:?}"
+            );
+            return;
+        };
+        self.connect_with_official_server(session_id, session_info, transport, setup_start, ctx);
+    }
+
     fn connect_session_for_current_identity(
         &mut self,
         session_id: SessionId,
@@ -568,7 +676,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
     ) {
         let auth_context = self.build_auth_context(ctx);
         let transport =
-            SshTransport::new(socket_path, auth_context.clone(), warp_owns_control_master);
+            self.new_transport(socket_path, auth_context.clone(), warp_owns_control_master);
         RemoteServerManager::handle(ctx).update(ctx, |mgr, ctx| {
             mgr.connect_session(session_id, transport, auth_context, ctx);
         });

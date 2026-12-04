@@ -1399,3 +1399,35 @@ fn install_script_tilde_expansion_resolves_correctly() {
         );
     }
 }
+
+#[test]
+fn only_a_plain_path_of_warps_server_directory_is_taken_as_the_official_server() {
+    assert_eq!(
+        parse_official_server_path(
+            "/home/me/.warp/remote-server/oz-v0.2026.11.19.08.02.stable_03\n"
+        ),
+        Some("/home/me/.warp/remote-server/oz-v0.2026.11.19.08.02.stable_03".to_owned())
+    );
+    for refused in [
+        "",
+        "\n",
+        "~/.warp/remote-server/oz-1",
+        "/home/me/.warp/remote-server/oz-",
+        "/home/me/.warp/remote-server/zap-ng-1",
+        "/home/me/.zap-ng/remote-server/oz-1",
+        "/home/me/.warp/remote-server/oz-1; rm -rf ~",
+        "/home/me/.warp/remote-server/oz-$(id)",
+        "/home/my dir/.warp/remote-server/oz-1",
+    ] {
+        assert_eq!(parse_official_server_path(refused), None, "{refused:?}");
+    }
+}
+
+#[test]
+fn the_command_that_finds_the_official_server_changes_nothing() {
+    let command = official_server_find_command();
+    assert!(command.contains("~/.warp/remote-server/oz-*"));
+    for word in ["rm ", "mv ", "chmod", ">>", "> /", "mkdir"] {
+        assert!(!command.contains(word), "{word:?} in {command}");
+    }
+}

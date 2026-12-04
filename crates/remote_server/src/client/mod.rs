@@ -22,6 +22,7 @@ use crate::codebase_index_proto::{
     proto_to_codebase_index_status_updated, proto_to_codebase_index_statuses_snapshot,
     RemoteCodebaseIndexStatus,
 };
+use crate::proto::host_scoped_request;
 use crate::proto::{
     notification, read_file_chunk_response, rename_file_response, server_message,
     session_scoped_request, Abort, Authenticate, BufferEdit, ClientMessage, CloseBuffer,
@@ -38,6 +39,7 @@ use crate::proto::{
 };
 use crate::protocol::{self, ProtocolError, RequestId};
 use crate::repo_metadata_proto::{proto_snapshot_to_update, proto_to_repo_metadata_update};
+use crate::setup::ServerFlavor;
 
 /// Default request timeout (2 minutes).
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
@@ -65,6 +67,9 @@ pub enum ClientError {
 
     #[error("File operation failed: {0}")]
     FileOperationFailed(String),
+
+    #[error("Warp's official SSH extension does not support this; ZapNG's own (zapify) does")]
+    UnsupportedByOfficialServer,
 }
 
 /// Events received from the remote server, delivered through the event
@@ -226,6 +231,10 @@ pub struct RemoteServerClient {
     /// get nudged to drop the attribute if the field ever starts being read.
     #[expect(dead_code)]
     host_response_tx: async_channel::Sender<ServerMessage>,
+
+    /// Whether the server at the other end is Warp's official one, which knows the requests
+    /// of Warp's protocol alone. Set once, before the first request.
+    official_server: AtomicBool,
 }
 
 impl fmt::Debug for RemoteServerClient {
@@ -319,11 +328,50 @@ impl RemoteServerClient {
                 disconnected,
                 failure_tx,
                 host_response_tx,
+                official_server: AtomicBool::new(false),
             },
             event_rx,
             failure_rx,
             host_response_rx,
         )
+    }
+
+    /// Says which server is at the other end. To be called before the first request.
+    pub fn set_server_flavor(&self, flavor: ServerFlavor) {
+        self.official_server
+            .store(flavor == ServerFlavor::Warpify, Ordering::Release);
+    }
+
+    /// Which server is at the other end.
+    pub fn server_flavor(&self) -> ServerFlavor {
+        if self.official_server.load(Ordering::Acquire) {
+            ServerFlavor::Warpify
+        } else {
+            ServerFlavor::Zapify
+        }
+    }
+
+    /// Fails for a request that only ZapNG's own server knows, when the server at the other
+    /// end is Warp's official one: it would answer nothing, and the request would time out.
+    fn require_own_server(&self) -> Result<(), ClientError> {
+        match self.server_flavor() {
+            ServerFlavor::Zapify => Ok(()),
+            ServerFlavor::Warpify => Err(ClientError::UnsupportedByOfficialServer),
+        }
+    }
+
+    /// The message of a request that ZapNG's own server takes on the connection that asked
+    /// (`session`), and Warp's official server as a request to the host (`host`).
+    fn session_or_host_scoped(
+        &self,
+        request_id: &RequestId,
+        session: session_scoped_request::Message,
+        host: host_scoped_request::Message,
+    ) -> ClientMessage {
+        match self.server_flavor() {
+            ServerFlavor::Zapify => ClientMessage::session_scoped(request_id.to_string(), session),
+            ServerFlavor::Warpify => ClientMessage::host_scoped(request_id.to_string(), host),
+        }
     }
 
     /// Returns `true` once the reader task has detected that the underlying
@@ -485,13 +533,15 @@ impl RemoteServerClient {
         content: String,
     ) -> Result<(), ClientError> {
         let request_id = RequestId::new();
-        let msg = ClientMessage::session_scoped(
-            request_id.to_string(),
-            session_scoped_request::Message::RenameFile(RenameFile {
-                path,
-                new_path,
-                content,
-            }),
+        let rename = RenameFile {
+            path,
+            new_path,
+            content,
+        };
+        let msg = self.session_or_host_scoped(
+            &request_id,
+            session_scoped_request::Message::RenameFile(rename.clone()),
+            host_scoped_request::Message::RenameFile(rename),
         );
         let response = self
             .send_request(
@@ -519,6 +569,7 @@ impl RemoteServerClient {
 
     /// Lists the direct children of a directory on the remote host.
     pub async fn list_directory(&self, path: String) -> Result<ListDirectoryResponse, ClientError> {
+        self.require_own_server()?;
         let request_id = RequestId::new();
         let msg = ClientMessage::session_scoped(
             request_id.to_string(),
@@ -545,6 +596,7 @@ impl RemoteServerClient {
 
     /// Resolves a path on the remote host for the server file browser.
     pub async fn resolve_path(&self, path: String) -> Result<ResolvePathResponse, ClientError> {
+        self.require_own_server()?;
         let request_id = RequestId::new();
         let msg = ClientMessage::session_scoped(
             request_id.to_string(),
@@ -574,6 +626,7 @@ impl RemoteServerClient {
         &self,
         path: String,
     ) -> Result<CreateDirectoryResponse, ClientError> {
+        self.require_own_server()?;
         let request_id = RequestId::new();
         let msg = ClientMessage::session_scoped(
             request_id.to_string(),
@@ -605,6 +658,7 @@ impl RemoteServerClient {
         offset: u64,
         max_bytes: u64,
     ) -> Result<ReadFileChunkResponse, ClientError> {
+        self.require_own_server()?;
         let request_id = RequestId::new();
         let msg = ClientMessage::session_scoped(
             request_id.to_string(),
@@ -643,6 +697,7 @@ impl RemoteServerClient {
         max_height: u32,
         known_version: Option<ImageFileVersion>,
     ) -> Result<ReadImageThumbnailResponse, ClientError> {
+        self.require_own_server()?;
         let request_id = RequestId::new();
         let msg = ClientMessage::session_scoped(
             request_id.to_string(),
@@ -713,6 +768,7 @@ impl RemoteServerClient {
         truncate: bool,
         executable: Option<bool>,
     ) -> Result<WriteFileChunkResponse, ClientError> {
+        self.require_own_server()?;
         let request_id = RequestId::new();
         let msg = ClientMessage::session_scoped(
             request_id.to_string(),
@@ -783,9 +839,10 @@ impl RemoteServerClient {
     /// Deletes a file on the remote host.
     pub async fn delete_file(&self, path: String) -> Result<(), ClientError> {
         let request_id = RequestId::new();
-        let msg = ClientMessage::session_scoped(
-            request_id.to_string(),
-            session_scoped_request::Message::DeleteFile(DeleteFile { path }),
+        let msg = self.session_or_host_scoped(
+            &request_id,
+            session_scoped_request::Message::DeleteFile(DeleteFile { path: path.clone() }),
+            host_scoped_request::Message::DeleteFile(DeleteFile { path }),
         );
         let response = self
             .send_request(
@@ -817,9 +874,10 @@ impl RemoteServerClient {
         request: ReadFileContextRequest,
     ) -> Result<ReadFileContextResponse, ClientError> {
         let request_id = RequestId::new();
-        let msg = ClientMessage::session_scoped(
-            request_id.to_string(),
-            session_scoped_request::Message::ReadFileContext(request),
+        let msg = self.session_or_host_scoped(
+            &request_id,
+            session_scoped_request::Message::ReadFileContext(request.clone()),
+            host_scoped_request::Message::ReadFileContext(request),
         );
         let response = self
             .send_request(
@@ -843,9 +901,10 @@ impl RemoteServerClient {
     /// Saves an open remote buffer.
     pub async fn save_buffer(&self, path: String) -> Result<SaveBufferResponse, ClientError> {
         let request_id = RequestId::new();
-        let msg = ClientMessage::session_scoped(
-            request_id.to_string(),
-            session_scoped_request::Message::SaveBuffer(SaveBuffer { path }),
+        let msg = self.session_or_host_scoped(
+            &request_id,
+            session_scoped_request::Message::SaveBuffer(SaveBuffer { path: path.clone() }),
+            host_scoped_request::Message::SaveBuffer(SaveBuffer { path }),
         );
         let response = self
             .send_request(

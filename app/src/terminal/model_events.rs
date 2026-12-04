@@ -329,9 +329,15 @@ impl ModelEventDispatcher {
     pub fn request_remote_server_block(
         &mut self,
         session_id: SessionId,
+        host: String,
+        official_available: bool,
         ctx: &mut ModelContext<Self>,
     ) {
-        ctx.emit(ModelEvent::RemoteServerBlockRequested { session_id });
+        ctx.emit(ModelEvent::RemoteServerBlockRequested {
+            session_id,
+            host,
+            official_available,
+        });
     }
 }
 
@@ -449,6 +455,10 @@ pub enum ModelEvent {
     /// when the remote-server binary is missing and the user must choose.
     RemoteServerBlockRequested {
         session_id: SessionId,
+        /// The host, as its choice is remembered: `user@hostname`.
+        host: String,
+        /// Whether the host has Warp's official SSH extension, which can be used instead.
+        official_available: bool,
     },
     /// Emitted right before the remote shell for a session exits. Used to
     /// tear down per-session resources (e.g. the remote-server-proxy ssh

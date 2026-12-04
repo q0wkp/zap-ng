@@ -35,7 +35,7 @@ use super::{flags, SettingsAction, SettingsSection, ToggleSettingActionPair};
 use crate::appearance::Appearance;
 use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::TelemetryEvent;
-use crate::settings::{ReuseExistingSshControlMaster, SshSettings};
+use crate::settings::{ReuseExistingSshControlMaster, SshExtensionChoice, SshSettings};
 use crate::terminal::warpify::settings::{
     EnableSshWarpification, SshExtensionInstallMode, SshExtensionInstallModeSetting,
     WarpifySettings, WarpifySettingsChangedEvent,
@@ -385,6 +385,9 @@ pub enum WarpifyPageAction {
     /// Set the SSH extension installation mode (always ask / always install / always skip).
     SetSshExtensionInstallMode(SshExtensionInstallMode),
     OpenUrl(String),
+    /// Forget what was remembered about the SSH extension for this host, so that the host is
+    /// asked about again.
+    ForgetSshExtensionChoice(String),
 }
 
 impl TypedActionView for WarpifyPageView {
@@ -395,6 +398,12 @@ impl TypedActionView for WarpifyPageView {
         match action {
             RemoveDenylistedCommand(index) => self.remove_denylisted_command(*index, ctx),
             RemoveAddedCommand(index) => self.remove_added_command(*index, ctx),
+            ForgetSshExtensionChoice(host) => {
+                SshSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    settings.remember_extension_choice(host, None, ctx);
+                });
+                ctx.notify();
+            }
             ToggleSshWarpification => {
                 WarpifySettings::handle(ctx).update(ctx, |ssh_settings, ctx| {
                     report_if_error!(ssh_settings
@@ -607,6 +616,8 @@ struct SSHWidget {
     enable_ssh_warpification_switch_state: SwitchStateHandle,
     reuse_control_master_switch_state: SwitchStateHandle,
     local_only_icon_tooltip_states: RefCell<HashMap<String, MouseStateHandle>>,
+    /// The remove buttons of the hosts whose SSH extension choice is remembered.
+    remembered_host_mouse_states: RefCell<Vec<MouseStateHandle>>,
 }
 
 impl SettingsWidget for SSHWidget {
@@ -746,6 +757,56 @@ impl SettingsWidget for SSHWidget {
                 column.finish()
             },
         );
+
+        // What was remembered, host by host, in the block that asks about a missing
+        // extension. Removing a host has it asked about again.
+        let mut remembered: Vec<(String, String)> = SshSettings::as_ref(app)
+            .extension_by_host
+            .value()
+            .iter()
+            .map(|(host, choice)| (host.clone(), choice.clone()))
+            .collect();
+        if !remembered.is_empty() {
+            remembered.sort();
+            let lines: Vec<String> = remembered
+                .iter()
+                .map(|(host, choice)| {
+                    let choice = match SshExtensionChoice::parse(choice) {
+                        Some(SshExtensionChoice::Zapify) => {
+                            crate::t!("settings-warpify-remembered-zapify")
+                        }
+                        Some(SshExtensionChoice::Warpify) => {
+                            crate::t!("settings-warpify-remembered-warpify")
+                        }
+                        Some(SshExtensionChoice::None) => {
+                            crate::t!("settings-warpify-remembered-none")
+                        }
+                        None => choice.clone(),
+                    };
+                    format!("{host}: {choice}")
+                })
+                .collect();
+            let mut mouse_states = self.remembered_host_mouse_states.borrow_mut();
+            if mouse_states.len() < lines.len() {
+                mouse_states.resize_with(lines.len(), Default::default);
+            }
+            column.add_child(render_body_item::<WarpifyPageAction>(
+                crate::t!("settings-warpify-remembered-hosts"),
+                None,
+                LocalOnlyIconState::Hidden,
+                ToggleState::Enabled,
+                appearance,
+                Flex::row().finish(),
+                Some(crate::t!("settings-warpify-remembered-hosts-description")),
+            ));
+            render_alternating_color_list(
+                &mut column,
+                &lines,
+                &mouse_states,
+                |index| WarpifyPageAction::ForgetSshExtensionChoice(remembered[index].0.clone()),
+                appearance,
+            );
+        }
 
         column.finish()
     }

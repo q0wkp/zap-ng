@@ -126,6 +126,11 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "warpify.ssh.split_pane_on_same_host",
         "ssh.split_pane_on_same_host",
     ),
+    (
+        "warpify.ssh.prefer_official_extension",
+        "ssh.prefer_official_extension",
+    ),
+    ("warpify.ssh.extension_by_host", "ssh.extension_by_host"),
     // Settings sync and updates.
     ("cloud_sync.auto_sync", "sync.auto_sync"),
     ("cloud_sync.sync_platform", "sync.platform"),

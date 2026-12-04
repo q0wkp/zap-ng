@@ -75,11 +75,11 @@ use crate::settings::{
     DefaultSessionMode, DefaultSshKeepalive, EnableSlashCommandsInTerminal, EnableSshAutoDiscovery,
     ErrorUnderliningEnabled, ExtraMetaKeys, GPUSettings, GlobalHotkeyMode, InputSettings,
     InputSettingsChangedEvent, LinuxSelectionClipboard, MiddleClickPasteEnabled,
-    MouseScrollMultiplier, PreferLowPowerGPU, PreferredGraphicsBackend, QuakeModeSettings,
-    ScrollSettings, ScrollSettingsChangedEvent, SelectionSettings, ShowAutosuggestionIgnoreButton,
-    ShowTerminalInputMessageBar, SplitPaneOnSameSshHost, SshSettings, SyntaxHighlighting,
-    TabBehavior, UserNativeRedirectPreference, VimModeEnabled, VimStatusBar,
-    VimUnnamedSystemClipboard, DEFAULT_QUAKE_MODE_SIZE_PERCENTAGES,
+    MouseScrollMultiplier, PreferLowPowerGPU, PreferOfficialSshExtension, PreferredGraphicsBackend,
+    QuakeModeSettings, ScrollSettings, ScrollSettingsChangedEvent, SelectionSettings,
+    ShowAutosuggestionIgnoreButton, ShowTerminalInputMessageBar, SplitPaneOnSameSshHost,
+    SshSettings, SyntaxHighlighting, TabBehavior, UserNativeRedirectPreference, VimModeEnabled,
+    VimStatusBar, VimUnnamedSystemClipboard, DEFAULT_QUAKE_MODE_SIZE_PERCENTAGES,
     QUAKE_WINDOW_AUTOHIDE_SUPPORTED,
 };
 use crate::terminal::alt_screen_reporting::{
@@ -816,6 +816,7 @@ pub enum FeaturesPageAction {
     ToggleSshAutoDiscovery,
     ToggleSshDefaultKeepalive,
     ToggleSplitPaneOnSameSshHost,
+    TogglePreferOfficialSshExtension,
     ToggleSshReuseControlMaster,
     ToggleSnackbar,
     ToggleLinkTooltip,
@@ -1019,6 +1020,10 @@ impl FeaturesPageAction {
             Self::ToggleSplitPaneOnSameSshHost => TelemetryEvent::FeaturesPageAction {
                 action: "ToggleSplitPaneOnSameSshHost".to_string(),
                 value: to_string(*ssh_settings.split_pane_on_same_host.value()),
+            },
+            Self::TogglePreferOfficialSshExtension => TelemetryEvent::FeaturesPageAction {
+                action: "TogglePreferOfficialSshExtension".to_string(),
+                value: to_string(*ssh_settings.prefer_official_extension.value()),
             },
             Self::ToggleSshReuseControlMaster => TelemetryEvent::FeaturesPageAction {
                 action: "ToggleSshReuseControlMaster".to_string(),
@@ -1608,6 +1613,13 @@ impl TypedActionView for FeaturesPageView {
                 SshSettings::handle(ctx).update(ctx, |ssh_settings, ctx| {
                     report_if_error!(ssh_settings
                         .split_pane_on_same_host
+                        .toggle_and_save_value(ctx));
+                });
+            }
+            TogglePreferOfficialSshExtension => {
+                SshSettings::handle(ctx).update(ctx, |ssh_settings, ctx| {
+                    report_if_error!(ssh_settings
+                        .prefer_official_extension
                         .toggle_and_save_value(ctx));
                 });
             }
@@ -2844,6 +2856,7 @@ impl FeaturesPageView {
         {
             session_widgets.push(Box::new(SplitPaneOnSameSshHostWidget::default()));
         }
+        session_widgets.push(Box::new(PreferOfficialSshExtensionWidget::default()));
 
         let session_settings = SessionSettings::as_ref(ctx);
 
@@ -5312,6 +5325,56 @@ impl SettingsWidget for SshKeepaliveWidget {
                 })
                 .finish(),
             Some(crate::t!("settings-features-ssh-keepalive-description")),
+        )
+    }
+}
+
+/// Whether a host that has Warp's official SSH extension is served by it instead of getting
+/// ZapNG's own installed.
+#[derive(Default)]
+struct PreferOfficialSshExtensionWidget {
+    switch_state: SwitchStateHandle,
+}
+
+impl SettingsWidget for PreferOfficialSshExtensionWidget {
+    type View = FeaturesPageView;
+
+    fn search_terms(&self) -> &str {
+        "ssh extension warpify zapify official warp remote server"
+    }
+
+    fn render(
+        &self,
+        view: &Self::View,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        let ui_builder = appearance.ui_builder();
+        render_body_item::<FeaturesPageAction>(
+            crate::t!("settings-features-prefer-official-ssh-extension"),
+            None,
+            LocalOnlyIconState::for_setting(
+                PreferOfficialSshExtension::storage_key(),
+                PreferOfficialSshExtension::sync_to_cloud(),
+                &mut view
+                    .button_mouse_states
+                    .local_only_icon_tooltip_states
+                    .borrow_mut(),
+                app,
+            ),
+            ToggleState::Enabled,
+            appearance,
+            ui_builder
+                .switch(self.switch_state.clone())
+                .check(*SshSettings::as_ref(app).prefer_official_extension.value())
+                .build()
+                .on_click(move |ctx, _, _| {
+                    ctx.dispatch_typed_action(FeaturesPageAction::TogglePreferOfficialSshExtension);
+                })
+                .finish(),
+            Some(crate::t!(
+                "settings-features-prefer-official-ssh-extension-description"
+            )),
         )
     }
 }

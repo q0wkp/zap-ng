@@ -1785,6 +1785,11 @@ pub enum Event {
     RemoteServerSkipRequested {
         session_id: SessionId,
     },
+    /// Emitted when the user chooses, in the SSH remote-server choice block, to use Warp's
+    /// official extension, which the host has.
+    RemoteServerUseOfficialRequested {
+        session_id: SessionId,
+    },
     OpenThemeChooser,
     OpenConversationHistory,
     OpenMCPSettingsPage {
@@ -11858,8 +11863,17 @@ impl TerminalView {
             }
             // Handled by RemoteServerController via model subscription.
             ModelEvent::SshInitShell { .. } => {}
-            ModelEvent::RemoteServerBlockRequested { session_id } => {
-                self.show_ssh_remote_server_choice_block(*session_id, ctx);
+            ModelEvent::RemoteServerBlockRequested {
+                session_id,
+                host,
+                official_available,
+            } => {
+                self.show_ssh_remote_server_choice_block(
+                    *session_id,
+                    host.clone(),
+                    *official_available,
+                    ctx,
+                );
             }
         }
     }
@@ -11869,6 +11883,8 @@ impl TerminalView {
     fn show_ssh_remote_server_choice_block(
         &mut self,
         session_id: SessionId,
+        host: String,
+        official_available: bool,
         ctx: &mut ViewContext<Self>,
     ) {
         let already_present = self.rich_content_views.iter().any(|view| {
@@ -11882,8 +11898,9 @@ impl TerminalView {
             return;
         }
 
-        let choice_view =
-            ctx.add_typed_action_view(|ctx| SshRemoteServerChoiceView::new(session_id, ctx));
+        let choice_view = ctx.add_typed_action_view(|ctx| {
+            SshRemoteServerChoiceView::new(session_id, host, official_available, ctx)
+        });
 
         ctx.subscribe_to_view(&choice_view, move |me, _, event, ctx| match event {
             SshRemoteServerChoiceViewEvent::Install => {
@@ -11893,6 +11910,10 @@ impl TerminalView {
             SshRemoteServerChoiceViewEvent::Skip => {
                 me.remove_ssh_remote_server_choice_block(session_id, ctx);
                 ctx.emit(Event::RemoteServerSkipRequested { session_id });
+            }
+            SshRemoteServerChoiceViewEvent::UseOfficial => {
+                me.remove_ssh_remote_server_choice_block(session_id, ctx);
+                ctx.emit(Event::RemoteServerUseOfficialRequested { session_id });
             }
             SshRemoteServerChoiceViewEvent::WarpifySettings => {
                 ctx.emit(Event::OpenSettings(SettingsSection::Warpify));

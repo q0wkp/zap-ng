@@ -409,6 +409,51 @@ pub fn daemon_pid_name() -> String {
     }
 }
 
+/// Which program serves a remote host: ZapNG's own, which ZapNG installs, or Warp's official
+/// one, which Warp installed there and ZapNG can talk to for what the two protocols share.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ServerFlavor {
+    /// ZapNG's own server.
+    #[default]
+    Zapify,
+    /// Warp's official server. It does not know the requests ZapNG added.
+    Warpify,
+}
+
+/// The directory Warp's stable release installs its server into, and the prefix of the
+/// versioned binaries there.
+const OFFICIAL_SERVER_DIR: &str = "~/.warp/remote-server";
+const OFFICIAL_BINARY_PREFIX: &str = "oz-";
+
+/// The shell command that prints the newest binary of Warp's official server on the remote
+/// host that runs, and exits 0; exits 1 when there is none. Nothing of that install is changed.
+pub fn official_server_find_command() -> String {
+    // The directory stays unquoted so that the remote shell expands its `~`.
+    format!(
+        "for f in $(ls -t {OFFICIAL_SERVER_DIR}/{OFFICIAL_BINARY_PREFIX}* 2>/dev/null); do \
+         if [ -f \"$f\" ] && [ -x \"$f\" ] && \"$f\" --version >/dev/null 2>&1; then \
+         printf '%s\\n' \"$f\"; exit 0; fi; done; exit 1"
+    )
+}
+
+/// The path [`official_server_find_command`] printed, if it is one that can be put into a
+/// shell command as it is: a file of Warp's server directory named as its binaries are, made
+/// of characters that mean nothing to a shell.
+pub fn parse_official_server_path(stdout: &str) -> Option<String> {
+    let path = stdout.lines().next()?.trim();
+    let (dir, name) = path.rsplit_once('/')?;
+    let plain = |text: &str| {
+        text.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
+    };
+    (dir.ends_with("/.warp/remote-server")
+        && dir.starts_with('/')
+        && name.starts_with(OFFICIAL_BINARY_PREFIX)
+        && name.len() > OFFICIAL_BINARY_PREFIX.len()
+        && plain(path))
+    .then(|| path.to_owned())
+}
+
 /// 返回远端 remote-server 二进制文件名。
 pub fn binary_name() -> &'static str {
     ChannelState::channel().cli_command_name()
