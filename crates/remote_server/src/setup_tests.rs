@@ -1431,3 +1431,128 @@ fn the_command_that_finds_the_official_server_changes_nothing() {
         assert!(!command.contains(word), "{word:?} in {command}");
     }
 }
+
+/// Runs `script` with `fake_home` as the home directory and returns its exit code.
+fn run_in_fake_home(script: &str, fake_home: &std::path::Path) -> Option<i32> {
+    command::blocking::Command::new("bash")
+        .arg("-c")
+        .arg(script)
+        .env("HOME", fake_home)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("failed to run the script")
+        .status
+        .code()
+}
+
+#[test]
+fn legacy_zap_server_is_found_only_by_its_binary() {
+    let fake_home = tempfile::tempdir().unwrap();
+    let check = legacy_zap_server_check_command();
+    assert_eq!(run_in_fake_home(&check, fake_home.path()), Some(1));
+
+    // ZapNG's own install and Warp's are not the original Zap's.
+    for other in [".zap-ng/remote-server/zap-ng-1", ".warp/remote-server/oz-1"] {
+        let binary = fake_home.path().join(other);
+        std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        std::fs::write(&binary, "#!/bin/sh\n").unwrap();
+    }
+    // Neither is its directory without a binary, nor a file there of another name.
+    let legacy_dir = fake_home.path().join(".zap/remote-server");
+    std::fs::create_dir_all(legacy_dir.join("identity")).unwrap();
+    std::fs::write(legacy_dir.join("zap-ossify"), "").unwrap();
+    assert_eq!(run_in_fake_home(&check, fake_home.path()), Some(1));
+
+    std::fs::write(legacy_dir.join("zap-oss-v2026.07.09.1"), "#!/bin/sh\n").unwrap();
+    assert_eq!(run_in_fake_home(&check, fake_home.path()), Some(0));
+    std::fs::remove_file(legacy_dir.join("zap-oss-v2026.07.09.1")).unwrap();
+    // A build from source installs it without a version.
+    std::fs::write(legacy_dir.join("zap-oss"), "#!/bin/sh\n").unwrap();
+    assert_eq!(run_in_fake_home(&check, fake_home.path()), Some(0));
+}
+
+#[test]
+fn the_command_that_finds_the_legacy_zap_server_changes_nothing() {
+    let command = legacy_zap_server_check_command();
+    for word in ["rm ", "mv ", "chmod", ">>", "> /", "mkdir", "kill"] {
+        assert!(!command.contains(word), "{word:?} in {command}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn legacy_zap_server_uninstall_removes_its_install_alone() {
+    let fake_home = tempfile::tempdir().unwrap();
+    let home = fake_home.path();
+    let legacy_dir = home.join(".zap/remote-server");
+    std::fs::create_dir_all(legacy_dir.join("identity")).unwrap();
+    std::fs::write(legacy_dir.join("zap-oss-v2026.07.09.1"), "#!/bin/sh\n").unwrap();
+    // A PID file left behind names a process that is not Zap's daemon: this test itself.
+    std::fs::write(
+        legacy_dir.join("identity/server.pid"),
+        std::process::id().to_string(),
+    )
+    .unwrap();
+    std::fs::write(legacy_dir.join("identity/server-0a1b2c3d.pid"), "not a pid").unwrap();
+    let own_binary = home.join(".zap-ng/remote-server/zap-ng-1");
+    std::fs::create_dir_all(own_binary.parent().unwrap()).unwrap();
+    std::fs::write(&own_binary, "#!/bin/sh\n").unwrap();
+
+    let script = legacy_zap_server_uninstall_script();
+    assert_eq!(run_in_fake_home(&script, home), Some(0));
+    assert!(!home.join(".zap").exists());
+    assert!(own_binary.is_file());
+    assert_eq!(
+        run_in_fake_home(&legacy_zap_server_check_command(), home),
+        Some(1)
+    );
+    // Nothing to remove is no failure.
+    assert_eq!(run_in_fake_home(&script, home), Some(0));
+}
+
+#[cfg(unix)]
+#[test]
+fn legacy_zap_server_uninstall_keeps_what_else_is_in_zaps_directory() {
+    let fake_home = tempfile::tempdir().unwrap();
+    let home = fake_home.path();
+    let legacy_dir = home.join(".zap/remote-server");
+    std::fs::create_dir_all(&legacy_dir).unwrap();
+    std::fs::write(legacy_dir.join("zap-oss"), "#!/bin/sh\n").unwrap();
+    // A Zap installed on the host itself keeps its settings beside the extension.
+    std::fs::write(home.join(".zap/settings.toml"), "").unwrap();
+
+    assert_eq!(
+        run_in_fake_home(&legacy_zap_server_uninstall_script(), home),
+        Some(0)
+    );
+    assert!(!legacy_dir.exists());
+    assert!(home.join(".zap/settings.toml").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn legacy_zap_server_uninstall_stops_its_daemon() {
+    let fake_home = tempfile::tempdir().unwrap();
+    let home = fake_home.path();
+    let legacy_dir = home.join(".zap/remote-server");
+    std::fs::create_dir_all(legacy_dir.join("identity")).unwrap();
+    // A stand-in for the daemon: a program of that directory that keeps running.
+    let daemon_binary = legacy_dir.join("zap-oss-v2026.07.09.1");
+    std::fs::copy("/bin/sleep", &daemon_binary).unwrap();
+    let mut daemon = Command::new(&daemon_binary)
+        .arg("600")
+        .stdin(Stdio::null())
+        .spawn()
+        .unwrap();
+    std::fs::write(
+        legacy_dir.join("identity/server.pid"),
+        daemon.id().to_string(),
+    )
+    .unwrap();
+
+    let exit_code = run_in_fake_home(&legacy_zap_server_uninstall_script(), home);
+    let status = daemon.wait().unwrap();
+    assert_eq!(exit_code, Some(0));
+    assert!(!status.success(), "the daemon was not stopped: {status:?}");
+    assert!(!legacy_dir.exists());
+}

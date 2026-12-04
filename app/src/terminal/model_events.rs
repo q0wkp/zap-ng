@@ -331,12 +331,14 @@ impl ModelEventDispatcher {
         session_id: SessionId,
         host: String,
         official_available: bool,
+        legacy_zap_installed: bool,
         ctx: &mut ModelContext<Self>,
     ) {
         ctx.emit(ModelEvent::RemoteServerBlockRequested {
             session_id,
             host,
             official_available,
+            legacy_zap_installed,
         });
     }
 }
@@ -459,6 +461,9 @@ pub enum ModelEvent {
         host: String,
         /// Whether the host has Warp's official SSH extension, which can be used instead.
         official_available: bool,
+        /// Whether the host has the SSH extension of the original Zap, which installing
+        /// ZapNG's removes.
+        legacy_zap_installed: bool,
     },
     /// Emitted right before the remote shell for a session exits. Used to
     /// tear down per-session resources (e.g. the remote-server-proxy ssh

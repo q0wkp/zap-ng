@@ -454,6 +454,34 @@ pub fn parse_official_server_path(stdout: &str) -> Option<String> {
     .then(|| path.to_owned())
 }
 
+/// The directory the original Zap, the program ZapNG grew out of, installs its SSH extension
+/// into, and the name its binaries there start with (`zap-oss`, `zap-oss-<version>`).
+const LEGACY_ZAP_SERVER_DIR: &str = "~/.zap/remote-server";
+const LEGACY_ZAP_BINARY_PREFIX: &str = "zap-oss";
+
+/// The shell command that tells whether the remote host has the SSH extension of the original
+/// Zap: it exits 0 when its directory holds one of its binaries, 1 otherwise. Nothing on the
+/// host is changed.
+pub fn legacy_zap_server_check_command() -> String {
+    // The directory stays unquoted so that the remote shell expands its `~`.
+    format!(
+        "for f in {LEGACY_ZAP_SERVER_DIR}/{LEGACY_ZAP_BINARY_PREFIX} \
+         {LEGACY_ZAP_SERVER_DIR}/{LEGACY_ZAP_BINARY_PREFIX}-*; do \
+         if [ -f \"$f\" ]; then exit 0; fi; done; exit 1"
+    )
+}
+
+const LEGACY_ZAP_UNINSTALL_SCRIPT_TEMPLATE: &str = include_str!("uninstall_legacy_zap_server.sh");
+
+/// The script that removes the SSH extension of the original Zap from the remote host: it
+/// stops the daemons of that install and deletes its directory. ZapNG's protocol is not the
+/// original Zap's, so the two extensions are not kept on a host side by side.
+pub fn legacy_zap_server_uninstall_script() -> String {
+    LEGACY_ZAP_UNINSTALL_SCRIPT_TEMPLATE
+        .replace("{legacy_dir}", LEGACY_ZAP_SERVER_DIR)
+        .replace("{legacy_binary_prefix}", LEGACY_ZAP_BINARY_PREFIX)
+}
+
 /// 返回远端 remote-server 二进制文件名。
 pub fn binary_name() -> &'static str {
     ChannelState::channel().cli_command_name()

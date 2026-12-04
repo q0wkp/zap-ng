@@ -338,6 +338,37 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             Ok(false) if host_choice == Some(SshExtensionChoice::None) => {
                 self.flush_stashed_bootstrap(session_info, ctx);
             }
+            // The host has the SSH extension of the original Zap, which ZapNG's is not
+            // installed beside: whether to remove it is always asked, also where ZapNG's
+            // would otherwise be installed or updated without asking. Only a user who never
+            // installs is left alone.
+            Ok(false) if transport.legacy_zap_server_found() => {
+                let never_install = host_choice.is_none()
+                    && !has_old_binary
+                    && *WarpifySettings::as_ref(ctx)
+                        .ssh_extension_install_mode
+                        .value()
+                        == SshExtensionInstallMode::NeverInstall;
+                if never_install {
+                    self.flush_stashed_bootstrap(session_info, ctx);
+                    return;
+                }
+                let official_available = transport.official_server_available();
+                self.state = SshInitState::AwaitingUserChoice {
+                    session_info,
+                    transport,
+                    setup_start,
+                };
+                self.model_event_dispatcher.update(ctx, |d, ctx| {
+                    d.request_remote_server_block(
+                        session_id,
+                        host,
+                        official_available,
+                        /* legacy_zap_installed */ true,
+                        ctx,
+                    );
+                });
+            }
             Ok(false) if has_old_binary => {
                 // Auto-update: a prior install exists, so skip the modal
                 // and reinstall.
@@ -377,6 +408,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                                 session_id,
                                 host,
                                 official_available,
+                                /* legacy_zap_installed */ false,
                                 ctx,
                             );
                         });
@@ -426,6 +458,12 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         else {
             unreachable!("just matched AwaitingUserChoice above");
         };
+
+        // The block that asked was the one about the original Zap's extension: the user
+        // agreed to its removal with this install.
+        if transport.legacy_zap_server_found() {
+            transport.remove_legacy_zap_server_on_install();
+        }
 
         // Reaching this path implies the user explicitly confirmed a
         // fresh install from the modal. Auto-update flows (with an old

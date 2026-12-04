@@ -13,6 +13,7 @@ use std::fmt;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
@@ -55,6 +56,20 @@ pub struct SshTransport {
     /// host. `None` while ZapNG's own server is used. Shared by the clones of a transport,
     /// so that a reconnect starts the same server.
     official_server_binary: OfficialServerChoice,
+    /// What the last check found of the original Zap's SSH extension on the host, and what
+    /// was decided about it. Shared by the clones of a transport.
+    legacy_zap_server: Arc<LegacyZapServer>,
+}
+
+/// The SSH extension of the original Zap on a host. ZapNG does not speak its protocol, and
+/// the two extensions are not kept on a host side by side: ZapNG's is installed over it only
+/// once the user agreed to its removal.
+#[derive(Default)]
+struct LegacyZapServer {
+    /// The last check found it on the host, ZapNG's own missing.
+    found: AtomicBool,
+    /// The user agreed to its removal: the next install removes it first.
+    remove_on_install: AtomicBool,
 }
 
 impl fmt::Debug for SshTransport {
@@ -78,7 +93,22 @@ impl SshTransport {
             warp_owns_control_master,
             official_server_candidate: Default::default(),
             official_server_binary: Default::default(),
+            legacy_zap_server: Default::default(),
         }
+    }
+
+    /// Whether the last check found the SSH extension of the original Zap on the host,
+    /// ZapNG's own missing.
+    pub fn legacy_zap_server_found(&self) -> bool {
+        self.legacy_zap_server.found.load(Ordering::Relaxed)
+    }
+
+    /// Has the next install remove the original Zap's SSH extension from the host first.
+    /// Called once the user agreed to it.
+    pub fn remove_legacy_zap_server_on_install(&self) {
+        self.legacy_zap_server
+            .remove_on_install
+            .store(true, Ordering::Relaxed);
     }
 
     /// Whether the last check found Warp's official server on the host, ZapNG's own missing.
@@ -170,6 +200,35 @@ async fn find_official_server(socket_path: &Path) -> Option<String> {
         return None;
     }
     remote_server::setup::parse_official_server_path(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Whether the remote host has the SSH extension of the original Zap. A check that fails
+/// counts as not found. Nothing on the host is changed.
+async fn find_legacy_zap_server(socket_path: &Path) -> bool {
+    remote_server::ssh::run_ssh_command(
+        socket_path,
+        &remote_server::setup::legacy_zap_server_check_command(),
+        remote_server::setup::CHECK_TIMEOUT,
+    )
+    .await
+    .is_ok_and(|output| output.status.success())
+}
+
+/// Removes the SSH extension of the original Zap from the remote host.
+async fn uninstall_legacy_zap_server(socket_path: &Path) -> Result<(), Error> {
+    let output = remote_server::ssh::run_ssh_script(
+        socket_path,
+        &remote_server::setup::legacy_zap_server_uninstall_script(),
+        remote_server::setup::CHECK_TIMEOUT,
+    )
+    .await?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(Error::ScriptFailed {
+        exit_code: output.status.code().unwrap_or(-1),
+        stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
+    })
 }
 
 async fn detect_remote_platform(socket_path: &Path) -> Result<RemotePlatform, Error> {
@@ -539,6 +598,7 @@ impl RemoteTransport for SshTransport {
         let socket_path = self.socket_path.clone();
         let official_server_binary = self.official_server_binary.clone();
         let official_server_candidate = self.official_server_candidate.clone();
+        let legacy_zap_server = self.legacy_zap_server.clone();
         Box::pin(async move {
             let cmd = remote_server::setup::binary_check_command();
             let output = remote_server::ssh::run_ssh_command(
@@ -557,6 +617,7 @@ impl RemoteTransport for SshTransport {
                             *choice = None;
                         }
                     }
+                    legacy_zap_server.found.store(false, Ordering::Relaxed);
                     Ok(true)
                 }
                 Some(126) | Some(127) => {
@@ -569,6 +630,12 @@ impl RemoteTransport for SshTransport {
                     if let Ok(mut official) = official_server_binary.lock() {
                         *official = None;
                     }
+                    // The original Zap's extension, if the host has it, is asked about
+                    // before ZapNG's own is installed.
+                    legacy_zap_server.found.store(
+                        find_legacy_zap_server(&socket_path).await,
+                        Ordering::Relaxed,
+                    );
                     Ok(false)
                 }
                 Some(code) => {
@@ -620,7 +687,23 @@ impl RemoteTransport for SshTransport {
     fn install_binary(&self) -> Pin<Box<dyn Future<Output = InstallOutcome> + Send>> {
         let socket_path = self.socket_path.clone();
         let official_server_binary = self.official_server_binary.clone();
+        let legacy_zap_server = self.legacy_zap_server.clone();
         Box::pin(async move {
+            // The user agreed to the removal of the original Zap's extension. Where it can't
+            // be removed, ZapNG's is not installed beside it.
+            if legacy_zap_server.remove_on_install.load(Ordering::Relaxed) {
+                if let Err(error) = uninstall_legacy_zap_server(&socket_path).await {
+                    log::warn!("The original Zap's SSH extension could not be removed: {error}");
+                    return InstallOutcome {
+                        source: None,
+                        result: Err(error),
+                    };
+                }
+                legacy_zap_server.found.store(false, Ordering::Relaxed);
+                legacy_zap_server
+                    .remove_on_install
+                    .store(false, Ordering::Relaxed);
+            }
             let mut outcome = installation::install_binary(&socket_path).await;
             let installed = outcome.result.is_ok();
             // ZapNG's own server could not be installed: Warp's official one, when the host

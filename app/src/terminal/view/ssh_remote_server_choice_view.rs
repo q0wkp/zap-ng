@@ -21,6 +21,10 @@
 //!   this prompt instance; what is chosen with it ticked is remembered for
 //!   the host, which is then not asked about again).
 //!
+//! Where the host has the SSH extension of the original Zap, the same block
+//! asks whether to uninstall it and install ZapNG's: a notice above the cards
+//! says that the two are not compatible and can't be installed side by side.
+//!
 //! Dismissing the block (on click of either option, or when the session is
 //! deregistered) is the parent's responsibility.
 use warp_core::ui::theme::color::internal_colors;
@@ -78,21 +82,37 @@ pub struct SshRemoteServerChoiceView {
     manage_settings_mouse_state: MouseStateHandle,
     /// Current checked state of the "Don't ask me this again" checkbox.
     do_not_ask_again: bool,
+    /// Whether the host has the SSH extension of the original Zap, which installing ZapNG's
+    /// removes: the block then says so.
+    legacy_zap_installed: bool,
 }
 
 impl SshRemoteServerChoiceView {
     /// `official_available` says the host has Warp's official extension, which then is
-    /// offered beside installing ZapNG's own.
+    /// offered beside installing ZapNG's own. `legacy_zap_installed` says the host has the
+    /// original Zap's extension, which installing ZapNG's then removes.
     pub fn new(
         session_id: SessionId,
         host: String,
         official_available: bool,
+        legacy_zap_installed: bool,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         let buttons = ctx.add_typed_action_view(|_| {
+            let (install_label, install_description) = if legacy_zap_installed {
+                (
+                    crate::t!("ssh-remote-choice-replace-legacy-zap"),
+                    crate::t!("ssh-remote-choice-replace-legacy-zap-desc"),
+                )
+            } else {
+                (
+                    crate::t!("ssh-remote-choice-install-extension"),
+                    crate::t!("ssh-remote-choice-install-extension-desc"),
+                )
+            };
             let mut buttons = vec![rich_navigation_button(
-                crate::t!("ssh-remote-choice-install-extension"),
-                Some(crate::t!("ssh-remote-choice-install-extension-desc")),
+                install_label,
+                Some(install_description),
                 /* recommended */ true,
                 MouseStateHandle::default(),
                 SshRemoteServerChoiceViewAction::Install,
@@ -126,6 +146,7 @@ impl SshRemoteServerChoiceView {
             do_not_ask_again_label_mouse_state: MouseStateHandle::default(),
             manage_settings_mouse_state: MouseStateHandle::default(),
             do_not_ask_again: false,
+            legacy_zap_installed,
         }
     }
 
@@ -153,11 +174,37 @@ impl SshRemoteServerChoiceView {
         // Match the Figma design: a plain title row, no icon / chevron /
         // action buttons. `HeaderConfig` without an `interaction_mode` set
         // renders exactly that.
-        HeaderConfig::new(crate::t!("ssh-remote-choice-title"), app)
+        let title = if self.legacy_zap_installed {
+            crate::t!("ssh-remote-choice-legacy-zap-title")
+        } else {
+            crate::t!("ssh-remote-choice-title")
+        };
+        HeaderConfig::new(title, app)
             .with_corner_radius_override(CornerRadius::with_top(Radius::Pixels(
                 PROMPT_BORDER_RADIUS,
             )))
             .render_header(app, None)
+    }
+
+    /// Why the block asks about the original Zap's extension: it and ZapNG's are not
+    /// compatible and can't be installed side by side.
+    fn render_legacy_zap_notice(&self, appearance: &Appearance) -> Box<dyn Element> {
+        let notice = Text::new(
+            crate::t!("ssh-remote-choice-legacy-zap-notice"),
+            appearance.ui_font_family(),
+            appearance.monospace_font_size(),
+        )
+        .soft_wrap(true)
+        .with_color(blended_colors::text_main(
+            appearance.theme(),
+            appearance.theme().background(),
+        ))
+        .finish();
+        Container::new(notice)
+            .with_padding_top(INLINE_ACTION_HORIZONTAL_PADDING)
+            .with_padding_left(INLINE_ACTION_HORIZONTAL_PADDING)
+            .with_padding_right(INLINE_ACTION_HORIZONTAL_PADDING)
+            .finish()
     }
 
     fn render_buttons(&self) -> Box<dyn Element> {
@@ -269,10 +316,14 @@ impl View for SshRemoteServerChoiceView {
         let appearance = Appearance::as_ref(app);
         let theme = appearance.theme();
 
-        let content = Flex::column()
+        let mut content = Flex::column()
             .with_main_axis_size(MainAxisSize::Min)
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
-            .with_child(self.render_header(app))
+            .with_child(self.render_header(app));
+        if self.legacy_zap_installed {
+            content.add_child(self.render_legacy_zap_notice(appearance));
+        }
+        let content = content
             .with_child(self.render_buttons())
             .with_child(self.render_footer(appearance))
             .finish();

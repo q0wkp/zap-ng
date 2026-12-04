@@ -66,6 +66,8 @@ ZapNG 也能和 Warp 官方的扩展（Warp 把它装在 `~/.warp/remote-server`
 
 主机上没有 zapify 时，ZapNG 会询问怎么办：安装 zapify、使用 Warp 的扩展（主机上有才会提供），或者不使用扩展继续。勾选“记住对这台主机的选择”后，答案会按主机保存，之后连接这台主机时直接照此处理；“设置 > Warpify”里列出这些主机，移除某台后下次连接会再次询问。“设置 > 功能”里有一个开关：主机上有 Warp 的扩展而没有 zapify 时，不询问直接使用它。zapify 装不上而主机上有 Warp 的扩展时，ZapNG 会退回使用它。会话由 Warp 的扩展提供服务时，提示栏里有一个带 Warp 标志的控件标明这一点；“设置 > 功能”里有一个开关，可以让由 zapify 提供服务的会话也显示一个带 ZapNG 标志的控件。
 
+原版 Zap 的扩展（它装在 `~/.zap/remote-server`）与 zapify 不兼容，两者无法在同一台主机上共存。主机上没有 zapify、却还留着原版 Zap 的扩展时，ZapNG 会说明这一点，并询问是否卸载它、安装 zapify：选择后，ZapNG 先停止那个扩展、删除 `~/.zap/remote-server`，再安装 zapify。这一步每次都会询问，即使平时安装 zapify 不需要询问；其他选择（使用 Warp 的扩展，或者不使用扩展继续）不会动原版 Zap 的扩展。卸载不掉时不会安装 zapify，会话不使用扩展继续。
+
 ## 插件
 
 插件是一个目录，里面有清单 `plugin.toml` 和一个按 [`crates/zap_ng_plugin/wit/plugin.wit`](../crates/zap_ng_plugin/wit/plugin.wit) 中的接口构建的 WebAssembly 组件。ZapNG 加载随它附带的插件和 `~/.zap-ng/plugins` 里的插件，并在清单列出的钩子上调用它们。

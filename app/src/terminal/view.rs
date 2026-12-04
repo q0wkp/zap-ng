@@ -11867,11 +11867,13 @@ impl TerminalView {
                 session_id,
                 host,
                 official_available,
+                legacy_zap_installed,
             } => {
                 self.show_ssh_remote_server_choice_block(
                     *session_id,
                     host.clone(),
                     *official_available,
+                    *legacy_zap_installed,
                     ctx,
                 );
             }
@@ -11885,6 +11887,7 @@ impl TerminalView {
         session_id: SessionId,
         host: String,
         official_available: bool,
+        legacy_zap_installed: bool,
         ctx: &mut ViewContext<Self>,
     ) {
         let already_present = self.rich_content_views.iter().any(|view| {
@@ -11899,7 +11902,13 @@ impl TerminalView {
         }
 
         let choice_view = ctx.add_typed_action_view(|ctx| {
-            SshRemoteServerChoiceView::new(session_id, host, official_available, ctx)
+            SshRemoteServerChoiceView::new(
+                session_id,
+                host,
+                official_available,
+                legacy_zap_installed,
+                ctx,
+            )
         });
 
         ctx.subscribe_to_view(&choice_view, move |me, _, event, ctx| match event {
