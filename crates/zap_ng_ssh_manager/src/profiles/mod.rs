@@ -22,6 +22,7 @@ pub mod questions;
 pub mod quick_connect;
 pub mod saved_secrets;
 pub mod selector;
+pub mod session;
 pub mod session_end;
 pub mod settings;
 pub mod state;
@@ -31,8 +32,9 @@ pub mod tree;
 
 pub use algorithms::{LocalAlgorithms, local_algorithms, parse_algorithm_list};
 pub use command::{
-    CommandError, CommandOptions, LoginUser, SshCommand, after_login_line, asks_for_user,
-    change_directory_line, control_path, forward_args, login_user, ssh_command,
+    CommandError, CommandOptions, ControlOperation, LoginUser, SshCommand, after_login_line,
+    asks_for_user, change_directory_line, control_args, control_path, forward_args, login_user,
+    own_control_path, ssh_command,
 };
 pub use dialogs::{
     PromptAnswer, PromptChoice, PromptInput, REMEMBER_BY_DEFAULT, echoes_answer, links_in,
@@ -67,10 +69,14 @@ pub use saved_secrets::{
     SavedSecret, SavedSecretKind, root_password, root_password_slot, saved_secrets,
 };
 pub use selector::{
-    GROUP_PATH_SEPARATOR, SelectorAction, SelectorGroup, SelectorOption, color_rgb,
-    filter_options, group_profiles, move_selection, selector_options,
+    GROUP_PATH_SEPARATOR, SelectorAction, SelectorGroup, SelectorOption, color_rgb, filter_options,
+    group_profiles, move_selection, selector_options,
 };
-pub use session_end::{InputTail, SessionEndAction, on_session_end};
+pub use session::{
+    DISCONNECT_KEYS, DISCONNECT_KEYS_AT_EMPTY_PROMPT, ForwardField, ForwardFields, Forwards, Session, SessionEffect, SessionEnd,
+    SessionSetup, SessionState,
+};
+pub use session_end::{InputTail, SessionEndAction, on_session_end, on_ssh_exit};
 pub use settings::{
     AuthMethod, BackspaceMode, ConnectionMode, ForwardType, ForwardedPort, LoginScript,
     ProfileSettings, ResolvedSettings, SessionEndBehavior, WarnOnClose,

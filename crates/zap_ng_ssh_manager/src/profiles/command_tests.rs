@@ -229,6 +229,53 @@ fn a_shared_socket_is_named_only_for_a_profile_that_reuses_its_session() {
 }
 
 #[test]
+fn a_profile_that_does_not_share_its_connection_listens_at_a_socket_of_its_own() {
+    let options = CommandOptions {
+        control_path: Some("/run/zap/shared".into()),
+        own_control_path: Some("/run/zap/own".into()),
+        ..verify()
+    };
+    let document = ProfilesDocument::default();
+    let alone = profile("h", |s| s.reuse_session = Some(false));
+    assert_eq!(
+        args_with(&document, &alone, None, &options).join(" "),
+        "-o ControlMaster=auto -o ControlPath=/run/zap/own -o ControlPersist=no -- h"
+    );
+    // A profile that shares its connection uses the shared socket.
+    let reusing = profile("h", |_| {});
+    assert!(
+        args_with(&document, &reusing, None, &options)
+            .contains(&"ControlPath=/run/zap/shared".to_string())
+    );
+}
+
+#[test]
+fn a_socket_of_its_own_is_named_after_the_nonce() {
+    let path = own_control_path("~/.ssh/", "one");
+    assert!(path.starts_with("~/.ssh/zap-ng-"));
+    assert_eq!(path.len(), "~/.ssh/zap-ng-".len() + 16);
+    assert_eq!(path, own_control_path("~/.ssh", "one"));
+    assert_ne!(path, own_control_path("~/.ssh", "two"));
+}
+
+#[test]
+fn a_live_connection_is_told_through_its_socket_alone() {
+    let forward = ForwardedPort::default();
+    assert_eq!(
+        control_args("~/.ssh/s", ControlOperation::Forward, Some(&forward)).join(" "),
+        "-F /dev/null -S ~/.ssh/s -O forward -L 127.0.0.1:8000:127.0.0.1:80 zap-ng"
+    );
+    assert_eq!(
+        control_args("~/.ssh/s", ControlOperation::Cancel, Some(&forward)).join(" "),
+        "-F /dev/null -S ~/.ssh/s -O cancel -L 127.0.0.1:8000:127.0.0.1:80 zap-ng"
+    );
+    assert_eq!(
+        control_args("~/.ssh/s", ControlOperation::Check, Some(&forward)).join(" "),
+        "-F /dev/null -S ~/.ssh/s -O check zap-ng"
+    );
+}
+
+#[test]
 fn the_agent_socket_can_be_set() {
     let options = CommandOptions {
         agent_path: "/run/agent.sock".into(),

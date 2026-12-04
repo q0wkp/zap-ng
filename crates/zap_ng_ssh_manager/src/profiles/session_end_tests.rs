@@ -62,3 +62,22 @@ fn a_session_disconnected_by_hand_never_closes_or_reconnects_by_itself() {
         );
     }
 }
+
+#[test]
+fn a_connection_that_never_opened_keeps_its_tab_and_offers_to_connect_again() {
+    use SessionEndBehavior::*;
+    for behavior in [Auto, Keep, Reconnect, Close] {
+        assert_eq!(
+            on_ssh_exit(false, behavior, false, true),
+            SessionEndAction::OfferReconnect
+        );
+    }
+    assert_eq!(
+        on_ssh_exit(true, Close, false, false),
+        SessionEndAction::CloseTab
+    );
+    assert_eq!(
+        on_ssh_exit(true, Reconnect, false, false),
+        SessionEndAction::Reconnect
+    );
+}

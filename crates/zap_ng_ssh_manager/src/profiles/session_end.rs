@@ -56,6 +56,22 @@ pub fn on_session_end(
     }
 }
 
+/// What becomes of the tab when its ssh ends. A connection that never opened was refused or
+/// failed: the tab stays with what ssh said and offers to connect again, whatever the
+/// profile's setting, so that a host out of reach is not tried over and over and the reason
+/// stays readable.
+pub fn on_ssh_exit(
+    was_open: bool,
+    behavior: SessionEndBehavior,
+    disconnected_by_hand: bool,
+    ended_on_purpose: bool,
+) -> SessionEndAction {
+    if !was_open {
+        return SessionEndAction::OfferReconnect;
+    }
+    on_session_end(behavior, disconnected_by_hand, ended_on_purpose)
+}
+
 #[cfg(test)]
 #[path = "session_end_tests.rs"]
 mod tests;

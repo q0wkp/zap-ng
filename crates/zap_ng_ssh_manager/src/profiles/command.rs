@@ -56,6 +56,10 @@ pub struct CommandOptions {
     pub proxy_helper: Option<String>,
     /// The agent's socket, in place of `SSH_AUTH_SOCK`.
     pub agent_path: String,
+    /// The socket of this one connection, used when the profile does not share its
+    /// connection: nothing else connects over it, but the connection can be told through it
+    /// to forward ports while it runs.
+    pub own_control_path: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -336,6 +340,11 @@ impl Builder<'_> {
                 option(args, "ControlMaster", "auto");
                 option(args, "ControlPath", path);
                 option(args, "ControlPersist", "5");
+            } else if let Some(path) = &self.options.own_control_path {
+                // The connection listens at a socket of its own and ends with its session.
+                option(args, "ControlMaster", "auto");
+                option(args, "ControlPath", path);
+                option(args, "ControlPersist", "no");
             }
             command
                 .env
@@ -396,6 +405,19 @@ pub fn control_path(directory: &str, profile: &ResolvedProfile, user: Option<&st
     format!("{}/zap-ng-{name}", directory.trim_end_matches('/'))
 }
 
+/// The control socket of one connection that shares it with no other, inside `directory`:
+/// named after `nonce`, which the caller makes anew for every connection.
+pub fn own_control_path(directory: &str, nonce: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(format!("own\n{nonce}").as_bytes());
+    let name: String = digest
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("{}/zap-ng-{name}", directory.trim_end_matches('/'))
+}
+
 /// What is typed after login to change to the profile's directory, when it names one.
 pub fn change_directory_line(settings: &ResolvedSettings) -> Option<String> {
     if settings.cwd.is_empty() {
@@ -441,6 +463,44 @@ pub fn forward_args(forward: &super::settings::ForwardedPort) -> Vec<String> {
         ForwardType::Remote => vec!["-R".to_string(), format!("{listen}:{target}")],
         ForwardType::Dynamic => vec!["-D".to_string(), listen],
     }
+}
+
+/// What a live connection can be told through its control socket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ControlOperation {
+    /// Whether the connection is there.
+    Check,
+    Forward,
+    Cancel,
+}
+
+/// The arguments of the ssh that tells the connection listening at `control_path` to do
+/// `operation`; `forward` is the port to add or remove. ssh's configuration files are left
+/// out of it, so that forwards they name are neither added nor removed along with it.
+pub fn control_args(
+    control_path: &str,
+    operation: ControlOperation,
+    forward: Option<&super::settings::ForwardedPort>,
+) -> Vec<String> {
+    let mut args = vec![
+        "-F".to_string(),
+        "/dev/null".to_string(),
+        "-S".to_string(),
+        control_path.to_string(),
+        "-O".to_string(),
+        match operation {
+            ControlOperation::Check => "check",
+            ControlOperation::Forward => "forward",
+            ControlOperation::Cancel => "cancel",
+        }
+        .to_string(),
+    ];
+    if operation != ControlOperation::Check {
+        args.extend(forward.map(forward_args).unwrap_or_default());
+    }
+    // ssh wants a host named; with the socket given, it stands for nothing.
+    args.push("zap-ng".to_string());
+    args
 }
 
 #[cfg(test)]
