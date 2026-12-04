@@ -24,7 +24,7 @@ pub mod store;
 
 pub use command::{
     CommandError, CommandOptions, LoginUser, SshCommand, after_login_line, change_directory_line,
-    forward_args, login_user, ssh_command,
+    control_path, forward_args, login_user, ssh_command,
 };
 pub use document::{
     BUILT_IN_GROUP_ID, CredentialKind, GroupNode, ManagerOptions, Profile, ProfileGroup,

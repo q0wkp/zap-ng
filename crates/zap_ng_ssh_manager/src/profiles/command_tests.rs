@@ -219,7 +219,7 @@ fn a_shared_socket_is_named_only_for_a_profile_that_reuses_its_session() {
     let reusing = profile("h", |_| {});
     assert_eq!(
         args_with(&document, &reusing, None, &options).join(" "),
-        "-o ControlPath=/run/zap/%C -- h"
+        "-o ControlMaster=auto -o ControlPath=/run/zap/%C -o ControlPersist=5 -- h"
     );
     let alone = profile("h", |s| s.reuse_session = Some(false));
     assert_eq!(
@@ -415,5 +415,28 @@ fn after_login_the_scripts_the_directory_and_the_zmx_session_are_typed_in_that_o
     assert_eq!(
         after_login_line(&settings).as_deref(),
         Some("source env.sh;  cd -- '/srv/my app'; zmx attach main")
+    );
+}
+
+#[test]
+fn the_shared_socket_is_named_after_the_profile_and_the_user() {
+    let mut document = ProfilesDocument::default();
+    let id = document.write_profile(Profile {
+        name: "web".into(),
+        ..Default::default()
+    });
+    let profile = document.resolve(document.profile(&id).unwrap());
+    let path = control_path("~/.ssh/", &profile, Some("root"));
+    assert!(path.starts_with("~/.ssh/zap-ng-"));
+    assert_eq!(path.len(), "~/.ssh/zap-ng-".len() + 16);
+    assert_eq!(path, control_path("~/.ssh", &profile, Some("root")));
+    assert_ne!(path, control_path("~/.ssh", &profile, Some("deploy")));
+    assert_ne!(path, control_path("~/.ssh", &profile, None));
+
+    let quick = document.resolve(&crate::profiles::parse_quick_connect("me@host:2222").unwrap());
+    let other = document.resolve(&crate::profiles::parse_quick_connect("me@host").unwrap());
+    assert_ne!(
+        control_path("~/.ssh", &quick, Some("me")),
+        control_path("~/.ssh", &other, Some("me"))
     );
 }

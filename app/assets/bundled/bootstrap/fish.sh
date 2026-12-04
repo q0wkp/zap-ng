@@ -655,6 +655,14 @@ if test "$WARP_IS_LOCAL_SHELL_SESSION" = "1"
                     set control_path "$user_control_path"
                     set control_master_mode "no"
                     set external_control_master "true"
+                else if test (command ssh -G $argv 2>/dev/null | command sed -n 's/^controlmaster //p') = "auto"
+                    # No master yet, but the destination is set up to share
+                    # one (ControlMaster auto): let ssh create it at that
+                    # path, so that later sessions find it, and leave its
+                    # lifetime to ssh.
+                    set control_path "$user_control_path"
+                    set control_master_mode "auto"
+                    set external_control_master "true"
                 end
             end
         end

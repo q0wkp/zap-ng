@@ -318,7 +318,11 @@ impl Builder<'_> {
                 args.extend(forward_args(forward));
             }
             if let (Some(path), true) = (&self.options.control_path, settings.reuse_session) {
+                // The first session becomes the shared connection, the later ones go over
+                // it, and it closes shortly after the last of them has ended.
+                option(args, "ControlMaster", "auto");
                 option(args, "ControlPath", path);
+                option(args, "ControlPersist", "5");
             }
             command
                 .env
@@ -357,6 +361,26 @@ pub fn ssh_command(
         options,
     };
     builder.build(profile, user, false, &mut HashSet::new())
+}
+
+/// The control socket shared by the sessions of `profile` logged in as `user`, inside
+/// `directory`: a short name made of letters and digits, so that it fits a socket's path and
+/// every place the path is written to.
+pub fn control_path(directory: &str, profile: &ResolvedProfile, user: Option<&str>) -> String {
+    use sha2::{Digest, Sha256};
+    let settings = &profile.settings;
+    let identity = if profile.id.is_empty() {
+        format!("{}:{}", settings.host, settings.port)
+    } else {
+        profile.id.clone()
+    };
+    let digest = Sha256::digest(format!("{identity}\n{}", user.unwrap_or_default()).as_bytes());
+    let name: String = digest
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("{}/zap-ng-{name}", directory.trim_end_matches('/'))
 }
 
 /// What is typed after login to change to the profile's directory, when it names one.

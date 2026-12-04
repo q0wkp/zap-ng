@@ -1041,6 +1041,13 @@ if [ -z "$WARP_BOOTSTRAPPED" ]; then
                             control_path="$user_control_path"
                             control_master_mode="no"
                             external_control_master="true"
+                        elif [[ "$(command ssh -G "${@:1}" 2>/dev/null | command -p sed -n 's/^controlmaster //p')" == "auto" ]]; then
+                            # No master yet, but the destination is set up to share one
+                            # (ControlMaster auto): let ssh create it at that path, so
+                            # that later sessions find it, and leave its lifetime to ssh.
+                            control_path="$user_control_path"
+                            control_master_mode="auto"
+                            external_control_master="true"
                         fi
                         ;;
                 esac

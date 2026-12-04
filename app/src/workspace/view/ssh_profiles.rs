@@ -9,7 +9,8 @@ use std::sync::Arc;
 
 use warpui::{SingletonEntity, ViewContext};
 use zap_ng_ssh_manager::profiles::{
-    CommandOptions, Launch, LoginUser, Profile, after_login_line, login_user, ssh_command,
+    CommandOptions, Launch, LoginUser, Profile, after_login_line, control_path, login_user,
+    ssh_command,
 };
 
 use super::{DismissibleToast, NewTerminalOptions, PanesLayout, Workspace};
@@ -31,7 +32,17 @@ impl Workspace {
             LoginUser::Named(user) => Some(user),
             LoginUser::Ask => None,
         };
+        // Sessions of one profile share a connection: ssh makes the first one the shared
+        // connection at this socket, and the shell's ssh wrapper is told to go along with it.
+        let shares_connection = resolved.settings.reuse_session;
         let options = CommandOptions {
+            control_path: shares_connection.then(|| {
+                control_path(
+                    &crate::terminal::local_tty::shell::ssh_socket_dir(),
+                    &resolved,
+                    user.as_deref(),
+                )
+            }),
             verify_host_keys: document.options.verify_host_keys,
             agent_path: document.options.agent_path.clone(),
             proxy_helper: std::env::current_exe()
@@ -67,6 +78,10 @@ impl Workspace {
             .into_iter()
             .map(|(name, value)| (OsString::from(name), OsString::from(value)))
             .collect();
+        let mut env_vars = env_vars;
+        if shares_connection {
+            env_vars.insert("WARP_SSH_REUSE_CONTROL_MASTER".into(), "1".into());
+        }
         // The terminal type is for ssh alone, not for the local shell it is typed into.
         let mut line_command = command;
         line_command
