@@ -95,6 +95,17 @@ impl SshProfiles {
         )
     }
 
+    /// The profiles kept under `directory`, with no built-in ones: for the tests of the views.
+    #[cfg(test)]
+    pub(crate) fn in_directory(directory: &std::path::Path) -> Self {
+        Self::load(
+            directory.join(PROFILES_FILE_NAME),
+            directory.join(STATE_FILE_NAME),
+            None,
+            Vec::new(),
+        )
+    }
+
     pub(super) fn load(
         profiles_path: PathBuf,
         state_path: PathBuf,

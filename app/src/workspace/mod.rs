@@ -100,6 +100,7 @@ pub fn init(app: &mut AppContext) {
     view::codex_modal::init(app);
     crate::ssh_profiles::prompt_view::init(app);
     crate::ssh_profiles::tree_view::init(app);
+    crate::ssh_profiles::editor::init(app);
     view::global_search::view::GlobalSearchView::init(app);
     view::right_panel::RightPanelView::init(app);
     header_toolbar_editor::init(app);

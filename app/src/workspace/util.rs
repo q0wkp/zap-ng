@@ -128,6 +128,7 @@ pub struct WorkspaceState {
     pub is_agent_management_view_open: bool,
     pub is_codex_modal_open: bool,
     pub is_ssh_profile_selector_open: bool,
+    pub is_ssh_profile_editor_open: bool,
     pub is_tab_config_params_modal_open: bool,
     pub is_session_config_modal_open: bool,
     pub is_new_worktree_modal_open: bool,
@@ -167,6 +168,7 @@ impl WorkspaceState {
             || self.is_suggested_agent_mode_workflow_modal_open
             || self.is_codex_modal_open
             || self.is_ssh_profile_selector_open
+            || self.is_ssh_profile_editor_open
             || self.is_tab_config_params_modal_open
             || self.is_session_config_modal_open
             || self.is_new_worktree_modal_open
@@ -206,6 +208,7 @@ impl WorkspaceState {
         self.is_suggested_agent_mode_workflow_modal_open = false;
         self.is_codex_modal_open = false;
         self.is_ssh_profile_selector_open = false;
+        self.is_ssh_profile_editor_open = false;
         self.is_tab_config_params_modal_open = false;
         self.is_session_config_modal_open = false;
         self.is_new_worktree_modal_open = false;

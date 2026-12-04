@@ -249,9 +249,28 @@ impl Workspace {
     /// Shows the profile editor on `target`.
     pub(super) fn open_ssh_profile_editor(
         &mut self,
-        _target: &crate::ssh_profiles::SshEditTarget,
-        _ctx: &mut ViewContext<Self>,
+        target: &crate::ssh_profiles::SshEditTarget,
+        ctx: &mut ViewContext<Self>,
     ) {
+        self.current_workspace_state.is_ssh_profile_editor_open = true;
+        self.ssh_profile_editor
+            .update(ctx, |editor, ctx| editor.open(target, ctx));
+        ctx.notify();
+    }
+
+    /// The profile editor is done: hides it and gives the focus back to the terminal.
+    pub(super) fn handle_ssh_profile_editor_event(
+        &mut self,
+        event: &crate::ssh_profiles::SshProfileEditorEvent,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        match event {
+            crate::ssh_profiles::SshProfileEditorEvent::Close => {
+                self.current_workspace_state.is_ssh_profile_editor_open = false;
+                self.focus_active_tab(ctx);
+                ctx.notify();
+            }
+        }
     }
 
     /// Shows the settings page of the profiles and connections.

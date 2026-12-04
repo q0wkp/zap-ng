@@ -5,6 +5,9 @@
 //! and connect to them.
 
 mod askpass;
+pub mod editor;
+pub mod editor_form;
+pub mod icons;
 mod model;
 pub mod prompt_view;
 mod selector_view;
@@ -13,6 +16,7 @@ pub(crate) mod test_support;
 pub mod tree_view;
 
 pub use askpass::{SshAskpass, SshAskpassEvent};
+pub use editor::{SshProfileEditor, SshProfileEditorEvent};
 pub use model::{SshProfiles, SshProfilesEvent};
 pub use prompt_view::{SshPromptEvent, SshPromptView, UsernameRequest};
 pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};
