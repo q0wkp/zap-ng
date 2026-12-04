@@ -25,6 +25,7 @@ pub mod settings;
 pub mod state;
 pub mod store;
 pub mod sync;
+pub mod tree;
 
 pub use command::{
     CommandError, CommandOptions, LoginUser, SshCommand, after_login_line, asks_for_user,
@@ -72,4 +73,8 @@ pub use state::ManagerState;
 pub use store::{
     PROFILES_FILE_NAME, STATE_FILE_NAME, StoreError, load_profiles, load_state, save_profiles,
     save_state,
+};
+pub use tree::{
+    TreeGroupRow, TreeProfileRow, TreeRow, TreeRowId, move_tree_selection, parent_row,
+    tree_is_empty, tree_rows,
 };
