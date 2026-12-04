@@ -1,14 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; dropped the conversion from libssh2's file attributes and the choice between opening a file and a directory.
 
-//! SFTP 协议层公共类型定义
-//!
-//! 定义文件类型、元数据、打开选项、重命名选项、目录条目等类型，
-//! 提供从 ssh2 原始类型到高层类型的转换。
-//! author: logic
-//! date: 2026-05-31
+//! The types of files, their metadata, and the options of opening and renaming.
 
 use std::path::PathBuf;
 
@@ -76,27 +71,6 @@ pub struct Metadata {
     pub modified: Option<std::time::SystemTime>,
 }
 
-impl Metadata {
-    /// 从 ssh2::FileStat 创建
-    pub fn from_ssh2(m: ssh2::FileStat) -> Self {
-        let file_type = FileType::from_mode(m.perm.unwrap_or(0));
-        Self {
-            file_type,
-            permissions: FilePermissions::from_mode(m.perm.unwrap_or(0)),
-            size: m.size.unwrap_or(0),
-            uid: m.uid.unwrap_or(0),
-            gid: m.gid.unwrap_or(0),
-            accessed: m
-                .atime
-                .map(|t| std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(t)),
-            modified: m
-                .mtime
-                .map(|t| std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(t)),
-        }
-    }
-}
-
-/// 写入模式
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteMode {
     Write,
@@ -104,13 +78,6 @@ pub enum WriteMode {
 }
 
 /// 打开文件类型
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OpenFileType {
-    File,
-    Dir,
-}
-
-/// 文件打开选项
 #[derive(Debug, Clone)]
 pub struct OpenOptions {
     pub read: bool,
@@ -118,7 +85,6 @@ pub struct OpenOptions {
     pub create: bool,
     pub truncate: bool,
     pub mode: Option<u32>,
-    pub file_type: OpenFileType,
 }
 
 impl OpenOptions {
@@ -130,7 +96,6 @@ impl OpenOptions {
             create: false,
             truncate: false,
             mode: None,
-            file_type: OpenFileType::File,
         }
     }
 
@@ -142,7 +107,6 @@ impl OpenOptions {
             create: true,
             truncate: true,
             mode: Some(0o644),
-            file_type: OpenFileType::File,
         }
     }
 
@@ -154,7 +118,6 @@ impl OpenOptions {
             create: true,
             truncate: false,
             mode: Some(0o644),
-            file_type: OpenFileType::File,
         }
     }
 
@@ -166,7 +129,6 @@ impl OpenOptions {
             create: true,
             truncate: false,
             mode: Some(0o644),
-            file_type: OpenFileType::File,
         }
     }
 }

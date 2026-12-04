@@ -146,7 +146,6 @@ fn test_open_options_read() {
     assert!(opts.write.is_none(), "write 应为 None");
     assert!(!opts.create, "create 应为 false");
     assert!(!opts.truncate, "truncate 应为 false");
-    assert_eq!(opts.file_type, OpenFileType::File);
 }
 
 /// 验证 write() 构造的 OpenOptions 字段值
@@ -158,7 +157,6 @@ fn test_open_options_write() {
     assert!(opts.create, "create 应为 true");
     assert!(opts.truncate, "truncate 应为 true");
     assert_eq!(opts.mode, Some(0o644), "mode 应为 Some(0o644)");
-    assert_eq!(opts.file_type, OpenFileType::File);
 }
 
 /// 验证 append() 构造的 OpenOptions 字段值
