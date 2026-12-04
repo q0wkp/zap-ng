@@ -7,7 +7,7 @@ use pathfinder_geometry::vector::vec2f;
 use warpui::platform::WindowStyle;
 use warpui::{App, EntityIdSet, WindowId, WindowInvalidation};
 use zap_ng_ssh_manager::profiles::{
-    PROFILES_FILE_NAME, ProfileGroup, ProfilesDocument, STATE_FILE_NAME, save_profiles,
+    save_profiles, ProfileGroup, ProfilesDocument, PROFILES_FILE_NAME, STATE_FILE_NAME,
 };
 
 use super::*;

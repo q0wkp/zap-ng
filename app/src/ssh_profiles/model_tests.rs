@@ -68,11 +68,9 @@ fn a_profile_is_found_among_the_stored_and_the_built_in_ones() {
         model.find("s1").map(|profile| profile.name.as_str()),
         Some("web")
     );
-    assert!(
-        model
-            .find(zap_ng_ssh_manager::profiles::TEMPLATE_PROFILE_ID)
-            .is_some()
-    );
+    assert!(model
+        .find(zap_ng_ssh_manager::profiles::TEMPLATE_PROFILE_ID)
+        .is_some());
     assert!(model.find("").is_none());
 }
 

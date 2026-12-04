@@ -11,11 +11,11 @@ use std::ffi::OsString;
 
 use serde::{Deserialize, Serialize};
 use warpui::{SingletonEntity, View, ViewContext, ViewHandle};
-use zap_ng_ssh_manager::KeychainSecretStore;
 use zap_ng_ssh_manager::profiles::askpass::TOKEN_ENV;
-use zap_ng_ssh_manager::profiles::{CommandError, Profile, root_password, root_password_slot};
+use zap_ng_ssh_manager::profiles::{root_password, root_password_slot, CommandError, Profile};
+use zap_ng_ssh_manager::KeychainSecretStore;
 
-use super::session::{SshConnection, prepare_connection};
+use super::session::{prepare_connection, SshConnection};
 use super::su_password_injector::{should_spawn_su_password_injector, spawn_su_password_injector};
 use super::{SshAskpass, SshProfiles, SshSessionToolbar, SshSessions};
 use crate::terminal::TerminalView;

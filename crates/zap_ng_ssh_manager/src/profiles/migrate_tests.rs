@@ -133,8 +133,8 @@ fn migrating_again_changes_nothing() {
 }
 
 fn database(schema_and_rows: &str) -> diesel::sqlite::SqliteConnection {
-    use diesel::connection::SimpleConnection as _;
     use diesel::Connection as _;
+    use diesel::connection::SimpleConnection as _;
     let mut conn = diesel::sqlite::SqliteConnection::establish(":memory:").unwrap();
     conn.batch_execute(schema_and_rows).unwrap();
     conn

@@ -29,11 +29,11 @@ use warpui::{
     ViewContext, ViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    GROUP_PATH_SEPARATOR, Profile, SelectorAction, SelectorGroup, SelectorOption, filter_options,
-    group_profiles, move_selection, parse_quick_connect, selector_options,
+    filter_options, group_profiles, move_selection, parse_quick_connect, selector_options, Profile,
+    SelectorAction, SelectorGroup, SelectorOption, GROUP_PATH_SEPARATOR,
 };
 
-use super::{SshProfiles, icons, widgets};
+use super::{icons, widgets, SshProfiles};
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpEscapeKey, PropagateAndNoOpNavigationKeys,
     SingleLineEditorOptions, TextOptions,

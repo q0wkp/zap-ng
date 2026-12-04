@@ -13,14 +13,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::{Vector2F, vec2f};
+use pathfinder_geometry::vector::{vec2f, Vector2F};
 use warpui::event::Event;
 use warpui::integration::TestStep;
-use warpui::{App, SingletonEntity, TypedActionView, View, ViewContext, WindowId, async_assert};
-use zap_ng_ssh_manager::SecretKind;
+use warpui::{async_assert, App, SingletonEntity, TypedActionView, View, ViewContext, WindowId};
 use zap_ng_ssh_manager::profiles::{
-    ChangedHostKey, ChangedHostKeyChoice, Profile, Question, SshPrompt, TreeRowId, template_profile,
+    template_profile, ChangedHostKey, ChangedHostKeyChoice, Profile, Question, SshPrompt, TreeRowId,
 };
+use zap_ng_ssh_manager::SecretKind;
 
 use super::seed::*;
 use crate::integration_testing::view_getters::workspace_view;

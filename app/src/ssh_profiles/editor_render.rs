@@ -23,8 +23,8 @@ use zap_ng_ssh_manager::profiles::{
 };
 
 use super::super::editor_form::{
-    AlgorithmKind, BoolField, CONNECTION_SETTINGS, EditorForm, FormError, FormKind, SettingKey,
-    TextField, color_components,
+    color_components, AlgorithmKind, BoolField, EditorForm, FormError, FormKind, SettingKey,
+    TextField, CONNECTION_SETTINGS,
 };
 use super::super::icons::{group_icon, matching_icons, profile_icon};
 use super::super::widgets;
@@ -36,7 +36,7 @@ use crate::appearance::Appearance;
 use crate::editor::EditorView;
 use crate::ui_components::buttons::icon_button;
 use crate::ui_components::icons::Icon;
-use crate::ui_components::tab_selector::{SettingsTab, render_tab_selector};
+use crate::ui_components::tab_selector::{render_tab_selector, SettingsTab};
 use crate::view_components::dropdown::Dropdown;
 
 /// The least space left between a panel of the editor and the window's edges.
@@ -2140,26 +2140,24 @@ impl SshProfileEditor {
                     if is_key {
                         fields.push(labelled(
                             plain_label(crate::t!("ssh-profiles-editor-credential-key-file")),
-                            vec![
-                                Flex::row()
-                                    .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                                    .with_spacing(6.)
-                                    .with_child(
-                                        Shrinkable::new(
-                                            1.,
-                                            self.input(appearance, &self.credential_editors[2]),
-                                        )
-                                        .finish(),
+                            vec![Flex::row()
+                                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                                .with_spacing(6.)
+                                .with_child(
+                                    Shrinkable::new(
+                                        1.,
+                                        self.input(appearance, &self.credential_editors[2]),
                                     )
-                                    .with_child(self.icon_action(
-                                        appearance,
-                                        "credential-pick-key".to_string(),
-                                        Icon::Folder,
-                                        crate::t!("ssh-profiles-editor-add-private-key"),
-                                        Action::CredentialPickKey,
-                                    ))
                                     .finish(),
-                            ],
+                                )
+                                .with_child(self.icon_action(
+                                    appearance,
+                                    "credential-pick-key".to_string(),
+                                    Icon::Folder,
+                                    crate::t!("ssh-profiles-editor-add-private-key"),
+                                    Action::CredentialPickKey,
+                                ))
+                                .finish()],
                         ));
                     }
                     let (saved, unsaved, set) = if is_key {

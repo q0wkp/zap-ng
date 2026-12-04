@@ -29,11 +29,11 @@ use warpui::{
     ViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    ChangedHostKeyChoice, Profile, PromptChoice, PromptInput, Question, REMEMBER_BY_DEFAULT,
-    SshPrompt, links_in, offers_remember, prompt_input, saved_secret_was_rejected,
+    links_in, offers_remember, prompt_input, saved_secret_was_rejected, ChangedHostKeyChoice,
+    Profile, PromptChoice, PromptInput, Question, SshPrompt, REMEMBER_BY_DEFAULT,
 };
 
-use super::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent, widgets};
+use super::{widgets, ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent};
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
 };

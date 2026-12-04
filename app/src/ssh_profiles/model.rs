@@ -9,9 +9,9 @@ use std::path::PathBuf;
 use warpui::{Entity, ModelContext, SingletonEntity};
 use zap_ng_ssh_manager::profiles::sync::delete_profile_secrets;
 use zap_ng_ssh_manager::profiles::{
-    LegacyHosts, ManagerState, PROFILES_FILE_NAME, Profile, ProfilesDocument, STATE_FILE_NAME,
     import_openssh_profiles, load_profiles, load_state, migrate_legacy_hosts, read_legacy_hosts,
-    save_profiles, save_state, template_profile,
+    save_profiles, save_state, template_profile, LegacyHosts, ManagerState, Profile,
+    ProfilesDocument, PROFILES_FILE_NAME, STATE_FILE_NAME,
 };
 use zap_ng_ssh_manager::{KeychainSecretStore, SshSecretStore};
 

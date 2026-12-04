@@ -103,6 +103,7 @@ use crate::session_management::SessionNavigationData;
 use crate::settings::{AISettings, DefaultSessionMode, PaneSettings, SshSettings};
 use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
 use crate::settings_view::SettingsSection;
+use crate::ssh_profiles::plan_ssh_launch_again;
 use crate::terminal::available_shells::{AvailableShell, AvailableShells};
 #[cfg(not(target_family = "wasm"))]
 use crate::terminal::cli_agent_sessions::plugin_manager::PluginModalKind;
@@ -145,7 +146,6 @@ use crate::view_components::ToastFlavor;
 use crate::workflows::workflow::Workflow;
 use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
 use crate::workspace::tab_group::TabGroupId;
-use crate::ssh_profiles::plan_ssh_launch_again;
 use crate::workspace::{
     self, CommandSearchOptions, PaneViewLocator, TabBarLocation, WorkspaceAction,
 };
@@ -3404,7 +3404,7 @@ impl PaneGroup {
             self.active_session_id(ctx),
             chosen_shell,
             HashMap::new(), /* env_vars */
-            None, /* conversation_restoration */
+            None,           /* conversation_restoration */
             DefaultSessionModeBehavior::Ignore,
             ctx,
         );
@@ -3477,9 +3477,7 @@ impl PaneGroup {
             // again: the new pane opens a shell next to the one split from, in its directory.
             if let Some(plan) = ssh_plan {
                 crate::ssh_profiles::launch::start_session(
-                    &view,
-                    plan,
-                    false, /* types_after_login */
+                    &view, plan, false, /* types_after_login */
                     ctx,
                 );
             }
@@ -6207,9 +6205,9 @@ impl PaneGroup {
             Direction::Right,
             None,
             self.focused_pane_id(ctx).as_terminal_pane_id(),
-            None, /* chosen_shell */
+            None,           /* chosen_shell */
             HashMap::new(), /* env_vars */
-            None, /* conversation_restoration */
+            None,           /* conversation_restoration */
             DefaultSessionModeBehavior::Ignore,
             ctx,
         );

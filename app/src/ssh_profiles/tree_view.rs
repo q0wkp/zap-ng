@@ -28,12 +28,12 @@ use warpui::{
     ViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    BUILT_IN_GROUP_ID, GroupNode, IMPORTED_GROUP_NAME, Profile, ProfileGroup, TreeGroupRow,
-    TreeProfileRow, TreeRow, TreeRowId, UNGROUPED_ID, move_targets, move_tree_selection,
-    parent_row, template_profile, tree_is_empty, tree_rows,
+    move_targets, move_tree_selection, parent_row, template_profile, tree_is_empty, tree_rows,
+    GroupNode, Profile, ProfileGroup, TreeGroupRow, TreeProfileRow, TreeRow, TreeRowId,
+    BUILT_IN_GROUP_ID, IMPORTED_GROUP_NAME, UNGROUPED_ID,
 };
 
-use super::{SshEditTarget, SshProfiles, SshProfilesEvent, icons, widgets};
+use super::{icons, widgets, SshEditTarget, SshProfiles, SshProfilesEvent};
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpEscapeKey, PropagateAndNoOpNavigationKeys,
     SingleLineEditorOptions, TextOptions,

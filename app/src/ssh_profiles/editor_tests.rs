@@ -7,10 +7,10 @@ use std::sync::Mutex;
 use warp_core::ui::appearance::Appearance;
 use warpui::platform::WindowStyle;
 use warpui::{App, TypedActionView, ViewHandle};
-use zap_ng_ssh_manager::SshSecretStoreError;
 use zap_ng_ssh_manager::profiles::{
-    Profile, ProfileGroup, ProfileSettings, ProfilesDocument, template_profile,
+    template_profile, Profile, ProfileGroup, ProfileSettings, ProfilesDocument,
 };
+use zap_ng_ssh_manager::SshSecretStoreError;
 use zeroize::Zeroizing;
 
 use super::*;

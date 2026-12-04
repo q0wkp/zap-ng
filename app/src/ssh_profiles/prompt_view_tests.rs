@@ -8,9 +8,9 @@ use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
 use warpui::platform::WindowStyle;
 use warpui::{App, EntityIdSet, WindowId, WindowInvalidation};
-use zap_ng_ssh_manager::SecretKind;
-use zap_ng_ssh_manager::profiles::ChangedHostKey;
 use zap_ng_ssh_manager::profiles::askpass::AskpassReply;
+use zap_ng_ssh_manager::profiles::ChangedHostKey;
+use zap_ng_ssh_manager::SecretKind;
 
 use super::*;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;

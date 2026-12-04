@@ -25,14 +25,14 @@ pub mod widgets;
 
 pub use askpass::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent};
 pub use editor::{SshProfileEditor, SshProfileEditorEvent};
-pub use launch::{SshProfileLaunch, plan_ssh_launch, plan_ssh_launch_again};
+pub use launch::{plan_ssh_launch, plan_ssh_launch_again, SshProfileLaunch};
 pub(crate) use model::legacy_hosts_in_database;
 pub use model::{SshProfiles, SshProfilesEvent};
 pub use prompt_view::{SshPromptEvent, SshPromptView, UsernameRequest};
-pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};
 #[cfg(feature = "integration_tests")]
 pub use selector_view::SshProfileSelectorAction;
-pub use session::{SshSessions, backspace_bytes};
+pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};
+pub use session::{backspace_bytes, SshSessions};
 pub use session_toolbar::SshSessionToolbar;
 
 /// What the profile editor is opened on.

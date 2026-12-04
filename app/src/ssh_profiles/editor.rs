@@ -22,9 +22,9 @@ use warpui::{
     ViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    AuthMethod, BackspaceMode, ConnectionMode, CredentialKind, ForwardType, LocalAlgorithms,
-    ResolvedProfile, SecretSlot, SessionEndBehavior, SharedCredential, WarnOnClose,
-    local_algorithms, passphrase_slot, password_slot,
+    local_algorithms, passphrase_slot, password_slot, AuthMethod, BackspaceMode, ConnectionMode,
+    CredentialKind, ForwardType, LocalAlgorithms, ResolvedProfile, SecretSlot, SessionEndBehavior,
+    SharedCredential, WarnOnClose,
 };
 use zap_ng_ssh_manager::{KeychainSecretStore, SecretKind, SshSecretStore};
 

@@ -7,13 +7,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use warpui::{SingletonEntity, ViewContext, ViewHandle};
-use zap_ng_ssh_manager::profiles::{Profile, asks_for_user};
+use zap_ng_ssh_manager::profiles::{asks_for_user, Profile};
 
 use super::{DismissibleToast, NewTerminalOptions, PanesLayout, Workspace};
 use crate::settings_view::SettingsSection;
 use crate::ssh_profiles::{
-    SshProfileSelector, SshProfileSelectorEvent, SshProfiles, SshPromptEvent, UsernameRequest,
-    plan_ssh_launch,
+    plan_ssh_launch, SshProfileSelector, SshProfileSelectorEvent, SshProfiles, SshPromptEvent,
+    UsernameRequest,
 };
 
 impl Workspace {
