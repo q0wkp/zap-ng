@@ -9,6 +9,7 @@
 
 pub mod db;
 pub mod node_secrets;
+pub mod profiles;
 pub mod repository;
 pub mod secrets;
 pub mod ssh_command;
