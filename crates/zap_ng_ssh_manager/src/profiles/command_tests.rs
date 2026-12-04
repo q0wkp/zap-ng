@@ -261,7 +261,7 @@ fn proxies_become_a_proxy_command() {
     };
     assert_eq!(
         args_with(&ProfilesDocument::default(), &http, None, &options).join(" "),
-        "-o ProxyCommand='/opt/zap ng/zap-ng' http proxy 3128 %h %p -- h"
+        "-o ProxyCommand='/opt/zap ng/zap-ng' ssh-proxy http proxy 3128 %h %p -- h"
     );
 }
 

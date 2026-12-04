@@ -531,6 +531,13 @@ fn apply_scroll_multiplier(event: &mut Event, app: &AppContext) {
 
 /// Runs the app. If a subcommand was requested, it'll be run instead of the main application.
 pub fn run() -> Result<()> {
+    // Started by ssh as its proxy command: reach the host through the SOCKS or HTTP proxy.
+    if let Some(status) =
+        zap_ng_ssh_manager::profiles::proxy::run_if_proxy_helper(std::env::args())
+    {
+        std::process::exit(status);
+    }
+
     // Started by ssh as its askpass program: pass ssh's question on to the running
     // application, print the answer and leave.
     if let Some(status) = zap_ng_ssh_manager::profiles::askpass::run_if_askpass(

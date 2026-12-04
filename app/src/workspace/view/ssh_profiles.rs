@@ -34,6 +34,9 @@ impl Workspace {
         let options = CommandOptions {
             verify_host_keys: document.options.verify_host_keys,
             agent_path: document.options.agent_path.clone(),
+            proxy_helper: std::env::current_exe()
+                .ok()
+                .map(|program| program.to_string_lossy().to_string()),
             ..Default::default()
         };
         let command = match ssh_command(

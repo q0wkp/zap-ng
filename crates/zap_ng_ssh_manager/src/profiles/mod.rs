@@ -13,6 +13,7 @@ pub mod login_script;
 pub mod migrate;
 pub mod openssh;
 pub mod prompts;
+pub mod proxy;
 pub mod questions;
 pub mod quick_connect;
 pub mod selector;

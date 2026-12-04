@@ -38,7 +38,8 @@ pub struct CommandOptions {
     /// reuses its session.
     pub control_path: Option<String>,
     /// The program that connects through a SOCKS or HTTP proxy, called as
-    /// `<program> <socks5|http> <proxy host> <proxy port> %h %p`. Without it, `nc` is used.
+    /// `<program> ssh-proxy <socks5|http> <proxy host> <proxy port> %h %p`. Without it, `nc`
+    /// is used.
     pub proxy_helper: Option<String>,
     /// The agent's socket, in place of `SSH_AUTH_SOCK`.
     pub agent_path: String,
@@ -175,7 +176,7 @@ impl Builder<'_> {
         let helper =
             |kind: &str, flag: &str, host: &str, port: u16| match &self.options.proxy_helper {
                 Some(program) => format!(
-                    "{} {kind} {} {port} %h %p",
+                    "{} ssh-proxy {kind} {} {port} %h %p",
                     shell_quote(program).replace('%', "%%"),
                     shell_quote(host).replace('%', "%%"),
                 ),
