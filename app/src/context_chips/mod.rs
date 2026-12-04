@@ -214,7 +214,7 @@ impl ContextChipKind {
     pub fn to_chip(&self) -> Option<ContextChip> {
         match self {
             Self::WorkingDirectory => Some(ContextChip::builtin_with_runtime_policy(
-                "Working Directory",
+                crate::t!("context-chip-title-working-directory"),
                 builtins::working_directory,
                 RefreshConfig::OnDemandOnly,
                 ChipRuntimePolicy::new(
@@ -228,7 +228,7 @@ impl ContextChipKind {
                 ),
             )),
             Self::Username => Some(ContextChip::builtin_with_runtime_policy(
-                "User",
+                crate::t!("context-chip-title-user"),
                 builtins::username,
                 RefreshConfig::OnDemandOnly,
                 ChipRuntimePolicy::new(
@@ -239,7 +239,7 @@ impl ContextChipKind {
                 ),
             )),
             Self::Hostname => Some(ContextChip::builtin_with_runtime_policy(
-                "Host",
+                crate::t!("context-chip-title-host"),
                 builtins::hostname,
                 RefreshConfig::OnDemandOnly,
                 ChipRuntimePolicy::new(
@@ -250,7 +250,7 @@ impl ContextChipKind {
                 ),
             )),
             Self::VirtualEnvironment => Some(ContextChip::builtin_with_runtime_policy(
-                "Python Virtualenv",
+                crate::t!("context-chip-title-python-virtualenv"),
                 builtins::virtual_environment,
                 RefreshConfig::OnDemandOnly,
                 ChipRuntimePolicy::new(
@@ -264,7 +264,7 @@ impl ContextChipKind {
                 ),
             )),
             Self::CondaEnvironment => Some(ContextChip::builtin_with_runtime_policy(
-                "Conda Environment",
+                crate::t!("context-chip-title-conda-environment"),
                 builtins::conda_environment,
                 RefreshConfig::OnDemandOnly,
                 ChipRuntimePolicy::new(
@@ -278,7 +278,7 @@ impl ContextChipKind {
                 ),
             )),
             Self::NodeVersion => Some(ContextChip::builtin_with_runtime_policy(
-                "Node.js Version",
+                crate::t!("context-chip-title-node-version"),
                 builtins::node_version,
                 RefreshConfig::OnDemandOnly,
                 ChipRuntimePolicy::new(
@@ -292,17 +292,17 @@ impl ContextChipKind {
                 ),
             )),
             Self::Date => Some(ContextChip::builtin(
-                "Date",
+                crate::t!("context-chip-title-date"),
                 builtins::date,
                 DATE_REFRESH_CONFIG,
             )),
             Self::Time12 => Some(ContextChip::builtin(
-                "Time (12-hour format)",
+                crate::t!("context-chip-title-time-12"),
                 builtins::time12,
                 TIME_REFRESH_CONFIG,
             )),
             Self::Time24 => Some(ContextChip::builtin(
-                "Time (24-hour format)",
+                crate::t!("context-chip-title-time-24"),
                 builtins::time24,
                 TIME_REFRESH_CONFIG,
             )),
@@ -311,20 +311,20 @@ impl ContextChipKind {
                 None
             }
             Self::ShellGitBranch => Some(ContextChip::shell_builtin(
-                "Git Branch",
+                crate::t!("context-chip-title-git-branch"),
                 builtins::shell_git_branch(),
                 Some(builtins::shell_other_git_branches()),
                 GIT_REFRESH_CONFIG,
             )),
             Self::GitBranchStatus => Some(ContextChip::shell_builtin(
-                "Git Branch Status",
+                crate::t!("context-chip-title-git-branch-status"),
                 builtins::shell_git_branch_status(),
                 None,
                 GIT_REFRESH_CONFIG,
             )),
             Self::GitDiffStats => Some(
                 ContextChip::shell_builtin(
-                    "Git Diff Stats",
+                    crate::t!("context-chip-title-git-diff-stats"),
                     builtins::shell_git_line_changes(),
                     None,
                     GIT_REFRESH_CONFIG,
@@ -333,40 +333,40 @@ impl ContextChipKind {
             ),
             Self::GithubPullRequest if !FeatureFlag::GithubPrPromptChip.is_enabled() => None,
             Self::GithubPullRequest => Some(ContextChip::builtin(
-                "GitHub Pull Request",
+                crate::t!("context-chip-title-github-pull-request"),
                 |_| None,
                 RefreshConfig::OnDemandOnly,
             )),
             Self::KubernetesContext => Some(ContextChip::shell_builtin(
-                "Kubernetes Context",
+                crate::t!("context-chip-title-kubernetes-context"),
                 builtins::kubernetes_current_context(),
                 None,
                 RefreshConfig::OnDemandOnly,
             )),
             Self::SvnBranch => Some(ContextChip::shell_builtin(
-                "Svn Branch",
+                crate::t!("context-chip-title-svn-branch"),
                 builtins::svn_branch_context(),
                 None,
                 RefreshConfig::OnDemandOnly,
             )),
             Self::SvnDirtyItems => Some(ContextChip::shell_builtin(
-                "Svn Uncommitted File Count",
+                crate::t!("context-chip-title-svn-dirty-items"),
                 builtins::svn_dirty_items(),
                 None,
                 RefreshConfig::OnDemandOnly,
             )),
             Self::Ssh => Some(ContextChip::builtin(
-                "Remote Login",
+                crate::t!("context-chip-title-remote-login"),
                 builtins::ssh_session,
                 RefreshConfig::OnDemandOnly,
             )),
             Self::Subshell => Some(ContextChip::builtin(
-                "subshell",
+                crate::t!("context-chip-title-subshell"),
                 builtins::subshell,
                 RefreshConfig::OnDemandOnly,
             )),
             Self::AgentPlanAndTodoList => Some(ContextChip::builtin(
-                "Agent Plan and Todo List",
+                crate::t!("context-chip-title-agent-plan"),
                 |_| Some(ChipValue::Text(String::new())),
                 RefreshConfig::OnDemandOnly,
             )),
@@ -425,7 +425,9 @@ impl ContextChipKind {
             Self::SvnDirtyItems => ChipValue::Text("3".to_string()),
             Self::Ssh => ChipValue::Text("alice@127.0.0.1".to_string()),
             Self::Subshell => ChipValue::Text("bash".to_string()),
-            Self::AgentPlanAndTodoList => ChipValue::Text("Plan and Todo List".to_string()),
+            Self::AgentPlanAndTodoList => {
+                ChipValue::Text(crate::t!("context-chip-placeholder-plan"))
+            }
         }
     }
 

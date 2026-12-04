@@ -56,6 +56,8 @@ fn git_status_metadata(branch: &str) -> GitStatusMetadata {
 
 #[test]
 fn test_context_menu_items() {
+    // The menu's labels are compared below.
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         app.add_singleton_model(|_| {
             Prompt::mock_with(
