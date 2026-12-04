@@ -15,7 +15,7 @@ Choose one of three kinds of storage:
 | A secret GitHub or Gitee gist | small Drives | the gist is read and written whole, so it grows slow as Drive grows |
 
 The gist used for Drive is its own (described as `ZapNG Drive (encrypted)`), apart from the gist that syncs SSH
-hosts.
+profiles.
 
 ## Encryption
 

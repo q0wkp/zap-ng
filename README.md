@@ -18,6 +18,7 @@ ZapNG is a local-first agentic terminal for Linux and macOS, forked from [Warp](
 - [Overview](#overview)
 - [Features](#features)
 - [Configuration](#configuration)
+- [SSH profiles](#ssh-profiles)
 - [SSH extension](#ssh-extension)
 - [Plugins](#plugins)
 - [Logs](#logs)
@@ -38,7 +39,7 @@ ZapNG aims to be a superset of Warp, apart from the Warp features Zap removed on
 
 - **Your own model providers**: agents talk to the providers you configure, with a built-in catalog of models, support for Ollama, an inspector for the requests sent, prompt overrides per profile, and redaction of secrets in what is sent.
 - **Other vendors' CLI agents**: CLI agents run in the terminal with ZapNG's agent interface, also inside zmx sessions.
-- **SSH manager**: saved hosts with their credentials in the system keychain, a file browser over SFTP, and the zmx sessions of a host to attach to.
+- **SSH profiles**: the hosts you connect to, kept as profiles in groups that pass their settings down, opened from a tree in the left panel or a selector, with a file browser over SFTP, port forwarding and jump hosts. See [SSH profiles](#ssh-profiles).
 - **Image previews**: clicking a path to an image shows a thumbnail in the link's tooltip, also for a path on an SSH host.
 - **SSH extension**: ZapNG installs its own extension, zapify, on a host you connect to, and can instead use Warp's official extension where the host has it. See [SSH extension](#ssh-extension).
 - **Plugins**: WebAssembly components that run in a sandbox. See [Plugins](#plugins).
@@ -55,9 +56,43 @@ ZapNG keeps its settings in two files in the same directory, `~/.config/zap-ng` 
 | File | Holds |
 |------|-------|
 | `settings.toml` | The settings Warp has, under the paths Warp gives them, so that the file stays interchangeable with Warp's |
-| `zap-ng.toml` | The settings only ZapNG has (model providers, BYOP, CLI agents, the interface language and fonts, the proxy, the SSH manager, sync, updates), and what concerns plugins and the log files' size |
+| `zap-ng.toml` | The settings only ZapNG has (model providers, BYOP, CLI agents, the interface language and fonts, the proxy, SSH sessions, sync, updates), and what concerns plugins and the log files' size |
 
 Both files are watched: a change takes effect without a restart.
+
+## SSH profiles
+
+A profile is a host to connect to with its settings. Profiles live in groups, and a setting a profile leaves unset is taken from its group, then from the defaults for all profiles, so that a user name, a key or a jump host is set once for many hosts. The hosts of `~/.ssh/config` are listed too, in the group Imported from .ssh/config, and connect as `ssh <alias>` does.
+
+| To | Do |
+|----|----|
+| Browse the profiles | Open the tree in the left panel (`ctrl-5` on macOS, `alt-5` on Linux). A double click or Enter connects; the menu of a row edits, duplicates, moves, hides or deletes it, and opens its files over SFTP |
+| Connect quickly | Open the selector (`cmd-e` on macOS, `alt-shift-e` on Linux), type a part of a name or host, and press Enter. An address typed there, `[<USER>@]<HOST>[:<PORT>]`, connects without a profile |
+| Manage them all | Settings > SSH profiles lists every profile and group, creates one from scratch or from an existing one, and holds the defaults and the options of the manager |
+
+A profile is edited in a dialog with these tabs:
+
+| Tab | Holds |
+|-----|-------|
+| General | How the host is reached (directly, through a jump host, a proxy command, a SOCKS or an HTTP proxy), the host, port and user, how to authenticate (password, private keys, the agent, keyboard-interactive), a shared credential, the root password, the zmx session to attach to, notes |
+| Ports | The ports forwarded when the session starts: local, remote and dynamic (SOCKS) |
+| Advanced | Agent and X11 forwarding, hiding the host's greeting, reusing one connection for further tabs, the directory to start in, the terminal type, keepalive and timeouts |
+| Ciphers | The key exchange, host key, cipher, MAC and compression algorithms to allow; an empty list leaves the choice to ssh |
+| Colors | The colour scheme of the profile's tabs |
+| Login scripts | Text to send when the output shows an expected string |
+| Input | What the backspace key sends |
+
+Connections are made by the system's `ssh`. What it asks (a password, a key's passphrase, a one-time code, whether to trust a host key) is shown in a dialog of ZapNG's, where a password or passphrase can be remembered in the system keychain. When a host's key differs from the one known, ZapNG shows both fingerprints and connects only once you accept the new key.
+
+A connected tab has a toolbar that names the host and reconnects, opens the host's files over SFTP, and lists the forwarded ports, where a forward can be added to or removed from the running session. When a session ends, the tab stays, closes or reconnects as the profile says.
+
+Beyond the settings named above, a profile can have:
+
+- a zmx session, attached to after login, so that a restored tab comes back to the same shell;
+- a shared credential, a user name with a password or a key that several profiles use;
+- the root password, typed for you when `su` asks for it on that host.
+
+The profiles are stored in `ssh-profiles.toml` beside the settings files, their passwords and passphrases in the system keychain. Settings > Cloud Sync can keep the profiles and their secrets in a secret gist, encrypted.
 
 ## SSH extension
 
