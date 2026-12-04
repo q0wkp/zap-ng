@@ -129,7 +129,10 @@ fn a_value_zap_named_after_itself_gets_the_name_zap_ng_reads() {
         "[code.editor.open_file_editor]\nexternal_editor = \"zed\"\n",
         "[code]\nother = \"zap\"\n",
     ] {
-        assert_eq!(rename_values(text, &values()).unwrap(), (text.to_owned(), 0));
+        assert_eq!(
+            rename_values(text, &values()).unwrap(),
+            (text.to_owned(), 0)
+        );
     }
     assert!(rename_values("not [toml", &values()).is_err());
 }
@@ -185,28 +188,30 @@ fn the_directories_of_a_zap_install_are_copied() {
 }
 
 #[test]
-fn the_fingerprint_follows_zaps_settings_files() {
+fn the_time_zaps_settings_were_modified_is_that_of_the_newest_settings_file() {
     let home = tempfile::tempdir().unwrap();
     let home = home.path();
-    assert_eq!(settings_fingerprint(home), "");
+    assert_eq!(settings_modified(home), None);
     std::fs::create_dir_all(home.join(".zap/themes")).unwrap();
-    std::fs::write(home.join(".zap/themes/mine.yaml"), "a").unwrap();
-    assert_eq!(settings_fingerprint(home), "");
-
-    std::fs::write(home.join(".zap/settings.toml"), ZAP_SETTINGS).unwrap();
-    let first = settings_fingerprint(home);
-    assert!(first.starts_with(".zap/settings.toml "), "{first}");
-    assert_eq!(first, settings_fingerprint(home));
+    std::fs::create_dir_all(home.join(".config/zap")).unwrap();
     // Another file of the directory is no setting.
-    std::fs::write(home.join(".zap/themes/mine.yaml"), "b").unwrap();
-    assert_eq!(first, settings_fingerprint(home));
+    std::fs::write(home.join(".zap/themes/mine.yaml"), "a").unwrap();
+    assert_eq!(settings_modified(home), None);
 
-    std::fs::write(
-        home.join(".zap/settings.toml"),
-        ZAP_SETTINGS.replace("Dracula", "Nord"),
-    )
-    .unwrap();
-    assert_ne!(first, settings_fingerprint(home));
+    let at = |seconds: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+    for (file, seconds) in [
+        (".zap/settings.toml", 1_700_000_000),
+        (".config/zap/settings.toml", 1_800_000_000),
+    ] {
+        std::fs::write(home.join(file), ZAP_SETTINGS).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(home.join(file))
+            .unwrap()
+            .set_modified(at(seconds))
+            .unwrap();
+    }
+    assert_eq!(settings_modified(home), Some(1_800_000_000));
 }
 
 #[test]

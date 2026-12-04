@@ -129,22 +129,20 @@ fn adapt_settings(
     }
 }
 
-/// A text that changes whenever one of Zap's settings files under `home` changes, appears or
-/// goes away: a line for each, with the file and a hash of what it holds. Empty when Zap has
-/// no settings file.
-pub fn settings_fingerprint(home: &Path) -> String {
-    let mut fingerprint = String::new();
-    for (zap, _) in DIRECTORIES {
-        let Ok(contents) = std::fs::read(home.join(zap).join(SETTINGS_FILE_NAME)) else {
-            continue;
-        };
-        // FNV-1a, 64 bits: enough to tell two versions of a file apart.
-        let hash = contents.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
-        });
-        fingerprint.push_str(&format!("{zap}/{SETTINGS_FILE_NAME} {hash:016x}\n"));
-    }
-    fingerprint
+/// When the newest of Zap's settings files under `home` was last modified, in seconds since
+/// 1970; `None` when Zap has no settings file.
+pub fn settings_modified(home: &Path) -> Option<u64> {
+    DIRECTORIES
+        .iter()
+        .filter_map(|(zap, _)| {
+            std::fs::metadata(home.join(zap).join(SETTINGS_FILE_NAME))
+                .and_then(|metadata| metadata.modified())
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()
+        })
+        .map(|since_epoch| since_epoch.as_secs())
+        .max()
 }
 
 fn copy_dir(from: &Path, to: &Path, report: &mut Report) {

@@ -12,7 +12,7 @@
 mod import;
 
 pub use import::{
-    detect, import_files, import_settings, rename_values, settings_fingerprint, split_settings,
+    detect, import_files, import_settings, rename_values, settings_modified, split_settings,
     Report, DIRECTORIES,
 };
 
@@ -67,7 +67,10 @@ mod guest {
                     let found = crate::detect(home);
                     serde_json::to_string(&found).map_err(|error| error.to_string())
                 }
-                "fingerprint" => Ok(crate::settings_fingerprint(home)),
+                // Empty when Zap has no settings file.
+                "settings-modified" => Ok(crate::settings_modified(home)
+                    .map(|seconds| seconds.to_string())
+                    .unwrap_or_default()),
                 "import" => {
                     let request: ImportRequest =
                         serde_json::from_str(&payload).map_err(|error| error.to_string())?;

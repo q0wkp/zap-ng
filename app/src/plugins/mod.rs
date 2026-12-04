@@ -507,11 +507,7 @@ pub fn run_deferred_calls() {
             Ok(answer) => {
                 log::info!("Plugin {} finished {}: {answer}", call.plugin, call.hook);
                 if call.plugin == zap_import::PLUGIN_ID && call.hook == "import" {
-                    // What Zap's settings look like now is what was imported.
-                    match plugins.call(&call.plugin, "fingerprint", "", DEFERRED_CALL_TIMEOUT) {
-                        Ok(fingerprint) => zap_import::mark_imported(&fingerprint),
-                        Err(error) => log::warn!("{error:#}"),
-                    }
+                    zap_import::mark_imported();
                     if zap_import::is_settings_update(&call.payload) {
                         continue;
                     }

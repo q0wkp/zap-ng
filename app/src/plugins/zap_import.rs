@@ -30,8 +30,8 @@ const ZAP_SETTING_VALUES: &[(&str, &str, &str)] = &[
     ("code.editor.open_code_panels_file_editor", "zap", "warp"),
 ];
 
-/// The file that says a Zap install was imported. It holds what Zap's settings looked like
-/// then, as the plugin's `fingerprint` hook describes them.
+/// The file that says a Zap install was imported. The time it was last written is when: Zap's
+/// settings are offered again once they were modified after it.
 const IMPORTED_FILE_NAME: &str = "imported";
 
 /// The settings of the plugin's manifest: whether to ask, on a start, to import a Zap install
@@ -200,31 +200,45 @@ fn imported_file() -> std::path::PathBuf {
     work_dir().join(PLUGIN_ID).join(IMPORTED_FILE_NAME)
 }
 
-/// Notes that Zap was imported, with what its settings looked like then.
-pub(super) fn mark_imported(fingerprint: &str) {
+/// Notes that Zap's settings, as they are now, were imported or are not wanted.
+pub(super) fn mark_imported() {
     let path = imported_file();
     let result = path
         .parent()
         .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&path, fingerprint));
+        .and_then(|()| std::fs::write(&path, ""));
     if let Err(error) = result {
         log::warn!("Can't write {}: {error}", path.display());
     }
 }
 
-/// What Zap's settings look like now, as the plugin describes them; `None` when the plugin
-/// could not be asked.
-fn settings_fingerprint() -> Option<String> {
+/// When Zap was imported, in seconds since 1970; `None` when it was not.
+fn imported_at() -> Option<u64> {
+    let modified = std::fs::metadata(imported_file()).ok()?.modified().ok()?;
+    Some(
+        modified
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs(),
+    )
+}
+
+/// When Zap's settings were last modified, in seconds since 1970, as the plugin finds it;
+/// `None` when Zap has no settings or the plugin could not be asked.
+fn settings_modified() -> Option<u64> {
     Plugins::load()
-        .and_then(|plugins| plugins.call(PLUGIN_ID, "fingerprint", "", DETECT_TIMEOUT))
-        .inspect_err(|error| log::info!("Not comparing Zap's settings: {error:#}"))
+        .and_then(|plugins| plugins.call(PLUGIN_ID, "settings-modified", "", DETECT_TIMEOUT))
+        .inspect_err(|error| log::info!("Not looking at Zap's settings: {error:#}"))
+        .ok()?
+        .trim()
+        .parse()
         .ok()
 }
 
-/// Whether Zap's settings, described by `now`, are to be offered again after an import that
-/// found them as `imported` describes: they changed, and Zap still has some.
-fn settings_changed(imported: &str, now: &str) -> bool {
-    !now.is_empty() && now != imported
+/// Whether Zap's settings, last modified at `modified`, are to be offered again after an
+/// import at `imported`: only when they were modified later.
+fn settings_changed(imported: u64, modified: Option<u64>) -> bool {
+    modified.is_some_and(|modified| modified > imported)
 }
 
 /// Turns off one of the plugin's questions for the starts to come.
@@ -412,7 +426,7 @@ const RENAME_DATABASE_VALUES: &str = r#"UPDATE panels
 
 /// On the start after an import, tells how to remove what Zap left. Otherwise, while no Zap
 /// install was imported, asks whether to import the one found; and after an import, asks
-/// whether to import Zap's settings again once they are no longer what was imported. The
+/// whether to import Zap's settings again once they were modified after the import. The
 /// plugin's settings turn either question off. Looking at Zap's files happens in the
 /// background; the question appears in the window that was opened first.
 pub fn offer_zap_import(ctx: &mut ViewContext<Workspace>) {
@@ -425,13 +439,13 @@ pub fn offer_zap_import(ctx: &mut ViewContext<Workspace>) {
         });
         return;
     }
-    match std::fs::read_to_string(imported_file()) {
-        Ok(imported) => {
+    match imported_at() {
+        Some(imported) => {
             if super::setting_enabled(PLUGIN_ID, ASK_TO_UPDATE) {
                 offer_settings_update(imported, ctx);
             }
         }
-        Err(_) => {
+        None => {
             if super::setting_enabled(PLUGIN_ID, ASK_TO_IMPORT) {
                 look_and_offer(false, ctx);
             }
@@ -439,15 +453,15 @@ pub fn offer_zap_import(ctx: &mut ViewContext<Workspace>) {
     }
 }
 
-/// Asks whether to import Zap's settings again, when they are no longer what `imported`
-/// describes.
-fn offer_settings_update(imported: String, ctx: &mut ViewContext<Workspace>) {
+/// Asks whether to import Zap's settings again, when they were modified after the import at
+/// `imported`.
+fn offer_settings_update(imported: u64, ctx: &mut ViewContext<Workspace>) {
     ctx.spawn(
-        async { settings_fingerprint() },
-        move |workspace, now, ctx| {
-            let Some(now) = now.filter(|now| settings_changed(&imported, now)) else {
+        async { settings_modified() },
+        move |workspace, modified, ctx| {
+            if !settings_changed(imported, modified) {
                 return;
-            };
+            }
             let dialog = AlertDialogWithCallbacks::for_app(
                 crate::t!("zap-import-update-title"),
                 crate::t!("zap-import-update-body"),
@@ -456,9 +470,7 @@ fn offer_settings_update(imported: String, ctx: &mut ViewContext<Workspace>) {
                         start_settings_update(app)
                     }),
                     // Zap's settings as they are now are not offered again; a later change is.
-                    ModalButton::for_app(crate::t!("zap-import-update-skip"), move |_| {
-                        mark_imported(&now)
-                    }),
+                    ModalButton::for_app(crate::t!("zap-import-update-skip"), |_| mark_imported()),
                     // The last button is the one Escape presses: nothing is noted, so the
                     // question comes again on the next start.
                     ModalButton::for_app(crate::t!("zap-import-offer-later"), |_| {}),

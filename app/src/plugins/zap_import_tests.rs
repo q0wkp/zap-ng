@@ -44,17 +44,12 @@ fn removal_command_quotes_each_directory() {
 }
 
 #[test]
-fn zaps_settings_are_offered_again_only_once_they_changed() {
-    let imported = ".zap/settings.toml 0000000000000001\n";
-    assert!(!settings_changed(imported, imported));
-    assert!(settings_changed(
-        imported,
-        ".zap/settings.toml 0000000000000002\n"
-    ));
-    // An import that found no settings file, and one appearing later.
-    assert!(settings_changed("", imported));
-    // Zap's settings are gone: nothing to import.
-    assert!(!settings_changed(imported, ""));
+fn zaps_settings_are_offered_again_only_once_modified_after_the_import() {
+    assert!(settings_changed(1_000, Some(1_001)));
+    assert!(!settings_changed(1_000, Some(1_000)));
+    assert!(!settings_changed(1_000, Some(999)));
+    // Zap has no settings file: nothing to import.
+    assert!(!settings_changed(1_000, None));
 }
 
 #[test]

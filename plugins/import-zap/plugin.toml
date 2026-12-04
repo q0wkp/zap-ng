@@ -2,7 +2,7 @@ id = "import-zap"
 version = "0.1.0"
 api = "0.1"
 wasm = "import_zap.wasm"
-hooks = ["detect", "fingerprint", "import"]
+hooks = ["detect", "import", "settings-modified"]
 
 [capabilities]
 # Where Zap kept its files, on Linux and on macOS.
@@ -77,7 +77,7 @@ ja = "起動時に Zap の設定を再インポートするか確認する"
 ru = "Спрашивать при запуске, импортировать ли настройки Zap заново"
 
 [settings.description]
-en = "After an import, once Zap's settings file is no longer what was imported."
-zh-CN = "导入之后，当 Zap 的设置文件与导入时不再相同时询问。"
-ja = "インポート後、Zap の設定ファイルがインポート時と異なるようになった場合に確認します。"
-ru = "После импорта, когда файл настроек Zap перестал совпадать с импортированным."
+en = "After an import, once Zap's settings file was changed later than the import."
+zh-CN = "导入之后，当 Zap 的设置文件在导入后又有改动时询问。"
+ja = "インポート後に Zap の設定ファイルが変更された場合に確認します。"
+ru = "После импорта, когда файл настроек Zap был изменён позже импорта."
