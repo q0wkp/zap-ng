@@ -9,26 +9,84 @@ use std::sync::Arc;
 
 use warpui::{SingletonEntity, ViewContext};
 use zap_ng_ssh_manager::profiles::{
-    CommandOptions, Launch, LoginUser, Profile, after_login_line, control_path, login_user,
-    ssh_command,
+    CommandOptions, Launch, LoginUser, Profile, after_login_line, asks_for_user, control_path,
+    login_user, ssh_command,
 };
 
 use super::{DismissibleToast, NewTerminalOptions, PanesLayout, Workspace};
-use crate::ssh_profiles::{SshAskpass, SshProfiles};
+use crate::ssh_profiles::{SshAskpass, SshProfiles, SshPromptEvent, UsernameRequest};
 
 impl Workspace {
     /// Opens a tab connected to `profile`. `note_recent` puts the profile at the head of the
-    /// recent ones, as launching from the selector or the tree does.
+    /// recent ones, as launching from the selector or the tree does. A profile that names no
+    /// user is connected to once the user has said who to log in as.
     pub fn launch_ssh_profile(
         &mut self,
         profile: &Profile,
         note_recent: bool,
         ctx: &mut ViewContext<Self>,
     ) {
+        let request = {
+            let document = SshProfiles::as_ref(ctx).document();
+            let resolved = document.resolve(profile);
+            asks_for_user(document, &resolved).then(|| UsernameRequest {
+                profile: profile.clone(),
+                note_recent,
+                profile_name: resolved.name.clone(),
+                host: resolved.settings.host.clone(),
+            })
+        };
+        match request {
+            Some(request) => self.ssh_prompt.update(ctx, |prompt, ctx| {
+                prompt.ask_username(request, ctx);
+            }),
+            None => self.launch_ssh_profile_as(profile, None, note_recent, ctx),
+        }
+    }
+
+    /// What the dialog for ssh's questions reports.
+    pub(super) fn handle_ssh_prompt_event(
+        &mut self,
+        event: &SshPromptEvent,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        match event {
+            SshPromptEvent::Changed => {}
+            SshPromptEvent::Closed => self.focus_active_tab(ctx),
+            SshPromptEvent::Username { request, user } => match user {
+                Some(user) => self.launch_ssh_profile_as(
+                    &request.profile,
+                    Some(user.clone()),
+                    request.note_recent,
+                    ctx,
+                ),
+                None => self.toast_stack.update(ctx, |toast_stack, ctx| {
+                    toast_stack.add_ephemeral_toast(
+                        DismissibleToast::error(crate::t!("ssh-profiles-prompt-no-username")),
+                        ctx,
+                    );
+                }),
+            },
+        }
+        ctx.notify();
+    }
+
+    /// Opens a tab connected to `profile`, logging in as `asked_user` when the user was
+    /// asked for one, otherwise as the profile says.
+    fn launch_ssh_profile_as(
+        &mut self,
+        profile: &Profile,
+        asked_user: Option<String>,
+        note_recent: bool,
+        ctx: &mut ViewContext<Self>,
+    ) {
         let profiles = SshProfiles::as_ref(ctx);
         let document = profiles.document();
         let resolved = document.resolve(profile);
-        let user = match login_user(&resolved.settings.user, |name| std::env::var(name).ok()) {
+        // A name given in the dialog is read as the profile's setting is: `$NAME` stands
+        // for an environment variable.
+        let named = asked_user.as_deref().unwrap_or(&resolved.settings.user);
+        let user = match login_user(named, |name| std::env::var(name).ok()) {
             LoginUser::Named(user) => Some(user),
             LoginUser::Ask => None,
         };
@@ -66,7 +124,8 @@ impl Workspace {
                 return;
             }
         };
-        let launch = Launch::new(document, &resolved, user.as_deref().unwrap_or_default());
+        let mut launch = Launch::new(document, &resolved, user.as_deref().unwrap_or_default());
+        launch.ssh_args = command.args.clone();
 
         let after_login = after_login_line(&resolved.settings);
 

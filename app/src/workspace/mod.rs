@@ -98,6 +98,7 @@ pub fn init(app: &mut AppContext) {
     view::openwarp_launch_modal::init(app);
     view::feature_intro_modal::init(app);
     view::codex_modal::init(app);
+    crate::ssh_profiles::prompt_view::init(app);
     view::global_search::view::GlobalSearchView::init(app);
     view::right_panel::RightPanelView::init(app);
     header_toolbar_editor::init(app);

@@ -10,12 +10,22 @@ use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::mpsc;
+use std::time::Duration;
 
 use uuid::Uuid;
 use warpui::{Entity, ModelContext, SingletonEntity};
 use zap_ng_ssh_manager::KeychainSecretStore;
 use zap_ng_ssh_manager::profiles::askpass::{AskpassReply, AskpassRequest, SOCKET_ENV, TOKEN_ENV};
-use zap_ng_ssh_manager::profiles::{Launch, Outcome, Question, Questions};
+use zap_ng_ssh_manager::profiles::{
+    Launch, OneTimeHostKey, Outcome, PromptChoice, Question, Questions, SshPrompt, prompt_answer,
+    user_known_hosts_files,
+};
+
+/// How long ssh is given to record a host key accepted for one connection, and how often
+/// the known hosts files are looked at meanwhile. ssh writes the key right after it reads
+/// the answer, so the first looks find it.
+const HOST_KEY_RECORDED_WITHIN: Duration = Duration::from_secs(15);
+const HOST_KEY_LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// A question on its way from the askpass process, with where its reply goes.
 type Incoming = (AskpassRequest, mpsc::Sender<AskpassReply>);
@@ -140,6 +150,89 @@ impl SshAskpass {
     /// The question the user is to answer next.
     pub fn first_pending(&self) -> Option<&Question> {
         self.pending.first().map(|(question, _)| question)
+    }
+
+    /// Whether the question `id` still waits for its answer.
+    pub fn is_pending(&self, id: u64) -> bool {
+        self.pending.iter().any(|(question, _)| question.id == id)
+    }
+
+    /// Answers the waiting question `id` with what the user chose in its dialog;
+    /// `remember_ticked` is the state of the dialog's "Remember" box.
+    pub fn choose(
+        &mut self,
+        id: u64,
+        choice: &PromptChoice,
+        remember_ticked: bool,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some((question, _)) = self.pending.iter().find(|(question, _)| question.id == id)
+        else {
+            return;
+        };
+        let answer = prompt_answer(question, choice, remember_ticked);
+        if answer.forget_host_key {
+            self.accept_host_key_once(id, ctx);
+        } else {
+            self.answer(id, answer.reply, answer.remember, ctx);
+        }
+    }
+
+    /// Accepts the host key the waiting question `id` asks about for this connection
+    /// only: ssh is told `yes`, and what it then records is removed again.
+    fn accept_host_key_once(&mut self, id: u64, ctx: &mut ModelContext<Self>) {
+        let Some(index) = self
+            .pending
+            .iter()
+            .position(|(question, _)| question.id == id)
+        else {
+            return;
+        };
+        let (question, reply) = self.pending.remove(index);
+        let fingerprint = match &question.prompt {
+            SshPrompt::HostKey { fingerprint, .. } => fingerprint.clone(),
+            _ => String::new(),
+        };
+        let ssh_args = self
+            .questions
+            .launch(&question.token)
+            .map(|launch| launch.ssh_args.clone())
+            .filter(|args| !args.is_empty());
+        // Asking ssh for its files and waiting for it to write take time: off this thread.
+        // The files are read before ssh gets its answer, so that what it adds can be told
+        // from what was there.
+        let work = move || {
+            let files = user_known_hosts_files(ssh_args.as_deref());
+            let once = OneTimeHostKey::watch(files, &fingerprint);
+            let _ = reply.send(AskpassReply::Answer("yes".to_string()));
+            if !once.forget_within(HOST_KEY_RECORDED_WITHIN, HOST_KEY_LOOK_EVERY) {
+                log::warn!(
+                    "ssh profiles: found no host key to remove after accepting one just once"
+                );
+            }
+        };
+        if let Err(error) = std::thread::Builder::new()
+            .name("ssh-host-key-once".into())
+            .spawn(work)
+        {
+            // The reply went with the closure: ssh takes the question as declined, which
+            // keeps the key out as well.
+            log::warn!("ssh profiles: could not accept a host key just once: {error}");
+        }
+        ctx.emit(SshAskpassEvent::PendingChanged);
+    }
+
+    /// Puts `question` among those waiting for the user, as ssh's askpass process does.
+    #[cfg(test)]
+    pub fn ask_for_test(
+        &mut self,
+        question: Question,
+        ctx: &mut ModelContext<Self>,
+    ) -> mpsc::Receiver<AskpassReply> {
+        let (reply, answer) = mpsc::channel();
+        self.pending.push((question, reply));
+        ctx.emit(SshAskpassEvent::PendingChanged);
+        answer
     }
 
     /// Answers the waiting question `id`: `Some` with the user's answer, saved when

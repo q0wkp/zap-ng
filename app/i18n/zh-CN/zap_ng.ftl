@@ -4058,3 +4058,24 @@ zap-import-offer-sync-body = Zap 把数据同步到描述为 ZAP_CONFIG 的 gist
 zap-import-offer-sync-copy = 导入，并复制一份同步的 gist
 zap-import-offer-sync-rename = 导入，并把同步的 gist 改名
 zap-import-offer-sync-leave = 导入，但不导入同步
+
+# SECTION: ssh-profiles-prompt
+ssh-profiles-prompt-host-key-title = 主机密钥验证
+ssh-profiles-prompt-host-key-current = 当前主机密钥指纹
+ssh-profiles-prompt-host-key-accept-remember = 接受并记住密钥
+ssh-profiles-prompt-host-key-accept-once = 仅接受这一次
+ssh-profiles-prompt-host-key-disconnect = 断开连接
+ssh-profiles-prompt-username-title = 用户名
+ssh-profiles-prompt-username-placeholder = { $host } 的用户名
+ssh-profiles-prompt-no-username = 没有用户名
+ssh-profiles-prompt-password-title = 密码
+ssh-profiles-prompt-password-placeholder = { $user }@{ $host } 的密码
+ssh-profiles-prompt-password-placeholder-no-user = { $host } 的密码
+ssh-profiles-prompt-passphrase-title = 私钥口令
+ssh-profiles-prompt-saved-password-rejected = 已保存的密码未被接受。
+ssh-profiles-prompt-saved-passphrase-rejected = 已保存的口令未被接受。
+ssh-profiles-prompt-remember = 记住
+ssh-profiles-prompt-save-password = 保存密码
+ssh-profiles-prompt-interactive-title = 键盘交互式认证
+ssh-profiles-prompt-response = 回答
+ssh-profiles-prompt-confirm-title = 确认

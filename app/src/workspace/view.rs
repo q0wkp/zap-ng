@@ -976,6 +976,8 @@ pub struct Workspace {
     openwarp_launch_modal: ViewHandle<OpenWarpLaunchModal>,
     feature_intro_modal: ViewHandle<FeatureIntroModal>,
     codex_modal: ViewHandle<CodexModal>,
+    /// The dialog for ssh's questions; drawn while it has one to show.
+    ssh_prompt: ViewHandle<crate::ssh_profiles::SshPromptView>,
     toast_stack: ViewHandle<DismissibleToastStack<WorkspaceAction>>,
     agent_toast_stack: ViewHandle<AgentToastStack>,
     update_toast_stack: ViewHandle<DismissibleToastStack<WorkspaceAction>>,
@@ -2690,6 +2692,11 @@ impl Workspace {
             me.handle_codex_modal_event(event, ctx);
         });
 
+        let ssh_prompt = ctx.add_typed_action_view(crate::ssh_profiles::SshPromptView::new);
+        ctx.subscribe_to_view(&ssh_prompt, |me, _, event, ctx| {
+            me.handle_ssh_prompt_event(event, ctx);
+        });
+
         let require_login_modal = Self::build_require_login_modal(ctx);
 
         let auth_override_warning_modal = Self::build_auth_override_warning_modal(ctx);
@@ -3135,6 +3142,7 @@ impl Workspace {
             openwarp_launch_modal: openwarp_launch_view,
             feature_intro_modal: feature_intro_view,
             codex_modal,
+            ssh_prompt,
             lightbox_view: None,
             hoa_onboarding_flow: None,
             hoa_vtabs_callout_pinned_position: None,
@@ -24474,6 +24482,10 @@ impl View for Workspace {
 
         if self.current_workspace_state.is_codex_modal_open {
             stack.add_child(ChildView::new(&self.codex_modal).finish());
+        }
+
+        if self.ssh_prompt.as_ref(app).is_showing() {
+            stack.add_child(ChildView::new(&self.ssh_prompt).finish());
         }
 
         if let Some(lightbox_view) = &self.lightbox_view {

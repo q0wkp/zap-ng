@@ -4145,3 +4145,24 @@ zap-import-offer-sync-body = Zap synced to a gist described ZAP_CONFIG. ZapNG na
 zap-import-offer-sync-copy = Import, Copy the Synced Gist
 zap-import-offer-sync-rename = Import, Rename the Synced Gist
 zap-import-offer-sync-leave = Import Without the Sync
+
+# SECTION: ssh-profiles-prompt
+ssh-profiles-prompt-host-key-title = Host key verification
+ssh-profiles-prompt-host-key-current = Current host key fingerprint
+ssh-profiles-prompt-host-key-accept-remember = Accept and remember key
+ssh-profiles-prompt-host-key-accept-once = Accept just this once
+ssh-profiles-prompt-host-key-disconnect = Disconnect
+ssh-profiles-prompt-username-title = Username
+ssh-profiles-prompt-username-placeholder = Username for { $host }
+ssh-profiles-prompt-no-username = No username
+ssh-profiles-prompt-password-title = Password
+ssh-profiles-prompt-password-placeholder = Password for { $user }@{ $host }
+ssh-profiles-prompt-password-placeholder-no-user = Password for { $host }
+ssh-profiles-prompt-passphrase-title = Private key passphrase
+ssh-profiles-prompt-saved-password-rejected = The saved password was not accepted.
+ssh-profiles-prompt-saved-passphrase-rejected = The saved passphrase was not accepted.
+ssh-profiles-prompt-remember = Remember
+ssh-profiles-prompt-save-password = Save password
+ssh-profiles-prompt-interactive-title = Keyboard-interactive auth
+ssh-profiles-prompt-response = Response
+ssh-profiles-prompt-confirm-title = Confirmation
