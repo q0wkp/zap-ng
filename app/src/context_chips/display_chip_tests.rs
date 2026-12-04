@@ -119,6 +119,8 @@ fn test_git_branch_tracking_status_parses_status_after_branch_name_with_bullet_d
 
 #[test]
 fn test_git_branch_tracking_status_tooltip_reports_fallback_counts_without_upstream() {
+    // The text is compared below.
+    crate::i18n::init(Some("en"));
     let status = GitBranchTrackingStatus::from_display_text("feature-a • ↑2 ↓1").unwrap();
 
     assert_eq!(
@@ -234,6 +236,8 @@ fn test_git_branch_menu_icon_uses_worktree_icon_for_linked_worktree() {
 
 #[test]
 fn test_create_git_branch_menu_name_quotes_query() {
+    // The text is compared below.
+    crate::i18n::init(Some("en"));
     let item = CreateGitBranch::new("feature/xyz".to_string());
     assert_eq!(item.name(), "Create new branch \"feature/xyz\"");
 }
@@ -253,6 +257,8 @@ fn test_create_git_branch_action_data_returns_branch_name() {
 
 #[test]
 fn test_create_git_branch_trims_whitespace_in_constructor() {
+    // The text is compared below.
+    crate::i18n::init(Some("en"));
     let item = CreateGitBranch::new("  feature/xyz  ".to_string());
     assert_eq!(item.branch_name(), "feature/xyz");
     assert_eq!(item.name(), "Create new branch \"feature/xyz\"");

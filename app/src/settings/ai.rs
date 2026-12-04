@@ -172,7 +172,7 @@ impl VoiceInputToggleKey {
     }
 
     /// Display name for choosing key from the AI settings page.
-    pub fn display_name(&self) -> &'static str {
+    pub fn display_name(&self) -> String {
         // We use the underlying host OS to determine the correct key name to display.
         let (super_key_name, alt_key_name): (&'static str, &'static str) =
             match OperatingSystem::get() {
@@ -182,24 +182,16 @@ impl VoiceInputToggleKey {
             };
 
         match self {
-            VoiceInputToggleKey::None => "None",
-            VoiceInputToggleKey::Fn => "Fn",
-            VoiceInputToggleKey::AltLeft => {
-                Box::leak(format!("{alt_key_name} (Left)").into_boxed_str())
-            }
-            VoiceInputToggleKey::AltRight => {
-                Box::leak(format!("{alt_key_name} (Right)").into_boxed_str())
-            }
-            VoiceInputToggleKey::ControlLeft => "Control (Left)",
-            VoiceInputToggleKey::ControlRight => "Control (Right)",
-            VoiceInputToggleKey::SuperLeft => {
-                Box::leak(format!("{super_key_name} (Left)").into_boxed_str())
-            }
-            VoiceInputToggleKey::SuperRight => {
-                Box::leak(format!("{super_key_name} (Right)").into_boxed_str())
-            }
-            VoiceInputToggleKey::ShiftLeft => "Shift (Left)",
-            VoiceInputToggleKey::ShiftRight => "Shift (Right)",
+            VoiceInputToggleKey::None => crate::t!("common-none"),
+            VoiceInputToggleKey::Fn => "Fn".to_owned(),
+            VoiceInputToggleKey::AltLeft => format!("{alt_key_name} (Left)"),
+            VoiceInputToggleKey::AltRight => format!("{alt_key_name} (Right)"),
+            VoiceInputToggleKey::ControlLeft => "Control (Left)".to_owned(),
+            VoiceInputToggleKey::ControlRight => "Control (Right)".to_owned(),
+            VoiceInputToggleKey::SuperLeft => format!("{super_key_name} (Left)"),
+            VoiceInputToggleKey::SuperRight => format!("{super_key_name} (Right)"),
+            VoiceInputToggleKey::ShiftLeft => "Shift (Left)".to_owned(),
+            VoiceInputToggleKey::ShiftRight => "Shift (Right)".to_owned(),
         }
     }
 
@@ -377,11 +369,13 @@ settings::macros::implement_setting_for_enum!(
 
 impl ThinkingDisplayMode {
     /// Display name for the settings dropdown.
-    pub fn display_name(&self) -> &'static str {
+    pub fn display_name(&self) -> String {
         match self {
-            ThinkingDisplayMode::ShowAndCollapse => "Show & collapse",
-            ThinkingDisplayMode::AlwaysShow => "Always show",
-            ThinkingDisplayMode::NeverShow => "Never show",
+            ThinkingDisplayMode::ShowAndCollapse => {
+                crate::t!("settings-ai-thinking-mode-show-and-collapse")
+            }
+            ThinkingDisplayMode::AlwaysShow => crate::t!("settings-ai-thinking-mode-always-show"),
+            ThinkingDisplayMode::NeverShow => crate::t!("settings-ai-thinking-mode-never-show"),
         }
     }
 

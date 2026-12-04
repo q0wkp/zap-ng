@@ -591,23 +591,30 @@ impl GitBranchTrackingStatus {
     fn tooltip_text(&self) -> String {
         match &self.upstream {
             Some(upstream) if self.is_rebased() => {
-                format!("Tracking {upstream} • branch was rebased")
+                crate::t!(
+                    "context-chip-tracking-rebased",
+                    upstream = upstream.as_str()
+                )
             }
-            Some(upstream) if self.counts_available => format!(
-                "Tracking {upstream} • ahead {}, behind {}",
-                self.ahead, self.behind
+            Some(upstream) if self.counts_available => crate::t!(
+                "context-chip-tracking-counts",
+                upstream = upstream.as_str(),
+                ahead = self.ahead,
+                behind = self.behind
             ),
             Some(upstream) => {
-                format!("Tracking {upstream}; ahead/behind counts are unavailable")
+                crate::t!(
+                    "context-chip-tracking-no-counts",
+                    upstream = upstream.as_str()
+                )
             }
-            None if self.is_rebased() => {
-                "Branch was rebased; upstream name is unavailable".to_string()
-            }
-            None if self.counts_available => format!(
-                "Ahead {}, behind {}; upstream name is unavailable",
-                self.ahead, self.behind
+            None if self.is_rebased() => crate::t!("context-chip-rebased-no-upstream"),
+            None if self.counts_available => crate::t!(
+                "context-chip-counts-no-upstream",
+                ahead = self.ahead,
+                behind = self.behind
             ),
-            None => "No upstream configured".to_string(),
+            None => crate::t!("context-chip-no-upstream"),
         }
     }
 }
@@ -787,7 +794,7 @@ impl GenericMenuItem for CreateGitBranch {
     }
 
     fn name(&self) -> String {
-        format!("Create new branch \"{}\"", self.0)
+        crate::t!("context-chip-create-branch", name = self.0.as_str())
     }
 
     fn icon(&self, _app: &AppContext) -> Option<Icon> {
