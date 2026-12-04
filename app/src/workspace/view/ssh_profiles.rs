@@ -180,20 +180,6 @@ impl Workspace {
         }
     }
 
-    /// Opens a tab connected to the profile `id`, for what still names a host by its id
-    /// alone.
-    pub(super) fn launch_ssh_profile_by_id(&mut self, id: &str, ctx: &mut ViewContext<Self>) {
-        match SshProfiles::as_ref(ctx).find(id).cloned() {
-            Some(profile) => self.launch_ssh_profile(&profile, true, ctx),
-            None => self.toast_stack.update(ctx, |toast_stack, ctx| {
-                toast_stack.add_ephemeral_toast(
-                    DismissibleToast::error(crate::t!("ssh-profiles-terminal-profile-missing")),
-                    ctx,
-                );
-            }),
-        }
-    }
-
     pub(super) fn build_ssh_profile_selector(
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<SshProfileSelector> {

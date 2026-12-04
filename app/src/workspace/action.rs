@@ -257,11 +257,6 @@ pub enum WorkspaceAction {
     AddTerminalTab {
         hide_homepage: bool,
     },
-    /// Opens a tab connected to the SSH profile whose id is `node_id`. Only the id is read.
-    OpenSshTerminal {
-        node_id: String,
-        server: zap_ng_ssh_manager::SshServerInfo,
-    },
     /// 打开/关闭左侧 panel 的 SSH 管理器视图(ZapNG 独有)。
     ToggleSshManager,
     /// Opens the SSH profile selector.
@@ -880,7 +875,6 @@ impl WorkspaceAction {
             | ToggleTabGroupColor { .. }
             | AddDefaultTab
             | AddTerminalTab { .. }
-            | OpenSshTerminal { .. }
             | ToggleSshManager
             | OpenSshProfileSelector
             | LaunchSshProfile { .. }

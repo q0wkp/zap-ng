@@ -106,7 +106,7 @@ lazy_static! {
         primary_text: "repos:",
         aliases: vec![]
     };
-    static ref SSH_SERVERS_FILTER_ATOM: FilterAtom = FilterAtom {
+    static ref SSH_PROFILES_FILTER_ATOM: FilterAtom = FilterAtom {
         primary_text: "ssh:",
         aliases: vec![]
     };
@@ -216,8 +216,8 @@ pub enum QueryFilter {
     /// Filter results for known/indexed code repos.
     Repos,
 
-    /// Filter results for SSH servers in the ZapNG SSH 管理器 tree.
-    SshServers,
+    /// Filter results for SSH profiles.
+    SshProfiles,
 
     /// Filter results for diff sets.
     DiffSets,
@@ -267,7 +267,7 @@ impl QueryFilter {
             QueryFilter::Code => "Search code symbols",
             QueryFilter::Rules => "Search AI rules",
             QueryFilter::Repos => "Search code repos",
-            QueryFilter::SshServers => "Search SSH servers...",
+            QueryFilter::SshProfiles => "Search SSH profiles...",
             QueryFilter::DiffSets => "Search diff sets",
             QueryFilter::StaticSlashCommands => "Search static slash commands",
             QueryFilter::Skills => "Search skills",
@@ -302,7 +302,7 @@ impl QueryFilter {
             QueryFilter::Code => &CODE_FILTER_ATOM,
             QueryFilter::Rules => &RULES_FILTER_ATOM,
             QueryFilter::Repos => &REPOS_FILTER_ATOM,
-            QueryFilter::SshServers => &SSH_SERVERS_FILTER_ATOM,
+            QueryFilter::SshProfiles => &SSH_PROFILES_FILTER_ATOM,
             QueryFilter::DiffSets => &DIFFSETS_FILTER_ATOM,
             QueryFilter::StaticSlashCommands => &STATIC_SLASH_COMMANDS_FILTER_ATOM,
             QueryFilter::Skills => &NO_FILTER_ATOM,
@@ -335,7 +335,7 @@ impl QueryFilter {
             QueryFilter::Code => "code",
             QueryFilter::Rules => "rules",
             QueryFilter::Repos => "repos",
-            QueryFilter::SshServers => "SSH Servers",
+            QueryFilter::SshProfiles => "SSH Profiles",
             QueryFilter::DiffSets => "diff sets",
             QueryFilter::StaticSlashCommands => "slash commands",
             QueryFilter::Skills => "skills",
@@ -375,7 +375,7 @@ impl QueryFilter {
             QueryFilter::Code => Some("bundled/svg/code-02.svg"),
             QueryFilter::Rules => Some("bundled/svg/book-open.svg"),
             QueryFilter::Repos => Some("bundled/svg/folder.svg"),
-            QueryFilter::SshServers => Some("bundled/svg/key.svg"),
+            QueryFilter::SshProfiles => Some("bundled/svg/key.svg"),
             QueryFilter::DiffSets => Some("bundled/svg/diff.svg"),
             QueryFilter::StaticSlashCommands => None,
             QueryFilter::Skills => None,

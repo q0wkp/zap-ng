@@ -16,7 +16,7 @@ pub mod new_session;
 pub mod render_util;
 mod selected_items;
 pub mod separator_search_item;
-pub mod ssh_servers;
+pub mod ssh_profiles;
 pub mod tabs;
 pub mod view;
 pub mod warp_drive;

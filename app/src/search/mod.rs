@@ -63,7 +63,7 @@ impl QueryFilterText for QueryFilter {
             QueryFilter::Code => crate::t!("search-filter-placeholder-code"),
             QueryFilter::Rules => crate::t!("search-filter-placeholder-rules"),
             QueryFilter::Repos => crate::t!("search-filter-placeholder-repos"),
-            QueryFilter::SshServers => crate::t!("search-filter-placeholder-ssh-servers"),
+            QueryFilter::SshProfiles => crate::t!("search-filter-placeholder-ssh-profiles"),
             QueryFilter::DiffSets => crate::t!("search-filter-placeholder-diff-sets"),
             QueryFilter::StaticSlashCommands => {
                 crate::t!("search-filter-placeholder-static-slash-commands")
@@ -107,7 +107,7 @@ impl QueryFilterText for QueryFilter {
             QueryFilter::Code => crate::t!("search-filter-display-code"),
             QueryFilter::Rules => crate::t!("search-filter-display-rules"),
             QueryFilter::Repos => crate::t!("search-filter-display-repos"),
-            QueryFilter::SshServers => crate::t!("search-filter-display-ssh-servers"),
+            QueryFilter::SshProfiles => crate::t!("search-filter-display-ssh-profiles"),
             QueryFilter::DiffSets => crate::t!("search-filter-display-diff-sets"),
             QueryFilter::StaticSlashCommands => {
                 crate::t!("search-filter-display-static-slash-commands")

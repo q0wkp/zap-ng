@@ -83,7 +83,6 @@ mod server_time;
 mod session_management;
 mod sftp_manager;
 mod skill_manager;
-mod ssh_manager;
 mod ssh_profiles;
 mod suggestions;
 mod system;
@@ -1509,7 +1508,6 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|_| NetworkStatus::new());
     ctx.add_singleton_model(|_| SystemStats::new());
     ctx.add_singleton_model(|_| KeybindingChangedNotifier::new());
-    ctx.add_singleton_model(|_| crate::ssh_manager::SshTreeChangedNotifier::new());
     ctx.add_singleton_model(|_| crate::ssh_profiles::SshProfiles::new());
     plugins::import_ssh_hosts(ctx);
     ctx.add_singleton_model(crate::ssh_profiles::SshAskpass::new);

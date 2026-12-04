@@ -18,7 +18,7 @@ use crate::search::action::CommandBindingDataSource;
 use crate::search::binding_source::BindingSource;
 use crate::search::command_palette::mixer::{CommandPaletteItemAction, ItemSummary};
 use crate::search::command_palette::new_session::NewSessionDataSource;
-use crate::search::command_palette::ssh_servers::SshProfilesDataSource;
+use crate::search::command_palette::ssh_profiles::SshProfilesDataSource;
 use crate::search::command_palette::{files, launch_config, navigation, tabs, CommandPaletteMixer};
 use crate::search::data_source::QueryResult;
 use crate::search::files::model::FileSearchModel;
@@ -35,7 +35,7 @@ pub struct DataSourceStore {
     launch_config_data_source: ModelHandle<launch_config::DataSource>,
     new_session_data_source: Option<ModelHandle<NewSessionDataSource>>,
     all_conversation_data_source: ModelHandle<conversations::DataSource>,
-    ssh_servers_data_source: ModelHandle<SshProfilesDataSource>,
+    ssh_profiles_data_source: ModelHandle<SshProfilesDataSource>,
     tabs_data_source: Option<ModelHandle<tabs::DataSource>>,
 }
 
@@ -62,7 +62,7 @@ impl DataSourceStore {
         let all_conversation_data_source: ModelHandle<conversations::DataSource> =
             ctx.add_model(|_| conversations::DataSource::new());
 
-        let ssh_servers_data_source = ctx.add_model(|_| SshProfilesDataSource::new());
+        let ssh_profiles_data_source = ctx.add_model(|_| SshProfilesDataSource::new());
 
         Self {
             actions_data_source,
@@ -71,7 +71,7 @@ impl DataSourceStore {
             launch_config_data_source,
             new_session_data_source,
             all_conversation_data_source,
-            ssh_servers_data_source,
+            ssh_profiles_data_source,
             tabs_data_source: None,
         }
     }
@@ -156,8 +156,8 @@ impl DataSourceStore {
             }
 
             mixer.add_sync_source(
-                self.ssh_servers_data_source.clone(),
-                HashSet::from([QueryFilter::SshServers]),
+                self.ssh_profiles_data_source.clone(),
+                HashSet::from([QueryFilter::SshProfiles]),
             );
 
             ctx.notify();

@@ -21576,9 +21576,6 @@ impl TypedActionView for Workspace {
                 );
                 ctx.notify();
             }
-            OpenSshTerminal { node_id, .. } => {
-                self.launch_ssh_profile_by_id(node_id, ctx);
-            }
             AddTabWithShell { shell, source } => {
                 self.add_tab_with_shell(shell.clone(), *source, ctx)
             }
