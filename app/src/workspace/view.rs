@@ -16,6 +16,7 @@ pub(crate) mod onboarding;
 pub(crate) mod openwarp_launch_modal;
 pub(crate) mod right_panel;
 pub(crate) mod server_file_browser;
+mod ssh_profiles;
 mod startup_directory;
 mod tab_grouping;
 #[cfg(test)]

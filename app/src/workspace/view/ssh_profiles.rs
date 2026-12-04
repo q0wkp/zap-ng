@@ -1,0 +1,119 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Connecting to SSH profiles from the workspace.
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::sync::Arc;
+
+use warpui::{SingletonEntity, ViewContext};
+use zap_ng_ssh_manager::profiles::{
+    CommandOptions, Launch, LoginUser, Profile, after_login_line, login_user, ssh_command,
+};
+
+use super::{DismissibleToast, NewTerminalOptions, PanesLayout, Workspace};
+use crate::ssh_profiles::{SshAskpass, SshProfiles};
+
+impl Workspace {
+    /// Opens a tab connected to `profile`. `note_recent` puts the profile at the head of the
+    /// recent ones, as launching from the selector or the tree does.
+    pub fn launch_ssh_profile(
+        &mut self,
+        profile: &Profile,
+        note_recent: bool,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let profiles = SshProfiles::as_ref(ctx);
+        let document = profiles.document();
+        let resolved = document.resolve(profile);
+        let user = match login_user(&resolved.settings.user, |name| std::env::var(name).ok()) {
+            LoginUser::Named(user) => Some(user),
+            LoginUser::Ask => None,
+        };
+        let options = CommandOptions {
+            verify_host_keys: document.options.verify_host_keys,
+            agent_path: document.options.agent_path.clone(),
+            ..Default::default()
+        };
+        let command = match ssh_command(
+            document,
+            profiles.builtins(),
+            &resolved,
+            user.clone(),
+            &options,
+        ) {
+            Ok(command) => command,
+            Err(error) => {
+                self.toast_stack.update(ctx, |toast_stack, ctx| {
+                    toast_stack
+                        .add_ephemeral_toast(DismissibleToast::error(error.to_string()), ctx);
+                });
+                return;
+            }
+        };
+        let launch = Launch::new(document, &resolved, user.as_deref().unwrap_or_default());
+
+        let after_login = after_login_line(&resolved.settings);
+
+        // ssh finds its askpass program through the shell's environment, so the command
+        // line shown in the tab is the ssh command alone.
+        let askpass_env =
+            SshAskpass::handle(ctx).update(ctx, |askpass, _| askpass.start_launch(launch));
+        let env_vars: HashMap<OsString, OsString> = askpass_env
+            .into_iter()
+            .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+            .collect();
+        // The terminal type is for ssh alone, not for the local shell it is typed into.
+        let mut line_command = command;
+        line_command
+            .env
+            .retain(|(name, value)| name != "TERM" || value != "xterm-256color");
+        let line = line_command.shell_line();
+
+        let title = resolved
+            .settings
+            .disable_dynamic_title
+            .then(|| resolved.name.clone())
+            .filter(|name| !name.is_empty());
+        self.add_tab_with_pane_layout(
+            PanesLayout::SingleTerminal(Box::new(NewTerminalOptions {
+                env_vars,
+                hide_homepage: true,
+                ..Default::default()
+            })),
+            Arc::new(HashMap::new()),
+            title,
+            ctx,
+        );
+
+        let pane_group = self.active_tab_pane_group();
+        let focused_pane_id = pane_group.as_ref(ctx).focused_pane_id(ctx);
+        let Some(terminal_view) = pane_group
+            .as_ref(ctx)
+            .terminal_view_from_pane_id(focused_pane_id, ctx)
+        else {
+            log::warn!(
+                "ssh profiles: no terminal in the tab opened for {}",
+                resolved.name
+            );
+            return;
+        };
+        if let Some(after_login) = after_login {
+            crate::ssh_manager::startup_command_injector::spawn_startup_command_injector(
+                terminal_view.read(ctx, |view, ctx| view.inactive_pty_reads_rx(ctx)),
+                terminal_view.downgrade(),
+                after_login,
+                ctx,
+            );
+        }
+        terminal_view.update(ctx, |view, ctx| {
+            view.execute_command_or_set_pending(&line, ctx);
+        });
+
+        if note_recent {
+            SshProfiles::handle(ctx)
+                .update(ctx, |profiles, ctx| profiles.note_launch(profile, ctx));
+        }
+    }
+}

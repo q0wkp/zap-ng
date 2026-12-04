@@ -367,6 +367,28 @@ pub fn change_directory_line(settings: &ResolvedSettings) -> Option<String> {
     Some(format!(" cd -- {}", shell_quote(&settings.cwd)))
 }
 
+/// What is typed once the remote shell is ready, as one line: the login scripts that wait
+/// for nothing, the change of directory, and the attach to the profile's zmx session.
+pub fn after_login_line(settings: &ResolvedSettings) -> Option<String> {
+    let mut parts: Vec<String> = settings
+        .scripts
+        .iter()
+        .take_while(|script| script.expect.is_empty())
+        .map(|script| {
+            super::login_script::unescape(&script.send)
+                .trim()
+                .to_string()
+        })
+        .filter(|send| !send.is_empty())
+        .collect();
+    parts.extend(change_directory_line(settings));
+    let session = settings.zmx_session.trim();
+    if !session.is_empty() {
+        parts.push(format!("zmx attach {}", shell_quote(session)));
+    }
+    (!parts.is_empty()).then(|| parts.join("; "))
+}
+
 /// The arguments for `ssh -O forward` or `-O cancel` that add or remove `forward` on a live
 /// connection.
 pub fn forward_args(forward: &super::settings::ForwardedPort) -> Vec<String> {

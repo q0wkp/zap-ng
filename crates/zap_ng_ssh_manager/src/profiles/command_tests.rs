@@ -394,3 +394,26 @@ fn a_live_forward_is_named_as_on_the_command_line() {
         ["-L", "127.0.0.1:8000:127.0.0.1:80"]
     );
 }
+
+#[test]
+fn after_login_the_scripts_the_directory_and_the_zmx_session_are_typed_in_that_order() {
+    let mut settings = ResolvedSettings::default();
+    assert_eq!(after_login_line(&settings), None);
+    settings.scripts = vec![
+        crate::profiles::LoginScript {
+            send: "source env.sh\\n".into(),
+            ..Default::default()
+        },
+        crate::profiles::LoginScript {
+            expect: "$ ".into(),
+            send: "later".into(),
+            ..Default::default()
+        },
+    ];
+    settings.cwd = "/srv/my app".into();
+    settings.zmx_session = "main".into();
+    assert_eq!(
+        after_login_line(&settings).as_deref(),
+        Some("source env.sh;  cd -- '/srv/my app'; zmx attach main")
+    );
+}
