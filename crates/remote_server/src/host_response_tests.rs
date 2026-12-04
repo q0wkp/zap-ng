@@ -161,6 +161,8 @@ fn every_host_scoped_request_has_a_response_disposition() {
             M::GitCreatePr(_) => "manager::create_pr",
             M::GitGetCommittedBranchFiles(_) => "manager::get_committed_branch_files",
             M::RipgrepSearch(_) => "manager::start_ripgrep_search",
+            // Sent only to Warp's official server, and parsed where it is sent.
+            M::RenameFile(_) => "client::rename_file",
         }
     }
 
