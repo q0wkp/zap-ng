@@ -107,10 +107,18 @@ pub enum Error {
     Other(#[from] anyhow::Error),
 }
 
-/// Maximum number of stderr characters to include in the user-facing
-/// detail for `ScriptFailed` errors. Keeps the banner reasonable even
+/// Maximum number of characters of a script's stderr, or of another error's
+/// text, to include in the user-facing detail. Keeps the banner reasonable even
 /// when a remote script dumps a large amount of output.
 const MAX_STDERR_DISPLAY_CHARS: usize = 512;
+
+/// `text`, cut to [`MAX_STDERR_DISPLAY_CHARS`] characters.
+fn truncate_for_display(text: &str) -> String {
+    match text.char_indices().nth(MAX_STDERR_DISPLAY_CHARS) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_owned(),
+    }
+}
 
 impl Error {
     /// Converts this error into a [`UserFacingError`] suitable for the
@@ -124,20 +132,13 @@ impl Error {
             }
             Self::UnsupportedOs { os } => Some(format!("Unsupported OS: {os}")),
             Self::UnsupportedArch { arch } => Some(format!("Unsupported architecture: {arch}")),
-            Self::ScriptFailed { exit_code, stderr } => {
-                let truncated = if stderr.chars().count() > MAX_STDERR_DISPLAY_CHARS {
-                    let end: usize = stderr
-                        .char_indices()
-                        .nth(MAX_STDERR_DISPLAY_CHARS)
-                        .map(|(i, _)| i)
-                        .unwrap_or(stderr.len());
-                    format!("{}…", &stderr[..end])
-                } else {
-                    stderr.clone()
-                };
-                Some(format!("Script exited with code {exit_code}: {truncated}"))
-            }
-            Self::Other(_) => None,
+            Self::ScriptFailed { exit_code, stderr } => Some(format!(
+                "Script exited with code {exit_code}: {}",
+                truncate_for_display(stderr)
+            )),
+            // The error as it says itself, with the causes behind it: a release whose files
+            // can't be downloaded, a signature that doesn't match.
+            Self::Other(error) => Some(truncate_for_display(&format!("{error:#}"))),
         };
         UserFacingError { body, detail }
     }
@@ -310,3 +311,7 @@ pub trait RemoteTransport: Send + Sync + std::fmt::Debug {
         crate::setup::ServerFlavor::Zapify
     }
 }
+
+#[cfg(test)]
+#[path = "transport_tests.rs"]
+mod tests;
