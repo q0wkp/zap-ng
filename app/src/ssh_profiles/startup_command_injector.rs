@@ -13,7 +13,7 @@ use async_broadcast::InactiveReceiver;
 use warpui::r#async::FutureExt;
 use warpui::{ViewContext, WeakViewHandle};
 
-use crate::ssh_manager::shell_prompt::bytes_look_like_shell_prompt;
+use crate::ssh_profiles::shell_prompt::bytes_look_like_shell_prompt;
 use crate::terminal::TerminalView;
 
 const INJECT_TIMEOUT: Duration = Duration::from_secs(30);

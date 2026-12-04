@@ -1288,7 +1288,7 @@ fn save_pane_state(
         LeafContents::GetStarted => GET_STARTED_PANE_KIND,
         LeafContents::AIDocument(_) => AI_DOCUMENT_PANE_KIND,
         // ZapNG Wave 7-3:`EnvironmentManagement` arm 随 variant 一同物理删。
-        LeafContents::SshServer { .. } => {
+        LeafContents::Sftp { .. } => {
             // These pane types are filtered out before this function is
             // called; see `LeafContents::is_persisted` and the skip in
             // `save_app_state`. Reaching this arm would mean a `pane_nodes`
@@ -1300,16 +1300,8 @@ fn save_pane_state(
             );
             return Ok(());
         }
-        LeafContents::Sftp { .. } => {
-            // SFTP 浏览器 pane 不持久化,逻辑同 SshServer。
-            debug_assert!(
-                false,
-                "save_pane_state called for non-persisted LeafContents variant"
-            );
-            return Ok(());
-        }
         LeafContents::Image { .. } => {
-            // Image viewer panes are not persisted, logic identical to SshServer/Sftp.
+            // Image viewer panes are not persisted, logic identical to Sftp.
             debug_assert!(
                 false,
                 "save_pane_state called for non-persisted LeafContents variant"
@@ -1317,7 +1309,7 @@ fn save_pane_state(
             return Ok(());
         }
         LeafContents::RequestInspector => {
-            // Not persisted, logic identical to SshServer/Sftp.
+            // Not persisted, logic identical to Sftp.
             debug_assert!(
                 false,
                 "save_pane_state called for non-persisted LeafContents variant"
@@ -1372,6 +1364,10 @@ fn save_pane_state(
                 active_conversation_id: terminal_snapshot
                     .active_conversation_id
                     .map(|id| id.to_string()),
+                ssh_profile_launch: terminal_snapshot
+                    .ssh_profile_launch
+                    .as_ref()
+                    .and_then(|launch| launch.to_stored()),
             };
 
             diesel::insert_into(schema::terminal_panes::dsl::terminal_panes)
@@ -1537,9 +1533,6 @@ fn save_pane_state(
             diesel::insert_into(schema::ambient_agent_panes::dsl::ambient_agent_panes)
                 .values(ambient_agent_pane)
                 .execute(conn)?;
-        }
-        LeafContents::SshServer { .. } => {
-            // Unreachable: filtered by `is_persisted` in `save_app_state`.
         }
         LeafContents::Sftp { .. } => {
             // Unreachable: filtered by `is_persisted` in `save_app_state`.
@@ -2202,6 +2195,10 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
                         active_profile_id,
                         conversation_ids_to_restore,
                         active_conversation_id,
+                        ssh_profile_launch: terminal_pane
+                            .ssh_profile_launch
+                            .as_deref()
+                            .and_then(crate::ssh_profiles::SshProfileLaunch::from_stored),
                     })
                 }
                 NOTEBOOK_PANE_KIND => {

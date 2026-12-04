@@ -32,7 +32,6 @@ pub(super) mod notebook_pane;
 pub(crate) mod request_inspector_pane;
 pub(super) mod settings_pane;
 pub(crate) mod sftp_pane;
-pub(crate) mod ssh_server_pane;
 pub(super) mod terminal_pane;
 pub mod view;
 pub mod workflow_pane;
@@ -70,7 +69,6 @@ use crate::pane_group::pane::get_started_view::GetStartedView;
 use crate::settings::PaneSettings;
 use crate::settings_view::SettingsView;
 use crate::sftp_manager::browser::SftpBrowserView;
-use crate::ssh_manager::server_view::SshServerView;
 use crate::terminal::available_shells::AvailableShell;
 use crate::terminal::TerminalView;
 use crate::view_components::action_button::ActionButton;
@@ -154,7 +152,6 @@ pub(crate) enum IPaneType {
     AIDocument,
     ExecutionProfileEditor,
     GetStarted,
-    SshServer,
     Sftp,
     RequestInspector,
     DeferredPlaceholder,
@@ -180,7 +177,6 @@ impl Display for IPaneType {
             IPaneType::AIDocument => write!(f, "AI Document"),
             IPaneType::ExecutionProfileEditor => write!(f, "Execution Profile Editor"),
             IPaneType::GetStarted => write!(f, "GetStarted"),
-            IPaneType::SshServer => write!(f, "SSH Server"),
             IPaneType::Sftp => write!(f, "SFTP"),
             IPaneType::RequestInspector => write!(f, "Request Inspector"),
             IPaneType::DeferredPlaceholder => write!(f, "Placeholder"),
@@ -274,10 +270,6 @@ impl PaneId {
 
     pub fn from_get_started_pane_ctx(ctx: &ViewContext<PaneView<GetStartedView>>) -> Self {
         Self::new_from_ctx(IPaneType::GetStarted, ctx)
-    }
-
-    pub fn from_ssh_server_pane_ctx(ctx: &ViewContext<PaneView<SshServerView>>) -> Self {
-        Self::new_from_ctx(IPaneType::SshServer, ctx)
     }
 
     /// Creates a [`PaneId`] from a [`ViewContext<PaneView<SftpBrowserView>>`]
@@ -377,12 +369,6 @@ impl PaneId {
         get_started_pane_view: &ViewHandle<PaneView<GetStartedView>>,
     ) -> Self {
         Self::new(IPaneType::GetStarted, get_started_pane_view)
-    }
-
-    pub fn from_ssh_server_pane_view(
-        ssh_server_pane_view: &ViewHandle<PaneView<SshServerView>>,
-    ) -> Self {
-        Self::new(IPaneType::SshServer, ssh_server_pane_view)
     }
 
     /// Creates a [`PaneId`] from a [`PaneView<SftpBrowserView>`] entity ID.
@@ -510,9 +496,6 @@ impl PaneId {
             }
             IPaneType::GetStarted => {
                 ChildView::<PaneView<GetStartedView>>::with_id(self.0.pane_view_id).finish()
-            }
-            IPaneType::SshServer => {
-                ChildView::<PaneView<SshServerView>>::with_id(self.0.pane_view_id).finish()
             }
             IPaneType::Sftp => {
                 ChildView::<PaneView<SftpBrowserView>>::with_id(self.0.pane_view_id).finish()

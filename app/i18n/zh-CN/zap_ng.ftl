@@ -4339,3 +4339,6 @@ ssh-profiles-editor-error-host = 需要填写要连接的主机
 ssh-profiles-editor-error-port = 端口是 1 到 65535 之间的数字
 ssh-profiles-editor-error-number = 这里需要填写整数
 ssh-profiles-editor-error-color = 颜色的写法是 #RRGGBB
+
+# SECTION: ssh-profiles-terminal
+ssh-profiles-terminal-profile-missing = 这台主机已不在 SSH 配置中。

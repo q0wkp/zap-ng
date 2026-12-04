@@ -4426,3 +4426,6 @@ ssh-profiles-editor-error-host = A host is needed to connect to
 ssh-profiles-editor-error-port = A port is a number from 1 to 65535
 ssh-profiles-editor-error-number = A whole number is needed here
 ssh-profiles-editor-error-color = A colour is written as #RRGGBB
+
+# SECTION: ssh-profiles-terminal
+ssh-profiles-terminal-profile-missing = This host is no longer among the SSH profiles.

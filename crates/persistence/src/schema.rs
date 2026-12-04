@@ -458,6 +458,7 @@ diesel::table! {
         active_profile_id -> Nullable<Text>,
         conversation_ids -> Nullable<Text>,
         active_conversation_id -> Nullable<Text>,
+        ssh_profile_launch -> Nullable<Text>,
     }
 }
 

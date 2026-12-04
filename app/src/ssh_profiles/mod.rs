@@ -8,15 +8,21 @@ mod askpass;
 pub mod editor;
 pub mod editor_form;
 pub mod icons;
+pub mod launch;
 mod model;
+pub mod password_prompt;
 pub mod prompt_view;
 mod selector_view;
+pub mod shell_prompt;
+pub mod startup_command_injector;
+pub mod su_password_injector;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod tree_view;
 
 pub use askpass::{SshAskpass, SshAskpassEvent};
 pub use editor::{SshProfileEditor, SshProfileEditorEvent};
+pub use launch::SshProfileLaunch;
 pub use model::{SshProfiles, SshProfilesEvent};
 pub use prompt_view::{SshPromptEvent, SshPromptView, UsernameRequest};
 pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};

@@ -145,6 +145,7 @@ use crate::view_components::ToastFlavor;
 use crate::workflows::workflow::Workflow;
 use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
 use crate::workspace::tab_group::TabGroupId;
+use crate::workspace::view::ssh_profiles::plan_ssh_launch_again;
 use crate::workspace::{
     self, CommandSearchOptions, PaneViewLocator, TabBarLocation, WorkspaceAction,
 };
@@ -1561,9 +1562,18 @@ impl PaneGroup {
                             },
                         )
                 };
+                // A pane whose session was launched from an SSH profile connects to that
+                // profile again. Where the profile is gone, the pane is a local one.
+                let ssh_plan = terminal_snapshot
+                    .ssh_profile_launch
+                    .as_ref()
+                    .and_then(|launch| plan_ssh_launch_again(launch, ctx));
                 let (terminal_view, terminal_manager) = PaneGroup::create_session(
                     startup_directory,
-                    HashMap::new(),
+                    ssh_plan
+                        .as_ref()
+                        .map(|plan| plan.env_vars.clone())
+                        .unwrap_or_default(),
                     uuid.0.as_slice(),
                     IsSharedSessionCreator::No,
                     resources,
@@ -1578,6 +1588,15 @@ impl PaneGroup {
                 );
 
                 let terminal_view_id = terminal_view.id();
+                if let Some(plan) = ssh_plan {
+                    crate::ssh_profiles::launch::start_session(
+                        &terminal_view,
+                        plan.launch,
+                        &plan.line,
+                        plan.after_login,
+                        ctx,
+                    );
+                }
 
                 let pane_data = TerminalPane::new(
                     uuid.0,
@@ -1844,15 +1863,6 @@ impl PaneGroup {
                     "Can't restore execution profile editor panes"
                 ))
             }
-            LeafContents::SshServer { .. } => {
-                // SSH server editor panes are intentionally not restored —
-                // they're transient editor surfaces over the persistent
-                // `ssh_servers` table. Users reopen via the SSH manager tree
-                // in the left panel.
-                Err(anyhow::anyhow!(
-                    "SSH server pane should not have been persisted, as it cannot be restored"
-                ))
-            }
             LeafContents::Sftp { .. } => {
                 // SFTP 浏览器 pane 不持久化,远端文件系统依赖活跃 SSH 连接,
                 // 无法在重启后恢复。
@@ -2031,6 +2041,7 @@ impl PaneGroup {
                             active_profile_id: None,
                             conversation_ids_to_restore: Vec::new(),
                             active_conversation_id: None,
+                            ssh_profile_launch: None,
                         })
                     }
                 };
@@ -3391,6 +3402,7 @@ impl PaneGroup {
             Some(self.focused_pane_id(ctx)),
             self.active_session_id(ctx),
             chosen_shell,
+            HashMap::new(), /* env_vars */
             None, /* conversation_restoration */
             DefaultSessionModeBehavior::Ignore,
             ctx,
@@ -3419,6 +3431,19 @@ impl PaneGroup {
         let Some(ssh_session) = ssh_session else {
             return self.insert_terminal_pane(direction, base_pane_id, chosen_shell, ctx);
         };
+        // A session launched from an SSH profile is connected to that profile again. The
+        // connection is planned before the pane's shell starts, since ssh finds the program
+        // that shows its questions through the shell's environment. Where the profile is
+        // gone, the new pane is a local one.
+        let ssh_plan = match ssh_session.profile_launch() {
+            Some(launch) => match plan_ssh_launch_again(launch, ctx) {
+                Some(plan) => Some(plan),
+                None => {
+                    return self.insert_terminal_pane(direction, base_pane_id, chosen_shell, ctx);
+                }
+            },
+            None => None,
+        };
 
         // The new pane's local shell is only there to run `ssh`, so the default session mode
         // isn't applied to it; as in a tab the SSH manager opens, agent view waits for the
@@ -3428,6 +3453,10 @@ impl PaneGroup {
             Some(base_pane_id),
             base_pane_id.as_terminal_pane_id(),
             chosen_shell,
+            ssh_plan
+                .as_ref()
+                .map(|plan| plan.env_vars.clone())
+                .unwrap_or_default(),
             None, /* conversation_restoration */
             DefaultSessionModeBehavior::Ignore,
             ctx,
@@ -3437,20 +3466,20 @@ impl PaneGroup {
             let enter_agent_view = ai_settings.default_session_mode(ctx)
                 == DefaultSessionMode::Agent
                 && ai_settings.default_cli_agent(ctx).is_none();
-            let ssh_manager_connection = view.update(ctx, |view, ctx| {
+            view.update(ctx, |view, ctx| {
                 if enter_agent_view {
                     view.set_enter_agent_view_after_ssh_bootstrap();
                 }
-                view.open_ssh_session_for_split(ssh_session, ctx)
+                view.open_ssh_session_for_split(ssh_session, ctx);
             });
-            // The server's startup command isn't run again: the new pane opens a shell next to
-            // the one split from, in its directory.
-            if let Some(connection) = ssh_manager_connection {
-                crate::ssh_manager::connection::connect_terminal(
+            // What the profile types after login (its scripts, its zmx session) isn't typed
+            // again: the new pane opens a shell next to the one split from, in its directory.
+            if let Some(plan) = ssh_plan {
+                crate::ssh_profiles::launch::start_session(
                     &view,
-                    connection.node_id,
-                    connection.server,
-                    false, /* run_startup_command */
+                    plan.launch,
+                    &plan.line,
+                    None, /* after_login */
                     ctx,
                 );
             }
@@ -5308,6 +5337,7 @@ impl PaneGroup {
             base_pane_id_for_split,
             base_pane_id_for_context,
             chosen_shell,
+            HashMap::new(), /* env_vars */
             conversation_restoration,
             DefaultSessionModeBehavior::Apply,
             ctx,
@@ -5321,6 +5351,7 @@ impl PaneGroup {
         base_pane_id_for_split: Option<PaneId>,
         base_pane_id_for_context: Option<TerminalPaneId>,
         chosen_shell: Option<AvailableShell>,
+        env_vars: HashMap<OsString, OsString>,
         conversation_restoration: Option<ConversationRestorationInNewPaneType>,
         default_session_mode_behavior: DefaultSessionModeBehavior,
         ctx: &mut ViewContext<Self>,
@@ -5350,6 +5381,7 @@ impl PaneGroup {
             base_pane_id_for_split,
             chosen_shell,
             startup_directory,
+            env_vars,
             conversation_restoration,
             default_session_mode_behavior,
             ctx,
@@ -5409,6 +5441,7 @@ impl PaneGroup {
         base_pane_id: Option<PaneId>,
         chosen_shell: Option<AvailableShell>,
         startup_directory: Option<PathBuf>,
+        env_vars: HashMap<OsString, OsString>,
         conversation_restoration: Option<ConversationRestorationInNewPaneType>,
         default_session_mode_behavior: DefaultSessionModeBehavior,
         ctx: &mut ViewContext<Self>,
@@ -5422,7 +5455,7 @@ impl PaneGroup {
 
         let (pane_data, view) = self.create_terminal_pane_data(
             startup_directory,
-            HashMap::new(),
+            env_vars,
             chosen_shell,
             conversation_restoration,
             ctx,
@@ -6175,6 +6208,7 @@ impl PaneGroup {
             None,
             self.focused_pane_id(ctx).as_terminal_pane_id(),
             None, /* chosen_shell */
+            HashMap::new(), /* env_vars */
             None, /* conversation_restoration */
             DefaultSessionModeBehavior::Ignore,
             ctx,

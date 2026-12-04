@@ -163,11 +163,6 @@ pub enum LeafContents {
     AmbientAgent(AmbientAgentPaneSnapshot),
     /// A new first-time user experience which prioritizes choosing a coding repository.
     GetStarted,
-    /// SSH 服务器编辑器 pane(ZapNG 独有)。引用 `ssh_servers.node_id` 主键
-    /// 加载/保存。**不持久化** — 重启后用户从左侧 SSH 管理器树重新打开。
-    SshServer {
-        node_id: String,
-    },
     /// SFTP 文件浏览器 pane。引用 `ssh_servers.node_id` 主键关联远端服务器。
     /// **不持久化** — 重启后用户从左侧 SSH 管理器树重新打开。
     Sftp {
@@ -192,9 +187,6 @@ impl LeafContents {
     pub(crate) fn is_persisted(&self) -> bool {
         match self {
             // ZapNG Wave 7-3:`EnvironmentManagement` arm 随 variant 一同物理删。
-            // SSH server editor:数据(host/user/...)持久化在 ssh_servers 表里,
-            // pane 本身只是 view,关掉再打开没差别。
-            LeafContents::SshServer { .. } => false,
             // SFTP 浏览器:远端文件系统依赖活跃 SSH 连接,pane 不可恢复。
             LeafContents::Sftp { .. } => false,
             // The request inspector holds only what it captured while open.
@@ -248,6 +240,9 @@ pub struct TerminalPaneSnapshot {
     /// The active conversation ID if the agent view was open in fullscreen mode.
     /// When `Some`, the agent view should be restored to fullscreen for this conversation.
     pub active_conversation_id: Option<AIConversationId>,
+    /// The SSH profile the pane is connected to, when its session was launched from one:
+    /// a restored pane connects to it again.
+    pub ssh_profile_launch: Option<crate::ssh_profiles::SshProfileLaunch>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

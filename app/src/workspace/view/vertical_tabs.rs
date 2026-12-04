@@ -4215,7 +4215,6 @@ impl PaneGroup {
             IPaneType::ExecutionProfileEditor => TypedPane::ExecutionProfileEditor,
             IPaneType::ImageViewer
             | IPaneType::GetStarted
-            | IPaneType::SshServer
             | IPaneType::Sftp
             | IPaneType::RequestInspector
             | IPaneType::DeferredPlaceholder => TypedPane::Other,

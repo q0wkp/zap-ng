@@ -257,8 +257,7 @@ pub enum WorkspaceAction {
     AddTerminalTab {
         hide_homepage: bool,
     },
-    /// 在当前 tab 中央开新 terminal pane,执行 `ssh user@host`(ZapNG 独有)。
-    /// 由 SshServerView 的 Connect 按钮 / SshManagerPanel 右键"连接" 触发。
+    /// Opens a tab connected to the SSH profile whose id is `node_id`. Only the id is read.
     OpenSshTerminal {
         node_id: String,
         server: zap_ng_ssh_manager::SshServerInfo,

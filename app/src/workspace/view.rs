@@ -16,7 +16,7 @@ pub(crate) mod onboarding;
 pub(crate) mod openwarp_launch_modal;
 pub(crate) mod right_panel;
 pub(crate) mod server_file_browser;
-mod ssh_profiles;
+pub(crate) mod ssh_profiles;
 mod startup_directory;
 mod tab_grouping;
 #[cfg(test)]
@@ -5728,24 +5728,6 @@ impl Workspace {
         }
     }
 
-    /// 在中央区域打开给定 SSH 节点的编辑 pane。MVP 实现:**每次都开新
-    /// pane**(暂未做去重 / find_pane);Phase 2 起加 manager singleton 做
-    /// dedupe + 切窗口聚焦。
-    pub fn open_ssh_server(&mut self, node_id: String, ctx: &mut ViewContext<Self>) {
-        use crate::pane_group::pane::ssh_server_pane::SshServerPane;
-        self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            let pane = SshServerPane::new(node_id, ctx);
-            let smart_split_direction =
-                pane_group.smart_split_direction(ctx, WORKFLOW_AND_ENV_VAR_SPLIT_RATIO);
-            pane_group.add_pane_with_direction(
-                smart_split_direction,
-                pane,
-                true, /* focus_new_pane */
-                ctx,
-            );
-        });
-    }
-
     /// Opens the BYOP request inspector in a split pane of the active tab, or focuses the one
     /// already there.
     fn open_byop_request_inspector(&mut self, ctx: &mut ViewContext<Self>) {
@@ -5828,75 +5810,6 @@ impl Workspace {
             line_col,
             false, /* preview */
             &[],   /* additional_paths */
-            ctx,
-        );
-    }
-
-    /// 在当前 tab 开新 terminal pane,自动跑 `ssh ...` 命令,并 spawn 一个
-    /// SecretInjector 监听 PTY 输出,在出现 `password:` / `passphrase:` 提示时
-    /// 自动注入 keychain 里的 secret。
-    ///
-    /// **配公钥免登录的边界**:用户在 server 端配了 authorized_keys,客户端
-    /// 默认私钥握手成功 → 不会出现 prompt → injector 静默超时(15s)退出,
-    /// **不会乱注入到登录后的 shell**。这是 SecretInjector 的天然特性:行尾
-    /// 严格匹配 + 一次性触发 + deadline。
-    ///
-    /// **shell bootstrap 时序**:`execute_command_or_set_pending` 把 ssh 命令
-    /// 丢进 pending 队列,等 `BootstrapPrecmdDone` 事件再 flush —— 不会跟
-    /// bootstrap 脚本拼到一起把 shell 整挂(2026-05-04 实测过)。
-    pub fn open_ssh_terminal(
-        &mut self,
-        node_id: String,
-        server: zap_ng_ssh_manager::SshServerInfo,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // Refuse a host or port `ssh` would misread before opening a tab for it. A OneKey
-        // server's user name comes from its credential and is checked once that is resolved.
-        let username = match server.auth_type {
-            zap_ng_ssh_manager::AuthType::OneKey => "",
-            zap_ng_ssh_manager::AuthType::Password | zap_ng_ssh_manager::AuthType::Key => {
-                server.username.as_str()
-            }
-        };
-        if let Err(e) =
-            zap_ng_ssh_manager::validate_ssh_endpoint(&server.host, username, server.port)
-        {
-            self.toast_stack.update(ctx, |toast_stack, ctx| {
-                toast_stack.add_ephemeral_toast(DismissibleToast::error(e.to_string()), ctx);
-            });
-            return;
-        }
-
-        let window_id = ctx.window_id();
-
-        // 开新 tab(不分屏 — 之前用 add_terminal_pane(Direction::Right) 会切左/右
-        // 分屏,用户反馈不喜欢)。新 tab 添加后会自动成为 active tab。
-        self.add_new_session_tab_internal_with_default_session_mode_behavior(
-            NewSessionSource::Tab,
-            Some(window_id),
-            None, /* chosen_shell */
-            None, /* conversation_restoration */
-            true, /* hide_homepage */
-            DefaultSessionModeBehavior::Ignore,
-            ctx,
-        );
-
-        // 拿新 tab 的 focused terminal view。
-        let pane_group = self.active_tab_pane_group();
-        let focused_pane_id = pane_group.as_ref(ctx).focused_pane_id(ctx);
-        let Some(terminal_view) = pane_group
-            .as_ref(ctx)
-            .terminal_view_from_pane_id(focused_pane_id, ctx)
-        else {
-            log::warn!("open_ssh_terminal: no terminal in newly added tab");
-            return;
-        };
-
-        crate::ssh_manager::connection::connect_terminal(
-            &terminal_view,
-            node_id,
-            server,
-            true, /* run_startup_command */
             ctx,
         );
     }
@@ -21655,8 +21568,8 @@ impl TypedActionView for Workspace {
                 );
                 ctx.notify();
             }
-            OpenSshTerminal { node_id, server } => {
-                self.open_ssh_terminal(node_id.clone(), server.clone(), ctx);
+            OpenSshTerminal { node_id, .. } => {
+                self.launch_ssh_profile_by_id(node_id, ctx);
             }
             AddTabWithShell { shell, source } => {
                 self.add_tab_with_shell(shell.clone(), *source, ctx)

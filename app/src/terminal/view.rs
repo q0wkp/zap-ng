@@ -27,6 +27,8 @@ use repo_metadata::CanonicalizedPath;
 use warp_errors::report_if_error;
 use warp_util::remote_path::RemotePath;
 use warp_util::standardized_path::StandardizedPath;
+use zap_ng_ssh_manager::profiles::{saved_secrets, SavedSecret, SavedSecretKind};
+use zap_ng_ssh_manager::KeychainSecretStore;
 
 use crate::ai::block_context::BlockContext;
 use crate::global_resource_handles::GlobalResourceHandlesProvider;
@@ -348,9 +350,9 @@ use crate::settings::{
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
 use crate::settings_view::{flags, SettingsSection};
-use crate::ssh_manager::connection::SshManagerConnection;
-use crate::ssh_manager::onekey::{load_saved_ssh_credentials, OneKeyCredentialKind};
-use crate::ssh_manager::password_prompt::bytes_look_like_password_prompt;
+use crate::ssh_profiles::launch::launch_of_session;
+use crate::ssh_profiles::password_prompt::bytes_look_like_password_prompt;
+use crate::ssh_profiles::{SshProfileLaunch, SshProfiles};
 use crate::terminal::alias::{check_for_alias_async, AliasedCommand};
 use crate::terminal::alt_screen::alt_screen_element::AltScreenElement;
 use crate::terminal::alt_screen_reporting::{AltScreenReporting, AltScreenReportingChangedEvent};
@@ -2297,7 +2299,7 @@ struct OneKeyPromptCandidate {
     label: String,
     subtitle: String,
     secret: zeroize::Zeroizing<String>,
-    kind: OneKeyCredentialKind,
+    kind: SavedSecretKind,
 }
 
 /// How a pane split from a terminal in an SSH session opens on the same host; see
@@ -2309,12 +2311,22 @@ pub struct SshSessionForSplit {
     directory: Option<RemoteDirectory>,
 }
 
+impl SshSessionForSplit {
+    /// The profile launch the new pane inherits, when the session was launched from one.
+    pub fn profile_launch(&self) -> Option<&SshProfileLaunch> {
+        match &self.connection {
+            SshConnectionForSplit::Profile(launch) => Some(launch),
+            SshConnectionForSplit::Command(_) => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 enum SshConnectionForSplit {
     /// Run this `ssh` command line in the new pane's local shell.
     Command(String),
-    /// Connect through the SSH manager, with the server's saved credentials.
-    SshManager(SshManagerConnection),
+    /// Connect to the profile the session was launched from.
+    Profile(SshProfileLaunch),
 }
 
 /// A working directory on a remote host.
@@ -2384,9 +2396,6 @@ pub struct TerminalView {
     onekey_search_editor: ViewHandle<EditorView>,
     /// 当前 OneKey 搜索框中的查询字符串,影响菜单 items 列表的过滤与排序。
     onekey_query: String,
-    /// `secret_injector` 起飞后到完成/超时之间为 true。OneKey listener 看到
-    /// true 直接跳过,避免与自动注入同时弹菜单。
-    ssh_secret_auto_injection_in_flight: bool,
     /// 检测到 su root 密码提示时暂存 root 密码,等待用户确认后注入。
     pub(crate) su_root_password: Option<zeroize::Zeroizing<String>>,
     su_root_onekey_candidates: Vec<usize>,
@@ -2475,8 +2484,9 @@ pub struct TerminalView {
     /// Set in a pane split from an SSH session: the directory to change to once this pane's own
     /// SSH session has bootstrapped.
     directory_after_ssh_bootstrap: Option<RemoteDirectory>,
-    /// The connection the SSH manager made in this terminal, if it made one.
-    ssh_manager_connection: Option<SshManagerConnection>,
+    /// The SSH profile launched in this terminal, if one was. It stays after its session
+    /// has ended: see [`Self::ssh_profile_launch`].
+    ssh_profile_launch: Option<SshProfileLaunch>,
     slow_bootstrap_banner: ViewHandle<Banner<TerminalAction>>,
     is_slow_bootstrap_banner_open: bool,
 
@@ -4095,7 +4105,6 @@ impl TerminalView {
             onekey_last_prompt_at: None,
             onekey_search_editor,
             onekey_query: String::new(),
-            ssh_secret_auto_injection_in_flight: false,
             su_root_password: None,
             su_root_onekey_candidates: Vec::new(),
             context_menu,
@@ -4131,7 +4140,7 @@ impl TerminalView {
             enter_agent_view_after_pending_commands: false,
             enter_agent_view_after_ssh_bootstrap: false,
             directory_after_ssh_bootstrap: None,
-            ssh_manager_connection: None,
+            ssh_profile_launch: None,
             slow_bootstrap_banner,
             is_slow_bootstrap_banner_open: false,
             incompatible_configuration_banner,
@@ -8537,8 +8546,8 @@ impl TerminalView {
         ctx.emit(Event::WriteBytesToPty { bytes: data.into() });
     }
 
-    /// 暴露 PTY 输出广播接收端,给非录制订阅者用(目前是 SSH manager 的
-    /// SecretInjector,见 `app/src/ssh_manager/secret_injector.rs`)。返回
+    /// 暴露 PTY 输出广播接收端,给非录制订阅者用(目前是 SSH profile 会话的
+    /// 监听器,见 `app/src/ssh_profiles/launch.rs`)。返回
     /// `None` 表示当前会话不是 local TTY(wasm / 远端会话)。
     pub fn inactive_pty_reads_rx(
         &self,
@@ -14576,10 +14585,30 @@ impl TerminalView {
         self.enter_agent_view_after_ssh_bootstrap = true;
     }
 
-    /// Records the connection the SSH manager made in this terminal, so that a pane split from
-    /// it connects the same way.
-    pub fn set_ssh_manager_connection(&mut self, connection: SshManagerConnection) {
-        self.ssh_manager_connection = Some(connection);
+    /// Records the SSH profile launched in this terminal, so that a pane split from its
+    /// session connects to the same profile and a restored window opens it again.
+    pub fn set_ssh_profile_launch(&mut self, launch: SshProfileLaunch) {
+        self.ssh_profile_launch = Some(launch);
+    }
+
+    /// The SSH profile this terminal is connected to: the one launched in it, while the
+    /// session that launch started is the one the terminal is in. That is told by the `ssh`
+    /// line of the active session where the remote shell reports itself, and otherwise by
+    /// the launch's line still running in the local shell.
+    pub fn ssh_profile_launch<C: ModelAsRef>(&self, ctx: &C) -> Option<&SshProfileLaunch> {
+        let launch = self.ssh_profile_launch.as_ref()?;
+        let session_command = self
+            .active_block_session_id()
+            .and_then(|session_id| self.sessions.as_ref(ctx).local_ssh_command(session_id));
+        match session_command {
+            Some(command) => launch_of_session(Some(launch), &command),
+            None => {
+                let model = self.model.lock();
+                let block = model.block_list().active_block();
+                let running = block.is_executing().then(|| block.command_to_string());
+                launch_of_session(Some(launch), running.as_deref().unwrap_or_default())
+            }
+        }
     }
 
     /// Start a timer so that we can detect when a session does not bootstrap in a timely manner
@@ -16426,9 +16455,23 @@ impl TerminalView {
         );
     }
 
+    /// Reads the secrets saved for the SSH profiles (the shared credentials, the profiles'
+    /// own passwords, the passphrases of their keys) off the main thread, since the keychain
+    /// blocks.
+    fn load_saved_ssh_secrets(
+        ctx: &mut ViewContext<Self>,
+    ) -> impl std::future::Future<Output = Vec<SavedSecret>> + 'static {
+        let document = SshProfiles::as_ref(ctx).document().clone();
+        async move {
+            tokio::task::spawn_blocking(move || saved_secrets(&document, &KeychainSecretStore))
+                .await
+                .inspect_err(|error| log::warn!("onekey: reading the saved secrets: {error}"))
+                .unwrap_or_default()
+        }
+    }
+
     fn show_onekey_prompt_menu(&mut self, ctx: &mut ViewContext<Self>) {
         if self.context_menu_state.is_some()
-            || self.ssh_secret_auto_injection_in_flight
             || self
                 .onekey_last_prompt_at
                 .is_some_and(|instant| instant.elapsed() < ONEKEY_PROMPT_THROTTLE)
@@ -16439,26 +16482,15 @@ impl TerminalView {
         // 抢占 throttle 窗口,防止 stream 紧接着第二次 yield 时又起一个 spawn。
         self.onekey_last_prompt_at = Some(Instant::now());
 
-        // Keychain + SQLite 都是同步阻塞 API,不能在 UI 线程跑。
+        // Keychain 是同步阻塞 API,不能在 UI 线程跑。
         // 走 spawn_blocking,完成后回到主线程展示菜单。
-        let future = async move {
-            tokio::task::spawn_blocking(load_saved_ssh_credentials)
-                .await
-                .unwrap_or_else(|e| Err(anyhow::anyhow!("onekey: join error: {e}")))
-        };
-        ctx.spawn(future, move |view, result, ctx| {
-            let credentials = match result {
-                Ok(credentials) => credentials,
-                Err(e) => {
-                    log::warn!("onekey: failed to load saved ssh credentials: {e:?}");
-                    return;
-                }
-            };
+        let future = Self::load_saved_ssh_secrets(ctx);
+        ctx.spawn(future, move |view, credentials, ctx| {
             if credentials.is_empty() {
                 return;
             }
-            // 二次确认:加载途中可能用户已经手动打开菜单或 injector 起飞了。
-            if view.context_menu_state.is_some() || view.ssh_secret_auto_injection_in_flight {
+            // 二次确认:加载途中可能用户已经手动打开菜单。
+            if view.context_menu_state.is_some() {
                 return;
             }
 
@@ -16466,7 +16498,7 @@ impl TerminalView {
                 .into_iter()
                 .map(|credential| OneKeyPromptCandidate {
                     label: credential.label,
-                    subtitle: credential.subtitle,
+                    subtitle: credential.detail,
                     secret: credential.secret,
                     kind: credential.kind,
                 })
@@ -16664,20 +16696,6 @@ impl TerminalView {
         self.write_to_pty(bytes.to_vec(), ctx);
         self.close_context_menu(ctx, true);
     }
-    pub(crate) fn note_ssh_secret_auto_injected(&mut self, ctx: &mut ViewContext<Self>) {
-        self.onekey_last_prompt_at = Some(Instant::now());
-        if matches!(
-            self.context_menu_state.map(|state| state.menu_type),
-            Some(ContextMenuType::OneKeyPrompt)
-        ) {
-            self.close_context_menu(ctx, true);
-        }
-    }
-
-    /// 仅由 `secret_injector` 在起飞/结束时调用。详见字段文档。
-    pub(crate) fn set_ssh_secret_auto_injection_in_flight(&mut self, in_flight: bool) {
-        self.ssh_secret_auto_injection_in_flight = in_flight;
-    }
 
     /// 检测到 su root 密码提示后弹出确认菜单。
     pub(crate) fn show_su_root_confirm_menu(&mut self, ctx: &mut ViewContext<Self>) {
@@ -16696,19 +16714,8 @@ impl TerminalView {
             );
         }
 
-        let future = async move {
-            tokio::task::spawn_blocking(load_saved_ssh_credentials)
-                .await
-                .unwrap_or_else(|e| Err(anyhow::anyhow!("onekey: join error: {e}")))
-        };
-        ctx.spawn(future, move |view, result, ctx| {
-            let credentials = match result {
-                Ok(credentials) => credentials,
-                Err(e) => {
-                    log::warn!("onekey: failed to load su password candidates: {e:?}");
-                    return;
-                }
-            };
+        let future = Self::load_saved_ssh_secrets(ctx);
+        ctx.spawn(future, move |view, credentials, ctx| {
             if view.context_menu_state.is_some()
                 && !matches!(
                     view.context_menu_state.map(|state| state.menu_type),
@@ -16721,7 +16728,7 @@ impl TerminalView {
                 .into_iter()
                 .map(|credential| OneKeyPromptCandidate {
                     label: credential.label,
-                    subtitle: credential.subtitle,
+                    subtitle: credential.detail,
                     secret: credential.secret,
                     kind: credential.kind,
                 })
@@ -16731,7 +16738,7 @@ impl TerminalView {
                 .iter()
                 .enumerate()
                 .filter_map(|(index, candidate)| {
-                    matches!(candidate.kind, OneKeyCredentialKind::Password).then_some(index)
+                    matches!(candidate.kind, SavedSecretKind::Password).then_some(index)
                 })
                 .collect();
             if view.su_root_password.is_none() && view.su_root_onekey_candidates.is_empty() {
@@ -22068,21 +22075,19 @@ impl TerminalView {
     }
 
     /// How a pane split from this one opens on the same host, if the active session is in an SSH
-    /// session that a local shell started (see [`Sessions::local_ssh_command`]). When the SSH
-    /// manager typed that command, the new pane connects through the SSH manager as well, with
-    /// the server's saved credentials. Otherwise it is a plain `ssh` command the new pane runs
-    /// again (see [`replayable_ssh_command`]), so it reaches the host the same way with the same
-    /// options. Either way the new pane then changes to this pane's directory if it lands on the
-    /// same host as the same user.
+    /// session that a local shell started (see [`Sessions::local_ssh_command`]). When that
+    /// command is the one an SSH profile was launched with here, the new pane connects to the
+    /// same profile, with its saved secrets and its dialogs. Otherwise it is a plain `ssh`
+    /// command the new pane runs again (see [`replayable_ssh_command`]), so it reaches the host
+    /// the same way with the same options. Either way the new pane then changes to this pane's
+    /// directory if it lands on the same host as the same user.
     pub fn ssh_session_for_split<C: ModelAsRef>(&self, ctx: &C) -> Option<SshSessionForSplit> {
         let session_id = self.active_block_session_id()?;
         let sessions = self.sessions.as_ref(ctx);
         let command = sessions.local_ssh_command(session_id)?;
-        let connection = match &self.ssh_manager_connection {
-            Some(connection) if connection.command.trim() == command.trim() => {
-                SshConnectionForSplit::SshManager(connection.clone())
-            }
-            _ => SshConnectionForSplit::Command(replayable_ssh_command(&command)?.to_owned()),
+        let connection = match launch_of_session(self.ssh_profile_launch.as_ref(), &command) {
+            Some(launch) => SshConnectionForSplit::Profile(launch.clone()),
+            None => SshConnectionForSplit::Command(replayable_ssh_command(&command)?.to_owned()),
         };
         let session = sessions.get(session_id)?;
         let directory = self.pwd().map(|path| RemoteDirectory {
@@ -22096,20 +22101,21 @@ impl TerminalView {
     }
 
     /// Opens the SSH session of the pane this one was split from; see
-    /// [`Self::ssh_session_for_split`]. A connection the SSH manager has to make is returned
-    /// instead, for the caller to make with [`crate::ssh_manager::connection::connect_terminal`].
+    /// [`Self::ssh_session_for_split`]. The connection to a profile is not made here: the
+    /// caller planned it before this pane's shell started (see
+    /// [`SshSessionForSplit::profile_launch`]) and starts it with
+    /// [`crate::ssh_profiles::launch::start_session`].
     pub fn open_ssh_session_for_split(
         &mut self,
         ssh_session: SshSessionForSplit,
         ctx: &mut ViewContext<Self>,
-    ) -> Option<SshManagerConnection> {
+    ) {
         self.directory_after_ssh_bootstrap = ssh_session.directory;
         match ssh_session.connection {
             SshConnectionForSplit::Command(command) => {
                 self.execute_command_or_set_pending(&command, ctx);
-                None
             }
-            SshConnectionForSplit::SshManager(connection) => Some(connection),
+            SshConnectionForSplit::Profile(_) => {}
         }
     }
 

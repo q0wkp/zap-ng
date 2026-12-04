@@ -353,6 +353,7 @@ impl PaneContent for TerminalPane {
                 active_profile_id: None,
                 conversation_ids_to_restore: vec![],
                 active_conversation_id: None,
+                ssh_profile_launch: None,
             })
         } else if view.model.lock().is_conversation_transcript_viewer() {
             // Conversation transcript viewers (opened from the conversation list)
@@ -375,6 +376,7 @@ impl PaneContent for TerminalPane {
                     active_profile_id: None,
                     conversation_ids_to_restore: vec![],
                     active_conversation_id: None,
+                    ssh_profile_launch: None,
                 })
             }
         } else {
@@ -405,6 +407,10 @@ impl PaneContent for TerminalPane {
                         .active_conversation_id()
                 });
 
+            // Read before the snapshot is built: it locks the terminal model, as
+            // `is_read_only` below does.
+            let ssh_profile_launch = view.ssh_profile_launch(app).cloned();
+
             LeafContents::Terminal(TerminalPaneSnapshot {
                 uuid: self.uuid.clone(),
                 cwd: view.pwd_if_local(app),
@@ -416,6 +422,7 @@ impl PaneContent for TerminalPane {
                 active_profile_id,
                 conversation_ids_to_restore,
                 active_conversation_id,
+                ssh_profile_launch,
             })
         }
     }
