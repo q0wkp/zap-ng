@@ -24,6 +24,7 @@ impl Guest for Probe {
                 host::write_secret("key", &payload)?;
                 Ok(host::read_secret("old-service", "key")?.unwrap_or_default())
             }
+            "trap" => panic!("the probe was asked to trap"),
             "spin" => loop {
                 std::hint::spin_loop();
             },

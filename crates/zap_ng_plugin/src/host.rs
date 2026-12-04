@@ -113,6 +113,11 @@ impl PluginHost {
         config.wasm_component_model(true);
         // Lets a call be cut short once its time is up.
         config.epoch_interruption(true);
+        // A trap of a plugin is caught as a Unix signal on the thread it happened on. Wasmtime's
+        // default on macOS is a thread of its own that listens on a Mach port and aborts the
+        // whole process when that port gives it anything it does not expect, which it did in
+        // the signed app on a Mac with System Integrity Protection.
+        config.macos_use_mach_ports(false);
         let engine = Engine::new(&config).map_err(runtime_error)?;
         let mut linker = Linker::new(&engine);
         wasmtime_wasi::p2::add_to_linker_sync(&mut linker).map_err(runtime_error)?;

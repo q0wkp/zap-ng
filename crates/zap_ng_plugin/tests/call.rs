@@ -219,3 +219,12 @@ fn a_call_that_does_not_end_is_stopped() {
     // The host still works afterwards.
     assert_eq!(fixture.call("echo", "again").unwrap(), "again|limit = 3\n");
 }
+
+#[test]
+fn a_plugin_that_traps_fails_its_own_call_only() {
+    let Some(fixture) = fixture("") else { return };
+    let error = fixture.call("trap", "").unwrap_err();
+    assert!(error.contains("trap"), "{error}");
+    // The host still works afterwards.
+    assert_eq!(fixture.call("echo", "again").unwrap(), "again|limit = 3\n");
+}
