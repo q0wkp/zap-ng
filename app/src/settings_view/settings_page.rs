@@ -39,6 +39,7 @@ use super::features_page::FeaturesPageView;
 use super::keybindings::KeybindingsView;
 use super::mcp_servers_page::MCPServersSettingsPageView;
 use super::network_page::NetworkPageView;
+use super::plugins_page::PluginsPageView;
 use super::scripting_page::ScriptingSettingsPageView;
 use super::warp_drive_page::WarpDriveSettingsPageView;
 use super::warpify_page::WarpifyPageView;
@@ -114,6 +115,8 @@ pub enum SettingsPageViewHandle {
     Network(ViewHandle<NetworkPageView>),
     /// 云同步设置页。
     CloudSync(ViewHandle<CloudSyncPageView>),
+    /// The plugin settings.
+    Plugins(ViewHandle<PluginsPageView>),
 }
 
 impl SettingsPageViewHandle {
@@ -135,6 +138,7 @@ impl SettingsPageViewHandle {
             WarpDrive(view_handle) => ChildView::new(view_handle).finish(),
             Network(view_handle) => ChildView::new(view_handle).finish(),
             CloudSync(view_handle) => ChildView::new(view_handle).finish(),
+            Plugins(view_handle) => ChildView::new(view_handle).finish(),
         }
     }
 }

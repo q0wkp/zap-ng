@@ -4,7 +4,7 @@
 //! Offering, on a start, to import a Zap install through the plugin `import-zap`.
 //!
 //! The import replaces the files ZapNG works with, so it doesn't run while they are open: on
-//! accepting, the call is left for the next start and ZapNG quits.
+//! accepting, the call is left for the next start and ZapNG restarts.
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,7 +12,6 @@ use std::time::Duration;
 
 use warpui::clipboard::ClipboardContent;
 use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
-use warpui::platform::TerminationMode;
 use warpui::ViewContext;
 
 use super::{defer_call, work_dir, DeferredCall, Plugins};
@@ -83,7 +82,7 @@ fn zap_has_sync() -> bool {
     )
 }
 
-/// Leaves the import for the next start and quits, with what was chosen for the sync.
+/// Leaves the import for the next start and restarts, with what was chosen for the sync.
 fn start_import(choice: SyncChoice, app: &mut warpui::AppContext) {
     mark_asked();
     let (gist_choice, skip_secrets): (Option<&str>, &[&str]) = match choice {
@@ -112,7 +111,7 @@ fn start_import(choice: SyncChoice, app: &mut warpui::AppContext) {
         hook: "import".to_owned(),
         payload: payload.to_string(),
     }) {
-        Ok(()) => app.terminate_app(TerminationMode::ForceTerminate, None),
+        Ok(()) => crate::restart::restart_app(app),
         Err(error) => log::warn!("Can't leave the import for the next start: {error:#}"),
     }
 }
@@ -371,17 +370,48 @@ pub fn offer_zap_import(ctx: &mut ViewContext<Workspace>) {
     if asked_file().exists() {
         return;
     }
+    look_and_offer(false, ctx);
+}
+
+/// Offers the import because the user asked for it in the plugin settings, also after "Don't
+/// Ask Again" or an import, and says so when there is no Zap install to import.
+pub fn offer_zap_import_again(ctx: &mut ViewContext<Workspace>) {
+    look_and_offer(true, ctx);
+}
+
+/// Looks for a Zap install in the background and asks whether to import it. `on_request` says
+/// the user asked for the import: there is then nothing to ask about the starts to come, and
+/// finding no install is answered.
+fn look_and_offer(on_request: bool, ctx: &mut ViewContext<Workspace>) {
     ctx.spawn(
         async { detect().map(|found| (found, zap_has_sync())) },
-        |workspace, found, ctx| {
-            let Some((found, has_sync)) = found else {
+        move |workspace, found, ctx| {
+            let found = match found {
+                Some((found, has_sync)) if !found.is_empty() => Some(has_sync),
+                Some(_) => {
+                    if !on_request {
+                        // Nothing to import, and nothing to look for on the starts to come.
+                        mark_asked();
+                    }
+                    None
+                }
+                None => None,
+            };
+            let Some(has_sync) = found else {
+                if on_request {
+                    let dialog = AlertDialogWithCallbacks::for_app(
+                        crate::t!("zap-import-none-title"),
+                        crate::t!("zap-import-none-body"),
+                        vec![ModalButton::for_app(
+                            crate::t!("zap-import-done-close"),
+                            |_| {},
+                        )],
+                        |_| {},
+                    );
+                    workspace.show_native_modal(dialog, ctx);
+                }
                 return;
             };
-            if found.is_empty() {
-                // Nothing to import, and nothing to look for on the starts to come.
-                mark_asked();
-                return;
-            }
             let accept = if has_sync {
                 ModalButton::for_app(crate::t!("zap-import-offer-continue"), |_| {
                     NEXT_DIALOG.with(|next| *next.borrow_mut() = Some(sync_dialog()));
@@ -391,16 +421,25 @@ pub fn offer_zap_import(ctx: &mut ViewContext<Workspace>) {
                     start_import(SyncChoice::NoSync, app)
                 })
             };
+            let mut buttons = vec![accept];
+            if !on_request {
+                buttons.push(ModalButton::for_app(
+                    crate::t!("zap-import-offer-never"),
+                    |_| mark_asked(),
+                ));
+            }
+            // The last button is the one Escape presses: nothing is noted, so the question
+            // comes again on the next start.
+            let later = if on_request {
+                crate::t!("common-cancel")
+            } else {
+                crate::t!("zap-import-offer-later")
+            };
+            buttons.push(ModalButton::for_app(later, |_| {}));
             let dialog = AlertDialogWithCallbacks::for_app(
                 crate::t!("zap-import-offer-title"),
                 crate::t!("zap-import-offer-body"),
-                vec![
-                    accept,
-                    ModalButton::for_app(crate::t!("zap-import-offer-never"), |_| mark_asked()),
-                    // The last button is the one Escape presses: nothing is noted, so the
-                    // question comes again on the next start.
-                    ModalButton::for_app(crate::t!("zap-import-offer-later"), |_| {}),
-                ],
+                buttons,
                 |_| {},
             );
             workspace.show_native_modal(dialog, ctx);

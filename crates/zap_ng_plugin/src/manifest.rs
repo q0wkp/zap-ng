@@ -3,6 +3,7 @@
 
 //! A plugin's manifest, `plugin.toml`, and finding the plugins in a directory.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context as _, Result};
@@ -19,10 +20,10 @@ pub const API_VERSION: &str = "0.1";
 pub struct Manifest {
     /// Unique among plugins; also the name of the plugin's table in `zap-ng.toml`.
     pub id: String,
-    pub name: String,
+    pub name: Text,
     pub version: String,
     #[serde(default)]
-    pub description: String,
+    pub description: Text,
     /// The version of the plugin interface the plugin was built for.
     pub api: String,
     /// The component, relative to the plugin's directory. A plugin that only provides
@@ -43,6 +44,64 @@ pub struct Manifest {
     /// Whether the plugin runs when `zap-ng.toml` doesn't say.
     #[serde(default = "enabled_by_default")]
     pub enabled_by_default: bool,
+    /// What the user can start from the plugin settings.
+    #[serde(default)]
+    pub actions: Vec<Action>,
+}
+
+/// A text of a manifest: the same in every language, or one for each language.
+///
+/// ```toml
+/// name = "Import from Zap"
+/// name = { en = "Import from Zap", zh-CN = "从 Zap 导入" }
+/// ```
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum Text {
+    Same(String),
+    /// By language tag, as `en` or `zh-CN`.
+    ByLanguage(BTreeMap<String, String>),
+}
+
+impl Default for Text {
+    fn default() -> Self {
+        Self::Same(String::new())
+    }
+}
+
+impl Text {
+    /// The text in the first of `languages` it has; else the English one, else any.
+    pub fn get(&self, languages: &[String]) -> &str {
+        match self {
+            Self::Same(text) => text,
+            Self::ByLanguage(texts) => languages
+                .iter()
+                .find_map(|language| texts.get(language))
+                .or_else(|| texts.get("en"))
+                .or_else(|| texts.values().next())
+                .map_or("", String::as_str),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        match self {
+            Self::Same(text) => text.is_empty(),
+            Self::ByLanguage(texts) => texts.values().all(String::is_empty),
+        }
+    }
+}
+
+/// Something of a plugin the user can start from the plugin settings: a button there calls
+/// the plugin for `hook` with an empty payload and shows what it answers.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Action {
+    /// The hook the plugin is called for; one of the manifest's `hooks`.
+    pub hook: String,
+    /// The button's text.
+    pub title: Text,
+    #[serde(default)]
+    pub description: Text,
 }
 
 fn enabled_by_default() -> bool {
@@ -96,6 +155,20 @@ impl Manifest {
             }
         } else if !manifest.hooks.is_empty() {
             bail!("hooks need a wasm component to call");
+        }
+        if manifest.name.is_empty() {
+            bail!("the name must not be empty");
+        }
+        for action in &manifest.actions {
+            if !manifest.hooks.contains(&action.hook) {
+                bail!(
+                    "the action {:?} names a hook the manifest doesn't list",
+                    action.hook
+                );
+            }
+            if action.title.is_empty() {
+                bail!("the action {:?} has no title", action.hook);
+            }
         }
         for grant in manifest
             .capabilities

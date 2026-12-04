@@ -489,6 +489,14 @@ pub enum WorkspaceAction {
     ToggleInBandGenerators,
     ToggleDebugNetworkStatus,
     ToggleShowMemoryStats,
+    /// Start what a plugin offers in the plugin settings: `title` is the action's name there.
+    RunPluginAction {
+        plugin: String,
+        hook: String,
+        title: String,
+    },
+    /// Ask whether to restore the factory settings, and do so on a yes.
+    RestoreFactorySettings,
     RunAISuggestedCommand(String),
     RunCommand(String),
     InsertInInput {
@@ -1000,6 +1008,8 @@ impl WorkspaceAction {
             | ToggleRecordingMode
             | ToggleInBandGenerators
             | ToggleDebugNetworkStatus
+            | RunPluginAction { .. }
+            | RestoreFactorySettings
             | ToggleShowMemoryStats
             | RunAISuggestedCommand { .. }
             | RunCommand { .. }

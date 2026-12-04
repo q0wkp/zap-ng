@@ -55,6 +55,16 @@ impl UserDefaultsPreferencesStorage {
     }
 }
 
+/// Removes everything the application saved in its own user defaults, the window positions
+/// macOS keeps there included.
+pub fn remove_application_defaults() {
+    let Some(bundle_id) = objc2_foundation::NSBundle::mainBundle().bundleIdentifier() else {
+        // Not running from an application bundle: there is no domain of the application's.
+        return;
+    };
+    NSUserDefaults::standardUserDefaults().removePersistentDomainForName(&bundle_id);
+}
+
 impl super::UserPreferences for UserDefaultsPreferencesStorage {
     fn write_value(&self, key: &str, value: String) -> Result<(), super::Error> {
         let key = NSString::from_str(key);

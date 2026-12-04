@@ -8595,6 +8595,90 @@ impl Workspace {
         });
     }
 
+    /// Starts what a plugin offers in the plugin settings, and tells how it ended.
+    fn run_plugin_action(
+        &mut self,
+        plugin: &str,
+        hook: &str,
+        title: &str,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        cfg_if::cfg_if! {
+            if #[cfg(all(feature = "local_fs", not(target_family = "wasm")))] {
+                // Importing asks first and replaces the files ZapNG has open: the application
+                // leads the user through it and restarts for it.
+                if plugin == "import-zap" && hook == "import" {
+                    crate::plugins::offer_zap_import_again(ctx);
+                    return;
+                }
+                let window_id = ctx.window_id();
+                let title = title.to_owned();
+                let (plugin, hook) = (plugin.to_owned(), hook.to_owned());
+                ctx.spawn(
+                    async move { crate::plugins::run_action(&plugin, &hook) },
+                    move |_, result, ctx| {
+                        ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| match result {
+                            Ok(answer) => {
+                                let mut message =
+                                    crate::t!("plugins-action-finished", action = title);
+                                if !answer.trim().is_empty() {
+                                    message = format!("{message}\n{}", answer.trim());
+                                }
+                                toast_stack.add_ephemeral_toast(
+                                    DismissibleToast::success(message),
+                                    window_id,
+                                    ctx,
+                                );
+                            }
+                            Err(error) => {
+                                log::warn!("{error:#}");
+                                let message = format!(
+                                    "{}\n{error:#}",
+                                    crate::t!("plugins-action-failed", action = title)
+                                );
+                                toast_stack.add_persistent_toast(
+                                    DismissibleToast::error(message),
+                                    window_id,
+                                    ctx,
+                                );
+                            }
+                        });
+                    },
+                );
+            } else {
+                let _ = (plugin, hook, title, ctx);
+            }
+        }
+    }
+
+    /// Asks whether to restore the factory settings; on a yes they are restored and ZapNG
+    /// restarts.
+    fn ask_to_restore_factory_settings(&mut self, ctx: &mut ViewContext<Self>) {
+        cfg_if::cfg_if! {
+            if #[cfg(all(feature = "local_fs", not(target_family = "wasm")))] {
+                let dialog = AlertDialogWithCallbacks::for_app(
+                    crate::t!("factory-reset-confirm-title"),
+                    crate::t!("factory-reset-confirm-body"),
+                    vec![
+                        warpui::modals::ModalButton::for_app(crate::t!("factory-reset-confirm-accept"), |app| {
+                            if let Err(error) =
+                                crate::factory_reset::restore_factory_settings(app)
+                            {
+                                log::warn!("The factory settings were not restored: {error}");
+                            }
+                        }),
+                        // The last button is the one Escape presses.
+                        warpui::modals::ModalButton::for_app(crate::t!("common-cancel"), |_| {}),
+                    ],
+                    |_| {},
+                );
+                self.show_native_modal(dialog, ctx);
+            } else {
+                let _ = ctx;
+            }
+        }
+    }
+
     fn toggle_debug_network_status(&self, ctx: &mut ViewContext<Self>) {
         NetworkStatus::handle(ctx).update(ctx, |network_status, network_ctx| {
             let is_reachable = network_status.is_online();
@@ -21843,6 +21927,12 @@ impl TypedActionView for Workspace {
             ToggleRecordingMode => self.toggle_recording_mode(ctx),
             ToggleInBandGenerators => self.toggle_in_band_generators(ctx),
             ToggleDebugNetworkStatus => self.toggle_debug_network_status(ctx),
+            RunPluginAction {
+                plugin,
+                hook,
+                title,
+            } => self.run_plugin_action(plugin, hook, title, ctx),
+            RestoreFactorySettings => self.ask_to_restore_factory_settings(ctx),
             ToggleShowMemoryStats => self.toggle_show_memory_stats(ctx),
             ToggleResourceCenter => self.toggle_resource_center(ctx),
             ToggleUserMenu => self.toggle_user_menu(ctx),

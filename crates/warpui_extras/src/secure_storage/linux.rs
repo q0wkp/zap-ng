@@ -347,6 +347,18 @@ impl super::SecureStorage for SecureStorage {
             _ => Ok(()),
         }
     }
+
+    fn remove_all_values(&self) -> Result<(), Error> {
+        // The values kept in files, where there is no secret service, are in a directory the
+        // caller owns and removes itself.
+        let collection = self.collection()?;
+        let items =
+            collection.search_items(HashMap::from([("service", self.service_name.as_str())]))?;
+        for item in &items {
+            item.delete()?;
+        }
+        Ok(())
+    }
 }
 
 impl From<secret_service::Error> for Error {

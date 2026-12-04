@@ -39,6 +39,8 @@ mod drive;
 mod env_vars;
 mod experiments;
 mod external_secrets;
+#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+mod factory_reset;
 #[cfg(target_family = "wasm")]
 mod font_fallback;
 mod global_resource_handles;
@@ -72,6 +74,8 @@ mod quit_warning;
 #[allow(dead_code)]
 mod remote_server;
 mod resource_limits;
+#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+mod restart;
 mod safe_triangle;
 mod search_bar;
 mod server;
@@ -746,7 +750,11 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
         // Before anything opens the settings or the database: a plugin call left for this
         // start, such as an import, replaces those files.
         #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-        plugins::run_deferred_calls();
+        {
+            // First: a call left for this start is one of the files it removes.
+            factory_reset::run_pending();
+            plugins::run_deferred_calls();
+        }
 
         log::info!("Triggering SQLite prewarm in background...");
         crate::persistence::prewarm_db_in_background();

@@ -6,7 +6,8 @@
 //!
 //! Plugins shipped with ZapNG are in the bundled resources, the user's own in the `plugins`
 //! directory of the configuration directory in the home directory. `zap-ng.toml` can turn one on
-//! or off and configure it:
+//! or off and configure it; the plugin settings turn one on or off too, and start what a plugin
+//! offers there (the `actions` of its manifest):
 //!
 //! ```toml
 //! [plugins.import-zap]
@@ -27,14 +28,21 @@ use anyhow::{anyhow, Context as _, Result};
 use serde::{Deserialize, Serialize};
 use warp_core::channel::ChannelState;
 use warpui_extras::secure_storage;
-pub use zap_import::{import_ssh_secrets, offer_zap_import, take_next_dialog, zap_gist_takeover};
-use zap_ng_plugin::{discover, load_order, HostDirs, HostServices, Origin, Plugin, PluginHost};
+pub use zap_import::{
+    import_ssh_secrets, offer_zap_import, offer_zap_import_again, take_next_dialog,
+    zap_gist_takeover,
+};
+use zap_ng_plugin::{discover, load_order, HostDirs, HostServices, Plugin, PluginHost};
+pub use zap_ng_plugin::{Origin, SkipReason};
 
 /// The file, in the plugins' working directory, of the calls to make on the next start.
 const DEFERRED_CALLS_FILE_NAME: &str = "deferred-calls.json";
 
 /// How long a call made at startup may take. Importing copies whole directories.
 const DEFERRED_CALL_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// How long a call started from the plugin settings may take.
+const ACTION_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// The directory holding one working directory per plugin.
 fn work_dir() -> PathBuf {
@@ -125,36 +133,204 @@ pub struct Plugins {
     settings: PluginSettings,
 }
 
+/// The directory the user puts plugins into.
+pub fn user_plugins_dir() -> Option<PathBuf> {
+    warp_core::paths::warp_home_config_dir().map(|dir| dir.join("plugins"))
+}
+
+/// The plugins on this machine, bundled ones first, and the directories that look like a plugin
+/// but can't be used.
+fn find() -> (Vec<Plugin>, Vec<zap_ng_plugin::Rejected>) {
+    // Bundled plugins first: of two with the same id, the first one found is kept.
+    let sources = [
+        (
+            warp_core::paths::bundled_resources_dir()
+                .map(|dir| dir.join("bundled").join("plugins")),
+            Origin::Bundled,
+        ),
+        (user_plugins_dir(), Origin::User),
+    ];
+    let mut found = Vec::new();
+    let mut unusable = Vec::new();
+    for (dir, origin) in sources {
+        let Some(dir) = dir else { continue };
+        let (plugins, rejected) = discover(&dir, origin);
+        found.extend(plugins);
+        unusable.extend(rejected);
+    }
+    (found, unusable)
+}
+
+/// Something a plugin offers in the plugin settings, in the interface's language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActionInfo {
+    pub hook: String,
+    pub title: String,
+    pub description: String,
+}
+
+/// A plugin as the plugin settings show it, its texts in the interface's language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginInfo {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub origin: Origin,
+    /// Whether the plugin is turned on, by the user or else by its manifest.
+    pub enabled: bool,
+    /// Why the plugin is not loaded; `None` for a loaded one.
+    pub not_loaded: Option<SkipReason>,
+    pub actions: Vec<ActionInfo>,
+}
+
+/// A directory that looks like a plugin but can't be used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnusablePlugin {
+    /// The directory, with the home directory written as `~`.
+    pub dir: String,
+    pub reason: String,
+}
+
+/// Describes `found` for the plugin settings: `enabled` is what the user set, `languages` the
+/// interface's languages, the preferred one first.
+fn describe(
+    found: Vec<Plugin>,
+    enabled: &HashMap<String, bool>,
+    languages: &[String],
+) -> Vec<PluginInfo> {
+    let (_, skipped) = load_order(found.clone(), enabled);
+    // Of two plugins with the same id only the first can be loaded, and the reason the second
+    // is not is listed under the id they share.
+    let mut seen = std::collections::HashSet::new();
+    found
+        .into_iter()
+        .map(|plugin| {
+            let first = seen.insert(plugin.manifest.id.clone());
+            let not_loaded = skipped
+                .iter()
+                .find(|skipped| {
+                    skipped.id == plugin.manifest.id
+                        && (skipped.reason == SkipReason::SameId) != first
+                })
+                .map(|skipped| skipped.reason.clone());
+            let manifest = plugin.manifest;
+            PluginInfo {
+                enabled: enabled
+                    .get(&manifest.id)
+                    .copied()
+                    .unwrap_or(manifest.enabled_by_default),
+                name: manifest.name.get(languages).to_owned(),
+                version: manifest.version,
+                description: manifest.description.get(languages).to_owned(),
+                origin: plugin.origin,
+                not_loaded,
+                actions: manifest
+                    .actions
+                    .iter()
+                    .map(|action| ActionInfo {
+                        hook: action.hook.clone(),
+                        title: action.title.get(languages).to_owned(),
+                        description: action.description.get(languages).to_owned(),
+                    })
+                    .collect(),
+                id: manifest.id,
+            }
+        })
+        .collect()
+}
+
+/// The plugins on this machine and the directories that can't be used as one, for the plugin
+/// settings.
+pub fn list() -> (Vec<PluginInfo>, Vec<UnusablePlugin>) {
+    let (found, unusable) = find();
+    let languages: Vec<String> = crate::i18n::current_languages()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let plugins = describe(found, &PluginSettings::read().enabled, &languages);
+    let unusable = unusable
+        .into_iter()
+        .map(|rejected| UnusablePlugin {
+            dir: warp_core::paths::home_relative_path(&rejected.dir),
+            reason: rejected.reason,
+        })
+        .collect();
+    (plugins, unusable)
+}
+
+/// Sets `[plugins.<id>] enabled` in the text of `zap-ng.toml`, keeping the rest as it is.
+fn with_enabled(text: &str, id: &str, enabled: bool) -> Result<String> {
+    let mut document: toml_edit::DocumentMut = text.parse()?;
+    let plugins = document
+        .entry("plugins")
+        .or_insert_with(|| {
+            let mut table = toml_edit::Table::new();
+            // Only `[plugins.<id>]` is written, no empty `[plugins]` above it.
+            table.set_implicit(true);
+            toml_edit::Item::Table(table)
+        })
+        .as_table_mut()
+        .ok_or_else(|| anyhow!("plugins is not a table"))?;
+    let plugin = plugins
+        .entry(id)
+        .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()))
+        .as_table_like_mut()
+        .ok_or_else(|| anyhow!("plugins.{id} is not a table"))?;
+    match plugin
+        .get_mut("enabled")
+        .and_then(toml_edit::Item::as_value_mut)
+    {
+        // A comment after the value stays.
+        Some(value) => {
+            let decor = value.decor().clone();
+            *value = enabled.into();
+            *value.decor_mut() = decor;
+        }
+        None => {
+            plugin.insert("enabled", toml_edit::value(enabled));
+        }
+    }
+    Ok(document.to_string())
+}
+
+/// Turns a plugin on or off in `zap-ng.toml`. The caller has the settings read again, since
+/// they hold that file in memory.
+pub fn set_enabled(id: &str, enabled: bool) -> Result<()> {
+    let path = crate::settings::zap_ng_file::zap_ng_settings_file_path();
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error).with_context(|| format!("can't read {}", path.display())),
+    };
+    let text = with_enabled(&text, id, enabled)
+        .with_context(|| format!("can't change {}", path.display()))?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("can't create {}", parent.display()))?;
+    }
+    std::fs::write(&path, text).with_context(|| format!("can't write {}", path.display()))
+}
+
+/// Calls a plugin for the hook of one of its actions, with an empty payload, and returns what
+/// it answered. Blocks until the plugin is done: to be called off the main thread.
+pub fn run_action(id: &str, hook: &str) -> Result<String> {
+    Plugins::load()?.call(id, hook, "", ACTION_TIMEOUT)
+}
+
 impl Plugins {
     /// Finds the plugins and decides which are loaded. Nothing of a plugin runs yet.
     pub fn load() -> Result<Self> {
         let home = dirs::home_dir().ok_or_else(|| anyhow!("no home directory"))?;
         let settings = PluginSettings::read();
 
-        // Bundled plugins first: of two with the same id, the first one found is kept.
-        let mut found = Vec::new();
-        let sources = [
-            (
-                warp_core::paths::bundled_resources_dir()
-                    .map(|dir| dir.join("bundled").join("plugins")),
-                Origin::Bundled,
-            ),
-            (
-                warp_core::paths::warp_home_config_dir().map(|dir| dir.join("plugins")),
-                Origin::User,
-            ),
-        ];
-        for (dir, origin) in sources {
-            let Some(dir) = dir else { continue };
-            let (plugins, rejected) = discover(&dir, origin);
-            for rejected in rejected {
-                log::warn!(
-                    "Not a usable plugin: {}: {}",
-                    rejected.dir.display(),
-                    rejected.reason
-                );
-            }
-            found.extend(plugins);
+        let (found, unusable) = find();
+        for rejected in unusable {
+            log::warn!(
+                "Not a usable plugin: {}: {}",
+                rejected.dir.display(),
+                rejected.reason
+            );
         }
         let (plugins, skipped) = load_order(found, &settings.enabled);
         for skipped in skipped {
@@ -268,3 +444,7 @@ pub fn run_deferred_calls() {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;

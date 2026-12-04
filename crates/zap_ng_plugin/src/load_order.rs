@@ -11,7 +11,36 @@ use crate::manifest::{Origin, Plugin};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Skipped {
     pub id: String,
-    pub reason: String,
+    pub reason: SkipReason,
+}
+
+/// Why a plugin is not loaded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SkipReason {
+    /// Another plugin, found before it, has the same id.
+    SameId,
+    /// Turned off, by the user or by its manifest.
+    Disabled,
+    /// It was put in place by the user and asks for directories or the keychain.
+    AsksForCapabilities,
+    /// No enabled plugin provides these names it requires.
+    Missing(Vec<String>),
+}
+
+impl std::fmt::Display for SkipReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SameId => write!(f, "another plugin has the same id"),
+            Self::Disabled => write!(f, "disabled"),
+            Self::AsksForCapabilities => write!(
+                f,
+                "asks for directories or the keychain, which only bundled plugins may have"
+            ),
+            Self::Missing(names) => {
+                write!(f, "no enabled plugin provides {}", names.join(", "))
+            }
+        }
+    }
 }
 
 /// Orders the plugins so that each comes after the ones providing what it requires, leaving out
@@ -31,18 +60,15 @@ pub fn load_order(
         let id = plugin.manifest.id.clone();
         let reason = if !seen.insert(id.clone()) {
             // The first one found wins, so list bundled plugins before the user's.
-            Some("another plugin has the same id".to_owned())
+            Some(SkipReason::SameId)
         } else if !enabled
             .get(&id)
             .copied()
             .unwrap_or(plugin.manifest.enabled_by_default)
         {
-            Some("disabled".to_owned())
+            Some(SkipReason::Disabled)
         } else if plugin.origin == Origin::User && !plugin.manifest.capabilities.is_empty() {
-            Some(
-                "asks for directories or the keychain, which only bundled plugins may have"
-                    .to_owned(),
-            )
+            Some(SkipReason::AsksForCapabilities)
         } else {
             None
         };
@@ -74,16 +100,16 @@ pub fn load_order(
         }
     }
     for plugin in candidates {
-        let missing: Vec<&str> = plugin
+        let missing: Vec<String> = plugin
             .manifest
             .requires
             .iter()
             .filter(|name| !provided.contains(*name))
-            .map(String::as_str)
+            .cloned()
             .collect();
         skipped.push(Skipped {
             id: plugin.manifest.id.clone(),
-            reason: format!("no enabled plugin provides {}", missing.join(", ")),
+            reason: SkipReason::Missing(missing),
         });
     }
     (ordered, skipped)

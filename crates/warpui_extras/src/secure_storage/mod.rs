@@ -112,6 +112,12 @@ pub trait SecureStorage {
 
     /// Removes the value stored at the given key, if any.
     fn remove_value(&self, key: &str) -> Result<(), Error>;
+
+    /// Removes every value the application stored, whatever its key. A store that keeps
+    /// nothing has nothing to remove.
+    fn remove_all_values(&self) -> Result<(), Error> {
+        Ok(())
+    }
 }
 
 impl warpui_core::Entity for Model {

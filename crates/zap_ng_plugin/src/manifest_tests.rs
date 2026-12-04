@@ -46,10 +46,38 @@ fn bad_manifests_are_refused() {
             "inside the home",
         ),
         (format!("{MINIMAL}surprise = 1\n"), "unknown field"),
+        (MINIMAL.replace("Demo", ""), "name must not be empty"),
+        (
+            format!("{MINIMAL}wasm = \"p.wasm\"\nhooks = [\"a\"]\n[[actions]]\nhook = \"b\"\ntitle = \"B\"\n"),
+            "doesn't list",
+        ),
+        (
+            format!("{MINIMAL}wasm = \"p.wasm\"\nhooks = [\"a\"]\n[[actions]]\nhook = \"a\"\ntitle = \"\"\n"),
+            "no title",
+        ),
     ] {
         let error = format!("{:#}", Manifest::parse(&text).unwrap_err());
         assert!(error.contains(expected), "{text}: {error}");
     }
+}
+
+#[test]
+fn actions_and_texts_by_language() {
+    let manifest = Manifest::parse(
+        "id = \"demo\"\nname = { en = \"Demo\", zh-CN = \"演示\" }\nversion = \"1.0.0\"\n\
+         api = \"0.1\"\nwasm = \"p.wasm\"\nhooks = [\"clean\"]\n\
+         [[actions]]\nhook = \"clean\"\ntitle = { ja = \"掃除\" }\ndescription = \"Cleans.\"\n",
+    )
+    .unwrap();
+    let languages = |tags: &[&str]| tags.iter().map(|tag| (*tag).to_owned()).collect::<Vec<_>>();
+    assert_eq!(manifest.name.get(&languages(&["zh-CN", "en"])), "演示");
+    // A language the text lacks falls back to English, and without English to any.
+    assert_eq!(manifest.name.get(&languages(&["ru"])), "Demo");
+    let action = &manifest.actions[0];
+    assert_eq!(action.hook, "clean");
+    assert_eq!(action.title.get(&languages(&["ru"])), "掃除");
+    assert_eq!(action.description.get(&languages(&["ru"])), "Cleans.");
+    assert!(manifest.description.is_empty());
 }
 
 #[test]

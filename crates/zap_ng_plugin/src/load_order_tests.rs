@@ -69,17 +69,26 @@ fn plugins_that_cannot_load_are_skipped_with_the_reason() {
     );
     assert_eq!(ids(&ordered), ["importer", "opt-in"]);
     assert_eq!(ordered[0].origin, Origin::Bundled);
-    let reasons: Vec<(&str, &str)> = skipped
+    let reasons: Vec<(&str, SkipReason)> = skipped
         .iter()
-        .map(|skipped| (skipped.id.as_str(), skipped.reason.as_str()))
+        .map(|skipped| (skipped.id.as_str(), skipped.reason.clone()))
         .collect();
-    assert_eq!(reasons[0], ("off", "disabled"));
-    assert_eq!(reasons[1], ("opt-out", "disabled"));
-    assert!(reasons[2].0 == "greedy" && reasons[2].1.contains("only bundled"));
-    assert_eq!(reasons[3], ("importer", "another plugin has the same id"));
     assert_eq!(
-        reasons[4],
-        ("script", "no enabled plugin provides runtime:python")
+        reasons,
+        [
+            ("off", SkipReason::Disabled),
+            ("opt-out", SkipReason::Disabled),
+            ("greedy", SkipReason::AsksForCapabilities),
+            ("importer", SkipReason::SameId),
+            (
+                "script",
+                SkipReason::Missing(vec!["runtime:python".to_owned()])
+            ),
+            ("needs-off", SkipReason::Missing(vec!["x".to_owned()])),
+        ]
     );
-    assert_eq!(reasons[5], ("needs-off", "no enabled plugin provides x"));
+    assert_eq!(
+        reasons[4].1.to_string(),
+        "no enabled plugin provides runtime:python"
+    );
 }

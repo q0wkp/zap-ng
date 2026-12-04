@@ -68,13 +68,21 @@ version = "0.1.0"
 api = "0.1"
 wasm = "example.wasm"
 hooks = ["<hook>"]
+
+[[actions]]
+hook = "<hook>"
+title = "<Button text>"
+description = "<What the button does>"
 ```
+
+- `name`, `description` and an action's `title` and `description` are either one text or a table with one text per language, such as `name = { en = "Example", zh-CN = "示例" }`; ZapNG shows the one of its interface language, or else the English one.
+- An action is a button in the plugin settings: it calls the plugin for `hook`, one of its `hooks`, with an empty payload, and shows what the plugin answers.
 
 - A plugin runs in a sandbox: it sees a working directory of its own and the functions of the host interface.
 - Directories outside its working directory, and the system keychain, are given only to the plugins shipped with ZapNG.
 - A plugin can provide a name that others require (`provides = ["runtime:<name>"]`, `requires = ["runtime:<name>"]`), such as a language runtime, and is loaded before them.
 
-`zap-ng.toml` turns a plugin on or off and configures it:
+Settings > Plugins lists the plugins found, each with a switch that turns it on or off and the buttons of its actions, and says why a plugin is not loaded. `zap-ng.toml` holds what the switch sets, and a plugin's configuration:
 
 ```toml
 [plugins.<id>]
@@ -83,6 +91,8 @@ enabled = false
 [plugins.<id>.config]
 <key> = "<value>"
 ```
+
+The same page restores the factory settings: after a confirmation, ZapNG removes everything it saved on the computer (settings, themes, history, sessions, the secrets it saved in the system keychain, and the plugins in `~/.zap-ng/plugins`), keeps its log files, and restarts as a new install.
 
 The plugins in [`plugins/`](plugins) are built with `script/build_plugins <DEST>`, which needs the Rust target `wasm32-wasip2`.
 
@@ -98,9 +108,9 @@ max_total_size_mb = 500
 
 ## Importing from Zap
 
-When it starts, ZapNG looks for a Zap install and, when it finds one, asks whether to import it: you can import, be asked again on the next start, or not be asked again. The import copies Zap's settings, files, history and data to ZapNG's directories, moves the settings that belong in `zap-ng.toml` there, gives the values Zap wrote under names of its own the names ZapNG reads, sets the tab the left panel showed to the name ZapNG reads, and copies the secrets saved in the system keychain, those of the SSH manager's servers included. Where Zap had its sync set up, the question also asks what becomes of the gist Zap synced to, since ZapNG names its gist otherwise and does not find it as it is: a copy is made for ZapNG, or the gist is renamed to be ZapNG's (Zap then no longer finds it), or the sync is not imported. Zap's own files are not changed or removed: once the import is done, ZapNG shows the shell command that removes Zap's directories, for you to run yourself.
+When it starts, ZapNG looks for a Zap install and, when it finds one, asks whether to import it: you can import, be asked again on the next start, or not be asked again. The Import button of the plugin Import from Zap, in Settings > Plugins, asks the same at any time. The import copies Zap's settings, files, history and data to ZapNG's directories, moves the settings that belong in `zap-ng.toml` there, gives the values Zap wrote under names of its own the names ZapNG reads, sets the tab the left panel showed to the name ZapNG reads, and copies the secrets saved in the system keychain, those of the SSH manager's servers included. Where Zap had its sync set up, the question also asks what becomes of the gist Zap synced to, since ZapNG names its gist otherwise and does not find it as it is: a copy is made for ZapNG, or the gist is renamed to be ZapNG's (Zap then no longer finds it), or the sync is not imported. Zap's own files are not changed or removed: once the import is done, ZapNG shows the shell command that removes Zap's directories, for you to run yourself.
 
-The import replaces what ZapNG already has, so it is meant for a ZapNG that has not been used yet. It runs when ZapNG is started again after the question is accepted. On macOS, the settings Zap kept in the system preferences are not imported.
+The import replaces what ZapNG already has, so it is meant for a ZapNG that has not been used yet. Once the question is accepted, ZapNG restarts and imports before it opens its files. On macOS, the settings Zap kept in the system preferences are not imported.
 
 ## Compatibility
 
