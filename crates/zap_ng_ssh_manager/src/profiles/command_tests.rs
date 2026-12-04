@@ -440,3 +440,32 @@ fn the_shared_socket_is_named_after_the_profile_and_the_user() {
         control_path("~/.ssh", &other, Some("me"))
     );
 }
+
+#[test]
+fn the_user_is_asked_for_only_when_nothing_names_one() {
+    let mut document = ProfilesDocument::default();
+    let named = profile("h", |s| s.user = Some("me".into()));
+    assert!(!asks_for_user(&document, &document.resolve(&named)));
+
+    let unnamed = profile("h", |s| s.user = Some(String::new()));
+    assert!(asks_for_user(&document, &document.resolve(&unnamed)));
+
+    // ssh's own configuration says who logs in to an imported host.
+    let mut imported = unnamed.clone();
+    imported.openssh_alias = Some("h".into());
+    assert!(!asks_for_user(&document, &document.resolve(&imported)));
+
+    // A shared credential brings its user, unless it names none either.
+    document.credentials.push(SharedCredential {
+        id: "c".into(),
+        username: "ops".into(),
+        ..Default::default()
+    });
+    let shared = profile("h", |s| {
+        s.user = Some(String::new());
+        s.credential = Some("c".into());
+    });
+    assert!(!asks_for_user(&document, &document.resolve(&shared)));
+    document.credentials[0].username.clear();
+    assert!(asks_for_user(&document, &document.resolve(&shared)));
+}

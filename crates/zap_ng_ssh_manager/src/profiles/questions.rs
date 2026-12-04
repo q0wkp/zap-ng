@@ -55,6 +55,9 @@ pub struct Launch {
     /// Where a passphrase saved before keys had slots of their own may still be: under the
     /// profile's id, or under the shared key credential's.
     pub legacy_passphrase: Option<SecretSlot>,
+    /// The arguments its ssh is started with, by which ssh can be asked what it would do
+    /// (`ssh -G`); empty when not known.
+    pub ssh_args: Vec<String>,
     passwords: PasswordPrompts,
     passphrases: HashMap<String, PasswordPrompts>,
 }
@@ -117,6 +120,11 @@ impl<S: SshSecretStore> Questions<S> {
     /// Announces a connection attempt whose questions carry `token`.
     pub fn register(&mut self, token: &str, launch: Launch) {
         self.launches.insert(token.to_string(), launch);
+    }
+
+    /// The connection attempt whose questions carry `token`.
+    pub fn launch(&self, token: &str) -> Option<&Launch> {
+        self.launches.get(token)
     }
 
     pub fn unregister(&mut self, token: &str) {

@@ -17538,6 +17538,7 @@ name = "zap_ng_ssh_manager"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "chrono",
  "command",
  "diesel",

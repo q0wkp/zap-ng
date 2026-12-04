@@ -8,7 +8,9 @@
 
 pub mod askpass;
 pub mod command;
+pub mod dialogs;
 pub mod document;
+pub mod known_hosts;
 pub mod login_script;
 pub mod migrate;
 pub mod openssh;
@@ -24,13 +26,20 @@ pub mod store;
 pub mod sync;
 
 pub use command::{
-    CommandError, CommandOptions, LoginUser, SshCommand, after_login_line, change_directory_line,
-    control_path, forward_args, login_user, ssh_command,
+    CommandError, CommandOptions, LoginUser, SshCommand, after_login_line, asks_for_user,
+    change_directory_line, control_path, forward_args, login_user, ssh_command,
+};
+pub use dialogs::{
+    PromptAnswer, PromptChoice, PromptInput, REMEMBER_BY_DEFAULT, echoes_answer, links_in,
+    offers_remember, prompt_answer, prompt_input, saved_secret_was_rejected,
 };
 pub use document::{
     BUILT_IN_GROUP_ID, CredentialKind, GroupNode, ManagerOptions, Profile, ProfileGroup,
     ProfilesDocument, ResolvedProfile, SharedCredential, TEMPLATE_PROFILE_ID, UNGROUPED_ID,
     template_profile,
+};
+pub use known_hosts::{
+    OneTimeHostKey, key_fingerprint, known_hosts_files, user_known_hosts_files, without_added_key,
 };
 pub use login_script::{LoginScripts, unescape};
 pub use migrate::{LegacyHosts, migrate_legacy_hosts};

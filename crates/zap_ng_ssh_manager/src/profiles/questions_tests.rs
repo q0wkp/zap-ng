@@ -194,3 +194,20 @@ fn an_attempt_that_ended_is_forgotten() {
         Outcome::Ask(_)
     ));
 }
+
+#[test]
+fn a_launch_is_found_by_its_token_with_the_arguments_of_its_ssh() {
+    let (document, profile) = document_and_profile();
+    let mut questions = Questions::new(InMemorySecretStore::default());
+    let mut launch = Launch::new(&document, &profile, "root");
+    assert!(launch.ssh_args.is_empty());
+    launch.ssh_args = vec!["--".into(), "web.lan".into()];
+    questions.register("t", launch);
+    assert_eq!(
+        questions.launch("t").map(|launch| launch.ssh_args.clone()),
+        Some(vec!["--".to_string(), "web.lan".to_string()])
+    );
+    assert!(questions.launch("other").is_none());
+    questions.unregister("t");
+    assert!(questions.launch("t").is_none());
+}

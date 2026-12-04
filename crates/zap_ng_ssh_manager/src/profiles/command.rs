@@ -29,6 +29,19 @@ pub fn login_user(setting: &str, env: impl Fn(&str) -> Option<String>) -> LoginU
     }
 }
 
+/// Whether the user has to be asked who to log in as before connecting to `profile`: it
+/// names nobody, and neither a shared credential nor ssh's own configuration does.
+pub fn asks_for_user(document: &ProfilesDocument, profile: &ResolvedProfile) -> bool {
+    if profile.openssh_alias.is_some() {
+        return false;
+    }
+    let from_credential = document
+        .credential(&profile.settings.credential)
+        .is_some_and(|credential| !credential.username.is_empty());
+    !from_credential
+        && login_user(&profile.settings.user, |name| std::env::var(name).ok()) == LoginUser::Ask
+}
+
 /// What a connection needs besides the profile.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CommandOptions {
