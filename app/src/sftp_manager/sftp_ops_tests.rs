@@ -62,43 +62,88 @@ fn test_sftp_ops_error_from_sftp_error() {
     assert!(matches!(ops_err, SftpOpsError::Operation(_)));
 }
 
-/// 测试 shellexpand_path 展开 ~/ 路径
 #[test]
-fn test_shellexpand_path_home() {
-    let home = dirs::home_dir().unwrap_or_default();
-    let result = shellexpand_path("~/test");
-    if !home.as_os_str().is_empty() {
-        assert!(!result.starts_with('~'));
-        assert!(result.contains("test"));
+fn what_ssh_said_last_is_the_reason_it_gave_up() {
+    let refused = "Warning: Permanently added 'example.com' (ED25519) to the list of known hosts.\r\n\
+        root@example.com: Permission denied (publickey,password).\r\n";
+    assert_eq!(
+        ssh_failure_message(refused, "closed"),
+        "Warning: Permanently added 'example.com' (ED25519) to the list of known hosts.\n\
+         root@example.com: Permission denied (publickey,password)."
+    );
+
+    // Of a long notice only the end is kept, without the frame around it.
+    let changed = "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n\
+        @    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n\
+        @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n\
+        IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\n\
+        Offending ED25519 key in /home/me/.ssh/known_hosts:4\n\
+        Host key for example.com has changed and you have requested strict checking.\n\
+        Host key verification failed.\n";
+    assert_eq!(
+        ssh_failure_message(changed, "closed"),
+        "Offending ED25519 key in /home/me/.ssh/known_hosts:4\n\
+         Host key for example.com has changed and you have requested strict checking.\n\
+         Host key verification failed."
+    );
+}
+
+#[test]
+fn an_ssh_that_said_nothing_leaves_the_protocols_error() {
+    assert_eq!(
+        ssh_failure_message("", "the connection was closed"),
+        "the connection was closed"
+    );
+    assert_eq!(ssh_failure_message(" \n@@@@\n", "closed"), "closed");
+}
+
+/// Whether `ssh` is among the programs on `PATH`.
+fn ssh_is_installed() -> bool {
+    std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path).any(|directory| directory.join("ssh").is_file())
+    })
+}
+
+#[test]
+fn an_ssh_that_cannot_connect_reports_what_ssh_said() {
+    if !ssh_is_installed() {
+        eprintln!("no ssh on this machine: not checked");
+        return;
     }
-}
-
-/// 测试 shellexpand_path 不变绝对路径
-#[test]
-fn test_shellexpand_path_absolute() {
-    let result = shellexpand_path("/absolute/path");
-    assert_eq!(result, "/absolute/path");
-}
-
-/// 测试 shellexpand_path 不变相对路径
-#[test]
-fn test_shellexpand_path_relative() {
-    let result = shellexpand_path("relative/path");
-    assert_eq!(result, "relative/path");
-}
-
-/// 测试 shellexpand_path 仅 ~ 不展开
-#[test]
-fn test_shellexpand_path_tilde_only() {
-    let result = shellexpand_path("~");
-    assert_eq!(result, "~");
-}
-
-/// 测试 shellexpand_path 空路径
-#[test]
-fn test_shellexpand_path_empty() {
-    let result = shellexpand_path("");
-    assert_eq!(result, "");
+    // Nothing listens on port 1 of this machine; ssh's own configuration is left out and
+    // nothing may be asked.
+    let launch = SftpLaunch {
+        args: [
+            "-F",
+            "/dev/null",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            "-p",
+            "1",
+            "-s",
+            "--",
+            "127.0.0.1",
+            "sftp",
+        ]
+        .map(str::to_string)
+        .to_vec(),
+        env: Vec::new(),
+    };
+    let process = SshProcess::spawn(&launch).expect("ssh starts");
+    match process.open_sftp() {
+        Err(SftpOpsError::Connection(message)) => {
+            assert!(message.contains("127.0.0.1"), "{message}");
+        }
+        Err(other) => panic!("unexpected error: {other}"),
+        Ok(_) => panic!("connected to a port nothing listens on"),
+    }
+    // The streams are used up: a second attempt says so and does not wait.
+    assert!(matches!(
+        process.open_sftp(),
+        Err(SftpOpsError::Connection(_))
+    ));
 }
 
 // ==================== bool_to_rwx 测试 ====================
@@ -224,22 +269,4 @@ fn test_sftp_ops_error_cancelled_consistent() {
     let s2 = SftpOpsError::Cancelled.to_string();
     assert_eq!(s1, s2);
     assert_eq!(s1, "Transfer cancelled");
-}
-
-/// 测试 shellexpand_path 多级 ~/ 展开
-#[test]
-fn test_shellexpand_path_home_nested() {
-    let result = shellexpand_path("~/a/b/c");
-    assert!(!result.starts_with('~'));
-    assert!(result.contains("a/b/c"));
-}
-
-/// 测试 shellexpand_path 仅 ~ 后跟 / 无附加路径
-#[test]
-fn test_shellexpand_path_home_root() {
-    let result = shellexpand_path("~/");
-    let home = dirs::home_dir().unwrap_or_default();
-    if !home.as_os_str().is_empty() {
-        assert!(!result.starts_with('~'));
-    }
 }

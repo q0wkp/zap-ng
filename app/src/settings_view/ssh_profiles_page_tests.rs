@@ -117,20 +117,20 @@ fn a_profiles_menu_offers_what_can_be_done_with_it() {
     use ProfileMenuEntry::*;
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::Stored, false)),
-        [Run, Duplicate, Hide, Delete]
+        [Run, Sftp, Duplicate, Hide, Delete]
     );
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::Stored, true)),
-        [Run, Duplicate, Show, Delete]
+        [Run, Sftp, Duplicate, Show, Delete]
     );
     // A profile that is not the user's own is copied, never deleted.
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::Imported, false)),
-        [Run, NewFromThis, Hide]
+        [Run, Sftp, NewFromThis, Hide]
     );
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::BuiltIn, true)),
-        [Run, NewFromThis, Show]
+        [Run, Sftp, NewFromThis, Show]
     );
 }
 

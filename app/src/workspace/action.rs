@@ -271,6 +271,8 @@ pub enum WorkspaceAction {
         profile: Box<zap_ng_ssh_manager::profiles::Profile>,
         note_recent: bool,
     },
+    /// Opens the SFTP file browser of an SSH profile.
+    OpenSshProfileSftp(Box<zap_ng_ssh_manager::profiles::Profile>),
     /// Opens the SSH profile editor.
     EditSshProfile(Box<crate::ssh_profiles::SshEditTarget>),
     /// Opens the settings on the SSH profiles.
@@ -882,6 +884,7 @@ impl WorkspaceAction {
             | ToggleSshManager
             | OpenSshProfileSelector
             | LaunchSshProfile { .. }
+            | OpenSshProfileSftp(_)
             | EditSshProfile(_)
             | OpenSshProfilesSettings
             | ToggleSkillManager

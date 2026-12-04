@@ -516,3 +516,144 @@ fn the_user_is_asked_for_only_when_nothing_names_one() {
     document.credentials[0].username.clear();
     assert!(asks_for_user(&document, &document.resolve(&shared)));
 }
+
+/// The options every SFTP invocation starts with.
+const SFTP_FIRST: &str = "-o ForwardX11=no -o ForwardAgent=no -o ClearAllForwardings=yes \
+    -o PermitLocalCommand=no -o RemoteCommand=none -o RequestTTY=no";
+
+fn sftp_args_with(
+    document: &ProfilesDocument,
+    builtins: &[Profile],
+    profile: &Profile,
+    user: Option<&str>,
+    options: &CommandOptions,
+) -> String {
+    let command = sftp_command(
+        document,
+        builtins,
+        &document.resolve(profile),
+        user.map(str::to_string),
+        options,
+    )
+    .expect("a command");
+    // The file transfer has no terminal: nothing is set for one.
+    assert!(command.env.is_empty());
+    command.args.join(" ")
+}
+
+#[test]
+fn sftp_asks_for_the_subsystem_on_the_same_user_port_and_keys() {
+    let keyed = profile("example.com", |s| {
+        s.port = Some(2222);
+        s.auth = Some(AuthMethod::PublicKey);
+        s.private_keys = Some(vec!["file:///keys/%h_%r".into()]);
+    });
+    assert_eq!(
+        sftp_args_with(
+            &ProfilesDocument::default(),
+            &[],
+            &keyed,
+            Some("root"),
+            &verify()
+        ),
+        format!(
+            "{SFTP_FIRST} -o PreferredAuthentications=publickey -i /keys/%h_%r -p 2222 -l root \
+             -s -- example.com sftp"
+        )
+    );
+}
+
+#[test]
+fn sftp_leaves_out_what_only_a_session_needs() {
+    let rich = profile("h", |s| {
+        s.x11 = Some(true);
+        s.agent_forward = Some(true);
+        s.forwarded_ports = Some(vec![ForwardedPort::default()]);
+    });
+    assert_eq!(
+        sftp_args_with(&ProfilesDocument::default(), &[], &rich, None, &verify()),
+        format!("{SFTP_FIRST} -s -- h sftp")
+    );
+}
+
+#[test]
+fn sftp_goes_over_the_connection_the_sessions_share() {
+    let options = CommandOptions {
+        control_path: Some("/run/zap/%C".into()),
+        ..verify()
+    };
+    let document = ProfilesDocument::default();
+    assert_eq!(
+        sftp_args_with(&document, &[], &profile("h", |_| {}), None, &options),
+        format!(
+            "{SFTP_FIRST} -o ControlMaster=auto -o ControlPath=/run/zap/%C -o ControlPersist=5 \
+             -s -- h sftp"
+        )
+    );
+    let alone = profile("h", |s| s.reuse_session = Some(false));
+    assert_eq!(
+        sftp_args_with(&document, &[], &alone, None, &options),
+        format!("{SFTP_FIRST} -s -- h sftp")
+    );
+}
+
+#[test]
+fn sftp_reaches_the_host_through_its_jump_host_or_proxy() {
+    let mut document = ProfilesDocument::default();
+    let bastion = document.write_profile(profile("bastion", |s| s.user = Some("jump".into())));
+    let target = profile("inner", |s| s.jump_host = Some(bastion.clone()));
+    assert_eq!(
+        sftp_args_with(&document, &[], &target, Some("root"), &verify()),
+        format!(
+            "{SFTP_FIRST} -o ProxyCommand=ssh -W %h:%p -o ControlPath=none -l jump -- bastion \
+             -l root -s -- inner sftp"
+        )
+    );
+
+    let proxied = profile("inner", |s| {
+        s.socks_proxy_host = Some("proxy.lan".into());
+        s.socks_proxy_port = Some(1080);
+    });
+    let options = CommandOptions {
+        proxy_helper: Some("/opt/zap-ng".into()),
+        ..verify()
+    };
+    assert_eq!(
+        sftp_args_with(&document, &[], &proxied, None, &options),
+        format!(
+            "{SFTP_FIRST} -o ProxyCommand=/opt/zap-ng ssh-proxy socks5 proxy.lan 1080 %h %p \
+             -s -- inner sftp"
+        )
+    );
+}
+
+#[test]
+fn sftp_names_an_imported_host_by_its_alias() {
+    let imported = Profile {
+        id: "openssh-config:x".into(),
+        name: "box (.ssh/config)".into(),
+        is_builtin: true,
+        openssh_alias: Some("box".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        sftp_args_with(
+            &ProfilesDocument::default(),
+            &[],
+            &imported,
+            None,
+            &verify()
+        ),
+        format!("{SFTP_FIRST} -s box sftp")
+    );
+}
+
+#[test]
+fn sftp_cannot_connect_without_a_host() {
+    let document = ProfilesDocument::default();
+    let nowhere = profile("", |_| {});
+    assert_eq!(
+        sftp_command(&document, &[], &document.resolve(&nowhere), None, &verify()),
+        Err(CommandError::NoHost)
+    );
+}

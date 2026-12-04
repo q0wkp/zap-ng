@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: kept the breadcrumb's mouse states between renders so hovering no longer re-renders without end; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: kept the breadcrumb's mouse states between renders so hovering no longer re-renders without end; renamed the Warp and Zap names to ZapNG; opened the browser on an SSH profile, connected by the system's ssh.
 
 //! SFTP 浏览器主视图
 //!
@@ -31,12 +31,12 @@ use warpui::{
     AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
-use zap_ng_ssh_manager::{KeychainSecretStore, SshRepository};
+use zap_ng_ssh_manager::profiles::{sftp_command, Launch, Profile};
 
 use super::context_menu::ContextMenuState;
 use super::sftp_backend::{LiveSftpBackend, SftpBackend};
 use super::sftp_ops;
-use super::sftp_ops::normalize_remote_path;
+use super::sftp_ops::{normalize_remote_path, SftpLaunch, SshProcess};
 use super::types::{
     ConnectionState, Dialog, FileEntry, FileEntryType, TransferDirection, TransferState,
     TransferTask,
@@ -47,6 +47,8 @@ use crate::editor::{
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view;
 use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+use crate::ssh_profiles::connection::{command_options, login_as};
+use crate::ssh_profiles::{SshAskpass, SshProfiles};
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
 
@@ -134,10 +136,35 @@ pub enum SftpBrowserAction {
     ConfirmCloseTransferPanel,
 }
 
+/// What an SFTP browser is opened on.
+#[derive(Clone, Debug)]
+pub struct SftpTarget {
+    /// The SSH profile whose host is browsed.
+    pub profile: Profile,
+    /// Who to log in as, when the profile names nobody and the user was asked.
+    pub user: Option<String>,
+}
+
+impl SftpTarget {
+    /// A profile that names no host: a browser opened on it starts no ssh and stays as one
+    /// that could not connect. For tests, which put a backend of their own in place.
+    #[cfg(any(test, feature = "integration_tests"))]
+    pub fn without_host() -> Self {
+        Self {
+            profile: Profile {
+                id: "sftp-test-profile".into(),
+                name: "test".into(),
+                ..Default::default()
+            },
+            user: None,
+        }
+    }
+}
+
 /// SFTP 浏览器视图
 pub struct SftpBrowserView {
-    /// 关联的 SSH 服务器节点 ID
-    node_id: String,
+    /// The profile browsed, and who to log in as.
+    target: SftpTarget,
     /// pane 配置句柄
     pane_configuration: ModelHandle<PaneConfiguration>,
     /// 焦点句柄
@@ -145,8 +172,8 @@ pub struct SftpBrowserView {
     // ---- 连接 ----
     /// 连接状态
     pub(crate) connection: ConnectionState,
-    /// SFTP 会话
-    _session: Option<zap_ng_sftp::SftpSession>,
+    /// The ssh process that carries the session.
+    _session: Option<Arc<SshProcess>>,
     /// SFTP 操作通道
     sftp: Option<Arc<dyn SftpBackend>>,
     // ---- 导航 ----
@@ -231,7 +258,7 @@ pub struct SftpBrowserView {
 
 impl SftpBrowserView {
     /// 创建新的 SFTP 浏览器视图
-    pub fn new(node_id: String, ctx: &mut ViewContext<Self>) -> Self {
+    pub fn new(target: SftpTarget, ctx: &mut ViewContext<Self>) -> Self {
         let pane_configuration =
             ctx.add_model(|_ctx| PaneConfiguration::new(crate::t!("sftp-pane-title")));
         let rename_editor = make_editor("Enter new name", ctx);
@@ -239,7 +266,7 @@ impl SftpBrowserView {
         let search_editor = make_editor("Search files...", ctx);
 
         let mut me = Self {
-            node_id,
+            target,
             pane_configuration,
             focus_handle: None,
             connection: ConnectionState::Disconnected,
@@ -461,100 +488,110 @@ impl SftpBrowserView {
         ctx.notify();
     }
 
-    /// 连接到 SSH 服务器并建立 SFTP 通道
+    /// The ssh invocation that opens the SFTP subsystem on `target`, with ssh's questions
+    /// routed to ZapNG's dialogs and answered from the keychain where a secret is saved. An
+    /// error is the reason the profile cannot be connected to, as shown to the user.
+    pub(crate) fn sftp_launch(
+        target: &SftpTarget,
+        ctx: &mut ViewContext<Self>,
+    ) -> Result<SftpLaunch, String> {
+        let (command, launch) = {
+            let profiles = SshProfiles::as_ref(ctx);
+            let document = profiles.document();
+            let resolved = document.resolve(&target.profile);
+            let user = login_as(&resolved, target.user.as_deref());
+            let options = command_options(document, &resolved, user.as_deref());
+            let command = sftp_command(
+                document,
+                profiles.builtins(),
+                &resolved,
+                user.clone(),
+                &options,
+            )
+            .map_err(|error| error.to_string())?;
+            let mut launch = Launch::new(document, &resolved, user.as_deref().unwrap_or_default());
+            launch.ssh_args = command.args.clone();
+            (command, launch)
+        };
+        let mut env =
+            SshAskpass::handle(ctx).update(ctx, |askpass, _| askpass.start_launch(launch));
+        let mut args = command.args;
+        if env.is_empty() {
+            // Without the dialogs nobody can answer: ssh is to fail where it would ask.
+            args.splice(0..0, ["-o".to_string(), "BatchMode=yes".to_string()]);
+        }
+        env.extend(command.env);
+        Ok(SftpLaunch { args, env })
+    }
+
+    /// Starts ssh for the profile and waits, off the main thread, until it has logged in and
+    /// the SFTP subsystem answers.
     fn connect_to_server(&mut self, ctx: &mut ViewContext<Self>) {
-        let node_id = self.node_id.clone();
-        let result = zap_ng_ssh_manager::with_conn(|c| {
-            let server = SshRepository::get_server(c, &node_id)?;
-            Ok(server)
-        });
-
-        match result {
-            Ok(Some(server)) => {
-                // 取消之前的连接尝试
-                if let Some(h) = self.connect_handle.take() {
-                    h.abort();
-                }
-
-                self.connection = ConnectionState::Connecting;
-                self.is_loading = true;
-                ctx.notify();
-
-                let secret_store = KeychainSecretStore;
-                self.connect_handle = self.run_blocking(
-                    ctx,
-                    move || sftp_ops::connect_from_server(&server, &secret_store),
-                    move |me, result, ctx| {
-                        me.is_loading = false;
-                        match result {
-                            Ok(Ok(session)) => {
-                                match session.sftp() {
-                                    Ok(sftp) => {
-                                        let backend = Arc::new(LiveSftpBackend::new(sftp))
-                                            as Arc<dyn SftpBackend>;
-                                        // 解析用户 home 目录
-                                        if let Ok(home) =
-                                            backend.realpath(std::path::Path::new("."))
-                                        {
-                                            me.set_current_path(normalize_remote_path(&home));
-                                        } else {
-                                            me.set_current_path(PathBuf::from("/"));
-                                        }
-                                        me.path_history = vec![me.current_path.clone()];
-                                        me.history_index = 0;
-                                        me.connection = ConnectionState::Connected;
-                                        me._session = Some(session);
-                                        me.sftp = Some(backend);
-                                        me.refresh_dir(ctx);
-                                    }
-                                    Err(e) => {
-                                        me.connection = ConnectionState::Failed(crate::t!(
-                                            "sftp-error-channel-failed",
-                                            error = e.to_string()
-                                        ));
-                                        me.show_error_toast(
-                                            crate::t!(
-                                                "sftp-error-channel-failed",
-                                                error = e.to_string()
-                                            ),
-                                            ctx,
-                                        );
-                                    }
-                                }
-                            }
-                            Ok(Err(e)) => {
-                                me.connection = ConnectionState::Failed(e.localized());
-                                me.show_error_toast(e.localized(), ctx);
-                            }
-                            Err(_) => {
-                                // JoinError（被 abort 或 panic）
-                                me.connection = ConnectionState::Failed(crate::t!(
-                                    "sftp-error-connection-cancelled"
-                                ));
-                            }
-                        }
-                        ctx.notify();
-                    },
-                );
-            }
-            Ok(None) => {
-                self.connection =
-                    ConnectionState::Failed(crate::t!("sftp-error-server-config-missing"));
-                self.show_error_toast(crate::t!("sftp-error-server-config-missing"), ctx);
-                ctx.notify();
-            }
-            Err(e) => {
-                self.connection = ConnectionState::Failed(crate::t!(
-                    "sftp-error-server-config-read",
-                    error = e.to_string()
-                ));
-                self.show_error_toast(
-                    crate::t!("sftp-error-server-config-read", error = e.to_string()),
-                    ctx,
-                );
-                ctx.notify();
+        // An earlier attempt ends with its process.
+        if let Some(h) = self.connect_handle.take() {
+            h.abort();
+        }
+        let connected = self.sftp.take().is_some();
+        if let Some(process) = self._session.take() {
+            if connected {
+                process.release();
+            } else {
+                process.end();
             }
         }
+
+        let started = Self::sftp_launch(&self.target, ctx)
+            .and_then(|launch| SshProcess::spawn(&launch).map_err(|error| error.localized()));
+        let process = match started {
+            Ok(process) => process,
+            Err(message) => {
+                self.connection = ConnectionState::Failed(message.clone());
+                self.show_error_toast(message, ctx);
+                ctx.notify();
+                return;
+            }
+        };
+
+        self.connection = ConnectionState::Connecting;
+        self.is_loading = true;
+        self._session = Some(process.clone());
+        ctx.notify();
+
+        self.connect_handle = self.run_blocking(
+            ctx,
+            move || process.open_sftp(),
+            move |me, result, ctx| {
+                me.is_loading = false;
+                match result {
+                    Ok(Ok(sftp)) => {
+                        let backend = Arc::new(LiveSftpBackend::new(sftp)) as Arc<dyn SftpBackend>;
+                        // 解析用户 home 目录
+                        if let Ok(home) = backend.realpath(std::path::Path::new(".")) {
+                            me.set_current_path(normalize_remote_path(&home));
+                        } else {
+                            me.set_current_path(PathBuf::from("/"));
+                        }
+                        me.path_history = vec![me.current_path.clone()];
+                        me.history_index = 0;
+                        me.connection = ConnectionState::Connected;
+                        me.sftp = Some(backend);
+                        me.refresh_dir(ctx);
+                    }
+                    Ok(Err(e)) => {
+                        me._session = None;
+                        me.connection = ConnectionState::Failed(e.localized());
+                        me.show_error_toast(e.localized(), ctx);
+                    }
+                    Err(_) => {
+                        // JoinError（被 abort 或 panic）
+                        me._session = None;
+                        me.connection =
+                            ConnectionState::Failed(crate::t!("sftp-error-connection-cancelled"));
+                    }
+                }
+                ctx.notify();
+            },
+        );
     }
 
     /// 执行阻塞操作并回调
@@ -2035,8 +2072,17 @@ impl BackingView for SftpBrowserView {
         self.pending_uploads.clear();
         self.connect_handle = None;
         self.refresh_handle = None;
-        self._session = None;
-        self.sftp = None;
+        // A session in use is left to end by itself, so that the connection it may share
+        // with the profile's terminal sessions stays; one still connecting is ended at once,
+        // which also withdraws the questions ssh is asking.
+        let connected = self.sftp.take().is_some();
+        if let Some(process) = self._session.take() {
+            if connected {
+                process.release();
+            } else {
+                process.end();
+            }
+        }
         self.connection = ConnectionState::Disconnected;
         ctx.emit(PaneEvent::Close);
     }

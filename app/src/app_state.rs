@@ -163,10 +163,10 @@ pub enum LeafContents {
     AmbientAgent(AmbientAgentPaneSnapshot),
     /// A new first-time user experience which prioritizes choosing a coding repository.
     GetStarted,
-    /// SFTP 文件浏览器 pane。引用 `ssh_servers.node_id` 主键关联远端服务器。
-    /// **不持久化** — 重启后用户从左侧 SSH 管理器树重新打开。
+    /// The SFTP file browser of an SSH profile, named by the profile's id. **Not persisted**:
+    /// it lives on a connection, and is opened again from the profile.
     Sftp {
-        node_id: String,
+        profile_id: String,
     },
     /// The BYOP request inspector. **Not persisted**: what it captured lives only as long as
     /// the pane.

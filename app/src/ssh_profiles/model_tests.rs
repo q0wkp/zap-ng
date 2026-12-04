@@ -151,3 +151,37 @@ fn deleting_a_profile_deletes_its_secrets_and_no_others() {
         });
     });
 }
+
+#[test]
+fn the_hosts_of_an_imported_install_become_profiles_under_their_own_ids() {
+    use warpui::App;
+
+    App::test((), |mut app| async move {
+        let directory = tempfile::tempdir().unwrap();
+        let (profiles, state) = paths(&directory);
+        let model = app.add_model({
+            let (profiles, state) = (profiles.clone(), state.clone());
+            move |_| SshProfiles::load(profiles, state, None, Vec::new())
+        });
+
+        // The secrets Zap saved are copied under these ids, so the profiles keep them.
+        let added = model.update(&mut app, |model, ctx| {
+            model.import_legacy_hosts(legacy(), ctx)
+        });
+        assert_eq!(added, 1);
+        model.read(&app, |model, _| {
+            let profile = model.find("s1").expect("the imported host");
+            assert_eq!(profile.name, "web");
+            assert_eq!(profile.settings.host.as_deref(), Some("web.lan"));
+            assert_eq!(load_profiles(&profiles).unwrap(), *model.document());
+        });
+
+        // A second import of the same hosts adds nothing, also after a restart.
+        let added = model.update(&mut app, |model, ctx| {
+            model.import_legacy_hosts(legacy(), ctx)
+        });
+        assert_eq!(added, 0);
+        let again = SshProfiles::load(profiles, state, Some(legacy()), Vec::new());
+        assert_eq!(again.document().profiles.len(), 1);
+    });
+}

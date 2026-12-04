@@ -33,14 +33,14 @@ fn initialize_app(app: &mut warpui::App) {
     app.add_singleton_model(|_| KeybindingChangedNotifier::mock());
     app.add_singleton_model(|_| ToastStack);
 
-    let temp_db = std::env::temp_dir().join("warp_sftp_integration_test.sqlite");
-    let _ = zap_ng_ssh_manager::set_database_path(temp_db);
+    // The browser resolves its profile and routes ssh's questions through these.
+    crate::sftp_manager::register_profile_models_for_test(app);
 }
 
 /// 创建 SftpBrowserView 并放入窗口（Disconnected 状态）
 fn create_view(app: &mut warpui::App) -> (warpui::WindowId, warpui::ViewHandle<SftpBrowserView>) {
     app.add_window(WindowStyle::NotStealFocus, |ctx| {
-        SftpBrowserView::new("test-node".to_string(), ctx)
+        SftpBrowserView::new(super::browser::SftpTarget::without_host(), ctx)
     })
 }
 

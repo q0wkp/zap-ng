@@ -235,7 +235,7 @@ fn the_menus_offer_what_each_row_allows() {
             let stored = menu(Some(TreeRowId::Profile("p-web".into())));
             assert_eq!(
                 labels(&stored),
-                ["Run", "Edit profile", "Duplicate", "Hide", "Delete"]
+                ["Run", "SFTP", "Edit profile", "Duplicate", "Hide", "Delete"]
             );
             // A stored profile can be moved: out of its group, or into another; the group it
             // is in is listed and cannot be chosen.
@@ -262,9 +262,9 @@ fn the_menus_offer_what_each_row_allows() {
             let built_in = menu(Some(TreeRowId::Profile("openssh-config:box".into())));
             assert_eq!(
                 labels(&built_in),
-                ["Run", "Edit profile", "Duplicate", "Hide"]
+                ["Run", "SFTP", "Edit profile", "Duplicate", "Hide"]
             );
-            let MenuItem::Item(edit) = &built_in[1] else {
+            let MenuItem::Item(edit) = &built_in[2] else {
                 panic!("expected an item");
             };
             assert!(edit.is_disabled());

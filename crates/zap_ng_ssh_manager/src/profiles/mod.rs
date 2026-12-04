@@ -34,7 +34,7 @@ pub use algorithms::{LocalAlgorithms, local_algorithms, parse_algorithm_list};
 pub use command::{
     CommandError, CommandOptions, ControlOperation, LoginUser, SshCommand, after_login_line,
     asks_for_user, change_directory_line, control_args, control_path, forward_args, login_user,
-    own_control_path, ssh_command,
+    own_control_path, sftp_command, ssh_command,
 };
 pub use dialogs::{
     ChangedHostKeyChoice, PromptAnswer, PromptChoice, PromptInput, REMEMBER_BY_DEFAULT,
@@ -56,7 +56,7 @@ pub use list::{
     list_rows,
 };
 pub use login_script::{LoginScripts, unescape};
-pub use migrate::{LegacyHosts, migrate_legacy_hosts};
+pub use migrate::{LegacyHosts, migrate_legacy_hosts, read_legacy_hosts};
 pub use openssh::{
     IMPORTED_GROUP_NAME, default_private_keys, import_openssh_profiles, imported_profile_id,
 };

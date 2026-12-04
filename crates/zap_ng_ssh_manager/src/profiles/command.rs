@@ -120,6 +120,28 @@ fn bracketed(host: &str) -> String {
     }
 }
 
+/// What an ssh invocation is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// A session in a terminal.
+    Session,
+    /// A hop that only carries the connection to the next host.
+    Hop,
+    /// The SFTP subsystem, spoken over ssh's input and output.
+    Sftp,
+}
+
+/// What keeps the connection of the SFTP subsystem to the file transfer alone, whatever ssh's
+/// own configuration says for the host: as OpenSSH's `sftp` and `scp` start their ssh.
+const SFTP_OPTIONS: [(&str, &str); 6] = [
+    ("ForwardX11", "no"),
+    ("ForwardAgent", "no"),
+    ("ClearAllForwardings", "yes"),
+    ("PermitLocalCommand", "no"),
+    ("RemoteCommand", "none"),
+    ("RequestTTY", "no"),
+];
+
 struct Builder<'a> {
     document: &'a ProfilesDocument,
     builtins: &'a [Profile],
@@ -229,7 +251,7 @@ impl Builder<'_> {
                     // Nobody can be asked for a hop's user: ssh picks it.
                     LoginUser::Ask => None,
                 };
-                let mut command = self.build(&jump, user, true, visiting)?;
+                let mut command = self.build(&jump, user, Purpose::Hop, visiting)?;
                 // The hop only carries the connection: it shares no socket of its own and
                 // forwards nothing.
                 // `-W` stands before the `--` that ends the options.
@@ -252,7 +274,7 @@ impl Builder<'_> {
         &self,
         profile: &ResolvedProfile,
         user: Option<String>,
-        as_hop: bool,
+        purpose: Purpose,
         visiting: &mut HashSet<String>,
     ) -> Result<SshCommand, CommandError> {
         let settings = &profile.settings;
@@ -269,17 +291,29 @@ impl Builder<'_> {
         let mut command = SshCommand::default();
         let args = &mut command.args;
 
+        if purpose == Purpose::Sftp {
+            // ssh keeps the first value it gets for an option: these come before the rest.
+            for (name, value) in SFTP_OPTIONS {
+                option(args, name, value);
+            }
+        }
         if !self.options.verify_host_keys {
             option(args, "StrictHostKeyChecking", "no");
             option(args, "UserKnownHostsFile", "/dev/null");
         }
-        if as_hop {
+        if purpose == Purpose::Hop {
             option(args, "ControlPath", "none");
         }
 
         if let Some(alias) = &profile.openssh_alias {
             // ssh's own configuration says everything about this host.
+            if purpose == Purpose::Sftp {
+                args.push("-s".to_string());
+            }
             args.push(alias.clone());
+            if purpose == Purpose::Sftp {
+                args.push("sftp".to_string());
+            }
             visiting.remove(&key);
             return Ok(command);
         }
@@ -324,7 +358,7 @@ impl Builder<'_> {
             option(args, "ProxyCommand", proxy);
         }
 
-        if !as_hop {
+        if purpose == Purpose::Session {
             if settings.x11 {
                 args.push("-X".to_string());
             }
@@ -334,6 +368,8 @@ impl Builder<'_> {
             for forward in &settings.forwarded_ports {
                 args.extend(forward_args(forward));
             }
+        }
+        if purpose != Purpose::Hop {
             if let (Some(path), true) = (&self.options.control_path, settings.reuse_session) {
                 // The first session becomes the shared connection, the later ones go over
                 // it, and it closes shortly after the last of them has ended.
@@ -346,6 +382,8 @@ impl Builder<'_> {
                 option(args, "ControlPath", path);
                 option(args, "ControlPersist", "no");
             }
+        }
+        if purpose == Purpose::Session {
             command
                 .env
                 .push(("TERM".to_string(), settings.term_or_default().to_string()));
@@ -360,9 +398,16 @@ impl Builder<'_> {
             args.push("-l".to_string());
             args.push(user);
         }
+        if purpose == Purpose::Sftp {
+            args.push("-s".to_string());
+        }
         // What follows is the host even when it starts with a dash.
         args.push("--".to_string());
         args.push(settings.host.trim().to_string());
+        if purpose == Purpose::Sftp {
+            // With `-s`, what follows the host names the subsystem.
+            args.push("sftp".to_string());
+        }
         visiting.remove(&key);
         Ok(command)
     }
@@ -382,7 +427,26 @@ pub fn ssh_command(
         builtins,
         options,
     };
-    builder.build(profile, user, false, &mut HashSet::new())
+    builder.build(profile, user, Purpose::Session, &mut HashSet::new())
+}
+
+/// The ssh invocation that opens the SFTP subsystem on `profile`, to be spoken to over its
+/// input and output. It reaches the host as a session does (the same user, keys, jump host or
+/// proxy, and the connection the profile's sessions share), and leaves out what only a session
+/// needs: the forwarded ports, X11, the agent and the terminal.
+pub fn sftp_command(
+    document: &ProfilesDocument,
+    builtins: &[Profile],
+    profile: &ResolvedProfile,
+    user: Option<String>,
+    options: &CommandOptions,
+) -> Result<SshCommand, CommandError> {
+    let builder = Builder {
+        document,
+        builtins,
+        options,
+    };
+    builder.build(profile, user, Purpose::Sftp, &mut HashSet::new())
 }
 
 /// The control socket shared by the sessions of `profile` logged in as `user`, inside

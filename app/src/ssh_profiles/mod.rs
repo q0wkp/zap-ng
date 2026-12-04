@@ -5,6 +5,7 @@
 //! and connect to them.
 
 mod askpass;
+pub mod connection;
 pub mod editor;
 pub mod editor_form;
 pub mod icons;
@@ -24,6 +25,7 @@ pub mod widgets;
 pub use askpass::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent};
 pub use editor::{SshProfileEditor, SshProfileEditorEvent};
 pub use launch::SshProfileLaunch;
+pub(crate) use model::legacy_hosts_in_database;
 pub use model::{SshProfiles, SshProfilesEvent};
 pub use prompt_view::{SshPromptEvent, SshPromptView, UsernameRequest};
 pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};

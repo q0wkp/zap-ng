@@ -160,6 +160,37 @@ impl Workspace {
         }
     }
 
+    /// Opens the SFTP file browser of `profile` in a pane. It connects as a session of the
+    /// profile does, over the connection the profile's sessions share where there is one; a
+    /// profile that names no user is browsed once the user has said who to log in as.
+    pub fn open_ssh_profile_sftp(&mut self, profile: &Profile, ctx: &mut ViewContext<Self>) {
+        let request = {
+            let document = SshProfiles::as_ref(ctx).document();
+            let resolved = document.resolve(profile);
+            asks_for_user(document, &resolved).then(|| UsernameRequest {
+                profile: profile.clone(),
+                note_recent: false,
+                profile_name: resolved.name.clone(),
+                host: resolved.settings.host.clone(),
+            })
+        };
+        match request {
+            Some(request) => {
+                self.ssh_sftp_awaiting_user.push(profile.clone());
+                self.ssh_prompt.update(ctx, |prompt, ctx| {
+                    prompt.ask_username(request, ctx);
+                });
+            }
+            None => self.open_sftp_pane(
+                crate::sftp_manager::SftpTarget {
+                    profile: profile.clone(),
+                    user: None,
+                },
+                ctx,
+            ),
+        }
+    }
+
     /// What the dialog for ssh's questions reports.
     pub(super) fn handle_ssh_prompt_event(
         &mut self,
@@ -169,20 +200,43 @@ impl Workspace {
         match event {
             SshPromptEvent::Changed => {}
             SshPromptEvent::Closed => self.focus_active_tab(ctx),
-            SshPromptEvent::Username { request, user } => match user {
-                Some(user) => self.launch_ssh_profile_as(
-                    &request.profile,
-                    Some(user.clone()),
-                    request.note_recent,
-                    ctx,
-                ),
-                None => self.toast_stack.update(ctx, |toast_stack, ctx| {
-                    toast_stack.add_ephemeral_toast(
-                        DismissibleToast::error(crate::t!("ssh-profiles-prompt-no-username")),
-                        ctx,
-                    );
-                }),
-            },
+            SshPromptEvent::Username { request, user } => {
+                // The user was asked for a terminal session, or for the SFTP browser of a
+                // profile noted when it was asked for.
+                let awaiting = self
+                    .ssh_sftp_awaiting_user
+                    .iter()
+                    .position(|profile| *profile == request.profile);
+                let for_sftp = awaiting
+                    .map(|index| self.ssh_sftp_awaiting_user.remove(index))
+                    .is_some();
+                match user {
+                    Some(user) => {
+                        if for_sftp {
+                            self.open_sftp_pane(
+                                crate::sftp_manager::SftpTarget {
+                                    profile: request.profile.clone(),
+                                    user: Some(user.clone()),
+                                },
+                                ctx,
+                            );
+                        } else {
+                            self.launch_ssh_profile_as(
+                                &request.profile,
+                                Some(user.clone()),
+                                request.note_recent,
+                                ctx,
+                            );
+                        }
+                    }
+                    None => self.toast_stack.update(ctx, |toast_stack, ctx| {
+                        toast_stack.add_ephemeral_toast(
+                            DismissibleToast::error(crate::t!("ssh-profiles-prompt-no-username")),
+                            ctx,
+                        );
+                    }),
+                }
+            }
         }
         ctx.notify();
     }

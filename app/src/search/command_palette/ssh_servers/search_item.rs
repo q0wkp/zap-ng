@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; showed an SSH profile.
 
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
@@ -9,7 +9,7 @@ use warp_core::ui::theme::Fill;
 use warpui::elements::{Align, ConstrainedBox, Flex, Highlight, ParentElement, Shrinkable, Text};
 use warpui::fonts::{Properties, Weight};
 use warpui::{AppContext, Element, SingletonEntity};
-use zap_ng_ssh_manager::{SshNode, SshServerInfo};
+use zap_ng_ssh_manager::profiles::Profile;
 
 use crate::appearance::Appearance;
 use crate::search::action::search_item::styles;
@@ -20,29 +20,19 @@ use crate::search::result_renderer::ItemHighlightState;
 use crate::ui_components::icons::Icon as UiIcon;
 
 #[derive(Debug)]
-pub struct SshServerSearchItem {
-    pub node: SshNode,
-    pub server: SshServerInfo,
-    /// 显示用的 user@host(或仅 host)。
-    pub host_user: String,
-    /// 节点名(用作主标签)。
-    pub display_name: String,
+pub struct SshProfileSearchItem {
+    pub profile: Profile,
+    /// Where the profile connects to, drawn muted beside its name.
+    pub description: String,
     pub match_result: FuzzyMatchResult,
 }
 
-impl SshServerSearchItem {
-    pub fn new(
-        node: SshNode,
-        server: SshServerInfo,
-        host_user: String,
-        display_name: String,
-    ) -> Self {
+impl SshProfileSearchItem {
+    pub fn new(profile: Profile, description: String, match_result: FuzzyMatchResult) -> Self {
         Self {
-            node,
-            server,
-            host_user,
-            display_name,
-            match_result: FuzzyMatchResult::no_match(),
+            profile,
+            description,
+            match_result,
         }
     }
 
@@ -51,17 +41,15 @@ impl SshServerSearchItem {
         item_highlight_state: ItemHighlightState,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
-        // 主标签 "name + 灰色 user@host",fuzzy match 高亮 name 部分(host 部分
-        // 不画高亮,仅作辅助信息),所以 indices 只取落在 name 范围内的。
+        // The name, with the characters matched in it marked, and the description muted
+        // beside it. The match was made on the name, a space and the description, so the
+        // indices below the name's length are the name's.
         let main_color = item_highlight_state.main_text_fill(appearance).into_solid();
         let sub_color = item_highlight_state.sub_text_fill(appearance).into_solid();
+        let name_length = self.profile.name.chars().count();
 
-        // 注意:match_result.matched_indices 是相对于
-        // `format!("{display_name} {host_user}")`(单空格)的索引。combined 用
-        // 双空格分隔,索引会偏。我们重新只在 display_name 部分做高亮,host_user
-        // 部分作为附属信息单独画(更直观)。
         let name_part = Text::new_inline(
-            self.display_name.clone(),
+            self.profile.name.clone(),
             appearance.ui_font_family(),
             appearance.ui_font_size(),
         )
@@ -71,23 +59,21 @@ impl SshServerSearchItem {
             Highlight::new()
                 .with_properties(Properties::default().weight(Weight::Bold))
                 .with_foreground_color(main_color),
-            // 仅取落在 display_name 范围内的 indices(fuzzy 匹配的是整条 haystack,
-            // 但视觉上只在 name 部分加粗高亮就够,host 那段不改样式)。
             self.match_result
                 .matched_indices
                 .iter()
                 .copied()
-                .filter(|i| *i < self.display_name.len())
+                .filter(|i| *i < name_length)
                 .collect(),
         )
         .finish();
 
-        if self.host_user.is_empty() {
+        if self.description.is_empty() {
             return name_part;
         }
 
         let host_part = Text::new_inline(
-            self.host_user.clone(),
+            self.description.clone(),
             appearance.ui_font_family(),
             appearance.ui_font_size(),
         )
@@ -115,7 +101,7 @@ impl SshServerSearchItem {
     }
 }
 
-impl SearchItem for SshServerSearchItem {
+impl SearchItem for SshProfileSearchItem {
     type Action = CommandPaletteItemAction;
 
     fn render_icon(
@@ -150,9 +136,8 @@ impl SearchItem for SshServerSearchItem {
     }
 
     fn accept_result(&self) -> CommandPaletteItemAction {
-        CommandPaletteItemAction::OpenSshServer {
-            node_id: self.node.id.clone(),
-            server: self.server.clone(),
+        CommandPaletteItemAction::OpenSshProfile {
+            profile: Box::new(self.profile.clone()),
         }
     }
 
@@ -161,6 +146,10 @@ impl SearchItem for SshServerSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("SSH server: {} {}", self.display_name, self.host_user)
+        crate::t!(
+            "ssh-profiles-palette-accessibility-label",
+            name = self.profile.name.as_str(),
+            host = self.description.as_str()
+        )
     }
 }

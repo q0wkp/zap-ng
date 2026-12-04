@@ -29,8 +29,7 @@ use serde::{Deserialize, Serialize};
 use warp_core::channel::ChannelState;
 use warpui_extras::secure_storage;
 pub use zap_import::{
-    import_ssh_secrets, offer_zap_import, offer_zap_import_again, take_next_dialog,
-    zap_gist_takeover,
+    import_ssh_hosts, offer_zap_import, offer_zap_import_again, take_next_dialog, zap_gist_takeover,
 };
 use zap_ng_plugin::{discover, load_order, HostDirs, HostServices, Plugin, PluginHost};
 pub use zap_ng_plugin::{Origin, SkipReason};

@@ -24,6 +24,14 @@ mod browser_tests;
 mod browser_integration_tests;
 
 #[allow(unused_imports)]
-pub use browser::{SftpBrowserAction, SftpBrowserView};
+pub use browser::{SftpBrowserAction, SftpBrowserView, SftpTarget};
+
+/// Registers the models a browser reads when it is built: the SSH profiles, empty and on
+/// files of their own, and the model ssh's questions go to.
+#[cfg(test)]
+pub(crate) fn register_profile_models_for_test(app: &mut warpui::App) {
+    app.add_singleton_model(|_| crate::ssh_profiles::SshProfiles::mock());
+    app.add_singleton_model(crate::ssh_profiles::SshAskpass::new);
+}
 #[allow(unused_imports)]
 pub use types::*;

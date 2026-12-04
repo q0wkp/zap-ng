@@ -4347,3 +4347,10 @@ ssh-profiles-editor-error-color = 颜色的写法是 #RRGGBB
 
 # SECTION: ssh-profiles-terminal
 ssh-profiles-terminal-profile-missing = 这台主机已不在 SSH 配置中。
+# SECTION: ssh-profiles-sftp
+
+ssh-profiles-sftp-open = SFTP
+
+# SECTION: ssh-profiles-palette
+
+ssh-profiles-palette-accessibility-label = SSH 配置 { $name }，{ $host }

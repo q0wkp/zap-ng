@@ -17,11 +17,11 @@ fn test_set_current_path_keeps_a_mouse_state_per_breadcrumb_segment() {
             crate::settings_view::keybindings::KeybindingChangedNotifier::mock()
         });
         app.add_singleton_model(|_| crate::workspace::ToastStack);
-        let temp_db = std::env::temp_dir().join("warp_sftp_test.sqlite");
-        let _ = zap_ng_ssh_manager::set_database_path(temp_db);
+        // The browser resolves its profile and routes ssh's questions through these.
+        crate::sftp_manager::register_profile_models_for_test(&mut app);
 
         let (_, view) = app.add_window(warpui::platform::WindowStyle::NotStealFocus, |ctx| {
-            SftpBrowserView::new("test-node".to_string(), ctx)
+            SftpBrowserView::new(SftpTarget::without_host(), ctx)
         });
         view.update(&mut app, |view, _| {
             assert!(view.breadcrumb_segment_states.is_empty());
@@ -233,4 +233,88 @@ fn test_action_download_save_as() {
         action,
         SftpBrowserAction::DownloadSaveAs { index: 3, .. }
     ));
+}
+
+/// A browser opened on a profile that cannot be connected to says why and starts nothing.
+#[test]
+fn test_a_profile_without_a_host_fails_with_the_reason() {
+    warpui::App::test((), |mut app| async move {
+        crate::test_util::settings::initialize_settings_for_tests(&mut app);
+        app.add_singleton_model(|_| Appearance::mock());
+        app.add_singleton_model(|_| {
+            crate::settings_view::keybindings::KeybindingChangedNotifier::mock()
+        });
+        app.add_singleton_model(|_| crate::workspace::ToastStack);
+        crate::sftp_manager::register_profile_models_for_test(&mut app);
+
+        let (_, view) = app.add_window(warpui::platform::WindowStyle::NotStealFocus, |ctx| {
+            SftpBrowserView::new(SftpTarget::without_host(), ctx)
+        });
+        view.read(&app, |view, _| {
+            assert!(
+                matches!(&view.connection, ConnectionState::Failed(reason) if reason == "No host")
+            );
+            assert!(view._session.is_none());
+            assert!(!view.is_loading);
+        });
+    });
+}
+
+/// The ssh a browser starts asks for the SFTP subsystem of the profile's host as the user
+/// named, and puts its questions to ZapNG's dialogs.
+#[test]
+fn test_the_launch_names_the_profiles_host_user_and_askpass() {
+    warpui::App::test((), |mut app| async move {
+        crate::test_util::settings::initialize_settings_for_tests(&mut app);
+        app.add_singleton_model(|_| Appearance::mock());
+        app.add_singleton_model(|_| {
+            crate::settings_view::keybindings::KeybindingChangedNotifier::mock()
+        });
+        app.add_singleton_model(|_| crate::workspace::ToastStack);
+        crate::sftp_manager::register_profile_models_for_test(&mut app);
+
+        let (_, view) = app.add_window(warpui::platform::WindowStyle::NotStealFocus, |ctx| {
+            SftpBrowserView::new(SftpTarget::without_host(), ctx)
+        });
+        let mut profile = Profile {
+            id: "p1".into(),
+            name: "web".into(),
+            ..Default::default()
+        };
+        profile.settings.host = Some("web.lan".into());
+        profile.settings.user = Some("deploy".into());
+        profile.settings.port = Some(2222);
+
+        let named = SftpTarget {
+            profile: profile.clone(),
+            user: None,
+        };
+        let launch = view
+            .update(&mut app, |_, ctx| SftpBrowserView::sftp_launch(&named, ctx))
+            .expect("a launch");
+        let tail = &launch.args[launch.args.len() - 8..];
+        assert_eq!(
+            tail,
+            ["-p", "2222", "-l", "deploy", "-s", "--", "web.lan", "sftp"]
+        );
+        // The connection is the one the profile's terminal sessions share.
+        assert!(launch.args.iter().any(|arg| arg == "ControlMaster=auto"));
+        // ssh asks through ZapNG, or, where that cannot be set up, not at all.
+        let asks_zap_ng = launch
+            .env
+            .iter()
+            .any(|(name, value)| name == "SSH_ASKPASS_REQUIRE" && value == "force");
+        let asks_nobody = launch.args[..2] == ["-o", "BatchMode=yes"];
+        assert!(asks_zap_ng != asks_nobody);
+
+        // A user the dialog was given stands in for the profile's.
+        let asked = SftpTarget {
+            profile,
+            user: Some("root".into()),
+        };
+        let launch = view
+            .update(&mut app, |_, ctx| SftpBrowserView::sftp_launch(&asked, ctx))
+            .expect("a launch");
+        assert!(launch.args.windows(2).any(|pair| pair == ["-l", "root"]));
+    });
 }

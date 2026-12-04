@@ -104,20 +104,6 @@ fn is_log_file(path: &Path, log_directory: Option<&Path>) -> bool {
 
 /// Removes the secrets ZapNG saved in the system keychain.
 fn remove_secrets(app: &mut AppContext) {
-    // The SSH manager's are saved by server, under a service of their own.
-    match zap_ng_ssh_manager::with_conn(|conn| {
-        Ok(zap_ng_ssh_manager::SshRepository::list_nodes(conn)?)
-    }) {
-        Ok(nodes) => {
-            let failed = zap_ng_ssh_manager::secrets::delete_secrets(
-                nodes.iter().map(|node| node.id.as_str()),
-            );
-            if failed > 0 {
-                log::warn!("{failed} secrets of the SSH manager could not be removed");
-            }
-        }
-        Err(error) => log::warn!("Can't list the SSH servers to remove their secrets: {error:#}"),
-    }
     // The SSH profiles' are saved under the ids of the profiles, the shared credentials and
     // the keys.
     use zap_ng_ssh_manager::profiles::{PROFILES_FILE_NAME, load_profiles, sync::secret_slots};

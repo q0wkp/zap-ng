@@ -1,94 +1,88 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; listed the SSH profiles.
 
 use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
-use itertools::Itertools;
-use warpui::{AppContext, Entity};
-use zap_ng_ssh_manager::{NodeKind, SshRepository};
+use warpui::{AppContext, Entity, SingletonEntity};
+use zap_ng_ssh_manager::profiles::{selector_options, Profile, SelectorAction};
 
-use super::SshServerSearchItem;
+use super::SshProfileSearchItem;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;
 use crate::search::data_source::{Query, QueryResult};
 use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
+use crate::ssh_profiles::SshProfiles;
 
-/// 上限。SSH 一般几个到几十个,不会爆。
-const MAX_SSH_SERVERS_CONSIDERED: usize = 200;
+/// How much a match on a profile counts beside the palette's other sources.
+const SCORE_BOOST: i64 = 4;
 
 #[derive(Default)]
-pub struct SshServersDataSource;
+pub struct SshProfilesDataSource;
 
-impl SshServersDataSource {
+impl SshProfilesDataSource {
     pub fn new() -> Self {
         Self
     }
+
+    /// The profiles the palette offers, each with its description (who it logs in as and
+    /// where): the ones the selector lists, so the user's own and the built-in ones, without
+    /// the template and the hidden ones.
+    pub(crate) fn listed(profiles: &SshProfiles) -> Vec<(Profile, String)> {
+        selector_options(profiles.document(), profiles.builtins(), &[])
+            .into_iter()
+            .filter_map(|option| match option.action {
+                SelectorAction::Launch(profile) => Some((profile, option.description)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The items `text` leaves of `listed`: all of them when nothing is typed, otherwise
+    /// those whose name or description matches.
+    pub(crate) fn matching(
+        listed: Vec<(Profile, String)>,
+        text: &str,
+    ) -> Vec<SshProfileSearchItem> {
+        listed
+            .into_iter()
+            .filter_map(|(profile, description)| {
+                let mut match_result = if text.is_empty() {
+                    FuzzyMatchResult::no_match()
+                } else {
+                    let haystack = format!("{} {description}", profile.name);
+                    match_indices_case_insensitive(&haystack, text)?
+                };
+                match_result.score *= SCORE_BOOST;
+                Some(SshProfileSearchItem::new(
+                    profile,
+                    description,
+                    match_result,
+                ))
+            })
+            .collect()
+    }
 }
 
-impl Entity for SshServersDataSource {
+impl Entity for SshProfilesDataSource {
     type Event = ();
 }
 
-impl SyncDataSource for SshServersDataSource {
+impl SyncDataSource for SshProfilesDataSource {
     type Action = CommandPaletteItemAction;
 
     fn run_query(
         &self,
         query: &Query,
-        _app: &AppContext,
+        app: &AppContext,
     ) -> Result<Vec<QueryResult<Self::Action>>, DataSourceRunErrorWrapper> {
-        // 走自家的 with_conn(独立写连接),不污染 PaneGroup 的主写线程。
-        // DataSourceRunErrorWrapper 是 Box<dyn DataSourceRunError> 自定义 trait,
-        // 包装成本太高 — 失败时 log + 返回空结果(palette 里不显示 SSH,但其他
-        // source 不受影响)。
-        let nodes = match zap_ng_ssh_manager::with_conn(|c| Ok(SshRepository::list_nodes(c)?)) {
-            Ok(n) => n,
-            Err(e) => {
-                log::warn!("command palette ssh: failed to load nodes: {e}");
-                return Ok(Vec::new());
-            }
-        };
-
-        // 只展示 server 节点。把每个节点拉一次详情,失败的跳过(folder 没详情会被 None)。
-        let server_nodes: Vec<_> = nodes
+        let listed = Self::listed(SshProfiles::as_ref(app));
+        Ok(Self::matching(listed, query.text.as_str())
             .into_iter()
-            .filter(|n| matches!(n.kind, NodeKind::Server))
-            .take(MAX_SSH_SERVERS_CONSIDERED)
-            .collect();
-
-        let query_str = query.text.as_str();
-        let results = server_nodes
-            .into_iter()
-            .filter_map(|node| {
-                let server =
-                    zap_ng_ssh_manager::with_conn(|c| Ok(SshRepository::get_server(c, &node.id)?))
-                        .ok()
-                        .flatten()?;
-
-                // 用 name + " " + host 作为搜索文本,name 或 host 任一命中都行。
-                let display_name = node.name.clone();
-                let host_user = if server.username.is_empty() {
-                    server.host.clone()
-                } else {
-                    format!("{}@{}", server.username, server.host)
-                };
-                let haystack = format!("{display_name} {host_user}");
-
-                let match_result = if query_str.is_empty() {
-                    Some(FuzzyMatchResult::no_match())
-                } else {
-                    match_indices_case_insensitive(&haystack, query_str)
-                }?;
-
-                let mut item = SshServerSearchItem::new(node, server, host_user, display_name);
-                let mut mr = match_result;
-                // 跟 RepoDataSource 一样略 boost,让 ssh 结果在混合面板里有竞争力。
-                mr.score *= 4;
-                item.match_result = mr;
-                Some(item.into())
-            })
-            .collect_vec();
-
-        Ok(results)
+            .map(Into::into)
+            .collect())
     }
 }
+
+#[cfg(test)]
+#[path = "data_source_tests.rs"]
+mod tests;

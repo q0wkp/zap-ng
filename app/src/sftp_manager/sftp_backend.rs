@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; the live backend speaks SFTP over an ssh process.
 
 //! SFTP 后端操作抽象层
 //!
@@ -67,19 +67,19 @@ pub trait SftpBackend: Send + Sync {
 // LiveSftpBackend — 委托给真实 SFTP 连接
 // ============================================================
 
-/// 真实 SFTP 后端，包装 zap_ng_sftp::Sftp
+/// 真实 SFTP 后端，包装 zap_ng_sftp::SubsystemSftp
 pub struct LiveSftpBackend {
-    sftp: zap_ng_sftp::Sftp,
+    sftp: zap_ng_sftp::SubsystemSftp,
 }
 
 impl LiveSftpBackend {
     /// 从 Sftp 实例创建后端
-    pub fn new(sftp: zap_ng_sftp::Sftp) -> Self {
+    pub fn new(sftp: zap_ng_sftp::SubsystemSftp) -> Self {
         Self { sftp }
     }
 
     /// 获取内部 Sftp 引用（用于 connect_to_server 中 realpath 调用）
-    pub fn inner(&self) -> &zap_ng_sftp::Sftp {
+    pub fn inner(&self) -> &zap_ng_sftp::SubsystemSftp {
         &self.sftp
     }
 }

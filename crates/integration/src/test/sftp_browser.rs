@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use warp::integration_testing::sftp;
 use warp::integration_testing::sftp::{ConnectionState, Dialog, SftpBrowserAction};
 use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
-use warp::integration_testing::view_getters::{pane_group_view, workspace_view};
+use warp::integration_testing::view_getters::pane_group_view;
 use warpui_core::integration::{AssertionCallback, StepDataMap, TestStep};
 use warpui_core::{async_assert, async_assert_eq, TypedActionView};
 
@@ -37,19 +37,9 @@ fn assert_sftp_browser_view_exists() -> AssertionCallback {
     })
 }
 
-/// 打开 SFTP 面板（使用测试 node_id）
+/// 打开 SFTP 面板（使用不含主机的测试 profile，不发起连接）
 fn open_sftp_pane(app: &mut warpui_core::App) {
-    let window_id = app.read(|ctx| {
-        ctx.windows()
-            .active_window()
-            .expect("should have active window")
-    });
-    let workspace = workspace_view(app, window_id);
-    app.update(|ctx| {
-        workspace.update(ctx, |ws, ctx| {
-            ws.open_sftp_pane("test-integration-node".to_string(), ctx);
-        });
-    });
+    sftp::open_sftp_pane_without_host(app);
 }
 
 /// 验证 SFTP 面板在真实窗口中打开并显示正确标题

@@ -138,3 +138,139 @@ fn migrating_again_changes_nothing() {
     migrate_legacy_hosts(&mut document, &legacy(), "me");
     assert_eq!(document, before);
 }
+
+fn database(schema_and_rows: &str) -> diesel::sqlite::SqliteConnection {
+    use diesel::connection::SimpleConnection as _;
+    use diesel::Connection as _;
+    let mut conn = diesel::sqlite::SqliteConnection::establish(":memory:").unwrap();
+    conn.batch_execute(schema_and_rows).unwrap();
+    conn
+}
+
+/// The tables as the last version of the earlier SSH manager had them.
+const LATEST_TABLES: &str = r#"
+CREATE TABLE ssh_nodes (
+  id TEXT PRIMARY KEY NOT NULL,
+  parent_id TEXT,
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  is_collapsed BOOLEAN NOT NULL DEFAULT 0
+);
+CREATE TABLE ssh_onekey_credentials (
+  id TEXT PRIMARY KEY NOT NULL,
+  label TEXT NOT NULL,
+  username TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  kind TEXT NOT NULL DEFAULT 'password',
+  key_path TEXT DEFAULT NULL
+);
+CREATE TABLE ssh_servers (
+  node_id TEXT PRIMARY KEY NOT NULL,
+  host TEXT NOT NULL,
+  port INTEGER NOT NULL DEFAULT 22,
+  username TEXT NOT NULL DEFAULT '',
+  auth_type TEXT NOT NULL DEFAULT 'password',
+  key_path TEXT,
+  startup_command TEXT DEFAULT NULL,
+  notes TEXT DEFAULT NULL,
+  last_connected_at TIMESTAMP,
+  credential_id TEXT,
+  zmx_session TEXT DEFAULT NULL
+);
+"#;
+
+#[test]
+fn the_earlier_tables_are_read_with_every_column() {
+    let mut conn = database(&format!(
+        "{LATEST_TABLES}
+        INSERT INTO ssh_nodes (id, parent_id, kind, name, sort_order) VALUES
+            ('f1', NULL, 'folder', 'prod', 0),
+            ('s1', 'f1', 'server', 'web', 1),
+            ('s2', 'f1', 'server', 'db', 0),
+            ('x1', NULL, 'gadget', 'unknown', 0);
+        INSERT INTO ssh_onekey_credentials (id, label, username, kind, key_path) VALUES
+            ('c1', 'ops', 'ops', 'key', '/keys/ops');
+        INSERT INTO ssh_servers
+            (node_id, host, port, username, auth_type, key_path, startup_command, notes,
+             credential_id, zmx_session)
+        VALUES
+            ('s1', 'web.lan', 2222, 'deploy', 'key', '/keys/id', 'cd /srv', 'the web', NULL,
+             'main'),
+            ('s2', 'db.lan', 22, '', 'onekey', NULL, NULL, NULL, 'c1', NULL);"
+    ));
+    let legacy = read_legacy_hosts(&mut conn).unwrap();
+
+    // A row of a kind this program does not know is left out; the others come by folder
+    // and place.
+    let ids: Vec<&str> = legacy.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert_eq!(ids, ["f1", "s2", "s1"]);
+    assert_eq!(legacy.nodes[0].kind, NodeKind::Folder);
+    assert_eq!(legacy.nodes[2].parent_id.as_deref(), Some("f1"));
+
+    let web = legacy.servers.iter().find(|s| s.node_id == "s1").unwrap();
+    assert_eq!(
+        (web.host.as_str(), web.port, web.username.as_str()),
+        ("web.lan", 2222, "deploy")
+    );
+    assert_eq!(web.auth_type, AuthType::Key);
+    assert_eq!(web.key_path.as_deref(), Some("/keys/id"));
+    assert_eq!(web.startup_command.as_deref(), Some("cd /srv"));
+    assert_eq!(web.notes.as_deref(), Some("the web"));
+    assert_eq!(web.zmx_session.as_deref(), Some("main"));
+    let db = legacy.servers.iter().find(|s| s.node_id == "s2").unwrap();
+    assert_eq!(db.auth_type, AuthType::OneKey);
+    assert_eq!(db.credential_id.as_deref(), Some("c1"));
+
+    assert_eq!(legacy.credentials.len(), 1);
+    assert_eq!(legacy.credentials[0].kind, OneKeyCredentialKind::Key);
+    assert_eq!(legacy.credentials[0].key_path.as_deref(), Some("/keys/ops"));
+
+    // What was read migrates as what the earlier manager handed over did.
+    let mut document = ProfilesDocument::default();
+    migrate_legacy_hosts(&mut document, &legacy, "me");
+    assert_eq!(document.profile("s1").unwrap().group, "f1");
+    assert_eq!(
+        document
+            .resolve(document.profile("s2").unwrap())
+            .settings
+            .credential,
+        "c1"
+    );
+}
+
+#[test]
+fn the_first_version_of_the_tables_is_read_without_the_later_columns() {
+    let mut conn = database(
+        "CREATE TABLE ssh_nodes (
+            id TEXT PRIMARY KEY NOT NULL, parent_id TEXT, kind TEXT NOT NULL,
+            name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE ssh_servers (
+            node_id TEXT PRIMARY KEY NOT NULL, host TEXT NOT NULL,
+            port INTEGER NOT NULL DEFAULT 22, username TEXT NOT NULL DEFAULT '',
+            auth_type TEXT NOT NULL DEFAULT 'password', key_path TEXT,
+            last_connected_at TIMESTAMP);
+        INSERT INTO ssh_nodes (id, kind, name) VALUES ('s1', 'server', 'web');
+        INSERT INTO ssh_servers (node_id, host) VALUES ('s1', 'web.lan');",
+    );
+    let legacy = read_legacy_hosts(&mut conn).unwrap();
+    assert_eq!(legacy.nodes.len(), 1);
+    let web = &legacy.servers[0];
+    assert_eq!((web.host.as_str(), web.port), ("web.lan", 22));
+    assert_eq!(web.auth_type, AuthType::Password);
+    assert_eq!(web.startup_command, None);
+    assert_eq!(web.zmx_session, None);
+    assert_eq!(web.credential_id, None);
+    assert!(legacy.credentials.is_empty());
+}
+
+#[test]
+fn a_database_without_the_tables_holds_no_earlier_hosts() {
+    let mut conn = database("CREATE TABLE panels (id INTEGER PRIMARY KEY);");
+    let legacy = read_legacy_hosts(&mut conn).unwrap();
+    assert!(legacy.ids().next().is_none());
+    assert!(legacy.servers.is_empty());
+}

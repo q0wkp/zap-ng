@@ -134,11 +134,13 @@ fn test_render_context_menu_via_browser() {
         app.add_singleton_model(|_| KeybindingChangedNotifier::mock());
         app.add_singleton_model(|_| crate::workspace::ToastStack);
 
-        let temp_db = std::env::temp_dir().join("warp_sftp_ctx_test.sqlite");
-        let _ = zap_ng_ssh_manager::set_database_path(temp_db);
+        crate::sftp_manager::register_profile_models_for_test(&mut app);
 
         let (_, view) = app.add_window(warpui::platform::WindowStyle::NotStealFocus, |ctx| {
-            crate::sftp_manager::browser::SftpBrowserView::new("test-node".to_string(), ctx)
+            crate::sftp_manager::browser::SftpBrowserView::new(
+                crate::sftp_manager::browser::SftpTarget::without_host(),
+                ctx,
+            )
         });
 
         // 触发右键菜单

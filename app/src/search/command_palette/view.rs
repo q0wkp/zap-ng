@@ -898,9 +898,12 @@ impl View {
             CommandPaletteItemAction::NewSession { source } => {
                 self.dispatch_typed_action_on_view(source.action().deref(), ctx);
             }
-            CommandPaletteItemAction::OpenSshServer { node_id, server } => {
+            CommandPaletteItemAction::OpenSshProfile { profile } => {
                 self.dispatch_typed_action_on_view(
-                    &crate::workspace::WorkspaceAction::OpenSshTerminal { node_id, server },
+                    &crate::workspace::WorkspaceAction::LaunchSshProfile {
+                        profile,
+                        note_recent: true,
+                    },
                     ctx,
                 );
             }

@@ -87,11 +87,9 @@ pub enum CommandPaletteItemAction {
     },
     /// Start a new AI conversation
     NewConversation,
-    /// 打开 SSH 服务器(ZapNG 独有)→ 路由到 WorkspaceAction::OpenSshTerminal
-    /// 走 SecretInjector + 新 tab。
-    OpenSshServer {
-        node_id: String,
-        server: zap_ng_ssh_manager::SshServerInfo,
+    /// Opens a tab connected to an SSH profile.
+    OpenSshProfile {
+        profile: Box<zap_ng_ssh_manager::profiles::Profile>,
     },
     /// No-op action (used for non-interactable separator items that don't do anything on click).
     NoOp,
@@ -158,8 +156,8 @@ impl CommandPaletteItemAction {
                 ItemSummary::Project { path: path.clone() }
             }
             CommandPaletteItemAction::NewConversation => ItemSummary::NewConversation,
-            CommandPaletteItemAction::OpenSshServer { node_id, .. } => ItemSummary::SshServer {
-                node_id: node_id.clone(),
+            CommandPaletteItemAction::OpenSshProfile { profile } => ItemSummary::SshProfile {
+                profile_id: profile.id.clone(),
             },
             CommandPaletteItemAction::NoOp => ItemSummary::NoOp,
         }
@@ -222,9 +220,9 @@ pub enum ItemSummary {
     },
     ForkConversation,
     NewConversation,
-    /// SSH 服务器(ZapNG 独有)。`node_id` 是 ssh_nodes 表的 UUID。
-    SshServer {
-        node_id: String,
+    /// An SSH profile, by its id.
+    SshProfile {
+        profile_id: String,
     },
     /// No-op action (used for non-interactable separator items that don't do anything on click).
     NoOp,

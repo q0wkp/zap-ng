@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; connected through the system's ssh, started for an SSH profile, in place of an SSH library.
 
 //! SFTP 操作封装层
 //!
@@ -10,17 +10,15 @@
 //! date: 2026-05-26
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use zap_ng_sftp::session::{AuthMethod, SftpSession};
 use zap_ng_sftp::types::OpenOptions;
-use zap_ng_sftp::Sftp;
-use zap_ng_ssh_manager::secrets::SshSecretStore;
-use zap_ng_ssh_manager::types::{AuthType, ResolvedSshAuth, SshServerInfo};
-use zap_ng_ssh_manager::SshRepository;
+use zap_ng_sftp::SubsystemSftp as Sftp;
 
 use super::types::{FileEntry, FileEntryType};
 
@@ -92,29 +90,181 @@ impl From<std::io::Error> for SftpOpsError {
 /// 进度回调类型
 pub type ProgressCallback = Box<dyn Fn(u64, u64) + Send>;
 
-/// 连接超时时间
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// 使用服务器配置建立 SFTP 连接
-pub fn connect_from_server(
-    server: &SshServerInfo,
-    secret_store: &dyn SshSecretStore,
-) -> Result<SftpSession, SftpOpsError> {
-    let resolved_auth = resolve_sftp_auth(server)?;
-    let auth = build_auth_method(server, &resolved_auth, secret_store)?;
-    SftpSession::connect(
-        &server.host,
-        server.port,
-        &resolved_auth.username,
-        auth,
-        Some(CONNECT_TIMEOUT),
-    )
-    .map_err(|e| SftpOpsError::Connection(e.to_string()))
+/// What starts the ssh process that carries an SFTP session: the arguments of `ssh`, ending in
+/// the request for the SFTP subsystem, and the variables to set for it, by which ssh puts its
+/// questions to ZapNG's dialogs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SftpLaunch {
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
 }
 
-fn resolve_sftp_auth(server: &SshServerInfo) -> Result<ResolvedSshAuth, SftpOpsError> {
-    zap_ng_ssh_manager::with_conn(|conn| Ok(SshRepository::resolve_server_auth(conn, server)?))
-        .map_err(|e| SftpOpsError::NoCredentials(format!("Failed to resolve credentials: {e}")))
+/// How long ssh is given to end by itself once its session is no longer used.
+const LEAVES_WITHIN: Duration = Duration::from_secs(2);
+
+/// How long ssh's error output is waited for once ssh has ended.
+const ERRORS_WITHIN: Duration = Duration::from_millis(500);
+
+/// The ssh process that carries an SFTP session. ssh connects, checks the host key and logs in
+/// as it does for a terminal session, asking through ZapNG's dialogs; the file transfer is
+/// spoken over its input and output. Dropping it ends the process.
+pub struct SshProcess {
+    child: Arc<Mutex<Child>>,
+    streams: Mutex<Option<(ChildStdout, ChildStdin)>>,
+    /// What ssh has written to its error output so far.
+    errors: Arc<Mutex<Vec<u8>>>,
+    /// Set once the error output has been read to its end.
+    errors_read: Arc<AtomicBool>,
+}
+
+impl SshProcess {
+    /// Starts ssh. Returns as soon as the process runs: connecting and logging in go on
+    /// until [`Self::open_sftp`] returns.
+    pub fn spawn(launch: &SftpLaunch) -> Result<Arc<Self>, SftpOpsError> {
+        let mut child = Command::new("ssh")
+            .args(&launch.args)
+            .envs(launch.env.iter().map(|(name, value)| (name, value)))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| {
+                SftpOpsError::Connection(format!("ssh could not be started: {error}"))
+            })?;
+        let streams = child.stdout.take().zip(child.stdin.take());
+        let errors = Arc::new(Mutex::new(Vec::new()));
+        let errors_read = Arc::new(AtomicBool::new(false));
+        if let Some(mut stderr) = child.stderr.take() {
+            let errors = errors.clone();
+            let errors_read = errors_read.clone();
+            let reader = std::thread::Builder::new()
+                .name("sftp-ssh-errors".into())
+                .spawn(move || {
+                    let mut chunk = [0u8; 1024];
+                    while let Ok(count) = stderr.read(&mut chunk) {
+                        if count == 0 {
+                            break;
+                        }
+                        if let Ok(mut errors) = errors.lock() {
+                            errors.extend_from_slice(&chunk[..count]);
+                        }
+                    }
+                    errors_read.store(true, Ordering::SeqCst);
+                });
+            if let Err(error) = reader {
+                log::warn!("sftp: ssh's errors are not read: {error}");
+            }
+        }
+        Ok(Arc::new(Self {
+            child: Arc::new(Mutex::new(child)),
+            streams: Mutex::new(streams),
+            errors,
+            errors_read,
+        }))
+    }
+
+    /// Waits until ssh has logged in and the server's SFTP subsystem answers, which takes as
+    /// long as the user takes to answer ssh's questions. When ssh gives up instead, the
+    /// error is what ssh said.
+    pub fn open_sftp(&self) -> Result<Sftp, SftpOpsError> {
+        let streams = self
+            .streams
+            .lock()
+            .ok()
+            .and_then(|mut streams| streams.take());
+        let Some((output, input)) = streams else {
+            return Err(SftpOpsError::Connection(
+                "ssh's input and output are not available".into(),
+            ));
+        };
+        match Sftp::start(output, input) {
+            Ok(sftp) => Ok(sftp),
+            Err(error) => {
+                // ssh has ended, or what answers is not an SFTP server: either way this
+                // process is of no use any more.
+                self.end();
+                let deadline = Instant::now() + ERRORS_WITHIN;
+                while !self.errors_read.load(Ordering::SeqCst) && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                let said = self
+                    .errors
+                    .lock()
+                    .map(|errors| String::from_utf8_lossy(&errors).into_owned())
+                    .unwrap_or_default();
+                Err(SftpOpsError::Connection(ssh_failure_message(
+                    &said,
+                    &error.to_string(),
+                )))
+            }
+        }
+    }
+
+    /// Ends the process at once, and with it the session and whatever waits on it: the
+    /// questions ssh is still asking are withdrawn.
+    pub fn end(&self) {
+        if let Ok(mut child) = self.child.lock() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    /// Lets a session that is no longer used end by itself, which ssh does once its input
+    /// is closed, and ends the process only if it has not within [`LEAVES_WITHIN`]. Where
+    /// the profile's sessions share this process's connection, ssh then keeps the connection
+    /// for them in the background, which ending the process at once would cut.
+    pub fn release(&self) {
+        // The input still held here is closed; the one the SFTP client holds closes with it.
+        if let Ok(mut streams) = self.streams.lock() {
+            streams.take();
+        }
+        let child = self.child.clone();
+        let waiter = std::thread::Builder::new()
+            .name("sftp-ssh-exit".into())
+            .spawn(move || {
+                let deadline = Instant::now() + LEAVES_WITHIN;
+                loop {
+                    let Ok(mut child) = child.lock() else { return };
+                    match child.try_wait() {
+                        Ok(None) if Instant::now() < deadline => {}
+                        Ok(None) | Err(_) => {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            return;
+                        }
+                        Ok(Some(_)) => return,
+                    }
+                    drop(child);
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            });
+        if waiter.is_err() {
+            self.end();
+        }
+    }
+}
+
+impl Drop for SshProcess {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+/// What to tell the user when ssh ended before the file transfer began: the last lines ssh
+/// wrote, which name the reason (the lines before them are its warnings and banners), or
+/// `fallback` when it wrote nothing.
+pub(crate) fn ssh_failure_message(ssh_said: &str, fallback: &str) -> String {
+    const LINES_KEPT: usize = 3;
+    let lines: Vec<&str> = ssh_said
+        .lines()
+        .map(str::trim)
+        // The frame of ssh's host key warning says nothing.
+        .filter(|line| !line.is_empty() && !line.chars().all(|c| c == '@'))
+        .collect();
+    if lines.is_empty() {
+        return fallback.to_string();
+    }
+    lines[lines.len().saturating_sub(LINES_KEPT)..].join("\n")
 }
 
 /// 列出远程目录内容，转换为 UI 层 FileEntry
@@ -492,59 +642,6 @@ pub fn download_dir_recursive(
     }
 
     Ok(())
-}
-
-/// 根据服务器配置构建认证方式
-fn build_auth_method(
-    server: &SshServerInfo,
-    resolved_auth: &ResolvedSshAuth,
-    secret_store: &dyn SshSecretStore,
-) -> Result<AuthMethod, SftpOpsError> {
-    match resolved_auth.auth_type {
-        AuthType::Password | AuthType::OneKey => {
-            let password = secret_store
-                .get(&resolved_auth.secret_lookup_id, resolved_auth.secret_kind)
-                .map_err(|e| SftpOpsError::NoCredentials(format!("Failed to read password: {e}")))?
-                .ok_or_else(|| {
-                    SftpOpsError::NoCredentials(format!(
-                        "No password is stored for server {}",
-                        server.host
-                    ))
-                })?;
-            Ok(AuthMethod::Password {
-                password: password.to_string(),
-            })
-        }
-        AuthType::Key => {
-            let key_path = resolved_auth.key_path.as_ref().ok_or_else(|| {
-                SftpOpsError::NoCredentials(
-                    "Key authentication was selected but no key path was specified".to_string(),
-                )
-            })?;
-            let expanded = shellexpand_path(key_path);
-            let passphrase = secret_store
-                .get(&resolved_auth.secret_lookup_id, resolved_auth.secret_kind)
-                .ok()
-                .flatten()
-                .map(|p| p.to_string());
-            Ok(AuthMethod::PublicKey {
-                key_path: PathBuf::from(expanded),
-                passphrase,
-            })
-        }
-    }
-}
-
-/// 展开路径中的 ~ 为用户主目录
-fn shellexpand_path(path: &str) -> String {
-    if path.starts_with("~/") {
-        if let Some(home) = dirs::home_dir() {
-            let home_path = home.display();
-            let suffix = &path[2..];
-            return format!("{home_path}/{suffix}");
-        }
-    }
-    path.to_string()
 }
 
 /// 将读/写/执行布尔值转换为 rwx 权限字符串

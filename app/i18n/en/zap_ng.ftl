@@ -4434,3 +4434,10 @@ ssh-profiles-editor-error-color = A colour is written as #RRGGBB
 
 # SECTION: ssh-profiles-terminal
 ssh-profiles-terminal-profile-missing = This host is no longer among the SSH profiles.
+# SECTION: ssh-profiles-sftp
+
+ssh-profiles-sftp-open = SFTP
+
+# SECTION: ssh-profiles-palette
+
+ssh-profiles-palette-accessibility-label = SSH profile { $name }, { $host }

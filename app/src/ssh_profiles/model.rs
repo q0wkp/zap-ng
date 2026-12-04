@@ -10,10 +10,10 @@ use warpui::{Entity, ModelContext, SingletonEntity};
 use zap_ng_ssh_manager::profiles::sync::delete_profile_secrets;
 use zap_ng_ssh_manager::profiles::{
     LegacyHosts, ManagerState, PROFILES_FILE_NAME, Profile, ProfilesDocument, STATE_FILE_NAME,
-    import_openssh_profiles, load_profiles, load_state, migrate_legacy_hosts, save_profiles,
-    save_state, template_profile,
+    import_openssh_profiles, load_profiles, load_state, migrate_legacy_hosts, read_legacy_hosts,
+    save_profiles, save_state, template_profile,
 };
-use zap_ng_ssh_manager::{KeychainSecretStore, SshRepository, SshSecretStore};
+use zap_ng_ssh_manager::{KeychainSecretStore, SshSecretStore};
 
 pub struct SshProfiles {
     document: ProfilesDocument,
@@ -62,25 +62,22 @@ fn read_builtins() -> Vec<Profile> {
     builtins
 }
 
-/// What the earlier SSH manager stored in the database.
-fn read_legacy_hosts() -> Option<LegacyHosts> {
-    zap_ng_ssh_manager::with_conn(|conn| {
-        let nodes = SshRepository::list_nodes(conn)?;
-        let mut servers = Vec::new();
-        for node in &nodes {
-            if let Some(server) = SshRepository::get_server(conn, &node.id)? {
-                servers.push(server);
-            }
-        }
-        let credentials = SshRepository::list_onekey_credentials(conn)?;
-        Ok(LegacyHosts {
-            nodes,
-            servers,
-            credentials,
+/// The hosts, folders and shared credentials that the earlier SSH manager, or an imported Zap
+/// install, left in the application's database. `None` when the database cannot be read.
+pub(crate) fn legacy_hosts_in_database() -> Option<LegacyHosts> {
+    use diesel::Connection as _;
+
+    let path = crate::persistence::database_file_path();
+    if !path.is_file() {
+        return None;
+    }
+    diesel::sqlite::SqliteConnection::establish(&path.to_string_lossy())
+        .map_err(anyhow::Error::from)
+        .and_then(|mut conn| Ok(read_legacy_hosts(&mut conn)?))
+        .inspect_err(|error| {
+            log::warn!("ssh profiles: could not read the earlier hosts: {error:#}")
         })
-    })
-    .inspect_err(|error| log::warn!("ssh profiles: could not read the earlier hosts: {error}"))
-    .ok()
+        .ok()
 }
 
 impl SshProfiles {
@@ -90,7 +87,7 @@ impl SshProfiles {
         Self::load(
             warp_core::paths::config_local_dir().join(PROFILES_FILE_NAME),
             warp_core::paths::state_dir().join(STATE_FILE_NAME),
-            read_legacy_hosts(),
+            legacy_hosts_in_database(),
             read_builtins(),
         )
     }
@@ -112,7 +109,7 @@ impl SshProfiles {
         legacy: Option<LegacyHosts>,
         builtins: Vec<Profile>,
     ) -> Self {
-        let (mut document, load_error) = match load_profiles(&profiles_path) {
+        let (document, load_error) = match load_profiles(&profiles_path) {
             Ok(document) => (document, None),
             Err(error) => {
                 log::error!("ssh profiles: {error}");
@@ -131,26 +128,47 @@ impl SshProfiles {
             load_error,
             secrets: Box::new(KeychainSecretStore),
         };
-        if model.load_error.is_none() {
-            // Only what was not turned into profiles before: a profile deleted since stays so.
-            let legacy = legacy
-                .map(|legacy| legacy.without(&model.state.migrated))
-                .filter(|legacy| legacy.ids().next().is_some());
-            if let Some(legacy) = legacy {
-                migrate_legacy_hosts(&mut document, &legacy, &local_user());
-                model.document = document.clone();
-                model.save();
-                model
-                    .state
-                    .migrated
-                    .extend(legacy.ids().map(str::to_string));
-                if let Err(error) = save_state(&model.state_path, &model.state) {
-                    log::warn!("ssh profiles: {error}");
-                }
-            }
-        }
         model.document = document;
+        if let Some(legacy) = legacy {
+            model.add_legacy_hosts(legacy);
+        }
         model
+    }
+
+    /// Turns the hosts, folders and shared credentials of `legacy` into profiles and groups
+    /// of the same ids, so that the secrets saved for them stay theirs, and returns how many
+    /// were added. What was turned into profiles before is left out: a profile deleted
+    /// since stays so. Nothing is added while the profiles file could not be read.
+    fn add_legacy_hosts(&mut self, legacy: LegacyHosts) -> usize {
+        if self.load_error.is_some() {
+            return 0;
+        }
+        let legacy = legacy.without(&self.state.migrated);
+        let added = legacy.ids().count();
+        if added == 0 {
+            return 0;
+        }
+        migrate_legacy_hosts(&mut self.document, &legacy, &local_user());
+        self.save();
+        self.state.migrated.extend(legacy.ids().map(str::to_string));
+        if let Err(error) = save_state(&self.state_path, &self.state) {
+            log::warn!("ssh profiles: {error}");
+        }
+        added
+    }
+
+    /// Adds the hosts of an imported install as profiles and groups, as
+    /// [`Self::add_legacy_hosts`] does, and tells the views.
+    pub fn import_legacy_hosts(
+        &mut self,
+        legacy: LegacyHosts,
+        ctx: &mut ModelContext<Self>,
+    ) -> usize {
+        let added = self.add_legacy_hosts(legacy);
+        if added > 0 {
+            ctx.emit(SshProfilesEvent::Changed);
+        }
+        added
     }
 
     /// A model on files of its own in `directory`, with these built-in profiles and its

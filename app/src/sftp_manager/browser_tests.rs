@@ -32,9 +32,8 @@ fn initialize_app(app: &mut warpui::App) {
     app.add_singleton_model(|_| KeybindingChangedNotifier::mock());
     app.add_singleton_model(|_| ToastStack);
 
-    // SSH 管理器需要一个 SQLite 路径；使用临时文件，查询失败不 panic
-    let temp_db = std::env::temp_dir().join("warp_sftp_test.sqlite");
-    let _ = zap_ng_ssh_manager::set_database_path(temp_db);
+    // The browser resolves its profile and routes ssh's questions through these.
+    crate::sftp_manager::register_profile_models_for_test(app);
 }
 
 /// 创建 SftpBrowserView 并放入窗口
@@ -42,7 +41,7 @@ fn initialize_app(app: &mut warpui::App) {
 /// 视图初始状态为 Disconnected（无 SSH 连接），不影响 UI 状态逻辑测试。
 fn create_view(app: &mut warpui::App) -> (warpui::WindowId, warpui::ViewHandle<SftpBrowserView>) {
     app.add_window(WindowStyle::NotStealFocus, |ctx| {
-        SftpBrowserView::new("test-node".to_string(), ctx)
+        SftpBrowserView::new(super::browser::SftpTarget::without_host(), ctx)
     })
 }
 

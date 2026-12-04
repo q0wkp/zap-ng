@@ -54,6 +54,19 @@ pub fn create_mock_backend(files: &[(&str, &[u8])]) -> (tempfile::TempDir, Arc<d
     (temp_dir, backend)
 }
 
+/// Opens an SFTP pane on a profile that names no host: it starts no ssh, and shows as one
+/// that could not connect until a backend is put in place.
+pub fn open_sftp_pane_without_host(app: &mut App) -> WindowId {
+    let window_id = app.read(|ctx| ctx.windows().active_window().expect("应有活跃窗口"));
+    let workspace = super::view_getters::workspace_view(app, window_id);
+    app.update(|ctx| {
+        workspace.update(ctx, |ws, ctx| {
+            ws.open_sftp_pane(crate::sftp_manager::SftpTarget::without_host(), ctx);
+        });
+    });
+    window_id
+}
+
 /// 打开 SFTP 面板并注入 mock 后端
 ///
 /// 返回 (window_id, temp_dir)，temp_dir 需要在测试期间保持存活。
@@ -63,14 +76,7 @@ pub fn open_sftp_pane_with_mock(
     app: &mut App,
     files: &[(&str, &[u8])],
 ) -> (WindowId, tempfile::TempDir) {
-    let window_id = app.read(|ctx| ctx.windows().active_window().expect("应有活跃窗口"));
-
-    let workspace = super::view_getters::workspace_view(app, window_id);
-    app.update(|ctx| {
-        workspace.update(ctx, |ws, ctx| {
-            ws.open_sftp_pane("__mock_sftp_test__".to_string(), ctx);
-        });
-    });
+    let window_id = open_sftp_pane_without_host(app);
 
     let (temp_dir, backend) = create_mock_backend(files);
     let view = sftp_browser_view(app, window_id);

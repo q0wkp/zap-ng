@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; added the SFTP protocol over the streams of an ssh process.
 
 //! zap_ng_sftp — SFTP 协议层封装
 //!
@@ -15,6 +15,7 @@ pub mod error;
 pub mod file;
 pub mod session;
 pub mod sftp;
+pub mod subsystem;
 pub mod types;
 
 pub use dir::Dir;
@@ -22,4 +23,5 @@ pub use error::{SftpChannelError, SftpError};
 pub use file::File;
 pub use session::{AuthMethod, SftpSession};
 pub use sftp::Sftp;
+pub use subsystem::{SubsystemFile, SubsystemSftp};
 pub use types::*;

@@ -978,6 +978,9 @@ pub struct Workspace {
     codex_modal: ViewHandle<CodexModal>,
     /// The dialog for ssh's questions; drawn while it has one to show.
     ssh_prompt: ViewHandle<crate::ssh_profiles::SshPromptView>,
+    /// The profiles whose user is being asked for in order to open their SFTP browser, not
+    /// a terminal session.
+    ssh_sftp_awaiting_user: Vec<zap_ng_ssh_manager::profiles::Profile>,
     ssh_profile_selector: ViewHandle<crate::ssh_profiles::SshProfileSelector>,
     /// The dialog that edits an SSH profile, a profile group or the profiles' defaults.
     ssh_profile_editor: ViewHandle<crate::ssh_profiles::SshProfileEditor>,
@@ -3152,6 +3155,7 @@ impl Workspace {
             feature_intro_modal: feature_intro_view,
             codex_modal,
             ssh_prompt,
+            ssh_sftp_awaiting_user: Vec::new(),
             ssh_profile_selector,
             ssh_profile_editor,
             lightbox_view: None,
@@ -5753,11 +5757,15 @@ impl Workspace {
         });
     }
 
-    /// 在中央区域打开给定 SSH 节点的 SFTP 文件浏览器 pane。
-    pub fn open_sftp_pane(&mut self, node_id: String, ctx: &mut ViewContext<Self>) {
+    /// Opens the SFTP file browser of an SSH profile in a pane beside the focused one.
+    pub(crate) fn open_sftp_pane(
+        &mut self,
+        target: crate::sftp_manager::SftpTarget,
+        ctx: &mut ViewContext<Self>,
+    ) {
         use crate::pane_group::pane::sftp_pane::SftpPane;
         self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            let pane = SftpPane::new(node_id, ctx);
+            let pane = SftpPane::new(target, ctx);
             let smart_split_direction =
                 pane_group.smart_split_direction(ctx, WORKFLOW_AND_ENV_VAR_SPLIT_RATIO);
             pane_group.add_pane_with_direction(
@@ -23088,6 +23096,7 @@ impl TypedActionView for Workspace {
                 profile,
                 note_recent,
             } => self.launch_ssh_profile(profile, *note_recent, ctx),
+            OpenSshProfileSftp(profile) => self.open_ssh_profile_sftp(profile, ctx),
             EditSshProfile(target) => self.open_ssh_profile_editor(target, ctx),
             OpenSshProfilesSettings => self.open_ssh_profiles_settings(ctx),
             ToggleSshManager => {

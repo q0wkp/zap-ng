@@ -107,6 +107,8 @@ pub enum SshProfileTreeAction {
     ClickRow(TreeRowId),
     /// Connects to the profile of that id.
     Launch(String),
+    /// Opens the SFTP file browser of the profile of that id.
+    OpenSftp(String),
     LaunchSelected,
     MoveSelection(isize),
     /// Folds the selected group, or moves from a profile to its group.
@@ -508,6 +510,13 @@ impl SshProfileTree {
         );
     }
 
+    fn open_sftp(&mut self, id: &str, ctx: &mut ViewContext<Self>) {
+        let Some(profile) = self.profile_row(id).map(|row| row.profile.clone()) else {
+            return;
+        };
+        self.dispatch_to_workspace(WorkspaceAction::OpenSshProfileSftp(Box::new(profile)), ctx);
+    }
+
     fn launch_selected(&mut self, ctx: &mut ViewContext<Self>) {
         match self.selected.clone() {
             Some(TreeRowId::Profile(id)) => self.launch(&id, ctx),
@@ -693,6 +702,12 @@ impl SshProfileTree {
                         crate::t!("ssh-profiles-tree-run"),
                         Some(Icon::Play),
                         SshProfileTreeAction::Launch(id.clone()),
+                    )
+                    .into_item(),
+                    item(
+                        crate::t!("ssh-profiles-sftp-open"),
+                        Some(Icon::Folder),
+                        SshProfileTreeAction::OpenSftp(id.clone()),
                     )
                     .into_item(),
                     // A built-in profile is not edited in place: it is duplicated instead.
@@ -1411,6 +1426,7 @@ impl TypedActionView for SshProfileTree {
                 }
             }
             SshProfileTreeAction::Launch(id) => self.launch(id, ctx),
+            SshProfileTreeAction::OpenSftp(id) => self.open_sftp(id, ctx),
             SshProfileTreeAction::LaunchSelected => self.launch_selected(ctx),
             SshProfileTreeAction::MoveSelection(delta) => self.move_selection(*delta, ctx),
             SshProfileTreeAction::Fold => match self.selected.clone() {

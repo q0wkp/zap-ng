@@ -532,8 +532,7 @@ fn apply_scroll_multiplier(event: &mut Event, app: &AppContext) {
 /// Runs the app. If a subcommand was requested, it'll be run instead of the main application.
 pub fn run() -> Result<()> {
     // Started by ssh as its proxy command: reach the host through the SOCKS or HTTP proxy.
-    if let Some(status) =
-        zap_ng_ssh_manager::profiles::proxy::run_if_proxy_helper(std::env::args())
+    if let Some(status) = zap_ng_ssh_manager::profiles::proxy::run_if_proxy_helper(std::env::args())
     {
         std::process::exit(status);
     }
@@ -1063,7 +1062,6 @@ pub(crate) fn initialize_app(
     // 必须在 persistence::initialize 跑完 migration 之后才设路径,否则首个
     // SshManager 操作可能撞 missing-table。
     zap_ng_ssh_manager::set_database_path(persistence::database_file_path());
-    plugins::import_ssh_secrets();
 
     let persistence_writer = PersistenceWriter::new(writer_handles);
 
@@ -1513,6 +1511,7 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|_| KeybindingChangedNotifier::new());
     ctx.add_singleton_model(|_| crate::ssh_manager::SshTreeChangedNotifier::new());
     ctx.add_singleton_model(|_| crate::ssh_profiles::SshProfiles::new());
+    plugins::import_ssh_hosts(ctx);
     ctx.add_singleton_model(crate::ssh_profiles::SshAskpass::new);
     ctx.add_singleton_model(|_| search::command_palette::SelectedItems::new());
     ctx.add_singleton_model(search::files::model::FileSearchModel::new);

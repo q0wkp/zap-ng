@@ -116,6 +116,8 @@ enum Confirmation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ProfileMenuEntry {
     Run,
+    /// Opens the profile's SFTP file browser.
+    Sftp,
     Duplicate,
     /// What "Duplicate" is named for a profile that cannot be edited itself.
     NewFromThis,
@@ -129,6 +131,7 @@ pub(crate) fn profile_menu_entries(row: &ProfileRow) -> Vec<ProfileMenuEntry> {
     let stored = row.origin == ProfileOrigin::Stored;
     let mut entries = vec![
         ProfileMenuEntry::Run,
+        ProfileMenuEntry::Sftp,
         if stored {
             ProfileMenuEntry::Duplicate
         } else {
@@ -169,6 +172,8 @@ pub enum SshProfilesPageAction {
     DeleteGroup(String),
     ClickProfile(String),
     Launch(String),
+    /// Opens the SFTP file browser of the profile of that id.
+    OpenSftp(String),
     ToggleProfileMenu(String),
     SetHidden {
         id: String,
@@ -548,6 +553,11 @@ impl SshProfilesPageView {
                         Icon::Play,
                         SshProfilesPageAction::Launch(id.clone()),
                     ),
+                    ProfileMenuEntry::Sftp => (
+                        crate::t!("ssh-profiles-sftp-open"),
+                        Icon::Folder,
+                        SshProfilesPageAction::OpenSftp(id.clone()),
+                    ),
                     ProfileMenuEntry::Duplicate => (
                         crate::t!("ssh-profiles-settings-duplicate"),
                         Icon::Copy,
@@ -693,6 +703,9 @@ impl SshProfilesPageView {
                         note_recent: false,
                     })
             }
+            SshProfilesPageAction::OpenSftp(id) => profiles
+                .find(id)
+                .map(|profile| WorkspaceAction::OpenSshProfileSftp(Box::new(profile.clone()))),
             SshProfilesPageAction::NewProfileFrom(id) => profiles.find(id).map(|base| {
                 edit(SshEditTarget::Profile(
                     profiles.document().new_profile_from(base),
@@ -864,6 +877,7 @@ impl TypedActionView for SshProfilesPageView {
             }
             // Carried out by the workspace above, when what they name still exists.
             SshProfilesPageAction::Launch(_)
+            | SshProfilesPageAction::OpenSftp(_)
             | SshProfilesPageAction::NewProfileFrom(_)
             | SshProfilesPageAction::EditGroup(_)
             | SshProfilesPageAction::EditGlobalDefaults => self.close_menus(),
