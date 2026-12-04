@@ -127,6 +127,7 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| GitHubAuthNotifier::new());
     app.add_singleton_model(|_| crate::ssh_manager::SshTreeChangedNotifier::new());
     app.add_singleton_model(|_| crate::ssh_profiles::SshProfiles::mock());
+    app.add_singleton_model(crate::ssh_profiles::SshAskpass::new);
     app.add_singleton_model(|_ctx| SyncedInputState::mock());
     app.add_singleton_model(|_| ResizableData::default());
     app.add_singleton_model(LocalWorkflows::new);
