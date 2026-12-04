@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use super::{attach_command, list_sessions_command, parse_session_names, switch_session_command};
+use super::{
+    attach_command, list_sessions_command, parse_session_names, runs_attach, switch_session_command,
+};
 
 #[test]
 fn finds_the_program_given_to_attach() {
@@ -99,4 +101,15 @@ fn switch_command_runs_zmx_attach_inside_the_current_session() {
         std::fs::read_to_string(&record).unwrap(),
         "dev||attach|my build\n"
     );
+}
+
+#[test]
+fn an_attach_is_found_in_any_command_of_a_line() {
+    assert!(runs_attach("zmx attach dev"));
+    assert!(runs_attach("zmx a dev"));
+    assert!(runs_attach(" cd -- /srv; ZMX_SESSION_PREFIX= zmx attach 'me-dev'"));
+    assert!(runs_attach("true && ~/.local/bin/zmx attach dev"));
+    assert!(!runs_attach("zmx list"));
+    assert!(!runs_attach("echo zmx attach"));
+    assert!(!runs_attach("ls"));
 }

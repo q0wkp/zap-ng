@@ -20,14 +20,15 @@ use warpui::{
     WeakViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    BackspaceMode, ChangedHostKeyChoice, CommandError, ControlOperation, ForwardedPort, Forwards,
-    Launch, Profile, Session, SessionEffect, SessionEnd, SessionSetup, SessionState, control_args,
-    ssh_command,
+    control_args, reattach_after_login_line, ssh_command, BackspaceMode, ChangedHostKeyChoice, CommandError, ControlOperation,
+    ForwardedPort, Forwards, Launch, Profile, Session, SessionEffect, SessionEnd, SessionSetup,
+    SessionState,
 };
 
 use super::connection::{login_as, session_command_options};
 use super::{SshAskpass, SshAskpassEvent, SshProfileLaunch, SshProfiles};
 use crate::terminal::view::TerminalAction;
+use crate::terminal::zmx;
 use crate::terminal::{Event as TerminalEvent, TerminalView};
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
@@ -38,6 +39,8 @@ const OPEN_POLL: Duration = Duration::from_millis(300);
 /// is taken for over, so that a block ending while a remote shell starts is not mistaken
 /// for ssh's end.
 const END_CONFIRM: Duration = Duration::from_millis(150);
+/// How often the wait for the next attempt to connect again is shown anew.
+const RETRY_TICK: Duration = Duration::from_secs(1);
 
 /// What a connection attempt types and what its tab needs to know about it.
 #[derive(Clone, Debug, PartialEq)]
@@ -185,6 +188,14 @@ pub struct TrackedSession {
     /// The question about a changed host key the user is being asked for this session.
     asked_host_key: Option<u64>,
     confirming_end: bool,
+    /// The status of the last command that ended in the tab's local shell: ssh's, once it
+    /// has ended.
+    exit_status: Option<i32>,
+    /// When the next attempt to connect again starts, while the session waits for it.
+    retry_at: Option<Instant>,
+    /// The zmx session the connection is attached to, by the full name zmx reports: a
+    /// connection made again attaches to it again. It is forgotten when the user leaves it.
+    zmx_session: Option<String>,
 }
 
 impl TrackedSession {
@@ -207,6 +218,23 @@ impl TrackedSession {
 
     pub fn end(&self) -> Option<&SessionEnd> {
         self.session.end()
+    }
+
+    /// The attempt to connect again after the connection was lost, while they go on.
+    pub fn retry(&self) -> Option<u32> {
+        self.session.retry()
+    }
+
+    /// How long until the next attempt to connect again, while the session waits for it.
+    pub fn retry_in(&self) -> Option<Duration> {
+        self.retry_at
+            .map(|at| at.saturating_duration_since(Instant::now()))
+    }
+
+    /// Whether the session waits for its next attempt to connect again: the keys typed in
+    /// the tab are for it then, not for the local shell.
+    pub fn waits_for_retry(&self) -> bool {
+        self.session.retry().is_some() && !self.session.is_running()
     }
 }
 
@@ -298,6 +326,9 @@ impl SshSessions {
             attempt: 0,
             asked_host_key: None,
             confirming_end: false,
+            exit_status: None,
+            retry_at: None,
+            zmx_session: None,
         };
         let is_new = self.sessions.insert(id, tracked).is_none();
         if is_new {
@@ -358,16 +389,20 @@ impl SshSessions {
                 attempt: 0,
                 asked_host_key: None,
                 confirming_end: false,
+                exit_status: None,
+                retry_at: None,
+                zmx_session: None,
             },
         );
         ctx.emit(SshSessionsEvent::Changed(id));
     }
 
-    /// Shows the session of the terminal `id` as ended by its host, without acting on it.
+    /// Shows the session of the terminal `id` as ended by its host, the remote shell having
+    /// ended, without acting on it.
     #[cfg(feature = "integration_tests")]
     pub(crate) fn show_ended_for_test(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
         if let Some(tracked) = self.sessions.get_mut(&id) {
-            let _ = tracked.session.ssh_exited();
+            let _ = tracked.session.ssh_exited(Some(0));
             ctx.emit(SshSessionsEvent::Changed(id));
         }
     }
@@ -437,6 +472,8 @@ impl SshSessions {
                     tracked.session.command_started();
                     tracked.attempt += 1;
                     tracked.confirming_end = false;
+                    tracked.exit_status = None;
+                    tracked.retry_at = None;
                     let attempt = tracked.attempt;
                     let backspace = backspace_replacement(tracked.connection.backspace);
                     terminal.update(ctx, |view, _| view.set_ssh_backspace(backspace));
@@ -451,7 +488,27 @@ impl SshSessions {
                 tracked.session.input(&String::from_utf8_lossy(bytes));
             }
             TerminalEvent::CtrlD => tracked.session.input("\x04"),
-            TerminalEvent::BlockCompleted { .. } => {
+            TerminalEvent::ZmxSessionAttached(name) => {
+                if tracked.session.is_running() {
+                    tracked.zmx_session = Some(name.clone());
+                }
+            }
+            TerminalEvent::BlockCompleted { block, is_local } => {
+                if *is_local && tracked.session.is_running() {
+                    tracked.exit_status = Some(block.exit_code.value());
+                }
+                if tracked.zmx_session.is_some()
+                    && tracked.session.state() == SessionState::Open
+                    && zmx::runs_attach(&plain_command(&block.stylized_command))
+                {
+                    // The zmx client ended: the user left the session, or the connection
+                    // was lost under it. Only in the first case is it forgotten.
+                    let attempt = tracked.attempt;
+                    let _ = ctx.spawn(
+                        async move { Timer::after(END_CONFIRM * 2).await },
+                        move |me, _, _| me.forget_zmx_session_if_left(id, attempt),
+                    );
+                }
                 if tracked.session.is_running()
                     && !tracked.confirming_end
                     && Self::is_at_local_prompt(terminal, ctx)
@@ -485,12 +542,26 @@ impl SshSessions {
         if !at_local_prompt || !tracked.session.is_running() {
             return;
         }
-        let effects = tracked.session.ssh_exited();
+        let effects = tracked.session.ssh_exited(tracked.exit_status);
         let control_path = tracked.connection.control_path.clone();
         terminal.update(ctx, |view, _| view.set_ssh_backspace(None));
         self.drop_unused_forwards(&control_path);
         ctx.emit(SshSessionsEvent::Changed(id));
         self.apply(id, effects, ctx);
+    }
+
+    /// Forgets the zmx session of the terminal `id` when its client ended while the
+    /// connection of attempt `attempt` stays open.
+    fn forget_zmx_session_if_left(&mut self, id: EntityId, attempt: u64) {
+        let Some(tracked) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        if tracked.attempt == attempt
+            && tracked.session.is_running()
+            && tracked.session.state() == SessionState::Open
+        {
+            tracked.zmx_session = None;
+        }
     }
 
     /// Waits for the connection of the attempt `attempt` to be there.
@@ -578,7 +649,70 @@ impl SshSessions {
         self.apply(id, effects, ctx);
     }
 
-    /// A key was pressed in the terminal `id` while its session offers to reconnect.
+    /// The user's command to stop connecting again after a lost connection: the terminal
+    /// stays at its local shell.
+    pub fn cancel_reconnect(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        let Some(tracked) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        tracked.retry_at = None;
+        let effects = tracked.session.cancel_reconnect();
+        ctx.emit(SshSessionsEvent::Changed(id));
+        self.apply(id, effects, ctx);
+    }
+
+    /// Waits `delay` for the attempt `attempt` to connect again, showing the wait.
+    fn retry_later(
+        &mut self,
+        id: EntityId,
+        terminal: &ViewHandle<TerminalView>,
+        attempt: u32,
+        delay: Duration,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(tracked) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        tracked.retry_at = Some(Instant::now() + delay);
+        // ssh's failure is not the tab's: it is being taken care of.
+        terminal.update(ctx, |view, ctx| view.clear_failed_state(ctx));
+        ctx.emit(SshSessionsEvent::Changed(id));
+        let _ = ctx.spawn(
+            async move { Timer::after(delay).await },
+            move |me, _, ctx| me.retry_due(id, attempt, ctx),
+        );
+        self.tick_retry(id, attempt, ctx);
+    }
+
+    /// Shows the wait for the attempt `attempt` anew every second while it lasts.
+    fn tick_retry(&mut self, id: EntityId, attempt: u32, ctx: &mut ModelContext<Self>) {
+        let _ = ctx.spawn(
+            async move { Timer::after(RETRY_TICK).await },
+            move |me, _, ctx| {
+                let waiting = me.sessions.get(&id).is_some_and(|tracked| {
+                    tracked.retry_at.is_some() && tracked.session.retry() == Some(attempt)
+                });
+                if waiting {
+                    ctx.emit(SshSessionsEvent::Changed(id));
+                    me.tick_retry(id, attempt, ctx);
+                }
+            },
+        );
+    }
+
+    fn retry_due(&mut self, id: EntityId, attempt: u32, ctx: &mut ModelContext<Self>) {
+        let Some(tracked) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        let effects = tracked.session.reconnect_due(attempt);
+        if !effects.is_empty() {
+            tracked.retry_at = None;
+        }
+        self.apply(id, effects, ctx);
+    }
+
+    /// A key was pressed in the terminal `id` while its session offers to reconnect, or
+    /// waits to.
     pub fn key_pressed(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;
@@ -632,6 +766,9 @@ impl SshSessions {
                     view.handle_action(&TerminalAction::Close, ctx);
                 }),
                 SessionEffect::Reconnect => self.connect_again(id, &terminal, ctx),
+                SessionEffect::ReconnectAfter { attempt, delay } => {
+                    self.retry_later(id, &terminal, attempt, delay, ctx)
+                }
                 SessionEffect::AskChangedHostKey(changed) => {
                     let Some(tracked) = self.sessions.get_mut(&id) else {
                         return;
@@ -661,6 +798,7 @@ impl SshSessions {
         let Some(profile) = launched.profile(SshProfiles::as_ref(ctx)) else {
             let message = crate::t!("ssh-profiles-terminal-profile-missing");
             self.toast(terminal, DismissibleToast::error(message), ctx);
+            self.stop_retrying(id, ctx);
             return;
         };
         let prepared = prepare_connection(&profile, launched.asked_user.as_deref(), ctx);
@@ -668,6 +806,7 @@ impl SshSessions {
             Ok(prepared) => prepared,
             Err(error) => {
                 self.toast(terminal, DismissibleToast::error(error.to_string()), ctx);
+                self.stop_retrying(id, ctx);
                 return;
             }
         };
@@ -681,6 +820,16 @@ impl SshSessions {
         if !tracked.types_after_login {
             connection.setup.after_login = None;
         }
+        if let Some(zmx_session) = &tracked.zmx_session {
+            // Back to the zmx session the lost connection was in, in place of the
+            // profile's.
+            let resolved = SshProfiles::as_ref(ctx).document().resolve(&profile);
+            connection.setup.after_login = Some(reattach_after_login_line(
+                &resolved.settings,
+                zmx_session,
+                tracked.types_after_login,
+            ));
+        }
         tracked.session.restart_with(connection.setup.clone());
         tracked.asked_host_key = None;
         let line = connection.line.clone();
@@ -692,6 +841,15 @@ impl SshSessions {
             view.set_ssh_profile_launch(launched);
             view.execute_command_or_set_pending(&line, ctx);
         });
+    }
+
+    /// Gives up connecting again when the profile can no longer be connected to.
+    fn stop_retrying(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        if let Some(tracked) = self.sessions.get_mut(&id) {
+            tracked.retry_at = None;
+            let _ = tracked.session.cancel_reconnect();
+            ctx.emit(SshSessionsEvent::Changed(id));
+        }
     }
 
     fn toast(
@@ -808,6 +966,16 @@ fn forward_message(
         (_, true) => crate::t!("ssh-profiles-session-forwarded", forward = forward),
         (_, false) => crate::t!("ssh-profiles-session-forward-failed", forward = forward),
     }
+}
+
+/// A block's command as it was typed, without the escapes that colour it.
+fn plain_command(stylized: &[u8]) -> String {
+    static ESCAPES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new("\x1b\\[[0-?]*[ -/]*[@-~]").expect("a valid pattern")
+    });
+    ESCAPES
+        .replace_all(&String::from_utf8_lossy(stylized), "")
+        .into_owned()
 }
 
 /// Whether output ends in what looks like a shell's prompt.

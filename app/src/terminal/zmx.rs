@@ -78,6 +78,30 @@ pub fn attach_command(command: &str) -> Option<&str> {
     (!program.is_empty()).then_some(program)
 }
 
+/// Whether a command line runs `zmx attach` (or `zmx a`) in one of its commands, also after
+/// variables set for it, as in `cd /srv; ZMX_SESSION_PREFIX= zmx attach dev`.
+pub fn runs_attach(command: &str) -> bool {
+    command
+        .split([';', '&', '|', '\n'])
+        .any(|part| {
+            let mut rest = part;
+            let mut word = next_word(rest);
+            while let Some((first, after)) = word {
+                if first.contains('=') && !first.starts_with('=') {
+                    rest = after;
+                    word = next_word(rest);
+                } else {
+                    break;
+                }
+            }
+            let Some((executable, after)) = word else {
+                return false;
+            };
+            executable.rsplit('/').next() == Some("zmx")
+                && next_word(after).is_some_and(|(sub, _)| matches!(sub, "a" | "attach"))
+        })
+}
+
 fn next_word(text: &str) -> Option<(&str, &str)> {
     let text = text.trim_start();
     if text.is_empty() {

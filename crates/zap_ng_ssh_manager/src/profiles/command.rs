@@ -494,6 +494,40 @@ pub fn change_directory_line(settings: &ResolvedSettings) -> Option<String> {
 /// What is typed once the remote shell is ready, as one line: the login scripts that wait
 /// for nothing, the change of directory, and the attach to the profile's zmx session.
 pub fn after_login_line(settings: &ResolvedSettings) -> Option<String> {
+    let mut parts = login_parts(settings);
+    let session = settings.zmx_session.trim();
+    if !session.is_empty() {
+        parts.push(format!("zmx attach {}", shell_quote(session)));
+    }
+    (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+/// The line that attaches to the zmx session `full_name`, a name as zmx reports it, with
+/// its prefix: zmx is told to add none.
+pub fn zmx_reattach_line(full_name: &str) -> String {
+    format!("ZMX_SESSION_PREFIX= zmx attach {}", shell_quote(full_name))
+}
+
+/// What is typed once the remote shell of a connection made again is ready, to get back to
+/// the zmx session `full_name` the lost connection was attached to: the profile's line,
+/// attaching to that session in place of the profile's, or, without `with_profile_line`,
+/// the attach alone.
+pub fn reattach_after_login_line(
+    settings: &ResolvedSettings,
+    full_name: &str,
+    with_profile_line: bool,
+) -> String {
+    let mut parts = if with_profile_line {
+        login_parts(settings)
+    } else {
+        Vec::new()
+    };
+    parts.push(zmx_reattach_line(full_name));
+    parts.join("; ")
+}
+
+/// The login scripts that wait for nothing, and the change of directory.
+fn login_parts(settings: &ResolvedSettings) -> Vec<String> {
     let mut parts: Vec<String> = settings
         .scripts
         .iter()
@@ -506,11 +540,7 @@ pub fn after_login_line(settings: &ResolvedSettings) -> Option<String> {
         .filter(|send| !send.is_empty())
         .collect();
     parts.extend(change_directory_line(settings));
-    let session = settings.zmx_session.trim();
-    if !session.is_empty() {
-        parts.push(format!("zmx attach {}", shell_quote(session)));
-    }
-    (!parts.is_empty()).then(|| parts.join("; "))
+    parts
 }
 
 /// The arguments for `ssh -O forward` or `-O cancel` that add or remove `forward` on a live

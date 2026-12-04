@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use super::*;
+use crate::profiles::SSH_ERROR_STATUS;
 
 // The text is that of OpenSSH 9.6p1.
 const CHANGED: &str = "@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\r\nThe fingerprint for the ED25519 key sent by the remote host is\r\nSHA256:mVPwvezndPv/ARoIadVY98vAC0g+P/5633yTC4d/wXE.\r\nOffending ECDSA key in /home/me/.ssh/known_hosts:12\r\nHost key for [web.example.com]:2222 has changed and you have requested strict checking.\r\nHost key verification failed.\r\n";
@@ -58,7 +59,7 @@ fn nothing_happens_before_ssh_is_started() {
     assert!(!session.is_running());
     assert!(session.output(b"login:", Instant::now(), prompt).is_empty());
     assert!(session.opened(Instant::now(), prompt).is_empty());
-    assert!(session.ssh_exited().is_empty());
+    assert!(session.ssh_exited(None).is_empty());
     assert_eq!(session.state(), SessionState::Connecting);
 }
 
@@ -147,15 +148,21 @@ fn the_line_after_login_is_given_up_when_no_prompt_shows_in_time() {
 #[test]
 fn an_open_session_ends_as_the_profile_says() {
     let (mut session, _) = open(setup(SessionEndBehavior::Close));
-    assert_eq!(session.ssh_exited(), [SessionEffect::CloseTab]);
+    assert_eq!(session.ssh_exited(None), [SessionEffect::CloseTab]);
     assert_eq!(session.state(), SessionState::Closed);
     assert!(session.end().is_some_and(|end| end.was_open));
 
     let (mut session, _) = open(setup(SessionEndBehavior::Reconnect));
-    assert_eq!(session.ssh_exited(), [SessionEffect::Reconnect]);
+    assert_eq!(
+        session.ssh_exited(Some(0)),
+        [SessionEffect::ReconnectAfter {
+            attempt: 1,
+            delay: Duration::from_secs(1)
+        }]
+    );
 
     let (mut session, _) = open(setup(SessionEndBehavior::Keep));
-    assert!(session.ssh_exited().is_empty());
+    assert!(session.ssh_exited(None).is_empty());
     assert!(session.offers_reconnect());
     // The next key connects again, and only that one.
     assert_eq!(session.key_pressed(), [SessionEffect::Reconnect]);
@@ -166,16 +173,17 @@ fn an_open_session_ends_as_the_profile_says() {
 fn auto_closes_the_tab_only_when_the_session_was_ended_from_inside() {
     let (mut session, _) = open(setup(SessionEndBehavior::Auto));
     session.input("ls\r");
-    assert!(session.ssh_exited().is_empty());
+    // The remote shell ended with a status of its own.
+    assert!(session.ssh_exited(Some(1)).is_empty());
     assert!(session.offers_reconnect());
 
     let (mut session, _) = open(setup(SessionEndBehavior::Auto));
     session.input("exit\r");
-    assert_eq!(session.ssh_exited(), [SessionEffect::CloseTab]);
+    assert_eq!(session.ssh_exited(None), [SessionEffect::CloseTab]);
 
     let (mut session, _) = open(setup(SessionEndBehavior::Auto));
     session.input("\x04");
-    assert_eq!(session.ssh_exited(), [SessionEffect::CloseTab]);
+    assert_eq!(session.ssh_exited(None), [SessionEffect::CloseTab]);
 }
 
 #[test]
@@ -187,7 +195,7 @@ fn a_connection_that_failed_keeps_the_tab_and_says_why() {
         Instant::now(),
         prompt,
     );
-    assert!(session.ssh_exited().is_empty());
+    assert!(session.ssh_exited(None).is_empty());
     assert!(session.offers_reconnect());
     let end = session.end().expect("an end");
     assert!(!end.was_open);
@@ -200,7 +208,7 @@ fn words_of_refusal_inside_an_open_session_are_not_ssh_s() {
     let (mut session, now) = open(setup(SessionEndBehavior::Keep));
     session.output(b"Permission denied (publickey).\r\n", now, prompt);
     session.output(CHANGED.as_bytes(), now, prompt);
-    assert!(session.ssh_exited().is_empty());
+    assert!(session.ssh_exited(None).is_empty());
     let end = session.end().expect("an end");
     assert!(!end.rejected);
     assert_eq!(end.changed_host_key, None);
@@ -215,7 +223,7 @@ fn a_changed_host_key_is_asked_about_when_ssh_has_refused() {
     let (first, second) = CHANGED.split_at(120);
     assert!(session.output(first.as_bytes(), now, prompt).is_empty());
     assert!(session.output(second.as_bytes(), now, prompt).is_empty());
-    let effects = session.ssh_exited();
+    let effects = session.ssh_exited(None);
     let [SessionEffect::AskChangedHostKey(changed)] = effects.as_slice() else {
         panic!("expected the question about the key, got {effects:?}");
     };
@@ -236,14 +244,14 @@ fn reconnecting_a_running_session_ends_it_first() {
         [SessionEffect::Type(DISCONNECT_KEYS.into())]
     );
     // Whatever the profile says about a session's end.
-    assert_eq!(session.ssh_exited(), [SessionEffect::Reconnect]);
+    assert_eq!(session.ssh_exited(None), [SessionEffect::Reconnect]);
     assert!(!session.offers_reconnect());
 }
 
 #[test]
 fn reconnecting_a_closed_session_starts_at_once() {
     let (mut session, _) = open(setup(SessionEndBehavior::Keep));
-    session.ssh_exited();
+    session.ssh_exited(None);
     assert_eq!(session.request_reconnect(false), [SessionEffect::Reconnect]);
     // The key that would have reconnected no longer does.
     assert!(session.key_pressed().is_empty());
@@ -256,7 +264,7 @@ fn a_session_disconnected_by_hand_keeps_its_tab() {
         session.disconnect(true),
         [SessionEffect::Type(DISCONNECT_KEYS_AT_EMPTY_PROMPT.into())]
     );
-    assert!(session.ssh_exited().is_empty());
+    assert!(session.ssh_exited(None).is_empty());
     assert!(session.offers_reconnect());
     // Nothing is left to disconnect.
     assert!(session.disconnect(false).is_empty());
@@ -276,7 +284,7 @@ fn a_new_attempt_starts_over() {
         [SessionEffect::Type("me\n".into())]
     );
     session.input("exit\r");
-    session.ssh_exited();
+    session.ssh_exited(None);
     assert!(session.end().is_some());
 
     // The same command line run again in the tab is a new attempt.
@@ -293,7 +301,7 @@ fn a_new_attempt_starts_over() {
     session.restart_with(setup(SessionEndBehavior::Close));
     session.command_started();
     session.opened(now, prompt);
-    assert_eq!(session.ssh_exited(), [SessionEffect::CloseTab]);
+    assert_eq!(session.ssh_exited(None), [SessionEffect::CloseTab]);
 }
 
 #[test]
@@ -352,4 +360,157 @@ fn a_connection_lists_each_forward_once() {
     assert!(forwards.remove(&described));
     assert!(!forwards.remove(&described));
     assert_eq!(forwards.active(), [other]);
+}
+
+/// A session of `behavior` whose connection was lost: ssh ended with its own error.
+fn lost(behavior: SessionEndBehavior) -> Session {
+    let (mut session, _) = open(setup(behavior));
+    session.input("ls\r");
+    let effects = session.ssh_exited(Some(SSH_ERROR_STATUS));
+    assert_eq!(
+        effects,
+        [SessionEffect::ReconnectAfter {
+            attempt: 1,
+            delay: Duration::from_secs(1)
+        }]
+    );
+    session
+}
+
+/// Starts the attempt that was due and lets it fail without connecting.
+fn fail_attempt(session: &mut Session, attempt: u32, output: &[u8]) -> Vec<SessionEffect> {
+    assert_eq!(session.reconnect_due(attempt), [SessionEffect::Reconnect]);
+    session.restart();
+    session.command_started();
+    session.output(output, Instant::now(), prompt);
+    session.ssh_exited(Some(SSH_ERROR_STATUS))
+}
+
+#[test]
+fn a_lost_connection_is_tried_again_until_one_opens() {
+    let mut session = lost(SessionEndBehavior::Auto);
+    assert_eq!(session.retry(), Some(1));
+    assert!(!session.offers_reconnect());
+    let refused = b"ssh: connect to host web port 22: Connection refused\r\n";
+    for attempt in 1..=7 {
+        assert_eq!(
+            fail_attempt(&mut session, attempt, refused),
+            [SessionEffect::ReconnectAfter {
+                attempt: attempt + 1,
+                delay: reconnect_delay(attempt + 1)
+            }]
+        );
+    }
+    assert_eq!(reconnect_delay(8), Duration::from_secs(30));
+    // An attempt that opens ends the tries.
+    assert_eq!(session.reconnect_due(8), [SessionEffect::Reconnect]);
+    session.restart();
+    session.command_started();
+    session.opened(Instant::now(), prompt);
+    assert_eq!(session.retry(), None);
+    // Lost again, it starts from the first wait.
+    session.input("ls\r");
+    assert_eq!(
+        session.ssh_exited(Some(SSH_ERROR_STATUS)),
+        [SessionEffect::ReconnectAfter {
+            attempt: 1,
+            delay: Duration::from_secs(1)
+        }]
+    );
+}
+
+#[test]
+fn the_waits_grow_and_stop_growing() {
+    let delays: Vec<u64> = (1..=8)
+        .map(|attempt| reconnect_delay(attempt).as_secs())
+        .collect();
+    assert_eq!(delays, [1, 2, 4, 8, 15, 30, 30, 30]);
+}
+
+#[test]
+fn keep_and_close_are_not_tried_again_by_themselves() {
+    let (mut session, _) = open(setup(SessionEndBehavior::Keep));
+    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
+    assert!(session.offers_reconnect());
+    let (mut session, _) = open(setup(SessionEndBehavior::Close));
+    assert_eq!(
+        session.ssh_exited(Some(SSH_ERROR_STATUS)),
+        [SessionEffect::CloseTab]
+    );
+}
+
+#[test]
+fn stopping_the_tries_leaves_the_tab_at_its_local_shell() {
+    let mut session = lost(SessionEndBehavior::Auto);
+    assert!(session.cancel_reconnect().is_empty());
+    assert_eq!(session.retry(), None);
+    assert!(session.reconnect_due(1).is_empty());
+    assert!(!session.offers_reconnect());
+    assert!(session.key_pressed().is_empty());
+    // Once stopped, nothing more to stop.
+    assert!(session.cancel_reconnect().is_empty());
+}
+
+#[test]
+fn stopping_while_an_attempt_runs_interrupts_it() {
+    let mut session = lost(SessionEndBehavior::Auto);
+    assert_eq!(session.reconnect_due(1), [SessionEffect::Reconnect]);
+    session.restart();
+    session.command_started();
+    assert_eq!(
+        session.cancel_reconnect(),
+        [SessionEffect::Type("\x03".into())]
+    );
+    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
+    assert_eq!(session.retry(), None);
+    assert!(!session.offers_reconnect());
+}
+
+#[test]
+fn ctrl_c_in_an_attempt_stops_the_tries() {
+    let mut session = lost(SessionEndBehavior::Auto);
+    assert_eq!(session.reconnect_due(1), [SessionEffect::Reconnect]);
+    session.restart();
+    session.command_started();
+    session.input("\x03");
+    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
+    assert_eq!(session.retry(), None);
+}
+
+#[test]
+fn a_refusal_stops_the_tries_and_says_why() {
+    let mut session = lost(SessionEndBehavior::Auto);
+    let effects = fail_attempt(
+        &mut session,
+        1,
+        b"me@web: Permission denied (publickey,password).\r\n",
+    );
+    assert!(effects.is_empty());
+    assert_eq!(session.retry(), None);
+    assert!(session.offers_reconnect());
+
+    let mut session = lost(SessionEndBehavior::Auto);
+    let effects = fail_attempt(&mut session, 1, CHANGED.as_bytes());
+    assert!(matches!(
+        effects.as_slice(),
+        [SessionEffect::AskChangedHostKey(_)]
+    ));
+    assert_eq!(session.retry(), None);
+}
+
+#[test]
+fn a_key_while_waiting_connects_at_once() {
+    let mut session = lost(SessionEndBehavior::Auto);
+    assert_eq!(session.key_pressed(), [SessionEffect::Reconnect]);
+    // The tries go on if it fails.
+    assert_eq!(session.retry(), Some(1));
+}
+
+#[test]
+fn a_disconnect_by_hand_is_not_tried_again() {
+    let (mut session, _) = open(setup(SessionEndBehavior::Reconnect));
+    session.disconnect(true);
+    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
+    assert_eq!(session.retry(), None);
+    assert!(session.offers_reconnect());
 }

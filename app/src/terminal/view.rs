@@ -1605,6 +1605,9 @@ pub enum Event {
         block: Arc<SerializedBlock>,
         is_local: bool,
     },
+    /// A zmx client in this terminal attached to the session of this name, or was switched
+    /// to it, as zmx reported it.
+    ZmxSessionAttached(String),
     Pane(PaneEvent),
     OpenSettings(SettingsSection),
     AskAIAssistant(AskAIType),
@@ -8562,6 +8565,14 @@ impl TerminalView {
         self.ssh_backspace = bytes;
     }
 
+    /// Takes back the mark of a failed command from the tab, as for an SSH profile's ssh
+    /// that lost its connection and is being connected again.
+    pub(crate) fn clear_failed_state(&mut self, ctx: &mut ViewContext<Self>) {
+        if matches!(self.current_state.state, TerminalViewState::Errored) {
+            self.set_current_state(TerminalViewState::Normal, ctx);
+        }
+    }
+
     pub(crate) fn write_to_pty<B: Into<Cow<'static, [u8]>>>(
         &mut self,
         data: B,
@@ -11820,7 +11831,13 @@ impl TerminalView {
                     block_id: Some(block_id.clone()),
                 });
             }
-            ModelEvent::ZmxSessionReported => self.refresh_zmx_sessions(ctx),
+            ModelEvent::ZmxSessionReported => {
+                let session = self.model.lock().zmx_session().map(str::to_owned);
+                if let Some(session) = session {
+                    ctx.emit(Event::ZmxSessionAttached(session));
+                }
+                self.refresh_zmx_sessions(ctx);
+            }
             ModelEvent::ZmxForegroundReported => {
                 // A slow connection can deliver this after the long-running timer has fired, so
                 // detect again. An earlier report is picked up by the timer itself.

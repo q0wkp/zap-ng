@@ -34,7 +34,7 @@ pub use algorithms::{LocalAlgorithms, local_algorithms, parse_algorithm_list};
 pub use command::{
     CommandError, CommandOptions, ControlOperation, LoginUser, SshCommand, after_login_line,
     asks_for_user, change_directory_line, control_args, control_path, forward_args, login_user,
-    own_control_path, sftp_command, ssh_command,
+    own_control_path, reattach_after_login_line, sftp_command, ssh_command, zmx_reattach_line,
 };
 pub use dialogs::{
     ChangedHostKeyChoice, PromptAnswer, PromptChoice, PromptInput, REMEMBER_BY_DEFAULT,
@@ -76,10 +76,12 @@ pub use selector::{
     group_profiles, move_selection, selector_options,
 };
 pub use session::{
-    DISCONNECT_KEYS, DISCONNECT_KEYS_AT_EMPTY_PROMPT, ForwardField, ForwardFields, Forwards, Session, SessionEffect, SessionEnd,
-    SessionSetup, SessionState,
+    DISCONNECT_KEYS, DISCONNECT_KEYS_AT_EMPTY_PROMPT, ForwardField, ForwardFields, Forwards,
+    Session, SessionEffect, SessionEnd, SessionSetup, SessionState,
 };
-pub use session_end::{InputTail, SessionEndAction, on_session_end, on_ssh_exit};
+pub use session_end::{
+    InputTail, SSH_ERROR_STATUS, SessionEndAction, connection_was_lost, on_session_end, on_ssh_exit,
+};
 pub use settings::{
     AuthMethod, BackspaceMode, ConnectionMode, ForwardType, ForwardedPort, LoginScript,
     ProfileSettings, ResolvedSettings, SessionEndBehavior, WarnOnClose,

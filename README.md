@@ -84,7 +84,7 @@ A profile is edited in a dialog with these tabs:
 
 Connections are made by the system's `ssh`. What it asks (a password, a key's passphrase, a one-time code, whether to trust a host key) is shown in a dialog of ZapNG's, where a password or passphrase can be remembered in the system keychain. When a host's key differs from the one known, ZapNG shows both fingerprints and connects only once you accept the new key.
 
-A connected tab has a toolbar that names the host and reconnects, opens the host's files over SFTP, and lists the forwarded ports, where a forward can be added to or removed from the running session. When a session ends, the tab stays, closes or reconnects as the profile says.
+A connected tab has a toolbar that names the host and reconnects, opens the host's files over SFTP, and lists the forwarded ports, where a forward can be added to or removed from the running session. When a session ends, the tab stays, closes or reconnects as the profile says. By default a tab whose connection is lost connects again by itself, waiting a little longer after each failed attempt (1 s at first, at most 30 s), until a connection opens, and gets back into the zmx session the tab was attached to (the one zmx last reported, also one switched to by hand; a session the user detached from is not attached again); the toolbar counts down to the next attempt, any key connects at once, and Esc, Ctrl-C or Stop reconnecting leaves the tab at its local shell. A tab closes only when its session is ended from inside, with `exit` or Ctrl-D.
 
 Beyond the settings named above, a profile can have:
 

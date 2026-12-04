@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use super::command::after_login_line;
 use super::login_script::LoginScripts;
 use super::prompts::{ChangedHostKey, authentication_was_rejected, parse_changed_host_key};
-use super::session_end::{InputTail, SessionEndAction, on_ssh_exit};
+use super::session_end::{InputTail, SessionEndAction, connection_was_lost, on_ssh_exit};
 use super::settings::{
     ForwardType, ForwardedPort, LoginScript, ResolvedSettings, SessionEndBehavior,
 };
@@ -41,6 +41,22 @@ const AFTER_LOGIN_WITHIN: Duration = Duration::from_secs(30);
 const CONNECTING_OUTPUT_KEPT: usize = 16 * 1024;
 /// How much is kept once the session is open: enough to see a prompt at its end.
 const OPEN_OUTPUT_KEPT: usize = 512;
+/// How long to wait before each attempt to connect again after the connection was lost:
+/// the first soon, then longer, and from the last on always that long.
+const RECONNECT_DELAYS: [Duration; 6] = [
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+    Duration::from_secs(8),
+    Duration::from_secs(15),
+    Duration::from_secs(30),
+];
+
+/// The wait before the `attempt`th attempt (from 1) to connect again.
+pub fn reconnect_delay(attempt: u32) -> Duration {
+    let index = (attempt.max(1) - 1) as usize;
+    RECONNECT_DELAYS[index.min(RECONNECT_DELAYS.len() - 1)]
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionState {
@@ -60,6 +76,13 @@ pub enum SessionEffect {
     ClearTerminal,
     /// Start ssh again.
     Reconnect,
+    /// The connection was lost: start ssh again after `delay`, as attempt `attempt`, unless
+    /// the user stops it meanwhile. The tab asks [`Session::reconnect_due`] when the time
+    /// is up.
+    ReconnectAfter {
+        attempt: u32,
+        delay: Duration,
+    },
     CloseTab,
     /// ssh refused the host because its key changed: ask the user whether to accept the
     /// new one.
@@ -112,6 +135,12 @@ pub struct Session {
     reconnect_wanted: bool,
     offers_reconnect: bool,
     end: Option<SessionEnd>,
+    /// The attempt to connect again after the connection was lost, while they go on; it
+    /// lasts across attempts until one opens or the user stops them.
+    retry: Option<u32>,
+    /// The user stopped the attempts while one ran: its end leaves the tab at its local
+    /// shell.
+    retry_cancelled: bool,
 }
 
 impl Session {
@@ -133,12 +162,17 @@ impl Session {
             reconnect_wanted: false,
             offers_reconnect: false,
             end: None,
+            retry: None,
+            retry_cancelled: false,
         }
     }
 
     /// Starts over for another connection attempt, with the settings as they are now.
+    /// Attempts to connect again after a lost connection go on.
     pub fn restart_with(&mut self, setup: SessionSetup) {
+        let retry = self.retry;
         *self = Self::new(setup);
+        self.retry = retry;
     }
 
     /// Starts over with the settings of the attempt before.
@@ -158,6 +192,11 @@ impl Session {
     /// Whether the next key connects again.
     pub fn offers_reconnect(&self) -> bool {
         self.offers_reconnect
+    }
+
+    /// The attempt to connect again after the connection was lost, while they go on.
+    pub fn retry(&self) -> Option<u32> {
+        self.retry
     }
 
     /// How the last attempt ended; `None` while it goes on.
@@ -185,6 +224,7 @@ impl Session {
         }
         self.state = SessionState::Open;
         self.was_open = true;
+        self.retry = None;
         self.opened_at = Some(now);
         let mut effects = Vec::new();
         if self.setup.clear_on_connect {
@@ -267,7 +307,43 @@ impl Session {
             return Vec::new();
         }
         self.disconnected_by_hand = true;
+        self.retry = None;
         vec![SessionEffect::Type(disconnect_keys(at_empty_prompt))]
+    }
+
+    /// The user's command to stop connecting again after a lost connection: the tab stays
+    /// at its local shell. An attempt that runs is interrupted.
+    pub fn cancel_reconnect(&mut self) -> Vec<SessionEffect> {
+        if self.retry.take().is_none() {
+            return Vec::new();
+        }
+        self.offers_reconnect = false;
+        if self.running {
+            self.retry_cancelled = true;
+            vec![SessionEffect::Type("\x03".to_string())]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The wait before attempt `attempt` is over: start it, unless the attempts were
+    /// stopped or another has started since.
+    pub fn reconnect_due(&mut self, attempt: u32) -> Vec<SessionEffect> {
+        if self.retry == Some(attempt) && !self.running && self.state == SessionState::Closed {
+            vec![SessionEffect::Reconnect]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Goes on trying after a failed attempt, or starts trying after a lost connection.
+    fn retry_later(&mut self) -> Vec<SessionEffect> {
+        let attempt = self.retry.map_or(1, |attempt| attempt + 1);
+        self.retry = Some(attempt);
+        vec![SessionEffect::ReconnectAfter {
+            attempt,
+            delay: reconnect_delay(attempt),
+        }]
     }
 
     /// The user's command to reconnect: a running session is ended first and started again
@@ -282,8 +358,8 @@ impl Session {
         }
     }
 
-    /// ssh has ended.
-    pub fn ssh_exited(&mut self) -> Vec<SessionEffect> {
+    /// ssh has ended, with `exit_status` when the tab knows it.
+    pub fn ssh_exited(&mut self, exit_status: Option<i32>) -> Vec<SessionEffect> {
         if !self.running {
             return Vec::new();
         }
@@ -308,24 +384,45 @@ impl Session {
         if std::mem::take(&mut self.reconnect_wanted) {
             return vec![SessionEffect::Reconnect];
         }
+        if std::mem::take(&mut self.retry_cancelled) {
+            return Vec::new();
+        }
         let mut effects = Vec::new();
-        match on_ssh_exit(
-            self.was_open,
-            self.setup.behavior,
-            self.disconnected_by_hand,
-            self.input.ended_on_purpose(),
-        ) {
-            SessionEndAction::CloseTab => effects.push(SessionEffect::CloseTab),
-            SessionEndAction::Reconnect => effects.push(SessionEffect::Reconnect),
-            SessionEndAction::OfferReconnect => self.offers_reconnect = true,
+        if self.retry.is_some() {
+            // An attempt to connect again failed. Interrupted by the user, or refused in a
+            // way another attempt would not change, the attempts stop.
+            if self.input.ended_with_interrupt() {
+                self.retry = None;
+            } else if rejected || changed_host_key.is_some() {
+                self.retry = None;
+                self.offers_reconnect = true;
+            } else {
+                return self.retry_later();
+            }
+        } else {
+            match on_ssh_exit(
+                self.was_open,
+                self.setup.behavior,
+                self.disconnected_by_hand,
+                self.input.ended_on_purpose(),
+                connection_was_lost(exit_status),
+            ) {
+                SessionEndAction::CloseTab => effects.push(SessionEffect::CloseTab),
+                SessionEndAction::Reconnect => return self.retry_later(),
+                SessionEndAction::OfferReconnect => self.offers_reconnect = true,
+            }
         }
         effects.extend(changed_host_key.map(SessionEffect::AskChangedHostKey));
         effects
     }
 
-    /// A key was pressed in the tab.
+    /// A key was pressed in the tab: while it offers to connect again, or waits for the next
+    /// attempt, it connects at once.
     pub fn key_pressed(&mut self) -> Vec<SessionEffect> {
-        if std::mem::take(&mut self.offers_reconnect) && self.state == SessionState::Closed {
+        let waits_for_retry = self.retry.is_some() && !self.running;
+        if (std::mem::take(&mut self.offers_reconnect) || waits_for_retry)
+            && self.state == SessionState::Closed
+        {
             vec![SessionEffect::Reconnect]
         } else {
             Vec::new()

@@ -5,7 +5,8 @@
 //! it on an SSH tab: whether the session is open, where it leads, and Reconnect, SFTP and
 //! Ports, the last with the list of forwarded ports and the form that adds one. It comes
 //! forward when the pointer is over the top of the terminal, stays when pinned, and shows
-//! what became of a session that ended, with the offer to connect again at the next key.
+//! what became of a session that ended, with the offer to connect again at the next key, or
+//! the wait before it connects again by itself after the connection was lost.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -70,8 +71,10 @@ pub enum SshSessionToolbarAction {
     TogglePorts,
     ClosePorts,
     TogglePin,
-    /// A key was pressed while the session offers to connect again.
+    /// A key was pressed while the session offers to connect again, or waits to.
     KeyPressed,
+    /// Stop connecting again after the connection was lost.
+    StopReconnecting,
     SetForwardKind(ForwardType),
     AddForward,
     RemoveForward(usize),
@@ -90,8 +93,9 @@ pub struct SshSessionToolbar {
     /// Whether adding was tried with the form as it is, so that its errors show.
     forward_tried: bool,
     editors: HashMap<PortField, ViewHandle<EditorView>>,
-    /// Whether the session offered to reconnect when it was last looked at.
-    offered_reconnect: bool,
+    /// Whether the session took the terminal's keys (offering to reconnect, or waiting
+    /// to) when it was last looked at.
+    took_keys: bool,
     /// Created on first use from `render`, kept so that a hover outlives its frame.
     mouse_states: RefCell<HashMap<String, MouseStateHandle>>,
 }
@@ -146,8 +150,14 @@ pub struct Notice {
     pub is_error: bool,
 }
 
+/// Whether the session takes the terminal's keys: while it offers to connect again at the
+/// next key, or waits for its next attempt.
+fn takes_keys(session: &TrackedSession) -> bool {
+    session.offers_reconnect() || session.waits_for_retry()
+}
+
 /// What the toolbar says about `session` under its buttons: that it is connecting, or how
-/// it ended and that a key connects again.
+/// it ended and that a key connects again, or that it connects again by itself.
 pub fn notices(session: &TrackedSession) -> Vec<Notice> {
     let connection = session.connection();
     let plain = |text: String| Notice {
@@ -155,6 +165,30 @@ pub fn notices(session: &TrackedSession) -> Vec<Notice> {
         is_error: false,
     };
     let mut lines = Vec::new();
+    if let Some(attempt) = session.retry() {
+        let attempt = attempt.to_string();
+        if session.is_running() {
+            lines.push(plain(crate::t!(
+                "ssh-profiles-session-reconnecting",
+                name = connection.name.clone(),
+                attempt = attempt
+            )));
+            lines.push(plain(crate::t!("ssh-profiles-session-retry-interrupt")));
+        } else {
+            // Rounded up, so that the wait is never shown as over before it is.
+            let seconds = session
+                .retry_in()
+                .map_or(0, |wait| wait.as_millis().div_ceil(1000));
+            lines.push(plain(crate::t!(
+                "ssh-profiles-session-lost",
+                host = connection.host.clone(),
+                seconds = seconds.to_string(),
+                attempt = attempt
+            )));
+            lines.push(plain(crate::t!("ssh-profiles-session-retry-keys")));
+        }
+        return lines;
+    }
     if session.is_running() && session.state() == SessionState::Connecting {
         lines.push(plain(crate::t!(
             "ssh-profiles-session-connecting",
@@ -278,7 +312,7 @@ impl SshSessionToolbar {
             forward,
             forward_tried: false,
             editors,
-            offered_reconnect: false,
+            took_keys: false,
             mouse_states: RefCell::new(HashMap::new()),
         }
     }
@@ -296,9 +330,7 @@ impl SshSessionToolbar {
     /// local shell; when it stops offering, the terminal has them back.
     fn on_session_changed(&mut self, ctx: &mut ViewContext<Self>) {
         let sessions = SshSessions::as_ref(ctx);
-        let offers = sessions
-            .session(self.terminal_id)
-            .is_some_and(TrackedSession::offers_reconnect);
+        let offers = sessions.session(self.terminal_id).is_some_and(takes_keys);
         let is_open = sessions
             .session(self.terminal_id)
             .is_some_and(|session| session.state() == SessionState::Open);
@@ -306,12 +338,12 @@ impl SshSessionToolbar {
             self.ports_open = false;
         }
         let terminal_has_focus = ctx.check_view_or_child_focused(self.window_id, &self.terminal_id);
-        if offers && !self.offered_reconnect && terminal_has_focus {
+        if offers && !self.took_keys && terminal_has_focus {
             ctx.focus_self();
-        } else if !offers && self.offered_reconnect && ctx.is_self_focused() {
+        } else if !offers && self.took_keys && ctx.is_self_focused() {
             self.focus_terminal(ctx);
         }
-        self.offered_reconnect = offers;
+        self.took_keys = offers;
         ctx.notify();
     }
 
@@ -435,6 +467,8 @@ impl SshSessionToolbar {
         let is_open = session.state() == SessionState::Open;
         let dot_color = if is_open {
             theme.ui_green_color()
+        } else if session.retry().is_some() {
+            theme.ui_yellow_color()
         } else {
             theme.ui_error_color()
         };
@@ -465,6 +499,16 @@ impl SshSessionToolbar {
                 false,
                 Action::Reconnect,
             ));
+        if session.retry().is_some() {
+            buttons.add_child(self.tool_button(
+                appearance,
+                "stop-reconnecting",
+                Icon::X,
+                crate::t!("ssh-profiles-session-stop-reconnecting"),
+                false,
+                Action::StopReconnecting,
+            ));
+        }
         if is_open {
             buttons.add_child(self.tool_button(
                 appearance,
@@ -920,16 +964,24 @@ impl View for SshSessionToolbar {
             );
         }
         let content = stack.finish();
-        if !session.offers_reconnect() {
+        if !takes_keys(session) {
             return content;
         }
-        // Any key connects again, in the terminal the user is in.
+        // Any key connects again, in the terminal the user is in; while the session waits
+        // to connect again by itself, Esc or ctrl-c stops it instead.
         let terminal_id = self.terminal_id;
         let window_id = self.window_id;
+        let waits_for_retry = session.waits_for_retry();
         EventHandler::new(content)
-            .on_keydown(move |ctx, app, _| {
+            .on_keydown(move |ctx, app, keystroke| {
                 if app.check_view_or_child_focused(window_id, &terminal_id) {
-                    ctx.dispatch_typed_action(Action::KeyPressed);
+                    let stops = keystroke.is_unmodified_key("escape")
+                        || (keystroke.ctrl && keystroke.key == "c");
+                    ctx.dispatch_typed_action(if waits_for_retry && stops {
+                        Action::StopReconnecting
+                    } else {
+                        Action::KeyPressed
+                    });
                     DispatchEventResult::StopPropagation
                 } else {
                     DispatchEventResult::PropagateToParent
@@ -951,6 +1003,11 @@ impl TypedActionView for SshSessionToolbar {
             }
             Action::KeyPressed => {
                 SshSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.key_pressed(id, ctx));
+            }
+            Action::StopReconnecting => {
+                SshSessions::handle(ctx)
+                    .update(ctx, |sessions, ctx| sessions.cancel_reconnect(id, ctx));
+                self.focus_terminal(ctx);
             }
             Action::OpenSftp => {
                 if let Some(profile) = SshSessions::as_ref(ctx).profile(id, ctx) {
