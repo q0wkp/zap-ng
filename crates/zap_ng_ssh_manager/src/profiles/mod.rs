@@ -6,6 +6,7 @@
 //! selector and the lists built on it, follow the profile manager of Tabby
 //! (https://github.com/Eugeny/tabby).
 
+pub mod algorithms;
 pub mod askpass;
 pub mod command;
 pub mod dialogs;
@@ -27,6 +28,7 @@ pub mod store;
 pub mod sync;
 pub mod tree;
 
+pub use algorithms::{LocalAlgorithms, local_algorithms, parse_algorithm_list};
 pub use command::{
     CommandError, CommandOptions, LoginUser, SshCommand, after_login_line, asks_for_user,
     change_directory_line, control_path, forward_args, login_user, ssh_command,
