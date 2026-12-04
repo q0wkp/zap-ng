@@ -16,6 +16,8 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use sha2::{Digest, Sha256};
 
+use super::prompts::ChangedHostKey;
+
 /// The files ssh records new host keys in, read from what `ssh -G` printed: the value of
 /// `UserKnownHostsFile`, or ssh's default when the output does not say.
 pub fn known_hosts_files(ssh_g_output: &str, home: &Path) -> Vec<PathBuf> {
@@ -78,6 +80,118 @@ pub fn key_fingerprint(line: &str) -> Option<String> {
         "SHA256:{}",
         STANDARD_NO_PAD.encode(Sha256::digest(bytes))
     ))
+}
+
+/// A key a known hosts file holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KnownKey {
+    /// The key's type as ssh names it in its messages (`ED25519`, `ECDSA`, `RSA`).
+    pub key_type: String,
+    /// The fingerprint as ssh prints it (`SHA256:...`).
+    pub fingerprint: String,
+}
+
+/// The name ssh's messages give the type of a key, from the algorithm a known hosts line
+/// names (`ssh-ed25519` is `ED25519`).
+pub fn key_type_name(algorithm: &str) -> String {
+    let security_key = algorithm.starts_with("sk-");
+    let base = if algorithm.contains("ed25519") {
+        "ED25519".to_string()
+    } else if algorithm.contains("ecdsa") {
+        "ECDSA".to_string()
+    } else if algorithm.contains("rsa") {
+        "RSA".to_string()
+    } else if algorithm.contains("dss") {
+        "DSA".to_string()
+    } else {
+        return algorithm.to_uppercase();
+    };
+    if security_key {
+        format!("{base}-SK")
+    } else {
+        base
+    }
+}
+
+/// The key on line `line` of a known hosts file, the first line being 1, as ssh counts
+/// when it names the line of a key that no longer matches.
+pub fn known_key_on_line(contents: &str, line: usize) -> Option<KnownKey> {
+    let text = contents.lines().nth(line.checked_sub(1)?)?;
+    let fingerprint = key_fingerprint(text)?;
+    let fields: Vec<&str> = text.split_whitespace().collect();
+    let key = fields.iter().position(|field| field.starts_with("AAAA"))?;
+    let algorithm = fields.get(key.checked_sub(1)?)?;
+    Some(KnownKey {
+        key_type: key_type_name(algorithm),
+        fingerprint,
+    })
+}
+
+/// `contents` without line `line` (the first being 1), when that line holds the key with
+/// `fingerprint`; `None` when it holds another key or none, as after the file changed.
+pub fn without_key_on_line(contents: &str, line: usize, fingerprint: &str) -> Option<String> {
+    let index = line.checked_sub(1)?;
+    let mut removed = false;
+    let mut kept = String::with_capacity(contents.len());
+    for (number, text) in contents.split_inclusive('\n').enumerate() {
+        let content = text.trim_end_matches(['\n', '\r']);
+        if number == index && key_fingerprint(content).as_deref() == Some(fingerprint) {
+            removed = true;
+        } else {
+            kept.push_str(text);
+        }
+    }
+    removed.then_some(kept)
+}
+
+/// The key ssh knew for the host of `changed` until now, read from the line ssh named.
+pub fn last_known_key(changed: &ChangedHostKey) -> Option<KnownKey> {
+    let contents = std::fs::read_to_string(&changed.known_hosts_file).ok()?;
+    known_key_on_line(&contents, changed.line)
+}
+
+/// The arguments of the `ssh-keygen` that takes every key of the host of `changed` out of
+/// the file that holds the one ssh refused.
+pub fn forget_host_args(changed: &ChangedHostKey) -> Vec<String> {
+    vec![
+        "-R".to_string(),
+        changed.host.clone(),
+        "-f".to_string(),
+        changed.known_hosts_file.clone(),
+    ]
+}
+
+/// Forgets the key known for the host of `changed`, so that ssh connects to it again and
+/// asks about the key the host has now. The host's keys are removed as `ssh-keygen -R`
+/// removes them, which also finds a host whose name the file holds hashed; where the line
+/// ssh named still holds `known` afterwards (the file names the host another way, or
+/// `ssh-keygen` could not run), that line is removed too.
+pub fn forget_changed_host_key(
+    changed: &ChangedHostKey,
+    known: Option<&KnownKey>,
+) -> Result<(), String> {
+    let ran = Command::new("ssh-keygen")
+        .args(forget_host_args(changed))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output();
+    let ssh_keygen = match ran {
+        Ok(output) if output.status.success() => Ok(()),
+        Ok(output) => Err(String::from_utf8_lossy(&output.stderr).trim().to_string()),
+        Err(error) => Err(error.to_string()),
+    };
+    let path = Path::new(&changed.known_hosts_file);
+    let line_removed = known
+        .and_then(|known| {
+            let now = std::fs::read_to_string(path).ok()?;
+            without_key_on_line(&now, changed.line, &known.fingerprint)
+        })
+        .map(|kept| replace_file(path, &kept).map_err(|error| error.to_string()));
+    match (ssh_keygen, line_removed) {
+        (_, Some(Ok(()))) | (Ok(()), None) => Ok(()),
+        (_, Some(Err(error))) | (Err(error), None) => Err(error),
+    }
 }
 
 /// `now` without the lines that were added since `before` and hold the key with

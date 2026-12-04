@@ -5,6 +5,11 @@
 //! its askpass program; that process sends the question to the socket this model listens on.
 //! A question the keychain can answer is answered at once; the others wait here until a view
 //! shows them and the user answers.
+//!
+//! A host whose key is no longer the one known gets no question from ssh: ssh refuses to
+//! connect. Whoever reads that refusal hands it to [`SshAskpass::ask_changed_host_key`]; the
+//! user's choice comes back as [`SshAskpassEvent::ChangedHostKeyAnswered`], after the known
+//! key was removed when the new one was accepted, so that the host can be connected to again.
 
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -17,8 +22,9 @@ use warpui::{Entity, ModelContext, SingletonEntity};
 use zap_ng_ssh_manager::KeychainSecretStore;
 use zap_ng_ssh_manager::profiles::askpass::{AskpassReply, AskpassRequest, SOCKET_ENV, TOKEN_ENV};
 use zap_ng_ssh_manager::profiles::{
-    Launch, OneTimeHostKey, Outcome, PromptChoice, Question, Questions, SshPrompt, prompt_answer,
-    user_known_hosts_files,
+    ChangedHostKey, ChangedHostKeyChoice, KnownKey, Launch, OneTimeHostKey, Outcome, PromptChoice,
+    Question, Questions, SshPrompt, asks_about_accepted_key, forget_changed_host_key,
+    last_known_key, prompt_answer, user_known_hosts_files,
 };
 
 /// How long ssh is given to record a host key accepted for one connection, and how often
@@ -30,10 +36,37 @@ const HOST_KEY_LOOK_EVERY: Duration = Duration::from_millis(50);
 /// A question on its way from the askpass process, with where its reply goes.
 type Incoming = (AskpassRequest, mpsc::Sender<AskpassReply>);
 
+/// A host whose key changed, waiting for the user to say what to do about it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangedHostKeyQuestion {
+    /// Names the question in the event that carries its answer.
+    pub id: u64,
+    pub changed: ChangedHostKey,
+    /// The name of the profile that was being connected to.
+    pub profile_name: String,
+    /// The key known for the host until now; `None` when the file ssh named could not be
+    /// read or holds no key on that line any more.
+    pub last_known: Option<KnownKey>,
+}
+
+/// An answered question about a changed host key, with what removing the known key came
+/// to, on its way back from the thread that removed it.
+type ForgottenKey = (
+    ChangedHostKeyQuestion,
+    ChangedHostKeyChoice,
+    Result<(), String>,
+);
+
 pub struct SshAskpass {
     questions: Questions<KeychainSecretStore>,
     /// The questions waiting for the user, oldest first.
     pending: Vec<(Question, mpsc::Sender<AskpassReply>)>,
+    /// The hosts whose key changed, waiting for the user, oldest first.
+    changed_host_keys: Vec<ChangedHostKeyQuestion>,
+    next_changed_host_key_id: u64,
+    /// The changed keys the user accepted, each with the answer to give when ssh asks about
+    /// that key on the connection made next. An entry is used once.
+    accepted_host_keys: Vec<(ChangedHostKey, PromptChoice)>,
     /// The socket, in a directory only this user can enter. `None` when it could not be made:
     /// ssh then asks in the terminal, as it does without ZapNG.
     socket: Option<PathBuf>,
@@ -44,6 +77,19 @@ pub struct SshAskpass {
 pub enum SshAskpassEvent {
     /// A question was added to those waiting for the user, or one of them was answered.
     PendingChanged,
+    /// The user said what to do about a host whose key changed.
+    ChangedHostKeyAnswered {
+        /// What [`SshAskpass::ask_changed_host_key`] returned for the question.
+        id: u64,
+        changed: ChangedHostKey,
+        profile_name: String,
+        choice: ChangedHostKeyChoice,
+        /// Why the known key could not be removed, when the new one was accepted and it
+        /// could not: ssh would refuse the host again. `None` otherwise: after an accepting
+        /// choice the host can be connected to again, and ssh's question about the new key
+        /// is then answered as the user chose, without asking a second time.
+        error: Option<String>,
+    },
 }
 
 impl Entity for SshAskpass {
@@ -75,6 +121,9 @@ impl SshAskpass {
         let mut model = Self {
             questions: Questions::new(KeychainSecretStore),
             pending: Vec::new(),
+            changed_host_keys: Vec::new(),
+            next_changed_host_key_id: 1,
+            accepted_host_keys: Vec::new(),
             socket: None,
             _directory: None,
         };
@@ -121,11 +170,135 @@ impl SshAskpass {
             Outcome::Reply(answer) => {
                 let _ = reply.send(answer);
             }
-            Outcome::Ask(question) => {
-                self.pending.push((question, reply));
-                ctx.emit(SshAskpassEvent::PendingChanged);
+            Outcome::Ask(question) => self.ask(question, reply, ctx),
+        }
+    }
+
+    /// Puts `question` to the user, unless it asks about a changed key the user has just
+    /// accepted: that one is answered as they chose then.
+    fn ask(
+        &mut self,
+        question: Question,
+        reply: mpsc::Sender<AskpassReply>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let id = question.id;
+        let accepted = self
+            .accepted_host_keys
+            .iter()
+            .position(|(changed, _)| asks_about_accepted_key(changed, &question.prompt));
+        self.pending.push((question, reply));
+        match accepted {
+            Some(index) => {
+                let (_, choice) = self.accepted_host_keys.remove(index);
+                self.choose(id, &choice, false, ctx);
+            }
+            None => ctx.emit(SshAskpassEvent::PendingChanged),
+        }
+    }
+
+    /// Asks the user what to do about a host whose key is no longer the one known, as read
+    /// from ssh's refusal to connect to it. Returns the id that the answer's event carries.
+    pub fn ask_changed_host_key(
+        &mut self,
+        changed: ChangedHostKey,
+        profile_name: String,
+        ctx: &mut ModelContext<Self>,
+    ) -> u64 {
+        let id = self.next_changed_host_key_id;
+        self.next_changed_host_key_id += 1;
+        let last_known = last_known_key(&changed);
+        self.changed_host_keys.push(ChangedHostKeyQuestion {
+            id,
+            changed,
+            profile_name,
+            last_known,
+        });
+        ctx.emit(SshAskpassEvent::PendingChanged);
+        id
+    }
+
+    /// The changed host key the user is to decide about next.
+    pub fn first_changed_host_key(&self) -> Option<&ChangedHostKeyQuestion> {
+        self.changed_host_keys.first()
+    }
+
+    /// Whether the changed host key `id` still waits for its answer.
+    pub fn is_changed_host_key_pending(&self, id: u64) -> bool {
+        self.changed_host_keys
+            .iter()
+            .any(|question| question.id == id)
+    }
+
+    /// Answers the waiting changed host key `id`. Accepting the new key removes the known
+    /// one first; the event follows when that is done.
+    pub fn choose_changed_host_key(
+        &mut self,
+        id: u64,
+        choice: ChangedHostKeyChoice,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(index) = self
+            .changed_host_keys
+            .iter()
+            .position(|question| question.id == id)
+        else {
+            return;
+        };
+        let question = self.changed_host_keys.remove(index);
+        ctx.emit(SshAskpassEvent::PendingChanged);
+        if !choice.forgets_known_key() {
+            self.on_changed_host_key_settled((question, choice, Ok(())), ctx);
+            return;
+        }
+        // Removing the key runs ssh-keygen and rewrites a file: off this thread.
+        let (settled_tx, settled_rx) = async_channel::bounded::<ForgottenKey>(1);
+        let work = {
+            let question = question.clone();
+            move || {
+                let removed =
+                    forget_changed_host_key(&question.changed, question.last_known.as_ref());
+                let _ = settled_tx.send_blocking((question, choice, removed));
+            }
+        };
+        match std::thread::Builder::new()
+            .name("ssh-host-key-changed".into())
+            .spawn(work)
+        {
+            Ok(_) => {
+                let _ = ctx.spawn_stream_local(
+                    settled_rx,
+                    Self::on_changed_host_key_settled,
+                    |_, _| {},
+                );
+            }
+            Err(error) => {
+                self.on_changed_host_key_settled((question, choice, Err(error.to_string())), ctx);
             }
         }
+    }
+
+    fn on_changed_host_key_settled(
+        &mut self,
+        (question, choice, removed): ForgottenKey,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        if let Err(error) = &removed {
+            log::warn!(
+                "ssh profiles: could not remove the known key of {}: {error}",
+                question.changed.host
+            );
+        } else if let Some(answer) = choice.answer_for_new_key() {
+            self.accepted_host_keys
+                .push((question.changed.clone(), answer));
+        }
+        ctx.emit(SshAskpassEvent::ChangedHostKeyAnswered {
+            id: question.id,
+            changed: question.changed,
+            profile_name: question.profile_name,
+            choice,
+            error: removed.err(),
+        });
     }
 
     /// Announces a connection attempt and returns the variables to start its ssh with, so
@@ -230,8 +403,7 @@ impl SshAskpass {
         ctx: &mut ModelContext<Self>,
     ) -> mpsc::Receiver<AskpassReply> {
         let (reply, answer) = mpsc::channel();
-        self.pending.push((question, reply));
-        ctx.emit(SshAskpassEvent::PendingChanged);
+        self.ask(question, reply, ctx);
         answer
     }
 

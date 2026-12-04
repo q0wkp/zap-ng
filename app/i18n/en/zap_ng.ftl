@@ -4149,6 +4149,9 @@ zap-import-offer-sync-leave = Import Without the Sync
 # SECTION: ssh-profiles-prompt
 ssh-profiles-prompt-host-key-title = Host key verification
 ssh-profiles-prompt-host-key-current = Current host key fingerprint
+ssh-profiles-prompt-host-key-last-known = Last known host key fingerprint
+ssh-profiles-prompt-host-key-changed-warning = Warning: remote host's key has suddenly changed!
+ssh-profiles-prompt-host-key-changed-explanation = You could be under a man-in-the-middle attack right now, or the host key could have just been changed.
 ssh-profiles-prompt-host-key-accept-remember = Accept and remember key
 ssh-profiles-prompt-host-key-accept-once = Accept just this once
 ssh-profiles-prompt-host-key-disconnect = Disconnect

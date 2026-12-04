@@ -3,15 +3,16 @@
 
 //! The dialog that puts ssh's questions to the user: whether to trust a host key, a
 //! password, a key's passphrase, what a server asks on its own, and, before a connection
-//! starts, who to log in as when the profile names nobody. One question is shown at a
+//! starts, who to log in as when the profile names nobody; and, after ssh refused a host
+//! whose key changed, whether to accept the new key. One question is shown at a
 //! time, centred over the dimmed workspace; the next appears when it is answered.
 
 use std::collections::VecDeque;
 
+use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     Align, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     DropShadow, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
@@ -28,11 +29,11 @@ use warpui::{
     ViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    Profile, PromptChoice, PromptInput, Question, REMEMBER_BY_DEFAULT, SshPrompt, links_in,
-    offers_remember, prompt_input, saved_secret_was_rejected,
+    ChangedHostKeyChoice, Profile, PromptChoice, PromptInput, Question, REMEMBER_BY_DEFAULT,
+    SshPrompt, links_in, offers_remember, prompt_input, saved_secret_was_rejected,
 };
 
-use super::{SshAskpass, SshAskpassEvent};
+use super::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent, widgets};
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
 };
@@ -71,6 +72,8 @@ pub struct UsernameRequest {
 enum Shown {
     Username(UsernameRequest),
     Question(Question),
+    /// A host whose key is no longer the one known: ssh has refused it already.
+    ChangedHostKey(ChangedHostKeyQuestion),
 }
 
 impl Shown {
@@ -78,6 +81,7 @@ impl Shown {
         match self {
             Shown::Username(_) => PromptInput::Plain,
             Shown::Question(question) => prompt_input(&question.prompt),
+            Shown::ChangedHostKey(_) => PromptInput::None,
         }
     }
 
@@ -85,12 +89,14 @@ impl Shown {
         match self {
             Shown::Username(request) => &request.profile_name,
             Shown::Question(question) => &question.profile_name,
+            Shown::ChangedHostKey(question) => &question.profile_name,
         }
     }
 
     fn title(&self) -> String {
         match self {
             Shown::Username(_) => crate::t!("ssh-profiles-prompt-username-title"),
+            Shown::ChangedHostKey(_) => crate::t!("ssh-profiles-prompt-host-key-title"),
             Shown::Question(question) => match &question.prompt {
                 SshPrompt::HostKey { .. } => crate::t!("ssh-profiles-prompt-host-key-title"),
                 SshPrompt::Password { .. } => crate::t!("ssh-profiles-prompt-password-title"),
@@ -122,6 +128,7 @@ impl Shown {
                 SshPrompt::Other { .. } => crate::t!("ssh-profiles-prompt-response"),
                 SshPrompt::HostKey { .. } | SshPrompt::Confirm { .. } => String::new(),
             },
+            Shown::ChangedHostKey(_) => String::new(),
         }
     }
 
@@ -167,7 +174,8 @@ impl Shown {
         }
     }
 
-    /// What Enter chooses in a dialog without a field: its first button.
+    /// What Enter chooses in a dialog without a field: its first button. A changed host
+    /// key is accepted by a click alone, so Enter chooses nothing there.
     fn first_button(&self) -> Option<PromptChoice> {
         match self {
             Shown::Question(Question {
@@ -267,6 +275,8 @@ impl SshPromptView {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
         ctx.subscribe_to_model(&SshAskpass::handle(ctx), |me, _, event, ctx| match event {
             SshAskpassEvent::PendingChanged => me.sync(ctx),
+            // The answer is for whoever connects again.
+            SshAskpassEvent::ChangedHostKeyAnswered { .. } => {}
         });
         let mut view = Self {
             shown: None,
@@ -307,6 +317,9 @@ impl SshPromptView {
         let still_waiting = match &self.shown {
             Some(Shown::Username(_)) => true,
             Some(Shown::Question(question)) => SshAskpass::as_ref(ctx).is_pending(question.id),
+            Some(Shown::ChangedHostKey(question)) => {
+                SshAskpass::as_ref(ctx).is_changed_host_key_pending(question.id)
+            }
             None => false,
         };
         if still_waiting {
@@ -315,10 +328,19 @@ impl SshPromptView {
         let was_showing = self.shown.is_some();
         let next = match self.usernames.pop_front() {
             Some(request) => Some(Shown::Username(request)),
-            None => SshAskpass::as_ref(ctx)
-                .first_pending()
-                .cloned()
-                .map(Shown::Question),
+            None => {
+                let askpass = SshAskpass::as_ref(ctx);
+                askpass
+                    .first_pending()
+                    .cloned()
+                    .map(Shown::Question)
+                    .or_else(|| {
+                        askpass
+                            .first_changed_host_key()
+                            .cloned()
+                            .map(Shown::ChangedHostKey)
+                    })
+            }
         };
         self.show(next, ctx);
         if self.shown.is_some() {
@@ -350,7 +372,7 @@ impl SshPromptView {
         let placeholder = shown.placeholder();
         let prefill = match shown {
             Shown::Question(question) => question.prefill.clone(),
-            Shown::Username(_) => None,
+            Shown::Username(_) | Shown::ChangedHostKey(_) => None,
         };
         match self.editor().cloned() {
             Some(editor) => {
@@ -417,6 +439,18 @@ impl SshPromptView {
                     askpass.choose(question.id, &choice, remember, ctx);
                 });
             }
+            Shown::ChangedHostKey(question) => {
+                let choice = match choice {
+                    PromptChoice::AcceptAndRemember => ChangedHostKeyChoice::AcceptAndRemember,
+                    PromptChoice::AcceptOnce => ChangedHostKeyChoice::AcceptOnce,
+                    PromptChoice::Decline => ChangedHostKeyChoice::Disconnect,
+                    // The dialog has no such button.
+                    PromptChoice::Yes | PromptChoice::Submit(_) => return,
+                };
+                SshAskpass::handle(ctx).update(ctx, |askpass, ctx| {
+                    askpass.choose_changed_host_key(question.id, choice, ctx);
+                });
+            }
         }
         self.sync(ctx);
     }
@@ -445,12 +479,7 @@ impl SshPromptView {
                 .with_main_axis_size(MainAxisSize::Min)
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
                 .with_spacing(6.)
-                .with_child(
-                    ConstrainedBox::new(Icon::Server01.to_warpui_icon(muted).finish())
-                        .with_width(14.)
-                        .with_height(14.)
-                        .finish(),
-                )
+                .with_child(widgets::icon(Icon::Server01, muted, 14.))
                 .with_child(
                     Shrinkable::new(
                         1.,
@@ -506,29 +535,28 @@ impl SshPromptView {
         .finish()
     }
 
-    /// The host and its key: what the user compares before trusting it.
-    fn render_host_key(
-        &self,
-        host: &str,
+    /// A key's type in a badge of `color`, and its fingerprint, under `label`.
+    fn render_fingerprint(
+        label: String,
         key_type: &str,
         fingerprint: &str,
+        color: ColorU,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
-        let green = theme.ui_green_color();
         let badge = Container::new(
             Text::new_inline(
                 key_type.to_string(),
                 appearance.ui_font_family(),
                 appearance.ui_font_footnote(),
             )
-            .with_color(green)
+            .with_color(color)
             .with_style(Properties::default().weight(Weight::Bold))
             .finish(),
         )
         .with_vertical_padding(2.)
         .with_horizontal_padding(6.)
-        .with_background(Fill::Solid(green).with_opacity(15))
+        .with_background(Fill::Solid(color).with_opacity(15))
         .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
         .finish();
         let key = Flex::row()
@@ -540,21 +568,116 @@ impl SshPromptView {
         Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
             .with_spacing(6.)
-            .with_child(
-                Text::new(
-                    host.to_string(),
-                    appearance.ui_font_family(),
-                    appearance.ui_font_subheading(),
-                )
-                .with_color(theme.main_text_color(theme.background()).into())
-                .finish(),
-            )
             .with_child(Self::paragraph(
-                &crate::t!("ssh-profiles-prompt-host-key-current"),
+                &label,
                 theme.sub_text_color(theme.background()),
                 appearance,
             ))
             .with_child(key)
+            .finish()
+    }
+
+    fn render_host_name(host: &str, appearance: &Appearance) -> Box<dyn Element> {
+        let theme = appearance.theme();
+        Text::new(
+            host.to_string(),
+            appearance.ui_font_family(),
+            appearance.ui_font_subheading(),
+        )
+        .with_color(theme.main_text_color(theme.background()).into())
+        .finish()
+    }
+
+    /// The host and its key: what the user compares before trusting it.
+    fn render_host_key(
+        &self,
+        host: &str,
+        key_type: &str,
+        fingerprint: &str,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .with_spacing(6.)
+            .with_child(Self::render_host_name(host, appearance))
+            .with_child(Self::render_fingerprint(
+                crate::t!("ssh-profiles-prompt-host-key-current"),
+                key_type,
+                fingerprint,
+                appearance.theme().ui_green_color(),
+                appearance,
+            ))
+            .finish()
+    }
+
+    /// A host whose key changed: the warning, the key known until now and the key the
+    /// host sent, for the user to compare.
+    fn render_changed_host_key(
+        &self,
+        question: &ChangedHostKeyQuestion,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        let theme = appearance.theme();
+        let red = theme.ui_error_color();
+        let warning = Text::new(
+            crate::t!("ssh-profiles-prompt-host-key-changed-warning"),
+            appearance.ui_font_family(),
+            appearance.ui_font_size(),
+        )
+        .with_color(red)
+        .with_style(Properties::default().weight(Weight::Bold))
+        .finish();
+        let alert = Container::new(
+            Flex::row()
+                .with_cross_axis_alignment(CrossAxisAlignment::Start)
+                .with_spacing(10.)
+                .with_child(widgets::icon(Icon::AlertTriangle, Fill::Solid(red), 16.))
+                .with_child(
+                    Shrinkable::new(
+                        1.,
+                        Flex::column()
+                            .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+                            .with_spacing(4.)
+                            .with_child(warning)
+                            .with_child(Self::paragraph(
+                                &crate::t!("ssh-profiles-prompt-host-key-changed-explanation"),
+                                theme.main_text_color(theme.background()),
+                                appearance,
+                            ))
+                            .finish(),
+                    )
+                    .finish(),
+                )
+                .finish(),
+        )
+        .with_uniform_padding(12.)
+        .with_background(Fill::Solid(red).with_opacity(15))
+        .with_border(Border::all(1.).with_border_color(red))
+        .with_corner_radius(CornerRadius::with_all(Radius::Pixels(6.)))
+        .finish();
+
+        let mut column = Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .with_spacing(SECTION_GAP)
+            .with_child(alert)
+            .with_child(Self::render_host_name(&question.changed.host, appearance));
+        if let Some(known) = &question.last_known {
+            column.add_child(Self::render_fingerprint(
+                crate::t!("ssh-profiles-prompt-host-key-last-known"),
+                &known.key_type,
+                &known.fingerprint,
+                red,
+                appearance,
+            ));
+        }
+        column
+            .with_child(Self::render_fingerprint(
+                crate::t!("ssh-profiles-prompt-host-key-current"),
+                &question.changed.key_type,
+                &question.changed.fingerprint,
+                theme.ui_green_color(),
+                appearance,
+            ))
             .finish()
     }
 
@@ -567,19 +690,7 @@ impl SshPromptView {
         appearance
             .ui_builder()
             .text_input(editor.clone())
-            .with_style(UiComponentStyles {
-                padding: Some(Coords {
-                    left: 10.,
-                    right: 10.,
-                    top: 7.,
-                    bottom: 7.,
-                }),
-                background: Some(theme.surface_2().into()),
-                border_color: Some(internal_colors::neutral_3(theme).into()),
-                border_width: Some(1.),
-                border_radius: Some(CornerRadius::with_all(Radius::Pixels(4.))),
-                ..Default::default()
-            })
+            .with_style(widgets::input_styles(theme, false))
             .build()
             .finish()
     }
@@ -709,6 +820,9 @@ impl SshPromptView {
                 SshPrompt::Password { .. } => {}
             }
         }
+        if let Shown::ChangedHostKey(question) = shown {
+            column.add_child(self.render_changed_host_key(question, appearance));
+        }
         for (link, state) in shown.links().into_iter().zip(&self.mouse_states.links) {
             column.add_child(
                 Align::new(
@@ -746,6 +860,33 @@ impl SshPromptView {
         }
 
         let buttons = match shown {
+            // The same three buttons as for a host seen for the first time, drawn the other
+            // way round in weight: accepting is the dangerous answer here.
+            Shown::ChangedHostKey(_) => Flex::column()
+                .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .with_spacing(8.)
+                .with_child(Self::stacked_button(
+                    ButtonVariant::Error,
+                    &self.mouse_states.first_button,
+                    crate::t!("ssh-profiles-prompt-host-key-accept-remember"),
+                    SshPromptAction::AcceptAndRemember,
+                    appearance,
+                ))
+                .with_child(Self::stacked_button(
+                    ButtonVariant::Warn,
+                    &self.mouse_states.second_button,
+                    crate::t!("ssh-profiles-prompt-host-key-accept-once"),
+                    SshPromptAction::AcceptOnce,
+                    appearance,
+                ))
+                .with_child(Self::stacked_button(
+                    ButtonVariant::Secondary,
+                    &self.mouse_states.third_button,
+                    crate::t!("ssh-profiles-prompt-host-key-disconnect"),
+                    SshPromptAction::Cancel,
+                    appearance,
+                ))
+                .finish(),
             Shown::Question(Question {
                 prompt: SshPrompt::HostKey { .. },
                 ..

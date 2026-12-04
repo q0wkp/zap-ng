@@ -4062,6 +4062,9 @@ zap-import-offer-sync-leave = 导入，但不导入同步
 # SECTION: ssh-profiles-prompt
 ssh-profiles-prompt-host-key-title = 主机密钥验证
 ssh-profiles-prompt-host-key-current = 当前主机密钥指纹
+ssh-profiles-prompt-host-key-last-known = 上次已知的主机密钥指纹
+ssh-profiles-prompt-host-key-changed-warning = 警告：远程主机的密钥突然变了！
+ssh-profiles-prompt-host-key-changed-explanation = 你现在可能正受到中间人攻击，也可能只是主机密钥刚被更换。
 ssh-profiles-prompt-host-key-accept-remember = 接受并记住密钥
 ssh-profiles-prompt-host-key-accept-once = 仅接受这一次
 ssh-profiles-prompt-host-key-disconnect = 断开连接

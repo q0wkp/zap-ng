@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::prompts::SshPrompt;
+use super::prompts::{ChangedHostKey, SshPrompt};
 use super::questions::Question;
 
 /// Whether the "Remember" box of a dialog starts ticked: it does not, as in Tabby.
@@ -130,6 +130,46 @@ pub fn prompt_answer(
         (_, PromptChoice::AcceptAndRemember | PromptChoice::AcceptOnce | PromptChoice::Yes) => {
             declined
         }
+    }
+}
+
+/// What the user chose about a host whose key is no longer the one known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangedHostKeyChoice {
+    /// Trust the new key from now on.
+    AcceptAndRemember,
+    /// Trust the new key for the next connection only.
+    AcceptOnce,
+    /// Leave the known key as it is and stay disconnected. Escape means this too.
+    Disconnect,
+}
+
+impl ChangedHostKeyChoice {
+    /// Whether the key known so far is taken out of the known hosts file: ssh connects to
+    /// the host again only without it.
+    pub fn forgets_known_key(self) -> bool {
+        self != ChangedHostKeyChoice::Disconnect
+    }
+
+    /// How the question ssh then asks about the new key, on the connection made next, is
+    /// answered for the user, who has decided already; `None` when no connection follows.
+    pub fn answer_for_new_key(self) -> Option<PromptChoice> {
+        match self {
+            ChangedHostKeyChoice::AcceptAndRemember => Some(PromptChoice::AcceptAndRemember),
+            ChangedHostKeyChoice::AcceptOnce => Some(PromptChoice::AcceptOnce),
+            ChangedHostKeyChoice::Disconnect => None,
+        }
+    }
+}
+
+/// Whether `prompt` is ssh asking about the very key the user accepted for `changed`: the
+/// same fingerprint, whatever name ssh gives the host this time.
+pub fn asks_about_accepted_key(changed: &ChangedHostKey, prompt: &SshPrompt) -> bool {
+    match prompt {
+        SshPrompt::HostKey { fingerprint, .. } => {
+            !fingerprint.is_empty() && *fingerprint == changed.fingerprint
+        }
+        _ => false,
     }
 }
 

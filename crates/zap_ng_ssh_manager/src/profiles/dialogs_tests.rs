@@ -176,3 +176,53 @@ fn links_end_before_the_sentence_does() {
     assert!(links_in("Verification code: ").is_empty());
     assert!(links_in("see https://.").is_empty());
 }
+
+fn changed() -> ChangedHostKey {
+    ChangedHostKey {
+        host: "web.lan".into(),
+        key_type: "ED25519".into(),
+        fingerprint: "SHA256:abc".into(),
+        known_hosts_file: "/home/me/.ssh/known_hosts".into(),
+        line: 3,
+    }
+}
+
+#[test]
+fn accepting_a_changed_key_forgets_the_known_one_and_answers_for_the_new() {
+    use ChangedHostKeyChoice::*;
+    assert!(AcceptAndRemember.forgets_known_key());
+    assert!(AcceptOnce.forgets_known_key());
+    assert!(!Disconnect.forgets_known_key());
+    assert_eq!(
+        AcceptAndRemember.answer_for_new_key(),
+        Some(PromptChoice::AcceptAndRemember)
+    );
+    assert_eq!(
+        AcceptOnce.answer_for_new_key(),
+        Some(PromptChoice::AcceptOnce)
+    );
+    assert_eq!(Disconnect.answer_for_new_key(), None);
+}
+
+#[test]
+fn only_the_question_about_the_accepted_key_is_answered_for_the_user() {
+    assert!(asks_about_accepted_key(&changed(), &host_key()));
+    // ssh may name the host by its address this time.
+    assert!(asks_about_accepted_key(
+        &changed(),
+        &SshPrompt::HostKey {
+            host: "10.0.0.7".into(),
+            key_type: "ED25519".into(),
+            fingerprint: "SHA256:abc".into(),
+        }
+    ));
+    assert!(!asks_about_accepted_key(
+        &changed(),
+        &SshPrompt::HostKey {
+            host: "web.lan".into(),
+            key_type: "ED25519".into(),
+            fingerprint: "SHA256:other".into(),
+        }
+    ));
+    assert!(!asks_about_accepted_key(&changed(), &password()));
+}

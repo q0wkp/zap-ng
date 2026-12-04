@@ -37,8 +37,9 @@ pub use command::{
     own_control_path, ssh_command,
 };
 pub use dialogs::{
-    PromptAnswer, PromptChoice, PromptInput, REMEMBER_BY_DEFAULT, echoes_answer, links_in,
-    offers_remember, prompt_answer, prompt_input, saved_secret_was_rejected,
+    ChangedHostKeyChoice, PromptAnswer, PromptChoice, PromptInput, REMEMBER_BY_DEFAULT,
+    asks_about_accepted_key, echoes_answer, links_in, offers_remember, prompt_answer, prompt_input,
+    saved_secret_was_rejected,
 };
 pub use document::{
     BUILT_IN_GROUP_ID, CredentialKind, GroupNode, ManagerOptions, Profile, ProfileGroup,
@@ -46,7 +47,9 @@ pub use document::{
     template_profile,
 };
 pub use known_hosts::{
-    OneTimeHostKey, key_fingerprint, known_hosts_files, user_known_hosts_files, without_added_key,
+    KnownKey, OneTimeHostKey, forget_changed_host_key, forget_host_args, key_fingerprint,
+    key_type_name, known_hosts_files, known_key_on_line, last_known_key, user_known_hosts_files,
+    without_added_key, without_key_on_line,
 };
 pub use list::{
     BaseChoice, GroupRow, ListOptions, ListRow, ProfileOrigin, ProfileRow, base_profile_choices,

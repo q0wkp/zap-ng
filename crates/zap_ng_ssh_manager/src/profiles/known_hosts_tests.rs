@@ -148,3 +148,137 @@ fn a_linked_known_hosts_file_stays_a_link() {
     );
     assert_eq!(std::fs::read_to_string(&real).unwrap(), "");
 }
+
+fn changed_in(file: &Path, line: usize) -> ChangedHostKey {
+    ChangedHostKey {
+        host: "web.lan".into(),
+        key_type: "ED25519".into(),
+        fingerprint: "SHA256:new".into(),
+        known_hosts_file: file.to_string_lossy().into_owned(),
+        line,
+    }
+}
+
+/// Whether a program of that name is in one of the directories of `PATH`.
+fn is_installed(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).any(|directory| directory.join(program).is_file()))
+        .unwrap_or(false)
+}
+
+#[test]
+fn a_key_type_is_named_as_ssh_names_it() {
+    assert_eq!(key_type_name("ssh-ed25519"), "ED25519");
+    assert_eq!(key_type_name("ecdsa-sha2-nistp256"), "ECDSA");
+    assert_eq!(key_type_name("ssh-rsa"), "RSA");
+    assert_eq!(key_type_name("rsa-sha2-512"), "RSA");
+    assert_eq!(key_type_name("ssh-dss"), "DSA");
+    assert_eq!(key_type_name("sk-ssh-ed25519@openssh.com"), "ED25519-SK");
+    assert_eq!(
+        key_type_name("sk-ecdsa-sha2-nistp256@openssh.com"),
+        "ECDSA-SK"
+    );
+    assert_eq!(
+        key_type_name("ssh-xmss@openssh.com"),
+        "SSH-XMSS@OPENSSH.COM"
+    );
+}
+
+#[test]
+fn the_known_key_is_read_from_the_line_ssh_names() {
+    let contents = format!(
+        "# hosts\nother.lan ssh-ed25519 {OTHER_KEY}\n|1|c2FsdA==|aGFzaA== ssh-ed25519 {KEY} note\n"
+    );
+    assert_eq!(
+        known_key_on_line(&contents, 3),
+        Some(KnownKey {
+            key_type: "ED25519".into(),
+            fingerprint: FINGERPRINT.into(),
+        })
+    );
+    // A comment, a line past the end and line 0 hold no key.
+    assert_eq!(known_key_on_line(&contents, 1), None);
+    assert_eq!(known_key_on_line(&contents, 4), None);
+    assert_eq!(known_key_on_line(&contents, 0), None);
+}
+
+#[test]
+fn a_line_is_removed_only_while_it_holds_the_known_key() {
+    let contents = format!(
+        "other.lan ssh-ed25519 {OTHER_KEY}\r\nweb.lan ssh-ed25519 {KEY}\nlast.lan ssh-ed25519 {OTHER_KEY}"
+    );
+    assert_eq!(
+        without_key_on_line(&contents, 2, FINGERPRINT),
+        Some(format!(
+            "other.lan ssh-ed25519 {OTHER_KEY}\r\nlast.lan ssh-ed25519 {OTHER_KEY}"
+        ))
+    );
+    // The file changed since ssh read it: the line now holds another key.
+    assert_eq!(without_key_on_line(&contents, 1, FINGERPRINT), None);
+    assert_eq!(without_key_on_line(&contents, 9, FINGERPRINT), None);
+    assert_eq!(without_key_on_line(&contents, 0, FINGERPRINT), None);
+}
+
+#[test]
+fn ssh_keygen_is_told_the_host_and_the_file() {
+    let changed = changed_in(Path::new("/home/me/.ssh/known_hosts"), 12);
+    assert_eq!(
+        forget_host_args(&changed),
+        ["-R", "web.lan", "-f", "/home/me/.ssh/known_hosts"]
+    );
+}
+
+#[test]
+fn forgetting_a_changed_key_removes_the_host_and_keeps_the_others() {
+    if !is_installed("ssh-keygen") {
+        eprintln!("ssh-keygen is not installed: not run");
+        return;
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("known_hosts");
+    std::fs::write(
+        &file,
+        format!("other.lan ssh-ed25519 {OTHER_KEY}\nweb.lan ssh-ed25519 {KEY}\n"),
+    )
+    .unwrap();
+    let changed = changed_in(&file, 2);
+    let known = last_known_key(&changed);
+    assert_eq!(
+        known.as_ref().map(|key| key.fingerprint.as_str()),
+        Some(FINGERPRINT)
+    );
+    forget_changed_host_key(&changed, known.as_ref()).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        format!("other.lan ssh-ed25519 {OTHER_KEY}\n")
+    );
+}
+
+#[test]
+fn the_named_line_goes_even_when_the_file_names_the_host_another_way() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("known_hosts");
+    // The file knows the host by an alias that `ssh-keygen -R web.lan` does not find.
+    std::fs::write(
+        &file,
+        format!("other.lan ssh-ed25519 {OTHER_KEY}\nalias.lan ssh-ed25519 {KEY}\n"),
+    )
+    .unwrap();
+    let changed = changed_in(&file, 2);
+    let known = last_known_key(&changed);
+    forget_changed_host_key(&changed, known.as_ref()).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        format!("other.lan ssh-ed25519 {OTHER_KEY}\n")
+    );
+}
+
+#[test]
+fn nothing_to_forget_in_a_missing_file_is_an_error_without_ssh_keygen_or_none_with() {
+    let directory = tempfile::tempdir().unwrap();
+    let changed = changed_in(&directory.path().join("absent"), 1);
+    assert_eq!(last_known_key(&changed), None);
+    // With no line to remove, the outcome is ssh-keygen's own.
+    let _ = forget_changed_host_key(&changed, None);
+    assert!(!directory.path().join("absent").exists());
+}

@@ -9,6 +9,7 @@ use warp_core::ui::appearance::Appearance;
 use warpui::platform::WindowStyle;
 use warpui::{App, EntityIdSet, WindowId, WindowInvalidation};
 use zap_ng_ssh_manager::SecretKind;
+use zap_ng_ssh_manager::profiles::ChangedHostKey;
 use zap_ng_ssh_manager::profiles::askpass::AskpassReply;
 
 use super::*;
@@ -467,5 +468,122 @@ fn a_profile_without_a_user_is_asked_for_one_first() {
             assert!(declined);
             let _answer = ask(&mut app, question(1, password()));
         }
+    });
+}
+
+// A real Ed25519 public key and the fingerprint `ssh-keygen -lf` prints for it.
+const KNOWN_KEY: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIKSzScrt3vWYcxBPdU/20gmLmMjDn44thLz7djJQQ7X9";
+const KNOWN_FINGERPRINT: &str = "SHA256:+h0Z9qdg6vB6JwGdGpzZuo8wIqUTCzUplPb4i/5Co3M";
+
+/// ssh's refusal of web.lan, whose known key is on line 1 of `file`.
+fn changed_host_key(file: &std::path::Path) -> ChangedHostKey {
+    ChangedHostKey {
+        host: "web.lan".into(),
+        key_type: "ED25519".into(),
+        fingerprint: "SHA256:mVPwvezndPv/ARoIadVY98vAC0g+P/5633yTC4d/wXE".into(),
+        known_hosts_file: file.to_string_lossy().into_owned(),
+        line: 1,
+    }
+}
+
+/// Collects the answers about changed host keys.
+fn changed_answers(app: &mut App) -> Arc<Mutex<Vec<(u64, ChangedHostKeyChoice, Option<String>)>>> {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+    app.update(|ctx| {
+        ctx.subscribe_to_model(&askpass, move |_, event, _| {
+            if let SshAskpassEvent::ChangedHostKeyAnswered {
+                id, choice, error, ..
+            } = event
+            {
+                sink.lock().unwrap().push((*id, *choice, error.clone()));
+            }
+        });
+    });
+    seen
+}
+
+#[test]
+fn a_changed_host_key_shows_both_keys_and_is_left_by_escape() {
+    App::test((), |mut app| async move {
+        let (window_id, view) = open_prompt(&mut app);
+        let answers = changed_answers(&mut app);
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("known_hosts");
+        let contents = format!("web.lan ssh-ed25519 {KNOWN_KEY}\n");
+        std::fs::write(&file, &contents).unwrap();
+
+        let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+        let id = askpass.update(&mut app, |askpass, ctx| {
+            askpass.ask_changed_host_key(changed_host_key(&file), "web".into(), ctx)
+        });
+        view.read(&app, |view, _| {
+            let Some(Shown::ChangedHostKey(question)) = &view.shown else {
+                panic!("the changed key is not shown");
+            };
+            assert_eq!(question.id, id);
+            assert_eq!(question.profile_name, "web");
+            let known = question.last_known.as_ref().unwrap();
+            assert_eq!(known.key_type, "ED25519");
+            assert_eq!(known.fingerprint, KNOWN_FINGERPRINT);
+            let shown = view.shown.as_ref().unwrap();
+            assert_eq!(shown.title(), "Host key verification");
+            assert_eq!(shown.input(), PromptInput::None);
+            // Accepting takes a click: Enter has no button to press.
+            assert_eq!(shown.first_button(), None);
+        });
+        build_scene(&mut app, window_id);
+
+        view.update(&mut app, |view, ctx| {
+            view.handle_action(&SshPromptAction::KeyEnter, ctx);
+            assert!(view.is_showing());
+            view.handle_action(&SshPromptAction::KeyEscape, ctx);
+        });
+        view.read(&app, |view, _| assert!(!view.is_showing()));
+        assert_eq!(
+            *answers.lock().unwrap(),
+            [(id, ChangedHostKeyChoice::Disconnect, None)]
+        );
+        // Disconnecting leaves the known key where it is.
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), contents);
+    });
+}
+
+#[test]
+fn a_question_from_ssh_is_shown_before_a_changed_host_key() {
+    App::test((), |mut app| async move {
+        let (window_id, view) = open_prompt(&mut app);
+        let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+        // The file is not there: the dialog then shows the new key alone.
+        let id = askpass.update(&mut app, |askpass, ctx| {
+            askpass.ask_changed_host_key(
+                changed_host_key(std::path::Path::new("/nonexistent/known_hosts")),
+                "web".into(),
+                ctx,
+            )
+        });
+        view.read(&app, |view, _| {
+            let Some(Shown::ChangedHostKey(question)) = &view.shown else {
+                panic!("the changed key is not shown");
+            };
+            assert_eq!(question.last_known, None);
+        });
+        build_scene(&mut app, window_id);
+
+        // What is shown stays until it is answered; ssh's question comes next.
+        let answer = ask(&mut app, question(7, password()));
+        view.update(&mut app, |view, ctx| {
+            assert!(matches!(view.shown, Some(Shown::ChangedHostKey(_))));
+            view.handle_action(&SshPromptAction::Cancel, ctx);
+        });
+        view.read(&app, |view, _| assert_eq!(shown_id(view), Some(7)));
+        askpass.read(&app, |askpass, _| {
+            assert!(!askpass.is_changed_host_key_pending(id));
+        });
+        view.update(&mut app, |view, ctx| {
+            view.handle_action(&SshPromptAction::Cancel, ctx);
+        });
+        assert_eq!(answer.try_recv().ok(), Some(AskpassReply::Cancelled));
     });
 }

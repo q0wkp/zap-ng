@@ -21,7 +21,7 @@ pub(crate) mod test_support;
 pub mod tree_view;
 pub mod widgets;
 
-pub use askpass::{SshAskpass, SshAskpassEvent};
+pub use askpass::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent};
 pub use editor::{SshProfileEditor, SshProfileEditorEvent};
 pub use launch::SshProfileLaunch;
 pub use model::{SshProfiles, SshProfilesEvent};
