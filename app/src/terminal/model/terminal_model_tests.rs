@@ -2089,6 +2089,29 @@ fn zmx_session_follows_the_reports_until_the_attaching_block_finishes() {
 }
 
 #[test]
+fn leaving_a_zmx_session_is_reported_like_entering_one() {
+    let (event_tx, event_rx) = async_channel::unbounded();
+    let event_proxy = ChannelEventListener::builder_for_test()
+        .with_terminal_events_tx(event_tx)
+        .build();
+    let mut model = TerminalModel::mock(None, Some(event_proxy));
+    model.simulate_long_running_block("zmx attach dev", "");
+    let zmx_session_reports = |rx: &async_channel::Receiver<_>| {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .filter(|event| matches!(event, Event::ZmxSessionReported))
+            .count()
+    };
+    zmx_session_reports(&event_rx);
+
+    model.process_bytes("\x1b]1337;SetUserVar=zmx_session=ZGV2\x07");
+    assert_eq!(zmx_session_reports(&event_rx), 1);
+
+    model.finish_block();
+    assert_eq!(model.zmx_session(), None);
+    assert_eq!(zmx_session_reports(&event_rx), 1);
+}
+
+#[test]
 fn a_shell_attached_to_through_zmx_is_warpified_once_per_session() {
     let mut model = TerminalModel::mock(None, None);
     model.simulate_long_running_block("zmx attach dev", "");

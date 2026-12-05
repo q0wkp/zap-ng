@@ -11902,9 +11902,10 @@ impl TerminalView {
                 let session = self.model.lock().zmx_session().map(str::to_owned);
                 if let Some(session) = session {
                     ctx.emit(Event::ZmxSessionAttached(session));
+                    self.refresh_zmx_sessions(ctx);
+                    self.maybe_warpify_zmx_shell(ctx);
                 }
-                self.refresh_zmx_sessions(ctx);
-                self.maybe_warpify_zmx_shell(ctx);
+                self.redraw_zmx_chips(ctx);
             }
             ModelEvent::ZmxForegroundReported => {
                 self.maybe_warpify_zmx_shell(ctx);
@@ -16001,6 +16002,22 @@ impl TerminalView {
 
     /// Asks the zmx client running in the active block to switch to the session `target`.
     /// The menu of the zmx chip: the other sessions to switch to, and detaching.
+    /// Redraws the footers that show the zmx session chip, which are views of their own and
+    /// would otherwise go on showing the session the terminal was in when they last drew.
+    fn redraw_zmx_chips(&mut self, ctx: &mut ViewContext<Self>) {
+        let (button_bar, agent_footer) = {
+            let input = self.input.as_ref(ctx);
+            (
+                input.universal_developer_input_button_bar().clone(),
+                input.agent_input_footer().clone(),
+            )
+        };
+        button_bar.update(ctx, |_, ctx| ctx.notify());
+        agent_footer.update(ctx, |_, ctx| ctx.notify());
+        self.use_agent_footer.update(ctx, |_, ctx| ctx.notify());
+        ctx.notify();
+    }
+
     fn show_zmx_menu(&mut self, position: Vector2F, ctx: &mut ViewContext<Self>) {
         let Some(current) = self.model.lock().zmx_session().map(str::to_owned) else {
             return;

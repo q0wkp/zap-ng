@@ -445,7 +445,8 @@ pub enum ModelEvent {
     },
     /// A zmx session reported its foreground process on attach.
     ZmxForegroundReported,
-    /// A zmx session reported its name: a client attached, or was switched to it.
+    /// A zmx session reported its name (a client attached, or was switched to it), or the
+    /// terminal left the session it was attached to.
     ZmxSessionReported,
     /// Emitted when an SSH session's `InitShell` is intercepted by the
     /// `SshRemoteServer` feature flag. `RemoteServerController` subscribes to

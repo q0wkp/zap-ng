@@ -2295,10 +2295,16 @@ impl TerminalModel {
             _ => true,
         };
         if attachment_ended {
+            let was_attached = self.zmx_session.is_some();
             self.zmx_foreground = None;
             self.zmx_session = None;
             self.zmx_attaching_session = None;
             self.zmx_warpified_session = None;
+            if was_attached {
+                // Tells the views that the terminal has left the session.
+                self.event_proxy
+                    .send_terminal_event(Event::ZmxSessionReported);
+            }
         }
 
         // If we ssh from a doesn't-understand-bracketed-paste shell into one
