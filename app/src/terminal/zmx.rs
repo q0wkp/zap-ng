@@ -9,6 +9,8 @@
 
 use std::borrow::Cow;
 
+use crate::terminal::shell::ShellType;
+
 /// The user variable that zmx sets to the session's foreground process on attach.
 pub const FOREGROUND_USER_VAR: &str = "zmx_foreground";
 
@@ -211,6 +213,19 @@ pub fn is_valid_session_name(name: &str) -> bool {
         && name != ".."
         && !name.contains('/')
         && !name.chars().any(char::is_control)
+}
+
+/// The shell type of a foreground process zmx reported, when it is a shell ZapNG warpifies
+/// inside a zmx session: bash or zsh, whose bootstrap can also take back a shell that a
+/// terminal warpified before it detached. A login shell's leading `-` is ignored.
+pub fn warpifiable_shell(foreground: &str) -> Option<ShellType> {
+    let name = foreground.trim().trim_start_matches('-');
+    let name = name.rsplit('/').next().unwrap_or(name);
+    match name {
+        "bash" => Some(ShellType::Bash),
+        "zsh" => Some(ShellType::Zsh),
+        _ => None,
+    }
 }
 
 /// Returns the program given to `zmx attach <session> [program...]`, if any.

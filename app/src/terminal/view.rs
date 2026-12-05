@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching and Stop on running-command cards, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod agent_view;
@@ -9049,6 +9049,39 @@ impl TerminalView {
             .unwrap_or_default()
     }
 
+    /// Warpifies the shell inside the zmx session the terminal is attached to, so that its
+    /// commands get blocks of their own: when `zmx attach` reaches a bash or zsh, and again
+    /// when zmx switches the terminal to another session. A shell warpified before it was
+    /// detached is taken back with the new session's ID.
+    fn maybe_warpify_zmx_shell(&mut self, ctx: &mut ViewContext<Self>) {
+        let shell_type = {
+            let mut model = self.model.lock();
+            let Some(shell_type) = model.zmx_shell_to_warpify() else {
+                return;
+            };
+            // Never warpify for agent-requested commands.
+            if model
+                .block_list()
+                .active_block()
+                .agent_interaction_metadata()
+                .is_some()
+            {
+                return;
+            }
+            model.set_zmx_session_warpified();
+            shell_type
+        };
+        // As for a subshell warpified automatically, give zmx a moment to bring up the session
+        // before writing to it; a block that ends meanwhile aborts this.
+        let auto_warpify_abort_handle = ctx.spawn_abortable(
+            Timer::after(Duration::from_millis(AUTO_WARPIFY_DELAY)),
+            move |me, _, ctx| me.trigger_subshell_bootstrap(Some(shell_type), false, ctx),
+            |_, _| (),
+        );
+        self.warpify_state
+            .add_auto_warpify_abort_handle(auto_warpify_abort_handle);
+    }
+
     /// Turns the active session into a bootstrapped subshell by writing the InitShell DCS hook
     fn trigger_subshell_bootstrap(
         &mut self,
@@ -11852,8 +11885,10 @@ impl TerminalView {
                     ctx.emit(Event::ZmxSessionAttached(session));
                 }
                 self.refresh_zmx_sessions(ctx);
+                self.maybe_warpify_zmx_shell(ctx);
             }
             ModelEvent::ZmxForegroundReported => {
+                self.maybe_warpify_zmx_shell(ctx);
                 // A slow connection can deliver this after the long-running timer has fired, so
                 // detect again. An earlier report is picked up by the timer itself.
                 let is_long_running = self

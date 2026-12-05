@@ -106,3 +106,52 @@ fn test_ssh_wrappers_mark_remote_sessions() {
 fn decode_script(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).expect("should not fail to decode")
 }
+
+/// Serves the bootstrap scripts as the app bundles them.
+struct BundledScripts;
+
+impl AssetProvider for BundledScripts {
+    fn get(&self, path: &str) -> anyhow::Result<Cow<'_, [u8]>> {
+        let content = match path {
+            "bundled/bootstrap/bash_rejoin_subshell.sh" => {
+                include_str!("../../assets/bundled/bootstrap/bash_rejoin_subshell.sh")
+            }
+            "bundled/bootstrap/zsh_rejoin_subshell.sh" => {
+                include_str!("../../assets/bundled/bootstrap/zsh_rejoin_subshell.sh")
+            }
+            _ => anyhow::bail!("path not found in assets"),
+        };
+        Ok(Cow::Borrowed(content.as_bytes()))
+    }
+}
+
+#[test]
+fn test_rejoining_a_shell_reports_it_under_the_new_session() {
+    let session_id = SessionId::from(4242);
+    for (shell_type, shell) in [(ShellType::Bash, "bash"), (ShellType::Zsh, "zsh")] {
+        let script = rejoin_subshell_script_for_shell(shell_type, &BundledScripts, session_id)
+            .expect("bash and zsh can be rejoined");
+        assert!(
+            !script.contains('\n'),
+            "the script must be one line: {script}"
+        );
+        assert!(script.contains("WARP_REJOINING=1;WARP_SESSION_ID=4242;"));
+        assert!(script.contains(&format!(r#"\"shell\": \"{shell}\""#)));
+        assert!(script.contains(r#"\"is_subshell\": true"#));
+    }
+    assert_eq!(
+        rejoin_subshell_script_for_shell(ShellType::Fish, &BundledScripts, session_id),
+        None
+    );
+}
+
+#[test]
+fn test_bootstrap_of_a_rejoined_shell_ends_its_quiet_hooks() {
+    for script in [BASH_BODY, ZSH_BODY] {
+        let (_, rejoin_branch) = script
+            .rsplit_once("\nelse\n")
+            .expect("the bootstrap should have a branch for a shell bootstrapped before");
+        assert!(rejoin_branch.contains("unset WARP_REJOINING"));
+        assert!(rejoin_branch.contains("warp_bootstrapped"));
+    }
+}

@@ -44,9 +44,6 @@ fn test_parsed_subshell_commands_updated_via_self_subscription() {
     });
 }
 
-// ZapNGifying writes the bootstrap script to the PTY. A re-attached zmx session may be running any
-// program, which would receive that script as input.
-
 /// Verify that a user who previously set `enable_legacy_ssh_wrapper = false`
 /// (old `SshSettings::enable_ssh_wrapper`) has that opt-out forwarded to
 /// `enable_ssh_warpification` on first launch after the migration.
@@ -123,6 +120,9 @@ fn test_enable_ssh_wrapper_default_does_not_affect_enable_ssh_warpification() {
     });
 }
 
+// Warpifying writes the bootstrap script to the PTY. A re-attached zmx session may be running any
+// program, which would receive that script as input, so `zmx attach` is warpified only when zmx
+// reports a shell in the session's foreground (`TerminalView::maybe_warpify_zmx_shell`).
 #[test]
 fn test_zmx_attach_is_not_a_subshell_command() {
     use warp_util::path::ShellFamily;

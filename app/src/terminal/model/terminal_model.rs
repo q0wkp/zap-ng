@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands), and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 use std::cmp::{max, min};
 use std::collections::{HashMap, HashSet};
@@ -66,9 +66,9 @@ use crate::terminal::event_listener::ChannelEventListener;
 pub use crate::terminal::history::HistoryEntry;
 use crate::terminal::model::ansi;
 use crate::terminal::model::ansi::{
-    ClearValue, CommandFinishedValue, CompletionMetadata, ExitShellValue, Handler, InitShellValue,
-    InitSubshellValue, PreInteractiveSSHSessionValue, PrecmdValue, PreexecValue, PromptMetadata,
-    SSHValue, SourcedRcFileForWarpValue,
+    ClearValue, CommandFinishedValue, CompletionMetadata, ExitShellValue, Handler, HookSessionId,
+    InitShellValue, InitSubshellValue, PreInteractiveSSHSessionValue, PrecmdValue, PreexecValue,
+    PromptMetadata, SSHValue, SourcedRcFileForWarpValue,
 };
 use crate::terminal::model::bootstrap::BootstrapStage;
 use crate::terminal::model::completions::{
@@ -474,11 +474,19 @@ pub struct TerminalModel {
     /// Whether or not the underlying shell process has terminated.
     handled_exit: bool,
 
-    /// The foreground process a zmx session reported for the active block, if any.
+    /// The foreground process zmx last reported for the session the terminal is attached to.
     zmx_foreground: Option<String>,
 
-    /// The zmx session the active block is attached to, as zmx last reported it, if any.
+    /// The zmx session the terminal is attached to, as zmx last reported it, if any.
     zmx_session: Option<String>,
+
+    /// The shell session whose `zmx attach` block is attached to [`Self::zmx_session`]. Once the
+    /// shell inside the zmx session is warpified, its own commands finish blocks of another
+    /// session, and the attachment ends only when this session's block does.
+    zmx_attaching_session: Option<SessionId>,
+
+    /// The zmx session whose shell was warpified, while the terminal stays attached.
+    zmx_warpified_session: Option<String>,
 
     /// The shell type of the login shell for this session.
     shell_launch_state: ShellLaunchState,
@@ -1096,6 +1104,8 @@ impl TerminalModel {
             handled_exit: false,
             zmx_foreground: None,
             zmx_session: None,
+            zmx_attaching_session: None,
+            zmx_warpified_session: None,
             env_var_collection_name: None,
             shell_launch_state: shell_state,
             obfuscate_secrets,
@@ -1922,9 +1932,38 @@ impl TerminalModel {
         &mut self.alt_screen
     }
 
-    /// The foreground process a zmx session reported for the active block, if any.
+    /// The foreground process a zmx session reported for the active block, if any: only while
+    /// the active block is the one that runs `zmx attach`, not a block of the shell inside it.
     pub fn zmx_foreground(&self) -> Option<&str> {
-        self.zmx_foreground.as_deref()
+        let active_session = self.block_list().active_block().session_id();
+        let in_attaching_block =
+            self.zmx_attaching_session.is_none() || active_session == self.zmx_attaching_session;
+        self.zmx_foreground
+            .as_deref()
+            .filter(|_| in_attaching_block)
+    }
+
+    /// The shell in the foreground of the zmx session that the active block attached to, when it
+    /// is one that can be warpified there and the block has not been warpified yet, or zmx has
+    /// since switched the terminal to another session.
+    pub fn zmx_shell_to_warpify(&self) -> Option<ShellType> {
+        let session = self.zmx_session.as_deref()?;
+        let shell_type = zmx::warpifiable_shell(self.zmx_foreground.as_deref()?)?;
+        let active_block = self.block_list().active_block();
+        let attach_block_running = self.zmx_attaching_session.is_some()
+            && active_block.session_id() == self.zmx_attaching_session
+            && active_block.is_executing();
+        let switched = self
+            .zmx_warpified_session
+            .as_deref()
+            .is_some_and(|warpified| warpified != session);
+        ((attach_block_running && self.zmx_warpified_session.is_none()) || switched)
+            .then_some(shell_type)
+    }
+
+    /// Notes that the shell of the zmx session the terminal is attached to is being warpified.
+    pub fn set_zmx_session_warpified(&mut self) {
+        self.zmx_warpified_session = self.zmx_session.clone();
     }
 
     /// The zmx session the active block is attached to, as zmx last reported it, if any.
@@ -2243,9 +2282,17 @@ impl TerminalModel {
     }
 
     /// Applies the normal command-completion pipeline and its once-per-command side effects.
-    fn complete_command(&mut self, data: CompletionMetadata) {
-        self.zmx_foreground = None;
-        self.zmx_session = None;
+    fn complete_command(&mut self, data: CompletionMetadata, hook_session_id: HookSessionId) {
+        let attachment_ended = match (self.zmx_attaching_session, hook_session_id) {
+            (Some(attaching), Some(finished)) => attaching.as_u64() == finished,
+            _ => true,
+        };
+        if attachment_ended {
+            self.zmx_foreground = None;
+            self.zmx_session = None;
+            self.zmx_attaching_session = None;
+            self.zmx_warpified_session = None;
+        }
 
         // If we ssh from a doesn't-understand-bracketed-paste shell into one
         // that enables it, then get disconnected, we'll be stuck in a state
@@ -2990,7 +3037,7 @@ impl ansi::Handler for TerminalModel {
             data.session_id,
         );
         if matches!(transition.action, LifecycleAction::AcceptCommandFinished) {
-            self.complete_command(data.completion_metadata);
+            self.complete_command(data.completion_metadata, data.session_id);
         }
         self.commit_lifecycle_transition(&transition);
     }
@@ -3027,7 +3074,7 @@ impl ansi::Handler for TerminalModel {
         match transition.action {
             LifecycleAction::ApplyPrecmd => self.apply_precmd_to_fresh_block(data.prompt_metadata),
             LifecycleAction::ReconcileCompletionThenApplyPrecmd => {
-                self.complete_command(data.completion_metadata);
+                self.complete_command(data.completion_metadata, data.prompt_metadata.session_id);
                 self.apply_precmd_to_fresh_block(data.prompt_metadata);
             }
             LifecycleAction::StartActiveBlock
@@ -3732,6 +3779,10 @@ impl ansi::Handler for TerminalModel {
     }
 
     fn set_user_var(&mut self, name: String, value: String) {
+        let is_zmx_var = name == zmx::FOREGROUND_USER_VAR || name == zmx::SESSION_USER_VAR;
+        if is_zmx_var && self.zmx_attaching_session.is_none() {
+            self.zmx_attaching_session = self.block_list().active_block().session_id();
+        }
         if name == zmx::FOREGROUND_USER_VAR {
             self.zmx_foreground = Some(value);
             self.event_proxy

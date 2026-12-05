@@ -2089,6 +2089,39 @@ fn zmx_session_follows_the_reports_until_the_attaching_block_finishes() {
 }
 
 #[test]
+fn a_shell_attached_to_through_zmx_is_warpified_once_per_session() {
+    let mut model = TerminalModel::mock(None, None);
+    model.simulate_long_running_block("zmx attach dev", "");
+    assert_eq!(model.zmx_shell_to_warpify(), None);
+
+    // "dev", then "bash".
+    model.process_bytes(
+        "\x1b]1337;SetUserVar=zmx_session=ZGV2\x07\x1b]1337;SetUserVar=zmx_foreground=YmFzaA==\x07",
+    );
+    assert_eq!(model.zmx_shell_to_warpify(), Some(ShellType::Bash));
+
+    model.set_zmx_session_warpified();
+    assert_eq!(model.zmx_shell_to_warpify(), None);
+
+    // The client was switched to "build", which runs a zsh.
+    model.process_bytes(
+        "\x1b]1337;SetUserVar=zmx_session=YnVpbGQ=\x07\x1b]1337;SetUserVar=zmx_foreground=enNo\x07",
+    );
+    assert_eq!(model.zmx_shell_to_warpify(), Some(ShellType::Zsh));
+}
+
+#[test]
+fn a_program_other_than_a_shell_in_a_zmx_session_is_not_warpified() {
+    let mut model = TerminalModel::mock(None, None);
+    model.simulate_long_running_block("zmx attach dev", "");
+    // "dev", then "vim".
+    model.process_bytes(
+        "\x1b]1337;SetUserVar=zmx_session=ZGV2\x07\x1b]1337;SetUserVar=zmx_foreground=dmlt\x07",
+    );
+    assert_eq!(model.zmx_shell_to_warpify(), None);
+}
+
+#[test]
 fn unknown_user_vars_are_ignored() {
     let mut model = TerminalModel::mock(None, None);
     model.simulate_long_running_block("zmx attach dev", "");

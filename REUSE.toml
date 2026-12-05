@@ -339,7 +339,7 @@ path = ["README.md"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: added keepalives to SSH wrapper connections that set none, and removed the Windows-only code paths.
+# Modified by Tianyu (Sky) Lu in 2026: added keepalives to SSH wrapper connections that set none, rejoined a shell bootstrapped before as a new session, and removed the Windows-only code paths.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/bash_body.sh"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
@@ -351,7 +351,7 @@ path = ["app/assets/bundled/bootstrap/fish.sh"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: added keepalives to SSH wrapper connections that set none, and dropped the Windows ConPTY/WSL init path.
+# Modified by Tianyu (Sky) Lu in 2026: added keepalives to SSH wrapper connections that set none, rejoined a shell bootstrapped before as a new session, and dropped the Windows ConPTY/WSL init path.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/zsh_body.sh"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]

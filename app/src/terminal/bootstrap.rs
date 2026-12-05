@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: rejoined subshells bootstrapped before, and dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Cow;
 
@@ -244,7 +244,12 @@ pub fn init_subshell_command(
         Some(shell_type) => {
             let subshell_script =
                 init_subshell_script_for_shell(shell_type, &crate::ASSETS, vars, session_id, ctx);
-            format!(r#" [ -z $WARP_BOOTSTRAPPED ] && eval '{subshell_script}'"#)
+            match rejoin_subshell_script_for_shell(shell_type, &crate::ASSETS, session_id) {
+                Some(rejoin_script) => format!(
+                    r#" if [ -z "$WARP_BOOTSTRAPPED" ]; then eval '{subshell_script}'; else eval '{rejoin_script}'; fi"#
+                ),
+                None => format!(r#" [ -z $WARP_BOOTSTRAPPED ] && eval '{subshell_script}'"#),
+            }
         }
         None => init_subshell_script_for_unknown_shell(&crate::ASSETS, session_id),
     }
@@ -293,6 +298,27 @@ fn init_subshell_script_for_shell(
 
     // Combine the environment setup script with the shell-specific init script
     format!("{env_setup_script} {shell_init_script}")
+}
+
+/// Returns the script that joins a shell bootstrapped before (one in a zmx session attached
+/// again) as a subshell of a new session, for the shells whose bootstrap script can answer it.
+///
+/// The returned script is one line and has escaped single-quotes for the purposes of being passed
+/// as a single-quoted argument to 'eval'.
+fn rejoin_subshell_script_for_shell(
+    shell_type: ShellType,
+    assets: &dyn AssetProvider,
+    session_id: SessionId,
+) -> Option<String> {
+    let file = match shell_type {
+        ShellType::Bash => "bundled/bootstrap/bash_rejoin_subshell.sh",
+        ShellType::Zsh => "bundled/bootstrap/zsh_rejoin_subshell.sh",
+        ShellType::Fish | ShellType::PowerShell => return None,
+    };
+    Some(
+        load_and_escape_script(file, assets)
+            .replace(SESSION_ID_PLACEHOLDER, &session_id.as_u64().to_string()),
+    )
 }
 
 /// Returns the init subshell script for an unknown shell which detects the shell type.

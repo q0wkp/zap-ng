@@ -235,6 +235,9 @@ if [[ -z $WARP_BOOTSTRAPPED ]]; then
   # Note that this is very performance sensitive code, so try not to
   # invoke any external commands in here.
   warp_preexec () {
+      # While a rejoined shell waits for the bootstrap script, its hooks would report the
+      # session it was bootstrapped for: stay silent until the script reports the new one.
+      [[ -n "$WARP_REJOINING" ]] && return
       local warp_escaped_command="$(warp_escape_json $1)"
       warp_send_json_message "{\"hook\": \"Preexec\", \"value\": {\"command\": \"$warp_escaped_command\", \"session_id\": $WARP_SESSION_ID}}"
 
@@ -298,6 +301,9 @@ if [[ -z $WARP_BOOTSTRAPPED ]]; then
       # previously run user command (as opposed to any of the commands executed
       # in this function below).
       local exit_code=$?
+      # While a rejoined shell waits for the bootstrap script, its hooks would report the
+      # session it was bootstrapped for: stay silent until the script reports the new one.
+      [[ -n "$WARP_REJOINING" ]] && return
       local next_block_id="precmd-$WARP_SESSION_ID-$((block_id++))"
 
       warp_send_json_message "{\"hook\": \"CommandFinished\", \"value\": {\"exit_code\": $exit_code, \"next_block_id\": \"$next_block_id\", \"session_id\": $WARP_SESSION_ID}}"
@@ -1557,5 +1563,11 @@ esac
     local escaped_json="{\"hook\": \"Bootstrapped\", \"value\": {\"histfile\": \"$escaped_histfile\", \"session_id\": $WARP_SESSION_ID, \"shell\": \"zsh\", \"home_dir\": \"$HOME\", \"path\": \"$escaped_path\", \"cdpath\": \"$escaped_cdpath\", \"editor\": \"$escaped_editor\", \"env_var_names\":  \"$env_var_names\", \"abbreviations\": \"$escaped_abbrs\", \"aliases\": \"$escaped_aliases\", \"function_names\": \"$function_names\",  \"builtins\": \"$escaped_builtins\",  \"keywords\": \"$escaped_keywords\", \"shell_version\": \"$ZSH_VERSION\", \"shell_options\": \"$shell_options\", \"rcfiles_start_time\": \"$rcfiles_start_time\", \"rcfiles_end_time\": \"$rcfiles_end_time\", \"shell_plugins\": \"$escaped_shell_plugins\", \"os_category\": \"$os_category\", \"linux_distribution\": \"$linux_distribution\", \"shell_path\": \"$escaped_shell_path\"}}"
     warp_send_json_message "$escaped_json"
   }
+  warp_bootstrapped
+else
+  # A shell bootstrapped before, which a new terminal session joins (a zmx session attached
+  # again): the rejoin script gave it the new session's ID, and it only reports that it is
+  # ready.
+  unset WARP_REJOINING
   warp_bootstrapped
 fi

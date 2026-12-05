@@ -4,8 +4,9 @@
 use super::{
     age, attach_command, detach_session_command, is_valid_session_name, kill_session_command,
     list_details_command, list_sessions_command, parse_session_list, parse_session_names,
-    runs_attach, short_path, switch_session_command, Age, SessionInfo,
+    runs_attach, short_path, switch_session_command, warpifiable_shell, Age, SessionInfo,
 };
+use crate::terminal::shell::ShellType;
 
 #[test]
 fn finds_the_program_given_to_attach() {
@@ -214,4 +215,18 @@ fn session_names_must_make_a_file_name() {
     assert!(!is_valid_session_name(""));
     assert!(!is_valid_session_name("a/b"));
     assert!(!is_valid_session_name(".."));
+}
+
+#[test]
+fn bash_and_zsh_in_the_foreground_are_warpified() {
+    assert_eq!(warpifiable_shell("bash"), Some(ShellType::Bash));
+    assert_eq!(warpifiable_shell("-zsh"), Some(ShellType::Zsh));
+    assert_eq!(warpifiable_shell("/bin/zsh"), Some(ShellType::Zsh));
+}
+
+#[test]
+fn other_foreground_programs_are_not_warpified() {
+    for program in ["fish", "vim", "claude", "bashtop", ""] {
+        assert_eq!(warpifiable_shell(program), None, "{program}");
+    }
 }

@@ -254,6 +254,9 @@ if [ -z "$WARP_BOOTSTRAPPED" ]; then
     # Note that this is very performance sensitive code, so try not to
     # invoke any external commands in here.
     warp_preexec () {
+        # While a rejoined shell waits for the bootstrap script, its hooks would report the
+        # session it was bootstrapped for: stay silent until the script reports the new one.
+        [[ -n "$WARP_REJOINING" ]] && return
         # Use the $BASH_COMMAND environment variable instead of $1, which is passed in by bash_preeexec.
         #
         # Bash_preexec intends to pass the command to preexec functions (as $1), but it utilizes session
@@ -417,6 +420,9 @@ if [ -z "$WARP_BOOTSTRAPPED" ]; then
         # executed within this block instead of the actual last
         # command that was run.
         local exit_code=$?
+        # While a rejoined shell waits for the bootstrap script, its hooks would report the
+        # session it was bootstrapped for: stay silent until the script reports the new one.
+        [[ -n "$WARP_REJOINING" ]] && return
         local next_block_id="precmd-$WARP_SESSION_ID-$((block_id++))"
         if [ "$WARP_IN_MSYS2" = true ]; then
           warp_send_hook_via_kv_pairs_start "CommandFinished"
@@ -1423,5 +1429,11 @@ esac
           warp_send_json_message "$escaped_json"
         fi
     }
+    warp_bootstrapped
+else
+    # A shell bootstrapped before, which a new terminal session joins (a zmx session attached
+    # again): the rejoin script gave it the new session's ID, and it only reports that it is
+    # ready.
+    unset WARP_REJOINING
     warp_bootstrapped
 fi
