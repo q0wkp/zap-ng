@@ -5874,3 +5874,8 @@ terminal-workflow-a11y-selected-argument = 已选择工作流参数 { $name }
 terminal-a11y-executed = 已执行：{ $command }
 terminal-voice-listening = 正在聆听…
 terminal-voice-transcribing = 正在转写…
+## ANCHOR-I18N-SETTINGS-SEARCH
+# Files: app/src/settings_view/settings_page.rs
+# Words of the interface language that no setting's label contains, each with the English search
+# terms it stands for: `word: term term; word: term`. English needs none.
+settings-search-synonyms = 背景: background; 配色: theme; 皮肤: theme; 暗色: theme; 亮色: theme; 夜间: theme; 提示符: ps1; 提示音: bell; 铃声: bell; 热键: hotkey; 键位: keybindings shortcuts; 放大: zoom; 毛玻璃: blur; 剪切板: clipboard; 自动完成: autocomplete completions

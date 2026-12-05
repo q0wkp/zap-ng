@@ -6077,3 +6077,8 @@ terminal-workflow-a11y-selected-argument = Selected Workflow argument { $name }
 terminal-a11y-executed = Executed: { $command }
 terminal-voice-listening = Listening...
 terminal-voice-transcribing = Transcribing...
+## ANCHOR-I18N-SETTINGS-SEARCH
+# Files: app/src/settings_view/settings_page.rs
+# Words of the interface language that no setting's label contains, each with the English search
+# terms it stands for: `word: term term; word: term`. English needs none.
+settings-search-synonyms = {""}
