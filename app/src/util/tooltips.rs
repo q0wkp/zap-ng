@@ -141,18 +141,18 @@ where
                 redaction,
                 TooltipRedaction::SecretNotSentToLLMMessaging { .. }
             ) {
-                "This wasn't included in the AI conversation."
+                crate::t!("util-tooltip-secret-not-sent")
             } else {
-                "This won't be included in any AI conversations or shared blocks."
+                crate::t!("util-tooltip-secret-will-not-be-sent")
             };
 
             // Generate the appropriate message based on secret level
             let secret_message = match secret_level {
                 Some(SecretLevel::Enterprise) => {
-                    "Pattern matched your organization's secret redaction regex list."
+                    crate::t!("util-tooltip-secret-matched-org")
                 }
-                Some(SecretLevel::User) => "Pattern matched your secret redaction regex list.",
-                None => "Pattern matched the secret redaction regex list.",
+                Some(SecretLevel::User) => crate::t!("util-tooltip-secret-matched-user"),
+                None => crate::t!("util-tooltip-secret-matched-default"),
             };
 
             tooltip.add_child(

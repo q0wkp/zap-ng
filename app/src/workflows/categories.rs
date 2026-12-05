@@ -124,7 +124,7 @@ impl WorkflowViewType {
         let mut container = Container::new(
             appearance
                 .ui_builder()
-                .span(self.as_str(category_names).to_string())
+                .span(self.as_str(category_names))
                 .with_style(UiComponentStyles {
                     font_weight: Some(font_weight),
                     font_color: Some(appearance.theme().main_text_color(bg_color).into_solid()),
@@ -152,26 +152,28 @@ impl WorkflowViewType {
             .finish()
     }
 
-    fn as_str<'a>(&self, category_names: &'a [String]) -> &'a str {
+    fn as_str(&self, category_names: &[String]) -> String {
         match self {
-            WorkflowViewType::All => "All",
-            WorkflowViewType::LocalPersonal => "My Workflows",
-            WorkflowViewType::Project => "Repository Workflows",
-            WorkflowViewType::Category { category_index, .. } => &category_names[*category_index],
+            WorkflowViewType::All => crate::t!("workflow-categories-all"),
+            WorkflowViewType::LocalPersonal => crate::t!("workflow-categories-mine"),
+            WorkflowViewType::Project => crate::t!("workflow-categories-repository"),
+            WorkflowViewType::Category { category_index, .. } => {
+                category_names[*category_index].clone()
+            }
         }
     }
 
     fn as_accessibility_contents(&self, category_names: &[String]) -> AccessibilityContent {
         let a11y_content = match self {
             WorkflowViewType::Category { .. } => {
-                format!(
-                    "Showing workflows with category {}",
-                    self.as_str(category_names)
+                crate::t!(
+                    "workflow-categories-a11y-showing-category",
+                    category = self.as_str(category_names)
                 )
             }
-            WorkflowViewType::All => "Showing all workflows".into(),
-            WorkflowViewType::LocalPersonal => "Showing my workflows".into(),
-            WorkflowViewType::Project => "Showing project workflows".into(),
+            WorkflowViewType::All => crate::t!("workflow-categories-a11y-showing-all"),
+            WorkflowViewType::LocalPersonal => crate::t!("workflow-categories-a11y-showing-mine"),
+            WorkflowViewType::Project => crate::t!("workflow-categories-a11y-showing-project"),
         };
 
         AccessibilityContent::new_without_help(a11y_content, WarpA11yRole::UserAction)
@@ -692,10 +694,18 @@ impl CategoriesView {
         if let Some(workflow_for_render) =
             self.filtered_workflows().nth(self.selected_workflow_index)
         {
-            let a11y_content_text = format!(
-                "Selected {} {}",
-                workflow_for_render.workflow_type.as_workflow().name(),
-                workflow_for_render.workflow_type.as_workflow().content()
+            let a11y_content_text = crate::t!(
+                "workflow-categories-a11y-selected",
+                name = workflow_for_render
+                    .workflow_type
+                    .as_workflow()
+                    .name()
+                    .to_string(),
+                content = workflow_for_render
+                    .workflow_type
+                    .as_workflow()
+                    .content()
+                    .to_string()
             );
             ctx.emit_a11y_content(AccessibilityContent::new_without_help(
                 a11y_content_text,
@@ -732,16 +742,17 @@ impl CategoriesView {
 
     fn render_empty_list_placeholder(&self, appearance: &Appearance) -> Box<dyn Element> {
         let no_workflows_text =
-            CategoriesView::text_label("No matching workflows found.", appearance);
+            CategoriesView::text_label(crate::t!("workflow-categories-no-match"), appearance);
 
-        let mut workflow_documentation_link_text =
-            Flex::row().with_child(CategoriesView::text_label("Try ", appearance));
+        let mut workflow_documentation_link_text = Flex::row().with_child(
+            CategoriesView::text_label(crate::t!("workflow-categories-try-prefix"), appearance),
+        );
 
         workflow_documentation_link_text.add_child(
             appearance
                 .ui_builder()
                 .link(
-                    "creating your own workflow".into(),
+                    crate::t!("workflow-categories-try-link"),
                     Some("".into()),
                     None,
                     self.link_mouse_state_handles
@@ -916,7 +927,7 @@ impl CategoriesView {
         let theme = appearance.theme();
         workflow_types_list.add_child(
             Container::new(Self::workflow_types_label(
-                "Categories",
+                crate::t!("workflow-categories-heading"),
                 Some(theme.sub_text_color(theme.surface_2()).into_solid()),
                 appearance.ui_builder(),
             ))
@@ -1181,8 +1192,8 @@ impl View for CategoriesView {
 
     fn accessibility_contents(&self, _: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new(
-            "Workflows",
-            "Search or use arrow up and arrow down keys to navigate and find a workflow. Use enter to confirm the workflow and esc to quit.",
+            crate::t!("workflow-categories-a11y-title"),
+            crate::t!("workflow-categories-a11y-help"),
             WarpA11yRole::MenuRole,
         ))
     }
@@ -1218,7 +1229,9 @@ impl View for CategoriesView {
 
 impl VoltronFeatureViewMeta for CategoriesView {
     fn editor_placeholder_text(&self) -> &'static str {
-        "Search workflows"
+        static PLACEHOLDER: std::sync::LazyLock<&'static str> =
+            std::sync::LazyLock::new(|| crate::t_static!("workflow-categories-search-placeholder"));
+        *PLACEHOLDER
     }
 
     fn custom_action() -> Option<CustomAction> {

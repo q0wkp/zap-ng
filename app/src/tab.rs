@@ -578,9 +578,12 @@ impl TabData {
         }
 
         let (label, action) = if self.pinned {
-            ("Unpin tab", WorkspaceAction::UnpinTab(index))
+            (
+                crate::t!("menu-tab-unpin"),
+                WorkspaceAction::UnpinTab(index),
+            )
         } else {
-            ("Pin tab", WorkspaceAction::PinTab(index))
+            (crate::t!("menu-tab-pin"), WorkspaceAction::PinTab(index))
         };
         vec![MenuItemFields::new(label)
             .with_on_select_action(action)

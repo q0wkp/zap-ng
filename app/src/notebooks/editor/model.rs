@@ -1416,7 +1416,10 @@ impl NotebooksEditorModel {
 
         if let Some(command) = child_model.executable_command(ctx) {
             ctx.emit_a11y_content(AccessibilityContent::new_without_help(
-                format!("Selected workflow: {command}"),
+                crate::t!(
+                    "notebook-a11y-selected-workflow",
+                    command = command.to_string()
+                ),
                 WarpA11yRole::TextareaRole,
             ));
         }

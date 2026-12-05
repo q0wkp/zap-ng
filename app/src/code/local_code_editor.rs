@@ -877,7 +877,7 @@ impl LocalCodeEditorView {
                         Shrinkable::new(
                             1.,
                             Text::new_inline(
-                                "Add as context",
+                                crate::t!("code-editor-add-as-context"),
                                 appearance.ui_font_family(),
                                 appearance.ui_font_size(),
                             )
@@ -1158,7 +1158,7 @@ pub fn render_unsaved_changes_banner(
             Shrinkable::new(
                 1.,
                 Text::new(
-                    "This file has saved changes that are not reflected here.",
+                    crate::t!("code-editor-stale-file-banner"),
                     appearance.ui_font_family(),
                     appearance.ui_font_size(),
                 )
@@ -1255,7 +1255,7 @@ pub fn render_remote_disconnected_banner(appearance: &Appearance) -> Box<dyn Ele
             Shrinkable::new(
                 1.,
                 Text::new(
-                    "Remote host disconnected. You will not be able to see updates and save changes.",
+                    crate::t!("code-editor-remote-disconnected-banner"),
                     appearance.ui_font_family(),
                     appearance.ui_font_size(),
                 )

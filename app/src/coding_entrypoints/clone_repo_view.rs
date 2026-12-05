@@ -25,10 +25,7 @@ pub enum CloneRepoEvent {
 impl CloneRepoView {
     pub fn new(is_ftux: bool, ctx: &mut ViewContext<Self>) -> Self {
         let editor = ctx.add_typed_action_view(|ctx| {
-            GlowingEditor::new(
-                "Provide a repository URL e.g. \"git@github.com:username/project.git\"",
-                ctx,
-            )
+            GlowingEditor::new(crate::t!("coding-clone-repo-placeholder"), ctx)
         });
 
         ctx.subscribe_to_view(&editor, move |me, _, event, ctx| {

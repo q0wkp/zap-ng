@@ -122,7 +122,10 @@ impl RenderableBlock for RenderableTaskList {
         self.placeholder
             .layout(&self.viewport_item, model, ctx, app, |block| {
                 placeholder::Options {
-                    text: "To-do list",
+                    text: crate::localization::localized_static(
+                        "todo-list-placeholder",
+                        "To-do list",
+                    ),
                     block_style: match block {
                         BlockItem::TaskList {
                             indent_level,

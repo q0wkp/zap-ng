@@ -8,6 +8,7 @@ use warp_core::send_telemetry_from_ctx;
 use warp_errors::report_error;
 use warpui_core::{Entity, ModelContext};
 
+use crate::localization::localized;
 use crate::telemetry::OnboardingEvent;
 use crate::OnboardingIntention;
 
@@ -416,10 +417,10 @@ impl OnboardingCalloutModel {
             }
             UniversalInputCalloutState::TalkToAgent
             | UniversalInputCalloutState::Complete(FinalState::Submit) => {
-                OnboardingQuery::AgentPrompt(
-                    "What tests exist in this repo, how are they structured, and what do they cover?"
-                        .to_string(),
-                )
+                OnboardingQuery::AgentPrompt(localized(
+                    "onboarding-callout-query-tests",
+                    "What tests exist in this repo, how are they structured, and what do they cover?",
+                ))
             }
             UniversalInputCalloutState::Complete(_) => OnboardingQuery::None,
         }
@@ -428,14 +429,18 @@ impl OnboardingCalloutModel {
     fn prompt_for_agent_modality(&self, state: AgentModalityCalloutState) -> OnboardingQuery {
         match state {
             AgentModalityCalloutState::Off => OnboardingQuery::None,
-            AgentModalityCalloutState::TerminalMode => {
-                OnboardingQuery::TerminalCommand("Run a command...".to_string())
-            }
+            AgentModalityCalloutState::TerminalMode => OnboardingQuery::TerminalCommand(localized(
+                "onboarding-callout-query-run-command",
+                "Run a command...",
+            )),
             AgentModalityCalloutState::AgentMode => {
                 if self.has_project {
                     OnboardingQuery::AgentPrompt("/init".to_string())
                 } else {
-                    OnboardingQuery::AgentPrompt("Tell the agent what to build...".to_string())
+                    OnboardingQuery::AgentPrompt(localized(
+                        "onboarding-callout-query-build",
+                        "Tell the agent what to build...",
+                    ))
                 }
             }
             // All completion states should return None so the input gets cleared

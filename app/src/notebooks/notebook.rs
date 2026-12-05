@@ -792,10 +792,7 @@ impl NotebookView {
                 let window_id = ctx.window_id();
                 ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
                     toast_stack.add_ephemeral_toast(
-                        DismissibleToast::error(
-                            "This notebook cannot be saved because its content contains secrets"
-                                .to_string(),
-                        ),
+                        DismissibleToast::error(crate::t!("notebook-content-contains-secrets")),
                         window_id,
                         ctx,
                     );
@@ -1713,10 +1710,7 @@ impl NotebookView {
                 let window_id = ctx.window_id();
                 ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
                     toast_stack.add_ephemeral_toast(
-                        DismissibleToast::error(
-                            "This notebook cannot be saved because its title contains secrets"
-                                .to_string(),
-                        ),
+                        DismissibleToast::error(crate::t!("notebook-title-contains-secrets")),
                         window_id,
                         ctx,
                     );
@@ -1793,8 +1787,8 @@ impl NotebookView {
 
     fn run_notebook_workflow(&self, workflow: &NotebookWorkflow, ctx: &mut ViewContext<Self>) {
         // If the notebook workflow was anonymous, synthesize metadata for it.
-        let workflow_type =
-            workflow.named_workflow(|| Some(format!("Command from {}", self.title(ctx))));
+        let workflow_type = workflow
+            .named_workflow(|| Some(crate::t!("notebook-command-from", name = self.title(ctx))));
 
         let notebook_id = self.server_id(ctx);
         let source = workflow.source.unwrap_or_else(|| {
@@ -1898,9 +1892,9 @@ impl NotebookView {
         let mut stack = Stack::new();
 
         let text = if deleted {
-            "You no longer have access to this notebook"
+            crate::t!("notebook-no-longer-accessible")
         } else {
-            "Notebook was moved to trash"
+            crate::t!("notebook-moved-to-trash")
         };
         stack.add_child(
             Align::new(

@@ -97,7 +97,7 @@ pub struct Button {
 impl Button {
     pub fn next(handler: MouseEventHandler) -> Self {
         Self {
-            text: Cow::Borrowed("Next"),
+            text: Cow::Owned(crate::localization::localized("common-next", "Next")),
             keystroke: Some(Keystroke {
                 key: "enter".into(),
                 ..Default::default()

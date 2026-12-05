@@ -19,7 +19,29 @@ pub use warpui::text::point::Point;
 use warpui::AppContext;
 
 pub fn init(app: &mut AppContext) {
+    warp_editor::localization::set_localizer(rich_text_editor_text);
     view::init(app);
+}
+
+/// The text the rich text editor crate shows, in the user's language.
+fn rich_text_editor_text(key: &str, count: Option<usize>) -> Option<String> {
+    let count = count.unwrap_or_default();
+    Some(match key {
+        "image-too-large" => crate::t!("editor-rich-image-too-large"),
+        "embed-not-found" => crate::t!("editor-rich-embed-not-found"),
+        "unmodified-lines" => crate::t!("editor-rich-unmodified-lines", count = count),
+        "expand-all-lines" => crate::t!("editor-rich-expand-all-lines"),
+        "mermaid-rendering" => crate::t!("editor-rich-mermaid-rendering"),
+        "mermaid-syntax-error" => crate::t!("editor-rich-mermaid-syntax-error"),
+        "mermaid-failed" => crate::t!("editor-rich-mermaid-failed"),
+        "paragraph-placeholder" => crate::t!("editor-rich-paragraph-placeholder"),
+        "paragraph-placeholder-without-slash" => {
+            crate::t!("editor-rich-paragraph-placeholder-without-slash")
+        }
+        "todo-list-placeholder" => crate::t!("editor-rich-todo-list-placeholder"),
+        "list-placeholder" => crate::t!("editor-rich-list-placeholder"),
+        _ => return None,
+    })
 }
 
 trait RangeExt<T> {

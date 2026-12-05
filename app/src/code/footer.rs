@@ -123,9 +123,9 @@ impl CodeFooterView {
             button.set_disabled(!is_ai_enabled, ctx);
             button.set_tooltip(
                 Some(if is_ai_enabled {
-                    "Open agent input with the /update-tab-config skill"
+                    crate::t!("code-footer-tab-config-skill-tooltip")
                 } else {
-                    "Enable AI to use the /update-tab-config skill"
+                    crate::t!("code-footer-tab-config-skill-disabled-tooltip")
                 }),
                 ctx,
             );
@@ -201,7 +201,7 @@ impl View for CodeFooterView {
                 Self::render_status_text(
                     theme,
                     appearance,
-                    "Use Oz to update this config".to_string(),
+                    crate::t!("code-footer-tab-config-hint"),
                 ),
             )
             .finish(),

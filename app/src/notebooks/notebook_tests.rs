@@ -187,6 +187,7 @@ async fn ensure_saved(app: &mut App, notebook_view: &ViewHandle<NotebookView>) {
 /// Test that command-block execution events are correctly translated into workflows.
 #[test]
 fn test_command_block_dispatches_event() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         initial_load(&mut app, []).await;
@@ -580,6 +581,7 @@ fn test_close_unmodified() {
 
 #[test]
 fn test_untitled_notebook() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         let (_, notebook, _) = create_notebook(&mut app);

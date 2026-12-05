@@ -619,7 +619,7 @@ impl CodeEditorView {
                 let trimmed = input.trim().to_string();
                 if trimmed.is_empty() {
                     self.goto_line_dialog.update(ctx, |dialog, ctx| {
-                        dialog.set_error("Please enter a line number".to_string(), ctx);
+                        dialog.set_error(crate::t!("code-goto-line-empty"), ctx);
                     });
                     return;
                 }
@@ -631,7 +631,7 @@ impl CodeEditorView {
                     Ok(n) if n >= 1 => n,
                     _ => {
                         self.goto_line_dialog.update(ctx, |dialog, ctx| {
-                            dialog.set_error("Please enter a valid line number".to_string(), ctx);
+                            dialog.set_error(crate::t!("code-goto-line-invalid-line"), ctx);
                         });
                         return;
                     }
@@ -641,10 +641,7 @@ impl CodeEditorView {
                         Ok(n) => Some(n),
                         Err(_) => {
                             self.goto_line_dialog.update(ctx, |dialog, ctx| {
-                                dialog.set_error(
-                                    "Please enter a valid column number".to_string(),
-                                    ctx,
-                                );
+                                dialog.set_error(crate::t!("code-goto-line-invalid-column"), ctx);
                             });
                             return;
                         }

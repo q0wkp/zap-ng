@@ -62,8 +62,8 @@ pub enum UnrenderableReason {
 impl fmt::Display for UnrenderableReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::DiffTooLarge => write!(f, "Diff is too large to render"),
-            Self::FileTooLarge => write!(f, "File is too large to render"),
+            Self::DiffTooLarge => f.write_str(&crate::t!("code-review-diff-too-large")),
+            Self::FileTooLarge => f.write_str(&crate::t!("code-review-file-too-large")),
         }
     }
 }

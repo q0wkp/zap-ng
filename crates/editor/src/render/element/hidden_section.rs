@@ -66,11 +66,13 @@ impl RenderableHiddenSection {
             let mouse_over = state.is_mouse_over_element();
 
             let lines = line_count.as_usize();
-            let label = if lines == 1 {
-                "1 unmodified line".to_string()
-            } else {
-                format!("{lines} unmodified lines")
-            };
+            let label = crate::localization::localized_count("unmodified-lines", lines, || {
+                if lines == 1 {
+                    "1 unmodified line".to_string()
+                } else {
+                    format!("{lines} unmodified lines")
+                }
+            });
             let label_char_count = label.chars().count();
 
             let mut text = Text::new_inline(label, font_family, font_size)
@@ -98,7 +100,10 @@ impl RenderableHiddenSection {
             if state.is_hovered() {
                 let tooltip = appearance
                     .ui_builder()
-                    .tool_tip("Expand all lines".to_string())
+                    .tool_tip(crate::localization::localized(
+                        "expand-all-lines",
+                        "Expand all lines",
+                    ))
                     .build()
                     .finish();
                 stack.add_positioned_overlay_child(

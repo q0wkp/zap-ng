@@ -32,10 +32,7 @@ use super::view::{EditorViewEvent, RichTextEditorView};
 use crate::appearance::Appearance;
 use crate::editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions, TextOptions};
 use crate::ui_components::icons::Icon;
-use crate::view_components::find::{
-    CASE_SENSITIVE_LABEL, CASE_SENSITIVE_TOOLTIP, FIND_BAR_WIDTH, REGEX_TOGGLE_LABEL,
-    REGEX_TOGGLE_TOOLTIP,
-};
+use crate::view_components::find::{CASE_SENSITIVE_LABEL, FIND_BAR_WIDTH, REGEX_TOGGLE_LABEL};
 
 /// View for the find bar within a notebook.
 pub struct FindBar {
@@ -192,7 +189,7 @@ impl FindBar {
         if searcher.has_query() {
             let match_count = searcher.match_count();
             let text = if match_count == 0 {
-                "No matches".to_string()
+                crate::t!("notebook-find-no-matches")
             } else {
                 let mut text = String::new();
                 match searcher.selected_match() {
@@ -416,7 +413,7 @@ impl View for FindBar {
                 ),
                 self.render_toggle_button(
                     REGEX_TOGGLE_LABEL,
-                    REGEX_TOGGLE_TOOLTIP,
+                    &crate::t!("code-find-regex-tooltip"),
                     FindBarAction::ToggleRegex,
                     searcher.is_regex(),
                     self.button_handles.regex_toggle.clone(),
@@ -425,7 +422,7 @@ impl View for FindBar {
                 ),
                 self.render_toggle_button(
                     CASE_SENSITIVE_LABEL,
-                    CASE_SENSITIVE_TOOLTIP,
+                    &crate::t!("code-find-case-sensitive-tooltip"),
                     FindBarAction::ToggleCaseSensitive,
                     searcher.is_case_sensitive(),
                     self.button_handles.case_sensitive_toggle.clone(),
@@ -540,21 +537,23 @@ impl TypedActionView for FindBar {
         let text = match action {
             FindBarAction::ToggleRegex => {
                 if self.searcher.as_ref(ctx).is_regex() {
-                    "Enable regex search"
+                    crate::t!("notebook-find-a11y-enable-regex")
                 } else {
-                    "Disable regex search"
+                    crate::t!("notebook-find-a11y-disable-regex")
                 }
             }
             FindBarAction::ToggleCaseSensitive => {
                 if self.searcher.as_ref(ctx).is_case_sensitive() {
-                    "Enable case-sensitive search"
+                    crate::t!("notebook-find-a11y-enable-case-sensitive")
                 } else {
-                    "Disable case-sensitive search"
+                    crate::t!("notebook-find-a11y-disable-case-sensitive")
                 }
             }
-            FindBarAction::FocusNextMatch => "Focus next match",
-            FindBarAction::FocusPreviousMatch => "Focus previous match",
-            FindBarAction::Close => "Close find bar",
+            FindBarAction::FocusNextMatch => crate::t!("keybinding-desc-nbeditor-next-find-match"),
+            FindBarAction::FocusPreviousMatch => {
+                crate::t!("keybinding-desc-nbeditor-previous-find-match")
+            }
+            FindBarAction::Close => crate::t!("notebook-find-a11y-close"),
         };
         Some(AccessibilityContent::new_without_help(
             text,
