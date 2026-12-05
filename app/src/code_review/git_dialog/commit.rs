@@ -43,9 +43,6 @@ pub enum CommitSubAction {
 }
 
 const EDITOR_MIN_HEIGHT: f32 = 72.;
-/// Loading-state label while the commit / chain runs. Static because the shared
-/// button API currently stores borrowed labels.
-const LOADING_LABEL: &str = "Committing\u{2026}";
 pub struct CommitState {
     pub(super) intent: CommitChainMode,
     include_unstaged: bool,
@@ -77,9 +74,15 @@ pub(super) fn new_state(
     // whether or not the branch already has an upstream — but the label
     // and icon flip to communicate the user-visible difference.
     let (push_label, push_icon) = if has_upstream {
-        ("Commit and push", Icon::ArrowUp)
+        (
+            crate::t!("code-review-git-dialog-commit-and-push"),
+            Icon::ArrowUp,
+        )
     } else {
-        ("Commit and publish", Icon::UploadCloud)
+        (
+            crate::t!("code-review-git-dialog-commit-and-publish"),
+            Icon::UploadCloud,
+        )
     };
     // If AI autogen is on, the dialog opens with "Generating\u{2026}" and a
     // background request fills the editor when it resolves. Otherwise, we
@@ -217,11 +220,11 @@ fn has_committable_changes(state: &CommitState) -> bool {
 
 /// Returns a tooltip to show on the disabled Confirm button when the
 /// user needs to take action, or `None` when no tooltip is needed.
-pub(super) fn confirm_tooltip(state: &CommitState, app: &AppContext) -> Option<&'static str> {
+pub(super) fn confirm_tooltip(state: &CommitState, app: &AppContext) -> Option<String> {
     // Only nudge for a missing message; an empty Changes box is self-evident,
     // and gating a tooltip on it would also flash during the open-time load.
     if has_committable_changes(state) && commit_message(state, app).is_none() {
-        return Some("Enter a commit message");
+        return Some(crate::t!("code-review-git-dialog-enter-commit-message"));
     }
     None
 }
@@ -307,7 +310,7 @@ pub(super) fn start_confirm(me: &mut GitDialog, ctx: &mut ViewContext<GitDialog>
     // user has it enabled (ignored for commit-only / commit-and-push).
     let autogenerate_pr_content = false;
 
-    me.set_loading(LOADING_LABEL, ctx);
+    me.set_loading(crate::t!("code-review-committing-loading"), ctx);
 
     // Lock the commit message editor while the async op is in flight.
     message_editor.update(ctx, |editor, ctx| {
@@ -338,9 +341,9 @@ pub(super) fn finish_commit_chain(
         Ok(Some(pr)) => show_pr_created_toast(pr, ctx),
         Ok(None) => {
             let msg = if matches!(intent, CommitChainMode::CommitOnly) {
-                "Changes successfully committed."
+                crate::t!("code-review-git-dialog-committed-toast")
             } else {
-                "Changes committed and pushed."
+                crate::t!("code-review-git-dialog-committed-and-pushed-toast")
             };
             show_toast(msg, ctx);
         }
@@ -454,7 +457,7 @@ fn render_changes_section(state: &CommitState, appearance: &Appearance) -> Box<d
     let sub_color = theme.sub_text_color(theme.surface_1()).into_solid();
 
     let changes_label = Text::new(
-        "Changes",
+        crate::t!("code-review-git-dialog-changes-label"),
         appearance.ui_font_family(),
         appearance.ui_font_size(),
     )
@@ -462,7 +465,7 @@ fn render_changes_section(state: &CommitState, appearance: &Appearance) -> Box<d
     .finish();
 
     let include_label = Text::new(
-        "Include unstaged",
+        crate::t!("code-review-git-dialog-include-unstaged"),
         appearance.ui_font_family(),
         appearance.ui_font_size(),
     )

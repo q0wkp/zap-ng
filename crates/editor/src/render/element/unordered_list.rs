@@ -81,7 +81,7 @@ impl RenderableBlock for RenderableBulletList {
                     _ => ListIndentLevel::One,
                 };
                 placeholder::Options {
-                    text: "List",
+                    text: crate::localization::localized_static("list-placeholder", "List"),
                     block_style: BufferBlockStyle::UnorderedList { indent_level },
                 }
             })

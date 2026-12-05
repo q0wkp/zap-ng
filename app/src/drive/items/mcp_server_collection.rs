@@ -32,7 +32,7 @@ impl WarpDriveMCPServerCollection {
 
 impl WarpDriveItem for WarpDriveMCPServerCollection {
     fn display_name(&self) -> Option<String> {
-        Some("MCP Servers".to_string())
+        Some(crate::t!("drive-object-type-mcp-servers"))
     }
 
     fn metadata(&self) -> Option<&CloudObjectMetadata> {

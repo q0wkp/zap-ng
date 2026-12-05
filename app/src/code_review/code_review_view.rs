@@ -209,9 +209,9 @@ where
     .with_tooltip(move || {
         ui_builder
             .tool_tip(if is_sidebar_expanded {
-                "Hide file navigation".to_owned()
+                crate::t!("code-review-tooltip-hide-file-navigation")
             } else {
-                "Show file navigation".to_owned()
+                crate::t!("code-review-tooltip-show-file-navigation")
             })
             .build()
             .finish()
@@ -271,10 +271,9 @@ const COMMENT_EDITOR_SCROLL_BUFFER: f32 = 200.0;
 
 pub fn get_discard_button_disabled_tooltip(git_operation_blocked: bool) -> String {
     if git_operation_blocked {
-        "Cannot discard changes while a git operation (merge, rebase, etc.) is in progress"
-            .to_string()
+        crate::t!("code-review-discard-blocked-by-git-operation")
     } else {
-        "No changes to discard".to_string()
+        crate::t!("code-review-no-changes-to-discard")
     }
 }
 
@@ -282,7 +281,7 @@ pub fn get_discard_button_disabled_tooltip(git_operation_blocked: bool) -> Strin
 /// live shortcut for `code_review:toggle_file_navigation` when one is bound.
 fn file_nav_button_tooltip(is_sidebar_expanded: bool, app: &AppContext) -> String {
     let label = if is_sidebar_expanded {
-        "Hide file navigation".to_string()
+        crate::t!("code-review-tooltip-hide-file-navigation")
     } else {
         crate::t!("code-review-tooltip-show-file-navigation")
     };
@@ -1288,7 +1287,7 @@ impl CodeReviewView {
 
         // 1. Always add "Uncommitted changes" first.
         targets.push(DiffTarget::new(
-            "Uncommitted changes",
+            crate::t!("code-review-uncommitted-changes"),
             DiffMode::Head,
             matches!(current_mode, DiffMode::Head),
         ));
@@ -2360,7 +2359,7 @@ impl CodeReviewView {
         let discard_tooltip_text = if git_operation_blocked {
             get_discard_button_disabled_tooltip(git_operation_blocked)
         } else {
-            "Discard changes".to_string()
+            crate::t!("code-review-discard-changes")
         };
 
         let mut file_states = vec![];
@@ -3385,7 +3384,7 @@ impl CodeReviewView {
     fn render_placeholder_header(appearance: &Appearance) -> Box<dyn Element> {
         let theme = appearance.theme();
 
-        let header_text = "Loading open changes...";
+        let header_text = crate::t!("code-review-loading-open-changes");
         let loading_icon = Icon::Loading
             .to_warpui_icon(warp_core::ui::theme::Fill::Solid(
                 internal_colors::neutral_6(theme),
@@ -3539,7 +3538,7 @@ impl CodeReviewView {
             )
             .with_child(
                 Text::new(
-                    "Error loading diffs",
+                    crate::t!("code-review-error-loading-diffs"),
                     appearance.ui_font_family(),
                     appearance.ui_font_subheading(),
                 )
@@ -3582,7 +3581,7 @@ impl CodeReviewView {
                         )
                         .with_text_and_icon_label(TextAndIcon::new(
                             TextAndIconAlignment::IconFirst,
-                            " Retry".to_string(),
+                            format!(" {}", crate::t!("common-retry")),
                             Icon::Refresh.to_warpui_icon(warp_core::ui::theme::Fill::Solid(
                                 theme.main_text_color(theme.background()).into(),
                             )),
@@ -3647,7 +3646,7 @@ impl CodeReviewView {
             )
             .with_child(
                 Text::new(
-                    "Cannot detect diffs for this folder",
+                    crate::t!("code-review-cannot-detect-diffs"),
                     appearance.ui_font_family(),
                     appearance.ui_font_subheading(),
                 )
@@ -3813,7 +3812,7 @@ impl CodeReviewView {
             .with_child(
                 Container::new(
                     Text::new(
-                        "As you or the Agent make changes, you'll be able to track them here.",
+                        crate::t!("code-review-zero-state-description"),
                         appearance.ui_font_family(),
                         14.,
                     )
@@ -3834,7 +3833,10 @@ impl CodeReviewView {
                         zero_state_column.add_child(
                             Container::new(
                                 Text::new(
-                                    format!("Repo is initialized with a {file_name} file."),
+                                    crate::t!(
+                                        "code-review-repo-initialized-with-rules",
+                                        file_name = file_name
+                                    ),
                                     appearance.ui_font_family(),
                                     12.,
                                 )
@@ -4678,8 +4680,10 @@ impl CodeReviewView {
             if editor_state.has_unsaved_changes(app) {
                 let save_keystroke = Keystroke::parse("cmdorctrl-s").unwrap_or_default();
                 let save_shortcut = save_keystroke.displayed();
-                let tooltip_text =
-                    format!("This file has unsaved changes. {save_shortcut} to save");
+                let tooltip_text = crate::t!(
+                    "code-review-file-unsaved-changes-tooltip",
+                    shortcut = save_shortcut.to_string()
+                );
                 render_unsaved_circle_with_tooltip(
                     editor_state.unsaved_changes_mouse_state(),
                     tooltip_text,
@@ -4929,7 +4933,7 @@ impl CodeReviewView {
         if file.file_diff.is_binary {
             Self::styled_file_content_container(
                 Text::new(
-                    "Binary file - no diff available",
+                    crate::t!("code-review-binary-file-no-diff"),
                     appearance.monospace_font_family(),
                     appearance.monospace_font_size(),
                 )
@@ -4940,7 +4944,7 @@ impl CodeReviewView {
         } else if file.file_diff.status.is_renamed() && file.file_diff.is_empty() {
             Self::styled_file_content_container(
                 Text::new(
-                    "File renamed without changes",
+                    crate::t!("code-review-file-renamed-without-changes"),
                     appearance.monospace_font_family(),
                     appearance.monospace_font_size(),
                 )
@@ -4951,7 +4955,7 @@ impl CodeReviewView {
         } else if file.file_diff.status.is_new_file() && file.file_diff.is_empty() {
             Self::styled_file_content_container(
                 Text::new(
-                    "New empty file",
+                    crate::t!("code-review-new-empty-file"),
                     appearance.monospace_font_family(),
                     appearance.monospace_font_size(),
                 )
@@ -4981,7 +4985,7 @@ impl CodeReviewView {
         } else {
             Self::styled_file_content_container(
                 Text::new(
-                    "Unable to load file content",
+                    crate::t!("code-review-unable-to-load-file-content"),
                     appearance.ui_font_family(),
                     appearance.ui_font_size(),
                 )
@@ -5073,7 +5077,7 @@ impl CodeReviewView {
 
         if self.discard_dialog_state.discard_file_paths.is_empty() {
             return Text::new(
-                "No file selected",
+                crate::t!("code-review-no-file-selected"),
                 appearance.ui_font_family(),
                 appearance.ui_font_size(),
             )
@@ -5088,7 +5092,7 @@ impl CodeReviewView {
 
         let CodeReviewViewState::Loaded(loaded) = self.state() else {
             return Text::new(
-                "No files to discard",
+                crate::t!("code-review-no-files-to-discard"),
                 appearance.ui_font_family(),
                 appearance.ui_font_size(),
             )
@@ -5352,9 +5356,9 @@ impl CodeReviewView {
 
                 let toast_id = self.revert_hunk_toast_id(ctx);
                 crate::workspace::ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = crate::view_components::DismissibleToast::default(
-                        "Diff removed".to_string(),
-                    )
+                    let toast = crate::view_components::DismissibleToast::default(crate::t!(
+                        "code-review-diff-removed-toast"
+                    ))
                     .with_object_id(toast_id)
                     .with_action_button(self.undo_action_button.clone());
                     toast_stack.add_ephemeral_toast(toast, self.window_id, ctx);
@@ -5445,9 +5449,9 @@ impl CodeReviewView {
             if is_long_running {
                 let toast_id = self.attach_context_not_allowed_toast_id(ctx);
                 crate::workspace::ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = crate::view_components::DismissibleToast::default(
-                        "Cannot attach context when terminal is running".to_string(),
-                    )
+                    let toast = crate::view_components::DismissibleToast::default(crate::t!(
+                        "code-review-cannot-attach-context-while-running"
+                    ))
                     .with_object_id(toast_id);
                     toast_stack.add_ephemeral_toast(toast, self.window_id, ctx);
                 });
@@ -5551,9 +5555,9 @@ impl CodeReviewView {
             if !is_input_box_visible {
                 let toast_id = self.attach_diff_not_allowed_toast_id(ctx);
                 ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::default(
-                        "Cannot attach diff while input is not available".to_string(),
-                    )
+                    let toast = DismissibleToast::default(crate::t!(
+                        "code-review-cannot-attach-diff-without-input"
+                    ))
                     .with_object_id(toast_id);
                     toast_stack.add_ephemeral_toast(toast, self.window_id, ctx);
                 });
@@ -6305,14 +6309,14 @@ impl CodeReviewView {
                 if let Some(pr_info) = pr_info {
                     let url = pr_info.url.clone();
                     let number = pr_info.number;
-                    let label = format!("PR #{number}");
+                    let label = crate::t!("code-review-pr-number", number = number);
                     self.git_primary_action_button.update(ctx, |button, ctx| {
                         button.set_label(label, ctx);
                         button.set_icon(Some(Icon::Github), ctx);
                         button.set_disabled(is_pr_info_refreshing, ctx);
                         button.set_tooltip(
                             Some(if is_pr_info_refreshing {
-                                "Refreshing PR info".to_owned()
+                                crate::t!("code-review-refreshing-pr-info")
                             } else {
                                 crate::t!("code-review-view-pr-on-github")
                             }),
@@ -6385,7 +6389,7 @@ impl CodeReviewView {
         let diff_state = self.diff_state_model.as_ref(app);
         let is_pr_info_refreshing = self.is_pr_info_refreshing(app);
         if let Some(pr_info) = self.pr_info(app) {
-            MenuItemFields::new(format!("PR #{}", pr_info.number))
+            MenuItemFields::new(crate::t!("code-review-pr-number", number = pr_info.number))
                 .with_icon(Icon::Github)
                 .with_on_select_action(CodeReviewAction::ViewPr(pr_info.url))
                 .with_disabled(is_pr_info_refreshing)

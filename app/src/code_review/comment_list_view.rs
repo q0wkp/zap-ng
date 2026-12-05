@@ -65,20 +65,9 @@ use crate::view_components::action_button::{
 };
 use crate::workspace::view::right_panel::ReviewDestination;
 
-/// Header text for the outdated section when there is exactly one outdated comment.
-const OUTDATED_SECTION_HEADER_SINGULAR: &str = "1 comment will be omitted because it is outdated.";
-/// Header text format for the outdated section when there are multiple outdated comments.
-/// Use with `format!` to insert the count.
-const OUTDATED_SECTION_HEADER_PLURAL_FMT: &str =
-    " comments will be omitted because they are outdated.";
-
 /// Returns the header text for the outdated section based on the number of outdated comments.
-fn outdated_section_header_text(count: usize) -> Cow<'static, str> {
-    if count == 1 {
-        Cow::Borrowed(OUTDATED_SECTION_HEADER_SINGULAR)
-    } else {
-        Cow::Owned(format!("{count}{OUTDATED_SECTION_HEADER_PLURAL_FMT}"))
-    }
+fn outdated_section_header_text(count: usize) -> String {
+    crate::t!("code-review-outdated-section-header", count = count)
 }
 
 /// Convert markdown text to HTML using the editor's buffer serialization.
@@ -278,24 +267,12 @@ impl CommentListView {
                 .count();
 
             if non_outdated_count == 0 && total_count > 0 {
-                format!(
-                    "{} outdated comment{}",
-                    total_count,
-                    if total_count == 1 { "" } else { "s" }
-                )
+                crate::t!("code-review-outdated-comment-count", count = total_count)
             } else {
-                format!(
-                    "{} comment{}",
-                    non_outdated_count,
-                    if non_outdated_count == 1 { "" } else { "s" }
-                )
+                crate::t!("code-review-comment-count", count = non_outdated_count)
             }
         } else {
-            format!(
-                "{} comment{}",
-                total_count,
-                if total_count == 1 { "" } else { "s" }
-            )
+            crate::t!("code-review-comment-count", count = total_count)
         };
 
         self.comments_button
@@ -835,7 +812,7 @@ impl CommentListView {
             .finish();
 
             let outdated_text = Text::new(
-                format!("{outdated_count} outdated"),
+                crate::t!("code-review-outdated-count", count = outdated_count),
                 appearance.ui_font_family(),
                 appearance.ui_font_size(),
             )
@@ -972,7 +949,13 @@ impl CommentListView {
                 Cow::Owned(crate::t!("code-review-no-non-outdated-comments-to-send"))
             } else {
                 let cmd = agent.command_prefix();
-                let label = if cmd.is_empty() { "CLI agent" } else { cmd };
+                let cli_agent_label;
+                let label = if cmd.is_empty() {
+                    cli_agent_label = crate::t!("code-review-cli-agent");
+                    cli_agent_label.as_str()
+                } else {
+                    cmd
+                };
                 Cow::Owned(crate::t!(
                     "code-review-send-diff-comments-to",
                     label = label

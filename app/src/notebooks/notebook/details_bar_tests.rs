@@ -17,6 +17,7 @@ fn initialize_app(app: &mut App) {
 
 #[test]
 fn test_editor_display_name() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         UserProfiles::handle(&app).update(&mut app, |profiles, _ctx| {

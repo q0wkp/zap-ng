@@ -19,9 +19,12 @@ pub(super) const PARAGRAPH_PLACEHOLDER_TEXT_WITHOUT_SLASH: &str = "Type text or 
 
 pub fn paragraph_placeholder_text(slash_menu_enabled: bool) -> &'static str {
     if slash_menu_enabled {
-        PARAGRAPH_PLACEHOLDER_TEXT
+        crate::localization::localized_static("paragraph-placeholder", PARAGRAPH_PLACEHOLDER_TEXT)
     } else {
-        PARAGRAPH_PLACEHOLDER_TEXT_WITHOUT_SLASH
+        crate::localization::localized_static(
+            "paragraph-placeholder-without-slash",
+            PARAGRAPH_PLACEHOLDER_TEXT_WITHOUT_SLASH,
+        )
     }
 }
 

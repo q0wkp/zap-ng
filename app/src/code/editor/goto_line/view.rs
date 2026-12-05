@@ -139,7 +139,7 @@ impl View for GoToLineView {
         let theme = appearance.theme();
 
         let label = Text::new_inline(
-            "Go to line",
+            crate::t!("code-goto-line-label"),
             appearance.ui_font_family(),
             appearance.ui_font_body(),
         )

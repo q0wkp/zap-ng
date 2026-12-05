@@ -706,7 +706,7 @@ impl InputSuggestions {
                     Align::new(
                         Container::new(
                             Text::new_inline(
-                                String::from("No suggestions"),
+                                crate::t!("input-suggestions-none"),
                                 appearance.monospace_font_family(),
                                 appearance.monospace_font_size(),
                             )

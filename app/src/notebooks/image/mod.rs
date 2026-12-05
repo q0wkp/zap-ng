@@ -158,7 +158,7 @@ impl ImageViewerView {
             .as_deref()
             .map(Self::title_for)
             .or_else(|| self.remote_name.clone())
-            .unwrap_or_else(|| "Untitled".to_string())
+            .unwrap_or_else(|| crate::t!("common-untitled"))
     }
 
     fn title_for(path: &Path) -> String {

@@ -71,7 +71,7 @@ impl RenderableBlock for RenderableOrderedListItem {
             .layout(&self.viewport_item, model, ctx, app, |_| {
                 placeholder::Options {
                     block_style,
-                    text: "List",
+                    text: crate::localization::localized_static("list-placeholder", "List"),
                 }
             });
     }

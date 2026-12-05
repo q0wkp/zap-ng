@@ -12,6 +12,7 @@ fn test_format_sigfigs() {
 
 #[test]
 fn test_human_readable_precise_duration() {
+    crate::i18n::init(Some("en"));
     assert_eq!(
         human_readable_precise_duration(Duration::milliseconds(3)),
         "3 ms".to_owned()
@@ -48,6 +49,7 @@ fn test_human_readable_precise_duration() {
 
 #[test]
 fn test_human_readable_approx_duration() {
+    crate::i18n::init(Some("en"));
     assert_eq!(
         human_readable_approx_duration(Duration::milliseconds(2), false),
         "just now".to_owned()

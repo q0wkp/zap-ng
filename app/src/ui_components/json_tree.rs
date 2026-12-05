@@ -182,20 +182,12 @@ impl JsonTreeColors {
 
 /// Formats the annotation for a collapsible container node, e.g. `{} 3 keys`.
 pub fn format_object_annotation(key_count: usize) -> String {
-    match key_count {
-        0 => "{} 0 keys".to_string(),
-        1 => "{} 1 key".to_string(),
-        n => format!("{{}} {} keys", n),
-    }
+    crate::t!("ui-json-tree-object-keys", count = key_count)
 }
 
 /// Formats the annotation for a collapsible array node, e.g. `[] 2 items`.
 pub fn format_array_annotation(item_count: usize) -> String {
-    match item_count {
-        0 => "[] 0 items".to_string(),
-        1 => "[] 1 item".to_string(),
-        n => format!("[] {} items", n),
-    }
+    crate::t!("ui-json-tree-array-items", count = item_count)
 }
 
 // ---------------------------------------------------------------------------

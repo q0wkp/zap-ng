@@ -15,32 +15,38 @@ use crate::ui_components::json_tree::{
 
 #[test]
 fn object_annotation_zero_keys() {
+    crate::i18n::init(Some("en"));
     assert_eq!(format_object_annotation(0), "{} 0 keys");
 }
 
 #[test]
 fn object_annotation_one_key() {
+    crate::i18n::init(Some("en"));
     assert_eq!(format_object_annotation(1), "{} 1 key");
 }
 
 #[test]
 fn object_annotation_n_keys() {
+    crate::i18n::init(Some("en"));
     assert_eq!(format_object_annotation(5), "{} 5 keys");
     assert_eq!(format_object_annotation(100), "{} 100 keys");
 }
 
 #[test]
 fn array_annotation_zero_items() {
+    crate::i18n::init(Some("en"));
     assert_eq!(format_array_annotation(0), "[] 0 items");
 }
 
 #[test]
 fn array_annotation_one_item() {
+    crate::i18n::init(Some("en"));
     assert_eq!(format_array_annotation(1), "[] 1 item");
 }
 
 #[test]
 fn array_annotation_n_items() {
+    crate::i18n::init(Some("en"));
     assert_eq!(format_array_annotation(3), "[] 3 items");
     assert_eq!(format_array_annotation(99), "[] 99 items");
 }
@@ -217,12 +223,14 @@ fn depth_2_defaults_to_collapsed() {
 
 #[test]
 fn empty_object_annotation_is_correct() {
+    crate::i18n::init(Some("en"));
     // An empty object should show "0 keys" regardless of internal state.
     assert_eq!(format_object_annotation(0), "{} 0 keys");
 }
 
 #[test]
 fn empty_array_annotation_is_correct() {
+    crate::i18n::init(Some("en"));
     assert_eq!(format_array_annotation(0), "[] 0 items");
 }
 
@@ -288,6 +296,7 @@ fn duplicate_object_keys_not_silently_dropped() {
 
 #[test]
 fn multi_key_object_all_entries_preserved() {
+    crate::i18n::init(Some("en"));
     // Verifies that iterating over a serde_json Map (as render_value does)
     // does not drop any entries. A three-key object must produce a
     // three-key annotation.

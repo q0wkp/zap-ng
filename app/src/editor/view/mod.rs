@@ -766,14 +766,14 @@ pub fn init(ctx: &mut AppContext) {
         // the Home/End keys remain bound to the visual-line action above.
         EditableBinding::new(
             "editor_view:move_to_buffer_start",
-            "Move to the start of the buffer",
+            crate::t!("keybinding-desc-editor-move-to-buffer-start"),
             EditorAction::MoveToBufferStart,
         )
         .with_context_predicate(id!("EditorView") & !id!("IMEOpen"))
         .with_mac_key_binding("home"),
         EditableBinding::new(
             "editor_view:move_to_buffer_end",
-            "Move to the end of the buffer",
+            crate::t!("keybinding-desc-editor-move-to-buffer-end"),
             EditorAction::MoveToBufferEnd,
         )
         .with_context_predicate(id!("EditorView") & !id!("IMEOpen"))
@@ -1729,28 +1729,30 @@ impl ImageContextOptions {
         } = self
         {
             if *unsupported_model {
-                return "Image attachment isn't supported by this model".into();
+                return crate::t!("editor-image-attachment-unsupported-model");
             }
 
             if *is_processing_attached_images {
-                return "Loading...".into();
+                return crate::t!("common-loading");
             }
 
             if *num_images_attached >= MAX_IMAGE_COUNT_FOR_QUERY {
-                return format!(
-                    "Image attachment is disabled — limit is {MAX_IMAGE_COUNT_FOR_QUERY} per query"
+                return crate::t!(
+                    "editor-image-attachment-query-limit",
+                    limit = MAX_IMAGE_COUNT_FOR_QUERY
                 );
             }
 
             let total_images = *num_images_attached + *num_images_in_conversation;
             if total_images >= MAX_IMAGES_PER_CONVERSATION {
-                return format!(
-                    "Image attachment is disabled — limit is {MAX_IMAGES_PER_CONVERSATION} per conversation"
+                return crate::t!(
+                    "editor-image-attachment-conversation-limit",
+                    limit = MAX_IMAGES_PER_CONVERSATION
                 );
             }
         }
 
-        "Attach images".into()
+        crate::t!("editor-attach-images")
     }
 
     pub fn num_images_attached(&self) -> usize {

@@ -157,7 +157,7 @@ impl AcceptAutosuggestionKeybinding {
                     menu.set_selected_by_name(accept_autosuggestion_keybinding_displayed, ctx);
                 // If the keybinding is not one of our default options, select the "Custom..." item.
                 if !found {
-                    menu.set_selected_by_name("Custom...", ctx);
+                    menu.set_selected_by_name(crate::t!("editor-custom-keybinding"), ctx);
                 }
             } else {
                 // If the keybinding is not set, we show right arrow which always works.
@@ -221,7 +221,9 @@ impl TypedActionView for AcceptAutosuggestionKeybinding {
             }
             AcceptAutosuggestionKeybindingAction::OpenSettingsForCustomKeybinding => ctx
                 .dispatch_typed_action(&WorkspaceAction::ConfigureKeybindingSettings {
-                    keybinding_name: Some("Accept Autosuggestion".to_owned()),
+                    keybinding_name: Some(crate::t!(
+                        "keybinding-desc-editor-accept-autosuggestion"
+                    )),
                 }),
             AcceptAutosuggestionKeybindingAction::OpenMenu => {
                 self.is_menu_open = true;

@@ -75,7 +75,7 @@ impl RenderableBlock for RenderableMermaidDiagram {
         let placeholder_color = model.styles().placeholder_color;
         let placeholder = Align::new(
             Text::new(
-                "Rendering Mermaid diagram…",
+                crate::localization::localized("mermaid-rendering", "Rendering Mermaid diagram…"),
                 code_text.font_family,
                 code_text.font_size,
             )
@@ -87,7 +87,10 @@ impl RenderableBlock for RenderableMermaidDiagram {
         .finish();
         let failure_notice = Align::new(
             Text::new(
-                "Error rendering Mermaid diagram. Please check syntax.",
+                crate::localization::localized(
+                    "mermaid-syntax-error",
+                    "Error rendering Mermaid diagram. Please check syntax.",
+                ),
                 code_text.font_family,
                 code_text.font_size,
             )
@@ -99,7 +102,10 @@ impl RenderableBlock for RenderableMermaidDiagram {
         .finish();
         let timeout_notice = Align::new(
             Text::new(
-                "Failed to render Mermaid diagram",
+                crate::localization::localized(
+                    "mermaid-failed",
+                    "Failed to render Mermaid diagram",
+                ),
                 code_text.font_family,
                 code_text.font_size,
             )

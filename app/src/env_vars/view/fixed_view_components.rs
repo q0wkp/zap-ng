@@ -59,9 +59,9 @@ impl EnvVarCollectionView {
         let mut stack = Stack::new();
 
         let text = if deleted {
-            "You no longer have access to these environment variables"
+            crate::t!("env-vars-no-longer-accessible")
         } else {
-            "Environment variables were moved to trash"
+            crate::t!("env-vars-moved-to-trash")
         };
         stack.add_child(
             Align::new(
@@ -240,7 +240,7 @@ impl EnvVarCollectionView {
             .with_text_and_icon_label(
                 TextAndIcon::new(
                     TextAndIconAlignment::TextFirst,
-                    "Load",
+                    crate::t!("env-vars-load"),
                     Icon::TerminalInput.to_warpui_icon(appearance.theme().active_ui_text_color()),
                     MainAxisSize::Min,
                     MainAxisAlignment::SpaceBetween,

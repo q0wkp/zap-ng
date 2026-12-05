@@ -10,6 +10,7 @@ use super::{ObjectAction, ObjectActionSubtype, ObjectActionType, ObjectActions};
 
 #[test]
 fn test_object_actions_daily() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         let actions: Vec<ObjectAction> = vec![
             ObjectAction {
@@ -96,6 +97,7 @@ fn test_object_actions_daily() {
 
 #[test]
 fn test_object_actions_rollup_weekly() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         let actions: Vec<ObjectAction> = vec![
             ObjectAction {
@@ -182,6 +184,7 @@ fn test_object_actions_rollup_weekly() {
 
 #[test]
 fn test_object_actions_rollup_monthly() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         let actions: Vec<ObjectAction> = vec![
             ObjectAction {
@@ -279,6 +282,7 @@ fn test_object_actions_rollup_monthly() {
 
 #[test]
 fn test_object_actions_rollup_yearly() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         let actions: Vec<ObjectAction> = vec![
             ObjectAction {
@@ -376,6 +380,7 @@ fn test_object_actions_rollup_yearly() {
 
 #[test]
 fn test_object_actions_rollup_out_of_date_bundle() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         let actions: Vec<ObjectAction> = vec![
             ObjectAction {
@@ -473,6 +478,7 @@ fn test_object_actions_rollup_out_of_date_bundle() {
 
 #[test]
 fn test_object_actions_rollup_none() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         let actions: Vec<ObjectAction> = vec![
             ObjectAction {

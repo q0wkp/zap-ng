@@ -4850,3 +4850,402 @@ app-menu-standard-paste = Paste
 workspace-lightbox-no-images = No images
 tab-menu-pin-tab = Pin tab
 tab-menu-unpin-tab = Unpin tab
+## ANCHOR-I18N-MISC
+onboarding-callout-query-tests = What tests exist in this repo, how are they structured, and what do they cover?
+onboarding-callout-query-run-command = Run a command...
+onboarding-callout-query-build = Tell the agent what to build...
+coding-create-project-placeholder = What do you want to build?
+coding-create-project-suggestion-1 = Build a Minesweeper clone in React
+coding-create-project-suggestion-2 = Code a Node.js server that returns random quotes from a JSON file
+coding-create-project-suggestion-3 = Write a CSV to JSON converter CLI
+coding-create-project-suggestion-4 = Create a starter template for a résumé web page
+coding-create-project-suggestion-5 = Make a Conway's Game of Life simulation
+coding-clone-repo-placeholder = Provide a repository URL e.g. "git@github.com:username/project.git"
+coding-project-create = Create new project
+coding-project-create-tooltip = Create and initialize a brand new project
+coding-project-open-repository = Open repository
+coding-project-open-repository-tooltip = Open an existing local folder or repository
+coding-project-clone-repository = Clone repository
+coding-project-clone-repository-tooltip = Clone a repo from GitHub or another source
+util-time-precise-over-week = >1 week
+util-time-precise-days = { $value } days
+util-time-precise-hours = { $value } hours
+util-time-precise-minutes = { $value } min
+util-time-precise-seconds = { $value } sec
+util-time-precise-milliseconds = { $value } ms
+util-time-years-ago = { $count ->
+        [one] { $count } year ago
+       *[other] { $count } years ago
+    }
+util-time-months-ago = { $count ->
+        [one] { $count } month ago
+       *[other] { $count } months ago
+    }
+util-time-weeks-ago = { $count ->
+        [one] { $count } week ago
+       *[other] { $count } weeks ago
+    }
+util-time-days-ago = { $count ->
+        [one] { $count } day ago
+       *[other] { $count } days ago
+    }
+util-time-hours-ago = { $count ->
+        [one] { $count } hour ago
+       *[other] { $count } hours ago
+    }
+util-time-minutes-ago = { $count ->
+        [one] { $count } minute ago
+       *[other] { $count } minutes ago
+    }
+util-time-minutes-ago-short = { $count } min ago
+util-time-just-now = just now
+util-time-just-now-sentence = Just now
+ui-json-tree-object-keys = {"{}"} { $count ->
+        [one] { $count } key
+       *[other] { $count } keys
+    }
+ui-json-tree-array-items = [] { $count ->
+        [one] { $count } item
+       *[other] { $count } items
+    }
+util-path-remote-host = Remote host
+util-tooltip-secret-not-sent = This wasn't included in the AI conversation.
+util-tooltip-secret-will-not-be-sent = This won't be included in any AI conversations or shared blocks.
+util-tooltip-secret-matched-org = Pattern matched your organization's secret redaction regex list.
+util-tooltip-secret-matched-user = Pattern matched your secret redaction regex list.
+util-tooltip-secret-matched-default = Pattern matched the secret redaction regex list.
+voltron-ai-command-search = A.I. Command Search
+voltron-workflows = Workflows
+voltron-history-search = History Search
+external-secrets-cli-not-installed = { $manager } CLI is not installed
+external-secrets-view-install-docs = View { $manager } CLI installation documentation
+external-secrets-integrate-onepassword = Integrate 1Password app with CLI
+external-secrets-fetch-failed = { $manager } didn't return secrets (likely not configured or authenticated)
+external-secrets-platform-not-supported = Platform not supported
+input-suggestions-none = No suggestions
+code-find-placeholder = Find
+code-find-replace-placeholder = Replace
+code-find-regex-tooltip = Regex toggle
+code-find-case-sensitive-tooltip = Case sensitive search
+code-find-preserve-case-tooltip = Preserve case
+code-find-a11y-result = Result { $index } of { $total }.
+code-find-a11y-result-help = Use enter and shift-enter to navigate between matches. Escape to quit.
+code-find-a11y-no-results = No results.
+code-find-a11y-replaced = Successfully replaced match. Selected match is { $index } of { $total }
+code-find-a11y-replaced-help = Continue pressing Enter to replace more matches, or use up/down arrows to navigate.
+code-find-a11y-replaced-last = Successfully replaced the last match.
+code-goto-line-label = Go to line
+code-goto-line-empty = Please enter a line number
+code-goto-line-invalid-line = Please enter a valid line number
+code-goto-line-invalid-column = Please enter a valid column number
+code-gutter-add-hunk-as-context = Add diff hunk as context
+code-gutter-save-to-attach-context = Save changes to attach as context.
+code-gutter-revert-hunk = Revert diff hunk
+code-gutter-save-to-revert = Save changes to revert
+code-gutter-add-comment = Add comment on line
+code-gutter-save-to-comment = Save changes to add comment
+code-gutter-show-comment = Show saved comment
+code-diff-suggested-fixes-title = Suggested fixes based on your last command:
+code-comment-imported-from-github = Comment imported from GitHub
+code-footer-tab-config-skill-tooltip = Open agent input with the /update-tab-config skill
+code-footer-tab-config-skill-disabled-tooltip = Enable AI to use the /update-tab-config skill
+code-footer-tab-config-hint = Use Oz to update this config
+code-file-tree-file-fallback = File
+code-file-tree-folder-fallback = Folder
+code-editor-add-as-context = Add as context
+code-editor-stale-file-banner = This file has saved changes that are not reflected here.
+code-editor-remote-disconnected-banner = Remote host disconnected. You will not be able to see updates and save changes.
+code-view-new-file-suffix = {" "}(new)
+code-save-remote-disconnected-toast = Cannot save — remote session disconnected.
+code-view-close-saved = Close saved
+code-review-tooltip-hide-file-navigation = Hide file navigation
+code-review-discard-blocked-by-git-operation = Cannot discard changes while a git operation (merge, rebase, etc.) is in progress
+code-review-no-changes-to-discard = No changes to discard
+code-review-uncommitted-changes = Uncommitted changes
+code-review-loading-open-changes = Loading open changes...
+code-review-error-loading-diffs = Error loading diffs
+code-review-cannot-detect-diffs = Cannot detect diffs for this folder
+code-review-zero-state-description = As you or the Agent make changes, you'll be able to track them here.
+code-review-repo-initialized-with-rules = Repo is initialized with a { $file_name } file.
+code-review-file-unsaved-changes-tooltip = This file has unsaved changes. { $shortcut } to save
+code-review-binary-file-no-diff = Binary file - no diff available
+code-review-file-renamed-without-changes = File renamed without changes
+code-review-new-empty-file = New empty file
+code-review-unable-to-load-file-content = Unable to load file content
+code-review-no-file-selected = No file selected
+code-review-no-files-to-discard = No files to discard
+code-review-diff-removed-toast = Diff removed
+code-review-cannot-attach-context-while-running = Cannot attach context when terminal is running
+code-review-cannot-attach-diff-without-input = Cannot attach diff while input is not available
+code-review-pr-number = PR #{ $number }
+code-review-refreshing-pr-info = Refreshing PR info
+code-review-outdated-section-header = { $count ->
+    [one] 1 comment will be omitted because it is outdated.
+   *[other] { $count } comments will be omitted because they are outdated.
+}
+code-review-outdated-comment-count = { $count ->
+    [one] 1 outdated comment
+   *[other] { $count } outdated comments
+}
+code-review-comment-count = { $count ->
+    [one] 1 comment
+   *[other] { $count } comments
+}
+code-review-outdated-count = { $count } outdated
+code-review-cli-agent = CLI agent
+code-review-diff-too-large = Diff is too large to render
+code-review-file-too-large = File is too large to render
+code-review-diff-menu-no-matches = No matches
+code-review-header-reviewing-open-changes = Reviewing open changes
+code-review-comment-outdated-chip = Outdated
+code-review-comment-from-github = From GitHub
+code-review-comment-default-title = Review Comment
+keybinding-desc-code-review-toggle-file-navigation = Toggle file navigation in code review
+code-review-git-error-no-staged-changes = No staged changes to commit.
+code-review-git-error-no-changes = No changes to commit.
+code-review-git-error-identity = Git identity not configured. Set user.name and user.email.
+code-review-git-error-rejected = Remote has new changes — pull before pushing.
+code-review-git-error-no-remote = No remote configured for this branch.
+code-review-git-error-auth = Authentication failed. Check your Git credentials.
+code-review-git-error-network = Network error. Check your connection.
+code-review-git-error-repo-not-found = Remote repository not found.
+code-review-git-error-gh-missing = GitHub CLI (gh) not installed. See https://cli.github.com/.
+code-review-git-error-gh-auth = GitHub CLI not authenticated. Run `gh auth login`.
+code-review-git-error-in-progress = Another git operation is in progress. Finish or abort it first.
+code-review-git-error-generic = Git operation failed.
+code-review-git-dialog-branch-label = Branch
+code-review-git-dialog-commit-title = Commit your changes
+code-review-git-dialog-publish-title = Publish branch
+code-review-git-dialog-push-title = Push changes
+code-review-git-dialog-create-pr-title = Create pull request
+code-review-git-dialog-file-count = { $count ->
+    [one] 1 file
+   *[other] { $count } files
+}
+code-review-git-dialog-creating = Creating…
+code-review-git-dialog-default-branch = default branch
+code-review-git-dialog-changes-label = Changes
+code-review-git-dialog-commit-and-push = Commit and push
+code-review-git-dialog-commit-and-publish = Commit and publish
+code-review-git-dialog-enter-commit-message = Enter a commit message
+code-review-git-dialog-committed-toast = Changes successfully committed.
+code-review-git-dialog-committed-and-pushed-toast = Changes committed and pushed.
+code-review-git-dialog-include-unstaged = Include unstaged
+code-review-git-dialog-publishing = Publishing…
+code-review-git-dialog-pushing = Pushing…
+code-review-git-dialog-published-toast = Branch successfully published.
+code-review-git-dialog-pushed-toast = Changes successfully pushed.
+code-review-git-dialog-included-commits = Included commits
+editor-image-attachment-unsupported-model = Image attachment isn't supported by this model
+editor-image-attachment-query-limit = Image attachment is disabled — limit is { $limit } per query
+editor-image-attachment-conversation-limit = Image attachment is disabled — limit is { $limit } per conversation
+editor-attach-images = Attach images
+editor-cycle-suggestions = Cycle suggestions
+keybinding-desc-code-vim-scroll-half-page-down = Scroll down half a page (vim)
+keybinding-desc-code-vim-scroll-half-page-up = Scroll up half a page (vim)
+editor-rich-image-too-large = Image too large to display
+editor-rich-embed-not-found = Embed not found
+editor-rich-expand-all-lines = Expand all lines
+editor-rich-mermaid-rendering = Rendering Mermaid diagram…
+editor-rich-mermaid-syntax-error = Error rendering Mermaid diagram. Please check syntax.
+editor-rich-mermaid-failed = Failed to render Mermaid diagram
+editor-rich-paragraph-placeholder = Type text or Markdown, or '/' to insert content
+editor-rich-paragraph-placeholder-without-slash = Type text or Markdown
+editor-rich-todo-list-placeholder = To-do list
+editor-rich-list-placeholder = List
+editor-rich-unmodified-lines = { $count ->
+    [one] 1 unmodified line
+   *[other] { $count } unmodified lines
+}
+notebook-run-in-terminal = Run in terminal
+notebook-find-no-matches = No matches
+notebook-find-a11y-enable-regex = Enable regex search
+notebook-find-a11y-disable-regex = Disable regex search
+notebook-find-a11y-enable-case-sensitive = Enable case-sensitive search
+notebook-find-a11y-disable-case-sensitive = Disable case-sensitive search
+notebook-find-a11y-close = Close find bar
+notebook-block-text = Text
+notebook-block-heading-1 = Heading 1
+notebook-block-heading-2 = Heading 2
+notebook-block-heading-3 = Heading 3
+notebook-block-heading-4 = Heading 4
+notebook-block-heading-5 = Heading 5
+notebook-block-heading-6 = Heading 6
+notebook-block-command = Command
+notebook-block-bulleted-list = Bulleted list
+notebook-block-numbered-list = Numbered list
+notebook-block-code = Code
+notebook-block-todo-list = To-do list
+notebook-a11y-convert-to = Convert to { $block }
+notebook-a11y-remove-link = Remove link
+notebook-a11y-shift-tab = Shift-tab
+notebook-a11y-edit-link = Edit link
+notebook-a11y-copy-link = Copy link
+notebook-a11y-open-link = Open link: { $link }
+notebook-a11y-secondary-click = Secondary click on { $link }
+notebook-a11y-delete-line-left = Delete line left
+notebook-a11y-delete-line-right = Delete line right
+notebook-a11y-delete-word-right = Delete word right
+notebook-a11y-cut-line-left = Cut line left
+notebook-a11y-cut-line-right = Cut line right
+notebook-a11y-cut-word-left = Cut word left
+notebook-a11y-cut-word-right = Cut word right
+notebook-a11y-show-character-palette = Show character palette
+notebook-a11y-show-find-bar = Show find bar
+notebook-a11y-open-block-insertion-menu = Open block-insertion menu
+notebook-a11y-open-embedded-object-search = Open embedded object search menu
+notebook-a11y-insert-block = Insert { $block } block
+notebook-a11y-deselect-command = De-select command
+notebook-a11y-deselect-command-help = Switch from selecting commands to selecting text
+notebook-a11y-change-code-block-language = Change code block language to { $language }
+notebook-a11y-copy-code-block = Copy code block
+notebook-a11y-toggle-task-list = Toggle task list
+notebook-open-full-screen = Open full screen
+notebook-file-unnamed = Unnamed
+cloud-object-type-plan = Plan
+cloud-object-type-workflow = Workflow
+cloud-object-type-rule = Rule
+cloud-object-type-mcp-server = MCP server
+cloud-object-toast-saved-to = { $object } saved to { $container }
+cloud-object-toast-updated = { $object } updated
+cloud-object-toast-moved-to = { $object } moved to { $container }
+cloud-object-toast-trashed = { $object } trashed
+cloud-object-toast-restored = { $object } restored
+cloud-object-toast-left = Left { $object }
+cloud-object-toast-create-failed = Failed to create { $object }
+cloud-object-toast-update-failed = Failed to update { $object }
+cloud-object-toast-move-failed = Failed to move { $object }
+cloud-object-toast-trash-failed = Failed to trash { $object }
+cloud-object-toast-restore-failed = Failed to restore { $object }
+cloud-object-toast-delete-failed = Failed to delete { $object }
+cloud-object-toast-leave-failed = Failed to leave { $object }
+cloud-object-toast-workflow-rejected = This workflow could not be saved because changes were made while you were editing.
+cloud-object-toast-env-vars-rejected = Environment variables could not be saved because changes were made while you were editing.
+cloud-object-toast-rule-rejected = Rule could not be saved because changes were made while you were editing.
+cloud-object-toast-take-edit-access-failed = Failed to start editing { $object }
+cloud-object-toast-deleted-forever = { $count ->
+        [one] 1 object deleted forever
+       *[other] { $count } objects deleted forever
+    }
+cloud-object-toast-trash-emptied = { $count ->
+        [one] Trash emptied: 1 object deleted forever
+       *[other] Trash emptied: { $count } objects deleted forever
+    }
+cloud-object-toast-empty-trash-failed = Failed to empty trash
+cloud-object-toast-trash-already-empty = No objects in trash to empty
+notebook-link-file-not-found = File not found
+notebook-link-no-base-directory = No base directory
+notebook-link-broken = Broken file link
+notebook-content-contains-secrets = This notebook cannot be saved because its content contains secrets
+notebook-title-contains-secrets = This notebook cannot be saved because its title contains secrets
+notebook-no-longer-accessible = You no longer have access to this notebook
+notebook-moved-to-trash = Notebook was moved to trash
+notebook-other-user = Other user
+notebook-modifier-click = [{ $modifier } Click]
+notebook-a11y-pasting = Pasting: { $text }
+notebook-a11y-selected-workflow = Selected workflow: { $command }
+notebook-command-from = Command from { $name }
+notebook-user-is-editing = { $editor } is editing
+workflow-categories-all = All
+workflow-categories-mine = My Workflows
+workflow-categories-repository = Repository Workflows
+workflow-categories-a11y-showing-category = Showing workflows with category { $category }
+workflow-categories-a11y-showing-all = Showing all workflows
+workflow-categories-a11y-showing-mine = Showing my workflows
+workflow-categories-a11y-showing-project = Showing project workflows
+workflow-categories-a11y-selected = Selected { $name } { $content }
+workflow-categories-no-match = No matching workflows found.
+workflow-categories-try-prefix = Try{" "}
+workflow-categories-try-link = creating your own workflow
+workflow-categories-heading = Categories
+workflow-categories-a11y-title = Workflows
+workflow-categories-a11y-help = Search or use arrow up and arrow down keys to navigate and find a workflow. Use enter to confirm the workflow and esc to quit.
+workflow-categories-search-placeholder = Search workflows
+workflow-info-edit-prompt = Edit prompt
+workflow-info-edit-workflow = Edit workflow
+workflow-info-command-edited = Command edited.
+workflow-info-cycle-parameters = to cycle parameters
+workflow-info-save-as-workflow = Save as workflow
+workflow-info-view-context = View Context
+workflow-command-placeholder = 
+    echo "Hello {"{{"}your_name{"}}"}" # insert arguments with curly braces
+    # enter a single-line command or an entire shell script
+workflow-alias-help = Aliases allow you to create short strings to execute workflows. Each alias can have different argument values and environment variables, and aliases are personal to you.
+workflow-run-in-zapng = Run in ZapNG
+workflow-error-saving-aliases = Error saving aliases
+workflow-contains-secrets = This workflow cannot be saved because it contains secrets
+workflow-create-failed = Could not create workflow
+workflow-prompt-copied = Prompt copied.
+workflow-command-copied = Command copied.
+workflow-aliases = Aliases
+workflow-no-longer-accessible = You no longer have access to this workflow
+workflow-moved-to-trash = Workflow moved to trash
+workflow-add-alias = Add alias
+drive-export-open-in-finder = Open in Finder
+drive-export-open-in-folder = Open in folder
+drive-export-failed-named = Failed to export { $name }
+drive-export-failed = Export failed
+drive-export-succeeded-named = Exported { $name }
+drive-export-succeeded = Exported object
+drive-sort-last-updated = Last updated
+drive-sort-last-trashed = Last trashed
+drive-sort-a-to-z = A to Z
+drive-sort-z-to-a = Z to A
+drive-sort-type = Type
+drive-item-unknown-user = unknown user
+drive-item-unknown-team = unknown team
+drive-item-from-owner = From { $owner }
+drive-import-parse-failed = Failed to parse file: { $error }
+workflow-enum-dynamic-placeholder = 
+    # Enter a shell command that generates variants, delimited by newlines.
+
+    git branch -a
+cloud-object-runs-last-day = { $count -> 
+        [one] { $count } run in the last day
+       *[other] { $count } runs in the last day
+    }
+cloud-object-runs-last-week = { $count -> 
+        [one] { $count } run in the last week
+       *[other] { $count } runs in the last week
+    }
+cloud-object-runs-last-month = { $count -> 
+        [one] { $count } run in the last month
+       *[other] { $count } runs in the last month
+    }
+cloud-object-runs-last-year = { $count -> 
+        [one] { $count } run in the last year
+       *[other] { $count } runs in the last year
+    }
+cloud-object-edited-ago = Edited { $time }
+cloud-object-edited-by-ago = { $name } edited { $time }
+cloud-object-last-edited-by = Last edited by { $name }
+cloud-object-days-until-permanent-deletion = { $count -> 
+        [one] 1 day until permanent deletion
+       *[other] { $count } days until permanent deletion
+    }
+cloud-object-space-personal = Personal
+cloud-object-space-team = Team
+cloud-object-space-shared = Shared with me
+cloud-object-sync-failed-to-save = Failed to save
+cloud-object-grab-edit-currently-edited = This notebook is currently being edited
+cloud-object-grab-edit-anyway = Edit anyway
+cloud-object-grab-edit-description = If you take edit controls, the current editor will be forced into view mode
+env-vars-title-label = Title
+env-vars-description-label = Description
+env-vars-variable-placeholder = Variable
+env-vars-value-placeholder = Value
+env-vars-description-placeholder = Description
+env-vars-education = Add secret or command. ZapNG never stores external secrets
+env-vars-secret-conflict-enterprise = This environment variable cannot be created due to conflicts with your enterprise's secret redaction settings. Contact a team admin for details.
+env-vars-secret-conflict-user = This environment variable cannot be created due to conflicts with your secret redaction settings. Save the secret as an environment variable (in your shell config or a .env file), or update your secret redaction settings in Settings > Privacy.
+env-vars-invoke-failed = An error occurred while trying to invoke the env var
+env-vars-menu-command = Command
+env-vars-menu-clear-secret = Clear secret
+env-vars-menu-minimize-pane = Minimize pane
+env-vars-menu-maximize-pane = Maximize pane
+env-vars-no-longer-accessible = You no longer have access to these environment variables
+env-vars-moved-to-trash = Environment variables were moved to trash
+env-vars-load = Load
+env-vars-secret-command = Secret command
+env-vars-block-run = Run
+env-vars-block-waiting-for-user = OK if I run this command and read the output?

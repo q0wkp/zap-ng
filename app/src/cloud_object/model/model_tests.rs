@@ -490,6 +490,7 @@ fn test_object_editor_timeout() {
 
 #[test]
 fn test_breadcrumbs() {
+    crate::i18n::init(Some("en"));
     let folder_1_id: SyncId = SyncId::ServerId(1.into());
     let folder_2_id: SyncId = SyncId::ServerId(2.into());
     let folder_3_id: SyncId = SyncId::ServerId(3.into());

@@ -102,6 +102,15 @@ impl VoltronItem {
             VoltronItem::History => "History Search",
         }
     }
+
+    /// The feature's name as shown in the menu.
+    pub fn display_name(&self) -> String {
+        match self {
+            VoltronItem::AiCommands => crate::t!("voltron-ai-command-search"),
+            VoltronItem::Workflows => crate::t!("voltron-workflows"),
+            VoltronItem::History => crate::t!("voltron-history-search"),
+        }
+    }
 }
 
 /// Structure used by the `on_load` method to pass extra metadata to features.
@@ -360,7 +369,7 @@ impl Voltron {
             let items: Vec<MenuItem<VoltronAction>> = features
                 .into_iter()
                 .map(|view| {
-                    let item = MenuItemFields::new(view.name.as_str())
+                    let item = MenuItemFields::new(view.name.display_name())
                         .with_on_select_action(VoltronAction::SelectAndRefresh(view.name));
                     let label = view.feature_view_handle.custom_action().and_then(enclose!(
                         (context) | action | {
