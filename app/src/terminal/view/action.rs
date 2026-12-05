@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added the action that opens the zmx menu; renamed the Warp and Zap names to ZapNG.
 
 use std::fmt;
 use std::ops::Range;
@@ -218,6 +218,10 @@ pub enum TerminalAction {
         position_offset_from_prompt: Vector2F,
     },
     OpenInputContextMenu {
+        position: Vector2F,
+    },
+    /// Open the menu of the zmx session the terminal is attached to, from its chip.
+    OpenZmxMenu {
         position: Vector2F,
     },
     InputContextMenuItem(InputContextMenuAction),
@@ -509,6 +513,7 @@ impl fmt::Debug for TerminalAction {
             OpenInputContextMenu { position } => {
                 write!(f, "OpenInputContextMenu {{ position: {position:?} }}")
             }
+            OpenZmxMenu { position } => write!(f, "OpenZmxMenu {{ position: {position:?} }}"),
             InputContextMenuItem(action) => write!(f, "InputContextMenuItem({action:?})"),
             SelectAllBlocks => f.write_str("SelectAllBlocks"),
             ExpandBlockSelectionAbove => f.write_str("ExpandBlockSelectionAbove"),

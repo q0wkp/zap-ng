@@ -2539,6 +2539,8 @@ menu-block-split-pane-down = 向下拆分窗格
 menu-block-split-pane-up = 向上拆分窗格
 menu-block-close-pane = 关闭窗格
 menu-zmx-switch-session = 切换到 zmx 会话 { $name }
+menu-zmx-detach = 从 zmx 会话 { $name } 断开
+terminal-zmx-chip-tooltip = 当前在 zmx 会话 { $name } 中
 
 # --- input 右键菜单（terminal/view.rs） ---
 menu-input-cut = 剪切

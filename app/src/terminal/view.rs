@@ -60,6 +60,7 @@ mod testing;
 mod tooltips;
 pub mod use_agent_footer;
 mod zero_state_block;
+pub mod zmx_chip;
 
 use std::any::Any;
 use std::borrow::Cow;
@@ -1335,6 +1336,8 @@ pub enum ContextMenuAction {
     SwitchZmxSession {
         session: String,
     },
+    /// Detach this terminal's zmx client from its session, which goes on running.
+    DetachZmxClient,
     /// Ask AI about the current context. Handled by blocklist AI if its feature flag is enabled and
     /// the AI assistant panel otherwise.
     AskAI(AskAISource),
@@ -1445,6 +1448,7 @@ impl fmt::Debug for ContextMenuAction {
             CopyUrl { .. } => f.write_str("CopyUrl"),
             EditPrompt => f.write_str("EditPrompt"),
             SwitchZmxSession { .. } => f.write_str("SwitchZmxSession"),
+            DetachZmxClient => f.write_str("DetachZmxClient"),
             EditAgentToolbar => f.write_str("EditAgentToolbar"),
             EditCLIAgentToolbar => f.write_str("EditCLIAgentToolbar"),
             AskAI(_) => f.write_str("AskAIAssistant"),
@@ -15996,6 +16000,44 @@ impl TerminalView {
     }
 
     /// Asks the zmx client running in the active block to switch to the session `target`.
+    /// The menu of the zmx chip: the other sessions to switch to, and detaching.
+    fn show_zmx_menu(&mut self, position: Vector2F, ctx: &mut ViewContext<Self>) {
+        let Some(current) = self.model.lock().zmx_session().map(str::to_owned) else {
+            return;
+        };
+        let mut items: Vec<MenuItem<TerminalAction>> = self
+            .zmx_sessions
+            .iter()
+            .filter(|name| **name != current)
+            .map(|name| {
+                MenuItemFields::new(crate::t!("menu-zmx-switch-session", name = name.as_str()))
+                    .with_on_select_action(TerminalAction::ContextMenu(
+                        ContextMenuAction::SwitchZmxSession {
+                            session: name.clone(),
+                        },
+                    ))
+                    .into_item()
+            })
+            .collect();
+        if !items.is_empty() {
+            items.push(MenuItem::Separator);
+        }
+        items.push(
+            MenuItemFields::new(crate::t!("menu-zmx-detach", name = current.as_str()))
+                .with_on_select_action(TerminalAction::ContextMenu(
+                    ContextMenuAction::DetachZmxClient,
+                ))
+                .into_item(),
+        );
+        self.show_context_menu(
+            ContextMenuState {
+                menu_type: ContextMenuType::Input { position },
+            },
+            items,
+            ctx,
+        );
+    }
+
     fn switch_zmx_session(&mut self, target: &str, ctx: &mut ViewContext<Self>) {
         let Some(current) = self.model.lock().zmx_session().map(str::to_owned) else {
             return;
@@ -23688,6 +23730,9 @@ impl TerminalView {
             CopyPrompt { position, part } => self.copy_prompt(position, part, ctx),
             CopyRprompt => self.copy_rprompt(ctx),
             SwitchZmxSession { session } => self.switch_zmx_session(session, ctx),
+            // zmx's own key for detaching the client it is typed into; the session and every
+            // program in it go on running.
+            DetachZmxClient => self.write_to_pty(vec![0x1c], ctx),
             EditPrompt => self.edit_prompt(ctx),
             EditAgentToolbar => {
                 if FeatureFlag::AgentToolbarEditor.is_enabled() {
@@ -25313,6 +25358,7 @@ impl TypedActionView for TerminalView {
             | ToggleMaximizePane
             | PromptContextMenu { .. }
             | OpenInputContextMenu { .. }
+            | OpenZmxMenu { .. }
             | InputContextMenuItem(_)
             | NotificationsDiscoveryBanner(_)
             | NotificationsErrorBanner(_)
@@ -25604,6 +25650,7 @@ impl TypedActionView for TerminalView {
                 position_offset_from_prompt,
             } => self.show_prompt_context_menu(*position_offset_from_prompt, ctx),
             OpenInputContextMenu { position } => self.show_input_context_menu(*position, ctx),
+            OpenZmxMenu { position } => self.show_zmx_menu(*position, ctx),
             InputContextMenuItem(action) => self.handle_input_context_menu_action(action, ctx),
             SelectAllBlocks => self.select_all_blocks(ctx),
             BookmarkBlock(index) => self.bookmark_block(index, ctx),

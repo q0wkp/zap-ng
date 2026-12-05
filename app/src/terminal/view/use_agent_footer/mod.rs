@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: found the CLI agent inside a zmx session's attach command, using the session's reported foreground process; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: found the CLI agent inside a zmx session's attach command, using the session's reported foreground process, and showed the zmx session last among the controls; renamed the Warp and Zap names to ZapNG.
 
 //! Footer bar for "Use agent" functionality during long-running commands.
 //!
@@ -1055,6 +1055,7 @@ impl TerminalView {
 pub struct UseAgentToolbar {
     terminal_view_id: EntityId,
     terminal_model: Arc<FairMutex<TerminalModel>>,
+    zmx_chip_mouse: warpui::elements::MouseStateHandle,
 
     // Standard "Use agent" UI
     button: ViewHandle<ActionButton>,
@@ -1171,6 +1172,7 @@ impl UseAgentToolbar {
             agent_input_footer,
             warpify_footer_view,
             terminal_model,
+            zmx_chip_mouse: Default::default(),
             did_user_dismiss: false,
         }
     }
@@ -1357,15 +1359,25 @@ impl View for UseAgentToolbar {
                 .finish(),
             );
 
+        let zmx_chip = super::zmx_chip::for_terminal(
+            &terminal_model,
+            &self.zmx_chip_mouse,
+            Appearance::as_ref(app),
+        );
+        if show_dismiss_actions || zmx_chip.is_some() {
+            button_row = button_row.with_child(Expanded::new(1., Empty::new().finish()).finish());
+        }
         if show_dismiss_actions {
-            button_row = button_row
-                .with_child(Expanded::new(1., Empty::new().finish()).finish())
-                .with_child(ChildView::new(&self.dismiss_button).finish());
+            button_row = button_row.with_child(ChildView::new(&self.dismiss_button).finish());
 
             if !show_give_control_back_button {
                 button_row =
                     button_row.with_child(ChildView::new(&self.dont_show_again_button).finish());
             }
+        }
+        // The zmx session the command runs in, last of all the controls.
+        if let Some(zmx_chip) = zmx_chip {
+            button_row = button_row.with_child(zmx_chip);
         }
 
         let mut container = Container::new(button_row.finish())

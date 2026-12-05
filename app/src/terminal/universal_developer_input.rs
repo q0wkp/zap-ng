@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: showed the zmx session at the right end of the buttons; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Cow;
 use std::boxed::Box;
@@ -307,6 +307,7 @@ pub struct UniversalDeveloperInputButtonBar {
 
     cached_ui_state: Rc<RefCell<CachedUIState>>,
     terminal_model: std::sync::Arc<parking_lot::FairMutex<crate::terminal::TerminalModel>>,
+    zmx_chip_mouse: warpui::elements::MouseStateHandle,
 }
 
 #[derive(Debug, Clone)]
@@ -602,6 +603,7 @@ impl UniversalDeveloperInputButtonBar {
             prompt_alert,
             cached_ui_state,
             terminal_model,
+            zmx_chip_mouse: Default::default(),
         };
 
         // Initialize disabled state based on current role
@@ -807,6 +809,7 @@ impl View for UniversalDeveloperInputButtonBar {
             .finish()
         };
 
+        let zmx_session = self.terminal_model.lock().zmx_session().map(str::to_owned);
         let build_buttons = |model_selector_element: Box<dyn warpui::Element>| {
             // Create a horizontal layout with buttons arranged in a row
             let mut buttons = Flex::row()
@@ -855,6 +858,23 @@ impl View for UniversalDeveloperInputButtonBar {
                     )
                     .finish(),
                 );
+            }
+
+            // The zmx session the terminal is in, at the right end, last of all the controls.
+            if let Some(session) = zmx_session.as_deref() {
+                buttons = buttons
+                    .with_child(
+                        warpui::elements::Expanded::new(
+                            1.,
+                            warpui::elements::Empty::new().finish(),
+                        )
+                        .finish(),
+                    )
+                    .with_child(crate::terminal::view::zmx_chip::render(
+                        session,
+                        self.zmx_chip_mouse.clone(),
+                        appearance,
+                    ));
             }
 
             buttons.finish()

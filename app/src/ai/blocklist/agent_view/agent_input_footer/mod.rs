@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: aborted a cancelled voice session's pending recording and transcription callbacks, and removed the WSL and MSYS2 shell cases; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: aborted a cancelled voice session's pending recording and transcription callbacks, showed the zmx session last among the controls, and removed the WSL and MSYS2 shell cases; renamed the Warp and Zap names to ZapNG.
 
 pub(super) mod chips;
 pub mod editor;
@@ -95,6 +95,7 @@ use crate::terminal::session_settings::{
 use crate::terminal::shared_session::SharedSessionStatus;
 use crate::terminal::view::ambient_agent::{AmbientAgentViewModel, ModelSelector};
 use crate::terminal::view::init::OPEN_CLI_AGENT_RICH_INPUT_KEYBINDING;
+use crate::terminal::view::zmx_chip;
 use crate::terminal::view::TerminalAction;
 #[cfg(not(target_family = "wasm"))]
 use crate::terminal::ShellLaunchData;
@@ -188,6 +189,7 @@ pub struct AgentInputFooter {
     display_chip_config: DisplayChipConfig,
 
     terminal_model: Arc<FairMutex<TerminalModel>>,
+    zmx_chip_mouse: warpui::elements::MouseStateHandle,
 
     // CLI agent-specific buttons (rendered when a CLI agent session is active).
     file_explorer_button: ViewHandle<ActionButton>,
@@ -685,6 +687,7 @@ impl AgentInputFooter {
             reasoning_depth_selector,
             prompt_alert,
             terminal_model,
+            zmx_chip_mouse: Default::default(),
             left_display_chips: vec![],
             right_display_chips: vec![],
             cli_display_chips: vec![],
@@ -1199,7 +1202,7 @@ impl AgentInputFooter {
         // the lock before calling into helpers like `should_use_manual_mode`
         // and `render_cli_toolbar_item`, which may re-lock the same model and
         // would deadlock since the lock is non-reentrant.
-        let (background_color, shared_status) = {
+        let (background_color, shared_status, zmx_chip) = {
             let terminal_model = self.terminal_model.lock();
             let background_color = if terminal_model.is_alt_screen_active() {
                 terminal_model
@@ -1210,7 +1213,9 @@ impl AgentInputFooter {
                 appearance.theme().surface_1().into_solid()
             };
             let shared_status = terminal_model.shared_session_status().clone();
-            (background_color, shared_status)
+            let zmx_chip =
+                zmx_chip::for_terminal(&terminal_model, &self.zmx_chip_mouse, appearance);
+            (background_color, shared_status, zmx_chip)
         };
 
         let session_settings = SessionSettings::as_ref(app);
@@ -1289,6 +1294,10 @@ impl AgentInputFooter {
             if let Some(element) = self.render_cli_toolbar_item(item, &shared_status, app) {
                 right_buttons.add_child(element);
             }
+        }
+        // The zmx session the agent runs in, last of all the controls.
+        if let Some(zmx_chip) = zmx_chip {
+            right_buttons.add_child(zmx_chip);
         }
 
         let content = Wrap::row()
@@ -1822,6 +1831,14 @@ impl View for AgentInputFooter {
                     right_buttons.add_child(element);
                 }
             }
+        }
+        // The zmx session the terminal is in, last of all the controls.
+        if let Some(zmx_chip) = zmx_chip::for_terminal(
+            &terminal_model,
+            &self.zmx_chip_mouse,
+            Appearance::as_ref(app),
+        ) {
+            right_buttons.add_child(zmx_chip);
         }
 
         let content = Wrap::row()
