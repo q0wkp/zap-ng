@@ -4,8 +4,11 @@
 //! The profile tree of the left panel: the SSH profiles in their groups, with a filter on
 //! top. A double click on a profile connects to it; the rows' menus edit, copy, hide and
 //! delete profiles and groups, and a profile is dragged onto a group to move it there.
+//! Each profile unfolds into its host's zmx sessions, and a row for this computer, above
+//! the groups, into this computer's: a click on one opens a tab attached to it.
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
@@ -33,12 +36,14 @@ use zap_ng_ssh_manager::profiles::{
     BUILT_IN_GROUP_ID, IMPORTED_GROUP_NAME, UNGROUPED_ID,
 };
 
-use super::{icons, widgets, SshEditTarget, SshProfiles, SshProfilesEvent};
+use super::zmx_sessions::{installed_locally, ZmxHost, ZmxListing, ZmxSessions};
+use super::{icons, widgets, zmx_view, SshEditTarget, SshProfiles, SshProfilesEvent};
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpEscapeKey, PropagateAndNoOpNavigationKeys,
     SingleLineEditorOptions, TextOptions,
 };
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, SubMenu};
+use crate::terminal::zmx::{self, SessionInfo};
 use crate::ui_components::buttons::icon_button_with_color;
 use crate::ui_components::icons::Icon;
 use crate::workspace::WorkspaceAction;
@@ -55,6 +60,9 @@ const DEPTH_INDENT: f32 = 16.0;
 /// The side of a row's button, with the padding around its icon inside it.
 const ROW_BUTTON_SIZE: f32 = 20.0;
 const ROW_BUTTON_PADDING: f32 = 3.0;
+/// The side of the chevron that shows a host's zmx sessions, with its padding.
+const ZMX_TOGGLE_SIZE: f32 = ROW_ICON_SIZE;
+const ZMX_TOGGLE_PADDING: f32 = 1.0;
 /// The side of a toolbar button, as the buttons of the left panel's own toolbar.
 const TOOLBAR_BUTTON_SIZE: f32 = 24.0;
 const TOOLBAR_BUTTON_PADDING: f32 = 4.0;
@@ -143,6 +151,26 @@ pub enum SshProfileTreeAction {
         group: String,
     },
     Confirm(ConfirmationChoice),
+    /// Shows or hides the zmx sessions of a host under its row.
+    ToggleZmx(ZmxHost),
+    RefreshZmx(ZmxHost),
+    /// Opens a tab attached to the zmx session of that full name on the host, which zmx
+    /// creates when there is none.
+    OpenZmx {
+        host: ZmxHost,
+        session: String,
+    },
+    AskKillZmx {
+        host: ZmxHost,
+        session: String,
+    },
+    /// Detaches every client of the session.
+    DetachZmx {
+        host: ZmxHost,
+        session: String,
+    },
+    /// Shows the row a new zmx session's name is typed into, under the host's sessions.
+    NewZmx(ZmxHost),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,18 +202,30 @@ enum Confirmation {
         group: String,
         profiles: Vec<Profile>,
     },
+    /// Ending a zmx session; asked under the session's row.
+    KillZmx {
+        host: ZmxHost,
+        session: String,
+    },
 }
 
 impl Confirmation {
-    /// The row the question is about: it is asked right under it.
-    fn row(&self) -> TreeRowId {
+    /// The row of a profile or a group the question is about: it is asked right under it.
+    /// A question about a zmx session is asked under the session's row instead.
+    fn row(&self) -> Option<TreeRowId> {
         match self {
-            Confirmation::DeleteProfile { id, .. } => TreeRowId::Profile(id.clone()),
+            Confirmation::DeleteProfile { id, .. } => Some(TreeRowId::Profile(id.clone())),
             Confirmation::DeleteGroup { id, .. } | Confirmation::DeleteGroupProfiles { id } => {
-                TreeRowId::Group(id.clone())
+                Some(TreeRowId::Group(id.clone()))
             }
-            Confirmation::OpenAll { group, .. } => TreeRowId::Group(group.clone()),
+            Confirmation::OpenAll { group, .. } => Some(TreeRowId::Group(group.clone())),
+            Confirmation::KillZmx { .. } => None,
         }
+    }
+
+    fn is_about_zmx_session(&self, host: &ZmxHost, name: &str) -> bool {
+        matches!(self, Confirmation::KillZmx { host: asked, session }
+            if asked == host && session == name)
     }
 }
 
@@ -239,6 +279,19 @@ pub struct SshProfileTree {
     confirmation_decline_button: MouseStateHandle,
 
     scroll_state: ClippedScrollStateHandle,
+
+    /// The hosts whose zmx sessions are shown under their rows.
+    zmx_expanded: HashSet<ZmxHost>,
+    /// Whether this computer has zmx, and so a row of its own.
+    zmx_local: bool,
+    /// The host a new zmx session's name is being typed for.
+    zmx_naming: Option<ZmxHost>,
+    zmx_name_editor: ViewHandle<EditorView>,
+    /// Whether the name typed was tried and cannot be one, so that it is said.
+    zmx_name_tried: bool,
+    /// The hover states of the zmx rows and their buttons, by a key of each; made on first
+    /// use from `render` and kept, so that a hover outlives its frame.
+    zmx_mouse: RefCell<HashMap<String, MouseStateHandle>>,
 
     /// The workspace actions dispatched, for the tests to read.
     #[cfg(test)]
@@ -316,6 +369,13 @@ impl SshProfileTree {
             SshProfilesEvent::Changed | SshProfilesEvent::StateChanged => me.refresh_rows(ctx),
         });
 
+        let zmx_name_editor =
+            single_line_editor(crate::t!("ssh-profiles-zmx-new-placeholder"), ctx);
+        ctx.subscribe_to_view(&zmx_name_editor, |me, _, event, ctx| {
+            me.handle_zmx_name_event(event, ctx);
+        });
+        ctx.subscribe_to_model(&ZmxSessions::handle(ctx), |_, _, _, ctx| ctx.notify());
+
         let mut me = Self {
             filter_editor,
             filter: String::new(),
@@ -337,6 +397,13 @@ impl SshProfileTree {
             confirmation_proceed_button: MouseStateHandle::default(),
             confirmation_decline_button: MouseStateHandle::default(),
             scroll_state: ClippedScrollStateHandle::default(),
+            zmx_expanded: HashSet::new(),
+            // A look into the directories of the PATH, quick enough to make here.
+            zmx_local: installed_locally(),
+            zmx_naming: None,
+            zmx_name_editor,
+            zmx_name_tried: false,
+            zmx_mouse: RefCell::new(HashMap::new()),
             #[cfg(test)]
             dispatched: Vec::new(),
         };
@@ -384,6 +451,13 @@ impl SshProfileTree {
     #[cfg(feature = "integration_tests")]
     pub(crate) fn focus_filter(&mut self, ctx: &mut ViewContext<Self>) {
         ctx.focus(&self.filter_editor);
+    }
+
+    /// Shows the row of this computer, as when it has zmx.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn show_this_computer_for_test(&mut self, ctx: &mut ViewContext<Self>) {
+        self.zmx_local = true;
+        ctx.notify();
     }
 
     fn row(&self, id: &TreeRowId) -> Option<&TreeRow> {
@@ -604,6 +678,96 @@ impl SshProfileTree {
         }
     }
 
+    fn zmx_mouse(&self, key: impl Into<String>) -> MouseStateHandle {
+        self.zmx_mouse
+            .borrow_mut()
+            .entry(key.into())
+            .or_default()
+            .clone()
+    }
+
+    fn handle_zmx_name_event(&mut self, event: &EditorEvent, ctx: &mut ViewContext<Self>) {
+        match event {
+            EditorEvent::Edited(_) => {
+                if self.zmx_name_tried {
+                    self.zmx_name_tried = false;
+                    ctx.notify();
+                }
+            }
+            EditorEvent::Enter => {
+                let Some(host) = self.zmx_naming.clone() else {
+                    return;
+                };
+                let name = self
+                    .zmx_name_editor
+                    .as_ref(ctx)
+                    .buffer_text(ctx)
+                    .trim()
+                    .to_string();
+                if !zmx::is_valid_session_name(&name) {
+                    self.zmx_name_tried = true;
+                    ctx.notify();
+                    return;
+                }
+                self.close_zmx_name_row(ctx);
+                self.open_zmx(&host, &name, ctx);
+            }
+            EditorEvent::Escape => self.close_zmx_name_row(ctx),
+            _ => {}
+        }
+    }
+
+    fn close_zmx_name_row(&mut self, ctx: &mut ViewContext<Self>) {
+        self.zmx_naming = None;
+        self.zmx_name_tried = false;
+        self.zmx_name_editor.update(ctx, |editor, ctx| {
+            editor.clear_buffer_and_reset_undo_stack(ctx);
+        });
+        ctx.focus_self();
+        ctx.notify();
+    }
+
+    /// Shows the zmx sessions of `host` under its row, listing them anew, or hides them.
+    fn toggle_zmx(&mut self, host: &ZmxHost, ctx: &mut ViewContext<Self>) {
+        if self.zmx_expanded.remove(host) {
+            if self.zmx_naming.as_ref() == Some(host) {
+                self.close_zmx_name_row(ctx);
+            }
+            if matches!(&self.confirmation, Some(Confirmation::KillZmx { host: asked, .. })
+                if asked == host)
+            {
+                self.confirmation = None;
+            }
+        } else {
+            self.zmx_expanded.insert(host.clone());
+            self.refresh_zmx(host, ctx);
+        }
+        ctx.notify();
+    }
+
+    fn refresh_zmx(&mut self, host: &ZmxHost, ctx: &mut ViewContext<Self>) {
+        let host = host.clone();
+        ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.refresh_host(host, ctx));
+    }
+
+    /// Opens a tab attached to the zmx session `session` of `host`: a tab of this
+    /// computer's shell, or one connected to the profile.
+    fn open_zmx(&mut self, host: &ZmxHost, session: &str, ctx: &mut ViewContext<Self>) {
+        let action = match host {
+            ZmxHost::Local => WorkspaceAction::OpenLocalZmxSession(session.to_string()),
+            ZmxHost::Profile(id) => {
+                let Some(profile) = SshProfiles::as_ref(ctx).find(id).cloned() else {
+                    return;
+                };
+                WorkspaceAction::LaunchSshProfileInZmx {
+                    profile: Box::new(profile),
+                    session: session.to_string(),
+                }
+            }
+        };
+        self.dispatch_to_workspace(action, ctx);
+    }
+
     fn ask(&mut self, confirmation: Confirmation, ctx: &mut ViewContext<Self>) {
         self.confirmation = Some(confirmation);
         self.scroll_state.scroll_to_position(ScrollTarget {
@@ -650,6 +814,10 @@ impl SshProfileTree {
             }
             (Confirmation::OpenAll { profiles, .. }, ConfirmationChoice::Proceed) => {
                 self.open_profiles(profiles, ctx);
+            }
+            (Confirmation::KillZmx { host, session }, ConfirmationChoice::Proceed) => {
+                ZmxSessions::handle(ctx)
+                    .update(ctx, |sessions, ctx| sessions.kill_on(host, &session, ctx));
             }
             _ => {}
         }
@@ -1000,6 +1168,15 @@ impl SshProfileTree {
             .finish()
     }
 
+    /// What stands before the icon of a row under a host at `depth`: the host's indent, one
+    /// step more, and the place of the host's chevron, so that the rows' icons line up one
+    /// step in from the host's.
+    fn render_zmx_lead(depth: usize) -> Box<dyn Element> {
+        ConstrainedBox::new(Empty::new().finish())
+            .with_width((depth + 1) as f32 * DEPTH_INDENT + ZMX_TOGGLE_SIZE)
+            .finish()
+    }
+
     /// Wraps a row's content with its background, its clicks and its menu.
     fn render_row_frame(
         &self,
@@ -1015,7 +1192,7 @@ impl SshProfileTree {
             || self
                 .confirmation
                 .as_ref()
-                .is_some_and(|confirmation| confirmation.row() == id);
+                .is_some_and(|confirmation| confirmation.row().as_ref() == Some(&id));
         let selected_background = widgets::row_background(appearance.theme(), true, false);
         let hovered_background = widgets::row_background(appearance.theme(), false, true);
         let click_id = id.clone();
@@ -1202,12 +1379,18 @@ impl SshProfileTree {
             )
         };
         let depth = row.depth;
+        let zmx_toggle = self.render_zmx_toggle(
+            ZmxHost::Profile(profile_id.clone()),
+            format!("zmx-toggle-{profile_id}"),
+            appearance,
+        );
         let content = move |hovered: bool| {
             let mut content = Flex::row()
                 .with_main_axis_size(MainAxisSize::Max)
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
                 .with_spacing(ROW_SPACING)
                 .with_child(Self::render_indent(depth))
+                .with_child(zmx_toggle)
                 .with_child(icon)
                 .with_child(Shrinkable::new(1.0, texts).finish());
             if hovered {
@@ -1281,6 +1464,432 @@ impl SshProfileTree {
         self.with_question(&id, self.mark_if_selected(&id, row_element), appearance)
     }
 
+    /// The chevron that shows or hides a host's zmx sessions under its row.
+    fn render_zmx_toggle(
+        &self,
+        host: ZmxHost,
+        key: String,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        let expanded = self.zmx_expanded.contains(&host);
+        let (icon, tooltip) = if expanded {
+            (
+                Icon::ChevronDown,
+                crate::t!("ssh-profiles-zmx-hide-sessions"),
+            )
+        } else {
+            (
+                Icon::ChevronRight,
+                crate::t!("ssh-profiles-zmx-show-sessions"),
+            )
+        };
+        Self::icon_button(
+            appearance,
+            icon,
+            ZMX_TOGGLE_SIZE,
+            ZMX_TOGGLE_PADDING,
+            tooltip,
+            self.zmx_mouse(key),
+            SshProfileTreeAction::ToggleZmx(host),
+        )
+    }
+
+    /// The row of this computer, above the groups: its zmx sessions unfold under it.
+    fn render_this_computer_row(
+        &self,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        let theme = appearance.theme();
+        let muted = theme.sub_text_color(theme.background());
+        let host = ZmxHost::Local;
+        let toggle = self.render_zmx_toggle(host.clone(), "zmx-toggle-local".into(), appearance);
+        let name = widgets::name_text(
+            crate::t!("ssh-profiles-zmx-this-computer"),
+            theme.main_text_color(theme.background()).into(),
+            appearance,
+        )
+        .finish();
+        let mut content = Flex::row()
+            .with_main_axis_size(MainAxisSize::Max)
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(ROW_SPACING)
+            .with_child(toggle)
+            .with_child(Self::render_icon(Icon::Laptop, muted))
+            .with_child(Shrinkable::new(1.0, name).finish());
+        let count = ZmxSessions::as_ref(app)
+            .state(&host)
+            .and_then(|state| match &state.listing {
+                ZmxListing::Loaded(sessions) => Some(sessions.len()),
+                _ => None,
+            });
+        if let Some(count) = count {
+            content.add_child(widgets::badge(count.to_string(), appearance));
+        }
+        let content = content.finish();
+        self.render_zmx_frame("zmx-row-local".into(), false, move |_| content, appearance)
+            .on_click(move |ctx, _, _| {
+                ctx.dispatch_typed_action(SshProfileTreeAction::ToggleZmx(ZmxHost::Local));
+            })
+            .finish()
+    }
+
+    /// The frame of a row of the zmx sessions: its padding, height and background, as the
+    /// other rows have them.
+    fn render_zmx_frame(
+        &self,
+        key: String,
+        marked: bool,
+        content: impl FnOnce(bool) -> Box<dyn Element> + 'static,
+        appearance: &Appearance,
+    ) -> Hoverable {
+        let selected_background = widgets::row_background(appearance.theme(), true, false);
+        let hovered_background = widgets::row_background(appearance.theme(), false, true);
+        Hoverable::new(self.zmx_mouse(key), move |mouse| {
+            let mut container = Container::new(
+                ConstrainedBox::new(content(mouse.is_hovered()))
+                    .with_height(ROW_CONTENT_HEIGHT)
+                    .finish(),
+            )
+            .with_padding_top(ROW_PADDING_VERTICAL)
+            .with_padding_bottom(ROW_PADDING_VERTICAL)
+            .with_padding_left(ROW_PADDING_HORIZONTAL)
+            .with_padding_right(ROW_PADDING_HORIZONTAL)
+            .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.0)));
+            let background = if marked {
+                selected_background
+            } else if mouse.is_hovered() {
+                hovered_background
+            } else {
+                None
+            };
+            if let Some(background) = background {
+                container = container.with_background(background);
+            }
+            container.finish()
+        })
+        .with_cursor(Cursor::PointingHand)
+        .with_defer_events_to_children()
+    }
+
+    /// A line under a host's row that says something instead of listing sessions: that
+    /// they are being listed, that there are none, or why they could not be.
+    fn render_zmx_message(
+        &self,
+        host: &ZmxHost,
+        depth: usize,
+        text: String,
+        is_error: bool,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        let theme = appearance.theme();
+        let color = if is_error {
+            theme.ui_error_color()
+        } else {
+            theme.sub_text_color(theme.background()).into()
+        };
+        // An error is read in full, over as many lines as it takes.
+        let text = if is_error {
+            Text::new(text, appearance.ui_font_family(), appearance.ui_font_size())
+                .with_color(color)
+                .finish()
+        } else {
+            widgets::description_text(text, color, appearance).finish()
+        };
+        let mut row = Flex::row()
+            .with_main_axis_size(MainAxisSize::Max)
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(ROW_SPACING)
+            .with_child(Self::render_zmx_lead(depth))
+            .with_child(Shrinkable::new(1.0, text).finish());
+        if is_error {
+            row.add_child(Self::icon_button(
+                appearance,
+                Icon::Refresh,
+                ROW_BUTTON_SIZE,
+                ROW_BUTTON_PADDING,
+                crate::t!("ssh-profiles-zmx-retry"),
+                self.zmx_mouse(format!("zmx-retry-{host:?}")),
+                SshProfileTreeAction::RefreshZmx(host.clone()),
+            ));
+        }
+        let row = if is_error {
+            ConstrainedBox::new(row.finish())
+                .with_min_height(ROW_CONTENT_HEIGHT)
+                .finish()
+        } else {
+            ConstrainedBox::new(row.finish())
+                .with_height(ROW_CONTENT_HEIGHT)
+                .finish()
+        };
+        Container::new(row)
+            .with_padding_top(ROW_PADDING_VERTICAL)
+            .with_padding_bottom(ROW_PADDING_VERTICAL)
+            .with_padding_left(ROW_PADDING_HORIZONTAL)
+            .with_padding_right(ROW_PADDING_HORIZONTAL)
+            .finish()
+    }
+
+    /// One zmx session under its host's row: its name, its working directory, how many
+    /// clients it has, and, under the pointer, the buttons that detach them and end it. A
+    /// click opens a tab attached to it.
+    fn render_zmx_session_row(
+        &self,
+        host: &ZmxHost,
+        depth: usize,
+        session: &SessionInfo,
+        busy: bool,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        let theme = appearance.theme();
+        let muted = theme.sub_text_color(theme.background());
+        let name = session.name.clone();
+        let key = format!("{host:?}-{name}");
+        let home = match host {
+            ZmxHost::Local => std::env::var("HOME").ok(),
+            ZmxHost::Profile(_) => None,
+        };
+        let name_text = widgets::name_text(
+            name.clone(),
+            theme.main_text_color(theme.background()).into(),
+            appearance,
+        )
+        .finish();
+        let mut texts = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(ROW_SPACING)
+            .with_child(Shrinkable::new(3.0, name_text).finish());
+        // The working directory stands where a profile's description does; the other
+        // details are in the tooltips of the toolbar's list.
+        if let Some(cwd) = &session.cwd {
+            texts.add_child(
+                Shrinkable::new(
+                    1.0,
+                    widgets::description_text(
+                        zmx::short_path(cwd, home.as_deref()),
+                        muted.into(),
+                        appearance,
+                    )
+                    .finish(),
+                )
+                .finish(),
+            );
+        }
+        let texts = texts.finish();
+        let clients = session.clients.unwrap_or_default();
+        // How many clients the session has, or that zmx cannot reach it, beside its name;
+        // the other details are in the toolbar's list.
+        let mut details = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(ROW_SPACING);
+        for mut detail in zmx_view::details(session, zmx_view::now(), home.as_deref()) {
+            // The panel is narrow: the count alone, with its icon and tooltip saying what
+            // it counts, leaves the name its room.
+            if detail.kind == zmx_view::DetailKind::Clients {
+                detail.text = clients.to_string();
+            }
+            if matches!(
+                detail.kind,
+                zmx_view::DetailKind::Clients | zmx_view::DetailKind::Unreachable
+            ) {
+                let mouse = self.zmx_mouse(format!("zmx-detail-{key}-{:?}", detail.kind));
+                details.add_child(zmx_view::render_detail(detail, mouse, appearance));
+            }
+        }
+        let details = details.finish();
+        let mut buttons = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(2.0);
+        if busy {
+            buttons.add_child(Self::render_icon(Icon::Loading, muted));
+        } else {
+            if clients > 0 {
+                buttons.add_child(Self::icon_button(
+                    appearance,
+                    Icon::LogOut,
+                    ROW_BUTTON_SIZE,
+                    ROW_BUTTON_PADDING,
+                    crate::t!("ssh-profiles-zmx-detach-all"),
+                    self.zmx_mouse(format!("zmx-detach-{key}")),
+                    SshProfileTreeAction::DetachZmx {
+                        host: host.clone(),
+                        session: name.clone(),
+                    },
+                ));
+            }
+            buttons.add_child(Self::icon_button(
+                appearance,
+                Icon::Trash,
+                ROW_BUTTON_SIZE,
+                ROW_BUTTON_PADDING,
+                crate::t!("ssh-profiles-zmx-kill"),
+                self.zmx_mouse(format!("zmx-kill-{key}")),
+                SshProfileTreeAction::AskKillZmx {
+                    host: host.clone(),
+                    session: name.clone(),
+                },
+            ));
+        }
+        let buttons = buttons.finish();
+        let asked = self
+            .confirmation
+            .as_ref()
+            .is_some_and(|confirmation| confirmation.is_about_zmx_session(host, &name));
+        let session_icon = Self::render_icon(Icon::LayersThree01, muted);
+        let content = move |hovered: bool| {
+            let mut content = Flex::row()
+                .with_main_axis_size(MainAxisSize::Max)
+                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                .with_spacing(ROW_SPACING)
+                .with_child(Self::render_zmx_lead(depth))
+                .with_child(session_icon)
+                .with_child(Shrinkable::new(1.0, texts).finish())
+                .with_child(details);
+            // The buttons stay while a change is under way or its end is asked about.
+            if hovered || busy || asked {
+                content.add_child(buttons);
+            }
+            content.finish()
+        };
+        let open_host = host.clone();
+        let open_name = name.clone();
+        let row = self
+            .render_zmx_frame(format!("zmx-row-{key}"), asked, content, appearance)
+            .on_click(move |ctx, _, _| {
+                ctx.dispatch_typed_action(SshProfileTreeAction::OpenZmx {
+                    host: open_host.clone(),
+                    session: open_name.clone(),
+                });
+            })
+            .finish();
+        match &self.confirmation {
+            Some(confirmation) if asked => Flex::column()
+                .with_main_axis_size(MainAxisSize::Min)
+                .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .with_child(row)
+                .with_child(self.render_confirmation(confirmation, appearance))
+                .finish(),
+            _ => row,
+        }
+    }
+
+    /// The rows under a host's row while its zmx sessions are shown: the sessions, or what
+    /// stands for them, and the row that starts a new one.
+    fn render_zmx_rows(
+        &self,
+        host: &ZmxHost,
+        depth: usize,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Vec<Box<dyn Element>> {
+        let theme = appearance.theme();
+        let muted = theme.sub_text_color(theme.background());
+        let state = ZmxSessions::as_ref(app)
+            .state(host)
+            .cloned()
+            .unwrap_or_default();
+        let mut rows = Vec::new();
+        if let Some(failure) = &state.failure {
+            rows.push(self.render_zmx_message(host, depth, failure.clone(), true, appearance));
+        }
+        match &state.listing {
+            ZmxListing::Loading => rows.push(self.render_zmx_message(
+                host,
+                depth,
+                crate::t!("ssh-profiles-zmx-loading"),
+                false,
+                appearance,
+            )),
+            ZmxListing::Failed(error) => {
+                rows.push(self.render_zmx_message(host, depth, error.clone(), true, appearance))
+            }
+            ZmxListing::Loaded(sessions) if sessions.is_empty() => {
+                rows.push(self.render_zmx_message(
+                    host,
+                    depth,
+                    crate::t!("ssh-profiles-zmx-empty"),
+                    false,
+                    appearance,
+                ))
+            }
+            ZmxListing::Loaded(sessions) => {
+                for session in sessions {
+                    let busy = state.busy.contains(&session.name);
+                    rows.push(self.render_zmx_session_row(host, depth, session, busy, appearance));
+                }
+            }
+        }
+        // A new session: its name is typed in place of the row that offers it.
+        if self.zmx_naming.as_ref() == Some(host) {
+            let mut input = Flex::column()
+                .with_main_axis_size(MainAxisSize::Min)
+                .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .with_spacing(4.0)
+                .with_child(Self::render_input(&self.zmx_name_editor, true, appearance));
+            if self.zmx_name_tried {
+                input.add_child(
+                    widgets::description_text(
+                        crate::t!("ssh-profiles-zmx-invalid-name"),
+                        theme.ui_error_color(),
+                        appearance,
+                    )
+                    .finish(),
+                );
+            }
+            rows.push(
+                Container::new(
+                    Flex::row()
+                        .with_main_axis_size(MainAxisSize::Max)
+                        .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                        .with_spacing(ROW_SPACING)
+                        .with_child(Self::render_zmx_lead(depth))
+                        .with_child(Self::render_icon(Icon::Plus, muted))
+                        .with_child(Shrinkable::new(1.0, input.finish()).finish())
+                        .finish(),
+                )
+                .with_padding_top(ROW_PADDING_VERTICAL)
+                .with_padding_bottom(ROW_PADDING_VERTICAL)
+                .with_padding_left(ROW_PADDING_HORIZONTAL)
+                .with_padding_right(ROW_PADDING_HORIZONTAL)
+                .finish(),
+            );
+        } else if !matches!(state.listing, ZmxListing::Failed(_)) {
+            let content = Flex::row()
+                .with_main_axis_size(MainAxisSize::Max)
+                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                .with_spacing(ROW_SPACING)
+                .with_child(Self::render_zmx_lead(depth))
+                .with_child(Self::render_icon(Icon::Plus, muted))
+                .with_child(
+                    Shrinkable::new(
+                        1.0,
+                        widgets::description_text(
+                            crate::t!("ssh-profiles-zmx-new-row"),
+                            muted.into(),
+                            appearance,
+                        )
+                        .finish(),
+                    )
+                    .finish(),
+                )
+                .finish();
+            let new_host = host.clone();
+            rows.push(
+                self.render_zmx_frame(
+                    format!("zmx-new-{host:?}"),
+                    false,
+                    move |_| content,
+                    appearance,
+                )
+                .on_click(move |ctx, _, _| {
+                    ctx.dispatch_typed_action(SshProfileTreeAction::NewZmx(new_host.clone()));
+                })
+                .finish(),
+            );
+        }
+        rows
+    }
+
     /// Notes where the selected row is, for scrolling it into view.
     fn mark_if_selected(&self, id: &TreeRowId, row: Box<dyn Element>) -> Box<dyn Element> {
         if self.selected.as_ref() == Some(id) {
@@ -1298,7 +1907,7 @@ impl SshProfileTree {
         appearance: &Appearance,
     ) -> Box<dyn Element> {
         match &self.confirmation {
-            Some(confirmation) if confirmation.row() == *id => Flex::column()
+            Some(confirmation) if confirmation.row().as_ref() == Some(id) => Flex::column()
                 .with_main_axis_size(MainAxisSize::Min)
                 .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
                 .with_child(row)
@@ -1350,10 +1959,19 @@ impl SshProfileTree {
         .finish()
     }
 
-    fn render_rows(&self, appearance: &Appearance) -> Box<dyn Element> {
+    fn render_rows(&self, appearance: &Appearance, app: &AppContext) -> Box<dyn Element> {
         let mut column = Flex::column()
             .with_main_axis_size(MainAxisSize::Min)
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch);
+        // This computer's zmx sessions come first, while no filter is typed.
+        if self.zmx_local && self.filter.trim().is_empty() {
+            column.add_child(self.render_this_computer_row(appearance, app));
+            if self.zmx_expanded.contains(&ZmxHost::Local) {
+                for row in self.render_zmx_rows(&ZmxHost::Local, 0, appearance, app) {
+                    column.add_child(row);
+                }
+            }
+        }
         if self.is_empty {
             column.add_child(self.render_empty_state(appearance));
         } else if self.rows.is_empty() {
@@ -1370,7 +1988,10 @@ impl SshProfileTree {
         } else {
             // A question about a row that is not listed (its group is folded) stands first.
             if let Some(confirmation) = &self.confirmation {
-                if self.row(&confirmation.row()).is_none() {
+                let listed = confirmation
+                    .row()
+                    .is_some_and(|row| self.row(&row).is_some());
+                if confirmation.row().is_some() && !listed {
                     column.add_child(self.render_confirmation(confirmation, appearance));
                 }
             }
@@ -1379,6 +2000,14 @@ impl SshProfileTree {
                     TreeRow::Group(group) => self.render_group_row(group, appearance),
                     TreeRow::Profile(profile) => self.render_profile_row(profile, appearance),
                 });
+                if let TreeRow::Profile(profile) = row {
+                    let host = ZmxHost::Profile(profile.profile.id.clone());
+                    if self.zmx_expanded.contains(&host) {
+                        for zmx_row in self.render_zmx_rows(&host, profile.depth, appearance, app) {
+                            column.add_child(zmx_row);
+                        }
+                    }
+                }
             }
         }
         column.finish()
@@ -1413,6 +2042,12 @@ impl SshProfileTree {
                 crate::t!("ssh-profiles-tree-open"),
                 ButtonVariant::Accent,
                 crate::t!("ssh-profiles-tree-cancel"),
+            ),
+            Confirmation::KillZmx { session, .. } => (
+                crate::t!("ssh-profiles-zmx-kill-question", name = session.clone()),
+                crate::t!("ssh-profiles-zmx-kill"),
+                ButtonVariant::Error,
+                crate::t!("ssh-profiles-zmx-cancel"),
             ),
         };
         let message = Text::new(
@@ -1604,6 +2239,30 @@ impl TypedActionView for SshProfileTree {
                 self.move_profile(profile, group, ctx);
             }
             SshProfileTreeAction::Confirm(choice) => self.answer(*choice, ctx),
+            SshProfileTreeAction::ToggleZmx(host) => self.toggle_zmx(host, ctx),
+            SshProfileTreeAction::RefreshZmx(host) => self.refresh_zmx(host, ctx),
+            SshProfileTreeAction::OpenZmx { host, session } => {
+                self.answer(ConfirmationChoice::Dismiss, ctx);
+                self.open_zmx(host, session, ctx);
+            }
+            SshProfileTreeAction::AskKillZmx { host, session } => self.ask(
+                Confirmation::KillZmx {
+                    host: host.clone(),
+                    session: session.clone(),
+                },
+                ctx,
+            ),
+            SshProfileTreeAction::DetachZmx { host, session } => {
+                let host = host.clone();
+                ZmxSessions::handle(ctx)
+                    .update(ctx, |sessions, ctx| sessions.detach_on(host, session, ctx));
+            }
+            SshProfileTreeAction::NewZmx(host) => {
+                self.zmx_naming = Some(host.clone());
+                self.zmx_name_tried = false;
+                ctx.focus(&self.zmx_name_editor);
+                ctx.notify();
+            }
         }
     }
 }
@@ -1638,7 +2297,7 @@ impl View for SshProfileTree {
 
         // A right click below the last row opens the menu of the tree itself.
         let rows = Hoverable::new(self.background_state.clone(), {
-            let rows = self.render_rows(appearance);
+            let rows = self.render_rows(appearance, app);
             move |_| rows
         })
         // A right click on a row is the row's alone.

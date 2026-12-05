@@ -1512,6 +1512,7 @@ pub(crate) fn initialize_app(
     plugins::import_ssh_hosts(ctx);
     ctx.add_singleton_model(crate::ssh_profiles::SshAskpass::new);
     ctx.add_singleton_model(crate::ssh_profiles::SshSessions::new);
+    ctx.add_singleton_model(crate::ssh_profiles::ZmxSessions::new);
     ctx.add_singleton_model(|_| search::command_palette::SelectedItems::new());
     ctx.add_singleton_model(search::files::model::FileSearchModel::new);
     ctx.add_singleton_model(|_| VimRegisters::new());

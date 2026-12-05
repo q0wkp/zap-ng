@@ -3,40 +3,51 @@
 
 //! The toolbar at the top of a terminal that runs an SSH profile's session, as Tabby shows
 //! it on an SSH tab: whether the session is open, where it leads, and Reconnect, SFTP and
-//! Ports, the last with the list of forwarded ports and the form that adds one. It comes
-//! forward when the pointer is over the top of the terminal, stays when pinned, and shows
-//! what became of a session that ended, with the offer to connect again at the next key, or
-//! the wait before it connects again by itself after the connection was lost.
+//! Ports, the last with the list of forwarded ports and the form that adds one, and zmx,
+//! with the host's zmx sessions. It starts pinned, in a row of its own above the terminal so
+//! that it covers none of its lines; unpinned, it lies over the top of the terminal and
+//! comes forward only when the pointer is there. It shows what became of a session that
+//! ended, with the offer to connect again at the next key, or the wait before it connects
+//! again by itself after the connection was lost.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::time::Duration;
 
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::color::ColorU;
 use warpui::elements::{
-    Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss,
-    DispatchEventResult, Element, Empty, EventHandler, Flex, Hoverable, MainAxisAlignment,
-    MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
-    ParentOffsetBounds, Radius, Shrinkable, Stack, Text,
+    Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
+    CornerRadius, CrossAxisAlignment, Dismiss, DispatchEventResult, Element, Empty, EventHandler,
+    Fill as ElementFill, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, SavePosition,
+    ScrollbarWidth, Shrinkable, Stack, Text,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::platform::Cursor;
+use warpui::r#async::Timer;
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::UiComponent;
 use warpui::{
     AppContext, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
     WindowId,
 };
 use zap_ng_ssh_manager::profiles::{
-    ForwardField, ForwardFields, ForwardType, ForwardedPort, SessionState,
+    zmx_reattach_line, ForwardField, ForwardFields, ForwardType, ForwardedPort, SessionState,
 };
 
 use super::session::{SshSessions, SshSessionsEvent, TrackedSession};
-use super::widgets;
+use super::zmx_sessions::{
+    ZmxHost, ZmxListing, ZmxOperation, ZmxRoute, ZmxSessions, ZmxSessionsEvent,
+};
+use super::{widgets, zmx_view};
 use crate::appearance::Appearance;
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
 };
+use crate::terminal::zmx::{self, SessionInfo};
 use crate::ui_components::buttons::icon_button;
 use crate::ui_components::icons::Icon;
 use crate::workspace::WorkspaceAction;
@@ -45,6 +56,13 @@ use crate::workspace::WorkspaceAction;
 const REVEAL_STRIP_HEIGHT: f32 = 8.;
 const POPOVER_WIDTH: f32 = 460.;
 const PORT_WIDTH: f32 = 84.;
+/// The side of the small buttons of a session's row.
+const ROW_BUTTON_SIZE: f32 = 24.;
+/// How long after its clients were detached the tab attaches to its session again: its own
+/// zmx client is among them, and must have ended before the attach is typed.
+/// The most the list of zmx sessions takes before it scrolls.
+const ZMX_LIST_MAX_HEIGHT: f32 = 360.;
+const REATTACH_DELAY: Duration = Duration::from_millis(800);
 
 /// A field of the form for a new forward.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -78,6 +96,20 @@ pub enum SshSessionToolbarAction {
     SetForwardKind(ForwardType),
     AddForward,
     RemoveForward(usize),
+    ToggleZmx,
+    CloseZmx,
+    RefreshZmx,
+    /// Moves this tab to the zmx session of that name.
+    SwitchZmx(String),
+    /// Opens a new tab of the profile attached to the zmx session of that name.
+    OpenZmxInNewTab(String),
+    AskKillZmx(String),
+    KillZmx(String),
+    CancelKillZmx,
+    /// Detaches the clients of the zmx session of that name but this tab's.
+    DetachZmx(String),
+    /// Creates the session named in the field and moves this tab to it.
+    CreateZmx,
 }
 
 use SshSessionToolbarAction as Action;
@@ -96,12 +128,31 @@ pub struct SshSessionToolbar {
     /// Whether the session took the terminal's keys (offering to reconnect, or waiting
     /// to) when it was last looked at.
     took_keys: bool,
+    zmx_open: bool,
+    /// The session whose end is being confirmed.
+    zmx_kill_asked: Option<String>,
+    /// The name of a new zmx session.
+    zmx_name_editor: ViewHandle<EditorView>,
+    zmx_name: String,
+    /// Whether creating was tried with a name that cannot be one, so that it is said.
+    zmx_name_tried: bool,
+    /// The zmx session the tab was in when the session was last looked at, so that the list
+    /// is read again when the tab moves to another.
+    seen_zmx_session: Option<String>,
+    zmx_scroll: ClippedScrollStateHandle,
     /// Created on first use from `render`, kept so that a hover outlives its frame.
     mouse_states: RefCell<HashMap<String, MouseStateHandle>>,
 }
 
+/// What the toolbar tells the terminal it belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SshSessionToolbarEvent {
+    /// The toolbar moved between its own row and lying over the terminal.
+    PlacementChanged,
+}
+
 impl Entity for SshSessionToolbar {
-    type Event = ();
+    type Event = SshSessionToolbarEvent;
 }
 
 fn field_text(fields: &ForwardFields, field: PortField) -> &str {
@@ -304,17 +355,186 @@ impl SshSessionToolbar {
                 (field, editor)
             })
             .collect();
+        let zmx_name_editor = ctx.add_typed_action_view(|ctx| {
+            let options = SingleLineEditorOptions {
+                clear_selections_on_blur: true,
+                text: text_options(Appearance::as_ref(ctx)),
+                ..Default::default()
+            };
+            let mut editor = EditorView::single_line(options, ctx);
+            editor.set_placeholder_text(crate::t!("ssh-profiles-zmx-new-placeholder"), ctx);
+            editor
+        });
+        ctx.subscribe_to_view(&zmx_name_editor, |me, _, event, ctx| {
+            me.handle_zmx_name_event(event, ctx);
+        });
+        ctx.subscribe_to_model(&ZmxSessions::handle(ctx), |me, _, event, ctx| {
+            me.on_zmx_event(event, ctx);
+        });
         Self {
             terminal_id,
             window_id: ctx.window_id(),
-            pinned: false,
+            // In view from the start, in a row of its own: a toolbar that hides until the
+            // pointer finds it is one the user never learns is there.
+            pinned: true,
             ports_open: false,
             forward,
             forward_tried: false,
             editors,
             took_keys: false,
+            zmx_open: false,
+            zmx_kill_asked: None,
+            zmx_name_editor,
+            zmx_name: String::new(),
+            zmx_name_tried: false,
+            seen_zmx_session: None,
+            zmx_scroll: ClippedScrollStateHandle::default(),
             mouse_states: RefCell::new(HashMap::new()),
         }
+    }
+
+    /// Whether the toolbar takes a row of its own above the terminal, rather than lying
+    /// over its top: while it is pinned and the terminal runs a profile's session.
+    pub fn is_docked(&self, app: &AppContext) -> bool {
+        self.pinned && SshSessions::as_ref(app).session(self.terminal_id).is_some()
+    }
+
+    /// Whose zmx sessions the toolbar lists: those of the profile's host. A profile typed
+    /// into quick connect has no id, and its connection stands for it.
+    fn zmx_host(&self, app: &AppContext) -> Option<ZmxHost> {
+        let sessions = SshSessions::as_ref(app);
+        let tracked = sessions.session(self.terminal_id)?;
+        let id = sessions
+            .profile(self.terminal_id, app)
+            .map(|profile| profile.id)
+            .filter(|id| !id.is_empty())
+            .unwrap_or_else(|| format!("socket:{}", tracked.connection().control_path));
+        Some(ZmxHost::Profile(id))
+    }
+
+    /// Whose zmx sessions the toolbar lists, for the tests to show sessions in their place.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn zmx_host_for_test(&self, app: &AppContext) -> Option<ZmxHost> {
+        self.zmx_host(app)
+    }
+
+    /// The live connection of this tab, which the zmx commands go over.
+    fn zmx_route(&self, app: &AppContext) -> Option<ZmxRoute> {
+        let tracked = SshSessions::as_ref(app).session(self.terminal_id)?;
+        (tracked.state() == SessionState::Open)
+            .then(|| ZmxRoute::Socket(tracked.connection().control_path.clone()))
+    }
+
+    /// The zmx session this tab is attached to.
+    fn own_zmx_session(&self, app: &AppContext) -> Option<String> {
+        SshSessions::as_ref(app)
+            .session(self.terminal_id)?
+            .zmx_session()
+            .map(str::to_owned)
+    }
+
+    fn refresh_zmx(&mut self, ctx: &mut ViewContext<Self>) {
+        let (Some(host), Some(route)) = (self.zmx_host(ctx), self.zmx_route(ctx)) else {
+            return;
+        };
+        ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.refresh(host, route, ctx));
+    }
+
+    fn on_zmx_event(&mut self, event: &ZmxSessionsEvent, ctx: &mut ViewContext<Self>) {
+        let Some(own_host) = self.zmx_host(ctx) else {
+            return;
+        };
+        match event {
+            ZmxSessionsEvent::Changed(host) if *host == own_host => ctx.notify(),
+            ZmxSessionsEvent::Finished {
+                host,
+                name,
+                operation: ZmxOperation::Detach,
+                succeeded: true,
+            } if *host == own_host
+                && self.own_zmx_session(ctx).as_deref() == Some(name.as_str()) =>
+            {
+                // This tab's client was detached with the others: it attaches again, so
+                // that it alone stays.
+                let id = self.terminal_id;
+                let line = zmx_reattach_line(name);
+                let _ = ctx.spawn(
+                    async move { Timer::after(REATTACH_DELAY).await },
+                    move |_, _, ctx| {
+                        SshSessions::handle(ctx).update(ctx, |sessions, ctx| {
+                            sessions.run_in_remote_shell(id, &line, ctx);
+                        });
+                    },
+                );
+            }
+            _ => {}
+        }
+    }
+
+    fn handle_zmx_name_event(&mut self, event: &EditorEvent, ctx: &mut ViewContext<Self>) {
+        match event {
+            EditorEvent::Edited(_) => {
+                let text = self.zmx_name_editor.as_ref(ctx).buffer_text(ctx);
+                if text != self.zmx_name {
+                    self.zmx_name = text;
+                    self.zmx_name_tried = false;
+                    ctx.notify();
+                }
+            }
+            EditorEvent::Enter => self.create_zmx(ctx),
+            EditorEvent::Escape => self.close_zmx(ctx),
+            _ => {}
+        }
+    }
+
+    fn close_zmx(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.zmx_open {
+            self.zmx_open = false;
+            self.zmx_kill_asked = None;
+            self.focus_terminal(ctx);
+            ctx.notify();
+        }
+    }
+
+    /// Moves this tab to the zmx session `name`: the zmx client the tab runs is switched
+    /// over, beside the terminal, or the tab's shell attaches to it.
+    fn switch_zmx(&mut self, name: &str, ctx: &mut ViewContext<Self>) {
+        let current = self.own_zmx_session(ctx);
+        if current.as_deref() == Some(name) {
+            self.close_zmx(ctx);
+            return;
+        }
+        match (current, self.zmx_host(ctx), self.zmx_route(ctx)) {
+            (Some(current), Some(host), Some(route)) => {
+                ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| {
+                    sessions.switch(host, route, &current, name, ctx);
+                });
+            }
+            (None, _, Some(_)) => {
+                let id = self.terminal_id;
+                let line = zmx_reattach_line(name);
+                SshSessions::handle(ctx).update(ctx, |sessions, ctx| {
+                    sessions.run_in_remote_shell(id, &line, ctx);
+                });
+            }
+            _ => return,
+        }
+        self.close_zmx(ctx);
+    }
+
+    fn create_zmx(&mut self, ctx: &mut ViewContext<Self>) {
+        let name = self.zmx_name.trim().to_string();
+        if !zmx::is_valid_session_name(&name) {
+            self.zmx_name_tried = true;
+            ctx.notify();
+            return;
+        }
+        self.zmx_name.clear();
+        self.zmx_name_tried = false;
+        self.zmx_name_editor.update(ctx, |editor, ctx| {
+            editor.clear_buffer_and_reset_undo_stack(ctx);
+        });
+        self.switch_zmx(&name, ctx);
     }
 
     fn mouse(&self, key: impl Into<String>) -> MouseStateHandle {
@@ -336,6 +556,7 @@ impl SshSessionToolbar {
             .is_some_and(|session| session.state() == SessionState::Open);
         if !is_open {
             self.ports_open = false;
+            self.zmx_open = false;
         }
         let terminal_has_focus = ctx.check_view_or_child_focused(self.window_id, &self.terminal_id);
         if offers && !self.took_keys && terminal_has_focus {
@@ -344,6 +565,14 @@ impl SshSessionToolbar {
             self.focus_terminal(ctx);
         }
         self.took_keys = offers;
+        let zmx_session = self.own_zmx_session(ctx);
+        if zmx_session != self.seen_zmx_session {
+            self.seen_zmx_session = zmx_session;
+            if self.zmx_open {
+                // The tab moved to another session: the clients of both changed.
+                self.refresh_zmx(ctx);
+            }
+        }
         ctx.notify();
     }
 
@@ -525,6 +754,14 @@ impl SshSessionToolbar {
                 crate::t!("ssh-profiles-session-ports"),
                 self.ports_open,
                 Action::TogglePorts,
+            ));
+            buttons.add_child(self.tool_button(
+                appearance,
+                "zmx",
+                Icon::LayersThree01,
+                crate::t!("ssh-profiles-zmx-button"),
+                self.zmx_open,
+                Action::ToggleZmx,
             ));
         }
         let (pin_icon, pin_label) = if self.pinned {
@@ -899,6 +1136,422 @@ impl SshSessionToolbar {
     }
 }
 
+impl SshSessionToolbar {
+    /// A small button with an icon and a tooltip, as the rows of forwarded ports have.
+    fn row_button(
+        &self,
+        appearance: &Appearance,
+        key: String,
+        icon: Icon,
+        tooltip: String,
+        action: Action,
+    ) -> Box<dyn Element> {
+        let tooltip = appearance.ui_builder().tool_tip(tooltip).build().finish();
+        ConstrainedBox::new(
+            icon_button(appearance, icon, false, self.mouse(key))
+                .with_tooltip(move || tooltip)
+                .build()
+                .on_click(move |ctx, _, _| ctx.dispatch_typed_action(action.clone()))
+                .with_cursor(Cursor::PointingHand)
+                .finish(),
+        )
+        .with_width(ROW_BUTTON_SIZE)
+        .with_height(ROW_BUTTON_SIZE)
+        .finish()
+    }
+
+    /// A button of a question or a form, with a text label.
+    fn text_button(
+        &self,
+        appearance: &Appearance,
+        key: &str,
+        variant: ButtonVariant,
+        label: String,
+        action: Action,
+    ) -> Box<dyn Element> {
+        appearance
+            .ui_builder()
+            .button(variant, self.mouse(key))
+            .with_text_label(label)
+            .build()
+            .on_click(move |ctx, _, _| ctx.dispatch_typed_action(action.clone()))
+            .with_cursor(Cursor::PointingHand)
+            .finish()
+    }
+
+    /// One zmx session of the list: its name, whether this tab is in it, its details on a
+    /// second line, and the buttons that act on it while the pointer is on the row. A click
+    /// on the row moves this tab to it.
+    fn render_zmx_session(
+        &self,
+        appearance: &Appearance,
+        session: &SessionInfo,
+        own: Option<&str>,
+        busy: bool,
+        now: i64,
+    ) -> Box<dyn Element> {
+        let theme = appearance.theme();
+        let name = session.name.clone();
+        let is_own = own == Some(name.as_str());
+        let mut title = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(8.)
+            .with_child(icon_element(
+                Icon::LayersThree01,
+                main_color(appearance),
+                13.,
+            ))
+            .with_child(
+                Shrinkable::new(
+                    1.,
+                    Text::new_inline(
+                        name.clone(),
+                        appearance.ui_font_family(),
+                        appearance.ui_font_size(),
+                    )
+                    .with_color(main_color(appearance))
+                    .with_style(Properties::default().weight(Weight::Bold))
+                    .with_clip(ClipConfig::ellipsis())
+                    .finish(),
+                )
+                .finish(),
+            );
+        if is_own {
+            title.add_child(badge(
+                appearance,
+                crate::t!("ssh-profiles-zmx-this-tab"),
+                theme.main_text_color(theme.surface_2()).into(),
+            ));
+        }
+        let mouse_key = format!("zmx-detail-{name}");
+        let details = zmx_view::render_details(
+            zmx_view::details(session, now, None),
+            |kind| self.mouse(format!("{mouse_key}-{kind:?}")),
+            appearance,
+        );
+        let texts = Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .with_spacing(4.)
+            .with_child(title.finish())
+            .with_child(details)
+            .finish();
+
+        // The other clients are this tab's company; detaching them keeps this tab.
+        let others = session
+            .clients
+            .unwrap_or_default()
+            .saturating_sub(u32::from(is_own));
+        let mut buttons = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(2.);
+        if busy {
+            buttons.add_child(icon_element(Icon::Loading, sub_color(appearance), 14.));
+        } else {
+            if !is_own && session.error.is_none() {
+                buttons.add_child(self.row_button(
+                    appearance,
+                    format!("zmx-switch-{name}"),
+                    Icon::SwitchHorizontal01,
+                    crate::t!("ssh-profiles-zmx-switch"),
+                    Action::SwitchZmx(name.clone()),
+                ));
+            }
+            if session.error.is_none() {
+                buttons.add_child(self.row_button(
+                    appearance,
+                    format!("zmx-open-{name}"),
+                    Icon::LinkExternal,
+                    crate::t!("ssh-profiles-zmx-open-in-new-tab"),
+                    Action::OpenZmxInNewTab(name.clone()),
+                ));
+            }
+            if others > 0 {
+                buttons.add_child(self.row_button(
+                    appearance,
+                    format!("zmx-detach-{name}"),
+                    Icon::LogOut,
+                    crate::t!("ssh-profiles-zmx-detach-others"),
+                    Action::DetachZmx(name.clone()),
+                ));
+            }
+            buttons.add_child(self.row_button(
+                appearance,
+                format!("zmx-kill-{name}"),
+                Icon::Trash,
+                crate::t!("ssh-profiles-zmx-kill"),
+                Action::AskKillZmx(name.clone()),
+            ));
+        }
+        let buttons = buttons.finish();
+        let asked = self.zmx_kill_asked.as_deref() == Some(name.as_str());
+        let mut buttons = Some(buttons);
+        let mut texts = Some(texts);
+        let hovered_background = internal_colors::fg_overlay_1(theme);
+        let marked_background = internal_colors::fg_overlay_2(theme);
+        let row = Hoverable::new(self.mouse(format!("zmx-row-{name}")), move |mouse| {
+            let mut row = Flex::row()
+                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                .with_spacing(8.);
+            if let Some(texts) = texts.take() {
+                row.add_child(Shrinkable::new(1., texts).finish());
+            }
+            // The buttons stay while a change is under way or its end is asked about.
+            if mouse.is_hovered() || busy || asked {
+                if let Some(buttons) = buttons.take() {
+                    row.add_child(buttons);
+                }
+            }
+            let mut container = Container::new(row.finish())
+                .with_horizontal_padding(8.)
+                .with_vertical_padding(6.)
+                .with_corner_radius(CornerRadius::with_all(Radius::Pixels(6.)));
+            if is_own || asked {
+                container = container.with_background(marked_background);
+            } else if mouse.is_hovered() {
+                container = container.with_background(hovered_background);
+            }
+            container.finish()
+        })
+        .with_defer_events_to_children();
+        // Saved for the tests, which point at a row by its position.
+        let position = format!("ssh_toolbar_zmx_row_{name}");
+        let row = if is_own {
+            SavePosition::new(row.finish(), &position).finish()
+        } else {
+            let target = name.clone();
+            let clickable = row
+                .with_cursor(Cursor::PointingHand)
+                .on_click(move |ctx, _, _| {
+                    ctx.dispatch_typed_action(Action::SwitchZmx(target.clone()))
+                })
+                .finish();
+            SavePosition::new(clickable, &position).finish()
+        };
+        if !asked {
+            return row;
+        }
+        let question = Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .with_spacing(8.)
+            .with_child(
+                Text::new(
+                    crate::t!("ssh-profiles-zmx-kill-question", name = name.clone()),
+                    appearance.ui_font_family(),
+                    appearance.ui_font_size(),
+                )
+                .with_color(main_color(appearance))
+                .finish(),
+            )
+            .with_child(
+                Flex::row()
+                    .with_main_axis_size(MainAxisSize::Max)
+                    .with_main_axis_alignment(MainAxisAlignment::End)
+                    .with_spacing(8.)
+                    .with_child(self.text_button(
+                        appearance,
+                        "zmx-kill-cancel",
+                        ButtonVariant::Secondary,
+                        crate::t!("ssh-profiles-zmx-cancel"),
+                        Action::CancelKillZmx,
+                    ))
+                    .with_child(self.text_button(
+                        appearance,
+                        "zmx-kill-confirm",
+                        ButtonVariant::Error,
+                        crate::t!("ssh-profiles-zmx-kill"),
+                        Action::KillZmx(name.clone()),
+                    ))
+                    .finish(),
+            )
+            .finish();
+        Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .with_spacing(6.)
+            .with_child(row)
+            .with_child(
+                Container::new(question)
+                    .with_uniform_padding(10.)
+                    .with_border(Border::all(1.).with_border_fill(theme.outline()))
+                    .with_corner_radius(CornerRadius::with_all(Radius::Pixels(6.)))
+                    .finish(),
+            )
+            .finish()
+    }
+
+    /// The host's zmx sessions, and the field that creates one.
+    fn render_zmx(&self, appearance: &Appearance, app: &AppContext) -> Box<dyn Element> {
+        let theme = appearance.theme();
+        let host = self.zmx_host(app);
+        let state = host
+            .as_ref()
+            .and_then(|host| ZmxSessions::as_ref(app).state(host))
+            .cloned()
+            .unwrap_or_default();
+        let own = self.own_zmx_session(app);
+        let heading = |text: String| {
+            Text::new_inline(
+                text,
+                appearance.ui_font_family(),
+                appearance.ui_font_subheading(),
+            )
+            .with_color(main_color(appearance))
+            .with_style(Properties::default().weight(Weight::Bold))
+            .finish()
+        };
+        let message = |text: String, color: ColorU| {
+            Text::new(text, appearance.ui_font_family(), appearance.ui_font_size())
+                .with_color(color)
+                .finish()
+        };
+
+        let refresh = if state.refreshing {
+            ConstrainedBox::new(icon_element(Icon::Loading, sub_color(appearance), 14.))
+                .with_width(ROW_BUTTON_SIZE)
+                .with_height(ROW_BUTTON_SIZE)
+                .finish()
+        } else {
+            self.row_button(
+                appearance,
+                "zmx-refresh".to_string(),
+                Icon::Refresh,
+                crate::t!("ssh-profiles-zmx-refresh"),
+                Action::RefreshZmx,
+            )
+        };
+        let mut column = Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .with_spacing(10.)
+            .with_child(
+                Flex::row()
+                    .with_main_axis_size(MainAxisSize::Max)
+                    .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
+                    .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                    .with_child(heading(crate::t!("ssh-profiles-zmx-heading")))
+                    .with_child(refresh)
+                    .finish(),
+            );
+        if let Some(failure) = &state.failure {
+            column.add_child(message(failure.clone(), theme.ui_error_color()));
+        }
+        match &state.listing {
+            ZmxListing::Loading => column.add_child(message(
+                crate::t!("ssh-profiles-zmx-loading"),
+                sub_color(appearance),
+            )),
+            ZmxListing::Failed(error) => {
+                column.add_child(message(error.clone(), theme.ui_error_color()))
+            }
+            ZmxListing::Loaded(sessions) if sessions.is_empty() => column.add_child(message(
+                crate::t!("ssh-profiles-zmx-empty"),
+                sub_color(appearance),
+            )),
+            ZmxListing::Loaded(sessions) => {
+                let now = zmx_view::now();
+                let mut list = Flex::column()
+                    .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+                    .with_spacing(2.);
+                for session in sessions {
+                    let busy = state.busy.contains(&session.name);
+                    list.add_child(self.render_zmx_session(
+                        appearance,
+                        session,
+                        own.as_deref(),
+                        busy,
+                        now,
+                    ));
+                }
+                column.add_child(
+                    ConstrainedBox::new(
+                        ClippedScrollable::vertical(
+                            self.zmx_scroll.clone(),
+                            list.finish(),
+                            ScrollbarWidth::Custom(4.),
+                            theme.nonactive_ui_detail().into(),
+                            theme.active_ui_detail().into(),
+                            ElementFill::None,
+                        )
+                        .with_overlayed_scrollbar()
+                        .finish(),
+                    )
+                    .with_max_height(ZMX_LIST_MAX_HEIGHT)
+                    .finish(),
+                );
+            }
+        }
+
+        column.add_child(heading(crate::t!("ssh-profiles-zmx-new-session")));
+        let accent = theme.accent();
+        let create_label = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(5.)
+            .with_child(icon_element(
+                Icon::Plus,
+                theme.main_text_color(accent).into(),
+                13.,
+            ))
+            .with_child(inline(
+                appearance,
+                crate::t!("ssh-profiles-zmx-create"),
+                theme.main_text_color(accent).into(),
+            ))
+            .finish();
+        let create = Hoverable::new(self.mouse("zmx-create"), move |_| {
+            Container::new(create_label)
+                .with_horizontal_padding(12.)
+                .with_vertical_padding(6.)
+                .with_background(accent)
+                .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
+                .finish()
+        })
+        .with_cursor(Cursor::PointingHand)
+        .on_click(|ctx, _, _| ctx.dispatch_typed_action(Action::CreateZmx))
+        .finish();
+        let mut styles = widgets::input_styles(theme, false);
+        if self.zmx_name_tried {
+            styles.border_color = Some(theme.ui_error_color().into());
+        }
+        let field = appearance
+            .ui_builder()
+            .text_input(self.zmx_name_editor.clone())
+            .with_style(styles)
+            .build()
+            .finish();
+        column.add_child(
+            Flex::row()
+                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                .with_spacing(8.)
+                .with_child(Shrinkable::new(1., field).finish())
+                .with_child(create)
+                .finish(),
+        );
+        if self.zmx_name_tried {
+            column.add_child(
+                Text::new(
+                    crate::t!("ssh-profiles-zmx-invalid-name"),
+                    appearance.ui_font_family(),
+                    appearance.ui_font_footnote(),
+                )
+                .with_color(theme.ui_error_color())
+                .finish(),
+            );
+        }
+
+        let panel = ConstrainedBox::new(
+            Container::new(column.finish())
+                .with_uniform_padding(14.)
+                .with_background(theme.surface_2())
+                .with_border(Border::all(1.).with_border_fill(theme.outline()))
+                .with_corner_radius(CornerRadius::with_all(Radius::Pixels(8.)))
+                .finish(),
+        )
+        .with_width(POPOVER_WIDTH)
+        .finish();
+        Dismiss::new(panel)
+            .on_dismiss(|ctx, _| ctx.dispatch_typed_action(Action::CloseZmx))
+            .finish()
+    }
+}
+
 impl View for SshSessionToolbar {
     fn ui_name() -> &'static str {
         "SshSessionToolbar"
@@ -922,7 +1575,7 @@ impl View for SshSessionToolbar {
         let notices = self.render_notices(appearance, session);
         // What the session has to say keeps the toolbar in view, as does a list of ports
         // that is open.
-        let stays = self.pinned || self.ports_open || !notices.is_empty();
+        let stays = self.pinned || self.ports_open || self.zmx_open || !notices.is_empty();
         let mut column = Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
             .with_spacing(6.)
@@ -934,10 +1587,11 @@ impl View for SshSessionToolbar {
             .with_background(theme.surface_2())
             .with_border(Border::bottom(1.).with_border_fill(theme.outline()))
             .finish();
+        let docked = self.pinned;
         let mut bar = Some(bar);
         let revealed = Hoverable::new(self.mouse("bar"), move |mouse| {
             match bar.take() {
-                Some(bar) if stays || mouse.is_hovered() => bar,
+                Some(bar) if docked || stays || mouse.is_hovered() => bar,
                 // Out of view, a strip at the top of the terminal waits for the pointer.
                 _ => Flex::row()
                     .with_main_axis_size(MainAxisSize::Max)
@@ -952,9 +1606,18 @@ impl View for SshSessionToolbar {
         .finish();
 
         let mut stack = Stack::new().with_child(revealed);
-        if self.ports_open && session.state() == SessionState::Open {
+        let popover = if session.state() != SessionState::Open {
+            None
+        } else if self.ports_open {
+            Some(self.render_ports(appearance, app))
+        } else if self.zmx_open {
+            Some(self.render_zmx(appearance, app))
+        } else {
+            None
+        };
+        if let Some(popover) = popover {
             stack.add_positioned_overlay_child(
-                self.render_ports(appearance, app),
+                popover,
                 OffsetPositioning::offset_from_parent(
                     vec2f(-12., 4.),
                     ParentOffsetBounds::WindowByPosition,
@@ -1020,12 +1683,56 @@ impl TypedActionView for SshSessionToolbar {
                 if self.ports_open {
                     self.close_ports(ctx);
                 } else {
+                    self.zmx_open = false;
                     self.ports_open = true;
                     ctx.focus(&self.editors[&PortField::Host]);
                 }
             }
             Action::ClosePorts => self.close_ports(ctx),
-            Action::TogglePin => self.pinned = !self.pinned,
+            Action::TogglePin => {
+                self.pinned = !self.pinned;
+                ctx.emit(SshSessionToolbarEvent::PlacementChanged);
+            }
+            Action::ToggleZmx => {
+                if self.zmx_open {
+                    self.close_zmx(ctx);
+                } else {
+                    self.ports_open = false;
+                    self.zmx_open = true;
+                    self.zmx_kill_asked = None;
+                    self.refresh_zmx(ctx);
+                    // Typing names a new session; Escape closes the list.
+                    ctx.focus(&self.zmx_name_editor);
+                }
+            }
+            Action::CloseZmx => self.close_zmx(ctx),
+            Action::RefreshZmx => self.refresh_zmx(ctx),
+            Action::SwitchZmx(name) => self.switch_zmx(name, ctx),
+            Action::OpenZmxInNewTab(name) => {
+                if let Some(profile) = SshSessions::as_ref(ctx).profile(id, ctx) {
+                    ctx.dispatch_typed_action(&WorkspaceAction::LaunchSshProfileInZmx {
+                        profile: Box::new(profile),
+                        session: name.clone(),
+                    });
+                }
+                self.close_zmx(ctx);
+            }
+            Action::AskKillZmx(name) => self.zmx_kill_asked = Some(name.clone()),
+            Action::CancelKillZmx => self.zmx_kill_asked = None,
+            Action::KillZmx(name) => {
+                self.zmx_kill_asked = None;
+                if let (Some(host), Some(route)) = (self.zmx_host(ctx), self.zmx_route(ctx)) {
+                    ZmxSessions::handle(ctx)
+                        .update(ctx, |sessions, ctx| sessions.kill(host, route, name, ctx));
+                }
+            }
+            Action::DetachZmx(name) => {
+                if let (Some(host), Some(route)) = (self.zmx_host(ctx), self.zmx_route(ctx)) {
+                    ZmxSessions::handle(ctx)
+                        .update(ctx, |sessions, ctx| sessions.detach(host, route, name, ctx));
+                }
+            }
+            Action::CreateZmx => self.create_zmx(ctx),
             Action::SetForwardKind(kind) => self.forward.kind = *kind,
             Action::AddForward => self.add_forward(ctx),
             Action::RemoveForward(index) => self.remove_forward(*index, ctx),

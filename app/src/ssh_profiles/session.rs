@@ -20,16 +20,15 @@ use warpui::{
     WeakViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    control_args, reattach_after_login_line, ssh_command, BackspaceMode, ChangedHostKeyChoice, CommandError, ControlOperation,
-    ForwardedPort, Forwards, Launch, Profile, Session, SessionEffect, SessionEnd, SessionSetup,
-    SessionState,
+    control_args, reattach_after_login_line, ssh_command, BackspaceMode, ChangedHostKeyChoice,
+    CommandError, ControlOperation, ForwardedPort, Forwards, Launch, Profile, Session,
+    SessionEffect, SessionEnd, SessionSetup, SessionState,
 };
 
 use super::connection::{login_as, session_command_options};
 use super::{SshAskpass, SshAskpassEvent, SshProfileLaunch, SshProfiles};
 use crate::terminal::view::TerminalAction;
-use crate::terminal::zmx;
-use crate::terminal::{Event as TerminalEvent, TerminalView};
+use crate::terminal::{zmx, Event as TerminalEvent, TerminalView};
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
 
@@ -236,6 +235,11 @@ impl TrackedSession {
     pub fn waits_for_retry(&self) -> bool {
         self.session.retry().is_some() && !self.session.is_running()
     }
+
+    /// The zmx session the connection is attached to, by its full name.
+    pub fn zmx_session(&self) -> Option<&str> {
+        self.zmx_session.as_deref()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -397,6 +401,20 @@ impl SshSessions {
         ctx.emit(SshSessionsEvent::Changed(id));
     }
 
+    /// Shows the terminal `id` as attached to the zmx session `name`.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn show_in_zmx_for_test(
+        &mut self,
+        id: EntityId,
+        name: &str,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        if let Some(tracked) = self.sessions.get_mut(&id) {
+            tracked.zmx_session = Some(name.to_string());
+            ctx.emit(SshSessionsEvent::Changed(id));
+        }
+    }
+
     /// Shows the session of the terminal `id` as ended by its host, the remote shell having
     /// ended, without acting on it.
     #[cfg(feature = "integration_tests")]
@@ -489,8 +507,12 @@ impl SshSessions {
             }
             TerminalEvent::CtrlD => tracked.session.input("\x04"),
             TerminalEvent::ZmxSessionAttached(name) => {
-                if tracked.session.is_running() {
+                if tracked.session.is_running()
+                    && tracked.zmx_session.as_deref() != Some(name.as_str())
+                {
                     tracked.zmx_session = Some(name.clone());
+                    // The toolbar marks the session the tab is in.
+                    ctx.emit(SshSessionsEvent::Changed(id));
                 }
             }
             TerminalEvent::BlockCompleted { block, is_local } => {
@@ -506,7 +528,7 @@ impl SshSessions {
                     let attempt = tracked.attempt;
                     let _ = ctx.spawn(
                         async move { Timer::after(END_CONFIRM * 2).await },
-                        move |me, _, _| me.forget_zmx_session_if_left(id, attempt),
+                        move |me, _, ctx| me.forget_zmx_session_if_left(id, attempt, ctx),
                     );
                 }
                 if tracked.session.is_running()
@@ -552,7 +574,12 @@ impl SshSessions {
 
     /// Forgets the zmx session of the terminal `id` when its client ended while the
     /// connection of attempt `attempt` stays open.
-    fn forget_zmx_session_if_left(&mut self, id: EntityId, attempt: u64) {
+    fn forget_zmx_session_if_left(
+        &mut self,
+        id: EntityId,
+        attempt: u64,
+        ctx: &mut ModelContext<Self>,
+    ) {
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;
         };
@@ -561,6 +588,7 @@ impl SshSessions {
             && tracked.session.state() == SessionState::Open
         {
             tracked.zmx_session = None;
+            ctx.emit(SshSessionsEvent::Changed(id));
         }
     }
 
@@ -626,6 +654,39 @@ impl SshSessions {
             .session
             .output(bytes, Instant::now(), looks_like_prompt);
         self.apply(id, effects, ctx);
+    }
+
+    /// The control socket of an open connection of the profile `profile_id`, from any of
+    /// its tabs: commands for its host go over it without asking anything again.
+    pub fn open_socket_of_profile(&self, profile_id: &str, ctx: &AppContext) -> Option<String> {
+        if profile_id.is_empty() {
+            return None;
+        }
+        self.sessions
+            .iter()
+            .filter(|(_, tracked)| tracked.session.state() == SessionState::Open)
+            .find(|(id, _)| {
+                self.launch(**id, ctx)
+                    .is_some_and(|launch| launch.profile_id == profile_id)
+            })
+            .map(|(_, tracked)| tracked.connection.control_path.clone())
+    }
+
+    /// Runs `line` in the remote shell of the terminal `id`: through ZapNG's input where the
+    /// shell has it and waits with nothing typed, otherwise typed into the shell with Enter.
+    pub fn run_in_remote_shell(&mut self, id: EntityId, line: &str, ctx: &mut ModelContext<Self>) {
+        let at_empty_prompt = self.is_at_empty_remote_prompt(id, ctx);
+        let Some(terminal) = self.terminal_view(id, ctx) else {
+            return;
+        };
+        let line = line.to_string();
+        terminal.update(ctx, |view, ctx| {
+            if at_empty_prompt {
+                view.execute_command_or_set_pending(&line, ctx);
+            } else {
+                view.write_to_pty(format!("{line}\r").into_bytes(), ctx);
+            }
+        });
     }
 
     /// The user's command to reconnect the session in the terminal `id`.

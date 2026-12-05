@@ -33,8 +33,9 @@ pub mod tree;
 pub use algorithms::{LocalAlgorithms, local_algorithms, parse_algorithm_list};
 pub use command::{
     CommandError, CommandOptions, ControlOperation, LoginUser, SshCommand, after_login_line,
-    asks_for_user, change_directory_line, control_args, control_path, forward_args, login_user,
-    own_control_path, reattach_after_login_line, sftp_command, ssh_command, zmx_reattach_line,
+    asks_for_user, change_directory_line, control_args, control_command_args, control_path,
+    forward_args, login_user, own_control_path, reattach_after_login_line, remote_command,
+    sftp_command, ssh_command, zmx_reattach_line,
 };
 pub use dialogs::{
     ChangedHostKeyChoice, PromptAnswer, PromptChoice, PromptInput, REMEMBER_BY_DEFAULT,

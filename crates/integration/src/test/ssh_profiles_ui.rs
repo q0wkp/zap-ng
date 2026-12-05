@@ -4,7 +4,8 @@
 //! Walks through the views of the SSH profile manager and takes a picture of each state, so
 //! that they can be looked at: the profile tree in the left panel, the profile selector, the
 //! editor of a profile, a group and the global defaults, the settings page, the dialogs for
-//! ssh's questions, the toolbar of a session and the SFTP pane whose connection failed.
+//! ssh's questions, the zmx sessions of this computer and of a profile, the toolbar of a
+//! session with its zmx sessions, and the SFTP pane whose connection failed.
 //!
 //! The pictures are taken from the window's own frames, so the tests need a real display,
 //! and are run by hand:
@@ -17,7 +18,9 @@
 //!
 //! They land in `<DIRECTORY>/<test name>/<time of the run>/`, named by view and state.
 //! Nothing here connects anywhere or reaches the keychain: the profiles name hosts that do
-//! not exist, their secrets are kept in memory, and every question is declined.
+//! not exist, their secrets are kept in memory, and every question is declined. Where the
+//! computer running the test has zmx, two zmx sessions are created on it for the pictures
+//! and ended afterwards.
 
 use std::time::Duration;
 
@@ -26,7 +29,7 @@ use warp::integration_testing::ssh_profiles::{
     prompt_brief_steps, prompt_steps, resize_window, seed_profiles, selector_brief_steps,
     selector_steps, session_toolbar_steps, settings_brief_steps, settings_steps,
     sftp_failure_steps, start_in_english, start_in_simplified_chinese, tree_brief_steps,
-    tree_steps, wait_for_workspace, write_openssh_config,
+    tree_steps, tree_zmx_steps, wait_for_workspace, write_openssh_config,
 };
 
 use crate::Builder;
@@ -53,6 +56,7 @@ pub fn test_ssh_profiles_ui() -> Builder {
     let (width, height) = SMALL_WINDOW;
     builder()
         .with_steps(tree_steps("en"))
+        .with_steps(tree_zmx_steps("en"))
         .with_steps(selector_steps("en"))
         .with_steps(editor_steps("en"))
         .with_steps(settings_steps("en"))
@@ -77,6 +81,7 @@ pub fn test_ssh_profiles_ui_zh_cn() -> Builder {
     start_in_simplified_chinese();
     builder()
         .with_steps(tree_brief_steps("zh"))
+        .with_steps(tree_zmx_steps("zh"))
         .with_steps(selector_brief_steps("zh"))
         .with_steps(editor_brief_steps("zh"))
         .with_steps(settings_brief_steps("zh"))

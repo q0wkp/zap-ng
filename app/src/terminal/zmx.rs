@@ -57,6 +57,162 @@ pub fn switch_session_command(current: &str, target: &str) -> String {
     )
 }
 
+/// The exit status of the commands below when zmx is not found on the host.
+pub const NOT_INSTALLED_STATUS: i32 = 127;
+
+/// The command that prints the host's zmx sessions with their details, one a line, as
+/// [`parse_session_list`] reads them. It ends with [`NOT_INSTALLED_STATUS`] where zmx is not
+/// installed. It runs outside any session, so that zmx marks none of them as the current
+/// one, and with the prefix cleared, so that the names are the full ones.
+pub fn list_details_command() -> String {
+    sh_command(
+        "command -v zmx >/dev/null 2>&1 || exit 127; unset ZMX_SESSION; \
+         ZMX_SESSION_PREFIX= zmx list",
+        &[],
+    )
+}
+
+/// The command that ends the session `name` (a full name) and its clients.
+pub fn kill_session_command(name: &str) -> String {
+    sh_command(
+        "command -v zmx >/dev/null 2>&1 || exit 127; ZMX_SESSION_PREFIX= zmx kill \"$1\"",
+        &[name],
+    )
+}
+
+/// The command that detaches every client from the session `name` (a full name). The
+/// session goes on running.
+pub fn detach_session_command(name: &str) -> String {
+    sh_command(
+        "command -v zmx >/dev/null 2>&1 || exit 127; \
+         ZMX_SESSION=\"$1\" ZMX_SESSION_PREFIX= zmx detach",
+        &[name],
+    )
+}
+
+/// A session as `zmx list` describes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SessionInfo {
+    /// The full name.
+    pub name: String,
+    pub pid: Option<u32>,
+    /// How many clients are attached.
+    pub clients: Option<u32>,
+    /// When the session was created, in seconds since the Unix epoch.
+    pub created: Option<i64>,
+    /// The working directory of the session's shell, as a path.
+    pub cwd: Option<String>,
+    /// The command the session was created to run, when it was given one.
+    pub command: Option<String>,
+    /// The program in the foreground of the session.
+    pub foreground: Option<String>,
+    /// Why zmx could not reach the session, when it could not.
+    pub error: Option<String>,
+}
+
+/// The sessions [`list_details_command`] printed. A line is `key=value` fields separated by
+/// tabs, the current session marked by an arrow in front; fields this does not know (the
+/// session's labels, the end of a task) are left out, and lines without a name are skipped.
+pub fn parse_session_list(output: &str) -> Vec<SessionInfo> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let line = line
+                .trim_end_matches('\r')
+                .trim_start_matches('\u{2192}')
+                .trim_start();
+            let mut session = SessionInfo::default();
+            for field in line.split('\t') {
+                let Some((key, value)) = field.split_once('=') else {
+                    continue;
+                };
+                let text = || (!value.is_empty()).then(|| value.to_string());
+                match key {
+                    "name" => session.name = value.to_string(),
+                    "pid" => session.pid = value.parse().ok(),
+                    "clients" => session.clients = value.parse().ok(),
+                    "created" => session.created = value.parse().ok(),
+                    "cwd" => session.cwd = cwd_path(value),
+                    "cmd" => session.command = text(),
+                    "fg" => session.foreground = text(),
+                    "err" => session.error = text(),
+                    _ => {}
+                }
+            }
+            (!session.name.is_empty()).then_some(session)
+        })
+        .collect()
+}
+
+/// The path of a `file://host/path` address, as zmx gives a session's working directory;
+/// a plain path stays as it is.
+fn cwd_path(value: &str) -> Option<String> {
+    if value.is_empty() {
+        return None;
+    }
+    let path = match value.strip_prefix("file://") {
+        Some(rest) => &rest[rest.find('/').unwrap_or(rest.len())..],
+        None => value,
+    };
+    if path.is_empty() {
+        return None;
+    }
+    Some(
+        urlencoding::decode(path)
+            .map(|decoded| decoded.into_owned())
+            .unwrap_or_else(|_| path.to_string()),
+    )
+}
+
+/// How long ago something happened, in the largest unit that fits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Age {
+    /// Less than a minute.
+    JustNow,
+    Minutes(u64),
+    Hours(u64),
+    Days(u64),
+}
+
+/// How long before `now` the moment `then` was, both in seconds since the Unix epoch. A
+/// moment after `now` (clocks that differ between hosts) counts as just now.
+pub fn age(then: i64, now: i64) -> Age {
+    let seconds = now.saturating_sub(then).max(0) as u64;
+    match seconds {
+        0..=59 => Age::JustNow,
+        60..=3599 => Age::Minutes(seconds / 60),
+        3600..=86_399 => Age::Hours(seconds / 3600),
+        _ => Age::Days(seconds / 86_400),
+    }
+}
+
+/// A path shown shorter: the home directory `home` becomes `~`.
+pub fn short_path(path: &str, home: Option<&str>) -> String {
+    match home.filter(|home| !home.is_empty() && *home != "/") {
+        Some(home) => {
+            let home = home.trim_end_matches('/');
+            if path == home {
+                "~".to_string()
+            } else if let Some(rest) = path.strip_prefix(home).filter(|rest| rest.starts_with('/'))
+            {
+                format!("~{rest}")
+            } else {
+                path.to_string()
+            }
+        }
+        None => path.to_string(),
+    }
+}
+
+/// Whether `name` can be a zmx session's name: zmx makes a socket file of it.
+pub fn is_valid_session_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains('/')
+        && !name.chars().any(char::is_control)
+}
+
 /// Returns the program given to `zmx attach <session> [program...]`, if any.
 pub fn attach_command(command: &str) -> Option<&str> {
     let (executable, rest) = next_word(command)?;
@@ -81,25 +237,23 @@ pub fn attach_command(command: &str) -> Option<&str> {
 /// Whether a command line runs `zmx attach` (or `zmx a`) in one of its commands, also after
 /// variables set for it, as in `cd /srv; ZMX_SESSION_PREFIX= zmx attach dev`.
 pub fn runs_attach(command: &str) -> bool {
-    command
-        .split([';', '&', '|', '\n'])
-        .any(|part| {
-            let mut rest = part;
-            let mut word = next_word(rest);
-            while let Some((first, after)) = word {
-                if first.contains('=') && !first.starts_with('=') {
-                    rest = after;
-                    word = next_word(rest);
-                } else {
-                    break;
-                }
+    command.split([';', '&', '|', '\n']).any(|part| {
+        let mut rest = part;
+        let mut word = next_word(rest);
+        while let Some((first, after)) = word {
+            if first.contains('=') && !first.starts_with('=') {
+                rest = after;
+                word = next_word(rest);
+            } else {
+                break;
             }
-            let Some((executable, after)) = word else {
-                return false;
-            };
-            executable.rsplit('/').next() == Some("zmx")
-                && next_word(after).is_some_and(|(sub, _)| matches!(sub, "a" | "attach"))
-        })
+        }
+        let Some((executable, after)) = word else {
+            return false;
+        };
+        executable.rsplit('/').next() == Some("zmx")
+            && next_word(after).is_some_and(|(sub, _)| matches!(sub, "a" | "attach"))
+    })
 }
 
 fn next_word(text: &str) -> Option<(&str, &str)> {

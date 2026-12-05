@@ -22,6 +22,8 @@ pub mod su_password_injector;
 pub(crate) mod test_support;
 pub mod tree_view;
 pub mod widgets;
+pub mod zmx_sessions;
+pub mod zmx_view;
 
 pub use askpass::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent};
 pub use editor::{SshProfileEditor, SshProfileEditorEvent};
@@ -34,6 +36,7 @@ pub use selector_view::SshProfileSelectorAction;
 pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};
 pub use session::{backspace_bytes, SshSessions};
 pub use session_toolbar::SshSessionToolbar;
+pub use zmx_sessions::ZmxSessions;
 
 /// What the profile editor is opened on.
 #[derive(Clone, Debug)]

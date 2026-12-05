@@ -1,0 +1,407 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! The zmx sessions of this computer and of the hosts of SSH profiles, as the session
+//! toolbar and the profile tree list them: listing them, ending one, and detaching its
+//! clients. A host is reached over the live connection of one of its tabs when there is
+//! one, through its control socket, so that nothing is asked again; otherwise ssh connects
+//! as a session of the profile would, with ssh's questions shown in ZapNG's dialogs.
+
+use std::collections::HashMap;
+use std::process::{Command, Stdio};
+
+use warpui::{Entity, ModelContext, SingletonEntity};
+use zap_ng_ssh_manager::profiles::{control_command_args, remote_command, Launch, Profile};
+
+use super::connection::{command_options, login_as};
+use super::{SshAskpass, SshProfiles, SshSessions};
+use crate::terminal::zmx::{self, SessionInfo};
+
+/// Whose zmx sessions are meant.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum ZmxHost {
+    /// This computer's.
+    Local,
+    /// The host of the SSH profile of that id.
+    Profile(String),
+}
+
+/// How the commands reach the host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ZmxRoute {
+    Local,
+    /// Over the live connection listening at this control socket.
+    Socket(String),
+    /// Through an ssh of its own: its arguments, before the command, and its environment.
+    Ssh {
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+    },
+}
+
+/// What is known of a host's sessions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ZmxListing {
+    /// Never listed yet.
+    Loading,
+    Loaded(Vec<SessionInfo>),
+    /// Listing failed, for this reason, as shown to the user.
+    Failed(String),
+}
+
+/// What the user did to a session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZmxOperation {
+    Kill,
+    Detach,
+    Switch,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ZmxHostState {
+    pub listing: ZmxListing,
+    /// Whether a listing is under way; the last one stays shown meanwhile.
+    pub refreshing: bool,
+    /// Why the last change to a session failed, until the next listing.
+    pub failure: Option<String>,
+    /// The sessions a change is under way for.
+    pub busy: Vec<String>,
+}
+
+impl Default for ZmxHostState {
+    fn default() -> Self {
+        Self {
+            listing: ZmxListing::Loading,
+            refreshing: false,
+            failure: None,
+            busy: Vec::new(),
+        }
+    }
+}
+
+impl ZmxHostState {
+    pub fn sessions(&self) -> &[SessionInfo] {
+        match &self.listing {
+            ZmxListing::Loaded(sessions) => sessions,
+            _ => &[],
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ZmxSessionsEvent {
+    /// What is known of the host's sessions changed.
+    Changed(ZmxHost),
+    /// A change to a session ended.
+    Finished {
+        host: ZmxHost,
+        name: String,
+        operation: ZmxOperation,
+        succeeded: bool,
+    },
+}
+
+#[derive(Default)]
+pub struct ZmxSessions {
+    hosts: HashMap<ZmxHost, ZmxHostState>,
+    /// Counts the listings of each host, so that an older one arriving late is dropped.
+    generations: HashMap<ZmxHost, u64>,
+}
+
+impl Entity for ZmxSessions {
+    type Event = ZmxSessionsEvent;
+}
+
+impl SingletonEntity for ZmxSessions {}
+
+/// The output of a command that ran on a host, or why it failed, as shown to the user.
+fn run(route: &ZmxRoute, command: &str) -> Result<String, String> {
+    let mut process = match route {
+        ZmxRoute::Local => {
+            let mut process = Command::new("sh");
+            process.arg("-c").arg(command);
+            process
+        }
+        ZmxRoute::Socket(socket) => {
+            // Without its socket, ssh would try a host named as the placeholder after it.
+            if !std::path::Path::new(socket).exists() {
+                return Err(crate::t!("ssh-profiles-zmx-connection-closed"));
+            }
+            let mut process = Command::new("ssh");
+            process.args(control_command_args(socket, command));
+            process
+        }
+        ZmxRoute::Ssh { args, env } => {
+            let mut process = Command::new("ssh");
+            process.args(args).arg(command).envs(env.iter().cloned());
+            process
+        }
+    };
+    let output = process
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| error.to_string())?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    if output.status.code() == Some(zmx::NOT_INSTALLED_STATUS) {
+        return Err(crate::t!("ssh-profiles-zmx-not-installed"));
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    Err(stderr
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| crate::t!("ssh-profiles-zmx-command-failed")))
+}
+
+/// Runs `command` off the main thread: ssh may wait for a question to be answered.
+async fn run_in_background(route: ZmxRoute, command: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || run(&route, &command))
+        .await
+        .unwrap_or_else(|error| Err(error.to_string()))
+}
+
+/// Whether zmx is installed on this computer, where the commands look for it.
+pub fn installed_locally() -> bool {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let extra = [
+        format!("{home}/.local/bin"),
+        "/usr/local/bin".to_string(),
+        "/opt/homebrew/bin".to_string(),
+        "/home/linuxbrew/.linuxbrew/bin".to_string(),
+    ];
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .chain(extra.iter().map(std::path::PathBuf::from))
+        .any(|directory| directory.join("zmx").is_file())
+}
+
+impl ZmxSessions {
+    pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
+        Self::default()
+    }
+
+    pub fn state(&self, host: &ZmxHost) -> Option<&ZmxHostState> {
+        self.hosts.get(host)
+    }
+
+    /// How to reach the host of `profile`: over the live connection of one of its tabs,
+    /// or else with an ssh of its own, whose questions ZapNG's dialogs ask.
+    pub fn route_to_profile(
+        profile: &Profile,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<ZmxRoute, String> {
+        if let Some(socket) = SshSessions::as_ref(ctx).open_socket_of_profile(&profile.id, ctx) {
+            return Ok(ZmxRoute::Socket(socket));
+        }
+        let (command, launch) = {
+            let profiles = SshProfiles::as_ref(ctx);
+            let document = profiles.document();
+            let resolved = document.resolve(profile);
+            let user = login_as(&resolved, None);
+            let options = command_options(document, &resolved, user.as_deref());
+            // The command itself is put after these arguments when it runs.
+            let command = remote_command(
+                document,
+                profiles.builtins(),
+                &resolved,
+                user.clone(),
+                &options,
+                "",
+            )
+            .map_err(|error| error.to_string())?;
+            let mut launch = Launch::new(document, &resolved, user.as_deref().unwrap_or_default());
+            launch.ssh_args = command.args.clone();
+            (command, launch)
+        };
+        let mut args = command.args;
+        // `remote_command` ended the arguments with the (empty) command.
+        args.pop();
+        let mut env =
+            SshAskpass::handle(ctx).update(ctx, |askpass, _| askpass.start_launch(launch));
+        if env.is_empty() {
+            // Without the dialogs nobody can answer: ssh is to fail where it would ask.
+            args.splice(0..0, ["-o".to_string(), "BatchMode=yes".to_string()]);
+        }
+        env.extend(command.env);
+        Ok(ZmxRoute::Ssh { args, env })
+    }
+
+    /// Lists the sessions of `host` anew, reached by `route`. What failed before is
+    /// forgotten.
+    pub fn refresh(&mut self, host: ZmxHost, route: ZmxRoute, ctx: &mut ModelContext<Self>) {
+        self.hosts.entry(host.clone()).or_default().failure = None;
+        self.list(host, route, ctx);
+    }
+
+    fn list(&mut self, host: ZmxHost, route: ZmxRoute, ctx: &mut ModelContext<Self>) {
+        let generation = {
+            let generation = self.generations.entry(host.clone()).or_default();
+            *generation += 1;
+            *generation
+        };
+        self.hosts.entry(host.clone()).or_default().refreshing = true;
+        ctx.emit(ZmxSessionsEvent::Changed(host.clone()));
+        let _ = ctx.spawn(
+            run_in_background(route, zmx::list_details_command()),
+            move |me, result, ctx| {
+                if me.generations.get(&host) != Some(&generation) {
+                    return;
+                }
+                let state = me.hosts.entry(host.clone()).or_default();
+                state.refreshing = false;
+                state.listing = match result {
+                    Ok(output) => {
+                        let mut sessions = zmx::parse_session_list(&output);
+                        sessions.sort_by(|a, b| a.name.cmp(&b.name));
+                        ZmxListing::Loaded(sessions)
+                    }
+                    Err(error) => ZmxListing::Failed(error),
+                };
+                ctx.emit(ZmxSessionsEvent::Changed(host));
+            },
+        );
+    }
+
+    /// How to reach `host`: this computer directly, the host of a profile as
+    /// `route_to_profile` says.
+    pub fn route_to(host: &ZmxHost, ctx: &mut ModelContext<Self>) -> Result<ZmxRoute, String> {
+        match host {
+            ZmxHost::Local => Ok(ZmxRoute::Local),
+            ZmxHost::Profile(id) => {
+                let profile = SshProfiles::as_ref(ctx)
+                    .find(id)
+                    .cloned()
+                    .ok_or_else(|| crate::t!("ssh-profiles-zmx-command-failed"))?;
+                Self::route_to_profile(&profile, ctx)
+            }
+        }
+    }
+
+    /// Lists the sessions of `host` anew, reaching it as `route_to` says.
+    pub fn refresh_host(&mut self, host: ZmxHost, ctx: &mut ModelContext<Self>) {
+        match Self::route_to(&host, ctx) {
+            Ok(route) => self.refresh(host, route, ctx),
+            Err(error) => {
+                let state = self.hosts.entry(host.clone()).or_default();
+                state.refreshing = false;
+                state.listing = ZmxListing::Failed(error);
+                ctx.emit(ZmxSessionsEvent::Changed(host));
+            }
+        }
+    }
+
+    /// Ends the session `name` of `host`, reaching it as `route_to` says.
+    pub fn kill_on(&mut self, host: ZmxHost, name: &str, ctx: &mut ModelContext<Self>) {
+        match Self::route_to(&host, ctx) {
+            Ok(route) => self.kill(host, route, name, ctx),
+            Err(error) => self.fail(host, error, ctx),
+        }
+    }
+
+    /// Detaches every client of the session `name` of `host`, reaching it as `route_to`
+    /// says.
+    pub fn detach_on(&mut self, host: ZmxHost, name: &str, ctx: &mut ModelContext<Self>) {
+        match Self::route_to(&host, ctx) {
+            Ok(route) => self.detach(host, route, name, ctx),
+            Err(error) => self.fail(host, error, ctx),
+        }
+    }
+
+    fn fail(&mut self, host: ZmxHost, error: String, ctx: &mut ModelContext<Self>) {
+        self.hosts.entry(host.clone()).or_default().failure = Some(error);
+        ctx.emit(ZmxSessionsEvent::Changed(host));
+    }
+
+    /// Ends the session `name` of `host`.
+    pub fn kill(
+        &mut self,
+        host: ZmxHost,
+        route: ZmxRoute,
+        name: &str,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let command = zmx::kill_session_command(name);
+        self.change(host, route, name, ZmxOperation::Kill, command, ctx);
+    }
+
+    /// Detaches every client from the session `name` of `host`.
+    pub fn detach(
+        &mut self,
+        host: ZmxHost,
+        route: ZmxRoute,
+        name: &str,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let command = zmx::detach_session_command(name);
+        self.change(host, route, name, ZmxOperation::Detach, command, ctx);
+    }
+
+    /// Moves the clients attached to the session `current` of `host` over to `target`,
+    /// which zmx creates when there is none of that name.
+    pub fn switch(
+        &mut self,
+        host: ZmxHost,
+        route: ZmxRoute,
+        current: &str,
+        target: &str,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let command = zmx::switch_session_command(current, target);
+        self.change(host, route, target, ZmxOperation::Switch, command, ctx);
+    }
+
+    fn change(
+        &mut self,
+        host: ZmxHost,
+        route: ZmxRoute,
+        name: &str,
+        operation: ZmxOperation,
+        command: String,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let name = name.to_string();
+        let state = self.hosts.entry(host.clone()).or_default();
+        state.failure = None;
+        if !state.busy.contains(&name) {
+            state.busy.push(name.clone());
+        }
+        ctx.emit(ZmxSessionsEvent::Changed(host.clone()));
+        let route_again = route.clone();
+        let _ = ctx.spawn(run_in_background(route, command), move |me, result, ctx| {
+            let state = me.hosts.entry(host.clone()).or_default();
+            state.busy.retain(|busy| *busy != name);
+            let succeeded = result.is_ok();
+            if let Err(error) = result {
+                state.failure = Some(error);
+            }
+            ctx.emit(ZmxSessionsEvent::Finished {
+                host: host.clone(),
+                name,
+                operation,
+                succeeded,
+            });
+            // What changed shows in the next listing; a failure stays shown above it.
+            me.list(host, route_again, ctx);
+        });
+    }
+
+    /// Puts what a test shows in place of a listing; a listing under way is dropped.
+    #[cfg(any(test, feature = "integration_tests"))]
+    pub fn set_state_for_test(
+        &mut self,
+        host: ZmxHost,
+        state: ZmxHostState,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        *self.generations.entry(host.clone()).or_default() += 1;
+        self.hosts.insert(host.clone(), state);
+        ctx.emit(ZmxSessionsEvent::Changed(host));
+    }
+}
+
+#[cfg(test)]
+#[path = "zmx_sessions_tests.rs"]
+mod tests;

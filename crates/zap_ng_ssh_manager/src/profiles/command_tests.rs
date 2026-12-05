@@ -672,3 +672,60 @@ fn a_connection_made_again_attaches_to_the_zmx_session_it_was_in() {
         "ZMX_SESSION_PREFIX= zmx attach dev"
     );
 }
+
+#[test]
+fn a_remote_command_runs_after_the_host_without_a_terminal() {
+    let rich = profile("example.com", |s| {
+        s.port = Some(2222);
+        s.x11 = Some(true);
+        s.forwarded_ports = Some(vec![ForwardedPort::default()]);
+    });
+    let document = ProfilesDocument::default();
+    let command = remote_command(
+        &document,
+        &[],
+        &document.resolve(&rich),
+        Some("root".into()),
+        &verify(),
+        "zmx list",
+    )
+    .expect("a command");
+    assert!(command.env.is_empty());
+    assert_eq!(
+        command.args.join(" "),
+        format!("{SFTP_FIRST} -p 2222 -l root -- example.com zmx list")
+    );
+}
+
+#[test]
+fn a_remote_command_goes_over_the_connection_the_sessions_share() {
+    let options = CommandOptions {
+        control_path: Some("/run/zap/%C".into()),
+        ..verify()
+    };
+    let document = ProfilesDocument::default();
+    let command = remote_command(
+        &document,
+        &[],
+        &document.resolve(&profile("h", |_| {})),
+        None,
+        &options,
+        "true",
+    )
+    .expect("a command");
+    assert_eq!(
+        command.args.join(" "),
+        format!(
+            "{SFTP_FIRST} -o ControlMaster=auto -o ControlPath=/run/zap/%C -o ControlPersist=5 \
+             -- h true"
+        )
+    );
+}
+
+#[test]
+fn a_command_over_a_live_connection_never_connects_anew() {
+    assert_eq!(
+        control_command_args("/tmp/sock", "zmx list").join(" "),
+        "-F /dev/null -S /tmp/sock -o ControlMaster=no -o BatchMode=yes -T zap-ng zmx list"
+    );
+}

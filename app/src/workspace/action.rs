@@ -266,6 +266,15 @@ pub enum WorkspaceAction {
         profile: Box<zap_ng_ssh_manager::profiles::Profile>,
         note_recent: bool,
     },
+    /// Opens a tab connected to an SSH profile that attaches to the host's zmx session of
+    /// that full name, creating it when there is none.
+    LaunchSshProfileInZmx {
+        profile: Box<zap_ng_ssh_manager::profiles::Profile>,
+        session: String,
+    },
+    /// Opens a tab of this computer's shell attached to the local zmx session of that full
+    /// name, creating it when there is none.
+    OpenLocalZmxSession(String),
     /// Opens the SFTP file browser of an SSH profile.
     OpenSshProfileSftp(Box<zap_ng_ssh_manager::profiles::Profile>),
     /// Opens the SSH profile editor.
@@ -878,6 +887,8 @@ impl WorkspaceAction {
             | ToggleSshManager
             | OpenSshProfileSelector
             | LaunchSshProfile { .. }
+            | LaunchSshProfileInZmx { .. }
+            | OpenLocalZmxSession(_)
             | OpenSshProfileSftp(_)
             | EditSshProfile(_)
             | OpenSshProfilesSettings

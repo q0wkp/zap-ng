@@ -75,6 +75,7 @@ fn open_tree(
     app.add_singleton_model(|_| KeybindingChangedNotifier::mock());
     let path = directory.path().to_path_buf();
     app.add_singleton_model(move |_| SshProfiles::for_test_with(&path, document, builtins()));
+    app.add_singleton_model(crate::ssh_profiles::ZmxSessions::new);
     app.add_window(WindowStyle::NotStealFocus, SshProfileTree::new)
 }
 
@@ -616,6 +617,7 @@ fn a_tree_without_profiles_offers_to_make_one() {
         app.add_singleton_model(move |_| {
             SshProfiles::for_test_with(&path, ProfilesDocument::default(), vec![template_profile()])
         });
+        app.add_singleton_model(crate::ssh_profiles::ZmxSessions::new);
         let (window_id, view) = app.add_window(WindowStyle::NotStealFocus, SshProfileTree::new);
         view.read(&app, |view, _| assert!(view.is_empty));
         build_scene(&mut app, window_id);

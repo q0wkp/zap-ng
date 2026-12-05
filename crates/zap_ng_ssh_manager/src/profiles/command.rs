@@ -129,6 +129,16 @@ enum Purpose {
     Hop,
     /// The SFTP subsystem, spoken over ssh's input and output.
     Sftp,
+    /// One command run on the host without a terminal, its output read by the caller.
+    Command,
+}
+
+impl Purpose {
+    /// Whether the connection carries nothing but its own traffic: no terminal, no
+    /// forwards, no X11 or agent.
+    fn is_plain(self) -> bool {
+        matches!(self, Purpose::Sftp | Purpose::Command)
+    }
 }
 
 /// What keeps the connection of the SFTP subsystem to the file transfer alone, whatever ssh's
@@ -291,7 +301,7 @@ impl Builder<'_> {
         let mut command = SshCommand::default();
         let args = &mut command.args;
 
-        if purpose == Purpose::Sftp {
+        if purpose.is_plain() {
             // ssh keeps the first value it gets for an option: these come before the rest.
             for (name, value) in SFTP_OPTIONS {
                 option(args, name, value);
@@ -449,6 +459,27 @@ pub fn sftp_command(
     builder.build(profile, user, Purpose::Sftp, &mut HashSet::new())
 }
 
+/// The ssh invocation that runs `remote` on `profile`'s host and ends with it, its output
+/// read by the caller. It reaches the host as `sftp_command` does (the same user, keys,
+/// jump host or proxy, and the connection the profile's sessions share), with no terminal.
+pub fn remote_command(
+    document: &ProfilesDocument,
+    builtins: &[Profile],
+    profile: &ResolvedProfile,
+    user: Option<String>,
+    options: &CommandOptions,
+    remote: &str,
+) -> Result<SshCommand, CommandError> {
+    let builder = Builder {
+        document,
+        builtins,
+        options,
+    };
+    let mut command = builder.build(profile, user, Purpose::Command, &mut HashSet::new())?;
+    command.args.push(remote.to_string());
+    Ok(command)
+}
+
 /// The control socket shared by the sessions of `profile` logged in as `user`, inside
 /// `directory`: a short name made of letters and digits, so that it fits a socket's path and
 /// every place the path is written to.
@@ -595,6 +626,26 @@ pub fn control_args(
     // ssh wants a host named; with the socket given, it stands for nothing.
     args.push("zap-ng".to_string());
     args
+}
+
+/// The arguments of the ssh that runs `remote` over the live connection listening at
+/// `control_path`, without a terminal, and never connecting anew: with the connection gone
+/// it fails at once instead of asking anything.
+pub fn control_command_args(control_path: &str, remote: &str) -> Vec<String> {
+    vec![
+        "-F".to_string(),
+        "/dev/null".to_string(),
+        "-S".to_string(),
+        control_path.to_string(),
+        "-o".to_string(),
+        "ControlMaster=no".to_string(),
+        "-o".to_string(),
+        "BatchMode=yes".to_string(),
+        "-T".to_string(),
+        // ssh wants a host named; with the socket given, it stands for nothing.
+        "zap-ng".to_string(),
+        remote.to_string(),
+    ]
 }
 
 #[cfg(test)]

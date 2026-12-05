@@ -8556,6 +8556,10 @@ impl TerminalView {
         toolbar: Option<ViewHandle<crate::ssh_profiles::SshSessionToolbar>>,
         ctx: &mut ViewContext<Self>,
     ) {
+        if let Some(toolbar) = &toolbar {
+            // Pinned, the toolbar takes a row above the terminal; unpinned, it lies over it.
+            ctx.subscribe_to_view(toolbar, |_, _, _, ctx| ctx.notify());
+        }
         self.ssh_session_toolbar = toolbar;
         ctx.notify();
     }
@@ -26722,8 +26726,16 @@ impl View for TerminalView {
             }
         }
 
+        // A pinned toolbar has a row of its own above the terminal, so that it hides none of
+        // the terminal's lines; one that is not lies over the top of the terminal.
+        let docked_toolbar = self
+            .ssh_session_toolbar
+            .as_ref()
+            .filter(|toolbar| toolbar.as_ref(app).is_docked(app));
         if let Some(toolbar) = &self.ssh_session_toolbar {
-            stack.add_child(ChildView::new(toolbar).finish());
+            if docked_toolbar.is_none() {
+                stack.add_child(ChildView::new(toolbar).finish());
+            }
         }
 
         if self.ssh_file_upload.as_ref(app).has_upload() {
@@ -26750,6 +26762,15 @@ impl View for TerminalView {
                 .finish()
         } else {
             element
+        };
+        let final_element = match docked_toolbar {
+            Some(toolbar) => Flex::column()
+                .with_main_axis_size(warpui::elements::MainAxisSize::Max)
+                .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .with_child(ChildView::new(toolbar).finish())
+                .with_child(Shrinkable::new(1., final_element).finish())
+                .finish(),
+            None => final_element,
         };
 
         // Wrap with conversation details panel on the right if open.

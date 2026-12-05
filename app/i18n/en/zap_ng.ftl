@@ -4365,8 +4365,8 @@ ssh-profiles-palette-accessibility-label = SSH profile { $name }, { $host }
 ssh-profiles-session-reconnect = Reconnect
 ssh-profiles-session-sftp = SFTP
 ssh-profiles-session-ports = Ports
-ssh-profiles-session-pin = Pin
-ssh-profiles-session-unpin = Unpin
+ssh-profiles-session-pin = Keep the toolbar in view
+ssh-profiles-session-unpin = Hide the toolbar until the pointer reaches the top
 ssh-profiles-session-badge = SSH
 ssh-profiles-session-connecting = Connecting to { $name }
 ssh-profiles-session-closed = { $host }: session closed
@@ -4390,3 +4390,45 @@ ssh-profiles-session-forwarded = Forwarded { $forward }
 ssh-profiles-session-forward-failed = Failed to forward port { $forward }
 ssh-profiles-session-forward-stopped = Stopped forwarding { $forward }
 ssh-profiles-session-forward-stop-failed = Failed to stop forwarding { $forward }
+
+# SECTION: ssh-profiles-zmx
+ssh-profiles-zmx-button = zmx
+ssh-profiles-zmx-heading = zmx sessions
+ssh-profiles-zmx-refresh = Refresh
+ssh-profiles-zmx-loading = Listing sessions…
+ssh-profiles-zmx-empty = No zmx sessions on this host
+ssh-profiles-zmx-this-tab = This tab
+ssh-profiles-zmx-switch = Switch this tab to it
+ssh-profiles-zmx-open-in-new-tab = Open in a new tab
+ssh-profiles-zmx-detach-others = Detach the other clients
+ssh-profiles-zmx-kill = Kill
+ssh-profiles-zmx-kill-question = Kill the zmx session { $name }? Every program running in it ends.
+ssh-profiles-zmx-cancel = Cancel
+ssh-profiles-zmx-new-session = New session
+ssh-profiles-zmx-new-placeholder = Session name
+ssh-profiles-zmx-create = Create and attach
+ssh-profiles-zmx-invalid-name = A session name can't be empty or contain "/"
+ssh-profiles-zmx-not-installed = zmx is not installed on this host
+ssh-profiles-zmx-command-failed = The zmx command failed
+ssh-profiles-zmx-clients = { $count ->
+    [one] 1 client
+   *[other] { $count } clients
+}
+ssh-profiles-zmx-age-now = just now
+ssh-profiles-zmx-age-minutes = { $count } min ago
+ssh-profiles-zmx-age-hours = { $count } h ago
+ssh-profiles-zmx-age-days = { $count } d ago
+ssh-profiles-zmx-unreachable = Not responding
+ssh-profiles-zmx-clients-tooltip = Clients attached
+ssh-profiles-zmx-created-tooltip = Created
+ssh-profiles-zmx-directory-tooltip = Working directory
+ssh-profiles-zmx-foreground-tooltip = Running in the foreground
+ssh-profiles-zmx-command-tooltip = Started with this command
+ssh-profiles-zmx-unreachable-tooltip = zmx could not reach this session: { $error }
+ssh-profiles-zmx-this-computer = This computer
+ssh-profiles-zmx-show-sessions = Show zmx sessions
+ssh-profiles-zmx-hide-sessions = Hide zmx sessions
+ssh-profiles-zmx-new-row = New zmx session
+ssh-profiles-zmx-retry = Retry
+ssh-profiles-zmx-detach-all = Detach all clients
+ssh-profiles-zmx-connection-closed = The connection of this tab is closed

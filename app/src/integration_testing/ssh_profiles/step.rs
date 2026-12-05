@@ -35,10 +35,12 @@ use crate::ssh_profiles::session::prepare_connection;
 use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
 use crate::ssh_profiles::test_support::MemorySecretStore;
 use crate::ssh_profiles::tree_view::{ConfirmationChoice, SshProfileTree, SshProfileTreeAction};
+use crate::ssh_profiles::zmx_sessions::{installed_locally, ZmxHost, ZmxHostState, ZmxListing};
 use crate::ssh_profiles::{
     SshAskpass, SshEditTarget, SshProfileEditor, SshProfileSelector, SshProfileSelectorAction,
-    SshProfiles, SshPromptView, SshSessionToolbar, SshSessions, UsernameRequest,
+    SshProfiles, SshPromptView, SshSessionToolbar, SshSessions, UsernameRequest, ZmxSessions,
 };
+use crate::terminal::zmx::{self, SessionInfo};
 use crate::terminal::TerminalView;
 use crate::workspace::{Workspace, WorkspaceAction};
 
@@ -1168,12 +1170,62 @@ pub fn session_toolbar_steps(tag: &str) -> Vec<TestStep> {
                 });
             })
             .set_post_step_pause(SETTLE),
-        toolbar("Pin the toolbar", SshSessionToolbarAction::TogglePin),
+        // The toolbar starts pinned, in a row of its own above the terminal.
         shot(tag, "session-01-toolbar-open"),
         toolbar("Open the ports", SshSessionToolbarAction::TogglePorts),
         shot(tag, "session-02-ports"),
         toolbar("Close the ports", SshSessionToolbarAction::ClosePorts),
+        TestStep::new("Show the terminal as attached to a zmx session")
+            .with_action(|app, window_id, _| {
+                let Some(terminal) = first_view::<TerminalView>(app, window_id) else {
+                    return;
+                };
+                let sessions = app.read(|ctx| SshSessions::handle(ctx));
+                sessions.update(app, |sessions, ctx| {
+                    sessions.show_in_zmx_for_test(terminal.id(), "api", ctx);
+                });
+            })
+            .set_post_step_pause(SETTLE),
+        toolbar("Open the zmx sessions", SshSessionToolbarAction::ToggleZmx),
+        // The listing would go over the session's connection, which the test has not.
+        TestStep::new("Show the zmx sessions of the toolbar's host")
+            .with_action(|app, window_id, _| {
+                let Some(toolbar) = first_view::<SshSessionToolbar>(app, window_id) else {
+                    log::error!("ssh profiles ui: no session toolbar for its zmx sessions");
+                    return;
+                };
+                let Some(host) = app.read(|ctx| toolbar.as_ref(ctx).zmx_host_for_test(ctx)) else {
+                    log::error!("ssh profiles ui: the session toolbar has no zmx host");
+                    return;
+                };
+                let zmx = app.read(|ctx| ZmxSessions::handle(ctx));
+                let state = ZmxHostState {
+                    listing: ZmxListing::Loaded(remote_zmx_sessions()),
+                    ..Default::default()
+                };
+                zmx.update(app, |zmx, ctx| zmx.set_state_for_test(host, state, ctx));
+            })
+            .set_post_step_pause(SETTLE),
+        shot(tag, "session-04-zmx-sessions"),
+        TestStep::new("Point at a session that is not this tab's")
+            .with_hover_over_saved_position(ZMX_SECOND_ROW)
+            .set_post_step_pause(SETTLE),
+        shot(tag, "session-05-zmx-session-hovered"),
+        move_mouse_away(),
+        toolbar(
+            "Ask to end a session",
+            SshSessionToolbarAction::AskKillZmx("build".into()),
+        ),
+        shot(tag, "session-06-zmx-kill-question"),
+        toolbar("Leave the question", SshSessionToolbarAction::CancelKillZmx),
+        toolbar(
+            "Try a name that cannot be one",
+            SshSessionToolbarAction::CreateZmx,
+        ),
+        shot(tag, "session-07-zmx-invalid-name"),
+        toolbar("Close the zmx sessions", SshSessionToolbarAction::CloseZmx),
         toolbar("Unpin the toolbar", SshSessionToolbarAction::TogglePin),
+        shot(tag, "session-08-toolbar-unpinned"),
         TestStep::new("The session ends")
             .with_action(|app, window_id, _| {
                 let Some(terminal) = first_view::<TerminalView>(app, window_id) else {
@@ -1190,6 +1242,179 @@ pub fn session_toolbar_steps(tag: &str) -> Vec<TestStep> {
             .with_action(|app, window_id, _| {
                 if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
                     terminal.update(app, |view, ctx| view.set_ssh_session_toolbar(None, ctx));
+                }
+            })
+            .set_post_step_pause(SETTLE),
+    ]
+}
+
+/// The position the toolbar's list saves for the row of the session `build`.
+const ZMX_SECOND_ROW: &str = "ssh_toolbar_zmx_row_build";
+
+/// The names of the zmx sessions the test creates on this computer, when it has zmx.
+const LOCAL_ZMX_SESSIONS: [&str; 2] = ["zapng-shot-editor", "zapng-shot-logs"];
+
+/// What a host's `zmx list` would give: three sessions, one with this tab and another
+/// client in it, one busy with a build, one zmx cannot reach.
+fn remote_zmx_sessions() -> Vec<SessionInfo> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() as i64)
+        .unwrap_or_default();
+    zmx::parse_session_list(&format!(
+        "\u{2192} name=api\tpid=4120\tclients=2\tcreated={}\tcwd=file://web-1/srv/api\tfg=cargo\n\
+           name=build\tpid=4188\tclients=0\tcreated={}\tcwd=file://web-1/srv/api/target\tcmd=make release\n\
+           name=logs\tpid=3011\tclients=1\tcreated={}\tcwd=file://web-1/var/log/nginx\tfg=tail\n\
+           name=stale\terr=Timeout\tstatus=unreachable\n",
+        now - 3 * 3600,
+        now - 25 * 60,
+        now - 2 * 86400,
+    ))
+}
+
+/// Shows `sessions` as the listing of `host`, in place of what zmx would say.
+fn show_zmx_sessions(host: ZmxHost, sessions: Vec<SessionInfo>) -> TestStep {
+    TestStep::new("Show the zmx sessions of a host")
+        .with_action(move |app, _, _| {
+            let zmx = app.read(|ctx| ZmxSessions::handle(ctx));
+            let state = ZmxHostState {
+                listing: ZmxListing::Loaded(sessions.clone()),
+                ..Default::default()
+            };
+            let host = host.clone();
+            zmx.update(app, |zmx, ctx| zmx.set_state_for_test(host, state, ctx));
+        })
+        .set_post_step_pause(SETTLE)
+}
+
+/// Runs `zmx` on this computer with `args`, the names taken as they are.
+fn run_local_zmx(args: &[&str]) {
+    let status = std::process::Command::new("zmx")
+        .args(args)
+        .env("ZMX_SESSION_PREFIX", "")
+        .env_remove("ZMX_SESSION")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    if !matches!(status, Ok(status) if status.success()) {
+        log::error!("ssh profiles ui: zmx {} failed: {status:?}", args.join(" "));
+    }
+}
+
+/// The profile tree's zmx sessions: this computer's row with its sessions, real ones
+/// created for the test when this computer has zmx, and a profile's sessions under its row,
+/// shown as if listed. Expects the tree open; ends the sessions it created.
+pub fn tree_zmx_steps(tag: &str) -> Vec<TestStep> {
+    vec![
+        on_view::<SshProfileTree, _>("Show the row of this computer", |tree, ctx| {
+            tree.show_this_computer_for_test(ctx)
+        }),
+        TestStep::new("Create zmx sessions on this computer")
+            .with_action(|_, _, _| {
+                if installed_locally() {
+                    for name in LOCAL_ZMX_SESSIONS {
+                        run_local_zmx(&["run", name, "-d", "sleep", "600"]);
+                    }
+                } else {
+                    log::info!("ssh profiles ui: no zmx here; this computer's sessions are shown");
+                }
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, "zmx-01-this-computer"),
+        tree(
+            "Show this computer's sessions",
+            SshProfileTreeAction::ToggleZmx(ZmxHost::Local),
+        )
+        // A real listing runs zmx in the background.
+        .set_post_step_pause(Duration::from_secs(2)),
+        TestStep::new("Show sessions in place of this computer's, if it has no zmx")
+            .with_action(|app, _, _| {
+                if installed_locally() {
+                    return;
+                }
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|elapsed| elapsed.as_secs() as i64)
+                    .unwrap_or_default();
+                let home = std::env::var("HOME").unwrap_or_default();
+                let sessions = zmx::parse_session_list(&format!(
+                    "  name={}\tpid=501\tclients=1\tcreated={}\tcwd=file://here{home}/src\n\
+                       name={}\tpid=502\tclients=0\tcreated={}\tcwd=file://here/var/log\n",
+                    LOCAL_ZMX_SESSIONS[0],
+                    now - 600,
+                    LOCAL_ZMX_SESSIONS[1],
+                    now - 7200,
+                ));
+                let zmx = app.read(|ctx| ZmxSessions::handle(ctx));
+                let state = ZmxHostState {
+                    listing: ZmxListing::Loaded(sessions),
+                    ..Default::default()
+                };
+                zmx.update(app, |zmx, ctx| {
+                    zmx.set_state_for_test(ZmxHost::Local, state, ctx)
+                });
+            })
+            .set_post_step_pause(SETTLE),
+        shot(tag, "zmx-02-this-computer-sessions"),
+        tree(
+            "Show a profile's sessions",
+            SshProfileTreeAction::ToggleZmx(ZmxHost::Profile(PROFILE_WEB_1.into())),
+        ),
+        show_zmx_sessions(
+            ZmxHost::Profile(PROFILE_WEB_1.into()),
+            remote_zmx_sessions(),
+        ),
+        shot(tag, "zmx-03-profile-sessions"),
+        tree(
+            "Ask to end a session",
+            SshProfileTreeAction::AskKillZmx {
+                host: ZmxHost::Profile(PROFILE_WEB_1.into()),
+                session: "build".into(),
+            },
+        ),
+        shot(tag, "zmx-04-kill-question"),
+        tree(
+            "Leave the question",
+            SshProfileTreeAction::Confirm(ConfirmationChoice::Dismiss),
+        ),
+        tree(
+            "Name a new session",
+            SshProfileTreeAction::NewZmx(ZmxHost::Profile(PROFILE_WEB_1.into())),
+        ),
+        type_text("deploy"),
+        shot(tag, "zmx-05-new-session-row"),
+        press(&["escape"]),
+        TestStep::new("Show a host that cannot be reached")
+            .with_action(|app, _, _| {
+                let zmx = app.read(|ctx| ZmxSessions::handle(ctx));
+                let state = ZmxHostState {
+                    listing: ZmxListing::Failed(
+                        "ssh: connect to host web-1.example.com port 2222: Operation timed out"
+                            .into(),
+                    ),
+                    ..Default::default()
+                };
+                zmx.update(app, |zmx, ctx| {
+                    zmx.set_state_for_test(ZmxHost::Profile(PROFILE_WEB_1.into()), state, ctx)
+                });
+            })
+            .set_post_step_pause(SETTLE),
+        shot(tag, "zmx-06-profile-unreachable"),
+        tree(
+            "Hide the profile's sessions",
+            SshProfileTreeAction::ToggleZmx(ZmxHost::Profile(PROFILE_WEB_1.into())),
+        ),
+        tree(
+            "Hide this computer's sessions",
+            SshProfileTreeAction::ToggleZmx(ZmxHost::Local),
+        ),
+        TestStep::new("End the zmx sessions created here")
+            .with_action(|_, _, _| {
+                if installed_locally() {
+                    for name in LOCAL_ZMX_SESSIONS {
+                        run_local_zmx(&["kill", name]);
+                    }
                 }
             })
             .set_post_step_pause(SETTLE),
