@@ -375,6 +375,10 @@ integration_tests! {
     #[ignore = "Manual test: requires real display and a local sshd"]
     test_typed_ssh_toolbar,
 
+    // A typed ssh -N becomes one of the program's forwards — requires a real display and a local sshd
+    #[ignore = "Manual test: requires real display and a local sshd"]
+    test_app_port_forwards,
+
     // SFTP browser popup tests
     test_sftp_pane_opens_in_workspace,
     test_sftp_pane_focus_and_keyboard,

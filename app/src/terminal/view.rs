@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, and the SSH session toolbar for an ssh typed into the local shell, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod agent_view;
@@ -8614,6 +8614,59 @@ impl TerminalView {
                 }
             }
         });
+    }
+
+    /// Takes an `ssh` typed in the local shell that does nothing but forward ports (`ssh -N`,
+    /// also with `-f`) out of the shell: the program runs the forward itself, as one of its
+    /// own that closing the tab does not end, and the terminal shows a block that says
+    /// whether it stands. Returns whether it took the command.
+    fn forward_in_background(
+        &mut self,
+        event: &ExecuteCommandEvent,
+        ctx: &mut ViewContext<Self>,
+    ) -> bool {
+        if self.active_session_is_local(ctx) != Some(true) {
+            return false;
+        }
+        let Some(forwarding) = replayable_ssh_command(&event.command).and_then(|line| {
+            let tokens = shell_words::split(line).ok()?;
+            zap_ng_ssh_manager::profiles::parse_forwarding_ssh(line, &tokens)
+        }) else {
+            return false;
+        };
+        let forward = forwarding.app_forward(uuid::Uuid::new_v4().to_string());
+        let terminal_id = ctx.view_id();
+        let id = crate::ssh_profiles::PortForwards::handle(ctx).update(ctx, |forwards, ctx| {
+            forwards.add(forward, Some(terminal_id), ctx)
+        });
+        // No block starts, which would clear the input: it is cleared here.
+        self.input.update(ctx, |input, ctx| {
+            input.clear_buffer_and_reset_undo_stack(ctx);
+        });
+        // Up runs it again, as any command typed here.
+        if event.should_add_command_to_history {
+            let command = event.command.clone();
+            let session_id = event.session_id;
+            crate::terminal::History::handle(ctx).update(ctx, |history, _| {
+                history.append_commands(
+                    session_id,
+                    vec![crate::terminal::HistoryEntry::command_only(command)],
+                );
+            });
+        }
+        let block = ctx.add_typed_action_view(move |ctx| {
+            crate::ssh_profiles::port_forward_block::PortForwardBlock::new(id, ctx)
+        });
+        self.insert_rich_content(
+            None,
+            block,
+            None,
+            RichContentInsertionPosition::Append {
+                insert_below_long_running_block: false,
+            },
+            ctx,
+        );
+        true
     }
 
     /// The file descriptor of the controlling side of the shell's pseudo-terminal.
@@ -20512,6 +20565,9 @@ impl TerminalView {
                     self.focus_terminal(ctx);
                 }
 
+                if self.forward_in_background(event, ctx) {
+                    return;
+                }
                 ctx.emit(Event::ExecuteCommand(event.as_ref().clone()));
                 self.follow_typed_ssh(&event.command, ctx);
 

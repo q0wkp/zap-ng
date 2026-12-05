@@ -131,6 +131,8 @@ enum Purpose {
     Sftp,
     /// One command run on the host without a terminal, its output read by the caller.
     Command,
+    /// A connection that only forwards ports, with no command and no terminal (`-N`).
+    Forward,
 }
 
 impl Purpose {
@@ -140,6 +142,22 @@ impl Purpose {
         matches!(self, Purpose::Sftp | Purpose::Command)
     }
 }
+
+/// What keeps a connection that only forwards ports to its forwards, whatever ssh's own
+/// configuration says for the host, and makes it end when one of them cannot be set up, so
+/// that the failure is seen.
+const FORWARD_OPTIONS: [(&str, &str); 6] = [
+    ("ForwardX11", "no"),
+    ("ForwardAgent", "no"),
+    ("PermitLocalCommand", "no"),
+    ("RemoteCommand", "none"),
+    ("RequestTTY", "no"),
+    ("ExitOnForwardFailure", "yes"),
+];
+
+/// How often a connection that only forwards ports checks the server is there, when the
+/// profile says nothing, so that a dropped connection ends and is made again.
+const FORWARD_KEEPALIVE: (&str, &str) = ("15", "3");
 
 /// What keeps the connection of the SFTP subsystem to the file transfer alone, whatever ssh's
 /// own configuration says for the host: as OpenSSH's `sftp` and `scp` start their ssh.
@@ -156,6 +174,8 @@ struct Builder<'a> {
     document: &'a ProfilesDocument,
     builtins: &'a [Profile],
     options: &'a CommandOptions,
+    /// The ports a connection that only forwards carries.
+    forwards: &'a [super::settings::ForwardedPort],
 }
 
 impl Builder<'_> {
@@ -307,11 +327,20 @@ impl Builder<'_> {
                 option(args, name, value);
             }
         }
+        if purpose == Purpose::Forward {
+            for (name, value) in FORWARD_OPTIONS {
+                option(args, name, value);
+            }
+            args.push("-v".to_string());
+            args.push("-N".to_string());
+        }
         if !self.options.verify_host_keys {
             option(args, "StrictHostKeyChecking", "no");
             option(args, "UserKnownHostsFile", "/dev/null");
         }
-        if purpose == Purpose::Hop {
+        if matches!(purpose, Purpose::Hop | Purpose::Forward) {
+            // A hop only carries the connection; a forward holds its ports on a connection
+            // of its own, which no session's end takes down.
             option(args, "ControlPath", "none");
         }
 
@@ -321,6 +350,14 @@ impl Builder<'_> {
                 args.push("-s".to_string());
             }
             args.extend(profile.ssh_options.iter().cloned());
+            if purpose == Purpose::Forward {
+                // After the user's own options, which come first and so win.
+                option(args, "ServerAliveInterval", FORWARD_KEEPALIVE.0);
+                option(args, "ServerAliveCountMax", FORWARD_KEEPALIVE.1);
+                for forward in self.forwards {
+                    args.extend(forward_args(forward));
+                }
+            }
             args.push(alias.clone());
             if purpose == Purpose::Sftp {
                 args.push("sftp".to_string());
@@ -344,11 +381,14 @@ impl Builder<'_> {
                 seconds(settings.keepalive_interval),
             );
             option(args, "ServerAliveCountMax", settings.keepalive_count_max);
+        } else if purpose == Purpose::Forward {
+            option(args, "ServerAliveInterval", FORWARD_KEEPALIVE.0);
+            option(args, "ServerAliveCountMax", FORWARD_KEEPALIVE.1);
         }
         if settings.ready_timeout > 0 {
             option(args, "ConnectTimeout", seconds(settings.ready_timeout));
         }
-        if settings.skip_banner {
+        if settings.skip_banner && purpose != Purpose::Forward {
             option(args, "LogLevel", "ERROR");
         }
         for (name, list) in [
@@ -380,7 +420,12 @@ impl Builder<'_> {
                 args.extend(forward_args(forward));
             }
         }
-        if purpose != Purpose::Hop {
+        if purpose == Purpose::Forward {
+            for forward in self.forwards {
+                args.extend(forward_args(forward));
+            }
+        }
+        if !matches!(purpose, Purpose::Hop | Purpose::Forward) {
             if let (Some(path), true) = (&self.options.control_path, settings.reuse_session) {
                 // The first session becomes the shared connection, the later ones go over
                 // it, and it closes shortly after the last of them has ended.
@@ -437,8 +482,30 @@ pub fn ssh_command(
         document,
         builtins,
         options,
+        forwards: &[],
     };
     builder.build(profile, user, Purpose::Session, &mut HashSet::new())
+}
+
+/// The ssh invocation that connects to `profile`'s host only to forward `forwards`: no
+/// command, no terminal, a connection of its own, and the debug output (`-v`) the port
+/// forwarding panel shows. It ends when a forward cannot be set up, and checks the server is
+/// there every 15 seconds unless the profile says otherwise.
+pub fn forward_command(
+    document: &ProfilesDocument,
+    builtins: &[Profile],
+    profile: &ResolvedProfile,
+    user: Option<String>,
+    options: &CommandOptions,
+    forwards: &[super::settings::ForwardedPort],
+) -> Result<SshCommand, CommandError> {
+    let builder = Builder {
+        document,
+        builtins,
+        options,
+        forwards,
+    };
+    builder.build(profile, user, Purpose::Forward, &mut HashSet::new())
 }
 
 /// The ssh invocation that opens the SFTP subsystem on `profile`, to be spoken to over its
@@ -456,6 +523,7 @@ pub fn sftp_command(
         document,
         builtins,
         options,
+        forwards: &[],
     };
     builder.build(profile, user, Purpose::Sftp, &mut HashSet::new())
 }
@@ -475,6 +543,7 @@ pub fn remote_command(
         document,
         builtins,
         options,
+        forwards: &[],
     };
     let mut command = builder.build(profile, user, Purpose::Command, &mut HashSet::new())?;
     command.args.push(remote.to_string());

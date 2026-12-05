@@ -13,6 +13,10 @@ pub mod icons;
 pub mod launch;
 mod model;
 pub mod password_prompt;
+pub mod port_forward_block;
+pub mod port_forward_widgets;
+pub mod port_forwards;
+pub mod port_forwards_view;
 pub mod prompt_view;
 mod selector_view;
 pub mod session;
@@ -36,6 +40,7 @@ pub use prompt_view::{SshPromptEvent, SshPromptView, UsernameRequest};
 pub use selector_view::SshProfileSelectorAction;
 pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};
 pub use session::{backspace_bytes, SshSessions};
+pub use port_forwards::PortForwards;
 pub use session_toolbar::SshSessionToolbar;
 pub use zmx_sessions::ZmxSessions;
 

@@ -42,6 +42,7 @@ mod subshell;
 mod sync_inputs;
 mod typeahead;
 mod typed_ssh;
+mod app_forwards;
 mod video_recording;
 mod workflows;
 mod workspace;
@@ -201,6 +202,7 @@ use warpui_core::{
     async_assert, async_assert_eq, AssetProvider, Event, SingletonEntity, UpdateView, ViewHandle,
 };
 pub use typed_ssh::*;
+pub use app_forwards::*;
 pub use workflows::*;
 pub use workspace::*;
 pub use zh_cn_tour::*;

@@ -42,7 +42,7 @@ pub enum StoreError {
 }
 
 /// Reads the file at `path`. A file that does not exist reads as the default value.
-fn load<T: DeserializeOwned + Default>(path: &Path) -> Result<T, StoreError> {
+pub(super) fn load_file<T: DeserializeOwned + Default>(path: &Path) -> Result<T, StoreError> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(T::default()),
@@ -61,7 +61,7 @@ fn load<T: DeserializeOwned + Default>(path: &Path) -> Result<T, StoreError> {
 
 /// Writes the file at `path` whole: to a temporary file beside it, moved into place, so that
 /// a reader never sees half of it.
-fn save<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
+pub(super) fn save_file<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
     let text = toml::to_string(value).map_err(|source| StoreError::Serialize {
         path: path.to_path_buf(),
         source: Box::new(source),
@@ -79,19 +79,19 @@ fn save<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
 }
 
 pub fn load_profiles(path: &Path) -> Result<ProfilesDocument, StoreError> {
-    load(path)
+    load_file(path)
 }
 
 pub fn save_profiles(path: &Path, document: &ProfilesDocument) -> Result<(), StoreError> {
-    save(path, document)
+    save_file(path, document)
 }
 
 pub fn load_state(path: &Path) -> Result<ManagerState, StoreError> {
-    load(path)
+    load_file(path)
 }
 
 pub fn save_state(path: &Path, state: &ManagerState) -> Result<(), StoreError> {
-    save(path, state)
+    save_file(path, state)
 }
 
 #[cfg(test)]

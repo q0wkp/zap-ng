@@ -34,7 +34,7 @@ static LOCAL_SSHD: OnceLock<LocalSshd> = OnceLock::new();
 const SSHD: &str = "/usr/sbin/sshd";
 
 /// A port nothing listens on now.
-fn free_port() -> u16 {
+pub(super) fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
         .and_then(|listener| listener.local_addr())
         .map(|address| address.port())
@@ -100,6 +100,11 @@ pub fn stop_local_sshd() {
     let _ = std::fs::remove_dir_all(&sshd.directory);
 }
 
+/// The port the test's sshd listens on.
+pub(super) fn sshd_port() -> u16 {
+    LOCAL_SSHD.get().expect("the test's sshd runs").port
+}
+
 /// Whether this computer has an sshd the test can start.
 pub fn can_start_local_sshd() -> bool {
     Path::new(SSHD).is_file()
@@ -107,7 +112,7 @@ pub fn can_start_local_sshd() -> bool {
 
 /// The `ssh` the user types: to the test's sshd, with its key and none of the user's
 /// configuration, with `extra` options before the destination and `after` it.
-fn typed_command(extra: &str, after: &str) -> String {
+pub(super) fn typed_command(extra: &str, after: &str) -> String {
     let sshd = LOCAL_SSHD.get().expect("the test's sshd runs");
     format!(
         "ssh -F /dev/null -i {} -p {} -o StrictHostKeyChecking=no \
@@ -139,7 +144,7 @@ fn master_socket(app: &mut App, window_id: WindowId) -> Option<PathBuf> {
 
 /// Prints the lines of the app's log about ssh, and the test sshd's log, when a step times out:
 /// the test's directory, which holds them, is removed afterwards.
-fn print_logs(_: &mut App, _: WindowId) -> warpui::integration::AssertionOutcome {
+pub(super) fn print_logs(_: &mut App, _: WindowId) -> warpui::integration::AssertionOutcome {
     if let Ok(path) = warp_logging::log_file_path() {
         let log = std::fs::read_to_string(&path).unwrap_or_default();
         eprintln!("--- the app's log about ssh ({}):", path.display());

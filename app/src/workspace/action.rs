@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added actions for the multi-line command confirmation dialog and the request inspector, and passed the default CLI agent to new sessions; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added the action that shows the port forwarding panel and actions for the multi-line command confirmation dialog and the request inspector, and passed the default CLI agent to new sessions; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -259,6 +259,8 @@ pub enum WorkspaceAction {
     },
     /// 打开/关闭左侧 panel 的 SSH 管理器视图(ZapNG 独有)。
     ToggleSshManager,
+    /// Shows or hides the port forwarding panel of the left panel.
+    TogglePortForwards,
     /// Opens the SSH profile selector.
     OpenSshProfileSelector,
     /// Opens a tab connected to an SSH profile; `note_recent` puts it among the recent ones.
@@ -885,6 +887,7 @@ impl WorkspaceAction {
             | AddDefaultTab
             | AddTerminalTab { .. }
             | ToggleSshManager
+            | TogglePortForwards
             | OpenSshProfileSelector
             | LaunchSshProfile { .. }
             | LaunchSshProfileInZmx { .. }

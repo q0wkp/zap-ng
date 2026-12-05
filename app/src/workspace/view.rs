@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, a multi-line command confirmation dialog, a BYOP request inspector and update banners; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a BYOP request inspector and update banners; renamed the Warp and Zap names to ZapNG.
 
 pub(crate) mod codex_modal;
 pub mod conversation_list;
@@ -3806,6 +3806,7 @@ impl Workspace {
                 LeftPanelDisplayedTab::WarpDrive => ToolPanelView::WarpDrive,
                 LeftPanelDisplayedTab::ConversationListView => ToolPanelView::ConversationListView,
                 LeftPanelDisplayedTab::SshManager => ToolPanelView::SshManager,
+                LeftPanelDisplayedTab::PortForwards => ToolPanelView::PortForwards,
                 LeftPanelDisplayedTab::ServerFileBrowser => ToolPanelView::ServerFileBrowser,
                 LeftPanelDisplayedTab::SkillManager => ToolPanelView::SkillManager,
             };
@@ -18205,6 +18206,9 @@ impl Workspace {
                         ToolPanelView::SshManager => {
                             crate::t!("workspace-left-panel-ssh-manager")
                         }
+                        ToolPanelView::PortForwards => {
+                            crate::t!("workspace-left-panel-port-forwards")
+                        }
                         ToolPanelView::ServerFileBrowser => {
                             crate::t!("workspace-left-panel-server-file-browser")
                         }
@@ -18273,6 +18277,9 @@ impl Workspace {
                 }
                 ToolPanelView::SshManager => {
                     crate::t!("workspace-left-panel-ssh-manager")
+                }
+                ToolPanelView::PortForwards => {
+                    crate::t!("workspace-left-panel-port-forwards")
                 }
                 ToolPanelView::ServerFileBrowser => {
                     crate::t!("workspace-left-panel-server-file-browser")
@@ -21343,6 +21350,7 @@ impl Workspace {
         }
         // ZapNG 独有:SSH 管理器,无 feature flag,默认始终显示。
         views.push(ToolPanelView::SshManager);
+        views.push(ToolPanelView::PortForwards);
         if FeatureFlag::ServerFileBrowser.is_enabled() && FeatureFlag::SshRemoteServer.is_enabled()
         {
             views.push(ToolPanelView::ServerFileBrowser);
@@ -23164,6 +23172,11 @@ impl TypedActionView for Workspace {
                 let is_showing =
                     self.left_panel_view.as_ref(ctx).active_view() == ToolPanelView::SshManager;
                 self.toggle_left_panel_view(&LeftPanelAction::SshManager, is_showing, ctx);
+            }
+            TogglePortForwards => {
+                let is_showing =
+                    self.left_panel_view.as_ref(ctx).active_view() == ToolPanelView::PortForwards;
+                self.toggle_left_panel_view(&LeftPanelAction::PortForwards, is_showing, ctx);
             }
             ToggleSkillManager => {
                 let is_showing =

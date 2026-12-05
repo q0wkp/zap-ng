@@ -747,3 +747,95 @@ fn a_command_over_a_live_connection_never_connects_anew() {
         "-F /dev/null -S /tmp/sock -o ControlMaster=no -o BatchMode=yes -T zap-ng zmx list"
     );
 }
+
+/// The options every invocation that only forwards starts with.
+const FORWARD_FIRST: &str = "-o ForwardX11=no -o ForwardAgent=no -o PermitLocalCommand=no \
+    -o RemoteCommand=none -o RequestTTY=no -o ExitOnForwardFailure=yes -v -N \
+    -o ControlPath=none";
+
+fn forward_args_with(profile: &Profile, forwards: &[ForwardedPort]) -> String {
+    let document = ProfilesDocument::default();
+    forward_command(
+        &document,
+        &[],
+        &document.resolve(profile),
+        None,
+        &verify(),
+        forwards,
+    )
+    .expect("a command")
+    .args
+    .join(" ")
+}
+
+#[test]
+fn a_forward_carries_its_ports_alone_on_a_connection_of_its_own() {
+    let shared = profile("h", |s| {
+        s.x11 = Some(true);
+        s.agent_forward = Some(true);
+        s.skip_banner = Some(true);
+        s.reuse_session = Some(true);
+        s.forwarded_ports = Some(vec![ForwardedPort {
+            port: 9999,
+            ..Default::default()
+        }]);
+    });
+    let document = ProfilesDocument::default();
+    let command = forward_command(
+        &document,
+        &[],
+        &document.resolve(&shared),
+        None,
+        &CommandOptions {
+            control_path: Some("/tmp/shared".into()),
+            ..verify()
+        },
+        &[ForwardedPort::default()],
+    )
+    .expect("a command");
+    assert_eq!(
+        command.args.join(" "),
+        format!(
+            "{FORWARD_FIRST} -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+             -L 127.0.0.1:8000:127.0.0.1:80 -- h"
+        )
+    );
+    assert!(command.env.is_empty());
+}
+
+#[test]
+fn a_forward_checks_the_connection_as_the_profile_says() {
+    let checked = profile("h", |s| {
+        s.keepalive_interval = Some(30_000);
+        s.keepalive_count_max = Some(5);
+    });
+    assert_eq!(
+        forward_args_with(&checked, &[]),
+        format!("{FORWARD_FIRST} -o ServerAliveInterval=30 -o ServerAliveCountMax=5 -- h")
+    );
+}
+
+#[test]
+fn a_forward_through_a_typed_destination_puts_the_ports_before_it() {
+    let typed = Profile {
+        name: "web-1".into(),
+        openssh_alias: Some("web-1".into()),
+        ssh_options: vec!["-J".into(), "bastion".into()],
+        ..Default::default()
+    };
+    assert_eq!(
+        forward_args_with(
+            &typed,
+            &[ForwardedPort {
+                kind: ForwardType::Dynamic,
+                host: "localhost".into(),
+                port: 1080,
+                ..Default::default()
+            }]
+        ),
+        format!(
+            "{FORWARD_FIRST} -J bastion -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+             -D localhost:1080 web-1"
+        )
+    );
+}

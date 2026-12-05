@@ -46,7 +46,7 @@ pub struct TypedSsh {
 }
 
 /// The options of OpenSSH's ssh that take a value.
-const OPTIONS_WITH_VALUE: &str = "BbcDEeFIiJLlmOopPQRSWw";
+pub(super) const OPTIONS_WITH_VALUE: &str = "BbcDEeFIiJLlmOopPQRSWw";
 /// The options after which the ssh is no session of the user's: a forward of stdio (`-W`),
 /// the background (`-f`), a subsystem (`-s`), a control command (`-O`), or no connection
 /// at all (`-G`, `-Q`, `-V`).

@@ -411,6 +411,23 @@ impl SshSessions {
             .unwrap_or_default()
     }
 
+    /// The terminals whose connection forwards ports, each with its connection's name and
+    /// the ports, in no particular order.
+    pub fn terminals_with_forwards(&self) -> Vec<(EntityId, String, Vec<ForwardedPort>)> {
+        let mut terminals: Vec<_> = self
+            .sessions
+            .iter()
+            .filter_map(|(id, tracked)| {
+                let forwards = self.forwards(*id);
+                (!forwards.is_empty()).then(|| {
+                    (*id, tracked.connection.name.clone(), forwards.to_vec())
+                })
+            })
+            .collect();
+        terminals.sort_by_key(|(id, _, _)| *id);
+        terminals
+    }
+
     /// Follows `terminal`, which is about to run `connection`, from here on.
     /// `askpass_token` is the token under which the tab's ssh puts its questions to the
     /// application. Without `types_after_login` the session leaves out what the profile

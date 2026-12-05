@@ -7,6 +7,7 @@
 //! (https://github.com/Eugeny/tabby).
 
 pub mod algorithms;
+pub mod app_forwards;
 pub mod askpass;
 pub mod command;
 pub mod dialogs;
@@ -32,11 +33,16 @@ pub mod tree;
 pub mod typed;
 
 pub use algorithms::{LocalAlgorithms, local_algorithms, parse_algorithm_list};
+pub use app_forwards::{
+    APP_FORWARDS_FILE_NAME, AfterExit, AppForward, AppForwardsFile, ForwardHost, ForwardLine,
+    ForwardStatus, ForwardingSsh, after_exit, classify_forward_line, load_app_forwards,
+    parse_forward_spec, parse_forwarding_ssh, reconnect_delay, save_app_forwards, short_port,
+};
 pub use command::{
     CommandError, CommandOptions, ControlOperation, LoginUser, SshCommand, after_login_line,
     asks_for_user, change_directory_line, control_args, control_command_args, control_path,
-    forward_args, login_user, own_control_path, reattach_after_login_line, remote_command,
-    sftp_command, ssh_command, zmx_reattach_line,
+    forward_args, forward_command, login_user, own_control_path, reattach_after_login_line,
+    remote_command, sftp_command, ssh_command, zmx_reattach_line,
 };
 pub use dialogs::{
     ChangedHostKeyChoice, PromptAnswer, PromptChoice, PromptInput, REMEMBER_BY_DEFAULT,

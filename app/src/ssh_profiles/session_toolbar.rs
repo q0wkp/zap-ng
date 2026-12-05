@@ -74,7 +74,7 @@ pub enum PortField {
     Description,
 }
 
-const PORT_FIELDS: [PortField; 5] = [
+pub(super) const PORT_FIELDS: [PortField; 5] = [
     PortField::Host,
     PortField::Port,
     PortField::TargetAddress,
@@ -155,7 +155,7 @@ impl Entity for SshSessionToolbar {
     type Event = SshSessionToolbarEvent;
 }
 
-fn field_text(fields: &ForwardFields, field: PortField) -> &str {
+pub(super) fn field_text(fields: &ForwardFields, field: PortField) -> &str {
     match field {
         PortField::Host => &fields.host,
         PortField::Port => &fields.port,
@@ -165,7 +165,7 @@ fn field_text(fields: &ForwardFields, field: PortField) -> &str {
     }
 }
 
-fn set_field_text(fields: &mut ForwardFields, field: PortField, text: String) {
+pub(super) fn set_field_text(fields: &mut ForwardFields, field: PortField, text: String) {
     match field {
         PortField::Host => fields.host = text,
         PortField::Port => fields.port = text,
@@ -175,7 +175,7 @@ fn set_field_text(fields: &mut ForwardFields, field: PortField, text: String) {
     }
 }
 
-fn kind_label(kind: ForwardType) -> String {
+pub(super) fn kind_label(kind: ForwardType) -> String {
     match kind {
         ForwardType::Local => crate::t!("ssh-profiles-session-forward-local"),
         ForwardType::Remote => crate::t!("ssh-profiles-session-forward-remote"),
@@ -185,7 +185,7 @@ fn kind_label(kind: ForwardType) -> String {
 
 /// Where a forward listens and where it leads, without its type: `host:port → host:port`,
 /// and for a dynamic one what stands in for the target.
-fn forward_route(forward: &ForwardedPort) -> String {
+pub(super) fn forward_route(forward: &ForwardedPort) -> String {
     let target = match forward.kind {
         ForwardType::Dynamic => crate::t!("ssh-profiles-session-forward-socks-proxy"),
         _ => format!("{}:{}", forward.target_address, forward.target_port),
@@ -266,7 +266,7 @@ pub fn notices(session: &TrackedSession) -> Vec<Notice> {
     lines
 }
 
-fn text_options(appearance: &Appearance) -> TextOptions {
+pub(super) fn text_options(appearance: &Appearance) -> TextOptions {
     let theme = appearance.theme();
     TextOptions {
         font_size_override: Some(appearance.ui_font_size()),

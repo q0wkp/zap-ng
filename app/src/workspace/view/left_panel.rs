@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added the port forwarding panel; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -48,6 +48,7 @@ use crate::server::telemetry::CodePanelsFileOpenEntrypoint;
 use crate::server::telemetry::{FileTreeSource, WarpDriveSource};
 use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
 use crate::skill_manager::{SkillManagerPanel, SkillManagerPanelEvent};
+use crate::ssh_profiles::port_forwards_view::PortForwardsPanel;
 use crate::ssh_profiles::tree_view::SshProfileTree;
 use crate::terminal::model::session::Session;
 use crate::terminal::resizable_data::{ModalType, ResizableData};
@@ -85,6 +86,7 @@ struct MouseStateHandles {
     global_search_button: MouseStateHandle,
     warp_drive_button: MouseStateHandle,
     ssh_manager_button: MouseStateHandle,
+    port_forwards_button: MouseStateHandle,
     server_file_browser_button: MouseStateHandle,
     skill_manager_button: MouseStateHandle,
 }
@@ -96,6 +98,7 @@ pub enum LeftPanelAction {
     WarpDrive,
     ConversationListView,
     SshManager,
+    PortForwards,
     ServerFileBrowser,
     SkillManager,
 }
@@ -140,6 +143,7 @@ pub enum ToolPanelView {
     WarpDrive,
     ConversationListView,
     SshManager,
+    PortForwards,
     ServerFileBrowser,
     SkillManager,
 }
@@ -210,6 +214,7 @@ pub struct LeftPanelView {
     warp_drive_view: ViewHandle<DrivePanel>,
     conversation_list_view: ViewHandle<ConversationListView>,
     ssh_manager_view: ViewHandle<SshProfileTree>,
+    port_forwards_view: ViewHandle<PortForwardsPanel>,
     server_file_browser_view: ViewHandle<ServerFileBrowserView>,
     skill_manager_view: ViewHandle<SkillManagerPanel>,
     active_view: active_view_state::ActiveViewState,
@@ -257,6 +262,7 @@ impl LeftPanelView {
         let warp_drive_view = ctx.add_typed_action_view(DrivePanel::new);
         let conversation_list_view = ctx.add_typed_action_view(ConversationListView::new);
         let ssh_manager_view = ctx.add_typed_action_view(SshProfileTree::new);
+        let port_forwards_view = ctx.add_typed_action_view(PortForwardsPanel::new);
         let server_file_browser_view = ctx.add_typed_action_view(ServerFileBrowserView::new);
         let skill_manager_view = ctx.add_typed_action_view(SkillManagerPanel::new);
         ctx.subscribe_to_view(&skill_manager_view, |_me, _, event, ctx| match event {
@@ -390,6 +396,7 @@ impl LeftPanelView {
             warp_drive_view,
             conversation_list_view,
             ssh_manager_view,
+            port_forwards_view,
             server_file_browser_view,
             skill_manager_view,
             active_view: active_view_state::new(active_view),
@@ -432,6 +439,7 @@ impl LeftPanelView {
             match (v, &current_view) {
                 (ToolPanelView::GlobalSearch { .. }, ToolPanelView::GlobalSearch { .. }) => true,
                 (ToolPanelView::SshManager, ToolPanelView::SshManager) => true,
+                (ToolPanelView::PortForwards, ToolPanelView::PortForwards) => true,
                 (ToolPanelView::ServerFileBrowser, ToolPanelView::ServerFileBrowser) => true,
                 (ToolPanelView::SkillManager, ToolPanelView::SkillManager) => true,
                 _ => std::mem::discriminant(v) == std::mem::discriminant(&current_view),
@@ -539,6 +547,15 @@ impl LeftPanelView {
                     tooltip_keybinding_names,
                 }
             }
+            ToolPanelView::PortForwards => ToolbeltButtonConfig {
+                icon: Icon::Dataflow,
+                active_icon: None,
+                tooltip_text: crate::t!("workspace-left-panel-port-forwards"),
+                action: LeftPanelAction::PortForwards,
+                render_with_active_state: false,
+                tooltip_keybinding: None,
+                tooltip_keybinding_names: Vec::new(),
+            },
             ToolPanelView::ServerFileBrowser => {
                 let tooltip_keybinding_names = Vec::new();
                 ToolbeltButtonConfig {
@@ -850,6 +867,9 @@ impl LeftPanelView {
             ToolPanelView::SshManager => {
                 ctx.focus(&self.ssh_manager_view);
             }
+            ToolPanelView::PortForwards => {
+                ctx.focus(&self.port_forwards_view);
+            }
             ToolPanelView::ServerFileBrowser => {
                 ctx.focus(&self.server_file_browser_view);
                 self.server_file_browser_view.update(ctx, |view, ctx| {
@@ -1042,6 +1062,9 @@ impl LeftPanelView {
                     self.active_view.get() == ToolPanelView::ConversationListView
                 }
                 LeftPanelAction::SshManager => self.active_view.get() == ToolPanelView::SshManager,
+                LeftPanelAction::PortForwards => {
+                    self.active_view.get() == ToolPanelView::PortForwards
+                }
                 LeftPanelAction::ServerFileBrowser => {
                     self.active_view.get() == ToolPanelView::ServerFileBrowser
                 }
@@ -1192,6 +1215,9 @@ impl LeftPanelView {
             LeftPanelAction::SshManager => {
                 active_view_state::set(self, ToolPanelView::SshManager, ctx);
             }
+            LeftPanelAction::PortForwards => {
+                active_view_state::set(self, ToolPanelView::PortForwards, ctx);
+            }
             LeftPanelAction::ServerFileBrowser => {
                 active_view_state::set(self, ToolPanelView::ServerFileBrowser, ctx);
             }
@@ -1298,6 +1324,7 @@ impl View for LeftPanelView {
                 ToolPanelView::WarpDrive => ctx.focus(&self.warp_drive_view),
                 ToolPanelView::ConversationListView => ctx.focus(&self.conversation_list_view),
                 ToolPanelView::SshManager => ctx.focus(&self.ssh_manager_view),
+                ToolPanelView::PortForwards => ctx.focus(&self.port_forwards_view),
                 ToolPanelView::ServerFileBrowser => ctx.focus(&self.server_file_browser_view),
                 ToolPanelView::SkillManager => ctx.focus(&self.skill_manager_view),
             }
@@ -1315,6 +1342,7 @@ impl View for LeftPanelView {
             self.mouse_state_handles.global_search_button.clone(),
             self.mouse_state_handles.warp_drive_button.clone(),
             self.mouse_state_handles.ssh_manager_button.clone(),
+            self.mouse_state_handles.port_forwards_button.clone(),
             self.mouse_state_handles.server_file_browser_button.clone(),
             self.mouse_state_handles.skill_manager_button.clone(),
         ];
@@ -1378,6 +1406,14 @@ impl View for LeftPanelView {
             ToolPanelView::SshManager => Shrinkable::new(
                 1.0,
                 Container::new(ChildView::new(&self.ssh_manager_view).finish())
+                    .with_padding_left(2.)
+                    .with_padding_right(2.)
+                    .finish(),
+            )
+            .finish(),
+            ToolPanelView::PortForwards => Shrinkable::new(
+                1.0,
+                Container::new(ChildView::new(&self.port_forwards_view).finish())
                     .with_padding_left(2.)
                     .with_padding_right(2.)
                     .finish(),

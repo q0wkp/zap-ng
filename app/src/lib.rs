@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: loaded plugins and ran their deferred calls at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: registered the port forwards and stopped them on quit, loaded plugins and ran their deferred calls at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
 // Suppress warnings about rustdoc style.
 #![allow(clippy::doc_lazy_continuation)]
@@ -1512,6 +1512,7 @@ pub(crate) fn initialize_app(
     plugins::import_ssh_hosts(ctx);
     ctx.add_singleton_model(crate::ssh_profiles::SshAskpass::new);
     ctx.add_singleton_model(crate::ssh_profiles::SshSessions::new);
+    ctx.add_singleton_model(crate::ssh_profiles::PortForwards::new);
     ctx.add_singleton_model(crate::ssh_profiles::ZmxSessions::new);
     ctx.add_singleton_model(|_| search::command_palette::SelectedItems::new());
     ctx.add_singleton_model(search::files::model::FileSearchModel::new);
@@ -1847,6 +1848,11 @@ pub(crate) fn app_callbacks(is_integration_test: bool) -> warpui::platform::AppC
 
             PersistenceWriter::handle(ctx).update(ctx, |writer, _ctx| {
                 writer.terminate();
+            });
+
+            // The program's port forwards end with it; they stay listed, to be started again.
+            crate::ssh_profiles::PortForwards::handle(ctx).update(ctx, |forwards, _| {
+                forwards.stop_all_for_quit();
             });
 
             // We want to tear down the terminal server before relaunching for

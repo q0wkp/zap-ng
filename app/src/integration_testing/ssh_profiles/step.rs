@@ -123,7 +123,7 @@ fn prompt(name: &str, action: SshPromptAction) -> TestStep {
 }
 
 /// A step that dispatches `action` to the workspace.
-fn workspace(name: &str, action: WorkspaceAction) -> TestStep {
+pub(super) fn workspace(name: &str, action: WorkspaceAction) -> TestStep {
     TestStep::new(name)
         .with_action(move |app, window_id, _| {
             let workspace = workspace_view(app, window_id);
