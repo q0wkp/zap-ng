@@ -48,6 +48,17 @@ pub(super) async fn install_binary(socket_path: &Path) -> InstallOutcome {
     let (release_tag, expected_sha256) = match remote_server::setup::release_tag() {
         Some(tag) => match signed_release_sha256(socket_path, tag).await {
             Ok(sha256) => (Some(tag), Some(sha256)),
+            // The server installed on the host earlier is used instead (see
+            // `SshTransport::install_binary`), rather than the newest release's downloaded.
+            Err(error)
+                if error.is_release_not_published()
+                    && super::find_installed_server(socket_path).await.is_some() =>
+            {
+                return InstallOutcome {
+                    source: None,
+                    result: Err(error),
+                };
+            }
             Err(error) if error.is_release_not_published() => {
                 log::info!(
                     "ZapNG {tag} published no remote server for this host; installing the \

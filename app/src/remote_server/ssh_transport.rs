@@ -36,9 +36,24 @@ pub(crate) mod installation;
 /// process (`ssh -N -o ControlMaster=yes -o ControlPath=<path>`). All SSH
 /// commands (binary check, install, proxy launch) are multiplexed through
 /// this socket without re-authenticating.
-/// The binary of Warp's official server that the transports of one SSH connection settled on,
-/// on the remote host; `None` while ZapNG's own server is used.
-pub type OfficialServerChoice = Arc<std::sync::Mutex<Option<String>>>;
+/// The server on the remote host that the transports of one SSH connection settled on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ChosenServer {
+    /// ZapNG's own server of this build's version.
+    #[default]
+    Own,
+    /// Warp's official server, at this path.
+    Official(String),
+    /// ZapNG's own server of another version, installed on the host earlier, at this path:
+    /// used when this build's could not be installed.
+    Installed(String),
+}
+
+/// The server the transports of one SSH connection settled on, shared between them.
+pub type ServerChoice = Arc<std::sync::Mutex<ChosenServer>>;
+
+/// A server binary a check found on the remote host.
+type FoundServer = Arc<std::sync::Mutex<Option<String>>>;
 
 #[derive(Clone)]
 pub struct SshTransport {
@@ -51,11 +66,10 @@ pub struct SshTransport {
     warp_owns_control_master: bool,
     /// The binary of Warp's official server found on the host while ZapNG's own was missing:
     /// what [`Self::use_official_server`] settles on.
-    official_server_candidate: OfficialServerChoice,
-    /// The binary of Warp's official server that this transport settled on, on the remote
-    /// host. `None` while ZapNG's own server is used. Shared by the clones of a transport,
-    /// so that a reconnect starts the same server.
-    official_server_binary: OfficialServerChoice,
+    official_server_candidate: FoundServer,
+    /// The server this transport settled on, on the remote host. Shared by the clones of a
+    /// transport, so that a reconnect starts the same server.
+    server_choice: ServerChoice,
     /// What the last check found of the original Zap's SSH extension on the host, and what
     /// was decided about it. Shared by the clones of a transport.
     legacy_zap_server: Arc<LegacyZapServer>,
@@ -92,7 +106,7 @@ impl SshTransport {
             auth_context,
             warp_owns_control_master,
             official_server_candidate: Default::default(),
-            official_server_binary: Default::default(),
+            server_choice: Default::default(),
             legacy_zap_server: Default::default(),
         }
     }
@@ -129,24 +143,24 @@ impl SshTransport {
         let Some(candidate) = candidate else {
             return false;
         };
-        if let Ok(mut binary) = self.official_server_binary.lock() {
-            *binary = Some(candidate);
+        if let Ok(mut choice) = self.server_choice.lock() {
+            *choice = ChosenServer::Official(candidate);
         }
         true
     }
 
     /// Shares which server was settled on with the other transports of the same SSH
     /// connection, so that one made for a reconnect starts the same server.
-    pub fn sharing_server_choice(mut self, choice: OfficialServerChoice) -> Self {
-        self.official_server_binary = choice;
+    pub fn sharing_server_choice(mut self, choice: ServerChoice) -> Self {
+        self.server_choice = choice;
         self
     }
 
-    fn official_server_binary(&self) -> Option<String> {
-        self.official_server_binary
+    fn chosen_server(&self) -> ChosenServer {
+        self.server_choice
             .lock()
-            .ok()
-            .and_then(|binary| binary.clone())
+            .map(|choice| choice.clone())
+            .unwrap_or_default()
     }
 
     pub fn socket_path(&self) -> &PathBuf {
@@ -175,9 +189,10 @@ impl SshTransport {
 
     fn remote_proxy_command(&self) -> String {
         // Warp's official server is started as ZapNG's own is: the two take the same command.
-        let binary = self
-            .official_server_binary()
-            .unwrap_or_else(remote_server::setup::remote_server_binary);
+        let binary = match self.chosen_server() {
+            ChosenServer::Own => remote_server::setup::remote_server_binary(),
+            ChosenServer::Official(binary) | ChosenServer::Installed(binary) => binary,
+        };
         let identity_key = self.auth_context.remote_server_identity_key();
         let quoted_identity_key = shell_words::quote(&identity_key);
         format!("{binary} remote-server-proxy --identity-key {quoted_identity_key}")
@@ -200,6 +215,22 @@ async fn find_official_server(socket_path: &Path) -> Option<String> {
         return None;
     }
     remote_server::setup::parse_official_server_path(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// The newest binary of ZapNG's own server on the remote host that runs, of whatever version,
+/// if one is installed there. Nothing on the host is changed.
+async fn find_installed_server(socket_path: &Path) -> Option<String> {
+    let output = remote_server::ssh::run_ssh_command(
+        socket_path,
+        &remote_server::setup::installed_server_find_command(),
+        remote_server::setup::CHECK_TIMEOUT,
+    )
+    .await
+    .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    remote_server::setup::parse_installed_server_path(&String::from_utf8_lossy(&output.stdout))
 }
 
 /// Whether the remote host has the SSH extension of the original Zap. A check that fails
@@ -596,7 +627,7 @@ impl RemoteTransport for SshTransport {
 
     fn check_binary(&self) -> Pin<Box<dyn Future<Output = Result<bool, Error>> + Send>> {
         let socket_path = self.socket_path.clone();
-        let official_server_binary = self.official_server_binary.clone();
+        let server_choice = self.server_choice.clone();
         let official_server_candidate = self.official_server_candidate.clone();
         let legacy_zap_server = self.legacy_zap_server.clone();
         Box::pin(async move {
@@ -612,10 +643,11 @@ impl RemoteTransport for SshTransport {
             match output.status.code() {
                 Some(0) => {
                     // ZapNG's own server is there: it is the one used.
-                    for choice in [&official_server_binary, &official_server_candidate] {
-                        if let Ok(mut choice) = choice.lock() {
-                            *choice = None;
-                        }
+                    if let Ok(mut choice) = server_choice.lock() {
+                        *choice = ChosenServer::Own;
+                    }
+                    if let Ok(mut candidate) = official_server_candidate.lock() {
+                        *candidate = None;
                     }
                     legacy_zap_server.found.store(false, Ordering::Relaxed);
                     Ok(true)
@@ -627,8 +659,8 @@ impl RemoteTransport for SshTransport {
                     if let Ok(mut candidate) = official_server_candidate.lock() {
                         *candidate = found;
                     }
-                    if let Ok(mut official) = official_server_binary.lock() {
-                        *official = None;
+                    if let Ok(mut choice) = server_choice.lock() {
+                        *choice = ChosenServer::Own;
                     }
                     // The original Zap's extension, if the host has it, is asked about
                     // before ZapNG's own is installed.
@@ -686,7 +718,7 @@ impl RemoteTransport for SshTransport {
 
     fn install_binary(&self) -> Pin<Box<dyn Future<Output = InstallOutcome> + Send>> {
         let socket_path = self.socket_path.clone();
-        let official_server_binary = self.official_server_binary.clone();
+        let server_choice = self.server_choice.clone();
         let legacy_zap_server = self.legacy_zap_server.clone();
         Box::pin(async move {
             // The user agreed to the removal of the original Zap's extension. Where it can't
@@ -705,32 +737,42 @@ impl RemoteTransport for SshTransport {
                     .store(false, Ordering::Relaxed);
             }
             let mut outcome = installation::install_binary(&socket_path).await;
-            let installed = outcome.result.is_ok();
-            // ZapNG's own server could not be installed: Warp's official one, when the host
-            // has it, serves what the two protocols share.
-            let found = if installed {
-                None
-            } else {
-                find_official_server(&socket_path).await
-            };
-            if let Some(binary) = &found {
+            // This build's own server could not be installed (its version was never
+            // published, or the download failed): a ZapNG server installed on the host
+            // earlier serves the client, whatever its version, and otherwise Warp's official
+            // one serves what the two protocols share.
+            let chosen = if outcome.result.is_ok() {
+                ChosenServer::Own
+            } else if let Some(binary) = find_installed_server(&socket_path).await {
+                log::info!(
+                    "ZapNG's SSH extension of this version could not be installed; using the \
+                     one installed at {binary}"
+                );
+                outcome.result = Ok(());
+                ChosenServer::Installed(binary)
+            } else if let Some(binary) = find_official_server(&socket_path).await {
                 log::info!(
                     "ZapNG's SSH extension could not be installed; using Warp's official one \
                      at {binary}"
                 );
                 outcome.result = Ok(());
-            }
-            if let Ok(mut official) = official_server_binary.lock() {
-                *official = found;
+                ChosenServer::Official(binary)
+            } else {
+                ChosenServer::Own
+            };
+            if let Ok(mut choice) = server_choice.lock() {
+                *choice = chosen;
             }
             outcome
         })
     }
 
     fn server_flavor(&self) -> remote_server::setup::ServerFlavor {
-        match self.official_server_binary() {
-            Some(_) => remote_server::setup::ServerFlavor::Warpify,
-            None => remote_server::setup::ServerFlavor::Zapify,
+        match self.chosen_server() {
+            ChosenServer::Official(_) => remote_server::setup::ServerFlavor::Warpify,
+            ChosenServer::Own | ChosenServer::Installed(_) => {
+                remote_server::setup::ServerFlavor::Zapify
+            }
         }
     }
 
@@ -796,8 +838,9 @@ impl RemoteTransport for SshTransport {
         &self,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> {
         let socket_path = self.socket_path.clone();
-        // Warp's official server is Warp's to install and remove.
-        let is_own_server = self.official_server_binary().is_none();
+        // Warp's official server is Warp's to install and remove, and a server of another
+        // version is kept for the builds that installed it.
+        let is_own_server = self.chosen_server() == ChosenServer::Own;
         Box::pin(async move {
             if !is_own_server {
                 return Ok(());

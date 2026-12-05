@@ -1576,3 +1576,77 @@ fn legacy_zap_server_uninstall_stops_its_daemon() {
     assert!(!status.success(), "the daemon was not stopped: {status:?}");
     assert!(!legacy_dir.exists());
 }
+
+#[test]
+fn only_a_plain_path_of_zap_ngs_server_directory_is_taken_as_an_installed_server() {
+    let dir = remote_server_dir().replacen('~', "/home/me", 1);
+    let name = binary_name();
+    for taken in [
+        format!("{dir}/{name}"),
+        format!("{dir}/{name}-2026.07.09.2"),
+    ] {
+        assert_eq!(
+            parse_installed_server_path(&format!("{taken}\n")),
+            Some(taken.clone()),
+            "{taken:?}"
+        );
+    }
+    for refused in [
+        String::new(),
+        format!("{dir}/{name}-"),
+        format!("{dir}/other-1"),
+        format!("{}/{name}-1", "/home/me/.warp/remote-server"),
+        format!("{dir}/{name}-1; rm -rf ~"),
+        format!("{dir}/{name}-$(id)"),
+        remote_server_dir() + "/" + name,
+    ] {
+        assert_eq!(parse_installed_server_path(&refused), None, "{refused:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_newest_installed_server_that_runs_is_found() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fake_home = tempfile::tempdir().unwrap();
+    let dir = std::path::PathBuf::from(remote_server_dir().replacen(
+        '~',
+        fake_home.path().to_str().unwrap(),
+        1,
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    let name = binary_name();
+    let write = |file: &str, body: &str, mode: u32| {
+        let path = dir.join(file);
+        fs::write(&path, body).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+        path
+    };
+    let runs = write(&format!("{name}-1"), "#!/bin/sh\nexit 0\n", 0o755);
+    // Newer, but neither runs.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    write(&format!("{name}-2"), "#!/bin/sh\nexit 1\n", 0o755);
+    write(
+        &format!("{SCP_UPLOAD_TARBALL_NAME}-x"),
+        "not a program",
+        0o644,
+    );
+
+    let output = command::blocking::Command::new("bash")
+        .arg("-c")
+        .arg(installed_server_find_command())
+        .env("HOME", fake_home.path())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        parse_installed_server_path(&String::from_utf8_lossy(&output.stdout)),
+        Some(runs.to_str().unwrap().to_owned())
+    );
+
+    fs::remove_file(&runs).unwrap();
+    let none = run_in_fake_home(&installed_server_find_command(), fake_home.path());
+    assert_eq!(none, Some(1));
+}

@@ -21,7 +21,7 @@ use super::pty_controller::{EventLoopSender, PtyController};
 use crate::auth::AuthStateProvider;
 use crate::remote_server::auth_context::server_api_auth_context;
 use crate::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
-use crate::remote_server::ssh_transport::{OfficialServerChoice, SshTransport};
+use crate::remote_server::ssh_transport::{ServerChoice, SshTransport};
 use crate::settings::{ssh_extension_host_key, PrivacySettings, SshExtensionChoice, SshSettings};
 // ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用 — `auth_client`
 // 调用点随 AuthClient 一同物理删。
@@ -87,7 +87,7 @@ pub struct RemoteServerController<T: EventLoopSender> {
     /// used for telemetry on the supported path.
     preinstall_check: Option<PreinstallCheckResult>,
     /// Which server the current SSH connection's transports settled on.
-    official_server_choice: OfficialServerChoice,
+    server_choice: ServerChoice,
 }
 
 impl<T: EventLoopSender> Entity for RemoteServerController<T> {
@@ -179,7 +179,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             did_install: false,
             remote_platform: None,
             preinstall_check: None,
-            official_server_choice: Default::default(),
+            server_choice: Default::default(),
         }
     }
 
@@ -238,7 +238,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             }
         }
         // A new SSH connection: nothing is settled yet.
-        self.official_server_choice = Default::default();
+        self.server_choice = Default::default();
         let transport = self.new_transport(
             socket_path,
             self.build_auth_context(ctx),
@@ -652,7 +652,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         warp_owns_control_master: bool,
     ) -> SshTransport {
         SshTransport::new(socket_path, auth_context, warp_owns_control_master)
-            .sharing_server_choice(self.official_server_choice.clone())
+            .sharing_server_choice(self.server_choice.clone())
     }
 
     /// Serves the session with Warp's official SSH extension, which the host has: the
