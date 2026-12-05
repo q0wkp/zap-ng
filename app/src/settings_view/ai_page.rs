@@ -1819,10 +1819,10 @@ impl AISettingsPageView {
         }
         let provider_name = provider.display_name();
         let current_default = Self::active_base_model_display_name(ctx);
-        let description = format!(
-            "You added your own {provider_name} API key, but your default model is currently set \
-             to {current_default}, which isn't backed by that key. Would you like to change your \
-             default model?"
+        let description = crate::t!(
+            "settings-ai-own-api-key-default-model",
+            provider = provider_name.to_string(),
+            model = current_default.to_string()
         );
         self.show_set_default_model_modal(description, choices, ctx);
     }
@@ -7580,9 +7580,9 @@ impl AwsBedrockWidget {
                 styles::header_font_color(are_credentials_enabled, app),
                 styles::description_font_color(are_credentials_enabled, app),
             );
-            let (title_text, detail_text, icon) = ApiKeyManager::as_ref(app)
-                .aws_credentials_state()
-                .user_facing_components();
+            let (title_text, detail_text, icon) = crate::ai::aws_credentials::aws_credentials_status_text(
+                &ApiKeyManager::as_ref(app).aws_credentials_state(),
+            );
 
             let icon = Container::new(
                 ConstrainedBox::new(icon.to_warpui_icon(title_color).finish())

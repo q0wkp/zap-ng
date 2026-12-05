@@ -5543,3 +5543,6 @@ ai-aws-credentials-status-failed-title = 无法加载凭据
 ai-aws-credentials-time-format-today = %H:%M
 ai-aws-credentials-time-format-other-day = %-m月%-d日 %H:%M
 ai-agent-error-request-failed = 请求失败：{ $error }
+
+## ANCHOR-I18N-COORDINATOR
+settings-ai-own-api-key-default-model = 你添加了自己的 { $provider } API 密钥，但默认模型目前是 { $model }，它不使用这个密钥。要更改默认模型吗？
