@@ -283,8 +283,12 @@ impl SearchItem for InlineHistoryItem {
 
     fn accessibility_label(&self) -> String {
         match &self.item_type {
-            HistoryItemType::Conversation { title, .. } => format!("Conversation: {title}"),
-            HistoryItemType::Command { command, .. } => format!("Command: {command}"),
+            HistoryItemType::Conversation { title, .. } => {
+                crate::t!("terminal-a11y-conversation", title = title.clone())
+            }
+            HistoryItemType::Command { command, .. } => {
+                crate::t!("terminal-a11y-command", command = command.clone())
+            }
             HistoryItemType::AIPrompt { query_text } => format!("AI prompt: {query_text}"),
         }
     }

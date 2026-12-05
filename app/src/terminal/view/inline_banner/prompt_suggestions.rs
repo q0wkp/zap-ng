@@ -40,8 +40,6 @@ const INLINE_BANNER_SPACING: f32 = 8.;
 const INLINE_BANNER_BUTTON_PADDING: f32 = 8.;
 const INLINE_BANNER_BUTTON_VERTICAL_PADDING: f32 = 4.;
 
-const OUT_OF_REQUESTS_TOOLTIP_MESSAGE: &str = "Out of credits";
-
 /// Types of zero-state prompt suggestions.
 #[derive(Debug, Copy, Clone, Serialize)]
 pub enum ZeroStatePromptSuggestionType {
@@ -282,7 +280,7 @@ fn get_tooltip_text_for_alert_state(alert_state: &PromptAlertState) -> Option<St
         PromptAlertState::RequestLimitReached
         | PromptAlertState::AnonymousUserRequestLimitHardGate
         | PromptAlertState::AnonymousUserRequestLimitSoftGate => {
-            Some(OUT_OF_REQUESTS_TOOLTIP_MESSAGE.to_string())
+            Some(crate::t!("terminal-prompt-suggestion-out-of-credits"))
         }
         _ => None,
     }

@@ -456,8 +456,10 @@ pub fn upload_file_streaming(
             if let Err(e) = rename_result {
                 // rename 失败时保留远程临时文件，避免数据丢失
                 let temp_display = temp_remote_path.display();
-                return Err(SftpOpsError::Operation(format!(
-                    "Failed to rename the remote temporary file: {e}. Temporary file: {temp_display}"
+                return Err(SftpOpsError::Operation(crate::t!(
+                    "sftp-error-rename-remote-temp",
+                    error = e.to_string(),
+                    path = temp_display.to_string()
                 )));
             }
         }
@@ -529,8 +531,10 @@ pub fn download_file_streaming(
             if let Err(e) = fs::rename(&temp_local_path, local_path) {
                 // rename 失败时保留本地临时文件，避免数据丢失
                 let temp_display = temp_local_path.display();
-                return Err(SftpOpsError::LocalIo(format!(
-                    "Rename failed: {e}. The downloaded temporary file was kept at: {temp_display}"
+                return Err(SftpOpsError::LocalIo(crate::t!(
+                    "sftp-error-rename-local-temp",
+                    error = e.to_string(),
+                    path = temp_display.to_string()
                 )));
             }
         }

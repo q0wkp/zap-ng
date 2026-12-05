@@ -19,9 +19,10 @@ fn can_auto_install_is_false_without_codex_plugin() {
 
 #[test]
 fn install_instructions_are_native_without_codex_plugin() {
+    crate::i18n::init(Some("en"));
     let _guard = FeatureFlag::CodexPlugin.override_enabled(false);
     let instructions = CodexPluginManager::new(None, None, None).install_instructions();
-    assert_eq!(instructions.title, "Enable Warp Notifications for Codex");
+    assert_eq!(instructions.title, "Enable ZapNG Notifications for Codex");
     assert_eq!(
         instructions.steps[1].command,
         "[tui]\nnotification_condition = \"always\""

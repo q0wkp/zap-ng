@@ -120,27 +120,68 @@ fn truncate_for_display(text: &str) -> String {
     }
 }
 
+/// What a [`Error`] tells the user, without the words: the app puts it into its own language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UserFacingDetail {
+    TimedOut,
+    UnsupportedOs {
+        os: String,
+    },
+    UnsupportedArch {
+        arch: String,
+    },
+    /// `stderr` is already cut to a length fit for display.
+    ScriptFailed {
+        exit_code: i32,
+        stderr: String,
+    },
+    /// The error as it says itself, with the causes behind it, cut for display.
+    Other(String),
+}
+
 impl Error {
-    /// Converts this error into a [`UserFacingError`] suitable for the
+    /// The part of this error the user is shown, for the app to word.
+    pub fn user_facing_detail(&self) -> UserFacingDetail {
+        match self {
+            Self::TimedOut => UserFacingDetail::TimedOut,
+            Self::UnsupportedOs { os } => UserFacingDetail::UnsupportedOs { os: os.clone() },
+            Self::UnsupportedArch { arch } => {
+                UserFacingDetail::UnsupportedArch { arch: arch.clone() }
+            }
+            Self::ScriptFailed { exit_code, stderr } => UserFacingDetail::ScriptFailed {
+                exit_code: *exit_code,
+                stderr: truncate_for_display(stderr),
+            },
+            // The error as it says itself, with the causes behind it: a release whose files
+            // can't be downloaded, a signature that doesn't match.
+            Self::Other(error) => {
+                UserFacingDetail::Other(truncate_for_display(&format!("{error:#}")))
+            }
+        }
+    }
+
+    /// Converts this error into a [`UserFacingError`] in English, suitable for the
     /// SSH remote-server failed banner, using `stage` to provide
     /// context-appropriate copy.
     pub fn user_facing_error(&self, stage: SetupStage) -> UserFacingError {
         let body = format!("Failed to {}", stage.action_description());
-        let detail = match self {
-            Self::TimedOut => {
-                Some("The operation timed out — check your network connection".into())
+        let detail = match self.user_facing_detail() {
+            UserFacingDetail::TimedOut => {
+                "The operation timed out — check your network connection".into()
             }
-            Self::UnsupportedOs { os } => Some(format!("Unsupported OS: {os}")),
-            Self::UnsupportedArch { arch } => Some(format!("Unsupported architecture: {arch}")),
-            Self::ScriptFailed { exit_code, stderr } => Some(format!(
-                "Script exited with code {exit_code}: {}",
-                truncate_for_display(stderr)
-            )),
-            // The error as it says itself, with the causes behind it: a release whose files
-            // can't be downloaded, a signature that doesn't match.
-            Self::Other(error) => Some(truncate_for_display(&format!("{error:#}"))),
+            UserFacingDetail::UnsupportedOs { os } => format!("Unsupported OS: {os}"),
+            UserFacingDetail::UnsupportedArch { arch } => {
+                format!("Unsupported architecture: {arch}")
+            }
+            UserFacingDetail::ScriptFailed { exit_code, stderr } => {
+                format!("Script exited with code {exit_code}: {stderr}")
+            }
+            UserFacingDetail::Other(text) => text,
         };
-        UserFacingError { body, detail }
+        UserFacingError {
+            body,
+            detail: Some(detail),
+        }
     }
 }
 

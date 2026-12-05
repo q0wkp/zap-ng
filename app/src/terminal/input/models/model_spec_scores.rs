@@ -29,13 +29,13 @@ pub enum CostRow {
         value: Option<f32>,
     },
     BilledToProvider {
-        label: &'static str,
+        label: String,
         tooltip: Option<CostRowTooltip>,
         manage_button: Box<dyn Element>,
     },
 }
 pub struct CostRowTooltip {
-    pub text: &'static str,
+    pub text: String,
     pub mouse_state: MouseStateHandle,
 }
 
@@ -62,7 +62,7 @@ pub fn render_byop_spec_scores(
 ) -> Box<dyn Element> {
     let rows = vec![
         render_score_row(
-            "Context",
+            &crate::t!("terminal-model-spec-context"),
             ScoreRowKind::Bar {
                 value: context_window.map(normalize_context_window),
             },
@@ -71,7 +71,7 @@ pub fn render_byop_spec_scores(
             app,
         ),
         render_score_row(
-            "Output",
+            &crate::t!("terminal-model-spec-output"),
             ScoreRowKind::Bar {
                 value: max_output_tokens.map(normalize_max_output),
             },
@@ -80,9 +80,9 @@ pub fn render_byop_spec_scores(
             app,
         ),
         render_score_row(
-            "Cost",
+            &crate::t!("terminal-model-spec-cost"),
             ScoreRowKind::BilledToProvider {
-                label: "Billed to API",
+                label: crate::t!("terminal-model-billed-to-api"),
                 manage_button,
             },
             None,
@@ -126,7 +126,7 @@ pub fn render_model_spec_scores(
     app: &AppContext,
 ) -> Box<dyn Element> {
     let mut rows = vec![render_score_row(
-        "Intelligence",
+        &crate::t!("terminal-model-spec-intelligence"),
         ScoreRowKind::Bar {
             value: spec.as_ref().map(|spec| spec.quality),
         },
@@ -136,7 +136,7 @@ pub fn render_model_spec_scores(
     )];
 
     rows.push(render_score_row(
-        "Speed",
+        &crate::t!("terminal-model-spec-speed"),
         ScoreRowKind::Bar {
             value: spec.as_ref().map(|spec| spec.speed),
         },
@@ -148,7 +148,7 @@ pub fn render_model_spec_scores(
     match cost_row {
         CostRow::Bar { value } => {
             rows.push(render_score_row(
-                "Cost",
+                &crate::t!("terminal-model-spec-cost"),
                 ScoreRowKind::Bar { value },
                 None,
                 layout.bg_bar_color,
@@ -161,7 +161,7 @@ pub fn render_model_spec_scores(
             manage_button,
         } => {
             rows.push(render_score_row(
-                "Cost",
+                &crate::t!("terminal-model-spec-cost"),
                 ScoreRowKind::BilledToProvider {
                     label,
                     manage_button,
@@ -184,7 +184,7 @@ enum ScoreRowKind {
         value: Option<f32>,
     },
     BilledToProvider {
-        label: &'static str,
+        label: String,
         manage_button: Box<dyn Element>,
     },
 }
@@ -335,9 +335,9 @@ fn render_row_label(
         .finish()
 }
 
-fn render_provider_label(label: &'static str, appearance: &Appearance) -> Box<dyn Element> {
+fn render_provider_label(label: String, appearance: &Appearance) -> Box<dyn Element> {
     Container::new(
-        Text::new(label.to_string(), appearance.ui_font_family(), 14.)
+        Text::new(label, appearance.ui_font_family(), 14.)
             .with_color(appearance.theme().disabled_ui_text_color().into())
             .finish(),
     )
@@ -347,7 +347,7 @@ fn render_provider_label(label: &'static str, appearance: &Appearance) -> Box<dy
 fn render_info_tooltip(tooltip: CostRowTooltip, appearance: &Appearance) -> Box<dyn Element> {
     let icon_color = appearance.theme().disabled_ui_text_color();
     let ui_builder = appearance.ui_builder();
-    let tooltip_text = tooltip.text.to_string();
+    let tooltip_text = tooltip.text;
     Hoverable::new(tooltip.mouse_state, move |state| {
         let info_icon = Container::new(
             ConstrainedBox::new(WarpUiIcon::new("bundled/svg/info.svg", icon_color).finish())

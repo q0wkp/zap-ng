@@ -727,7 +727,7 @@ impl GitBranch {
 
         if branch.is_linked_worktree {
             return PromptChipShellCommand::Echo {
-                message: "The branch is already checked out in another worktree, but ZapNG couldn't find its path.",
+                message: crate::t_static!("terminal-chip-worktree-path-missing"),
             };
         }
 
@@ -1104,9 +1104,9 @@ impl DisplayChip {
         };
 
         let quota_reset_popup = ctx.add_typed_action_view(|_| {
-            FeaturePopup::alert_icon(NewFeaturePopupLabel::FromString(
-                "Monthly AI credits reset!".to_string(),
-            ))
+            FeaturePopup::alert_icon(NewFeaturePopupLabel::FromString(crate::t!(
+                "terminal-chip-ai-credits-reset"
+            )))
         });
 
         ctx.subscribe_to_view(&quota_reset_popup, |_, _, event, ctx| match event {

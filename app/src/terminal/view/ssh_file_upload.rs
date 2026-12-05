@@ -308,7 +308,7 @@ impl FileUpload {
         if let FileUploadStatus::AwaitingPassword = file.status {
             session_action_row.add_child(
                 FormattedTextElement::from_str(
-                    String::from("Waiting for password input"),
+                    crate::t!("terminal-upload-waiting-password"),
                     font_family,
                     font_size,
                 )
@@ -372,9 +372,15 @@ impl FileUpload {
     /// assembly.
     fn render_file_detail_text(&self, file: &FileUploadInfo) -> FormattedText {
         let status_string = match file.status {
-            FileUploadStatus::Started | FileUploadStatus::AwaitingPassword => "Uploading",
-            FileUploadStatus::Completed { successful: true } => "Uploaded",
-            FileUploadStatus::Completed { successful: false } => "Failed to upload",
+            FileUploadStatus::Started | FileUploadStatus::AwaitingPassword => {
+                crate::t!("terminal-upload-uploading")
+            }
+            FileUploadStatus::Completed { successful: true } => {
+                crate::t!("terminal-upload-uploaded")
+            }
+            FileUploadStatus::Completed { successful: false } => {
+                crate::t!("terminal-upload-failed")
+            }
         };
 
         let mut file_iter = file.local_file_paths.iter().peekable();

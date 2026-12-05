@@ -114,7 +114,7 @@ impl CliAgentPluginManager for ClaudeCodePluginManager {
         if still_outdated {
             log.push_str("Post-update version check: plugin is still outdated\n");
             return Err(PluginInstallError {
-                message: "Plugin update did not take effect".to_owned(),
+                message: crate::t!("terminal-plugin-update-no-effect"),
                 log,
             });
         }
@@ -122,11 +122,15 @@ impl CliAgentPluginManager for ClaudeCodePluginManager {
     }
 
     fn install_success_message(&self) -> &'static str {
-        "ZapNG plugin installed. Please run /reload-plugins to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> =
+            std::sync::LazyLock::new(|| crate::t_static!("terminal-plugin-claude-installed"));
+        *MESSAGE
     }
 
     fn update_success_message(&self) -> &'static str {
-        "ZapNG plugin updated. Please run /reload-plugins to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> =
+            std::sync::LazyLock::new(|| crate::t_static!("terminal-plugin-claude-updated"));
+        *MESSAGE
     }
 
     fn install_instructions(&self) -> &'static PluginInstructions {

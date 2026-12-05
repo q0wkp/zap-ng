@@ -182,6 +182,9 @@ impl SearchItem for ConversationSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Conversation: {}", self.navigation_data.title)
+        crate::t!(
+            "terminal-a11y-conversation",
+            title = self.navigation_data.title.clone()
+        )
     }
 }

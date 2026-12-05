@@ -336,11 +336,12 @@ impl ProfileModelSelector {
                     let has_overflow = deduped_names.len() > max_display;
                     let display_names = &deduped_names[..deduped_names.len().min(max_display)];
 
+                    let auto_label = crate::t!("terminal-model-auto-select-best");
                     let mut label = display_names
                         .iter()
                         .map(|name| {
                             if *name == "auto" {
-                                "auto-select the best model for the task"
+                                auto_label.as_str()
                             } else {
                                 name
                             }
@@ -352,7 +353,7 @@ impl ProfileModelSelector {
                     }
                     label
                 } else {
-                    "New models available".to_string()
+                    crate::t!("terminal-model-new-models-available")
                 }
             })))
         });
@@ -1334,7 +1335,7 @@ impl ProfileModelSelector {
                     )))
                     .finish();
 
-                let tooltip_text = "Choose an AI execution profile".to_owned();
+                let tooltip_text = crate::t!("terminal-profile-choose-tooltip");
 
                 let tooltip = appearance.ui_builder().tool_tip(tooltip_text);
                 let mut stack = Stack::new();
@@ -1472,9 +1473,9 @@ impl ProfileModelSelector {
                     .finish();
 
                 let tooltip_text = if !has_edit_access {
-                    "Request edit access to change model".to_owned()
+                    crate::t!("terminal-model-request-edit-access")
                 } else {
-                    "Choose an agent model".to_owned()
+                    crate::t!("terminal-model-choose-tooltip")
                 };
 
                 let tooltip = appearance.ui_builder().tool_tip(tooltip_text);
@@ -1635,7 +1636,9 @@ impl ProfileModelSelector {
             Flex::row()
                 .with_main_axis_size(MainAxisSize::Max)
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                .with_child(self.render_model_spec_value_label("Cost".to_string(), app))
+                .with_child(
+                    self.render_model_spec_value_label(crate::t!("terminal-model-spec-cost"), app),
+                )
                 .with_child(
                     Expanded::new(
                         1.,
@@ -1646,7 +1649,7 @@ impl ProfileModelSelector {
                             .with_child(
                                 Container::new(
                                     Text::new(
-                                        "Billed to API".to_string(),
+                                        crate::t!("terminal-model-billed-to-api"),
                                         appearance.ui_font_family(),
                                         14.,
                                     )
@@ -1676,18 +1679,23 @@ impl ProfileModelSelector {
     ) -> Box<dyn Element> {
         let mut spec_values = vec![
             self.render_model_spec_value(
-                "Intelligence".to_string(),
+                crate::t!("terminal-model-spec-intelligence"),
                 spec.quality,
                 bg_bar_color,
                 app,
             ),
-            self.render_model_spec_value("Speed".to_string(), spec.speed, bg_bar_color, app),
+            self.render_model_spec_value(
+                crate::t!("terminal-model-spec-speed"),
+                spec.speed,
+                bg_bar_color,
+                app,
+            ),
         ];
         if is_using_api_key {
             spec_values.push(self.render_model_spec_api_key(app));
         } else {
             spec_values.push(self.render_model_spec_value(
-                "Cost".to_string(),
+                crate::t!("terminal-model-spec-cost"),
                 spec.cost,
                 bg_bar_color,
                 app,

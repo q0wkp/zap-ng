@@ -432,7 +432,7 @@ impl TerminalView {
     fn end_session_on_inactivity_period_expired(&mut self, ctx: &mut ViewContext<Self>) {
         self.stop_sharing_session_for_reason(SessionEndedReason::InactivityLimitReached, ctx);
         self.show_persistent_toast(
-            "Sharing ended due to inactivity".to_owned(),
+            crate::t!("terminal-sharing-ended-inactivity"),
             ToastFlavor::Error,
             ctx,
         );
@@ -483,7 +483,7 @@ impl TerminalView {
                 ctx,
             );
             self.show_persistent_toast(
-                "Shared editing permissions were revoked due to inactivity".to_owned(),
+                crate::t!("terminal-sharing-edit-revoked-inactivity"),
                 ToastFlavor::Error,
                 ctx,
             );
@@ -924,7 +924,7 @@ impl TerminalView {
             && matches!(reason, RoleUpdatedReason::InactivityLimitReached)
         {
             self.show_persistent_toast(
-                "Editing permissions were revoked because the sharer is idle".to_owned(),
+                crate::t!("terminal-sharing-edit-revoked-sharer-idle"),
                 ToastFlavor::Error,
                 ctx,
             );

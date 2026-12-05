@@ -272,6 +272,21 @@ impl CompletionContext for SessionContext {
         Some(self)
     }
 
+    fn alias_description(&self, command: &str) -> String {
+        crate::t!(
+            "terminal-completion-alias-for",
+            command = command.to_string()
+        )
+    }
+
+    fn shell_function_description(&self) -> String {
+        crate::t!("terminal-completion-shell-function")
+    }
+
+    fn shell_builtin_description(&self) -> String {
+        crate::t!("terminal-completion-shell-builtin")
+    }
+
     fn path_completion_context(&self) -> Option<&dyn PathCompletionContext> {
         Some(self)
     }

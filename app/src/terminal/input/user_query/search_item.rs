@@ -137,6 +137,6 @@ impl SearchItem for UserQuerySearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Query: {}", self.query_text)
+        crate::t!("terminal-a11y-query", query = self.query_text.clone())
     }
 }

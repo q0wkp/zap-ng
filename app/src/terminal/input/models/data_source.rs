@@ -48,8 +48,6 @@ use crate::terminal::input::message_bar::{Message, MessageItem};
 use crate::workspace::WorkspaceAction;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
-const AUTO_BEDROCK_TOOLTIP: &str = "ZapNG uses Bedrock when the model Auto selects supports it; otherwise it may use ZapNG-hosted inference.";
-
 #[derive(Clone, Debug)]
 pub struct AcceptModel {
     pub id: LLMId,
@@ -552,15 +550,15 @@ impl SearchItem for ModelSearchItem {
                 .finish();
             CostRow::BilledToProvider {
                 label: if self.is_using_bedrock && self.is_auto {
-                    "Inference may use Bedrock"
+                    crate::t!("terminal-model-inference-may-use-bedrock")
                 } else if self.is_using_bedrock {
-                    "Inference via Bedrock"
+                    crate::t!("terminal-model-inference-via-bedrock")
                 } else {
-                    "Inference via API key"
+                    crate::t!("terminal-model-inference-via-api-key")
                 },
                 tooltip: if self.is_using_bedrock && self.is_auto {
                     Some(CostRowTooltip {
-                        text: AUTO_BEDROCK_TOOLTIP,
+                        text: crate::t!("terminal-model-auto-bedrock-tooltip"),
                         mouse_state: self.cost_row_tooltip_mouse_state.clone(),
                     })
                 } else {
@@ -603,11 +601,12 @@ impl SearchItem for ModelSearchItem {
 
             let text_fragments = if byok_available {
                 vec![
-                    FormattedTextFragment::plain_text(format!(
-                        "{display_name} can be used by adding your own key. "
+                    FormattedTextFragment::plain_text(crate::t!(
+                        "terminal-model-byok-available",
+                        model = display_name.clone()
                     )),
                     FormattedTextFragment::hyperlink_action(
-                        "Bring your own key",
+                        crate::t!("terminal-model-bring-your-own-key"),
                         WorkspaceAction::ShowSettingsPageWithSearch {
                             search_query: "api".to_string(),
                             section: Some(SettingsSection::WarpAgent),
@@ -615,8 +614,9 @@ impl SearchItem for ModelSearchItem {
                     ),
                 ]
             } else {
-                vec![FormattedTextFragment::plain_text(format!(
-                    "{display_name} is not available in the current local configuration."
+                vec![FormattedTextFragment::plain_text(crate::t!(
+                    "terminal-model-unavailable-locally",
+                    model = display_name.clone()
                 ))]
             };
 
@@ -690,12 +690,12 @@ impl SearchItem for ModelSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        let mut label = format!("Model: {}", self.display_text);
+        let mut label = crate::t!("terminal-a11y-model", name = self.display_text.clone());
         if self.is_selected {
-            label.push_str(" (selected)");
+            label.push_str(&crate::t!("terminal-a11y-selected-suffix"));
         }
         if self.is_disabled() {
-            label.push_str(" (disabled)");
+            label.push_str(&crate::t!("terminal-a11y-disabled-suffix"));
         }
         label
     }

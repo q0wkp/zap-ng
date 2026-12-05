@@ -165,6 +165,6 @@ impl SearchItem for PlanSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Plan: {}", self.title)
+        crate::t!("terminal-a11y-plan", title = self.title.clone())
     }
 }

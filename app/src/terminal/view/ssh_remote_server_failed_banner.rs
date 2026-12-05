@@ -21,11 +21,39 @@ use crate::terminal::model::session::SessionId;
 use crate::ui_components::icons::Icon;
 use crate::Appearance;
 
-const BANNER_TITLE: &str = "Couldn't connect to the ZapNG SSH extension";
-
-const BANNER_BODY: &str =
-    "While advanced features like file browsing and code review are currently \
-    disabled, the rest of your Warpified experience is fully available.";
+/// The error of a failed setup stage, worded in the user's language.
+pub fn localized_user_facing_error(
+    error: &remote_server::transport::Error,
+    stage: remote_server::transport::SetupStage,
+) -> UserFacingError {
+    use remote_server::transport::{SetupStage, UserFacingDetail};
+    let body = match stage {
+        SetupStage::DetectPlatform => crate::t!("terminal-ssh-ext-stage-detect-platform"),
+        SetupStage::PreinstallCheck => crate::t!("terminal-ssh-ext-stage-preinstall-check"),
+        SetupStage::CheckBinary => crate::t!("terminal-ssh-ext-stage-check-binary"),
+        SetupStage::InstallBinary => crate::t!("terminal-ssh-ext-stage-install-binary"),
+        SetupStage::Launch => crate::t!("terminal-ssh-ext-stage-launch"),
+    };
+    let detail = match error.user_facing_detail() {
+        UserFacingDetail::TimedOut => crate::t!("terminal-ssh-ext-detail-timed-out"),
+        UserFacingDetail::UnsupportedOs { os } => {
+            crate::t!("terminal-ssh-ext-detail-unsupported-os", os = os)
+        }
+        UserFacingDetail::UnsupportedArch { arch } => {
+            crate::t!("terminal-ssh-ext-detail-unsupported-arch", arch = arch)
+        }
+        UserFacingDetail::ScriptFailed { exit_code, stderr } => crate::t!(
+            "terminal-ssh-ext-detail-script-failed",
+            exit_code = exit_code,
+            stderr = stderr
+        ),
+        UserFacingDetail::Other(text) => text,
+    };
+    UserFacingError {
+        body,
+        detail: Some(detail),
+    }
+}
 
 #[derive(Clone, Debug)]
 pub enum SshRemoteServerFailedBannerAction {
@@ -85,7 +113,7 @@ impl View for SshRemoteServerFailedBanner {
         .finish();
 
         let title = Text::new(
-            BANNER_TITLE.to_string(),
+            crate::t!("terminal-ssh-ext-failed-title"),
             appearance.ui_font_family(),
             font_size,
         )
@@ -93,7 +121,7 @@ impl View for SshRemoteServerFailedBanner {
         .finish();
 
         let body = Text::new(
-            BANNER_BODY.to_string(),
+            crate::t!("terminal-ssh-ext-failed-body"),
             appearance.ui_font_family(),
             small_font_size,
         )
@@ -107,9 +135,16 @@ impl View for SshRemoteServerFailedBanner {
             let error_text_color = theme.ansi_fg_red();
 
             let error_description = if let Some(detail) = &self.error.detail {
-                format!("{}. {}", self.error.body, detail)
+                crate::t!(
+                    "terminal-ssh-ext-failed-error",
+                    body = self.error.body.clone(),
+                    detail = detail.clone()
+                )
             } else {
-                format!("{}.", self.error.body)
+                crate::t!(
+                    "terminal-ssh-ext-failed-error-no-detail",
+                    body = self.error.body.clone()
+                )
             };
 
             let error_text = Text::new(
