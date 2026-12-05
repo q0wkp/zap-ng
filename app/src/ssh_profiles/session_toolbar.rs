@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! The toolbar at the top of a terminal that runs an SSH profile's session, as Tabby shows
-//! it on an SSH tab: whether the session is open, where it leads, and Reconnect, SFTP and
-//! Ports, the last with the list of forwarded ports and the form that adds one, and zmx,
-//! with the host's zmx sessions. It starts pinned, in a row of its own above the terminal so
-//! that it covers none of its lines; unpinned, it lies over the top of the terminal and
-//! comes forward only when the pointer is there. It shows what became of a session that
-//! ended, with the offer to connect again at the next key, or the wait before it connects
-//! again by itself after the connection was lost.
+//! The toolbar at the top of a terminal that runs an SSH session, a profile's or an `ssh`
+//! the user typed, as Tabby shows it on an SSH tab: whether the session is open, where it
+//! leads, and Reconnect, SFTP and Ports, the last with the list of forwarded ports and the
+//! form that adds one, and zmx, with the host's zmx sessions. It starts pinned, in a row of
+//! its own above the terminal so that it covers none of its lines; unpinned, it lies over the
+//! top of the terminal and comes forward only when the pointer is there. It shows what became
+//! of a profile's session that ended, with the offer to connect again at the next key, or the
+//! wait before it connects again by itself after the connection was lost.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -419,10 +419,9 @@ impl SshSessionToolbar {
     }
 
     /// The live connection of this tab, which the zmx commands go over.
-    fn zmx_route(&self, app: &AppContext) -> Option<ZmxRoute> {
-        let tracked = SshSessions::as_ref(app).session(self.terminal_id)?;
-        (tracked.state() == SessionState::Open)
-            .then(|| ZmxRoute::Socket(tracked.connection().control_path.clone()))
+    fn zmx_route(&self, ctx: &mut ViewContext<Self>) -> Option<ZmxRoute> {
+        let id = self.terminal_id;
+        SshSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.command_route(id, ctx))
     }
 
     /// The zmx session this tab is attached to.

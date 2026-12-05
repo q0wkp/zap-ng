@@ -29,6 +29,7 @@ pub mod state;
 pub mod store;
 pub mod sync;
 pub mod tree;
+pub mod typed;
 
 pub use algorithms::{LocalAlgorithms, local_algorithms, parse_algorithm_list};
 pub use command::{
@@ -96,3 +97,4 @@ pub use tree::{
     TreeGroupRow, TreeProfileRow, TreeRow, TreeRowId, move_targets, move_tree_selection,
     parent_row, tree_is_empty, tree_rows,
 };
+pub use typed::{ResolvedDestination, TypedSsh, master_args, parse_typed_ssh, resolve_destination};

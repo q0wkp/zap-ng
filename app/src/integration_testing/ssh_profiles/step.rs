@@ -71,7 +71,7 @@ pub fn write_openssh_config(home: &std::path::Path) {
         .expect("the test's ~/.ssh/config can be written");
 }
 
-fn first_view<V: View>(app: &App, window_id: WindowId) -> Option<warpui::ViewHandle<V>> {
+pub(super) fn first_view<V: View>(app: &App, window_id: WindowId) -> Option<warpui::ViewHandle<V>> {
     app.views_of_type::<V>(window_id)
         .and_then(|views| views.into_iter().next())
 }
@@ -94,7 +94,7 @@ where
 }
 
 /// A step that has the first view of type `V` handle `action`, as when it is dispatched.
-fn act<V>(name: &str, action: V::Action) -> TestStep
+pub(super) fn act<V>(name: &str, action: V::Action) -> TestStep
 where
     V: View + TypedActionView,
     V::Action: 'static,
@@ -152,20 +152,20 @@ where
 }
 
 /// Types `text` into the field that has the focus.
-fn type_text(text: &str) -> TestStep {
+pub(super) fn type_text(text: &str) -> TestStep {
     TestStep::new(&format!("Type '{text}'"))
         .with_input_string(text, None)
         .set_post_step_pause(SETTLE)
 }
 
-fn press(keys: &[&str]) -> TestStep {
+pub(super) fn press(keys: &[&str]) -> TestStep {
     TestStep::new(&format!("Press {}", keys.join(" ")))
         .with_keystrokes(keys)
         .set_post_step_pause(SETTLE)
 }
 
 /// Takes the picture `<tag>-<name>.png` of the window as it is.
-fn shot(tag: &str, name: &str) -> TestStep {
+pub(super) fn shot(tag: &str, name: &str) -> TestStep {
     let file = format!("{tag}-{name}.png");
     TestStep::new(&format!("Screenshot {file}")).with_take_screenshot(file)
 }
@@ -1132,7 +1132,7 @@ pub fn changed_host_key_steps(tag: &str) -> Vec<TestStep> {
     ]
 }
 
-fn toolbar(name: &str, action: SshSessionToolbarAction) -> TestStep {
+pub(super) fn toolbar(name: &str, action: SshSessionToolbarAction) -> TestStep {
     act::<SshSessionToolbar>(name, action)
 }
 

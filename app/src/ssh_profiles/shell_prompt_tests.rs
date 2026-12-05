@@ -60,3 +60,24 @@ fn does_not_match_quoted_prompt_in_middle() {
     assert!(!matches("$ foo"));
     assert!(!matches("# comment"));
 }
+
+#[test]
+fn matches_zsh_default_prompt() {
+    assert!(matches("mws% "));
+    assert!(matches("suroot@mws ~ % "));
+}
+
+#[test]
+fn matches_prompts_followed_by_escape_sequences() {
+    // prompt 前后夹着颜色、窗口标题、bracketed paste 等控制序列
+    assert!(matches("\x1b[32muser@host\x1b[0m:~$ \x1b[0m"));
+    assert!(matches("mws% \x1b[?2004h"));
+    assert!(matches("\x1b]0;user@host: ~\x07user@host:~$ \x1b[K"));
+    assert!(matches("\x1b]2;title\x1b\\❯ \x1b[?1h\x1b="));
+}
+
+#[test]
+fn escape_sequences_alone_are_not_a_prompt() {
+    assert!(!matches("Last login: today\r\n\x1b[?2004h"));
+    assert!(!matches("50% \x1b[2K\rdownloading"));
+}

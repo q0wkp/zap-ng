@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, and the SSH session toolbar for an ssh typed into the local shell, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod agent_view;
@@ -8574,6 +8574,41 @@ impl TerminalView {
         }
         self.ssh_session_toolbar = toolbar;
         ctx.notify();
+    }
+
+    /// Gives an interactive `ssh` the user runs in the local shell the session toolbar a
+    /// profile's session has, unless it is the line of the profile launched here.
+    fn follow_typed_ssh(&mut self, command: &str, ctx: &mut ViewContext<Self>) {
+        if self.active_session_is_local(ctx) != Some(true)
+            || launch_of_session(self.ssh_profile_launch.as_ref(), command).is_some()
+        {
+            return;
+        }
+        let Some(line) = replayable_ssh_command(command) else {
+            return;
+        };
+        let Ok(tokens) = shell_words::split(line) else {
+            return;
+        };
+        let Some(typed) = zap_ng_ssh_manager::profiles::parse_typed_ssh(line, &tokens) else {
+            return;
+        };
+        log::info!(
+            "ssh profiles: following the typed ssh to {}",
+            typed.destination
+        );
+        if self.ssh_session_toolbar.is_none() {
+            let terminal_id = ctx.view_id();
+            let toolbar = ctx.add_typed_action_view(|ctx| {
+                crate::ssh_profiles::SshSessionToolbar::new(terminal_id, ctx)
+            });
+            self.set_ssh_session_toolbar(Some(toolbar), ctx);
+        }
+        // The terminal is being updated now, so its handle cannot be had until it is done.
+        let terminal = ctx.handle();
+        crate::ssh_profiles::SshSessions::handle(ctx).update(ctx, |sessions, ctx| {
+            sessions.adopt_typed_later(terminal, typed, ctx);
+        });
     }
 
     /// Sets what the backspace key sends in place of DEL; `None` for DEL itself.
@@ -20456,6 +20491,7 @@ impl TerminalView {
                 }
 
                 ctx.emit(Event::ExecuteCommand(event.as_ref().clone()));
+                self.follow_typed_ssh(&event.command, ctx);
 
                 if self.block_onboarding_active {
                     self.interrupt_onboarding_blocks(ctx);

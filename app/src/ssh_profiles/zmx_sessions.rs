@@ -37,6 +37,14 @@ pub enum ZmxRoute {
         args: Vec<String>,
         env: Vec<(String, String)>,
     },
+    /// Over the connection listening at this socket, which is first made with these
+    /// arguments and environment when none listens there: the toolbar's connection for an
+    /// `ssh` typed into a tab.
+    Master {
+        socket: String,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+    },
 }
 
 /// What is known of a host's sessions.
@@ -134,6 +142,12 @@ fn run(route: &ZmxRoute, command: &str) -> Result<String, String> {
         ZmxRoute::Ssh { args, env } => {
             let mut process = Command::new("ssh");
             process.args(args).arg(command).envs(env.iter().cloned());
+            process
+        }
+        ZmxRoute::Master { socket, args, env } => {
+            super::session::ensure_master(socket, args, env)?;
+            let mut process = Command::new("ssh");
+            process.args(control_command_args(socket, command));
             process
         }
     };

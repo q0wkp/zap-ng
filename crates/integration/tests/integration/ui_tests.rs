@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the integration test that opened a specific shell from the new session menu; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the integration test that opened a specific shell from the new session menu; added the test of the session toolbar of a typed ssh; renamed the Warp and Zap names to ZapNG.
 
 //! Tests that cover application UI interactions and not external integrations.
 //!
@@ -370,6 +370,10 @@ integration_tests! {
     // Pictures of every screen in Simplified Chinese — require a real display, run manually
     #[ignore = "Manual test: requires real display for frame capture"]
     test_zh_cn_tour,
+
+    // An ssh typed into the terminal gets the session toolbar — requires a real display and a local sshd
+    #[ignore = "Manual test: requires real display and a local sshd"]
+    test_typed_ssh_toolbar,
 
     // SFTP browser popup tests
     test_sftp_pane_opens_in_workspace,

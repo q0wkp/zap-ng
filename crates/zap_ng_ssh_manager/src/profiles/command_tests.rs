@@ -273,6 +273,10 @@ fn a_live_connection_is_told_through_its_socket_alone() {
         control_args("~/.ssh/s", ControlOperation::Check, Some(&forward)).join(" "),
         "-F /dev/null -S ~/.ssh/s -O check zap-ng"
     );
+    assert_eq!(
+        control_args("~/.ssh/s", ControlOperation::Exit, Some(&forward)).join(" "),
+        "-F /dev/null -S ~/.ssh/s -O exit zap-ng"
+    );
 }
 
 #[test]

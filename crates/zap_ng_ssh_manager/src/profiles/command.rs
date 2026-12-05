@@ -597,6 +597,8 @@ pub enum ControlOperation {
     Check,
     Forward,
     Cancel,
+    /// End the connection.
+    Exit,
 }
 
 /// The arguments of the ssh that tells the connection listening at `control_path` to do
@@ -617,10 +619,14 @@ pub fn control_args(
             ControlOperation::Check => "check",
             ControlOperation::Forward => "forward",
             ControlOperation::Cancel => "cancel",
+            ControlOperation::Exit => "exit",
         }
         .to_string(),
     ];
-    if operation != ControlOperation::Check {
+    if matches!(
+        operation,
+        ControlOperation::Forward | ControlOperation::Cancel
+    ) {
         args.extend(forward.map(forward_args).unwrap_or_default());
     }
     // ssh wants a host named; with the socket given, it stands for nothing.

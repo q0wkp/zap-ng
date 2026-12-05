@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the integration test of opening a tab with a specific shell from the new-session menu; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the integration test of opening a tab with a specific shell from the new-session menu; added the test of the session toolbar of a typed ssh; renamed the Warp and Zap names to ZapNG.
 
 //! Note that for all of these tests, you need to also update
 //! src/integration.rs and src/bin/integration.rs in order to register them
@@ -41,6 +41,7 @@ mod ssh_profiles_ui;
 mod subshell;
 mod sync_inputs;
 mod typeahead;
+mod typed_ssh;
 mod video_recording;
 mod workflows;
 mod workspace;
@@ -199,6 +200,7 @@ use warpui_core::windowing::WindowManager;
 use warpui_core::{
     async_assert, async_assert_eq, AssetProvider, Event, SingletonEntity, UpdateView, ViewHandle,
 };
+pub use typed_ssh::*;
 pub use workflows::*;
 pub use workspace::*;
 pub use zh_cn_tour::*;

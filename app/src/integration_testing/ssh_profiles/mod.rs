@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! What the integration tests of the SSH profile manager are built from: the profiles they
-//! start with, and the steps that bring each of its views into a state and take its picture.
+//! start with, the steps that bring each of its views into a state and take its picture,
+//! and the steps that follow an `ssh` typed into a terminal to a local sshd.
 
 mod seed;
 mod step;
+mod typed;
 
 pub use seed::*;
 pub use step::*;
+pub use typed::*;
