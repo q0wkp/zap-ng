@@ -44,7 +44,7 @@ fn with_cost_and_profile_info<A: Action + Clone>(
     let mut label = String::new();
 
     if Some(&llm.id) == profile_default_model {
-        label.push_str("Profile default");
+        label.push_str(&crate::t!("ai-model-menu-profile-default"));
     }
 
     match llm.usage_metadata.credit_multiplier {
@@ -166,8 +166,10 @@ fn make_item_fields<A: Action + Clone>(
             .with_tooltip_position(MenuTooltipPosition::Above);
 
         if matches!(reason, DisableReason::RequiresUpgrade) {
-            item =
-                item.with_right_side_label("disabled", Properties::default().style(Style::Italic));
+            item = item.with_right_side_label(
+                crate::t!("ai-model-menu-disabled"),
+                Properties::default().style(Style::Italic),
+            );
         }
     }
 

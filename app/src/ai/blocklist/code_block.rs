@@ -223,7 +223,7 @@ fn render_linked_code_block_internal(
             let insert_button = render_button(
                 appearance,
                 Icon::AtSign,
-                "Add as Context",
+                &crate::t!("ai-code-block-add-as-context"),
                 mouse_handles.insert_button,
                 insert_text,
                 on_insert,
@@ -242,7 +242,7 @@ fn render_linked_code_block_internal(
             let copy_button = render_button(
                 appearance,
                 Icon::Copy,
-                "Copy",
+                &crate::t!("common-copy"),
                 mouse_handles.copy_button,
                 code_clone.clone(),
                 on_copy,
@@ -261,7 +261,7 @@ fn render_linked_code_block_internal(
             let open_button = render_button(
                 appearance,
                 Icon::LinkExternal,
-                "Open in ZapNG",
+                &crate::t!("terminal-open-in-warp"),
                 mouse_handles.open_button,
                 code_clone.clone(),
                 on_open,
@@ -330,7 +330,7 @@ fn render_plain_code_block_internal(
             let copy_button = render_button(
                 appearance,
                 Icon::Copy,
-                "Copy",
+                &crate::t!("common-copy"),
                 mouse_handles.copy_button,
                 code_clone.clone(),
                 on_copy,
@@ -345,7 +345,7 @@ fn render_plain_code_block_internal(
             let insert_button = render_button(
                 appearance,
                 Icon::TerminalInput,
-                "Run in terminal",
+                &crate::t!("ai-code-block-run-in-terminal"),
                 mouse_handles.insert_button,
                 code_clone.clone(),
                 on_execute,

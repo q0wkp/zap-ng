@@ -4036,7 +4036,7 @@ pub async fn generate_byop_output(
                 if let Some(call) = inspector_call.take() {
                     call.fail(&mapped);
                 }
-                yield Err(Arc::new(byop_request_error("BYOP open stream failed", &mapped)));
+                yield Err(Arc::new(byop_request_error(&crate::t!("ai-byop-error-open-stream"), &mapped)));
                 return;
             }
         };
@@ -4129,7 +4129,7 @@ pub async fn generate_byop_output(
                             log::error!("[byop] error bytes[{hex_start}..{hex_end}] hex={slice:02x?}");
                         }
                     }
-                    yield Err(Arc::new(byop_request_error("BYOP stream error", &mapped)));
+                    yield Err(Arc::new(byop_request_error(&crate::t!("ai-byop-error-stream"), &mapped)));
                     return;
                 }
             };
@@ -6636,8 +6636,8 @@ mod serializer_readiness_tests {
     use crate::ai::agent::{AIAgentActionId, AIAgentActionResultType, RequestCommandOutputResult};
     use crate::ai::byop_compaction::state::{CompactionState, CompletedCompaction};
     use crate::ai::byop_readiness::{
-        PendingByopToolResultsError, RepairRecord, RepairState, ToolCallKey, ToolCallRef,
-        BLOCKED_BYOP_REQUEST_MESSAGE,
+        blocked_byop_request_message, PendingByopToolResultsError, RepairRecord, RepairState,
+        ToolCallKey, ToolCallRef,
     };
 
     fn kind() -> RedactedToolKind {
@@ -6676,7 +6676,7 @@ mod serializer_readiness_tests {
     fn assert_blocked_category(projection: Vec<ProjectionItem>, category: &str) {
         let error = validate_serializer_readiness_projection(projection).unwrap_err();
         assert!(
-            error.to_string().contains(BLOCKED_BYOP_REQUEST_MESSAGE),
+            error.to_string().contains(&blocked_byop_request_message()),
             "error should use blocked-request copy for {category}: {error}"
         );
     }
@@ -6793,7 +6793,7 @@ mod serializer_readiness_tests {
     fn assert_build_request_blocked(params: RequestParams, category: &str) {
         let error = build_openai_request(&params).unwrap_err();
         assert!(
-            error.to_string().contains(BLOCKED_BYOP_REQUEST_MESSAGE),
+            error.to_string().contains(&blocked_byop_request_message()),
             "error should use blocked-request copy for {category}: {error}"
         );
     }
@@ -6842,7 +6842,7 @@ mod serializer_readiness_tests {
         assert!(
             !pending_error
                 .to_string()
-                .contains(BLOCKED_BYOP_REQUEST_MESSAGE),
+                .contains(&blocked_byop_request_message()),
             "pending wait must remain distinct from blocked user-facing errors"
         );
 

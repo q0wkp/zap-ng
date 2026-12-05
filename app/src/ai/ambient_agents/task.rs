@@ -169,16 +169,16 @@ impl AgentSource {
         }
     }
 
-    pub fn display_name(&self) -> &str {
+    pub fn display_name(&self) -> String {
         match self {
-            AgentSource::Linear => "Linear",
-            AgentSource::AgentWebhook => "API",
-            AgentSource::Slack => "Slack",
-            AgentSource::Cli => "CLI",
-            AgentSource::ScheduledAgent => "Scheduled",
-            AgentSource::Interactive => "ZapNG (local agent)",
-            AgentSource::WebApp => "Oz",
-            AgentSource::GitHubAction => "GitHub Action",
+            AgentSource::Linear => "Linear".to_string(),
+            AgentSource::AgentWebhook => "API".to_string(),
+            AgentSource::Slack => "Slack".to_string(),
+            AgentSource::Cli => "CLI".to_string(),
+            AgentSource::ScheduledAgent => crate::t!("ai-ambient-source-scheduled"),
+            AgentSource::Interactive => crate::t!("ai-ambient-source-local-agent"),
+            AgentSource::WebApp => "Oz".to_string(),
+            AgentSource::GitHubAction => "GitHub Action".to_string(),
         }
     }
 

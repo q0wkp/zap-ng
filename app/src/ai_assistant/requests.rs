@@ -142,7 +142,7 @@ impl Requests {
             TranscriptPartSubType::Question,
             raw_request,
         );
-        let response = "ZapNG AI Assistant cloud requests are disabled in ZapNG. Use Agent Mode with a configured BYOP model instead.".to_owned();
+        let response = crate::t!("ai-assistant-cloud-requests-disabled");
         let response_in_markdown = markdown_segments_from_text(
             transcript_part_index,
             TranscriptPartSubType::Answer,

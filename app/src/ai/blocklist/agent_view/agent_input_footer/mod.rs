@@ -480,7 +480,10 @@ impl AgentInputFooter {
                 #[cfg(not(target_family = "wasm"))]
                 if let CLIAgentSessionsModelEvent::Started { .. } = event {
                     if let Some(agent) = me.cli_agent(ctx) {
-                        let label = format!("Enable {} notifications", agent.display_name());
+                        let label = crate::t!(
+                            "ai-footer-enable-agent-notifications",
+                            agent = agent.display_name().to_string()
+                        );
                         me.install_plugin_button.update(ctx, |button, ctx| {
                             button.set_label(label, ctx);
                         });
@@ -1015,7 +1018,7 @@ impl AgentInputFooter {
                 else {
                     return Err((
                         PluginInstallError {
-                            message: "No plugin manager available".to_owned(),
+                            message: crate::t!("ai-footer-no-plugin-manager"),
                             log: String::new(),
                         },
                         None,
@@ -1067,8 +1070,11 @@ impl AgentInputFooter {
                                 anyhow::anyhow!("{err}").context("Failed plugin operation"),
                                 extra: { "agent" => ?agent }
                             );
-                            let mut toast =
-                                DismissibleToast::error(format!("{error_label}: {err}"));
+                            let mut toast = DismissibleToast::error(crate::t!(
+                                "ai-footer-plugin-operation-error",
+                                label = error_label.clone(),
+                                error = err.to_string()
+                            ));
                             if let Some(log_path) = log_path {
                                 toast = toast.with_link(
                                     ToastLink::new(crate::t!("ai-footer-see-logs-for-details"))
@@ -1591,9 +1597,9 @@ impl AgentInputFooter {
         AISettings::handle(ctx).update(ctx, |settings, ctx| {
             if let Some(toggle_key) = settings.maybe_setup_first_time_voice(ctx) {
                 ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::success(format!(
-                        "Voice input is enabled. You can also press and hold the `{}` key to activate voice input (configure in Settings > AI > Voice)",
-                        toggle_key.display_name()
+                    let toast = DismissibleToast::success(crate::t!(
+                        "ai-footer-voice-input-enabled-toast",
+                        key = toggle_key.display_name().to_string()
                     ));
                     toast_stack.add_ephemeral_toast(toast, window_id, ctx);
                 });
@@ -1647,7 +1653,7 @@ impl AgentInputFooter {
             }
             let icon = icon_for_context_window_usage(usage);
             let remaining_pct = ((1.0 - usage) * 100.0).round() as i32;
-            let tooltip = format!("{remaining_pct}% context remaining");
+            let tooltip = crate::t!("ai-footer-context-remaining", percent = remaining_pct);
 
             self.context_window_button.update(ctx, |button, ctx| {
                 button.set_icon(Some(icon), ctx);

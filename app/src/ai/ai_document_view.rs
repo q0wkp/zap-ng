@@ -333,7 +333,7 @@ impl AIDocumentView {
         let document_title = AIDocumentModel::as_ref(ctx)
             .get_document(&document_id, document_version)
             .map(|doc| doc.get_title())
-            .unwrap_or_else(|| DEFAULT_PLANNING_DOCUMENT_TITLE.to_string());
+            .unwrap_or_else(|| crate::t!("ai-document-default-planning-title"));
         let pane_configuration = ctx.add_model(|_ctx| PaneConfiguration::new(document_title));
 
         // Create version menu view and subscribe to close events to hide overlay
@@ -375,8 +375,8 @@ impl AIDocumentView {
         // Read the actual configured keybinding for the save action
         let save_action = keybinding_name_to_keystroke(SAVE_FILE_BINDING_NAME, ctx)
             .map(|k| k.displayed())
-            .unwrap_or("Click".to_string());
-        let tooltip_text = format!("This plan has changes the agent isn't aware of. {save_action} to stop the agent's current task and send the updated plan");
+            .unwrap_or_else(|| crate::t!("ai-document-update-plan-click"));
+        let tooltip_text = crate::t!("ai-document-update-plan-tooltip", action = save_action);
         let update_plan_button = ctx.add_typed_action_view(|_ctx| {
             ActionButton::new(crate::t!("ai-document-update-agent"), PrimaryTheme)
                 .with_size(ButtonSize::Small)
@@ -670,7 +670,7 @@ impl AIDocumentView {
         let title = AIDocumentModel::as_ref(app)
             .get_current_document(&self.document_id)
             .map(|doc| doc.title.clone())
-            .unwrap_or_else(|| DEFAULT_PLANNING_DOCUMENT_TITLE.to_string());
+            .unwrap_or_else(|| crate::t!("ai-document-default-planning-title"));
 
         let version_button = SavePosition::new(
             ChildView::new(&self.version_button).finish(),
@@ -804,7 +804,11 @@ impl AIDocumentView {
             .iter()
             .map(|entry| {
                 let label = if let Some(from_version) = entry.restored_from {
-                    format!("{} (restored from {})", entry.version, from_version)
+                    crate::t!(
+                        "ai-document-version-restored-from",
+                        version = entry.version.to_string(),
+                        from = from_version.to_string()
+                    )
                 } else {
                     entry.version.to_string()
                 };
@@ -913,12 +917,12 @@ impl AIDocumentView {
         let title = AIDocumentModel::as_ref(ctx)
             .get_current_document(&self.document_id)
             .map(|doc| doc.title.clone())
-            .unwrap_or_else(|| "Untitled".to_string());
+            .unwrap_or_else(|| crate::t!("common-untitled"));
 
         // Sanitize the title for use as a filename
         let sanitized_title = safe_filename(&title);
         let filename = if sanitized_title.is_empty() {
-            "Untitled.md".to_string()
+            format!("{}.md", crate::t!("common-untitled"))
         } else {
             format!("{sanitized_title}.md")
         };

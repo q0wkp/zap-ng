@@ -118,7 +118,10 @@ impl View for AwsBedrockCredentialsErrorView {
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
                 .with_child(
                     Text::new(
-                        format!("Running `{}`...", self.login_command),
+                        crate::t!(
+                            "ai-inline-action-aws-running-login",
+                            command = self.login_command.to_string()
+                        ),
                         appearance.ui_font_family(),
                         14.,
                     )
@@ -145,7 +148,7 @@ impl View for AwsBedrockCredentialsErrorView {
 
         let make_alert_text = || {
             Text::new(
-                "AWS credentials expired or missing",
+                crate::t!("ai-inline-action-aws-credentials-expired"),
                 appearance.ui_font_family(),
                 14.,
             )
@@ -156,10 +159,10 @@ impl View for AwsBedrockCredentialsErrorView {
 
         let make_detail_text = || {
             Text::new(
-                format!(
-                    "Failed to authenticate with AWS Bedrock when using {}. \
-                     Run `{}` to refresh credentials.",
-                    self.model_name, self.login_command
+                crate::t!(
+                    "ai-inline-action-aws-auth-failed",
+                    model_name = self.model_name.to_string(),
+                    command = self.login_command.to_string()
                 ),
                 appearance.ui_font_family(),
                 14.,
@@ -194,7 +197,7 @@ impl View for AwsBedrockCredentialsErrorView {
             .finish();
 
             let checkbox_label = Text::new(
-                "Always run automatically",
+                crate::t!("ai-inline-action-aws-always-run-automatically"),
                 appearance.ui_font_family(),
                 appearance.monospace_font_size() - 1.,
             )

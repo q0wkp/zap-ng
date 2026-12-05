@@ -328,7 +328,7 @@ impl Entity for OrchestrationPillBar {
 
 impl OrchestrationPillBar {
     fn overflow_menu_item(
-        label: &'static str,
+        label: String,
         icon: Icon,
         action: OrchestrationPillBarAction,
         hover_background: Fill,
@@ -457,19 +457,19 @@ impl OrchestrationPillBar {
 
         let mut items = if is_open_elsewhere {
             vec![item(
-                "Focus pane",
+                crate::t!("ai-orchestration-focus-pane"),
                 Icon::ArrowSplit,
                 OrchestrationPillBarAction::FocusOpenedConversation(conversation_id),
             )]
         } else {
             vec![
                 item(
-                    "Open in new pane",
+                    crate::t!("ai-orchestration-open-in-new-pane"),
                     Icon::ArrowSplit,
                     OrchestrationPillBarAction::OpenInNewPane(conversation_id),
                 ),
                 item(
-                    "Open in new tab",
+                    crate::t!("ai-orchestration-open-in-new-tab"),
                     Icon::Plus,
                     OrchestrationPillBarAction::OpenInNewTab(conversation_id),
                 ),
@@ -477,7 +477,7 @@ impl OrchestrationPillBar {
         };
         if Self::oz_run_url_for_conversation(conversation_id, ctx).is_some() {
             items.push(item(
-                "View in Oz",
+                crate::t!("ai-orchestration-view-in-oz"),
                 Icon::Oz,
                 OrchestrationPillBarAction::ViewInOz(conversation_id),
             ));
@@ -498,15 +498,15 @@ impl OrchestrationPillBar {
         items.push(MenuItem::Separator);
         if is_in_progress {
             items.push(destructive_item(
-                "Stop agent",
+                crate::t!("ai-orchestration-stop-agent"),
                 Icon::StopFilled,
                 OrchestrationPillBarAction::Stop(conversation_id),
             ));
         }
         let (kill_label, kill_icon) = if is_in_finished_state {
-            ("Delete agent", Icon::Trash)
+            (crate::t!("ai-orchestration-delete-agent"), Icon::Trash)
         } else {
-            ("Kill agent", Icon::X)
+            (crate::t!("ai-orchestration-kill-agent"), Icon::X)
         };
         items.push(destructive_item(
             kill_label,
@@ -644,10 +644,11 @@ impl OrchestrationPillBar {
         // Stamp each child's current pin state; partitioning happens at render.
         let pill_bar_model = OrchestrationPillBarModel::as_ref(app);
         for child in children {
+            let default_name = crate::t!("child-agent-default-name");
             let name = child
                 .agent_name()
                 .filter(|n| !n.is_empty())
-                .unwrap_or("Agent");
+                .unwrap_or(default_name.as_str());
             let pin_state = if pill_bar_model.is_pinned(&child.id()) {
                 PillPinState::Pinned
             } else {
@@ -716,7 +717,7 @@ fn orchestrator_label(orchestrator: &AIConversation) -> String {
         .agent_name()
         .filter(|n| !n.is_empty())
         .map(|n| n.to_string())
-        .unwrap_or_else(|| "Orchestrator".to_string())
+        .unwrap_or_else(|| crate::t!("ai-orchestration-orchestrator"))
 }
 
 impl OrchestrationPillBar {
@@ -1326,7 +1327,7 @@ fn render_hover_card(
         .filter(|n| !n.is_empty())
         .map(|n| n.to_string())
         .or_else(|| conversation.title())
-        .unwrap_or_else(|| "Agent".to_string());
+        .unwrap_or_else(|| crate::t!("child-agent-default-name"));
 
     // Header: small avatar disc + bold agent name on the left, status
     // badge right-aligned. We use the conversation's `ConversationStatus`
@@ -2268,17 +2269,18 @@ pub fn render_orchestration_breadcrumbs(
                 .filter(|t| !t.is_empty())
                 .or_else(|| p.agent_name().map(str::to_string))
         })
-        .unwrap_or_else(|| "Orchestrator".to_string());
+        .unwrap_or_else(|| crate::t!("ai-orchestration-orchestrator"));
 
     // Treat empty `agent_name` as missing so the label, avatar color, and
     // initial all consistently fall back to "Agent". Without the
     // `.filter(|n| !n.is_empty())` on `child_name`, an unnamed agent would
     // show "Agent" as the label but be hashed/initialed against the empty
     // string, producing a different color/letter from a real "Agent".
+    let default_child_name = crate::t!("child-agent-default-name");
     let child_name = active
         .agent_name()
         .filter(|n| !n.is_empty())
-        .unwrap_or("Agent");
+        .unwrap_or(default_child_name.as_str());
     let child_label = child_name.to_string();
 
     // Parent crumb uses the Oz glyph on a neutral disc to match the

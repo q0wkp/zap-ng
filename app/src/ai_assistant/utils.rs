@@ -331,7 +331,11 @@ pub fn render_request_limit_info(
         .with_cross_axis_alignment(CrossAxisAlignment::Center)
         .with_child(
             Text::new_inline(
-                format!("Credits used: {num_requests_used} / {request_limit}.",),
+                crate::t!(
+                    "ai-assistant-credits-used",
+                    used = num_requests_used,
+                    limit = request_limit
+                ),
                 appearance.ui_font_family(),
                 appearance.ui_font_footnote(),
             )
@@ -372,7 +376,7 @@ pub fn render_request_limit_info(
         row.add_child(
             Container::new(
                 Text::new_inline(
-                    format!("{next_refresh_time} until refresh."),
+                    crate::t!("ai-assistant-until-refresh", time = next_refresh_time),
                     appearance.ui_font_family(),
                     appearance.ui_font_footnote(),
                 )

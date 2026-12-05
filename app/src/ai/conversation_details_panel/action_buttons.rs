@@ -100,7 +100,7 @@ impl ConversationActionButtonsRow {
         let open_button = ctx.add_typed_action_view(|_| {
             Self::make_action_button(
                 Icon::LinkExternal,
-                "Open conversation",
+                &crate::t!("ai-conversation-details-open-conversation"),
                 None,
                 AgentDetailsAction::Open,
             )
@@ -109,7 +109,7 @@ impl ConversationActionButtonsRow {
         let fork_conversation_button = ctx.add_typed_action_view(|_| {
             Self::make_action_button(
                 Icon::ArrowSplit,
-                "Fork conversation",
+                &crate::t!("ai-conversation-details-fork-conversation"),
                 None,
                 AgentDetailsAction::ForkConversation,
             )
@@ -118,7 +118,7 @@ impl ConversationActionButtonsRow {
         let copy_link_button = ctx.add_typed_action_view(|_| {
             Self::make_action_button(
                 Icon::Link,
-                "Copy link to run",
+                &crate::t!("ai-conversation-details-copy-link-to-run"),
                 None,
                 AgentDetailsAction::CopyLink,
             )

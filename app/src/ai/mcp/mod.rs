@@ -69,12 +69,12 @@ pub enum MCPProvider {
 }
 
 impl MCPProvider {
-    pub fn display_name(&self) -> &str {
+    pub fn display_name(&self) -> String {
         match self {
-            MCPProvider::Warp => "ZapNG",
-            MCPProvider::Claude => "Claude",
-            MCPProvider::Codex => "Codex",
-            MCPProvider::Agents => "Other Agents",
+            MCPProvider::Warp => "ZapNG".to_string(),
+            MCPProvider::Claude => "Claude".to_string(),
+            MCPProvider::Codex => "Codex".to_string(),
+            MCPProvider::Agents => crate::t!("ai-mcp-provider-other-agents"),
         }
     }
 

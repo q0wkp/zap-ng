@@ -26,20 +26,20 @@ use crate::BlocklistAIHistoryModel;
 /// Error returned when entering the agent view fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum EnterAgentViewError {
-    #[error("Already in agent mode.")]
+    #[error("{}", crate::t!("ai-agent-view-error-already-in-agent-view"))]
     AlreadyInAgentView,
-    #[error("Cannot enter agent mode while a command is running.")]
+    #[error("{}", crate::t!("ai-agent-view-error-enter-long-running-command"))]
     LongRunningCommand,
 }
 
 /// Error returned when exiting the agent view fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ExitAgentViewError {
-    #[error("Cannot exit agent while command is running.")]
+    #[error("{}", crate::t!("ai-agent-view-error-exit-long-running-command"))]
     LongRunningCommand,
-    #[error("Cannot exit conversation as a viewer.")]
+    #[error("{}", crate::t!("ai-agent-view-error-exit-as-viewer"))]
     ConversationViewer,
-    #[error("Cannot exit agent.")]
+    #[error("{}", crate::t!("ai-agent-view-error-exit-ambient-agent"))]
     AmbientAgent,
 }
 

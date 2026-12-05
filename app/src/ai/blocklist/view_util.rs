@@ -149,13 +149,9 @@ pub fn format_credits(credits: f32) -> String {
     // If the first part of the decimal is 0, we just display the whole number.
     if credits.fract() < 0.1 {
         let whole = credits.trunc() as i32;
-        if whole == 1 {
-            format!("{whole} credit")
-        } else {
-            format!("{whole} credits")
-        }
+        crate::t!("ai-block-credits-whole", count = whole)
     } else {
-        format!("{credits:.1} credits")
+        crate::t!("ai-block-credits-decimal", amount = format!("{credits:.1}"))
     }
 }
 

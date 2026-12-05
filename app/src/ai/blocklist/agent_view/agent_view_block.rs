@@ -305,7 +305,7 @@ impl View for AgentViewEntryBlock {
                     Text::new(
                         conversation
                             .title()
-                            .unwrap_or("Untitled conversation".to_string()),
+                            .unwrap_or_else(|| crate::t!("conversation-untitled")),
                         appearance.ui_font_family(),
                         appearance.monospace_font_size(),
                     )

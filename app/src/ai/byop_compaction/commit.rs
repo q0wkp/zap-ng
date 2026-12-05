@@ -18,10 +18,33 @@ use crate::ai::agent::conversation::AIConversation;
 
 /// A summary stream that ended without a usable summary: it was cut off, called a tool or wrote
 /// nothing. Final, never retried, and its history is left as it was.
-#[derive(Debug, thiserror::Error)]
-#[error("The conversation summary was not used ({reason}); the conversation history is unchanged.")]
+#[derive(Debug)]
 pub struct IncompleteSummaryError {
     reason: &'static str,
+}
+
+impl std::error::Error for IncompleteSummaryError {}
+
+impl std::fmt::Display for IncompleteSummaryError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let reason = match self.reason {
+            "it was cut off at the output limit" => {
+                crate::t!("ai-byop-compaction-reason-output-limit")
+            }
+            "the model called a tool" => crate::t!("ai-byop-compaction-reason-tool-call"),
+            "the provider filtered it" => crate::t!("ai-byop-compaction-reason-filtered"),
+            "the model stopped before finishing" => {
+                crate::t!("ai-byop-compaction-reason-stopped-early")
+            }
+            "it is empty" => crate::t!("ai-byop-compaction-reason-empty"),
+            other => other.to_string(),
+        };
+        write!(
+            f,
+            "{}",
+            crate::t!("ai-byop-compaction-summary-not-used", reason = reason)
+        )
+    }
 }
 
 impl IncompleteSummaryError {

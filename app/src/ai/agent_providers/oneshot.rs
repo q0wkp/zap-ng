@@ -130,7 +130,7 @@ pub async fn byop_oneshot_completion(
     let resp = client
         .exec_chat(&cfg.model_id, chat_req, Some(&chat_opts))
         .await
-        .with_context(|| format!("byop oneshot exec_chat failed (model={})", cfg.model_id));
+        .with_context(|| crate::t!("ai-oneshot-request-failed", model = cfg.model_id.as_str()));
     let resp = match resp {
         Ok(resp) => resp,
         Err(err) => {
@@ -187,12 +187,8 @@ pub async fn byop_oneshot_streaming_completion(
     let mut resp = match client
         .exec_chat_stream(&cfg.model_id, chat_req, Some(&chat_opts))
         .await
-        .with_context(|| {
-            format!(
-                "byop oneshot exec_chat_stream failed (model={})",
-                cfg.model_id
-            )
-        }) {
+        .with_context(|| crate::t!("ai-oneshot-stream-failed", model = cfg.model_id.as_str()))
+    {
         Ok(resp) => resp.stream,
         Err(err) => {
             if let Some(capture) = capture {
@@ -205,9 +201,9 @@ pub async fn byop_oneshot_streaming_completion(
     let mut text = String::new();
     while let Some(event) = resp.next().await {
         let event = match event.with_context(|| {
-            format!(
-                "byop oneshot exec_chat_stream event failed (model={})",
-                cfg.model_id
+            crate::t!(
+                "ai-oneshot-stream-event-failed",
+                model = cfg.model_id.as_str()
             )
         }) {
             Ok(event) => event,

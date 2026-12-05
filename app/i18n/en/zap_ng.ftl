@@ -5249,3 +5249,500 @@ env-vars-load = Load
 env-vars-secret-command = Secret command
 env-vars-block-run = Run
 env-vars-block-waiting-for-user = OK if I run this command and read the output?
+## ANCHOR-I18N-AI
+# ai lane, part A: agent blocks, inline actions and code blocks
+ai-block-waiting-for-instructions = Agent waiting for instructions...
+ai-block-loading-warping = Warping...
+ai-block-loading-adjusting = Adjusting tasks...
+ai-block-loading-generating-fix = Generating fix...
+ai-block-loading-creating-diff = Creating diff...
+ai-block-loading-preparing-question = Preparing question...
+ai-block-loading-generating-plan = Generating plan...
+ai-block-loading-updating-plan = Updating plan...
+ai-block-loading-summarizing-conversation = Summarizing conversation...
+ai-block-loading-summarizing-output = Summarizing command output...
+ai-block-loading-reading-files = Reading files...
+ai-block-loading-grepping = Grepping...
+ai-block-loading-finding-files = Finding files...
+ai-block-loading-executing-command = Executing command...
+ai-block-loading-writing-command-input = Writing command input...
+ai-block-loading-waiting-for-exit = Waiting for command to exit...
+ai-block-loading-searching-web = Searching the web...
+ai-block-loading-fetching-pr-comments = Fetching PR comments...
+ai-block-blocked-write-to-command = Can I write the following to this running command?
+ai-block-blocked-read-files = Grant access to the following files?
+ai-block-blocked-search-directory = OK if I search the files in this directory?
+ai-block-error-apology = I'm sorry, I couldn't complete that request.
+ai-block-error-internal = Internal ZapNG error.
+ai-block-error-server-overloaded = ZapNG is currently overloaded. Please try again later.
+ai-block-error-aws-credentials = AWS credentials expired or missing for { $model_name }. Please refresh your AWS credentials.
+ai-block-error-invalid-api-key = Provided API key is not valid
+ai-block-error-invalid-api-key-detail = Failed to authenticate with { $provider } when using { $model_name }. Double-check that your API key is correct.
+ai-block-elapsed-seconds = { $count ->
+        [one] 1 second
+       *[other] { $count } seconds
+    }
+ai-block-next-check-in = {" "}· Next check in { $time }
+ai-block-loading-calling-mcp-tool = Calling "{ $name }" MCP tool...
+ai-block-loading-reading-mcp-resource = Reading "{ $name }" MCP resource...
+ai-block-take-over = Take over
+ai-block-take-over-tooltip = Take over control of the command
+ai-block-exit = Exit
+ai-block-exit-agent-input = Exit agent input
+ai-block-show-responses = Show responses
+ai-block-hide-responses = Hide responses
+ai-block-show-agent-responses = Show agent responses
+ai-block-hide-agent-responses = Hide agent responses
+ai-block-stop-agent-task = Stop agent task
+ai-block-auto-queue-on = Auto-queue is on: your next prompt will be queued
+ai-block-auto-queue-off = Auto-queue next prompt while agent is responding
+ai-block-mermaid-diagram = Mermaid diagram
+ai-block-debug-information = Debug information: { $debug_info }
+ai-block-copy-debug-id = Copy debug ID
+ai-block-short-seconds = { $count }s
+ai-block-short-minutes = { $count }m
+ai-block-fallback-primary-failed-named = The primary model ({ $primary }) failed. Retrying with the fallback model.
+ai-block-fallback-primary-failed = The primary model failed. Retrying with the fallback model.
+ai-block-fallback-warping-with = Warping with { $name }.
+ai-block-fallback-warping-with-other = Warping with another model.
+ai-block-thought-for = Thought for { $duration }
+ai-block-thinking = Thinking
+ai-block-failed-to-read-files = Failed to read files
+ai-block-conversation-summarized = Conversation summarized
+ai-block-conversation-search-named = { $state ->
+        [done] Searched conversation { $name }
+       *[running] Searching conversation { $name }
+    }
+ai-block-conversation-search-current = { $state ->
+        [done] Searched this conversation
+       *[running] Searching this conversation
+    }
+ai-block-conversation-search-query = : { $query }
+ai-block-refunded-credits = { $count ->
+        [one] Sorry you had a bad experience with this interaction. We've refunded you 1 credit. We appreciate your feedback!
+       *[other] Sorry you had a bad experience with this interaction. We've refunded you { $count } credits. We appreciate your feedback!
+    }
+ai-block-response-not-counted = This response won't count towards your usage.
+ai-block-stopped-task-numbered = Stopped task { $index }/{ $total }: "{ $title }"
+ai-block-stopped-task-named = Stopped task: "{ $name }"
+ai-block-stopped-task = Stopped task
+ai-block-always-allow-file-access = Always allow file access for coding tasks
+ai-block-open-skill = Open skill
+ai-inline-action-always-allow-readonly-commands = Always allow Oz to execute read-only commands (relies on model)
+ai-block-citation-zapng-docs = ZapNG Docs
+ai-block-manage-autonomy-permissions = Manage AI Autonomy permissions
+ai-block-could-not-apply-changes = Could not apply changes to file.
+ai-block-suggestion-edited-in-another-tab = This suggestion is being edited in another tab.
+ai-block-new-conversation-started = New conversation started
+ai-block-continuing-current-conversation = Continuing current conversation
+ai-block-new-conversation-suggestion-cancelled = New conversation suggestion cancelled
+ai-block-start-new-conversation = Start a new conversation
+ai-block-topic-changed = It seems like the topic changed. Would you like to make a new conversation?
+ai-block-current-directory = the current directory
+ai-block-comment-addressed = Comment addressed: "{ $content }"
+ai-block-blocked-read-mcp-resource = OK if I read this MCP resource?
+ai-block-references = References
+ai-block-suggestions = Suggestions:
+ai-block-todos-tasks = Tasks
+ai-block-todos-outdated = Outdated
+ai-block-list-separator = {", "}
+ai-block-todos-completed = Completed { $items }
+ai-block-attached-selected-text = selected text
+ai-block-attached-blocks = { $count ->
+        [one] 1 block
+       *[other] { $count } blocks
+    }
+ai-block-allow = Allow
+ai-block-refine = Refine
+ai-block-take-control = Take control
+ai-block-response-not-counted-take-over = This response won't count towards your usage. "Take over" to continue.
+ai-block-blocked-transfer-control = Agent is asking you to take control.
+ai-block-searching-web-for = Searching the web for "{ $query }"
+ai-block-grep-for-in = Grep for `{ $query }` in { $path }
+ai-block-grep-patterns-in = Grep for the following patterns in { $path }:
+    { $patterns }
+ai-block-search-files-matching-in = Search for files that match `{ $pattern }` in { $path }
+ai-block-find-files-patterns-in = Find files that match the following patterns in { $path }:
+    { $patterns }
+ai-block-mcp-tool-command = MCP Tool: { $name }
+ai-block-mcp-tool-command-with-input = MCP Tool: { $name } ({ $input })
+ai-block-continue-current-conversation = Continue current conversation
+ai-block-navigate-to-open-comments = Navigate to { $path } to open these comments
+ai-block-to-toggle-selection = to toggle selection
+ai-block-credits-whole = { $count ->
+        [one] 1 credit
+       *[other] { $count } credits
+    }
+ai-block-credits-decimal = { $amount } credits
+ai-code-block-add-as-context = Add as Context
+ai-code-block-run-in-terminal = Run in terminal
+ai-block-queued = Queued
+ai-ask-user-skip-all = Skip all
+ai-ask-user-other = Other...
+ai-ask-user-agent-questions = Agent questions
+ai-ask-user-select-all-that-apply = {" "}(select all that apply)
+ai-ask-user-allow-agent-to-ask = Allow the agent to ask questions:
+ai-ask-user-question-prefixed = Q: { $question }
+ai-ask-user-answer-prefixed = A: { $answer }
+ai-ask-user-skipped = Skipped
+ai-inline-action-aws-running-login = Running `{ $command }`...
+ai-inline-action-aws-credentials-expired = AWS credentials expired or missing
+ai-inline-action-aws-auth-failed = Failed to authenticate with AWS Bedrock when using { $model_name }. Run `{ $command }` to refresh credentials.
+ai-inline-action-aws-always-run-automatically = Always run automatically
+ai-inline-action-accept-and-continue = Accept and continue with agent
+ai-inline-action-iterate-with-agent = Iterate with agent
+ai-inline-action-revert-failed = Failed to revert changes to { $file_name }
+ai-inline-action-edits-still-saving = The file edits are still being saved
+ai-inline-action-edits-already-reverting = The file edits are already being reverted
+ai-inline-action-open-config = Open config
+ai-inline-action-file-new = { $file_name } (new)
+ai-inline-action-file-deleted = { $file_name } (deleted)
+ai-inline-action-file-renamed-without-changes = File renamed without changes
+ai-inline-action-manage-suggested-code-banner = Manage suggested code banner settings
+ai-inline-action-stub-renamed = (renamed)
+ai-inline-action-stub-deleted-file = (deleted file)
+ai-inline-action-file-fallback = file
+ai-inline-action-generating-command = Generating command...
+ai-inline-action-ok-to-run-command = OK if I run this command and read the output?
+ai-inline-action-ok-to-call-mcp-tool = OK if I call this MCP tool?
+ai-inline-action-agent-monitoring-command = Agent is monitoring command...
+ai-inline-action-agent-needs-input = Agent needs your input to continue
+ai-inline-action-user-in-control = User is in control.
+ai-inline-action-paused-agent-user-in-control = Paused agent. User is in control.
+ai-inline-action-user-in-control-short = User in control
+ai-inline-action-agent-ran-into-issue = Agent ran into an issue. Take over control.
+ai-inline-action-viewing-command-detail = Viewing command detail
+ai-inline-action-viewing-mcp-tool-detail = Viewing MCP tool call detail
+ai-inline-action-copied-from = Copied from
+ai-inline-action-derived-from = Derived from
+ai-inline-action-profile-always-ask = Your profile is set to always ask for permission to execute commands.
+ai-inline-action-manage-command-execution = Manage command execution setting
+ai-inline-action-risk-line = { $label }: { $reason }
+ai-inline-action-error-formatting-json = Error formatting JSON
+ai-inline-action-mcp-response = { $command }
+    
+    Response: { $result }
+ai-inline-action-url-count = { $count ->
+        [one] 1 URL
+       *[other] { $count } URLs
+    }
+ai-inline-action-fetching-from-web = Fetching from the web...
+ai-inline-action-fetching-web-pages = Fetching { $count } web pages...
+ai-inline-action-fetched-web-pages = Fetched { $count } web pages
+ai-inline-action-fetched-some-web-pages = Fetched { $fetched } of { $count } web pages
+ai-inline-action-no-urls-fetched = No URLs fetched
+ai-inline-action-web-fetch-failed = Web page fetch failed
+ai-inline-action-searching-web-for = Searching the web for "{ $query }"...
+ai-inline-action-searched-web = Searched the web
+ai-inline-action-searched-web-for = Searched the web for "{ $query }"
+ai-inline-action-no-urls-found = No URLs found
+ai-inline-action-web-search-failed = Web search failed
+ai-inline-action-web-search-failed-for = Web search failed for "{ $query }"
+ai-agent-view-error-already-in-agent-view = Already in agent mode.
+ai-agent-view-error-enter-long-running-command = Cannot enter agent mode while a command is running.
+ai-agent-view-error-exit-long-running-command = Cannot exit agent mode while a command is running.
+ai-agent-view-error-exit-as-viewer = Cannot exit the conversation as a viewer.
+ai-agent-view-error-exit-ambient-agent = Cannot exit the agent.
+ai-orchestration-focus-pane = Focus pane
+ai-orchestration-open-in-new-pane = Open in new pane
+ai-orchestration-open-in-new-tab = Open in new tab
+ai-orchestration-view-in-oz = View in Oz
+ai-orchestration-stop-agent = Stop agent
+ai-orchestration-delete-agent = Delete agent
+ai-orchestration-kill-agent = Kill agent
+ai-orchestration-orchestrator = Orchestrator
+ai-agent-view-zero-state-init-hint = to index this codebase and generate an AGENTS.md for optimal performance
+ai-agent-view-zero-state-never-indexed = Never
+ai-footer-enable-agent-notifications = Enable { $agent } notifications
+ai-footer-plugin-operation-error = { $label }: { $error }
+ai-footer-voice-input-enabled-toast = Voice input is enabled. You can also press and hold the `{ $key }` key to activate voice input (configure in Settings > AI > Voice)
+ai-footer-context-remaining = { $percent }% context remaining
+ai-usage-summary-header = USAGE SUMMARY
+ai-usage-credits-spent-last-response = Credits spent (last response)
+ai-usage-credits-spent-total = Credits spent (total)
+ai-usage-credits-spent = Credits spent
+ai-usage-tool-calls = Tool calls
+ai-usage-tool-call-count = { $count ->
+    [one] { $count } call
+   *[other] { $count } calls
+}
+ai-usage-models = Models
+ai-usage-models-in-category = Models ({ $category })
+ai-usage-category-primary-agent = Primary Agent
+ai-usage-category-full-terminal-use = Full Terminal Use
+ai-usage-full-terminal-use-tooltip = You can change which model is used for full terminal use in the AI settings page
+ai-usage-context-window-used = Context window used
+ai-usage-tool-call-summary-header = TOOL CALL SUMMARY
+ai-usage-files-changed = Files changed
+ai-usage-file-count = { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+}
+ai-usage-diffs-applied = Diffs applied
+ai-usage-commands-executed = Commands executed
+ai-usage-command-count = { $count ->
+    [one] { $count } command
+   *[other] { $count } commands
+}
+ai-usage-last-response-time-header = LAST RESPONSE TIME
+ai-usage-time-to-first-token = Time to first token
+ai-usage-total-agent-response-time = Total agent response time
+ai-usage-total-time-including-tool-calls = Total time (including tool calls)
+ai-usage-seconds = { $seconds } seconds
+ai-prompt-alert-no-connection = No internet connection
+ai-prompt-alert-at-limit = At Limit -
+ai-prompt-alert-out-of-credits = Out of credits
+ai-prompt-alert-configure-local-provider = Configure local AI provider
+ai-prompt-alert-use-own-api-keys = use your own API keys
+ai-plan-agent-unaware-of-edits = Agent is unaware of recent plan edits
+ai-plan-view-plan = View plan
+ai-plan-view-todo-list = View todo list
+ai-summarization-cancel-title = Cancel summarization?
+ai-summarization-cancel-body = Summarization is already running. If you cancel now, the request may still incur cost, any progress so far will be lost, and restarting will take longer.
+    
+    Are you sure you want to cancel?
+ai-suggested-rule-header = Suggested rule
+ai-suggested-rule-editing-disabled-offline = Editing is disabled while offline.
+ai-suggestion-chip-add-rule-tooltip = Add rule: { $content }
+ai-suggestion-chip-suggested-prompt-tooltip = Suggested prompt:
+    { $prompt }
+ai-controller-error-stream-finished-other = Response stream finished unexpectedly (with finish reason `Other`).
+ai-controller-error-context-window-exceeded = Input exceeded context window limit.
+ai-controller-error-llm-unavailable = The LLM is currently unavailable.
+ai-controller-error-stream-internal-error = Response stream finished unexpectedly with internal error: { $message }
+ai-controller-error-byop-required = ZapNG requires a configured BYOP provider in Settings
+ai-conversation-rename-empty-title = Please provide a conversation title
+ai-conversation-rename-empty-conversation = You can't rename an empty conversation
+ai-conversation-rename-not-found = Conversation not found
+ai-conversation-rename-not-ready = Your conversation is still syncing. Try renaming it again in a moment.
+ai-conversation-rename-success = Conversation renamed to { $title }
+ai-conversation-rename-title-too-long = Conversation title must be { $max } characters or fewer
+ai-conversation-details-default-title = Conversation
+ai-conversation-details-cloud-agent-run = Cloud agent run
+ai-conversation-details-created-by = Created by { $creator } • { $time }
+ai-conversation-details-status = Status
+ai-conversation-details-harness = Harness
+ai-conversation-details-open-in-github = Open in GitHub
+ai-conversation-details-initial-query = Initial query
+ai-conversation-details-artifacts = Artifacts
+ai-conversation-details-credits-used = Credits used
+ai-conversation-details-inference = Inference
+ai-conversation-details-inference-tooltip = Credits spent on AI model requests
+ai-conversation-details-compute = Compute
+ai-conversation-details-compute-tooltip = Credits spent on sandbox compute time
+ai-conversation-details-cost-label = { $label }:{" "}
+ai-conversation-details-directory = Directory
+ai-conversation-details-conversation-id = Conversation ID
+ai-conversation-details-run-id = Run ID
+ai-conversation-details-run-time = Run time
+# A chrono format string for the creation time of a run.
+ai-conversation-details-created-on-format = %I:%M %p on %-m/%-d/%Y
+ai-conversation-details-created-on = Created on
+ai-conversation-details-open-conversation = Open conversation
+ai-conversation-details-copy-link-to-run = Copy link to run
+ai-conversation-details-fork-conversation = Fork conversation
+ai-document-default-planning-title = Planning document
+ai-document-update-plan-click = Click
+ai-document-update-plan-tooltip = This plan has changes the agent isn't aware of. { $action } to stop the agent's current task and send the updated plan
+ai-document-version-restored-from = { $version } (restored from { $from })
+ai-artifact-untitled-plan = Untitled Plan
+ai-artifact-open-plan = Open plan
+ai-artifact-copy-branch-name = Copy branch name
+ai-artifact-open-pull-request = Open pull request
+ai-agent-run-task-blocked = Task blocked
+ai-agent-run-status-queued = Queued
+ai-agent-run-status-pending = Pending
+ai-agent-run-status-claimed = Claimed
+ai-agent-run-status-in-progress = In progress
+ai-agent-run-status-done = Done
+ai-agent-run-status-failed = Failed
+ai-agent-run-status-error = Error
+ai-agent-run-status-blocked = Blocked
+ai-agent-run-status-cancelled = Cancelled
+ai-agent-run-not-started = Not started
+ai-agent-run-time-seconds = { $count ->
+    [one] { $count } second
+   *[other] { $count } seconds
+}
+ai-agent-run-time-minutes = { $count ->
+    [one] { $count } minute
+   *[other] { $count } minutes
+}
+ai-footer-no-plugin-manager = No plugin manager available
+ai-llms-disabled-admin = This model has been disabled by your team admin.
+ai-llms-disabled-out-of-requests = Please upgrade your plan to make more requests.
+ai-llms-disabled-provider-outage = This model is temporarily unavailable due to a provider outage.
+ai-llms-disabled-requires-upgrade = Please upgrade your plan to access this model.
+ai-llms-disabled-unavailable = This model is unavailable.
+ai-model-menu-profile-default = Profile default
+ai-model-menu-disabled = disabled
+ai-rules-editor-add-title = Add Rule
+ai-rules-editor-edit-title = Edit Rule
+ai-mcp-toast-path-required = PATH required to launch MCP server. Please open a new terminal session to autopopulate PATH.
+ai-mcp-toast-authenticated = Successfully authenticated { $server_name } MCP server
+ai-mcp-provider-other-agents = Other Agents
+ai-byop-compaction-reason-output-limit = it was cut off at the output limit
+ai-byop-compaction-reason-tool-call = the model called a tool
+ai-byop-compaction-reason-filtered = the provider filtered it
+ai-byop-compaction-reason-stopped-early = the model stopped before finishing
+ai-byop-compaction-reason-empty = it is empty
+ai-byop-compaction-summary-not-used = The conversation summary was not used ({ $reason }); the conversation history is unchanged.
+ai-byop-error-open-stream = BYOP open stream failed
+ai-byop-error-stream = BYOP stream error
+ai-provider-error-invalid-base-url = Invalid base URL: { $detail }
+ai-provider-error-http = HTTP error: { $detail }
+ai-provider-error-status = HTTP status { $status }: { $body }
+ai-provider-error-decode = Failed to parse response: { $detail }
+ai-provider-error-stream = Network/streaming request failed: { $detail }
+ai-provider-error-other = Call failed: { $detail }
+ai-provider-error-base-url-empty = The base URL cannot be empty
+ai-provider-error-base-url-scheme = The base URL must start with http:// or https://: { $url }
+ai-provider-error-context-overflow = The request is larger than the model's context window. Run /compact to summarize the conversation, or start a new conversation. ({ $detail })
+ai-byop-readiness-blocked = Can't continue this conversation: an earlier tool result is missing or corrupted in this conversation's history, so ZapNG can't safely send the request to your provider. Start a new conversation or fork from an earlier point to continue.
+ai-byop-readiness-pending = Waiting for a running tool to finish before sending your next request.
+ai-aws-credentials-not-configured = No AWS credentials configured
+ai-aws-credentials-load-failed = Failed to load AWS credentials: { $message }
+ai-aws-credentials-not-found-default-profile = AWS credentials were not found for the default AWS profile. Log in with the AWS CLI or update your AWS credentials configuration, then refresh.
+ai-aws-credentials-not-found-profile = AWS credentials were not found for the AWS profile `{ $profile }`. Log in with the AWS CLI or update your AWS credentials configuration, then refresh.
+ai-aws-credentials-timed-out = Timed out while loading AWS credentials. Refresh and try again.
+ai-aws-credentials-invalid-default-profile = The default AWS profile is invalid or incomplete in your local AWS configuration. Update your AWS profile settings and credentials, then refresh.
+ai-aws-credentials-invalid-profile = The AWS profile `{ $profile }` is invalid or incomplete in your local AWS configuration. Update your AWS profile settings and credentials, then refresh.
+ai-aws-credentials-provider-error = Unable to load AWS credentials from your configured provider. Refresh your AWS login and try again.
+ai-aws-credentials-unexpected-error = Unexpected error while loading AWS credentials. Refresh your AWS login and try again.
+ai-aws-credentials-unable-to-load = Unable to load AWS credentials. Refresh your AWS login and try again.
+ai-aws-credentials-refresh-interrupted = Credential refresh was interrupted
+ai-harness-zapng-agent = ZapNG Agent
+ambient-agent-harness-selector-label = Agent harness
+ambient-agent-host-selector-label = Execution host
+ambient-agent-footer-starting-title = Agent starting up…
+ambient-agent-footer-starting-body = You'll be able to interact with the local agent soon
+ambient-agent-failed = Agent failed
+ambient-agent-loading-failed-to-start = Failed to start environment
+ambient-agent-loading-github-auth-title = GitHub Authentication Required
+ambient-agent-loading-github-auth-body = Please authenticate with GitHub to continue
+ambient-agent-loading-cancelled-title = Agent Run Cancelled
+ambient-agent-loading-cancelled-body = No environment was started
+ambient-agent-child-github-auth-required = GitHub authentication required before starting the child agent.
+ambient-agent-progress-starting-environment = Starting Environment (Step 3/3)
+ambient-agent-progress-creating-environment = Creating Environment (Step 2/3)
+ambient-agent-progress-connecting = Connecting to Host (Step 1/3)
+ambient-agent-entry-new-agent = New agent
+ambient-agent-entry-starting-environment = Starting environment...
+ambient-agent-entry-working = Agent is working on task
+ambient-agent-entry-auth-required = Authentication required
+ambient-agent-entry-cancelled = Cancelled
+ambient-agent-query-failed = Failed
+ai-assistant-zero-state-help = Shift + ctrl + space a block or text selection to ask ZapNG AI.
+ai-assistant-prompt-script = Write a script to connect to an AWS EC2 instance.
+ai-assistant-prompt-git = How do I undo the most recent commits in git?
+ai-assistant-prompt-files = How do I find all files containing specific text?
+ai-assistant-placeholder-init = {" "}Ask a question...
+ai-assistant-placeholder-followup = {" "}Type a response or click one above...
+ai-assistant-restart = Restart
+ai-assistant-prompt-how-to-fix = How do I fix this?
+ai-assistant-prompt-show-examples = Show examples.
+ai-assistant-prompt-what-next = What should I do next?
+ai-assistant-generating = Generating answer...
+ai-assistant-accuracy-notice = AI responses can be inaccurate.
+ai-assistant-missing-context-notice = ZapNG AI might forget earlier answers as conversations get long.
+ai-assistant-tooltip-copy-code = Copy code to clipboard [Cmd + C]
+ai-assistant-tooltip-insert-code = Insert code into terminal input [Cmd + Enter]
+ai-assistant-tooltip-save-workflow = Save as workflow [Cmd + S]
+ai-assistant-tooltip-copy-answer = Copy answer to clipboard
+ai-assistant-character-limit-exceeded = Character limit exceeded.
+ai-assistant-cloud-requests-disabled = ZapNG AI Assistant cloud requests are disabled in ZapNG. Use Agent Mode with a configured BYOP model instead.
+ai-assistant-credits-used = Credits used: { $used } / { $limit }.
+ai-assistant-until-refresh = { $time } until refresh.
+ai-assistant-ask = Ask ZapNG AI
+ai-ambient-source-scheduled = Scheduled
+ai-ambient-source-local-agent = ZapNG (local agent)
+ai-ambient-failure-out-of-credits = Agent usage limit reached. Please try again later.
+ai-ambient-failure-server-overloaded = ZapNG is temporarily overloaded. Please try again shortly.
+ai-ambient-spawning-disabled = Agent spawning is disabled in ZapNG
+ai-oneshot-request-failed = byop oneshot exec_chat failed (model={ $model })
+ai-oneshot-stream-failed = byop oneshot exec_chat_stream failed (model={ $model })
+ai-oneshot-stream-event-failed = byop oneshot exec_chat_stream event failed (model={ $model })
+ai-explain-command-empty-reply = the model returned an empty reply
+# ai/agent: errors shown in the conversation
+ai-agent-error-quota-limit = Quota limit reached.
+ai-agent-error-server-overloaded = ZapNG is currently overloaded. Please try again later.
+ai-agent-error-internal = Internal ZapNG error.
+ai-agent-error-context-window-exceeded = Context window exceeded: { $message }
+ai-agent-error-invalid-api-key = Invalid API key for { $provider }
+ai-agent-error-aws-bedrock-credentials = AWS Bedrock credentials expired or invalid for { $model }
+ai-agent-error-transient-network =
+    ZapNG lost connection while receiving the agent response. This is usually temporary.
+
+    Debug info: { $debug_info }
+ai-agent-error-agent-exited-shell = The shell exited while the agent was running a command, so the run could not continue. Ensure the agent is not asked to run commands or source scripts that can exit the shell.
+ai-agent-conversation-status-in-progress = In progress
+ai-agent-conversation-status-reconnecting = Reconnecting
+ai-agent-conversation-status-cancelled = Cancelled
+ai-agent-conversation-status-blocked = Blocked
+ai-agent-comment-invalid-file-name = Invalid File Name
+ai-agent-comment-default-title = Review Comment
+ai-agent-head-commit = Commit { $sha }
+ai-agent-clone-repository-query = Clone { $url }
+ai-agent-code-review-query = Address these comments
+ai-agent-todos-popup-title = Tasks
+ai-agent-action-presence-running-command = Running command
+ai-agent-action-presence-writing-to-shell = Writing to shell
+ai-agent-action-presence-reading-files = Reading files
+ai-agent-action-presence-editing-files = Editing files
+ai-agent-action-presence-searching-content = Searching content
+ai-agent-action-presence-finding-files = Finding files
+ai-agent-action-presence-reading-mcp-resource = Reading MCP resource
+ai-agent-action-presence-calling-mcp-tool = Calling MCP tool
+ai-agent-action-presence-suggesting-new-conversation = Suggesting new conversation
+ai-agent-action-presence-suggesting-prompts = Suggesting prompts
+ai-agent-action-presence-opening-code-review = Opening code review
+ai-agent-action-presence-reading-documents = Reading documents
+ai-agent-action-presence-editing-documents = Editing documents
+ai-agent-action-presence-creating-documents = Creating documents
+ai-agent-action-presence-reading-shell-output = Reading shell output
+ai-agent-action-presence-inserting-review-comments = Inserting review comments
+ai-agent-action-presence-reading-skill = Reading skill
+ai-agent-action-presence-transferring-control = Transferring control
+ai-agent-action-presence-asking-question = Asking question
+ai-agent-action-name-run-command = Run command: { $command }
+ai-agent-action-name-write-to-shell = Write to long running shell command
+ai-agent-action-name-read-files = Read files
+ai-agent-action-name-edit-files = Edit { $files }
+ai-agent-action-name-grep = Grep
+ai-agent-action-name-file-glob = File glob
+ai-agent-action-name-read-mcp-resource = Read MCP resource
+ai-agent-action-name-call-mcp-tool = Call MCP tool
+ai-agent-action-name-suggest-new-conversation = Suggest new conversation
+ai-agent-action-name-suggest-prompt = Suggest prompt
+ai-agent-action-name-open-code-review = Open code review
+ai-agent-action-name-read-documents = Read documents
+ai-agent-action-name-edit-documents = Edit documents
+ai-agent-action-name-create-documents = Create documents
+ai-agent-action-name-read-shell-output = Read shell command output
+ai-agent-action-name-insert-review-comments =
+    { $count ->
+        [one] Insert { $count } code review comment
+       *[other] Insert { $count } code review comments
+    }
+ai-agent-action-name-read-skill = Read skill
+ai-agent-action-name-transfer-control = Transfer shell command control to user
+ai-agent-action-name-ask-user-question =
+    { $count ->
+        [one] Ask user { $count } question
+       *[other] Ask user { $count } questions
+    }
+# AWS credentials status (crates/ai AwsCredentialsState), rendered in app; see D-aws-status.rs
+ai-aws-credentials-status-missing-title = AWS credentials not configured
+ai-aws-credentials-status-missing-detail = Log in to the AWS CLI or configure AWS credentials for this profile, then refresh.
+ai-aws-credentials-status-disabled-title = AWS Bedrock Disabled
+ai-aws-credentials-status-disabled-detail = ZapNG will not load your AWS CLI credentials until AWS Bedrock is enabled by you or your workspace admin
+ai-aws-credentials-status-refreshing-title = Refreshing credentials...
+ai-aws-credentials-status-refreshing-detail = Loading your AWS CLI credentials into ZapNG
+ai-aws-credentials-status-loaded-title = Credentials loaded
+ai-aws-credentials-status-loaded-detail = Loaded at { $loaded }
+ai-aws-credentials-status-loaded-expires-detail = Loaded at { $loaded }, expires { $expires }
+ai-aws-credentials-status-failed-title = Unable to load credentials
+# chrono format strings for the times above
+ai-aws-credentials-time-format-today = %-I:%M %p
+ai-aws-credentials-time-format-other-day = %b %-d at %-I:%M %p
+ai-agent-error-request-failed = Request failed with error: { $error }

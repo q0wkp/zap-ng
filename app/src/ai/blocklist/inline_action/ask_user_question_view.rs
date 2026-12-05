@@ -747,7 +747,7 @@ impl AskUserQuestionView {
             ctx,
         );
         let skip_button = CompactibleActionButton::new(
-            "Skip all".to_string(),
+            crate::t!("ai-ask-user-skip-all"),
             Some(KeystrokeSource::Fixed(CTRL_C_KEYSTROKE.clone())),
             ButtonSize::InlineActionHeader,
             AskUserQuestionViewAction::SkipAll,
@@ -756,7 +756,7 @@ impl AskUserQuestionView {
             ctx,
         );
         let next_button = CompactibleActionButton::new(
-            "Next".to_string(),
+            crate::t!("common-next"),
             Some(KeystrokeSource::Fixed(
                 Keystroke::parse("enter").expect("keystroke should parse"),
             )),
@@ -1051,7 +1051,7 @@ impl AskUserQuestionView {
             number,
             accepted_text
                 .clone()
-                .unwrap_or_else(|| "Other...".to_string()),
+                .unwrap_or_else(|| crate::t!("ai-ask-user-other")),
             accepted_text.is_some(),
             false,
             true,
@@ -1273,7 +1273,7 @@ impl AskUserQuestionView {
                 .finish(),
         );
         content.add_child(
-            HeaderConfig::new("Agent questions", app)
+            HeaderConfig::new(crate::t!("ai-ask-user-agent-questions"), app)
                 .with_icon(yellow_stop_icon(appearance))
                 .with_corner_radius_override(CornerRadius::with_top(Radius::Pixels(8.)))
                 .render_header(app, Some(header_right.finish())),
@@ -1453,7 +1453,7 @@ impl AskUserQuestionView {
     fn question_display_text(question: &AskUserQuestionItem) -> String {
         let mut text = question.question.clone();
         if question.is_multiselect() {
-            text.push_str(" (select all that apply)");
+            text.push_str(&crate::t!("ai-ask-user-select-all-that-apply"));
         }
         text
     }
@@ -1467,7 +1467,7 @@ impl AskUserQuestionView {
         let theme = appearance.theme();
         let dropdown = self.speedbump_dropdown.as_ref()?;
         let row = render_autonomy_dropdown_setting_speedbump_footer(
-            "Allow the agent to ask questions:",
+            crate::t!("ai-ask-user-allow-agent-to-ask"),
             dropdown,
             settings_link_handle,
             app,
@@ -1867,14 +1867,17 @@ fn render_answers(
     let mut content = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
     for (index, question) in questions.iter().enumerate() {
         let answer = answers.and_then(|answers| answers.get(index));
-        let question_text = format!("Q: {}", question.question);
+        let question_text = crate::t!(
+            "ai-ask-user-question-prefixed",
+            question = question.question.clone()
+        );
         let question_label =
             render_text_with_markdown_support(&question_text, font_size, text_color, appearance);
-        let answer_text = format!(
-            "A: {}",
-            answer
+        let answer_text = crate::t!(
+            "ai-ask-user-answer-prefixed",
+            answer = answer
                 .map(AskUserQuestionAnswerItem::display_text)
-                .unwrap_or_else(|| "Skipped".to_string())
+                .unwrap_or_else(|| crate::t!("ai-ask-user-skipped"))
         );
         let answer_label =
             render_text_with_markdown_support(&answer_text, font_size, muted_color, appearance);

@@ -752,12 +752,12 @@ impl BlocklistAIActionModel {
                 action.id.clone(),
             ));
             BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, ctx| {
-                let blocked_action_user_friendly_str = action.action.user_friendly_name();
+                let blocked_action_user_friendly_str = action.localized_display_name();
                 history_model.update_conversation_status(
                     self.terminal_view_id,
                     conversation_id,
                     ConversationStatus::Blocked {
-                        blocked_action: format!("{blocked_action_user_friendly_str:?}"),
+                        blocked_action: blocked_action_user_friendly_str,
                     },
                     ctx,
                 );

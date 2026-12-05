@@ -266,7 +266,7 @@ impl AgentRunDisplayStatus {
                     .status_message
                     .as_ref()
                     .map(|m| m.message.clone())
-                    .unwrap_or_else(|| "Task blocked".to_string()),
+                    .unwrap_or_else(|| crate::t!("ai-agent-run-task-blocked")),
             },
             AmbientAgentTaskState::Cancelled => Self::TaskCancelled,
             AmbientAgentTaskState::Unknown => Self::TaskUnknown,
@@ -369,24 +369,38 @@ impl AgentRunDisplayStatus {
 impl std::fmt::Display for AgentRunDisplayStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            AgentRunDisplayStatus::TaskQueued => write!(f, "Queued"),
-            AgentRunDisplayStatus::TaskPending => write!(f, "Pending"),
-            AgentRunDisplayStatus::TaskClaimed => write!(f, "Claimed"),
-            AgentRunDisplayStatus::TaskInProgress
-            | AgentRunDisplayStatus::ConversationInProgress => write!(f, "In progress"),
-            AgentRunDisplayStatus::TaskSucceeded | AgentRunDisplayStatus::ConversationSucceeded => {
-                write!(f, "Done")
+            AgentRunDisplayStatus::TaskQueued => {
+                write!(f, "{}", crate::t!("ai-agent-run-status-queued"))
             }
-            AgentRunDisplayStatus::TaskFailed => write!(f, "Failed"),
+            AgentRunDisplayStatus::TaskPending => {
+                write!(f, "{}", crate::t!("ai-agent-run-status-pending"))
+            }
+            AgentRunDisplayStatus::TaskClaimed => {
+                write!(f, "{}", crate::t!("ai-agent-run-status-claimed"))
+            }
+            AgentRunDisplayStatus::TaskInProgress
+            | AgentRunDisplayStatus::ConversationInProgress => {
+                write!(f, "{}", crate::t!("ai-agent-run-status-in-progress"))
+            }
+            AgentRunDisplayStatus::TaskSucceeded | AgentRunDisplayStatus::ConversationSucceeded => {
+                write!(f, "{}", crate::t!("ai-agent-run-status-done"))
+            }
+            AgentRunDisplayStatus::TaskFailed => {
+                write!(f, "{}", crate::t!("ai-agent-run-status-failed"))
+            }
             AgentRunDisplayStatus::TaskError | AgentRunDisplayStatus::ConversationError => {
-                write!(f, "Error")
+                write!(f, "{}", crate::t!("ai-agent-run-status-error"))
             }
             AgentRunDisplayStatus::TaskBlocked { .. }
-            | AgentRunDisplayStatus::ConversationBlocked { .. } => write!(f, "Blocked"),
-            AgentRunDisplayStatus::TaskCancelled | AgentRunDisplayStatus::ConversationCancelled => {
-                write!(f, "Cancelled")
+            | AgentRunDisplayStatus::ConversationBlocked { .. } => {
+                write!(f, "{}", crate::t!("ai-agent-run-status-blocked"))
             }
-            AgentRunDisplayStatus::TaskUnknown => write!(f, "Failed"),
+            AgentRunDisplayStatus::TaskCancelled | AgentRunDisplayStatus::ConversationCancelled => {
+                write!(f, "{}", crate::t!("ai-agent-run-status-cancelled"))
+            }
+            AgentRunDisplayStatus::TaskUnknown => {
+                write!(f, "{}", crate::t!("ai-agent-run-status-failed"))
+            }
         }
     }
 }

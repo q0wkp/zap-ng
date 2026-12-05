@@ -179,9 +179,9 @@ impl StringModel for AIExecutionProfile {
     fn display_name(&self) -> String {
         // Handles case where default profile was previously created and named "Untitled"
         if self.is_default_profile {
-            "Default".to_string()
+            crate::t!("common-default")
         } else if self.name.trim().is_empty() {
-            "Untitled".to_string()
+            crate::t!("common-untitled")
         } else {
             self.name.clone()
         }

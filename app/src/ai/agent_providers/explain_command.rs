@@ -76,7 +76,7 @@ pub async fn explain(
         ..Default::default()
     };
     let reply = byop_oneshot_completion(&cfg, &system, &user, &opts).await?;
-    parse_reply(&reply).ok_or_else(|| anyhow!("the model returned an empty reply"))
+    parse_reply(&reply).ok_or_else(|| anyhow!(crate::t!("ai-explain-command-empty-reply")))
 }
 
 fn user_prompt(command: &str) -> String {

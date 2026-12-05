@@ -18,8 +18,9 @@ use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::ambient_agents::spawn::{spawn_task, AmbientAgentEvent};
 use crate::ai::ambient_agents::task::HarnessConfig;
 use crate::ai::ambient_agents::{
+    out_of_credits_task_failure_message, server_overloaded_task_failure_message,
     AgentConfigSnapshot, AmbientAgentTaskId, AmbientAgentTaskState, AttachmentInput,
-    SpawnAgentRequest, OUT_OF_CREDITS_TASK_FAILURE_MESSAGE, SERVER_OVERLOADED_TASK_FAILURE_MESSAGE,
+    SpawnAgentRequest,
 };
 use crate::ai::api_error::AIApiError;
 use crate::ai::blocklist::{BlocklistAIHistoryModel, BlocklistAIPermissions};
@@ -498,7 +499,7 @@ impl AmbientAgentViewModel {
                                     | AmbientAgentTaskState::Unknown => {
                                         let error = status_message
                                             .map(|msg| msg.message)
-                                            .unwrap_or_else(|| "Agent failed".to_string());
+                                            .unwrap_or_else(|| crate::t!("ambient-agent-failed"));
                                         me.handle_spawn_error(error, ctx);
                                     }
                                 }
@@ -548,7 +549,7 @@ impl AmbientAgentViewModel {
                             match ai_api_error {
                                 AIApiError::QuotaLimit => {
                                     me.handle_spawn_error(
-                                        OUT_OF_CREDITS_TASK_FAILURE_MESSAGE.to_string(),
+                                        out_of_credits_task_failure_message(),
                                         ctx,
                                     );
                                     ctx.emit(AmbientAgentViewModelEvent::ShowAICreditModal);
@@ -556,7 +557,7 @@ impl AmbientAgentViewModel {
                                 }
                                 AIApiError::ServerOverloaded => {
                                     me.handle_spawn_error(
-                                        SERVER_OVERLOADED_TASK_FAILURE_MESSAGE.to_string(),
+                                        server_overloaded_task_failure_message(),
                                         ctx,
                                     );
                                     return;

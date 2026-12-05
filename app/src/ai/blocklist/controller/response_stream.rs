@@ -906,7 +906,8 @@ async fn byop_required_response_stream(
     log::debug!("No BYOP provider selected for ZapNG agent request");
     let error_stream = futures::stream::once(async {
         Err(Arc::new(AIApiError::Other(anyhow!(
-            "ZapNG requires a configured BYOP provider in Settings"
+            "{}",
+            crate::t!("ai-controller-error-byop-required")
         ))))
     })
     .take_until(cancellation_rx);

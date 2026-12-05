@@ -67,8 +67,8 @@ use crate::ai::agent::{
 use crate::ai::blocklist::action_model::AIActionStatus;
 use crate::ai::blocklist::block::model::{AIBlockModel, AIBlockModelHelper, AIBlockOutputStatus};
 use crate::ai::blocklist::block::view_impl::common::{
-    MaybeShimmeringText, BLOCKED_ACTION_MESSAGE_FOR_GREP_OR_FILE_GLOB,
-    BLOCKED_ACTION_MESSAGE_FOR_READING_FILES,
+    blocked_action_message_for_grep_or_file_glob, blocked_action_message_for_reading_files,
+    MaybeShimmeringText,
 };
 use crate::ai::blocklist::block::{
     AIBlock, AIBlockAction, AIBlockStateHandles, ActionButtons, AutonomySettingSpeedbump,
@@ -389,9 +389,12 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             && props.thinking_display_mode.should_render() =>
                         {
                             let header_text = if let Some(dur) = finished_duration {
-                                format!("Thought for {}", format_elapsed_seconds(*dur))
+                                crate::t!(
+                                    "ai-block-thought-for",
+                                    duration = format_elapsed_seconds(*dur)
+                                )
                             } else {
-                                "Thinking".to_string()
+                                crate::t!("ai-block-thinking")
                             };
                             if let Some(element) = render_collapsible_block(
                                 output_message,
@@ -496,7 +499,7 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                             // action so the user sees the error instead
                                             // of an empty box.
                                             let formatted_text = render_requested_action_body_text(
-                                                "Failed to read files".into(),
+                                                crate::t!("ai-block-failed-to-read-files").into(),
                                                 appearance.ui_font_family(),
                                                 app,
                                             );
@@ -827,7 +830,7 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             SummarizationType::ConversationSummary
                         ) && !are_all_text_sections_empty(&text.sections) =>
                         {
-                            let header_text = "Conversation summarized".to_string();
+                            let header_text = crate::t!("ai-block-conversation-summarized");
                             if let Some(element) = render_collapsible_block(
                                 output_message,
                                 header_text,
@@ -977,29 +980,46 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                 });
 
                             let done = is_finished || is_cancelled;
-                            let verb = if done { "Searched" } else { "Searching" };
+                            let state = if done { "done" } else { "running" };
 
-                            let mut fragments: Vec<FormattedTextFragment> =
-                                vec![FormattedTextFragment::plain_text(format!("{verb} "))];
+                            let mut fragments: Vec<FormattedTextFragment> = Vec::new();
                             match &conversation_label {
                                 Some(name) => {
-                                    fragments
-                                        .push(FormattedTextFragment::plain_text("conversation "));
-                                    fragments.push(FormattedTextFragment::weighted(
-                                        name.as_str(),
-                                        Some(markdown_parser::weight::CustomWeight::Bold),
-                                    ));
+                                    // The name is set in bold, so the translated sentence is
+                                    // split around a placeholder put where the name goes.
+                                    const NAME_SLOT: &str = "\u{E000}";
+                                    let line = crate::t!(
+                                        "ai-block-conversation-search-named",
+                                        state = state,
+                                        name = NAME_SLOT
+                                    );
+                                    for (index, part) in line.split(NAME_SLOT).enumerate() {
+                                        if index > 0 {
+                                            fragments.push(FormattedTextFragment::weighted(
+                                                name.as_str(),
+                                                Some(markdown_parser::weight::CustomWeight::Bold),
+                                            ));
+                                        }
+                                        if !part.is_empty() {
+                                            fragments.push(FormattedTextFragment::plain_text(
+                                                part.to_string(),
+                                            ));
+                                        }
+                                    }
                                 }
                                 None => {
-                                    fragments.push(FormattedTextFragment::plain_text(
-                                        "this conversation",
-                                    ));
+                                    fragments.push(FormattedTextFragment::plain_text(crate::t!(
+                                        "ai-block-conversation-search-current",
+                                        state = state
+                                    )));
                                 }
                             };
                             match query {
                                 Some(q) => {
-                                    fragments
-                                        .push(FormattedTextFragment::plain_text(format!(": {q}")));
+                                    fragments.push(FormattedTextFragment::plain_text(crate::t!(
+                                        "ai-block-conversation-search-query",
+                                        query = q.to_string()
+                                    )));
                                 }
                                 None if !done => {
                                     fragments.push(FormattedTextFragment::plain_text("..."));
@@ -1092,8 +1112,7 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             output_items.add_child(
                                 render_informational_footer(
                                     app,
-                                    "Sorry you had a bad experience with this interaction. We've refunded you 1 credit. We appreciate your feedback!"
-                                        .to_string(),
+                                    crate::t!("ai-block-refunded-credits", count = 1),
                                 )
                                 .with_agent_output_item_spacing(app)
                                 .finish(),
@@ -1103,8 +1122,9 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             output_items.add_child(
                                 render_informational_footer(
                                     app,
-                                    format!(
-                                        "Sorry you had a bad experience with this interaction. We've refunded you {request_refunded_count} credits. We appreciate your feedback!"
+                                    crate::t!(
+                                        "ai-block-refunded-credits",
+                                        count = request_refunded_count
                                     ),
                                 )
                                 .with_agent_output_item_spacing(app)
@@ -1151,7 +1171,7 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                     output_items.add_child(
                         render_informational_footer(
                             app,
-                            "This response won't count towards your usage.".to_string(),
+                            crate::t!("ai-block-response-not-counted"),
                         )
                         .with_agent_output_item_spacing(app)
                         .finish(),
@@ -1471,7 +1491,7 @@ fn render_read_skill(
 
                 let skill_icon_override = icon_override_for_skill_name(&skill.name);
                 let open_button = render_skill_button(
-                    "Open skill",
+                    &crate::t!("ai-block-open-skill"),
                     button_handle,
                     appearance,
                     skill.provider,
@@ -1515,7 +1535,7 @@ fn render_read_files(
         renderable_action = renderable_action
             .with_header(blocked_action_header(
                 id.clone(),
-                BLOCKED_ACTION_MESSAGE_FOR_READING_FILES,
+                &blocked_action_message_for_reading_files(),
                 buttons.run_button.clone(),
                 buttons.cancel_button.clone(),
                 props.action_model,
@@ -1547,7 +1567,7 @@ fn render_read_files(
             *shown.lock() = true;
             renderable_action =
                 renderable_action.with_footer(render_autonomy_checkbox_setting_speedbump_footer(
-                    "Always allow file access for coding tasks",
+                    crate::t!("ai-block-always-allow-file-access"),
                     *checked,
                     AIBlockAction::ToggleAutoreadFilesSpeedbumpCheckbox,
                     props
@@ -1706,20 +1726,21 @@ fn render_stopped_output(props: Props, app: &AppContext) -> Box<dyn Element> {
                         .get_item_index(&item.id)
                         .map(|index| (item, index))
                 }) {
-                    return Some(format!(
-                        "Stopped task {}/{}: \"{}\"",
-                        item_index + 1,
-                        todo_list.len(),
-                        item.title
+                    let index: usize = item_index + 1;
+                    return Some(crate::t!(
+                        "ai-block-stopped-task-numbered",
+                        index = index,
+                        total = todo_list.len(),
+                        title = item.title.clone()
                     ));
                 }
             }
 
             conversation
                 .initial_query()
-                .map(|task_name| format!("Stopped task: \"{task_name}\""))
+                .map(|task_name| crate::t!("ai-block-stopped-task-named", name = task_name))
         })
-        .unwrap_or_else(|| "Stopped task".to_string());
+        .unwrap_or_else(|| crate::t!("ai-block-stopped-task"));
 
     let stop_icon = Container::new(
         ConstrainedBox::new(gray_stop_icon(appearance).finish())
@@ -1867,8 +1888,9 @@ fn render_requested_edits_output_message(
             .view
             .as_ref(app)
             .title()
-            .unwrap_or("Could not apply changes to file.");
-        RenderableAction::new(title, app)
+            .map(str::to_string)
+            .unwrap_or_else(|| crate::t!("ai-block-could-not-apply-changes"));
+        RenderableAction::new(&title, app)
             .with_icon(inline_action_icons::cancelled_icon(appearance).finish())
             .render(app)
             .finish()
@@ -1876,7 +1898,7 @@ fn render_requested_edits_output_message(
         match requested_edit.view.as_ref(app).display_mode() {
             DisplayMode::FullPane => Align::new(
                 Text::new_inline(
-                    "This suggestion is being edited in another tab.",
+                    crate::t!("ai-block-suggestion-edited-in-another-tab"),
                     appearance.ui_font_family(),
                     appearance.monospace_font_size(),
                 )
@@ -1986,11 +2008,11 @@ fn render_suggest_new_conversation(
         };
         let (label, status_icon) = match result {
             SuggestNewConversationResult::Accepted { .. } => (
-                "New conversation started",
+                crate::t!("ai-block-new-conversation-started"),
                 inline_action_icons::green_check_icon(appearance).finish(),
             ),
             SuggestNewConversationResult::Rejected => (
-                "Continuing current conversation",
+                crate::t!("ai-block-continuing-current-conversation"),
                 warpui::elements::Icon::new(
                     Icon::FlipForward.into(),
                     internal_colors::neutral_6(theme),
@@ -1998,7 +2020,7 @@ fn render_suggest_new_conversation(
                 .finish(),
             ),
             SuggestNewConversationResult::Cancelled => (
-                "New conversation suggestion cancelled",
+                crate::t!("ai-block-new-conversation-suggestion-cancelled"),
                 inline_action_icons::cancelled_icon(appearance).finish(),
             ),
         };
@@ -2020,7 +2042,7 @@ fn render_suggest_new_conversation(
     }
 
     if props.shared_session_status.is_viewer() {
-        let header_element = HeaderConfig::new("Start a new conversation", app)
+        let header_element = HeaderConfig::new(crate::t!("ai-block-start-new-conversation"), app)
             .with_icon(gray_stop_icon(appearance))
             .render(app);
 
@@ -2035,8 +2057,7 @@ fn render_suggest_new_conversation(
 
     let mut content = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
 
-    let new_conversation_header_text =
-        "It seems like the topic changed. Would you like to make a new conversation?";
+    let new_conversation_header_text = crate::t!("ai-block-topic-changed");
     let new_conversation_header_element = HeaderConfig::new(new_conversation_header_text, app)
         .with_icon(yellow_stop_icon(appearance))
         .with_corner_radius_override(CornerRadius::with_top(Radius::Pixels(8.)))
@@ -2083,7 +2104,7 @@ fn create_formatted_text_for_grep(
         .is_some_and(|status| status.is_queued());
 
     let display_path = if path == "." {
-        "the current directory".to_string()
+        crate::t!("ai-block-current-directory")
     } else {
         shell_native_absolute_path(path, props.current_working_directory)
     };
@@ -2299,7 +2320,7 @@ fn render_file_retrieval_tool(
         config = config
             .with_header(blocked_action_header(
                 action_id.clone(),
-                BLOCKED_ACTION_MESSAGE_FOR_GREP_OR_FILE_GLOB,
+                &blocked_action_message_for_grep_or_file_glob(),
                 buttons.run_button.clone(),
                 buttons.cancel_button.clone(),
                 props.action_model,
@@ -2330,7 +2351,7 @@ fn render_file_retrieval_tool(
         } if show_for_action_id == action_id => {
             *shown.lock() = true;
             config = config.with_footer(render_autonomy_checkbox_setting_speedbump_footer(
-                "Always allow file access for coding tasks",
+                crate::t!("ai-block-always-allow-file-access"),
                 *checked,
                 AIBlockAction::ToggleAutoreadFilesSpeedbumpCheckbox,
                 props
@@ -2370,7 +2391,7 @@ fn render_comment_addressed_header(comment: &ReviewComment, app: &AppContext) ->
         Shrinkable::new(
             1.,
             Text::new_inline(
-                format!("Comment addressed: \"{content}\""),
+                crate::t!("ai-block-comment-addressed", content = content.to_string()),
                 appearance.ui_font_family(),
                 appearance.monospace_font_size(),
             )
@@ -2416,7 +2437,7 @@ fn render_read_mcp_resource(
         renderable_action = renderable_action
             .with_header(blocked_action_header(
                 action_id.clone(),
-                "OK if I read this MCP resource?",
+                &crate::t!("ai-block-blocked-read-mcp-resource"),
                 buttons.run_button.clone(),
                 buttons.cancel_button.clone(),
                 props.action_model,
@@ -2462,7 +2483,7 @@ fn render_references_footer(
     )?;
 
     let title = Text::new_inline(
-        "References",
+        crate::t!("ai-block-references"),
         appearance.ui_font_family(),
         appearance.monospace_font_size(),
     )
@@ -2547,7 +2568,7 @@ fn render_suggested_rules_and_prompts_footer(
     let theme = appearance.theme();
     let title_row_color = theme.sub_text_color(theme.background());
     let title_text = Text::new_inline(
-        "Suggestions:",
+        crate::t!("ai-block-suggestions"),
         appearance.ui_font_family(),
         appearance.monospace_font_size(),
     )
