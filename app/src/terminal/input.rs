@@ -1787,14 +1787,14 @@ pub fn init(app: &mut AppContext) {
     app.register_editable_bindings([
         EditableBinding::new(
             "terminal:scroll_up_one_page",
-            "Scroll terminal output up one page",
+            crate::t!("keybinding-desc-terminal-scroll-up-one-page"),
             InputAction::PageUp,
         )
         .with_context_predicate(id!("Input") & !id!("IMEOpen"))
         .with_key_binding("pageup"),
         EditableBinding::new(
             "terminal:scroll_down_one_page",
-            "Scroll terminal output down one page",
+            crate::t!("keybinding-desc-terminal-scroll-down-one-page"),
             InputAction::PageDown,
         )
         .with_context_predicate(id!("Input") & !id!("IMEOpen"))
@@ -2930,9 +2930,7 @@ impl Input {
                     let window_id = ctx.window_id();
                     ToastStack::handle(ctx).update(ctx, |ts, ctx| {
                         ts.add_ephemeral_toast(
-                            DismissibleToast::error(
-                                "Attached images were removed — the selected model does not support images.".to_string(),
-                            ),
+                            DismissibleToast::error(crate::t!("terminal-input-images-removed")),
                             window_id,
                             ctx,
                         );
@@ -3761,7 +3759,7 @@ impl Input {
                             "Inline conversation menu: active conversation missing navigation data: {conversation_navigation_data:?}"
                         );
                         ctx.emit(Event::ShowToast {
-                            message: "Couldn't navigate to conversation.".to_string(),
+                            message: crate::t!("terminal-input-navigate-conversation-failed"),
                             flavor: ToastFlavor::Error,
                         });
                         return;
@@ -4791,8 +4789,9 @@ impl Input {
             let window_id = ctx.window_id();
             let display_path = file_path.display().to_string();
             ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                let toast = DismissibleToast::default(format!(
-                    "File {display_path} already exists and will be overwritten"
+                let toast = DismissibleToast::default(crate::t!(
+                    "terminal-export-will-overwrite",
+                    path = display_path
                 ));
                 toast_stack.add_ephemeral_toast(toast, window_id, ctx);
             });
@@ -4805,8 +4804,9 @@ impl Input {
                 let window_id = ctx.window_id();
                 let display_path = file_path.display().to_string();
                 ToastStack::handle(ctx).update(ctx, move |toast_stack, ctx| {
-                    let toast = DismissibleToast::default(format!(
-                        "Conversation exported to {display_path}"
+                    let toast = DismissibleToast::default(crate::t!(
+                        "terminal-export-done",
+                        path = display_path
                     ));
                     toast_stack.add_ephemeral_toast(toast, window_id, ctx);
                 });
@@ -4815,25 +4815,32 @@ impl Input {
                 // Show error toast with user-friendly message
                 let user_message = match e.kind() {
                     std::io::ErrorKind::PermissionDenied => {
-                        format!(
-                            "Permission denied writing to {}. Check file permissions.",
-                            file_path.display()
+                        crate::t!(
+                            "terminal-export-permission-denied",
+                            path = file_path.display().to_string()
                         )
                     }
                     std::io::ErrorKind::NotFound => {
-                        format!(
-                            "Directory not found: {}",
-                            file_path
+                        crate::t!(
+                            "terminal-export-directory-not-found",
+                            path = file_path
                                 .parent()
                                 .map(|p| p.display().to_string())
                                 .unwrap_or_default()
                         )
                     }
                     std::io::ErrorKind::AlreadyExists => {
-                        format!("File {} already exists", file_path.display())
+                        crate::t!(
+                            "terminal-export-file-exists",
+                            path = file_path.display().to_string()
+                        )
                     }
                     _ => {
-                        format!("Failed to export to {}: {}", file_path.display(), e)
+                        crate::t!(
+                            "terminal-export-failed",
+                            path = file_path.display().to_string(),
+                            error = e.to_string()
+                        )
                     }
                 };
 
@@ -6201,8 +6208,9 @@ impl Input {
                 let window_id = ctx.window_id();
                 ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
                     toast_stack.add_ephemeral_toast(
-                        DismissibleToast::error(format!(
-                            "Cannot run `{truncated_command}` (command already running)."
+                        DismissibleToast::error(crate::t!(
+                            "terminal-input-command-already-running",
+                            command = truncated_command.to_string()
                         )),
                         window_id,
                         ctx,
@@ -6904,13 +6912,16 @@ impl Input {
         // Emit the a11y content as the last step so that it overwrites any of the a11y content
         // emitted by the editor (if multiple `AccessibilityContent`s are emitted within the same
         // event loop, the last one wins).
-        let mut accessibility_text = format!("Workflow command {} inserted.", &command_to_insert);
+        let mut accessibility_text = crate::t!(
+            "terminal-workflow-a11y-inserted",
+            command = command_to_insert.to_string()
+        );
         if let Some(a11y_content) = self.selected_workflow_a11y_text(ctx) {
             let _ = write!(accessibility_text, " {a11y_content}");
         }
         ctx.emit_a11y_content(AccessibilityContent::new(
             accessibility_text,
-            "Press shift-tab to select the next workflow argument",
+            crate::t!("terminal-workflow-a11y-next-argument"),
             WarpA11yRole::UserAction,
         ));
 
@@ -7009,8 +7020,12 @@ impl Input {
             .as_ref()
             .and_then(|selected_workflow_state| {
                 selected_workflow_state.more_info_view.read(ctx, |view, _| {
-                    view.selected_argument()
-                        .map(|argument| format!("Selected Workflow argument {}", argument.name()))
+                    view.selected_argument().map(|argument| {
+                        crate::t!(
+                            "terminal-workflow-a11y-selected-argument",
+                            name = argument.name().to_string()
+                        )
+                    })
                 })
             })
     }
@@ -7262,7 +7277,7 @@ impl Input {
                 self.try_execute_command(&command, ctx);
 
                 ctx.emit_a11y_content(AccessibilityContent::new_without_help(
-                    format!("Executed: {command}"),
+                    crate::t!("terminal-a11y-executed", command = command.to_string()),
                     WarpA11yRole::UserAction,
                 ));
             }
@@ -9891,9 +9906,9 @@ impl Input {
                     // Show voice status as placeholder when the buffer is empty.
                     if self.editor.as_ref(ctx).is_empty(ctx) {
                         let placeholder = if *is_listening {
-                            "Listening..."
+                            crate::t!("terminal-voice-listening")
                         } else {
-                            "Transcribing..."
+                            crate::t!("terminal-voice-transcribing")
                         };
                         self.editor.update(ctx, |editor, ctx| {
                             editor.set_placeholder_text(placeholder, ctx);
@@ -14341,9 +14356,9 @@ impl TypedActionView for Input {
                     let window_id = ctx.window_id();
                     ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
                         toast_stack.add_ephemeral_toast(
-                            DismissibleToast::error(
-                                "Cannot start a new conversation while agent is monitoring a command.".to_string()
-                            ),
+                            DismissibleToast::error(crate::t!(
+                                "terminal-cannot-start-conversation-monitoring"
+                            )),
                             window_id,
                             ctx,
                         );

@@ -49,7 +49,7 @@ pub fn render_aws_bedrock_login_banner(
             variant: InlineBannerTextButtonVariant::Secondary,
         },
         InlineBannerTextButton {
-            text: "Log into AWS".to_owned(),
+            text: crate::t!("terminal-aws-log-in"),
             text_color: active_ui_text_color,
             button_state: InlineBannerButtonState {
                 on_click_event: TerminalAction::AwsBedrockLoginBanner(
@@ -70,7 +70,7 @@ pub fn render_aws_bedrock_login_banner(
 
     // Use sub_text_color for description to differentiate from title
     let description_text = warpui::elements::Text::new(
-        "AWS Bedrock support is enabled for this local workspace.",
+        crate::t!("terminal-aws-bedrock-enabled"),
         appearance.ui_font_family(),
         appearance.monospace_font_size() - 2.,
     )
@@ -81,7 +81,7 @@ pub fn render_aws_bedrock_login_banner(
         InlineBannerStyle::Recommendation,
         appearance,
         InlineBannerContent {
-            title: "Use AWS Bedrock?".to_string(),
+            title: crate::t!("terminal-aws-bedrock-title"),
             content: Some(vec![description_text]),
             buttons,
             close_button: Some(close_button),

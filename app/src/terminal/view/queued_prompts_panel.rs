@@ -49,12 +49,6 @@ use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme
 const MAX_PROMPT_LINES: f32 = 5.;
 /// Max characters shown in a row's single-line preview before truncation.
 const PROMPT_PREVIEW_MAX_CHARS: usize = 500;
-const SEND_NOW_PENDING_LRC_TOOLTIP: &str =
-    "Prompts cannot be sent until the full terminal use agent is initialized.";
-const SEND_NOW_AS_READ_ONLY_VIEWER_TOOLTIP: &str = "Read-only viewers cannot send prompts.";
-/// Suffix on rows auto-queued during an agent-requested long-running command, which fire
-/// when that command completes rather than at the end of the full response.
-const LRC_AUTO_QUEUE_ROW_SUFFIX: &str = "(queued until the command finishes)";
 
 /// Returns the position-cache id used to look up a row's bounding rect during a drag.
 /// Indexed by the row's current visual index so swaps maintain stable lookups.
@@ -383,9 +377,9 @@ impl QueuedPromptsPanelView {
             let disabled_for_pending_lrc = *origin == QueuedQueryOrigin::PendingLrcAutoQueue;
             let disabled = disabled_for_pending_lrc || !self.can_send_prompt;
             let tooltip: String = if disabled_for_pending_lrc {
-                SEND_NOW_PENDING_LRC_TOOLTIP.to_owned()
+                crate::t!("terminal-queued-send-pending-lrc")
             } else if !self.can_send_prompt {
-                SEND_NOW_AS_READ_ONLY_VIEWER_TOOLTIP.to_owned()
+                crate::t!("terminal-queued-read-only-viewer")
             } else if lrc_subagent_in_progress {
                 crate::t!("queued-prompt-tooltip-send-now-lrc")
             } else {
@@ -954,14 +948,18 @@ fn render_header(
             );
             row.add_child(Container::new(keycap).with_margin_left(4.).finish());
             row.add_child(
-                Text::new("to send", ui_font_family, ui_font_size)
-                    .with_style(Properties {
-                        style: Style::Normal,
-                        weight: Weight::Normal,
-                    })
-                    .with_color(sub_text_color)
-                    .with_selectable(false)
-                    .finish(),
+                Text::new(
+                    crate::t!("terminal-queued-to-send"),
+                    ui_font_family,
+                    ui_font_size,
+                )
+                .with_style(Properties {
+                    style: Style::Normal,
+                    weight: Weight::Normal,
+                })
+                .with_color(sub_text_color)
+                .with_selectable(false)
+                .finish(),
             );
         }
         let row = row.finish();
@@ -1094,8 +1092,10 @@ fn render_row(props: RenderRowProps<'_>, app: &AppContext) -> Box<dyn Element> {
                 || origin == QueuedQueryOrigin::PendingLrcAutoQueue
             {
                 let suffix_color: ColorU = theme.sub_text_color(theme.surface_1()).into();
+                // Suffix on rows auto-queued during an agent-requested long-running command,
+                // which fire when that command completes rather than at the end of the response.
                 let suffix = Text::new(
-                    LRC_AUTO_QUEUE_ROW_SUFFIX.to_owned(),
+                    crate::t!("terminal-queued-until-command-finishes"),
                     appearance.ui_font_family(),
                     queued_input_font_size,
                 )
@@ -1203,5 +1203,5 @@ fn render_row(props: RenderRowProps<'_>, app: &AppContext) -> Box<dyn Element> {
 
 /// Returns the user-visible header label for `count` queued prompts.
 fn header_label_text(count: usize) -> String {
-    format!("{count} queued")
+    crate::t!("terminal-queued-count", count = count)
 }

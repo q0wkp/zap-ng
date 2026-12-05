@@ -230,6 +230,6 @@ impl SearchItem for PromptSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Prompt: {}", self.name)
+        crate::t!("terminal-a11y-prompt", name = self.name.clone())
     }
 }

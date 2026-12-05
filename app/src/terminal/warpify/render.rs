@@ -44,7 +44,7 @@ pub const SUBSHELL_DOCS_URL: &str = "";
 pub const LEFT_STRIPE_WIDTH: f32 = 5.;
 
 pub fn build_header_row(
-    text: &'static str,
+    text: impl Into<std::borrow::Cow<'static, str>>,
     icon: Icon,
     theme: &WarpTheme,
     appearance: &Appearance,
@@ -83,7 +83,7 @@ pub fn apply_spacing_styles(header_row: Container) -> Container {
 
 /// UI helper to render the header of an SSH rich content block.
 pub fn header_row(
-    text: &'static str,
+    text: impl Into<std::borrow::Cow<'static, str>>,
     icon: Icon,
     theme: &WarpTheme,
     appearance: &Appearance,
@@ -188,7 +188,7 @@ pub fn render_never_warpify_ssh_link(
     let link = appearance
         .ui_builder()
         .link(
-            "Never Warpify this host".into(),
+            crate::t!("terminal-warpify-never-this-host"),
             None,
             Some(Box::new({
                 let ssh_host = ssh_host.clone();

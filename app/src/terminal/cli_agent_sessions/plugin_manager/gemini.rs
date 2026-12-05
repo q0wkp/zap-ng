@@ -104,7 +104,7 @@ impl CliAgentPluginManager for GeminiPluginManager {
         if still_outdated {
             log.push_str("Post-update version check: plugin is still outdated\n");
             return Err(PluginInstallError {
-                message: "Plugin update did not take effect".to_owned(),
+                message: crate::t!("terminal-plugin-update-no-effect"),
                 log,
             });
         }
@@ -112,11 +112,15 @@ impl CliAgentPluginManager for GeminiPluginManager {
     }
 
     fn install_success_message(&self) -> &'static str {
-        "ZapNG plugin installed. Please restart Gemini CLI to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> =
+            std::sync::LazyLock::new(|| crate::t_static!("terminal-plugin-gemini-installed"));
+        *MESSAGE
     }
 
     fn update_success_message(&self) -> &'static str {
-        "ZapNG plugin updated. Please restart Gemini CLI to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> =
+            std::sync::LazyLock::new(|| crate::t_static!("terminal-plugin-gemini-updated"));
+        *MESSAGE
     }
 
     fn install_instructions(&self) -> &'static PluginInstructions {

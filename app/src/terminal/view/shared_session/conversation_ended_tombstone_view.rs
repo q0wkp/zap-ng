@@ -286,7 +286,7 @@ impl ConversationEndedTombstoneView {
 
         if is_transcript {
             return Text::new(
-                "You're viewing a snapshot",
+                crate::t!("terminal-tombstone-viewing-snapshot"),
                 appearance.overline_font_family(),
                 appearance.monospace_font_size(),
             )
@@ -318,7 +318,7 @@ impl ConversationEndedTombstoneView {
             .display_data
             .title
             .clone()
-            .unwrap_or_else(|| "Agent task".to_string());
+            .unwrap_or_else(|| crate::t!("terminal-tombstone-agent-task"));
         Flex::row()
             .with_main_axis_size(MainAxisSize::Min)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
@@ -345,8 +345,7 @@ impl ConversationEndedTombstoneView {
         let theme = appearance.theme();
         Container::new(
             Text::new(
-                "This shared conversation shows the state when you opened it. \
-                 If the agent is still running, refresh to see the latest progress.",
+                crate::t!("terminal-tombstone-snapshot-subtitle"),
                 appearance.overline_font_family(),
                 appearance.monospace_font_size(),
             )
@@ -364,24 +363,39 @@ impl ConversationEndedTombstoneView {
 
         if let Some(dir) = &self.display_data.working_directory {
             let display_dir = home_relative_path(Path::new(dir));
-            parts.push(format!("Directory: {display_dir}"));
+            parts.push(crate::t!(
+                "terminal-tombstone-directory",
+                value = display_dir.to_string()
+            ));
         }
 
         if let Some(source) = &self.display_data.source {
-            parts.push(format!("Source: {source}"));
+            parts.push(crate::t!(
+                "terminal-tombstone-source",
+                value = source.to_string()
+            ));
         }
 
         if let Some(skill) = &self.display_data.skill_name {
-            parts.push(format!("Skill: {skill}"));
+            parts.push(crate::t!(
+                "terminal-tombstone-skill",
+                value = skill.to_string()
+            ));
         }
 
         if let Some(run_time) = &self.display_data.run_time {
-            parts.push(format!("Run time: {run_time}"));
+            parts.push(crate::t!(
+                "terminal-tombstone-run-time",
+                value = run_time.to_string()
+            ));
         }
 
         if !UserWorkspaces::as_ref(app).is_byo_api_key_enabled() {
             if let Some(credits) = &self.display_data.credits {
-                parts.push(format!("Credits used: {credits}"));
+                parts.push(crate::t!(
+                    "terminal-tombstone-credits-used",
+                    value = credits.to_string()
+                ));
             }
         }
 

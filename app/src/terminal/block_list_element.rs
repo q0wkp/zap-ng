@@ -3435,9 +3435,9 @@ impl Element for BlockListElement {
                     // we want to show different text in the separator if this is an individual conversation
                     // restored from the command palette
                     let banner_intro_text = if is_historical_conversation_restoration {
-                        "Conversation restored".to_string()
+                        crate::t!("terminal-separator-conversation-restored")
                     } else {
-                        "Previous session".to_string()
+                        crate::t!("terminal-separator-previous-session")
                     };
 
                     let separator_text =

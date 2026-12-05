@@ -588,14 +588,11 @@ impl TerminalView {
         button
             .with_tooltip(move || {
                 let tooltip_text = if is_open {
-                    "Hide details"
+                    crate::t!("terminal-hide-details")
                 } else {
-                    "Show details"
+                    crate::t!("terminal-show-details")
                 };
-                ui_builder
-                    .tool_tip(tooltip_text.to_string())
-                    .build()
-                    .finish()
+                ui_builder.tool_tip(tooltip_text).build().finish()
             })
             .build()
             .on_click(|ctx, _, _| {

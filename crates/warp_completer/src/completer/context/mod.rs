@@ -67,6 +67,21 @@ pub trait CompletionContext: Send + Sync {
         None
     }
 
+    /// The description shown beside an alias in the completions menu.
+    fn alias_description(&self, command: &str) -> String {
+        format!("Alias for \"{command}\"")
+    }
+
+    /// The description shown beside a shell function in the completions menu.
+    fn shell_function_description(&self) -> String {
+        "Shell function".to_string()
+    }
+
+    /// The description shown beside a shell builtin in the completions menu.
+    fn shell_builtin_description(&self) -> String {
+        "Shell builtin".to_string()
+    }
+
     /// Returns the command that an alias expands to, if one exists.
     ///
     /// It's generally incorrect to implement this and not [`CompletionContext::aliases`]

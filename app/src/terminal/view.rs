@@ -763,19 +763,19 @@ pub enum NotificationsTrigger {
 }
 
 impl NotificationsTrigger {
-    pub fn discovery_banner_copy(&self) -> &'static str {
+    pub fn discovery_banner_copy(&self) -> String {
         match self {
             NotificationsTrigger::LongRunningCommand(..) => {
-                "ZapNG can notify you when long-running commands finish."
+                crate::t!("terminal-notify-discovery-long-running")
             }
             NotificationsTrigger::AgentTaskCompleted(..) => {
-                "ZapNG can notify you when an agent finishes responding."
+                crate::t!("terminal-notify-discovery-agent-finished")
             }
             NotificationsTrigger::NeedsAttention => {
-                "ZapNG can notify you when a command or agent needs your attention."
+                crate::t!("terminal-notify-discovery-needs-attention")
             }
             NotificationsTrigger::PasswordPrompt => {
-                "ZapNG can notify you when you're prompted to enter a password."
+                crate::t!("terminal-notify-discovery-password")
             }
         }
     }
@@ -802,12 +802,6 @@ impl NotificationsTrigger {
 
         let (title_suffix, body_prefix) = match self {
             LongRunningCommand(command_succeeded, block_duration) => {
-                let status = if *command_succeeded {
-                    "finished"
-                } else {
-                    "failed"
-                };
-
                 let duration_seconds = block_duration.as_secs_f32();
                 let duration_seconds = if duration_seconds >= 1. {
                     format!("{}", duration_seconds.round() as usize)
@@ -815,22 +809,32 @@ impl NotificationsTrigger {
                     format!("{duration_seconds:.1}")
                 };
 
-                (
-                    format!(" {status} after {duration_seconds}s"),
-                    "Latest output: ".to_string(),
-                )
+                let title_suffix = if *command_succeeded {
+                    crate::t!("terminal-notify-finished-after", seconds = duration_seconds)
+                } else {
+                    crate::t!("terminal-notify-failed-after", seconds = duration_seconds)
+                };
+                (title_suffix, crate::t!("terminal-notify-latest-output"))
             }
             AgentTaskCompleted(command_succeeded) => {
                 if *command_succeeded {
-                    (" finished".to_string(), "Latest output: ".to_string())
+                    (
+                        crate::t!("terminal-notify-finished"),
+                        crate::t!("terminal-notify-latest-output"),
+                    )
                 } else {
-                    (" failed".to_string(), "Error: ".to_string())
+                    (
+                        crate::t!("terminal-notify-failed"),
+                        crate::t!("terminal-notify-error-prefix"),
+                    )
                 }
             }
-            NotificationsTrigger::NeedsAttention => (" blocked".to_string(), "".to_string()),
+            NotificationsTrigger::NeedsAttention => {
+                (crate::t!("terminal-notify-blocked"), "".to_string())
+            }
             PasswordPrompt => (
-                " is waiting for a password".to_string(),
-                "Latest output: ".to_string(),
+                crate::t!("terminal-notify-waiting-password"),
+                crate::t!("terminal-notify-latest-output"),
             ),
         };
 
@@ -3808,7 +3812,7 @@ impl TerminalView {
                 // TODO(Linear PLAT-512): update Banner to support generic event type.
                 vec![
                     BannerTextButton::new(
-                        String::from("Yes, use Emacs-style bindings"),
+                        crate::t!("terminal-emacs-bindings-yes"),
                         Rc::new(|event_ctx, _app_ctx, _| {
                             event_ctx.dispatch_typed_action(
                                 BannerAction::<TerminalAction>::Dismiss(DismissalType::Temporary),
@@ -3816,7 +3820,7 @@ impl TerminalView {
                         }),
                     ),
                     BannerTextButton::new(
-                        String::from("No, keep IDE bindings"),
+                        crate::t!("terminal-emacs-bindings-no"),
                         Rc::new(|event_ctx, _app_ctx, _| {
                             event_ctx.dispatch_typed_action(
                                 BannerAction::<TerminalAction>::Dismiss(DismissalType::Permanent),
@@ -3837,16 +3841,16 @@ impl TerminalView {
 
         let osc52_clipboard_blocked_banner = ctx.add_typed_action_view(|_| {
             Banner::<TerminalAction>::new_with_buttons(
-                BannerTextContent::plain_text(
-                    "A terminal program tried to access your clipboard. This is disabled by default for security reasons.",
-                ),
+                BannerTextContent::plain_text(crate::t!("terminal-osc52-blocked")),
                 vec![
                     BannerTextButton::new(
-                        "Allow".to_string(),
+                        crate::t!("terminal-osc52-allow"),
                         Rc::new(|event_ctx, _ctx, _position| {
-                            event_ctx.dispatch_typed_action(BannerAction::<TerminalAction>::Action(
-                                TerminalAction::Osc52AllowBlockedClipboardOperation,
-                            ));
+                            event_ctx.dispatch_typed_action(
+                                BannerAction::<TerminalAction>::Action(
+                                    TerminalAction::Osc52AllowBlockedClipboardOperation,
+                                ),
+                            );
                         }),
                     ),
                     BannerTextButton::new(
@@ -4353,7 +4357,7 @@ impl TerminalView {
                             me.show_ssh_remote_server_failed_banner(
                                 *session_id,
                                 remote_server::transport::UserFacingError {
-                                    body: "Failed to start SSH extension".into(),
+                                    body: crate::t!("terminal-ssh-ext-stage-launch"),
                                     detail: if error.is_empty() {
                                         None
                                     } else {
@@ -4436,7 +4440,8 @@ impl TerminalView {
                             log::warn!("Remote server install failed: {error:#}");
                             me.show_ssh_remote_server_failed_banner(
                                 *session_id,
-                                error.user_facing_error(
+                                ssh_remote_server_failed_banner::localized_user_facing_error(
+                                    error,
                                     remote_server::transport::SetupStage::InstallBinary,
                                 ),
                                 ctx,
@@ -4471,7 +4476,8 @@ impl TerminalView {
                             log::warn!("Remote server binary check failed: {error:#}");
                             me.show_ssh_remote_server_failed_banner(
                                 *session_id,
-                                error.user_facing_error(
+                                ssh_remote_server_failed_banner::localized_user_facing_error(
+                                    error,
                                     remote_server::transport::SetupStage::CheckBinary,
                                 ),
                                 ctx,
@@ -5181,7 +5187,7 @@ impl TerminalView {
                     let block_id = BlockId::from(block.id().to_string());
                     let suggestion = AgentModePromptSuggestion::Success(PromptSuggestion {
                         id: Uuid::new_v4().to_string(),
-                        label: Some("Execute this plan".to_string()),
+                        label: Some(crate::t!("terminal-execute-plan-label")),
                         prompt: "Execute this plan".to_string(),
                         coding_query_context: None,
                         static_prompt_suggestion_name: Some("EXECUTE_CREATED_PLAN".to_string()),
@@ -7275,21 +7281,23 @@ impl TerminalView {
                 .get_pending_action(app)
                 .map(|action| match &action.action {
                     AIAgentActionType::RequestCommandOutput { command, .. } => {
-                        format!("Oz needs your permission to run `{command}`")
+                        crate::t!(
+                            "terminal-agent-permission-run-command",
+                            command = command.to_string()
+                        )
                     }
                     AIAgentActionType::ReadFiles(..) => {
-                        "Oz needs your permission to read files".to_string()
+                        crate::t!("terminal-agent-permission-read-files")
                     }
                     AIAgentActionType::RequestFileEdits { .. } => {
-                        "Oz needs your permission to edit a file".to_string()
+                        crate::t!("terminal-agent-permission-edit-file")
                     }
                     AIAgentActionType::WriteToLongRunningShellCommand { .. } => {
-                        "Oz needs your permission to interact with a running shell command"
-                            .to_string()
+                        crate::t!("terminal-agent-permission-shell-command")
                     }
-                    _ => "Oz needs your confirmation to continue".to_string(),
+                    _ => crate::t!("terminal-agent-needs-confirmation"),
                 })
-                .unwrap_or("Oz needs your confirmation to continue".to_string());
+                .unwrap_or_else(|| crate::t!("terminal-agent-needs-confirmation"));
             return Some(AIBlockNotificationSummary {
                 success: false,
                 title,
@@ -7346,7 +7354,7 @@ impl TerminalView {
                     _ => Some(AIBlockNotificationSummary {
                         success: false,
                         title,
-                        description: "An unknown error occurred".to_string(),
+                        description: crate::t!("terminal-agent-unknown-error"),
                     }),
                 }
             }
@@ -9246,12 +9254,15 @@ impl TerminalView {
         }
 
         let a11y_message = match &warpify_keybinding {
-            Some(keystroke) => format!(
-                "You can press {} to Warpify this {} for more ZapNG features.",
-                keystroke.displayed(),
-                lowercase_title
+            Some(keystroke) => crate::t!(
+                "terminal-warpify-a11y-press-key",
+                key = keystroke.displayed(),
+                kind = lowercase_title.to_string()
             ),
-            None => format!("You can Warpify this {lowercase_title} for more ZapNG features."),
+            None => crate::t!(
+                "terminal-warpify-a11y-hint",
+                kind = lowercase_title.to_string()
+            ),
         };
 
         model
@@ -9261,7 +9272,7 @@ impl TerminalView {
             )));
 
         let a11y_content = AccessibilityContent::new(
-            format!("{title} recognized."),
+            crate::t!("terminal-warpify-a11y-recognized", kind = title.to_string()),
             a11y_message,
             WarpA11yRole::TextRole,
         );
@@ -9377,7 +9388,7 @@ impl TerminalView {
 
         let a11y_content = AccessibilityContent::new(
             trigger.discovery_banner_copy(),
-            "You can enable notifications through the command palette.",
+            crate::t!("terminal-notify-a11y-enable-via-palette"),
             WarpA11yRole::TextRole,
         );
         ctx.emit_a11y_content(a11y_content);
@@ -9411,12 +9422,12 @@ impl TerminalView {
             .notifications_error_banner
             .error
             .as_ref()
-            .map(|e| e.notifications_error_banner_title())
-            .unwrap_or("Error sending notification");
+            .map(|e| e.notifications_error_banner_title().to_string())
+            .unwrap_or_else(|| crate::t!("terminal-notify-a11y-error-sending"));
 
         let a11y_content = AccessibilityContent::new(
             banner_title,
-            "Make sure you have enabled access for ZapNG notifications in System Preferences.",
+            crate::t!("terminal-notify-a11y-check-system-settings"),
             WarpA11yRole::TextRole,
         );
         ctx.emit_a11y_content(a11y_content);
@@ -11878,8 +11889,9 @@ impl TerminalView {
                 }
 
                 if self.is_navigated_away_from_window(ctx) {
-                    let notification_title =
-                        title.clone().unwrap_or_else(|| "Notification".to_string());
+                    let notification_title = title
+                        .clone()
+                        .unwrap_or_else(|| crate::t!("terminal-notify-fallback-title"));
                     let notification = BlockNotification {
                         title: notification_title,
                         body: body.clone(),
@@ -13651,8 +13663,11 @@ impl TerminalView {
             });
 
             let a11y_content = AccessibilityContent::new(
-                format!("Suggested corrected command: {}", correction.command),
-                "Press right arrow to insert or keep editing to ignore",
+                crate::t!(
+                    "terminal-correction-a11y-suggested",
+                    command = correction.command.clone()
+                ),
+                crate::t!("terminal-correction-a11y-help"),
                 WarpA11yRole::HelpRole,
             );
             ctx.emit_a11y_content(a11y_content);
@@ -20280,7 +20295,7 @@ impl TerminalView {
                     let password_trigger = NotificationsTrigger::NeedsAttention;
                     let notification_content = password_trigger.create_notification_content(
                         active_block.command_to_string(),
-                        "Command is waiting for a password".to_string(),
+                        crate::t!("terminal-notify-command-waiting-password"),
                     );
                     ctx.emit(Event::SendNotification(notification_content));
                     send_telemetry_from_ctx!(
@@ -21062,21 +21077,17 @@ impl TerminalView {
             return;
         }
         let text = match blocked_type {
-            Osc52ClipboardBlockedType::Write => {
-                "A terminal program tried to write to your clipboard. This is disabled by default for security reasons, to protect against malicious software."
-            }
-            Osc52ClipboardBlockedType::Read => {
-                "A terminal program tried to read your clipboard. This is disabled by default for security reasons, to protect against malicious software."
-            }
+            Osc52ClipboardBlockedType::Write => crate::t!("terminal-osc52-blocked-write"),
+            Osc52ClipboardBlockedType::Read => crate::t!("terminal-osc52-blocked-read"),
         };
         let button_label = match blocked_type {
-            Osc52ClipboardBlockedType::Write => "Allow clipboard writes",
-            Osc52ClipboardBlockedType::Read => "Allow clipboard reads and writes",
+            Osc52ClipboardBlockedType::Write => crate::t!("terminal-osc52-allow-writes"),
+            Osc52ClipboardBlockedType::Read => crate::t!("terminal-osc52-allow-reads-and-writes"),
         };
         self.osc52_clipboard_blocked_banner
             .update(ctx, |banner, ctx| {
                 banner.set_content(BannerTextContent::plain_text(text), ctx);
-                banner.set_action_button_label(0, button_label, ctx);
+                banner.set_action_button_label(0, &button_label, ctx);
             });
         self.osc52_clipboard_blocked_type = Some(blocked_type);
         ctx.notify();
@@ -22107,11 +22118,21 @@ impl TerminalView {
             Some(block) => block,
         };
 
+        let timestamp_format = crate::t!("terminal-block-timestamp-format");
         let start = block.start_ts().map_or_else(String::new, |b| {
-            format!("Started at: {}", b.format("%a %b %-d at %-I:%M:%S %p"))
+            crate::t!(
+                "terminal-block-started-at",
+                time = b.format(&timestamp_format).to_string()
+            )
         });
         let end = block.completed_ts().map_or_else(String::new, |b| {
-            format!("\nCompleted at: {}", b.format("%a %b %-d at %-I:%M:%S %p"))
+            format!(
+                "\n{}",
+                crate::t!(
+                    "terminal-block-completed-at",
+                    time = b.format(&timestamp_format).to_string()
+                )
+            )
         });
         format!("{start}{end}")
     }
@@ -22406,7 +22427,7 @@ impl TerminalView {
         render_hoverable_block_button(
             icon,
             Some(ToolbeltButtonTooltip {
-                label: "Bookmark this block to quickly scroll to it".to_string(),
+                label: crate::t!("terminal-block-bookmark-tooltip"),
                 tool_tip_below_button,
             }),
             false,
@@ -22466,9 +22487,9 @@ impl TerminalView {
                         && input_mode.is_inverted_blocklist()
                         && is_long_running_command
                     {
-                        "Lock scrolling at bottom of block".to_string()
+                        crate::t!("terminal-block-lock-scroll-bottom")
                     } else {
-                        "Jump to the bottom of this block".to_string()
+                        crate::t!("terminal-block-jump-to-bottom")
                     };
 
                     let tool_tip = appearance
@@ -24012,19 +24033,30 @@ impl TerminalView {
         let model = self.model.lock();
         model.block_list().block_at(index).map(|block| {
             let status = if block.has_failed() {
-                format!("failed, status code {}", block.exit_code().value())
+                crate::t!(
+                    "terminal-block-a11y-failed",
+                    code = block.exit_code().value()
+                )
             } else if block.is_background() {
-                "background".to_string()
+                crate::t!("terminal-block-a11y-background")
             } else if block.is_done() {
-                "succeeded".to_string()
+                crate::t!("terminal-block-a11y-succeeded")
             } else {
-                "in progress".to_string()
+                crate::t!("terminal-block-a11y-in-progress")
             };
             AccessibilityContent::new(
-                format!("Block {index}: {}, {}.\n", block.command_to_string(), status),
+                format!(
+                    "{}\n",
+                    crate::t!(
+                        "terminal-block-a11y-summary",
+                        index = index.to_string(),
+                        command = block.command_to_string(),
+                        status = status
+                    )
+                ),
                 // TODO (a11y) Keybindings should be taken from the actual user's
                 // configuration
-                "Press cmd-C to read and copy both command and output, and cmd-option-shift-C to read and copy output only. Press cmd-B to bookmark the block: you could navigate between bookmarked blocks quickly using option-up and option-down.",
+                crate::t!("terminal-block-a11y-help"),
                 WarpA11yRole::TextRole,
             )
         })
@@ -24396,10 +24428,7 @@ impl TerminalView {
     ) {
         ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
             toast_stack.add_ephemeral_toast(
-                DismissibleToast::error(
-                    "Can not invoke environment variable subshell in a non-local session"
-                        .to_owned(),
-                ),
+                DismissibleToast::error(crate::t!("terminal-env-var-subshell-non-local")),
                 window_id,
                 ctx,
             );
@@ -25010,7 +25039,7 @@ impl TypedActionView for TerminalView {
             }
             BookmarkBlock(_) | BookmarkSelectedBlock => {
                 Custom(AccessibilityContent::new_without_help(
-                    "Toggle Bookmark block",
+                    crate::t!("terminal-a11y-toggle-bookmark"),
                     WarpA11yRole::TextRole,
                 ))
             }
@@ -25020,8 +25049,10 @@ impl TypedActionView for TerminalView {
                     .tail()
                     .and_then(|index| self.selected_block_accessibility_content(index))
                 {
-                    let num_selected_text =
-                        format!("Selected {} blocks.", self.num_non_hidden_selected_blocks());
+                    let num_selected_text = crate::t!(
+                        "terminal-a11y-selected-blocks",
+                        count = self.num_non_hidden_selected_blocks()
+                    );
                     content.value = format!("{}\n{}", num_selected_text, content.value);
                     Custom(content)
                 } else {
@@ -25029,40 +25060,40 @@ impl TypedActionView for TerminalView {
                 }
             }
             SelectAllBlocks => Custom(AccessibilityContent::new_without_help(
-                format!(
-                    "Selected all {} blocks.",
-                    self.num_non_hidden_selected_blocks()
+                crate::t!(
+                    "terminal-a11y-selected-all-blocks",
+                    count = self.num_non_hidden_selected_blocks()
                 ),
                 WarpA11yRole::TextRole,
             )),
             ScrollToBottomOfSelectedBlocks => Custom(AccessibilityContent::new_without_help(
-                "Scrolled to bottom of selected block".to_string(),
+                crate::t!("terminal-a11y-scrolled-bottom-selected"),
                 WarpA11yRole::TextRole,
             )),
             ScrollToTopOfSelectedBlocks => Custom(AccessibilityContent::new_without_help(
-                "Scrolled to top of selected block".to_string(),
+                crate::t!("terminal-a11y-scrolled-top-selected"),
                 WarpA11yRole::TextRole,
             )),
             ScrollToBottomOfOverhangingBlock(_) => Custom(AccessibilityContent::new_without_help(
-                "Scrolled to bottom of bottommost visible block".to_string(),
+                crate::t!("terminal-a11y-scrolled-bottom-visible"),
                 WarpA11yRole::TextRole,
             )),
             CopyOutputs => {
                 let mut outputs = vec![];
                 self.with_non_hidden_selected_blocks(
                     |block| {
-                        outputs.push(format!(
-                            "Block {}.\nOutput: {}",
-                            block.index(),
-                            block.output_to_string()
+                        outputs.push(crate::t!(
+                            "terminal-a11y-block-output",
+                            index = block.index().to_string(),
+                            output = block.output_to_string()
                         ));
                     },
                     ctx,
                 );
-                let text = format!(
-                    "Copied {} block outputs.\n{}",
-                    outputs.len(),
-                    outputs.join("\n")
+                let text = crate::t!(
+                    "terminal-a11y-copied-outputs",
+                    count = outputs.len(),
+                    outputs = outputs.join("\n")
                 );
                 Custom(AccessibilityContent::new_without_help(
                     text,
@@ -25073,16 +25104,20 @@ impl TypedActionView for TerminalView {
                 let mut blocks = vec![];
                 self.with_non_hidden_selected_blocks(
                     |block| {
-                        blocks.push(format!(
-                            "Block {}: {}. Output: {}",
-                            block.index(),
-                            block.command_to_string(),
-                            block.output_to_string()
+                        blocks.push(crate::t!(
+                            "terminal-a11y-block-command-output",
+                            index = block.index().to_string(),
+                            command = block.command_to_string(),
+                            output = block.output_to_string()
                         ));
                     },
                     ctx,
                 );
-                let text = format!("Copied {} blocks.\n{}", blocks.len(), blocks.join("\n"));
+                let text = crate::t!(
+                    "terminal-a11y-copied-blocks",
+                    count = blocks.len(),
+                    blocks = blocks.join("\n")
+                );
                 Custom(AccessibilityContent::new_without_help(
                     text,
                     WarpA11yRole::TextRole,
@@ -25108,19 +25143,22 @@ impl TypedActionView for TerminalView {
                 ))
             }
             OpenBlockFilterEditor(block_index) => Custom(AccessibilityContent::new_without_help(
-                format!("Open block filter editor for block {block_index}"),
+                crate::t!(
+                    "terminal-a11y-open-block-filter",
+                    index = block_index.to_string()
+                ),
                 WarpA11yRole::TextRole,
             )),
             ShowInitializationBlock => Custom(AccessibilityContent::new_without_help(
-                "Showed initialization block",
+                crate::t!("terminal-a11y-showed-init-block"),
                 WarpA11yRole::TextareaRole,
             )),
             ShowWarpifySettings => Custom(AccessibilityContent::new_without_help(
-                "Opened Warpify Settings",
+                crate::t!("terminal-a11y-opened-warpify-settings"),
                 WarpA11yRole::ButtonRole,
             )),
             OpenFilesPalette { .. } => Custom(AccessibilityContent::new_without_help(
-                "Opened file search palette",
+                crate::t!("terminal-a11y-opened-file-search"),
                 WarpA11yRole::ButtonRole,
             )),
             InsertCommandCorrection { .. }
@@ -25186,28 +25224,27 @@ impl TypedActionView for TerminalView {
             OpenCodeInWarp { .. } => ActionAccessibilityContent::from_debug(),
             OpenInWarpBanner(action) => self.open_in_warp_banner_accessibility_content(*action),
             OpenAIBlockAttachedBlocksMenu { .. } => Custom(AccessibilityContent::new_without_help(
-                "Open list of blocks attached as context to this AI query.".to_owned(),
+                crate::t!("terminal-a11y-open-attached-blocks"),
                 WarpA11yRole::PopoverRole,
             )),
             OpenAIBlockOverflowMenu { .. } => Custom(AccessibilityContent::new_without_help(
-                "Open overflow menu with copy options for this AI block.".to_owned(),
+                crate::t!("terminal-a11y-open-ai-overflow"),
                 WarpA11yRole::PopoverRole,
             )),
             RewindAIConversation { .. } => Custom(AccessibilityContent::new_without_help(
-                "Show confirmation dialog to rewind to before this point in the AI conversation."
-                    .to_owned(),
+                crate::t!("terminal-a11y-rewind-confirm"),
                 WarpA11yRole::ButtonRole,
             )),
             ExecuteRewindAIConversation { .. } => Custom(AccessibilityContent::new_without_help(
-                "Execute rewind to before this point in the AI conversation.".to_owned(),
+                crate::t!("terminal-a11y-rewind-execute"),
                 WarpA11yRole::ButtonRole,
             )),
             SelectAIAttachedBlock(_) => Custom(AccessibilityContent::new_without_help(
-                "Click on a block attached as context to this AI query.".to_owned(),
+                crate::t!("terminal-a11y-click-attached-block"),
                 WarpA11yRole::ButtonRole,
             )),
             PickRepoToOpen => Custom(AccessibilityContent::new_without_help(
-                "Use file picker to select a git repository".to_owned(),
+                crate::t!("terminal-a11y-pick-repo"),
                 WarpA11yRole::PopoverRole,
             )),
             #[cfg(feature = "voice_input")]
@@ -25635,8 +25672,8 @@ impl TypedActionView for TerminalView {
                     keybinding_name_to_keystroke("terminal:warpify_subshell", ctx);
                 self.show_warpify_banner(
                     command.to_owned(),
-                    "Subshell",
-                    "subshell",
+                    &crate::t!("terminal-warpify-kind-subshell-title"),
+                    &crate::t!("terminal-warpify-kind-subshell"),
                     warpify_keybinding,
                     TelemetryEvent::ShowSubshellBanner,
                     ctx,
@@ -26143,9 +26180,9 @@ impl TypedActionView for TerminalView {
                             let window_id = ctx.window_id();
                             ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
                                 toast_stack.add_ephemeral_toast(
-                                    DismissibleToast::error(
-                                        "Bundled skills cannot be edited".to_string(),
-                                    ),
+                                    DismissibleToast::error(crate::t!(
+                                        "terminal-skills-bundled-not-editable"
+                                    )),
                                     window_id,
                                     ctx,
                                 );
@@ -26160,9 +26197,7 @@ impl TypedActionView for TerminalView {
                     let window_id = ctx.window_id();
                     ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
                         toast_stack.add_ephemeral_toast(
-                            DismissibleToast::error(
-                                "Editing skills is not supported in this build".to_string(),
-                            ),
+                            DismissibleToast::error(crate::t!("terminal-skills-edit-unsupported")),
                             window_id,
                             ctx,
                         );

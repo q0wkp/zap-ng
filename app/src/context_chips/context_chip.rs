@@ -168,11 +168,13 @@ pub enum ChipDisabledReason {
 impl ChipDisabledReason {
     pub fn tooltip_text(&self) -> String {
         match self {
-            Self::RequiresLocalSession => "Requires a local session".to_string(),
+            Self::RequiresLocalSession => crate::t!("terminal-chip-requires-local-session"),
             Self::RequiresExecutable { command } if command == "gh" => {
-                "Requires the GitHub CLI".to_string()
+                crate::t!("terminal-chip-requires-github-cli")
             }
-            Self::RequiresExecutable { command } => format!("Requires the `{command}` command"),
+            Self::RequiresExecutable { command } => {
+                crate::t!("terminal-chip-requires-command", command = command.clone())
+            }
         }
     }
 }

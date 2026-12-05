@@ -200,6 +200,7 @@ fn test_format_git_branch_command_changes_to_linked_worktree_path() {
 
 #[test]
 fn test_format_git_branch_command_reports_missing_linked_worktree_path() {
+    crate::i18n::init(Some("en"));
     let value = GitBranchOnClickValue {
         branch_name: "feature-a".to_string(),
         worktree_path: None,

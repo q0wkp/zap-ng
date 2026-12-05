@@ -224,7 +224,10 @@ impl TerminalView {
                 match &self.inline_banners_state.open_in_warp_banner {
                     Some(banner_state) => {
                         ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                            format!("Open {} in ZapNG", banner_state.target.path.display()),
+                            crate::t!(
+                                "terminal-open-in-zapng-a11y-open",
+                                path = banner_state.target.path.display().to_string()
+                            ),
                             WarpA11yRole::UserAction,
                         ))
                     }
@@ -233,14 +236,14 @@ impl TerminalView {
             }
             OpenInWarpBannerAction::Close => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    "Close View in ZapNG banner",
+                    crate::t!("terminal-open-in-zapng-a11y-close"),
                     WarpA11yRole::UserAction,
                 ))
             }
             OpenInWarpBannerAction::LearnMore => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new(
                     crate::t!("common-learn-more"),
-                    "Learn more about opening Markdown files in ZapNG",
+                    crate::t!("terminal-open-in-zapng-a11y-learn-more"),
                     WarpA11yRole::UserAction,
                 ))
             }

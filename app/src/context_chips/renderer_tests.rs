@@ -11,6 +11,7 @@ use crate::context_chips::{ChipAvailability, ChipDisabledReason, ContextChipKind
 
 #[test]
 fn test_constructor_availability_updates_disabled_state_and_tooltip_override() {
+    crate::i18n::init(Some("en"));
     let kind = ContextChipKind::ShellGitBranch;
     let chip = kind.to_chip().expect("chip definition should exist");
     let renderer = Renderer::new(

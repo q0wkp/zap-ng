@@ -54,7 +54,7 @@ impl OpenInWarpBannerState {
 fn file_title_text(openable_path: &OpenablePath) -> String {
     match openable_path.file_type {
         OpenableFileType::Markdown => {
-            "Did you know that ZapNG can directly display Markdown files?".to_string()
+            crate::t!("terminal-open-in-zapng-markdown")
         }
         OpenableFileType::Code | OpenableFileType::Text => {
             cfg_if::cfg_if! {
@@ -65,13 +65,13 @@ fn file_title_text(openable_path: &OpenablePath) -> String {
 
                     match language.as_ref().map(|language| language.display_name()) {
                         Some(display_name) => {
-                            format!("Did you know that ZapNG can directly edit {display_name} files?")
+                            crate::t!("terminal-open-in-zapng-language", language = display_name.to_string())
                         }
-                        None => "Did you know that ZapNG can directly edit code?".to_string(),
+                        None => crate::t!("terminal-open-in-zapng-code"),
                     }
                 } else {
                     // The `languages` crate is not available on WASM, so use a fallback message.
-                    "Did you know that ZapNG can directly edit code?".to_string()
+                    crate::t!("terminal-open-in-zapng-code")
                 }
             }
         }
@@ -84,12 +84,12 @@ pub fn render_open_in_warp_banner(
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     let button_text = match state.target.file_type {
-        OpenableFileType::Markdown => "View in ZapNG",
-        OpenableFileType::Code | OpenableFileType::Text => "Edit in ZapNG",
+        OpenableFileType::Markdown => crate::t!("terminal-open-in-zapng-view"),
+        OpenableFileType::Code | OpenableFileType::Text => crate::t!("terminal-open-in-zapng-edit"),
     };
 
     let open_button = InlineBannerTextButton {
-        text: button_text.to_string(),
+        text: button_text,
         text_color: appearance.theme().active_ui_text_color().into_solid(),
         button_state: InlineBannerButtonState {
             on_click_event: TerminalAction::OpenInWarpBanner(OpenInWarpBannerAction::OpenFile),

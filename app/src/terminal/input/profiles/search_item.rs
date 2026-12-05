@@ -185,7 +185,7 @@ impl SearchItem for ProfileSearchItem {
     fn accessibility_label(&self) -> String {
         match &self.kind {
             ProfileSearchItemKind::Profile { profile_name, .. } => {
-                format!("Profile: {profile_name}")
+                crate::t!("terminal-a11y-profile", name = profile_name.clone())
             }
             ProfileSearchItemKind::ManageProfiles => crate::t!("terminal-manage-profiles"),
         }

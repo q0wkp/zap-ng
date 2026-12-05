@@ -196,6 +196,9 @@ impl SearchItem for RepoSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Indexed repository: {}", self.display_name)
+        crate::t!(
+            "terminal-a11y-indexed-repo",
+            name = self.display_name.clone()
+        )
     }
 }

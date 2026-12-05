@@ -171,7 +171,7 @@ pub(crate) trait CliAgentPluginManager: Send + Sync {
     /// Default returns an error — only agents with `can_auto_install() == true` should override.
     async fn install(&self) -> Result<(), PluginInstallError> {
         Err(PluginInstallError {
-            message: "Auto-install not supported for this agent".to_owned(),
+            message: crate::t!("terminal-plugin-auto-install-unsupported"),
             log: String::new(),
         })
     }
@@ -180,19 +180,25 @@ pub(crate) trait CliAgentPluginManager: Send + Sync {
     /// Default returns an error — only agents with `can_auto_install() == true` should override.
     async fn update(&self) -> Result<(), PluginInstallError> {
         Err(PluginInstallError {
-            message: "Auto-update not supported for this agent".to_owned(),
+            message: crate::t!("terminal-plugin-auto-update-unsupported"),
             log: String::new(),
         })
     }
 
     /// Toast message shown after a successful auto-install.
     fn install_success_message(&self) -> &'static str {
-        "ZapNG plugin installed. Please restart the session to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> = std::sync::LazyLock::new(|| {
+            crate::t_static!("terminal-plugin-installed-restart-session")
+        });
+        *MESSAGE
     }
 
     /// Toast message shown after a successful auto-update.
     fn update_success_message(&self) -> &'static str {
-        "ZapNG plugin updated. Please restart the session to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> = std::sync::LazyLock::new(|| {
+            crate::t_static!("terminal-plugin-updated-restart-session")
+        });
+        *MESSAGE
     }
 
     /// Manual installation instructions for the modal UI.

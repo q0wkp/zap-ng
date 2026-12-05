@@ -123,11 +123,10 @@ fn show_in_file_explorer_tooltip(
     mouse_state: MouseStateHandle,
 ) -> GridTooltipLink {
     let text = if cfg!(target_os = "macos") {
-        "Show in Finder"
+        crate::t!("terminal-show-in-finder")
     } else {
-        "Show containing folder"
-    }
-    .to_string();
+        crate::t!("terminal-show-containing-folder")
+    };
     GridTooltipLink {
         text,
         action: TerminalAction::ShowInFileExplorer(path),

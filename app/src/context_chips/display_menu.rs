@@ -317,9 +317,11 @@ impl DisplayChipMenu {
                     };
                     let mut editor = EditorView::new(options, ctx);
                     let placeholder_text = match chip_menu_type {
-                        ChipMenuType::Directories => "Search directories...",
-                        ChipMenuType::Branches => "Search branches...",
-                        ChipMenuType::Environments => "Search environments...",
+                        ChipMenuType::Directories => crate::t!("terminal-chip-search-directories"),
+                        ChipMenuType::Branches => crate::t!("terminal-chip-search-branches"),
+                        ChipMenuType::Environments => {
+                            crate::t!("terminal-chip-search-environments")
+                        }
                         ChipMenuType::CodeReview => {
                             unreachable!("search input should not be constructed")
                         }
@@ -841,15 +843,25 @@ impl DisplayChipMenu {
             .with_cross_axis_alignment(CrossAxisAlignment::Start)
             .with_child(row(
                 Icon::Globe4,
-                "Name:",
+                &crate::t!("terminal-chip-env-name"),
                 value_text(data.name.clone()),
                 false,
             ))
-            .with_child(row(Icon::Hash, "ID:", id_value, false))
-            .with_child(row(Icon::Docker, "Image:", image_value, false))
+            .with_child(row(
+                Icon::Hash,
+                &crate::t!("terminal-chip-env-id"),
+                id_value,
+                false,
+            ))
+            .with_child(row(
+                Icon::Docker,
+                &crate::t!("terminal-chip-env-image"),
+                image_value,
+                false,
+            ))
             .with_child(row(
                 Icon::Github,
-                "Repos:",
+                &crate::t!("terminal-chip-env-repos"),
                 value_text(data.repos_text.clone()),
                 true,
             ))
@@ -1035,7 +1047,7 @@ impl DisplayChipMenu {
                 let (label, font_size, horizontal_padding, vertical_padding, text_color) =
                     match self.chip_menu_type {
                         ChipMenuType::Environments => (
-                            "No results",
+                            crate::t!("terminal-chip-no-results"),
                             appearance.ui_font_subheading(),
                             ENV_MENU_ITEM_HORIZONTAL_PADDING,
                             ENV_MENU_ITEM_VERTICAL_PADDING,
@@ -1044,7 +1056,7 @@ impl DisplayChipMenu {
                         ChipMenuType::Directories
                         | ChipMenuType::Branches
                         | ChipMenuType::CodeReview => (
-                            "No results found",
+                            crate::t!("terminal-chip-no-results-found"),
                             appearance.ui_font_size(),
                             LABEL_HORIZONTAL_PADDING,
                             LABEL_VERTICAL_PADDING * 2.0,
