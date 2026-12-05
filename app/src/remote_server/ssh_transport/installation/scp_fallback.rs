@@ -29,16 +29,19 @@ pub(super) fn should_try_install(error: &Error) -> bool {
 /// The tarball is downloaded or reused from the local cache first, then uploaded
 /// to the remote host and passed to the install script as an already-downloaded
 /// archive. This avoids requiring the remote host to download the tarball itself.
-pub(super) async fn install(socket_path: &Path) -> Result<(), Error> {
+///
+/// It installs the remote server of the release `release_tag`, whose signature it checks, or of
+/// the newest release when that is `None`.
+pub(super) async fn install(socket_path: &Path, release_tag: Option<&str>) -> Result<(), Error> {
     let platform = super::super::detect_remote_platform(socket_path).await?;
-    let tag = match setup::release_tag() {
+    let tag = match release_tag {
         Some(tag) => tag.to_owned(),
         None => latest_release_tag().await.map_err(Error::Other)?,
     };
     let download_url = setup::download_tarball_url(&tag, &platform);
     let tempdir = tempfile::tempdir().map_err(anyhow::Error::from)?;
     // The SHA-256 first, so that a release without one isn't downloaded for nothing.
-    let sha256 = release_sha256(&download_url, tempdir.path())
+    let sha256 = release_sha256(&download_url, tempdir.path(), release_tag.is_some())
         .await
         .map_err(Error::Other)?;
     let client_tarball_path = cached_remote_server_tarball(&tag, &platform, &download_url, &sha256)
@@ -85,6 +88,7 @@ pub(super) async fn install(socket_path: &Path) -> Result<(), Error> {
     log::info!("Running extraction via install script with tarball at {remote_tarball_path}");
     super::run_install_script(
         socket_path,
+        Some(&tag),
         Some(&remote_tarball_path),
         None,
         setup::SCP_INSTALL_TIMEOUT,
@@ -338,10 +342,15 @@ async fn latest_release_tag() -> anyhow::Result<String> {
 }
 
 /// The SHA-256 that the release publishes for the remote server's tarball at `download_url`,
-/// downloaded into `dir`. A build made from a release also downloads the release's signature of
-/// it and fails without a valid one. A build made from none installs the newest release, which
-/// may be older than the signing key it was built with, so it takes the SHA-256 as published.
-pub(super) async fn release_sha256(download_url: &str, dir: &Path) -> anyhow::Result<String> {
+/// downloaded into `dir`. With `check_signature`, for the release a build was made from, it also
+/// downloads the release's signature of it and fails without a valid one. The newest release,
+/// which a build installs when its own has no remote server, may be older than the signing key
+/// the build has, so its SHA-256 is taken as published.
+pub(super) async fn release_sha256(
+    download_url: &str,
+    dir: &Path,
+    check_signature: bool,
+) -> anyhow::Result<String> {
     // A release made before checksums were published has none, and its tarball isn't installed
     // unverified.
     let checksum_url = setup::checksum_url(download_url);
@@ -350,7 +359,7 @@ pub(super) async fn release_sha256(download_url: &str, dir: &Path) -> anyhow::Re
         .await
         .context("could not download the SHA-256 of the remote server")?;
     let checksum_file = std::fs::read_to_string(&checksum_path)?;
-    if setup::release_tag().is_none() {
+    if !check_signature {
         return setup::parse_checksum_file(&checksum_file)
             .ok_or_else(|| anyhow!("the SHA-256 file of {download_url} holds no SHA-256"));
     }

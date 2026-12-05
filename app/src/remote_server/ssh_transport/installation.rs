@@ -37,12 +37,24 @@ pub(super) async fn install_binary(socket_path: &Path) -> InstallOutcome {
         }
     }
 
+    // The remote server of this build's own release, when the release has one. A build whose
+    // version was never published (one made for testing) and a build made from no release
+    // install the newest release's instead: an older remote server serves a newer client,
+    // which does without what the server lacks.
+    //
     // The remote host can check a download against a SHA-256 but not a signature, so a
     // build made from a release checks its release's signature here and hands over the
     // SHA-256. Without a valid signature nothing is installed.
-    let expected_sha256 = match remote_server::setup::release_tag() {
+    let (release_tag, expected_sha256) = match remote_server::setup::release_tag() {
         Some(tag) => match signed_release_sha256(socket_path, tag).await {
-            Ok(sha256) => Some(sha256),
+            Ok(sha256) => (Some(tag), Some(sha256)),
+            Err(error) if error.is_release_not_published() => {
+                log::info!(
+                    "ZapNG {tag} published no remote server for this host; installing the \
+                     newest release's"
+                );
+                (None, None)
+            }
             // Before either way of installing was tried.
             Err(error) => {
                 return InstallOutcome {
@@ -51,35 +63,36 @@ pub(super) async fn install_binary(socket_path: &Path) -> InstallOutcome {
                 };
             }
         },
-        None => None,
+        None => (None, None),
     };
 
-    let mut outcome = match install_on_server(socket_path, expected_sha256.as_deref()).await {
-        Ok(()) => InstallOutcome {
-            source: Some(InstallSource::Server),
-            result: Ok(()),
-        },
-        Err(server_err) => {
-            if scp_fallback::should_try_install(&server_err) {
-                log::warn!("remote-server install failed, trying SCP fallback: {server_err:#}");
-                match scp_fallback::install(socket_path).await {
-                    Ok(()) => InstallOutcome {
-                        source: Some(InstallSource::Client),
-                        result: Ok(()),
-                    },
-                    Err(e) => InstallOutcome {
-                        source: Some(InstallSource::Client),
-                        result: Err(e),
-                    },
-                }
-            } else {
-                InstallOutcome {
-                    source: Some(InstallSource::Server),
-                    result: Err(server_err),
+    let mut outcome =
+        match install_on_server(socket_path, release_tag, expected_sha256.as_deref()).await {
+            Ok(()) => InstallOutcome {
+                source: Some(InstallSource::Server),
+                result: Ok(()),
+            },
+            Err(server_err) => {
+                if scp_fallback::should_try_install(&server_err) {
+                    log::warn!("remote-server install failed, trying SCP fallback: {server_err:#}");
+                    match scp_fallback::install(socket_path, release_tag).await {
+                        Ok(()) => InstallOutcome {
+                            source: Some(InstallSource::Client),
+                            result: Ok(()),
+                        },
+                        Err(e) => InstallOutcome {
+                            source: Some(InstallSource::Client),
+                            result: Err(e),
+                        },
+                    }
+                } else {
+                    InstallOutcome {
+                        source: Some(InstallSource::Server),
+                        result: Err(server_err),
+                    }
                 }
             }
-        }
-    };
+        };
 
     // Post-install verification: confirm the binary actually landed at the
     // expected path and is functional. This catches silent install failures
@@ -94,10 +107,15 @@ pub(super) async fn install_binary(socket_path: &Path) -> InstallOutcome {
 }
 
 /// Runs the install script on the remote host to download and install the
-/// binary directly from the release.
-async fn install_on_server(socket_path: &Path, expected_sha256: Option<&str>) -> Result<(), Error> {
+/// binary directly from the release `release_tag`, or from the newest release when it is `None`.
+async fn install_on_server(
+    socket_path: &Path,
+    release_tag: Option<&str>,
+    expected_sha256: Option<&str>,
+) -> Result<(), Error> {
     run_install_script(
         socket_path,
+        release_tag,
         None,
         expected_sha256,
         remote_server::setup::INSTALL_TIMEOUT,
@@ -107,11 +125,13 @@ async fn install_on_server(socket_path: &Path, expected_sha256: Option<&str>) ->
 
 pub(super) async fn run_install_script(
     socket_path: &Path,
+    release_tag: Option<&str>,
     staging_tarball_path: Option<&str>,
     expected_sha256: Option<&str>,
     timeout: Duration,
 ) -> Result<(), Error> {
-    let script = remote_server::setup::install_script(staging_tarball_path, expected_sha256);
+    let script =
+        remote_server::setup::install_script(release_tag, staging_tarball_path, expected_sha256);
     match remote_server::ssh::run_ssh_script(socket_path, &script, timeout).await {
         Ok(output) if output.status.success() => Ok(()),
         Ok(output) => {
@@ -149,5 +169,5 @@ async fn signed_release_sha256(socket_path: &Path, tag: &str) -> Result<String, 
     let platform = super::detect_remote_platform(socket_path).await?;
     let download_url = remote_server::setup::download_tarball_url(tag, &platform);
     let tempdir = tempfile::tempdir().map_err(anyhow::Error::from)?;
-    Ok(scp_fallback::release_sha256(&download_url, tempdir.path()).await?)
+    Ok(scp_fallback::release_sha256(&download_url, tempdir.path(), true).await?)
 }

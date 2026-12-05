@@ -591,12 +591,15 @@ const INSTALL_SCRIPT_TEMPLATE: &str = include_str!("install_remote_server.sh");
 /// `expected_sha256` is the SHA-256 the downloaded tarball must have, which the client read from
 /// the release's signed SHA-256 file ([`signed_sha256`]). Without it the script downloads that
 /// file itself, unsigned.
-pub fn install_script(staging_tarball_path: Option<&str>, expected_sha256: Option<&str>) -> String {
-    install_script_for(
-        ChannelState::app_version(),
-        staging_tarball_path,
-        expected_sha256,
-    )
+///
+/// It installs the remote server of the release `release_tag`, or of the newest release when that
+/// is `None`.
+pub fn install_script(
+    release_tag: Option<&str>,
+    staging_tarball_path: Option<&str>,
+    expected_sha256: Option<&str>,
+) -> String {
+    install_script_for(release_tag, staging_tarball_path, expected_sha256)
 }
 
 /// The install script of a build made from the release `tag`, or from no release: the script then

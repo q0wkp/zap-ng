@@ -154,8 +154,8 @@ pub enum UserFacingDetail {
         exit_code: i32,
         stderr: String,
     },
-    /// The release of this version has no remote server for the host: `version` was never
-    /// published, as with a build made for testing.
+    /// No release has a remote server for the host: neither the build's own, nor the newest
+    /// release, `version`, which the build installs when its own has none.
     ReleaseNotPublished {
         version: String,
     },
@@ -169,6 +169,20 @@ pub enum UserFacingDetail {
 }
 
 impl Error {
+    /// Whether the release had no such file: the version was never published, or not for the
+    /// host's system.
+    pub fn is_release_not_published(&self) -> bool {
+        match self {
+            Self::Other(error) => error.chain().any(|cause| {
+                matches!(
+                    cause.downcast_ref::<ReleaseDownloadError>(),
+                    Some(ReleaseDownloadError::NotPublished { .. })
+                )
+            }),
+            _ => false,
+        }
+    }
+
     /// The part of this error the user is shown, for the app to word.
     pub fn user_facing_detail(&self) -> UserFacingDetail {
         match self {
@@ -222,7 +236,7 @@ impl Error {
                 format!("Script exited with code {exit_code}: {stderr}")
             }
             UserFacingDetail::ReleaseNotPublished { version } => {
-                format!("ZapNG {version} has no published SSH extension")
+                format!("The newest ZapNG release on GitHub, {version}, has no SSH extension for this host")
             }
             UserFacingDetail::DownloadFailed { reason } => {
                 format!("Could not download the SSH extension from GitHub: {reason}")

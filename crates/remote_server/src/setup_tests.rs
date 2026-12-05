@@ -1010,6 +1010,7 @@ fn previous_install_check_ignores_what_a_failed_install_leaves() {
     let install_output = command::blocking::Command::new("bash")
         .arg("-c")
         .arg(install_script(
+            ChannelState::app_version(),
             Some(missing_tarball.to_str().unwrap()),
             None,
         ))
@@ -1180,7 +1181,7 @@ fn removal_command_removes_binary_but_leaves_global_resources() {
 
 #[test]
 fn install_script_substitutes_bundled_resources_dir_name() {
-    let script = install_script(None, None);
+    let script = install_script(ChannelState::app_version(), None, None);
     assert!(!script.contains("{bundled_resources_dir_name}"));
     assert!(script.contains(&format!("$install_dir/{BUNDLED_RESOURCES_DIR_NAME}")));
 }
@@ -1233,7 +1234,11 @@ fn make_test_tarball(
 
 #[cfg(unix)]
 fn run_install_script_with_tarball(tarball: &std::path::Path, fake_home: &std::path::Path) {
-    let script = install_script(Some(tarball.to_str().unwrap()), None);
+    let script = install_script(
+        ChannelState::app_version(),
+        Some(tarball.to_str().unwrap()),
+        None,
+    );
     let install_output = Command::new("bash")
         .arg("-c")
         .arg(&script)
@@ -1357,7 +1362,7 @@ fn install_script_tilde_expansion_resolves_correctly() {
         "bash"
     };
 
-    let script = install_script(None, None);
+    let script = install_script(ChannelState::app_version(), None, None);
     let cutoff = script.find("mkdir -p \"$install_dir\"").expect(
         "install script no longer contains the `mkdir -p \"$install_dir\"` \
          checkpoint this test relies on; update the test alongside the \
