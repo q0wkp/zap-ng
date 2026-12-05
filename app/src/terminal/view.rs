@@ -9054,7 +9054,7 @@ impl TerminalView {
     /// when zmx switches the terminal to another session. A shell warpified before it was
     /// detached is taken back with the new session's ID.
     fn maybe_warpify_zmx_shell(&mut self, ctx: &mut ViewContext<Self>) {
-        let shell_type = {
+        let (session, shell_type) = {
             let mut model = self.model.lock();
             let Some(shell_type) = model.zmx_shell_to_warpify() else {
                 return;
@@ -9069,13 +9069,28 @@ impl TerminalView {
                 return;
             }
             model.set_zmx_session_warpified();
-            shell_type
+            (
+                model.zmx_session().unwrap_or_default().to_owned(),
+                shell_type,
+            )
         };
         // As for a subshell warpified automatically, give zmx a moment to bring up the session
-        // before writing to it; a block that ends meanwhile aborts this.
+        // before writing to it; a block that ends meanwhile aborts this. The bootstrap is typed
+        // into whatever runs in the session's foreground, so it is written only if that is
+        // still the same shell of the same session: never into a program started or switched to
+        // meanwhile, such as Claude Code.
         let auto_warpify_abort_handle = ctx.spawn_abortable(
             Timer::after(Duration::from_millis(AUTO_WARPIFY_DELAY)),
-            move |me, _, ctx| me.trigger_subshell_bootstrap(Some(shell_type), false, ctx),
+            move |me, _, ctx| {
+                let unchanged = me
+                    .model
+                    .lock()
+                    .zmx_shell_in_foreground()
+                    .is_some_and(|now| now == (session.as_str(), shell_type));
+                if unchanged {
+                    me.trigger_subshell_bootstrap(Some(shell_type), false, ctx);
+                }
+            },
             |_, _| (),
         );
         self.warpify_state

@@ -1961,6 +1961,13 @@ impl TerminalModel {
             .then_some(shell_type)
     }
 
+    /// The zmx session the terminal is attached to and the shell zmx last reported in its
+    /// foreground, when that is one ZapNG warpifies there.
+    pub fn zmx_shell_in_foreground(&self) -> Option<(&str, ShellType)> {
+        let shell_type = zmx::warpifiable_shell(self.zmx_foreground.as_deref()?)?;
+        Some((self.zmx_session.as_deref()?, shell_type))
+    }
+
     /// Notes that the shell of the zmx session the terminal is attached to is being warpified.
     pub fn set_zmx_session_warpified(&mut self) {
         self.zmx_warpified_session = self.zmx_session.clone();
