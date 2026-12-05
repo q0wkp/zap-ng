@@ -241,7 +241,10 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     );
     ToggleSettingActionPair::add_toggle_setting_action_pairs_as_bindings(
         vec![ToggleSettingActionPair::custom(
-            SettingActionPairDescriptions::new("Show agent tips", "Hide agent tips"),
+            SettingActionPairDescriptions::new(
+                &crate::t!("settings-ai-show-agent-tips"),
+                &crate::t!("settings-ai-hide-agent-tips"),
+            ),
             builder(SettingsAction::AI(
                 AISettingsPageAction::ToggleShowAgentTips,
             )),
@@ -357,8 +360,8 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     ToggleSettingActionPair::add_toggle_setting_action_pairs_as_bindings(
         vec![ToggleSettingActionPair::custom(
             SettingActionPairDescriptions::new(
-                "Show \"Use Agent\" footer",
-                "Hide \"Use Agent\" footer",
+                &crate::t!("settings-ai-show-use-agent-footer"),
+                &crate::t!("settings-ai-hide-use-agent-footer"),
             ),
             builder(SettingsAction::AI(
                 AISettingsPageAction::ToggleUseAgentToolbar,
@@ -1540,7 +1543,7 @@ impl AISettingsPageView {
         });
         let set_default_model_modal_view = ctx.add_typed_action_view(|ctx| {
             Modal::new(
-                Some("Change your default model?".to_string()),
+                Some(crate::t!("settings-ai-change-default-model-title")),
                 set_default_model_modal_body.clone(),
                 ctx,
             )
@@ -1697,9 +1700,9 @@ impl AISettingsPageView {
 
                 let window_id = ctx.window_id();
                 crate::ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = crate::view_components::DismissibleToast::success(
-                        "Default model updated".to_string(),
-                    );
+                    let toast = crate::view_components::DismissibleToast::success(crate::t!(
+                        "settings-ai-default-model-updated"
+                    ));
                     toast_stack.add_ephemeral_toast(toast, window_id, ctx);
                 });
                 ctx.notify();
@@ -4682,10 +4685,7 @@ impl SettingsWidget for UsageWidget {
         .with_padding_bottom(HEADER_PADDING)
         .finish();
 
-        let request_limit_description = format!(
-            "This is the {} limit of AI credits for your account.",
-            ai_request_usage_model.refresh_duration_to_string()
-        );
+        let request_limit_description = crate::t!("settings-ai-credits-limit-description");
 
         let request_usage_row = self.render_ai_usage_limit_row(
             crate::t!("settings-ai-credits-label"),
@@ -5158,7 +5158,7 @@ impl AgentsWidget {
         let max = cw.max;
 
         let label = Container::new(render_body_item_label::<AISettingsPageAction>(
-            "Context window (tokens)".to_string(),
+            crate::t!("settings-ai-context-window-tokens"),
             None,
             None,
             LocalOnlyIconState::Hidden,
@@ -5679,18 +5679,13 @@ impl AgentsWidget {
 
         let subtext = {
             let subtext_fragments = vec![
-                FormattedTextFragment::plain_text(
-                    "You haven't added any MCP servers yet. Once you do, you'll be able to control how much autonomy the ZapNG Agent has when interacting with them. ",
-                ),
+                FormattedTextFragment::plain_text(crate::t!("settings-ai-mcp-empty-description")),
                 FormattedTextFragment::hyperlink_action(
                     crate::t!("settings-ai-add-server"),
                     AISettingsPageAction::OpenMCPServerCollection,
                 ),
-                FormattedTextFragment::plain_text(" or "),
-                FormattedTextFragment::hyperlink(
-                    "learn more about MCPs.",
-                    "",
-                ),
+                FormattedTextFragment::plain_text(crate::t!("settings-ai-mcp-empty-or")),
+                FormattedTextFragment::hyperlink(crate::t!("settings-ai-mcp-empty-learn-more"), ""),
             ];
 
             Container::new(
@@ -5982,12 +5977,8 @@ impl SettingsWidget for AIInputWidget {
                 widget_children.push(
                     Container::new(render_dropdown_item(
                         appearance,
-                        "Default long-running command submission mode",
-                        Some(
-                            "What happens when you submit a prompt while an agent is driving an \
-                             agent-requested long-running command. Queued prompts are sent to the \
-                             agent when the command finishes.",
-                        ),
+                        &crate::t!("settings-ai-lrc-submission-mode"),
+                        Some(&crate::t!("settings-ai-lrc-submission-mode-description")),
                         None,
                         LocalOnlyIconState::for_setting(
                             LongRunningCommandSubmissionMode::storage_key(),
@@ -6097,14 +6088,12 @@ impl AIInputWidget {
                 Vec<FormattedTextFragment>,
             > = LazyLock::new(|| {
                 vec![
-                    FormattedTextFragment::plain_text(
-                        "Enabling natural language detection will detect when natural language is written in the terminal input, and then automatically switch to Agent Mode for AI queries.",
-                    ),
-                    FormattedTextFragment::plain_text(
-                        " Encountered an incorrect input detection? ",
-                    ),
+                    FormattedTextFragment::plain_text(crate::t!("settings-ai-nld-description")),
+                    FormattedTextFragment::plain_text(crate::t!(
+                        "settings-ai-nld-incorrect-detection"
+                    )),
                     FormattedTextFragment::hyperlink(
-                        "Let us know",
+                        crate::t!("settings-ai-let-us-know"),
                         "https://warpdotdev.typeform.com/to/offrTIpq",
                     ),
                 ]
@@ -6261,11 +6250,11 @@ impl SettingsWidget for MCPServersWidget {
                             Vec<FormattedTextFragment>,
                         > = LazyLock::new(|| {
                             vec![
-                                FormattedTextFragment::plain_text(
-                                    "Automatically detect and spawn MCP servers from globally-scoped third-party AI agent configuration files (e.g. in your home directory). Servers detected inside a repository are never spawned automatically and must be enabled individually from the MCP settings page. ",
-                                ),
+                                FormattedTextFragment::plain_text(crate::t!(
+                                    "settings-ai-file-based-mcp-description"
+                                )),
                                 FormattedTextFragment::hyperlink(
-                                    "See supported providers.",
+                                    crate::t!("settings-ai-file-based-mcp-supported-providers"),
                                     "",
                                 ),
                             ]
@@ -6281,10 +6270,14 @@ impl SettingsWidget for MCPServersWidget {
                                 styles::description_font_color(is_any_ai_enabled, app).into(),
                                 self.file_based_mcp_docs_link_index.clone(),
                             )
-                            .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+                            .with_heading_to_font_size_multipliers(
+                                appearance.heading_font_size_multipliers().clone(),
+                            )
                             .with_hyperlink_font_color(appearance.theme().accent().into_solid())
                             .register_default_click_handlers(|url, ctx, _| {
-                                ctx.dispatch_typed_action(AISettingsPageAction::HyperlinkClick(url));
+                                ctx.dispatch_typed_action(AISettingsPageAction::HyperlinkClick(
+                                    url,
+                                ));
                             })
                             .finish(),
                         )
@@ -6819,15 +6812,19 @@ impl SettingsWidget for CLIAgentWidget {
         );
 
         let description_fragments = vec![
-            FormattedTextFragment::plain_text(
-                "Show a toolbar with quick actions when running coding agents like ",
-            ),
+            FormattedTextFragment::plain_text(crate::t!(
+                "settings-ai-cli-toolbar-description-prefix"
+            )),
             FormattedTextFragment::inline_code("claude"),
-            FormattedTextFragment::plain_text(", "),
+            FormattedTextFragment::plain_text(crate::t!(
+                "settings-ai-cli-toolbar-description-separator"
+            )),
             FormattedTextFragment::inline_code("codex"),
-            FormattedTextFragment::plain_text(", or "),
+            FormattedTextFragment::plain_text(crate::t!("settings-ai-cli-toolbar-description-or")),
             FormattedTextFragment::inline_code("gemini"),
-            FormattedTextFragment::plain_text("."),
+            FormattedTextFragment::plain_text(crate::t!(
+                "settings-ai-cli-toolbar-description-suffix"
+            )),
         ];
 
         let description = FormattedTextElement::new(

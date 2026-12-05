@@ -184,14 +184,30 @@ impl VoiceInputToggleKey {
         match self {
             VoiceInputToggleKey::None => crate::t!("common-none"),
             VoiceInputToggleKey::Fn => "Fn".to_owned(),
-            VoiceInputToggleKey::AltLeft => format!("{alt_key_name} (Left)"),
-            VoiceInputToggleKey::AltRight => format!("{alt_key_name} (Right)"),
-            VoiceInputToggleKey::ControlLeft => "Control (Left)".to_owned(),
-            VoiceInputToggleKey::ControlRight => "Control (Right)".to_owned(),
-            VoiceInputToggleKey::SuperLeft => format!("{super_key_name} (Left)"),
-            VoiceInputToggleKey::SuperRight => format!("{super_key_name} (Right)"),
-            VoiceInputToggleKey::ShiftLeft => "Shift (Left)".to_owned(),
-            VoiceInputToggleKey::ShiftRight => "Shift (Right)".to_owned(),
+            VoiceInputToggleKey::AltLeft => {
+                crate::t!("settings-ai-voice-key-left", key = alt_key_name)
+            }
+            VoiceInputToggleKey::AltRight => {
+                crate::t!("settings-ai-voice-key-right", key = alt_key_name)
+            }
+            VoiceInputToggleKey::ControlLeft => {
+                crate::t!("settings-ai-voice-key-left", key = "Control")
+            }
+            VoiceInputToggleKey::ControlRight => {
+                crate::t!("settings-ai-voice-key-right", key = "Control")
+            }
+            VoiceInputToggleKey::SuperLeft => {
+                crate::t!("settings-ai-voice-key-left", key = super_key_name)
+            }
+            VoiceInputToggleKey::SuperRight => {
+                crate::t!("settings-ai-voice-key-right", key = super_key_name)
+            }
+            VoiceInputToggleKey::ShiftLeft => {
+                crate::t!("settings-ai-voice-key-left", key = "Shift")
+            }
+            VoiceInputToggleKey::ShiftRight => {
+                crate::t!("settings-ai-voice-key-right", key = "Shift")
+            }
         }
     }
 
@@ -250,20 +266,21 @@ impl VoiceInputToggleKey {
                     VoiceInputToggleKey::AltLeft
                     | VoiceInputToggleKey::ControlLeft
                     | VoiceInputToggleKey::SuperLeft
-                    | VoiceInputToggleKey::ShiftLeft => Some("Left"),
+                    | VoiceInputToggleKey::ShiftLeft => Some(true),
                     VoiceInputToggleKey::AltRight
                     | VoiceInputToggleKey::ControlRight
                     | VoiceInputToggleKey::SuperRight
-                    | VoiceInputToggleKey::ShiftRight => Some("Right"),
+                    | VoiceInputToggleKey::ShiftRight => Some(false),
                     VoiceInputToggleKey::None | VoiceInputToggleKey::Fn => None,
                 };
                 let key_name = match side {
-                    Some(side) => format!("{side} {symbol}"),
+                    Some(true) => crate::t!("settings-ai-voice-key-symbol-left", key = symbol),
+                    Some(false) => crate::t!("settings-ai-voice-key-symbol-right", key = symbol),
                     None => symbol,
                 };
-                format!("Voice input (hold {key_name} key)")
+                crate::t!("settings-ai-voice-input-hold-key", key = key_name)
             }
-            None => "Voice input".to_string(),
+            None => crate::t!("terminal-voice-input-tooltip"),
         }
     }
 
@@ -318,13 +335,15 @@ settings::macros::implement_setting_for_enum!(
 
 impl DefaultSessionMode {
     /// Display name for the settings dropdown.
-    pub fn display_name(&self) -> &'static str {
+    pub fn display_name(&self) -> String {
         match self {
-            DefaultSessionMode::Terminal => "Terminal",
-            DefaultSessionMode::Agent => "Agent",
-            DefaultSessionMode::AmbientAgent => "Ambient Agent",
-            DefaultSessionMode::TabConfig => "Tab Config",
-            DefaultSessionMode::DockerSandbox => "Local Docker Sandbox",
+            DefaultSessionMode::Terminal => crate::t!("workspace-new-session-terminal"),
+            DefaultSessionMode::Agent => crate::t!("workspace-new-session-agent"),
+            DefaultSessionMode::AmbientAgent => crate::t!("settings-ai-session-mode-ambient-agent"),
+            DefaultSessionMode::TabConfig => crate::t!("settings-ai-session-mode-tab-config"),
+            DefaultSessionMode::DockerSandbox => {
+                crate::t!("settings-ai-session-mode-docker-sandbox")
+            }
         }
     }
 }
@@ -443,10 +462,10 @@ settings::macros::implement_setting_for_enum!(
 
 impl PromptSubmissionMode {
     /// Display name for the settings dropdown.
-    pub fn display_name(&self) -> &'static str {
+    pub fn display_name(&self) -> String {
         match self {
-            PromptSubmissionMode::Interrupt => "Interrupt response",
-            PromptSubmissionMode::Queue => "Queue until response finishes",
+            PromptSubmissionMode::Interrupt => crate::t!("settings-ai-prompt-submission-interrupt"),
+            PromptSubmissionMode::Queue => crate::t!("settings-ai-prompt-submission-queue"),
         }
     }
 
@@ -503,22 +522,24 @@ settings::macros::implement_setting_for_enum!(
 
 impl LongRunningCommandSubmissionMode {
     /// Display name for the settings dropdown.
-    pub fn display_name(&self) -> &'static str {
+    pub fn display_name(&self) -> String {
         match self {
-            LongRunningCommandSubmissionMode::SendImmediately => "Send immediately",
+            LongRunningCommandSubmissionMode::SendImmediately => {
+                crate::t!("settings-ai-lrc-submission-send-immediately")
+            }
             LongRunningCommandSubmissionMode::QueueUntilCommandCompletes => {
-                "Queue until command finishes"
+                crate::t!("settings-ai-lrc-submission-queue")
             }
         }
     }
 
-    pub fn command_palette_description(&self) -> &'static str {
+    pub fn command_palette_description(&self) -> String {
         match self {
             LongRunningCommandSubmissionMode::SendImmediately => {
-                "Set long-running command submission: send immediately"
+                crate::t!("settings-ai-lrc-submission-set-send-immediately")
             }
             LongRunningCommandSubmissionMode::QueueUntilCommandCompletes => {
-                "Set long-running command submission: queue until command finishes"
+                crate::t!("settings-ai-lrc-submission-set-queue")
             }
         }
     }
@@ -703,16 +724,16 @@ pub enum ReasoningEffortSetting {
 }
 
 impl ReasoningEffortSetting {
-    pub fn display_name(&self) -> &'static str {
+    pub fn display_name(&self) -> String {
         match self {
-            Self::Auto => "Auto",
-            Self::Off => "Off",
-            Self::Minimal => "Minimal",
-            Self::Low => "Low",
-            Self::Medium => "Medium",
-            Self::High => "High",
-            Self::XHigh => "XHigh",
-            Self::Max => "Max",
+            Self::Auto => crate::t!("settings-ai-reasoning-effort-auto"),
+            Self::Off => crate::t!("settings-ai-reasoning-effort-off"),
+            Self::Minimal => crate::t!("settings-ai-reasoning-effort-minimal"),
+            Self::Low => crate::t!("settings-ai-reasoning-effort-low"),
+            Self::Medium => crate::t!("settings-ai-reasoning-effort-medium"),
+            Self::High => crate::t!("settings-ai-reasoning-effort-high"),
+            Self::XHigh => crate::t!("settings-ai-reasoning-effort-xhigh"),
+            Self::Max => crate::t!("settings-ai-reasoning-effort-max"),
         }
     }
 

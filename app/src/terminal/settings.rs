@@ -47,11 +47,11 @@ impl Osc52ClipboardAccess {
         matches!(self, Self::ReadWrite)
     }
 
-    pub fn as_dropdown_label(self) -> &'static str {
+    pub fn as_dropdown_label(self) -> String {
         match self {
-            Self::Deny => "Deny",
-            Self::WriteOnly => "Write only",
-            Self::ReadWrite => "Read and write",
+            Self::Deny => crate::t!("settings-features-osc52-deny"),
+            Self::WriteOnly => crate::t!("settings-features-osc52-write-only"),
+            Self::ReadWrite => crate::t!("settings-features-osc52-read-write"),
         }
     }
 }

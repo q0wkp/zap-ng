@@ -24,8 +24,6 @@ use crate::themes::theme_creator_body::{
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
 
-const THEME_CREATOR_MODAL_HEADER: &str = "Create new theme from image";
-
 pub struct ThemeCreatorModal {
     theme_creator_modal: ViewHandle<Modal<ThemeCreatorBody>>,
 }
@@ -64,7 +62,7 @@ impl ThemeCreatorModal {
 
         let theme_creator_modal = ctx.add_typed_action_view(|ctx| {
             Modal::new(
-                Some(THEME_CREATOR_MODAL_HEADER.to_string()),
+                Some(crate::t!("themes-creator-modal-title")),
                 theme_creator_body,
                 ctx,
             )

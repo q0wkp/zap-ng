@@ -227,7 +227,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     ));
 
     app.register_fixed_bindings(vec![FixedBinding::empty(
-        "Start Input at the Top".to_string(),
+        crate::t!("settings-appearance-binding-input-start-top"),
         builder(SettingsAction::AppearancePageToggle(
             AppearancePageAction::SetInputMode {
                 new_mode: InputMode::Waterfall,
@@ -239,7 +239,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     .with_group(bindings::BindingGroup::Settings.as_str())]);
 
     app.register_fixed_bindings(vec![FixedBinding::empty(
-        "Pin Input to the Top".to_string(),
+        crate::t!("settings-appearance-binding-input-pin-top"),
         builder(SettingsAction::AppearancePageToggle(
             AppearancePageAction::SetInputMode {
                 new_mode: InputMode::PinnedToTop,
@@ -251,7 +251,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     .with_group(bindings::BindingGroup::Settings.as_str())]);
 
     app.register_fixed_bindings(vec![FixedBinding::empty(
-        "Pin Input to the Bottom".to_string(),
+        crate::t!("settings-appearance-binding-input-pin-bottom"),
         builder(SettingsAction::AppearancePageToggle(
             AppearancePageAction::SetInputMode {
                 new_mode: InputMode::PinnedToBottom,
@@ -263,7 +263,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
 
     // Add command palette entry for toggling between Warp and Classic input modes
     app.register_fixed_bindings(vec![FixedBinding::empty(
-        "Toggle Input Mode (ZapNG/Classic)".to_string(),
+        crate::t!("settings-appearance-binding-toggle-input-mode"),
         builder(SettingsAction::AppearancePageToggle(
             AppearancePageAction::ToggleInputMode,
         )),
@@ -326,8 +326,8 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         toggle_binding_pairs.push(
             ToggleSettingActionPair::custom(
                 SettingActionPairDescriptions::new(
-                    "Show code review button in tab bar",
-                    "Hide code review button in tab bar",
+                    &crate::t!("settings-appearance-show-code-review-button-tab-bar"),
+                    &crate::t!("settings-appearance-hide-code-review-button-tab-bar"),
                 ),
                 builder(SettingsAction::AppearancePageToggle(
                     AppearancePageAction::ToggleShowCodeReviewButton,
@@ -366,7 +366,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         // Add bindings for each visibility option.
         app.register_fixed_bindings([
             FixedBinding::empty(
-                "Always show tab bar".to_string(),
+                crate::t!("settings-appearance-binding-tab-bar-always-show"),
                 builder(SettingsAction::AppearancePageToggle(
                     AppearancePageAction::SetWorkspaceDecorationVisibility(
                         WorkspaceDecorationVisibility::AlwaysShow,
@@ -376,7 +376,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
             )
             .with_group(bindings::BindingGroup::Settings.as_str()),
             FixedBinding::empty(
-                "Hide tab bar if fullscreen".to_string(),
+                crate::t!("settings-appearance-binding-tab-bar-hide-fullscreen"),
                 builder(SettingsAction::AppearancePageToggle(
                     AppearancePageAction::SetWorkspaceDecorationVisibility(
                         WorkspaceDecorationVisibility::HideFullscreen,
@@ -386,7 +386,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
             )
             .with_group(bindings::BindingGroup::Settings.as_str()),
             FixedBinding::empty(
-                "Only show tab bar on hover".to_string(),
+                crate::t!("settings-appearance-binding-tab-bar-on-hover"),
                 builder(SettingsAction::AppearancePageToggle(
                     AppearancePageAction::SetWorkspaceDecorationVisibility(
                         WorkspaceDecorationVisibility::OnHover,
@@ -425,7 +425,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
             flags::USE_VERTICAL_TABS_FLAG,
         ));
         toggle_binding_pairs.push(ToggleSettingActionPair::new(
-            "show vertical tabs panel in restored windows",
+            &crate::t!("toggle-suffix-vertical-tabs-panel-restored-windows"),
             builder(SettingsAction::AppearancePageToggle(
                 AppearancePageAction::ToggleShowVerticalTabPanelInRestoredWindows,
             )),
@@ -1835,35 +1835,36 @@ impl AppearanceSettingsPageView {
         }
     }
 
-    fn language_dropdown_item_label(val: Language) -> &'static str {
+    fn language_dropdown_item_label(val: Language) -> String {
         match val {
-            Language::System => crate::t_static!("settings-language-system-default"),
-            Language::English => crate::t_static!("settings-language-english"),
-            Language::SimplifiedChinese => "简体中文",
-            Language::Japanese => "日本語",
-            Language::Russian => "Русский",
+            Language::System => crate::t!("settings-language-system-default"),
+            Language::English => crate::t!("settings-language-english"),
+            Language::SimplifiedChinese => "简体中文".to_string(),
+            Language::Japanese => "日本語".to_string(),
+            Language::Russian => "Русский".to_string(),
         }
     }
 
-    fn app_icon_dropdown_item_label(val: AppIcon) -> &'static str {
+    fn app_icon_dropdown_item_label(val: AppIcon) -> String {
         match val {
-            AppIcon::Aurora => "Aurora",
-            AppIcon::Default => "Default",
-            AppIcon::Classic1 => "Classic 1",
-            AppIcon::Classic2 => "Classic 2",
-            AppIcon::Classic3 => "Classic 3",
-            AppIcon::Comets => "Comets",
-            AppIcon::GlassSky => "Glass Sky",
-            AppIcon::Glitch => "Glitch",
-            AppIcon::Cow => "Cow",
-            AppIcon::Glow => "Glow",
-            AppIcon::Holographic => "Holographic",
-            AppIcon::Mono => "Mono",
-            AppIcon::Neon => "Neon",
-            AppIcon::Original => "Original",
-            AppIcon::Starburst => "Starburst",
-            AppIcon::Sticker => "Sticker",
-            AppIcon::WarpOne => "ZapNG 1",
+            AppIcon::Default => crate::t!("common-default"),
+            // The other icons are named artworks; their names stay as they are.
+            AppIcon::Aurora => "Aurora".to_string(),
+            AppIcon::Classic1 => "Classic 1".to_string(),
+            AppIcon::Classic2 => "Classic 2".to_string(),
+            AppIcon::Classic3 => "Classic 3".to_string(),
+            AppIcon::Comets => "Comets".to_string(),
+            AppIcon::GlassSky => "Glass Sky".to_string(),
+            AppIcon::Glitch => "Glitch".to_string(),
+            AppIcon::Cow => "Cow".to_string(),
+            AppIcon::Glow => "Glow".to_string(),
+            AppIcon::Holographic => "Holographic".to_string(),
+            AppIcon::Mono => "Mono".to_string(),
+            AppIcon::Neon => "Neon".to_string(),
+            AppIcon::Original => "Original".to_string(),
+            AppIcon::Starburst => "Starburst".to_string(),
+            AppIcon::Sticker => "Sticker".to_string(),
+            AppIcon::WarpOne => "ZapNG 1".to_string(),
         }
     }
 
@@ -5213,7 +5214,7 @@ impl SettingsWidget for CursorTypeWidget {
                         self.radio_buttons_states.clone(),
                         cursor_display_types
                             .iter()
-                            .map(|x| RadioButtonItem::text(x.to_string()))
+                            .map(|x| RadioButtonItem::text(x.label()))
                             .collect(),
                         self.radio_state.clone(),
                         Some(cursor_display_type.value().to_index()),
