@@ -33,6 +33,7 @@ fn connection_label_from_ssh_host_strips_user_prefix() {
 
 #[test]
 fn connection_label_from_user_and_host_matches_udi_format() {
+    crate::i18n::init(Some("en"));
     assert_eq!(
         connection_label_from_user_and_host("kevinyang", Some("ssh-testing")),
         "kevinyang@ssh-testing"

@@ -7580,9 +7580,10 @@ impl AwsBedrockWidget {
                 styles::header_font_color(are_credentials_enabled, app),
                 styles::description_font_color(are_credentials_enabled, app),
             );
-            let (title_text, detail_text, icon) = crate::ai::aws_credentials::aws_credentials_status_text(
-                &ApiKeyManager::as_ref(app).aws_credentials_state(),
-            );
+            let (title_text, detail_text, icon) =
+                crate::ai::aws_credentials::aws_credentials_status_text(
+                    &ApiKeyManager::as_ref(app).aws_credentials_state(),
+                );
 
             let icon = Container::new(
                 ConstrainedBox::new(icon.to_warpui_icon(title_color).finish())
