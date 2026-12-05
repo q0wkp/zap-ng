@@ -4550,3 +4550,305 @@ settings-import-new-session-note = Some settings will take effect when you open 
 settings-network-test-invalid-proxy-url = invalid proxy URL
 settings-network-test-timeout = timeout after { $seconds }s
 themes-creator-image-error = Failed to process selected image due to error: { $error }. Please try again with a different image.
+## ANCHOR-I18N-WORKSPACE
+workspace-tab-config-chip-text = Access your tab configs here.
+workspace-toast-conversation-not-in-local-history = Conversation is not available in local ZapNG history.
+workspace-untitled-pane = Untitled pane
+workspace-tab-config-open-title = Open: { $name }
+workspace-tab-group-default-name = New Group
+workspace-rename-pane = Rename pane
+workspace-reset-pane-name = Reset pane name
+workspace-rename-active-pane = Rename active pane
+workspace-reset-active-pane-name = Reset active pane name
+workspace-current-version = Current version is { $version }
+workspace-install-update-version = Install update ({ $version })
+workspace-cli-installed = Installed the Oz CLI globally. You can now run '{ $command }' from any terminal outside of ZapNG.
+workspace-cli-install-failed = Failed to install Oz command
+workspace-cli-uninstalled = Removed the global Oz CLI installation — it still works inside ZapNG.
+workspace-cli-uninstall-failed = Failed to uninstall Oz command
+workspace-pin-tab-group = Pin group
+workspace-unpin-tab-group = Unpin group
+workspace-new-worktree-config-name = New worktree: { $repo }
+workspace-new-worktree-config-name-with-branch = New worktree: { $repo }, { $branch }
+workspace-worktree-config-name = Worktree: { $repo }
+workspace-install-update-tab-title = Install Update
+workspace-toast-forked = Forked "{ $title }"
+workspace-toast-workflow-unavailable = This workflow is no longer available.
+workspace-toast-check-latest-version = Check out the latest version and try again.
+workspace-default-user-display-name = User
+workspace-ai-intro-body = Ask ZapNG AI to explain errors, suggest commands or write scripts.
+workspace-fix-settings-with-agent = Fix with Oz
+workspace-toast-enable-local-network-access = Have ZapNG installed but redirecting to download page?{"\u000A"}Enable Local Network Access for the ZapNG web launcher in your browser.
+workspace-a11y-verbosity-set = { $verbosity } accessibility announcements set
+workspace-linear-issue-title = Linear Issue
+workspace-command-from-ai = Command from Oz
+workspace-toast-mouse-reporting-enabled = You enabled mouse reporting.
+workspace-toast-mouse-reporting-disabled = You disabled mouse reporting.
+workspace-toast-press-to-undo = {" "}Press { $keystroke } to undo.
+workspace-toast-sync-inputs-all-tabs-enabled = You enabled synchronized inputs in all tabs.
+workspace-toast-sync-inputs-all-tabs-disabled = You disabled synchronized inputs in all tabs.
+workspace-toast-sync-inputs-tab-enabled = You enabled synchronized inputs in this tab.
+workspace-toast-sync-inputs-tab-disabled = You disabled synchronized inputs in this tab.
+workspace-cli-admin-prompt-install = ZapNG needs administrator privileges to install the command in /usr/local/bin.
+workspace-cli-admin-prompt-uninstall = ZapNG needs administrator privileges to uninstall the command from /usr/local/bin.
+workspace-cli-install-cancelled = Installation cancelled by user.
+workspace-cli-uninstall-cancelled = Uninstallation cancelled by user.
+workspace-cli-install-target-not-symlink = Cannot install { $command }: { $path } exists but is not a symlink. Please remove it manually first.
+workspace-cli-symlink-failed-with-admin = Failed to create symlink even with admin privileges
+workspace-cli-not-installed = { $command } is not currently installed.
+workspace-cli-uninstall-target-not-symlink = Cannot uninstall { $command }: { $path } exists but is not a symlink. Please remove it manually.
+workspace-cli-remove-failed-with-admin = Failed to remove symlink even with admin privileges
+workspace-toolbar-item-tabs-panel = Tabs Panel
+workspace-toolbar-item-tools-panel = Tools Panel
+workspace-toolbar-item-agent-management = Agent Management
+workspace-toolbar-item-code-review = Code Review
+workspace-toolbar-editor-title = Edit toolbar
+workspace-toolbar-available-items = Available items
+workspace-close-shared-session-title = Close session?
+workspace-close-shared-session-body = You are about to close a session that is currently being shared. Closing it will end sharing for everyone.
+workspace-delete-conversation-named-title = Delete '{ $title }'?
+workspace-delete-conversation-title = Delete conversation?
+workspace-delete-conversation-body = This conversation will be permanently deleted. This action cannot be undone.
+workspace-hoa-vertical-tabs-title = Introducing vertical tabs - the new default
+workspace-hoa-vertical-tabs-description = Vertical tabs show all open agent and terminal panes, grouped by tab. Customize what information you want to see to support your workflow.
+workspace-hoa-switch-to-horizontal-tabs = Switch back to horizontal tabs
+workspace-hoa-agent-inbox-title = Meet your new agent inbox
+workspace-hoa-agent-inbox-description = ZapNG pipes through notifications from any CLI coding agent into a unified notification center that works across all coding agents and harnesses.{" "}
+workspace-hoa-tab-config-title = Create your first tab config
+workspace-hoa-tab-config-description = Set up a reusable starting point for your tabs. Pick a repo, choose a session type, and optionally attach a worktree. Use it whenever you want to open a tab with this setup.
+workspace-home-title = Welcome to ZapNG
+workspace-home-content =
+    {""}
+    Welcome to ZapNG.
+
+    Use this local workspace to:
+    {"*"} Create, view, and edit ZapNG Drive objects
+    {"*"} Manage local settings
+    {"*"} Work with local agent sessions, notebooks, and workflows
+workspace-codex-modal-title = Use Codex models in ZapNG
+workspace-codex-modal-description-1 = Codex is OpenAI's most advanced agentic coding model for real-world engineering.
+workspace-codex-modal-description-2 = Use Codex directly in Oz and leverage features like in-app code review, agent session sharing and file editing.
+workspace-xwayland-crash-recovery-banner = We detected a crash during application startup, and adjusted your settings to use Xwayland for windowing. This can result in blurry text if you are using fractional scaling.
+workspace-feature-intro-get-started = Get started
+workspace-global-search-searching = Searching…
+workspace-global-search-failed = Global search failed.
+workspace-vertical-tabs-no-search-match = No tabs match your search.
+workspace-vertical-tabs-unsaved = Unsaved
+workspace-vertical-tabs-more-count = + { $count } more
+workspace-vertical-tabs-and-more = and { $count } more
+workspace-tab-group-tab-count =
+    { $count ->
+        [one] 1 tab
+       *[other] { $count } tabs
+    }
+keybinding-desc-workspace-new-tab-group = Create new tab group
+keybinding-desc-workspace-new-tab-group-from-tabs = Create tab group from active or selected tab(s)
+keybinding-desc-workspace-remove-tabs-from-group = Remove active or selected tab(s) from group
+keybinding-desc-workspace-pin-active-tab = Pin current tab
+keybinding-desc-workspace-unpin-active-tab = Unpin current tab
+keybinding-desc-workspace-pin-active-tab-group = Pin current tab group
+keybinding-desc-workspace-unpin-active-tab-group = Unpin current tab group
+keybinding-desc-workspace-copy-current-path = Copy current path
+keybinding-desc-workspace-copy-current-path-menu = Copy Current Path
+pane-get-started-new-session-in = {" "}New session in { $directory }  { $keystroke }
+pane-group-unsupported-default-shell-banner = ZapNG doesn't currently support your default shell, falling back to zsh.{"  "}
+pane-code-diff-requested-edit-title = Requested Edit
+pane-header-toolbelt-feature-popup = Open files and review code diffs
+keybinding-desc-root-view-hide-all-windows = Hide All Windows
+keybinding-desc-root-view-show-hotkey-window = Show Dedicated Hotkey Window
+keybinding-desc-root-view-hide-hotkey-window = Hide Dedicated Hotkey Window
+menu-minimize-pane = Minimize pane
+menu-maximize-pane = Maximize pane
+menu-a11y-item-selected = { $item } Selected
+menu-a11y-item-expanded = { $item } Expanded
+menu-a11y-help-select-or-open-submenu = Press the up key or the down key to select a menu item. Press the right key to open the submenu
+menu-a11y-help-select = Press the up key or the down key to select a menu item
+menu-a11y-submenu-expanded = Submenu Expanded
+menu-a11y-help-open-submenu = Press the right key to open the selected submenu
+menu-a11y-submenu-closed = Submenu Closed
+menu-a11y-help-submenu-close = Removing focus from a submenu will close the submenu
+menu-a11y-menu-closed = Menu Closed
+menu-a11y-help-close-menu = Press the escape key to close the menu
+menu-a11y-action-selected = Action Selected
+menu-a11y-help-execute = Press the enter key to execute the selected menu item action
+ai-context-menu-category-files-and-folders = Files and folders
+ai-context-menu-category-commands = Commands
+ai-context-menu-category-blocks = Blocks
+ai-context-menu-category-workflows = Workflows
+ai-context-menu-category-notebooks = Notebooks
+ai-context-menu-category-plans = Plans
+ai-context-menu-category-diffs = Diffs
+ai-context-menu-category-docs = Docs
+ai-context-menu-category-tasks = Past tasks
+ai-context-menu-category-rules = Rules
+ai-context-menu-category-servers = Servers and integrations
+ai-context-menu-category-terminal = Terminal
+ai-context-menu-category-web = Web
+ai-context-menu-category-recent-diff = Most recent diff
+ai-context-menu-category-recent-block = Most recent block
+ai-context-menu-category-code = Code
+ai-context-menu-category-diff-sets = Diff sets
+ai-context-menu-category-conversations = Conversations
+ai-context-menu-category-skills = Skills
+ai-context-menu-loading-results = Loading results...
+search-ai-query-ran-ago = Ran { $time }
+search-files-create-file-named = Create a file named { $name }…
+search-tabs-title-with-index = { $title } · Tab { $index }
+search-launch-config-window-count =
+    { $count ->
+        [one] 1 window{" "}
+       *[other] { $count } windows
+    }
+search-launch-config-tab-count =
+    { $count ->
+        [one] 1 tab{" "}
+       *[other] { $count } tabs
+    }
+search-bar-a11y-loading-suggestions = Loading { $filter } suggestions
+search-bar-a11y-error-finding-results = Error finding results
+search-bar-a11y-selected = Selected { $item }
+search-command-search-placeholder = Search your history, workflows, and more
+search-external-secrets-placeholder = Search for a secret
+search-notebook-embedding-placeholder = Search for a reference
+search-command-search-a11y-result-executed = Result executed
+search-command-search-a11y-result-executed-help = Press Cmd-Up to navigate to the command's output.
+search-command-search-a11y-result-accepted = Result accepted.
+search-command-search-a11y-result-accepted-help = You can edit the command here before pressing Enter to execute it.
+search-command-search-request-limit = Request limit reached. Please configure a BYOP provider or try again later.
+search-command-search-title = Command Search
+search-command-search-a11y-help = Search your history, workflows, and more.  Use the Up and Down arrows to browse search results after typing.  Press Enter to accept a selected result, inserting it into the terminal input.  Press Escape to close.
+search-command-search-looking-for = I'm looking for...
+search-command-search-example-queries = Example queries
+search-command-search-ai-translate = Translate into shell command using ZapNG AI
+search-command-search-ai-open = Ask ZapNG AI for command suggestions
+search-command-search-ai-a11y-label = ZapNG AI: { $text }
+search-a11y-command = Command: { $name }
+search-a11y-conversation = Conversation: { $name }
+search-a11y-rule = Rule: { $name }
+search-a11y-skill = Skill: { $name }
+search-a11y-section = Section: { $name }
+search-a11y-notebook = Notebook: { $name }
+search-a11y-notebook-with-description = Notebook: { $name } - { $description }
+search-a11y-workflow = Workflow: { $name }
+search-a11y-workflow-with-description = Workflow: { $name } - { $description }
+search-a11y-history-item = History item: { $name }
+search-a11y-project = Project: { $name }
+search-a11y-ai-query = AI query: { $name }
+search-a11y-secret = Secret: { $name }
+search-a11y-env-var-collection = Environment Variables: { $name }
+search-a11y-action-selected = Selected { $name }, { $keystroke }.
+search-a11y-press-enter-to-confirm = Press enter to confirm.
+search-a11y-press-enter-to-confirm-with-binding = Press enter to confirm. Use { $keystroke } binding to run this action in the future.
+search-a11y-session-selected = Selected { $prompt }. { $context }.
+search-a11y-press-enter-to-navigate-session = Press enter to navigate to this session.
+search-a11y-directory = Directory: { $name }
+search-a11y-file = File: { $name }
+search-a11y-press-enter-to-open-directory = Press Enter to navigate to this directory
+search-a11y-press-enter-to-open-file = Press Enter to open this file
+search-a11y-create-file = Create file: { $name }
+search-a11y-press-enter-to-create-file = Press Enter to create { $name } in the current directory
+search-a11y-tab-selected = Selected tab: { $name }.
+search-a11y-press-enter-to-navigate-tab = Press enter to navigate to tab: { $name }.
+search-a11y-item-selected = Selected { $name }.
+search-a11y-press-enter-to-use-launch-config = Press enter to use this launch configuration.
+search-a11y-press-enter-to-launch-session = Press enter to launch this session.
+slash-cmd-rename-conversation-desc = Rename the current conversation
+slash-cmd-rename-conversation-hint = <new title>
+quit-warning-running-processes-in-scope =
+    You have { $count } { $count ->
+        [one] process
+       *[other] processes
+    } running{ $location ->
+        [windows] {" "}in { $places } windows
+        [tabs] {" "}in { $places } tabs
+       *[none] {""}
+    }{ $scope ->
+        [tab] {" "}in this tab.
+        [window] {" "}in this window.
+        [pane] {" "}in this pane.
+       *[other] .
+    }
+quit-warning-sharing-sessions-in-scope =
+    You are sharing { $count } { $count ->
+        [one] session
+       *[other] sessions
+    }{ $scope ->
+        [tab] {" "}in this tab.
+        [window] {" "}in this window.
+        [pane] {" "}in this pane.
+       *[other] .
+    }
+quit-warning-unsaved-file-changes-in-scope =
+    You have unsaved file changes{ $scope ->
+        [tab] {" "}in this tab.
+        [window] {" "}in this window.
+        [pane] {" "}in this pane.
+       *[other] .
+    }
+autoupdate-a11y-update-available = Update available.
+autoupdate-a11y-update-available-help = Use the command palette to install and relaunch ZapNG
+autoupdate-a11y-no-updates = No updates available
+resource-center-binding-open-new-window = Open New Window
+resource-center-binding-hide-app = Hide ZapNG
+resource-center-binding-hide-others = Hide Others
+resource-center-binding-quit-app = Quit ZapNG
+resource-center-binding-minimize = Minimize
+resource-center-changelog-fetch-error = Unable to fetch the latest changelog.
+resource-center-read-all-changelogs = Read all changelogs
+resource-center-keybindings-toggle-panel = To toggle this panel
+resource-center-keybindings-configure-hint = Go to settings > keyboard shortcuts to configure custom keybindings
+resource-center-invite-friend = Invite a friend to ZapNG
+resource-center-mark-all-read = Mark all as read
+resource-center-footer-docs = Docs
+resource-center-essentials-title = ZapNG Essentials
+tab-configs-fetching-branches = Fetching branches…
+tab-configs-invalid-branch-name = Name can only contain letters, numbers, hyphens, and underscores
+tab-configs-new-worktree-title = New worktree
+tab-configs-select-repository = Select repository
+tab-configs-select-branch = Select branch
+tab-configs-autogenerate-branch-name = Autogenerate worktree branch name
+tab-configs-worktree-branch-name = Worktree branch name
+tab-configs-param-enter-placeholder = Enter { $name }
+tab-configs-param-default = Default: { $value }
+tab-configs-add-new-repo = + Add new repo...
+tab-configs-remove-title = Remove '{ $name }'?
+tab-configs-remove-body = This tab config will be permanently deleted. This action cannot be undone.
+tab-configs-first-config-subtitle-with-session-type = Set up a reusable starting point for your tabs. Pick a repo, choose a session type, and optionally attach a worktree. Use it whenever you want to open a new tab with this setup.
+tab-configs-first-config-subtitle = Set up a reusable starting point for your tabs. Pick a repo, optionally attach a worktree, and use it whenever you want to open a new tab with this setup.
+tab-configs-select-directory = Select directory
+tab-configs-select-git-repo-for-worktree = Select a git repository to enable worktree support
+tab-configs-auto-create-worktree = Automatically create a worktree when opening a new tab
+tab-configs-auto-branch-requires-worktree = You must select that you want to automatically create a worktree in order to select this
+tab-configs-auto-generate-branch-name = Auto-generate worktree branch name
+tab-configs-session-type-built-in-agent = Built in agent
+tab-configs-new-tab-config-name = New tab: { $repo }
+tab-configs-new-worktree-branch-name-param = New worktree branch name
+tab-configs-default-config-name = My Tab Config
+find-regex-toggle-tooltip = Regex toggle
+find-case-sensitive-tooltip = Case sensitive search
+find-within-block-tooltip = Find in selected block
+find-placeholder = Find
+find-a11y-result-position = Result { $index } of { $count }.
+find-a11y-result-help = Use enter and shift-enter to navigate between matches. Escape to quit.
+find-a11y-no-results = No results.
+find-scanning = Scanning...
+find-a11y-type-phrase = Type searched phrase.
+find-a11y-type-phrase-help = Press escape to quit, use enter and shift-enter to navigate between matches
+toast-show-more = Show more
+action-button-beta-badge = Beta
+feature-popup-new-badge = NEW
+uri-new-tab-created-title = New tab created
+uri-new-tab-created-description = Go to ZapNG to see your new tab.
+app-menu-standard-close-window = Close Window
+app-menu-standard-quit = Quit ZapNG
+app-menu-standard-hide = Hide ZapNG
+app-menu-standard-hide-others = Hide Others
+app-menu-standard-show-all = Show All
+app-menu-standard-minimize = Minimize
+app-menu-standard-zoom = Zoom
+app-menu-standard-bring-all-to-front = Bring All to Front
+app-menu-standard-toggle-full-screen = Toggle Full Screen
+app-menu-standard-paste = Paste
+workspace-lightbox-no-images = No images
+tab-menu-pin-tab = Pin tab
+tab-menu-unpin-tab = Unpin tab

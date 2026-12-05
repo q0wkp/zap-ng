@@ -123,13 +123,15 @@ pub static RENAME_TAB: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand 
 
 pub static RENAME_CONVERSATION: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
     name: "/rename-conversation",
-    description: "Rename the current conversation",
+    description: t_static!("slash-cmd-rename-conversation-desc"),
     icon_path: "bundled/svg/pencil-line.svg",
     availability: Availability::AGENT_VIEW
         | Availability::ACTIVE_CONVERSATION
         | Availability::AI_ENABLED,
     auto_enter_ai_mode: false,
-    argument: Some(Argument::required().with_hint_text("<new title>")),
+    argument: Some(
+        Argument::required().with_hint_text(t_static!("slash-cmd-rename-conversation-hint")),
+    ),
 });
 
 pub static FORK: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {

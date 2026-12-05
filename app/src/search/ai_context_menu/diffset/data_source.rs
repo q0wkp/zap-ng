@@ -11,9 +11,6 @@ use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
 use crate::search::data_source::{Query, QueryResult};
 use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 
-const UNCOMMITTED_CHANGES_NAME: &str = "uncommitted changes";
-const MAIN_BRANCH_CHANGES_NAME: &str = "changes vs. main branch";
-
 pub struct DiffSetDataSource;
 
 impl SyncDataSource for DiffSetDataSource {
@@ -29,9 +26,10 @@ impl SyncDataSource for DiffSetDataSource {
         let mut results: Vec<QueryResult<Self::Action>> = vec![];
 
         // Add uncommitted changes option
-        if let Some(match_result) =
-            fuzzy_match::match_indices_case_insensitive(UNCOMMITTED_CHANGES_NAME, query_text)
-        {
+        if let Some(match_result) = fuzzy_match::match_indices_case_insensitive(
+            &crate::t!("ai-context-diffset-uncommitted-changes"),
+            query_text,
+        ) {
             results.push(
                 DiffSetSearchItem {
                     diff_mode: DiffMode::Head,
@@ -42,9 +40,10 @@ impl SyncDataSource for DiffSetDataSource {
         }
 
         // Add main branch comparison option
-        if let Some(match_result) =
-            fuzzy_match::match_indices_case_insensitive(MAIN_BRANCH_CHANGES_NAME, query_text)
-        {
+        if let Some(match_result) = fuzzy_match::match_indices_case_insensitive(
+            &crate::t!("ai-context-diffset-changes-vs-main-branch"),
+            query_text,
+        ) {
             results.push(
                 DiffSetSearchItem {
                     diff_mode: DiffMode::MainBranch,

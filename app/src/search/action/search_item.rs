@@ -152,13 +152,14 @@ impl SearchItem for MatchedBinding {
     fn accessibility_label(&self) -> String {
         let trigger = self.binding.trigger.as_ref();
 
-        format!(
-            "Selected {}, {}.",
-            &self
+        crate::t!(
+            "search-a11y-action-selected",
+            name = self
                 .binding
                 .description
-                .in_context(DescriptionContext::Default),
-            trigger.map(Keystroke::normalized).unwrap_or_default()
+                .in_context(DescriptionContext::Default)
+                .to_string(),
+            keystroke = trigger.map(Keystroke::normalized).unwrap_or_default()
         )
     }
 
@@ -166,10 +167,10 @@ impl SearchItem for MatchedBinding {
         self.binding
             .trigger
             .as_ref()
-            .map_or("Press enter to confirm.".into(), |trigger| {
-                format!(
-                    "Press enter to confirm. Use {} binding to run this action in the future.",
-                    trigger.normalized()
+            .map_or(crate::t!("search-a11y-press-enter-to-confirm"), |trigger| {
+                crate::t!(
+                    "search-a11y-press-enter-to-confirm-with-binding",
+                    keystroke = trigger.normalized()
                 )
             })
             .into()

@@ -35,6 +35,7 @@ fn rename_tab_command_requires_argument() {
 
 #[test]
 fn rename_conversation_command_is_active_conversation_scoped_and_requires_argument() {
+    crate::i18n::init(Some("en"));
     let command = COMMAND_REGISTRY
         .get_command_with_name(RENAME_CONVERSATION.name)
         .expect("expected /rename-conversation to be registered");

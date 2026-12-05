@@ -2128,7 +2128,7 @@ impl View for GlobalSearchView {
         let message = if let Some(error) = &self.last_error {
             error.clone()
         } else if self.is_search_in_progress && self.total_match_count == 0 {
-            "Searching…".to_string()
+            crate::t!("workspace-global-search-searching")
         } else if !self.is_search_in_progress && self.total_match_count == 0 {
             crate::t!("global-search-no-results-gitignore")
         } else {

@@ -205,6 +205,7 @@ fn test_exact_matches_rank_above_prefix_matches() {
 
 #[test]
 fn test_no_query_filter_runs_all_data_sources() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         let mixer = app.add_model(|_| CommandSearchMixer::new());
@@ -252,6 +253,7 @@ fn test_no_query_filter_runs_all_data_sources() {
 
 #[test]
 fn test_query_filter_limits_data_sources() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         let mixer = app.add_model(|_| CommandSearchMixer::new());

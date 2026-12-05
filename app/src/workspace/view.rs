@@ -33,7 +33,6 @@ use std::collections::{HashMap, HashSet};
 use std::convert::TryFrom;
 #[cfg(target_os = "macos")]
 use std::env;
-use std::fmt::Write;
 #[cfg(all(target_os = "macos", feature = "crash_reporting"))]
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -530,7 +529,7 @@ const NEW_SESSION_SIDECAR_SEARCH_BOX_HORIZONTAL_PADDING: f32 = 12.;
 const NEW_SESSION_SIDECAR_SEARCH_BOX_VERTICAL_PADDING: f32 = 6.;
 const NEW_SESSION_SIDECAR_FOOTER_HORIZONTAL_PADDING: f32 = 16.;
 const NEW_SESSION_SIDECAR_FOOTER_VERTICAL_PADDING: f32 = 8.;
-const SESSION_CONFIG_TAB_CONFIG_CHIP_TEXT: &str = "Access your tab configs here.";
+
 const SESSION_CONFIG_TAB_CONFIG_CHIP_WIDTH: f32 = 206.;
 const SHOW_SETTINGS_KEYBINDING_NAME: &str = "workspace:show_settings";
 pub const TOGGLE_COMMAND_PALETTE_KEYBINDING_NAME: &str = "workspace:toggle_command_palette";
@@ -594,6 +593,22 @@ const MAX_FORK_TOAST_TITLE_LENGTH: usize = 100;
 
 // The max length of the window title (matching conversation title truncation).
 const MAX_WINDOW_TITLE_LENGTH: usize = 80;
+
+/// The labels of the pane rename menu items: rename and reset for a clicked pane, then for the
+/// active pane. Built once, since the menu item fields hold `&'static str`.
+static PANE_NAME_MENU_LABELS: std::sync::LazyLock<(
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+)> = std::sync::LazyLock::new(|| {
+    (
+        crate::t_static!("workspace-rename-pane"),
+        crate::t_static!("workspace-reset-pane-name"),
+        crate::t_static!("workspace-rename-active-pane"),
+        crate::t_static!("workspace-reset-active-pane-name"),
+    )
+});
 
 /// The default display name used for the user if they have no associated display name.
 pub const DEFAULT_USER_DISPLAY_NAME: &str = "User";
@@ -2391,7 +2406,7 @@ impl Workspace {
         .finish();
 
         let text = Text::new_inline(
-            SESSION_CONFIG_TAB_CONFIG_CHIP_TEXT.to_string(),
+            crate::t!("workspace-tab-config-chip-text"),
             appearance.ui_font_family(),
             12.,
         )
@@ -3970,9 +3985,9 @@ impl Workspace {
 
     fn show_local_conversation_not_found_toast(&mut self, ctx: &mut ViewContext<Self>) {
         self.toast_stack.update(ctx, |view, ctx| {
-            let new_toast = DismissibleToast::error(
-                "Conversation is not available in local ZapNG history.".to_string(),
-            );
+            let new_toast = DismissibleToast::error(crate::t!(
+                "workspace-toast-conversation-not-in-local-history"
+            ));
             view.add_ephemeral_toast(new_toast, ctx);
         });
     }
@@ -5088,7 +5103,7 @@ impl Workspace {
                     .unwrap_or_else(|| {
                         let title = configuration.title().trim();
                         if title.is_empty() {
-                            "Untitled pane".to_string()
+                            crate::t!("workspace-untitled-pane")
                         } else {
                             title.to_string()
                         }
@@ -6498,7 +6513,10 @@ impl Workspace {
                 .and_then(|view| view.as_ref(ctx).pwd())
                 .map(PathBuf::from);
 
-            let modal_title = format!("Open: {}", tab_config.name);
+            let modal_title = crate::t!(
+                "workspace-tab-config-open-title",
+                name = tab_config.name.clone()
+            );
             self.tab_config_params_modal.view.update(ctx, |modal, ctx| {
                 modal.body().update(ctx, |body, ctx| {
                     body.set_title(modal_title);
@@ -6680,7 +6698,7 @@ impl Workspace {
         let seed_text = group
             .name
             .clone()
-            .unwrap_or_else(|| "New Group".to_string());
+            .unwrap_or_else(|| crate::t!("workspace-tab-group-default-name"));
 
         self.current_workspace_state
             .set_tab_group_being_renamed(group_id);
@@ -7317,13 +7335,13 @@ impl Workspace {
         let pane_name_target = match target {
             VerticalTabsPaneContextMenuTarget::ClickedPane(locator) => PaneNameMenuTarget {
                 locator,
-                rename_label: "Rename pane",
-                reset_label: "Reset pane name",
+                rename_label: PANE_NAME_MENU_LABELS.0,
+                reset_label: PANE_NAME_MENU_LABELS.1,
             },
             VerticalTabsPaneContextMenuTarget::ActivePane(locator) => PaneNameMenuTarget {
                 locator,
-                rename_label: "Rename active pane",
-                reset_label: "Reset active pane name",
+                rename_label: PANE_NAME_MENU_LABELS.2,
+                reset_label: PANE_NAME_MENU_LABELS.3,
             },
         };
         let can_move_left = self.can_move_tab(tab_index, TabMovement::Left);
@@ -7361,7 +7379,7 @@ impl Workspace {
         if FeatureFlag::Autoupdate.is_enabled() && ChannelState::show_autoupdate_menu_items() {
             if let Some(version) = ChannelState::app_version() {
                 menu_items.push(
-                    MenuItemFields::new(format!("Current version is {version}"))
+                    MenuItemFields::new(crate::t!("workspace-current-version", version = version))
                         .with_disabled(true)
                         .into_item(),
                 );
@@ -7369,14 +7387,20 @@ impl Workspace {
                     AutoupdateStage::UpdateReady { new_version, .. }
                     | AutoupdateStage::UpdateViaCommand { new_version, .. }
                     | AutoupdateStage::UpdatedPendingRestart { new_version } => menu_items.push(
-                        MenuItemFields::new(format!("Install update ({})", new_version.version))
-                            .with_on_select_action(WorkspaceAction::ApplyUpdate)
-                            .into_item(),
+                        MenuItemFields::new(crate::t!(
+                            "workspace-install-update-version",
+                            version = new_version.version.clone()
+                        ))
+                        .with_on_select_action(WorkspaceAction::ApplyUpdate)
+                        .into_item(),
                     ),
                     AutoupdateStage::Updating { new_version, .. } => menu_items.push(
-                        MenuItemFields::new(format!("Updating to ({})", new_version.version))
-                            .with_disabled(true)
-                            .into_item(),
+                        MenuItemFields::new(crate::t!(
+                            "workspace-updating-to-version",
+                            version = new_version.version.clone()
+                        ))
+                        .with_disabled(true)
+                        .into_item(),
                     ),
                     AutoupdateStage::UnableToUpdateToNewVersion { .. } => menu_items.push(
                         MenuItemFields::new(crate::t!("workspace-menu-update-warp-manually"))
@@ -8439,12 +8463,17 @@ impl Workspace {
     fn install_oz(&mut self, ctx: &mut ViewContext<Self>) {
         ctx.spawn(async { cli_install::install_oz() }, |view, result, ctx| {
             let command_name = ChannelState::channel().cli_command_name();
-            let message = format!("Installed the Oz CLI globally. You can now run '{command_name}' from any terminal outside of ZapNG.");
+            let message = crate::t!("workspace-cli-installed", command = command_name);
             let toast = DismissibleToast::success(message).with_link(
-                ToastLink::new("Learn more".to_string())
+                ToastLink::new(crate::t!("common-learn-more"))
                     .with_href("https://docs.warp.dev/reference/cli".to_string()),
             );
-            view.handle_cli_command_result(result, toast, "Failed to install Oz command", ctx);
+            view.handle_cli_command_result(
+                result,
+                toast,
+                &crate::t!("workspace-cli-install-failed"),
+                ctx,
+            );
         });
     }
 
@@ -8454,14 +8483,11 @@ impl Workspace {
         ctx.spawn(
             async { cli_install::uninstall_oz() },
             |view, result, ctx| {
-                let toast = DismissibleToast::success(
-                    "Removed the global Oz CLI installation — it still works inside ZapNG."
-                        .to_string(),
-                );
+                let toast = DismissibleToast::success(crate::t!("workspace-cli-uninstalled"));
                 view.handle_cli_command_result(
                     result,
                     toast,
-                    "Failed to uninstall Oz command",
+                    &crate::t!("workspace-cli-uninstall-failed"),
                     ctx,
                 );
             },
@@ -9407,9 +9433,15 @@ impl Workspace {
 
         let pin_section = if FeatureFlag::PinnedTabs.is_enabled() {
             let (label, action) = if self.tab_groups.get(&group_id).is_some_and(|g| g.pinned) {
-                ("Unpin group", WorkspaceAction::UnpinTabGroup(group_id))
+                (
+                    crate::t!("workspace-unpin-tab-group"),
+                    WorkspaceAction::UnpinTabGroup(group_id),
+                )
             } else {
-                ("Pin group", WorkspaceAction::PinTabGroup(group_id))
+                (
+                    crate::t!("workspace-pin-tab-group"),
+                    WorkspaceAction::PinTabGroup(group_id),
+                )
             };
             vec![MenuItemFields::new(label)
                 .with_on_select_action(action)
@@ -10281,12 +10313,21 @@ impl Workspace {
             .unwrap_or_else(|| repo.to_string());
         let config_name = match worktree_branch_name {
             Some(name) if !name.is_empty() => {
-                format!("New worktree: {repo_display_name}, {name}")
+                crate::t!(
+                    "workspace-new-worktree-config-name-with-branch",
+                    repo = repo_display_name.clone(),
+                    branch = name.to_string()
+                )
             }
-            _ if !base_branch.is_empty() => {
-                format!("New worktree: {repo_display_name}, {base_branch}")
-            }
-            _ => format!("New worktree: {repo_display_name}"),
+            _ if !base_branch.is_empty() => crate::t!(
+                "workspace-new-worktree-config-name-with-branch",
+                repo = repo_display_name.clone(),
+                branch = base_branch.to_string()
+            ),
+            _ => crate::t!(
+                "workspace-new-worktree-config-name",
+                repo = repo_display_name.clone()
+            ),
         };
 
         let filename_hint = if let Some(name) = worktree_branch_name {
@@ -10404,7 +10445,10 @@ impl Workspace {
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_else(|| repo_path.clone());
-        let config_name = format!("Worktree: {repo_display_name}");
+        let config_name = crate::t!(
+            "workspace-worktree-config-name",
+            repo = repo_display_name.clone()
+        );
         // Use the user's default session mode to decide pane type.
         let pane_type = if AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
             && AISettings::as_ref(ctx).default_session_mode(ctx) == DefaultSessionMode::Agent
@@ -12157,7 +12201,7 @@ impl Workspace {
         self.add_tab_with_pane_layout(
             Default::default(),
             Arc::new(HashMap::new()),
-            Some("Install Update".to_owned()),
+            Some(crate::t!("workspace-install-update-tab-title")),
             ctx,
         );
 
@@ -13086,7 +13130,7 @@ impl Workspace {
             .conversation(&conversation_id)
             .and_then(|c| c.title())
             .map(|s| s.to_string())
-            .unwrap_or_else(|| "Conversation".to_string());
+            .unwrap_or_else(|| crate::t!("workspace-conversation-list-fallback-title"));
 
         let title = if source_title.chars().count() > MAX_FORK_TOAST_TITLE_LENGTH {
             let truncated: String = source_title
@@ -13099,7 +13143,8 @@ impl Workspace {
         };
 
         WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-            let toast = DismissibleToast::default(format!("Forked \"{title}\""));
+            let toast =
+                DismissibleToast::default(crate::t!("workspace-toast-forked", title = title));
             toast_stack.add_ephemeral_toast(toast, window_id, ctx);
         });
     }
@@ -16046,9 +16091,9 @@ impl Workspace {
                                 else {
                                     self.toast_stack.update(ctx, |view, ctx| {
                                         view.add_ephemeral_toast(
-                                            DismissibleToast::error(
-                                                "This workflow is no longer available.".to_string(),
-                                            ),
+                                            DismissibleToast::error(crate::t!(
+                                                "workspace-toast-workflow-unavailable"
+                                            )),
                                             ctx,
                                         );
                                     });
@@ -16312,10 +16357,9 @@ impl Workspace {
                                 let new_toast = if let Some(workflow) = cloned_workflow {
                                     DismissibleToast::error(message)
                                         .with_link(
-                                            ToastLink::new(
-                                                "Check out the latest version and try again."
-                                                    .to_string(),
-                                            )
+                                            ToastLink::new(crate::t!(
+                                                "workspace-toast-check-latest-version"
+                                            ))
                                             .with_onclick_action(
                                                 WorkspaceAction::HandleConflictingWorkflow(
                                                     workflow.id,
@@ -16326,10 +16370,9 @@ impl Workspace {
                                 } else if let Some(env_var_collection) = cloned_env_var_collection {
                                     DismissibleToast::error(message)
                                         .with_link(
-                                            ToastLink::new(
-                                                "Check out the latest version and try again."
-                                                    .to_string(),
-                                            )
+                                            ToastLink::new(crate::t!(
+                                                "workspace-toast-check-latest-version"
+                                            ))
                                             .with_onclick_action(
                                                 WorkspaceAction::HandleConflictingEnvVarCollection(
                                                     env_var_collection.id,
@@ -16866,16 +16909,18 @@ impl Workspace {
                 prev_mouse_reporting_enabled
             });
 
-        let verb = if prev_mouse_reporting_enabled {
-            "disabled"
+        let mut message = if prev_mouse_reporting_enabled {
+            crate::t!("workspace-toast-mouse-reporting-disabled")
         } else {
-            "enabled"
+            crate::t!("workspace-toast-mouse-reporting-enabled")
         };
-        let mut message = format!("You {verb} mouse reporting.");
         if let Some(keystroke) =
             keybinding_name_to_keystroke("workspace:toggle_mouse_reporting", ctx)
         {
-            let _ = write!(message, " Press {} to undo.", keystroke.displayed());
+            message.push_str(&crate::t!(
+                "workspace-toast-press-to-undo",
+                keystroke = keystroke.displayed()
+            ));
         }
 
         self.toast_stack.update(ctx, |view, ctx| {
@@ -16957,7 +17002,7 @@ impl Workspace {
                 let command = code.trim().to_string();
                 let args_state =
                     ArgumentsState::for_command_workflow(&Default::default(), command.clone());
-                let workflow = Workflow::new("Command from ZapNG AI", command)
+                let workflow = Workflow::new(crate::t!("workspace-command-from-ai"), command)
                     .with_arguments(args_state.arguments);
                 self.run_workflow_in_active_input(
                     &WorkflowType::AIGenerated {
@@ -17223,7 +17268,8 @@ impl Workspace {
         {
             BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, _ctx| {
                 if let Some(conversation) = history.conversation_mut(&conversation_id) {
-                    conversation.set_fallback_display_title("Linear Issue".to_string());
+                    conversation
+                        .set_fallback_display_title(crate::t!("workspace-linear-issue-title"));
                 }
             });
         }
@@ -17499,10 +17545,7 @@ impl Workspace {
 
         let body = appearance
             .ui_builder()
-            .wrappable_text(
-                "Ask ZapNG AI to explain errors, suggest commands or write scripts.".to_owned(),
-                true,
-            )
+            .wrappable_text(crate::t!("workspace-ai-intro-body"), true)
             .with_style(UiComponentStyles {
                 font_size: Some(12.),
                 font_color: Some(sub_text_color),
@@ -17839,7 +17882,7 @@ impl Workspace {
         let title = group
             .name
             .clone()
-            .unwrap_or_else(|| "New Group".to_string());
+            .unwrap_or_else(|| crate::t!("workspace-tab-group-default-name"));
         let show_header_pin = FeatureFlag::PinnedTabs.is_enabled() && group.pinned;
         let normal_right_pad = if is_collapsed { 8. } else { 9. };
 
@@ -19364,7 +19407,7 @@ impl Workspace {
         let display_name = self
             .auth_state
             .username_for_display()
-            .unwrap_or(DEFAULT_USER_DISPLAY_NAME.to_owned());
+            .unwrap_or_else(|| crate::t!("workspace-default-user-display-name"));
 
         let avatar_content = if self.auth_state.is_anonymous_or_logged_out() {
             AvatarContent::Icon(icons::Icon::Gear)
@@ -19825,7 +19868,7 @@ impl Workspace {
             AISettings::as_ref(app)
                 .is_any_ai_enabled(app)
                 .then(|| WorkspaceBannerButtonDetails {
-                    text: "Fix with Oz".to_owned(),
+                    text: crate::t!("workspace-fix-settings-with-agent"),
                     action: WorkspaceAction::FixSettingsWithOz {
                         error_description: error.to_string(),
                     },
@@ -21343,9 +21386,7 @@ impl Workspace {
             // the browser intentionally obscures the error root cause for privacy reasons.
             // Many users' browser settings will block Local Network Access so this will end up redirecting to download page,
             // even if they have the app installed.
-            let toast_message = format!(
-                "Have ZapNG installed but redirecting to download page?\nEnable Local Network Access for the ZapNG web launcher in your browser."
-            );
+            let toast_message = crate::t!("workspace-toast-enable-local-network-access");
             self.toast_stack.update(ctx, |toast_stack, ctx| {
                 toast_stack.add_persistent_toast(DismissibleToast::default(toast_message), ctx)
             });
@@ -21372,7 +21413,10 @@ impl TypedActionView for Workspace {
         match action {
             WorkspaceAction::SetA11yVerbosityLevel(verbosity) => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    format!("{verbosity:?} accessibility announcements set"),
+                    crate::t!(
+                        "workspace-a11y-verbosity-set",
+                        verbosity = format!("{verbosity:?}")
+                    ),
                     WarpA11yRole::UserAction,
                 ))
             }
@@ -22396,13 +22440,19 @@ impl TypedActionView for Workspace {
 
                     status.is_syncing_all_inputs(window_id)
                 });
-                let verb = if enabled { "enabled" } else { "disabled" };
-                let mut message = format!("You {verb} synchronized inputs in all tabs.");
+                let mut message = if enabled {
+                    crate::t!("workspace-toast-sync-inputs-all-tabs-enabled")
+                } else {
+                    crate::t!("workspace-toast-sync-inputs-all-tabs-disabled")
+                };
                 if let Some(keystroke) = keybinding_name_to_keystroke(
                     "workspace:toggle_sync_all_terminal_inputs_in_all_tabs",
                     ctx,
                 ) {
-                    let _ = write!(message, " Press {} to undo.", keystroke.displayed());
+                    message.push_str(&crate::t!(
+                        "workspace-toast-press-to-undo",
+                        keystroke = keystroke.displayed()
+                    ));
                 }
                 self.toast_stack.update(ctx, |view, ctx| {
                     let new_toast = DismissibleToast::default(message);
@@ -22429,13 +22479,19 @@ impl TypedActionView for Workspace {
 
                     status.should_sync_this_pane_group(current_pane_group_id, window_id)
                 });
-                let verb = if enabled { "enabled" } else { "disabled" };
-                let mut message = format!("You {verb} synchronized inputs in this tab.");
+                let mut message = if enabled {
+                    crate::t!("workspace-toast-sync-inputs-tab-enabled")
+                } else {
+                    crate::t!("workspace-toast-sync-inputs-tab-disabled")
+                };
                 if let Some(keystroke) = keybinding_name_to_keystroke(
                     "workspace:toggle_sync_terminal_inputs_in_tab",
                     ctx,
                 ) {
-                    let _ = write!(message, " Press {} to undo.", keystroke.displayed());
+                    message.push_str(&crate::t!(
+                        "workspace-toast-press-to-undo",
+                        keystroke = keystroke.displayed()
+                    ));
                 }
                 self.toast_stack.update(ctx, |view, ctx| {
                     let new_toast = DismissibleToast::default(message);
@@ -22540,7 +22596,7 @@ impl TypedActionView for Workspace {
             }
             RunAISuggestedCommand(code) => {
                 let command = code.trim().to_string();
-                let workflow = Workflow::new("Command from Oz", command);
+                let workflow = Workflow::new(crate::t!("workspace-command-from-ai"), command);
                 self.run_workflow_in_active_input(
                     &WorkflowType::AIGenerated {
                         workflow,

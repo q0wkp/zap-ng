@@ -533,7 +533,7 @@ impl ActionButton {
                 Some(
                     Container::new(
                         Text::new_inline(
-                            "Beta",
+                            crate::t!("action-button-beta-badge"),
                             appearance.ui_font_family(),
                             overall_height - padding.top() - padding.bottom(),
                         )

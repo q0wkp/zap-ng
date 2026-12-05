@@ -159,8 +159,11 @@ impl FeatureIntroModal {
         });
 
         let cta_button = ctx.add_view(|_ctx| {
-            ActionButton::new("Get started", PrimaryTheme)
-                .on_click(|ctx| ctx.dispatch_typed_action(FeatureIntroModalAction::GetStarted))
+            ActionButton::new(
+                crate::t!("workspace-feature-intro-get-started"),
+                PrimaryTheme,
+            )
+            .on_click(|ctx| ctx.dispatch_typed_action(FeatureIntroModalAction::GetStarted))
         });
 
         Self {

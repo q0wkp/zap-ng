@@ -44,6 +44,8 @@ const SETTINGS_CSV_FILE_NAME: &str = "warp_default_settings.csv";
 
 /// Creates the root app menu bar
 pub fn menu_bar(ctx: &mut AppContext) -> MenuBar {
+    #[cfg(target_os = "macos")]
+    set_standard_menu_titles();
     MenuBar::new(vec![
         make_new_app_menu(ctx),
         make_new_file_menu(ctx),
@@ -56,6 +58,43 @@ pub fn menu_bar(ctx: &mut AppContext) -> MenuBar {
         make_new_window_menu(),
         make_new_help_menu(),
     ])
+}
+
+/// Gives the standard macOS menu items (Hide, Quit, Minimize ...) titles in the interface
+/// language.
+#[cfg(target_os = "macos")]
+fn set_standard_menu_titles() {
+    let titles = [
+        (
+            StandardAction::Close,
+            crate::t!("app-menu-standard-close-window"),
+        ),
+        (StandardAction::Quit, crate::t!("app-menu-standard-quit")),
+        (StandardAction::Hide, crate::t!("app-menu-standard-hide")),
+        (
+            StandardAction::HideOtherApps,
+            crate::t!("app-menu-standard-hide-others"),
+        ),
+        (
+            StandardAction::ShowAllApps,
+            crate::t!("app-menu-standard-show-all"),
+        ),
+        (
+            StandardAction::Minimize,
+            crate::t!("app-menu-standard-minimize"),
+        ),
+        (StandardAction::Zoom, crate::t!("app-menu-standard-zoom")),
+        (
+            StandardAction::BringAllToFront,
+            crate::t!("app-menu-standard-bring-all-to-front"),
+        ),
+        (
+            StandardAction::ToggleFullScreen,
+            crate::t!("app-menu-standard-toggle-full-screen"),
+        ),
+        (StandardAction::Paste, crate::t!("app-menu-standard-paste")),
+    ];
+    warpui::platform::mac::set_standard_menu_titles(titles.into_iter().collect());
 }
 
 // Creates the app dock menu

@@ -77,8 +77,9 @@ fn create_symlink_with_admin(source: &Path, target: &Path) -> Result<()> {
     let escaped_target = ShellFamily::Posix.shell_escape(target_str);
 
     // Use osascript to run the ln command with admin privileges, with a custom prompt
+    let prompt = crate::t!("workspace-cli-admin-prompt-install");
     let script = format!(
-        "do shell script \"ln -sf {escaped_source} {escaped_target}\" with prompt \"ZapNG needs administrator privileges to install the command in /usr/local/bin.\" with administrator privileges"
+        "do shell script \"ln -sf {escaped_source} {escaped_target}\" with prompt \"{prompt}\" with administrator privileges"
     );
 
     log::debug!("Creating symlink with admin privileges");
@@ -92,7 +93,7 @@ fn create_symlink_with_admin(source: &Path, target: &Path) -> Result<()> {
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         if stderr.contains("User canceled") || stderr.contains("cancelled") {
-            return Err(anyhow!("Installation cancelled by user."));
+            return Err(anyhow!(crate::t!("workspace-cli-install-cancelled")));
         }
         return Err(anyhow!(
             "Failed to create symlink with admin privileges: {stderr}"
@@ -113,8 +114,9 @@ fn remove_file_with_admin(target: &Path) -> Result<()> {
 
     let escaped_target = ShellFamily::Posix.shell_escape(target_str);
 
+    let prompt = crate::t!("workspace-cli-admin-prompt-uninstall");
     let script = format!(
-        "do shell script \"rm {escaped_target}\" with prompt \"ZapNG needs administrator privileges to uninstall the command from /usr/local/bin.\" with administrator privileges"
+        "do shell script \"rm {escaped_target}\" with prompt \"{prompt}\" with administrator privileges"
     );
 
     log::debug!("Removing file with admin privileges");
@@ -128,7 +130,7 @@ fn remove_file_with_admin(target: &Path) -> Result<()> {
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         if stderr.contains("User canceled") || stderr.contains("cancelled") {
-            return Err(anyhow!("Uninstallation cancelled by user."));
+            return Err(anyhow!(crate::t!("workspace-cli-uninstall-cancelled")));
         }
         return Err(anyhow!(
             "Failed to remove file with admin privileges: {stderr}"
@@ -145,10 +147,11 @@ fn remove_file_with_admin(target: &Path) -> Result<()> {
 /// to prompting for administrator privileges.
 fn install_symlink(source: &Path, target: &Path, command_name: &str) -> Result<()> {
     if target.exists() && !target.is_symlink() {
-        return Err(anyhow!(
-            "Cannot install {command_name}: {:?} exists but is not a symlink. Please remove it manually first.",
-            target
-        ));
+        return Err(anyhow!(crate::t!(
+            "workspace-cli-install-target-not-symlink",
+            command = command_name,
+            path = target.display().to_string()
+        )));
     }
 
     match symlink(source, target) {
@@ -162,7 +165,7 @@ fn install_symlink(source: &Path, target: &Path, command_name: &str) -> Result<(
         Err(_) => {
             log::debug!("{command_name} symlink creation failed, trying with admin privileges");
             create_symlink_with_admin(source, target)
-                .context("Failed to create symlink even with admin privileges")?;
+                .context(crate::t!("workspace-cli-symlink-failed-with-admin"))?;
             log::debug!("{command_name} installed successfully with admin privileges");
         }
     }
@@ -177,14 +180,18 @@ fn install_symlink(source: &Path, target: &Path, command_name: &str) -> Result<(
 /// prompting for administrator privileges.
 fn uninstall_symlink(target: &Path, command_name: &str) -> Result<()> {
     if !target.exists() {
-        return Err(anyhow!("{command_name} is not currently installed."));
+        return Err(anyhow!(crate::t!(
+            "workspace-cli-not-installed",
+            command = command_name
+        )));
     }
 
     if !target.is_symlink() {
-        return Err(anyhow!(
-            "Cannot uninstall {command_name}: {:?} exists but is not a symlink. Please remove it manually.",
-            target
-        ));
+        return Err(anyhow!(crate::t!(
+            "workspace-cli-uninstall-target-not-symlink",
+            command = command_name,
+            path = target.display().to_string()
+        )));
     }
 
     match fs::remove_file(target) {
@@ -194,7 +201,7 @@ fn uninstall_symlink(target: &Path, command_name: &str) -> Result<()> {
         Err(_) => {
             log::debug!("{command_name} file removal failed, trying with admin privileges");
             remove_file_with_admin(target)
-                .context("Failed to remove symlink even with admin privileges")?;
+                .context(crate::t!("workspace-cli-remove-failed-with-admin"))?;
             log::debug!("{command_name} uninstalled successfully with admin privileges");
         }
     }

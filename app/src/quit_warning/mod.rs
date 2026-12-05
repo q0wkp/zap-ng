@@ -4,8 +4,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed Windows from the platform condition; renamed the Warp and Zap names to ZapNG.
 
-use std::fmt::Write;
-
 use itertools::Itertools;
 use settings::ToggleableSetting as _;
 use warp_errors::report_if_error;
@@ -295,49 +293,51 @@ impl<'a> UnsavedStateSummary<'a> {
     pub fn warning_text(&self) -> String {
         let mut info_text_lines = Vec::<String>::new();
 
-        let scope_suffix = match self.scope {
-            QuitScope::Tabs(ref tabs) if tabs.len() == 1 => " in this tab.",
-            QuitScope::Window(_) => " in this window.",
-            QuitScope::Pane { .. } => " in this pane.",
-            QuitScope::App | QuitScope::Tabs(_) | QuitScope::EditorTab { .. } => ".",
+        let scope = match self.scope {
+            QuitScope::Tabs(ref tabs) if tabs.len() == 1 => "tab",
+            QuitScope::Window(_) => "window",
+            QuitScope::Pane { .. } => "pane",
+            QuitScope::App | QuitScope::Tabs(_) | QuitScope::EditorTab { .. } => "other",
         };
 
         if self.total_long_running_commands > 0 {
-            let mut process_info_text = format!(
-                "You have {} {} running",
-                self.total_long_running_commands,
-                pluralize(self.total_long_running_commands, "process", "processes")
-            );
-            if self.windows_with_long_running_commands > 1 {
-                let _ = write!(
-                    &mut process_info_text,
-                    " in {} windows",
-                    self.windows_with_long_running_commands
-                );
+            let (location, places) = if self.windows_with_long_running_commands > 1 {
+                ("windows", self.windows_with_long_running_commands)
             } else if self.tabs_with_long_running_commands > 1 {
-                let _ = write!(
-                    &mut process_info_text,
-                    " in {} tabs",
-                    self.tabs_with_long_running_commands
-                );
-            }
-            process_info_text.push_str(scope_suffix);
-            info_text_lines.push(process_info_text);
+                ("tabs", self.tabs_with_long_running_commands)
+            } else {
+                ("none", 0)
+            };
+            info_text_lines.push(crate::t!(
+                "quit-warning-running-processes-in-scope",
+                count = self.total_long_running_commands,
+                location = location,
+                places = places,
+                scope = scope
+            ));
         }
 
         if self.shared_sessions > 0 {
-            info_text_lines.push(format!(
-                "You are sharing {} {}{scope_suffix}",
-                self.shared_sessions,
-                pluralize(self.shared_sessions, "session", "sessions")
+            info_text_lines.push(crate::t!(
+                "quit-warning-sharing-sessions-in-scope",
+                count = self.shared_sessions,
+                scope = scope
             ));
         }
 
         if self.unsaved_code_changes {
             if let QuitScope::EditorTab { ref file_name, .. } = self.scope {
-                info_text_lines.push(format!("Do you want to save the changes you made to {}? Your changes will be discarded if you don't save them.", file_name.clone().unwrap_or("this file".to_string())));
+                info_text_lines.push(crate::t!(
+                    "quit-warning-unsaved-editor-tab",
+                    file = file_name.clone().unwrap_or_else(|| crate::t!(
+                        "quit-warning-unsaved-editor-tab-fallback-name"
+                    ))
+                ));
             } else {
-                info_text_lines.push(format!("You have unsaved file changes{scope_suffix}"));
+                info_text_lines.push(crate::t!(
+                    "quit-warning-unsaved-file-changes-in-scope",
+                    scope = scope
+                ));
             }
         }
 
@@ -403,11 +403,13 @@ impl<'a> QuitWarningDialog<'a> {
 
         if let Some(callback) = on_confirm {
             let confirm_title = match state.scope {
-                QuitScope::Window(_) | QuitScope::Tabs(_) | QuitScope::Pane { .. } => "Yes, close",
-                QuitScope::App => "Yes, quit",
-                _ => "",
+                QuitScope::Window(_) | QuitScope::Tabs(_) | QuitScope::Pane { .. } => {
+                    crate::t!("quit-warning-button-confirm-close")
+                }
+                QuitScope::App => crate::t!("quit-warning-button-confirm-quit"),
+                _ => String::new(),
             };
-            buttons.push(ModalButton::for_app(confirm_title.to_string(), callback));
+            buttons.push(ModalButton::for_app(confirm_title, callback));
         }
 
         if let Some(callback) = on_save_changes {
@@ -437,11 +439,13 @@ impl<'a> QuitWarningDialog<'a> {
         }
 
         let title = match &state.scope {
-            QuitScope::Pane { .. } => "Close pane?".to_string(),
-            QuitScope::Tabs(tabs) if tabs.len() == 1 => "Close tab?".to_string(),
-            QuitScope::Tabs(_) => "Close tabs?".to_string(),
-            QuitScope::Window(_) => "Close window?".to_string(),
-            QuitScope::App => "Quit ZapNG?".to_string(),
+            QuitScope::Pane { .. } => crate::t!("quit-warning-title-pane"),
+            QuitScope::Tabs(tabs) if tabs.len() == 1 => {
+                crate::t!("quit-warning-title-tab-singular")
+            }
+            QuitScope::Tabs(_) => crate::t!("quit-warning-title-tab-plural"),
+            QuitScope::Window(_) => crate::t!("quit-warning-title-window"),
+            QuitScope::App => crate::t!("quit-warning-title-app"),
             QuitScope::EditorTab { .. } => crate::t!("quit-warning-save-changes-title"),
         };
 
@@ -496,14 +500,6 @@ impl<'a> QuitWarningDialog<'a> {
             }
         }
         shown
-    }
-}
-
-fn pluralize<'a>(count: usize, singular: &'a str, plural: &'a str) -> &'a str {
-    if count > 1 {
-        plural
-    } else {
-        singular
     }
 }
 

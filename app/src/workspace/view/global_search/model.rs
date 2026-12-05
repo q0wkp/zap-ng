@@ -396,7 +396,7 @@ impl GlobalSearch {
         if active.completed_sources == 0 {
             ctx.emit(GlobalSearchEvent::Failed {
                 search_id,
-                error: "Global search failed.".to_string(),
+                error: crate::t!("workspace-global-search-failed"),
             });
         } else {
             ctx.emit(GlobalSearchEvent::Completed {

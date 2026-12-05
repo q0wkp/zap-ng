@@ -39,13 +39,13 @@ pub enum HeaderToolbarItemKind {
 }
 
 impl HeaderToolbarItemKind {
-    pub fn display_label(&self) -> &'static str {
+    pub fn display_label(&self) -> String {
         match self {
-            Self::TabsPanel => "Tabs Panel",
-            Self::ToolsPanel => "Tools Panel",
-            Self::AgentManagement => "Agent Management",
-            Self::CodeReview => "Code Review",
-            Self::NotificationsMailbox => "Notifications",
+            Self::TabsPanel => crate::t!("workspace-toolbar-item-tabs-panel"),
+            Self::ToolsPanel => crate::t!("workspace-toolbar-item-tools-panel"),
+            Self::AgentManagement => crate::t!("workspace-toolbar-item-agent-management"),
+            Self::CodeReview => crate::t!("workspace-toolbar-item-code-review"),
+            Self::NotificationsMailbox => crate::t!("workspace-notifications-tooltip"),
         }
     }
 

@@ -27,6 +27,7 @@ use cocoa::foundation::NSAutoreleasePool;
 pub use delegate::{AppDelegate, IntegrationTestDelegate};
 pub use fonts::FontDB;
 use geometry::*;
+pub use menus::set_standard_menu_titles;
 use objc::{msg_send, sel, sel_impl};
 use objc2::rc::Retained;
 use objc2_foundation::NSString;

@@ -69,8 +69,7 @@ impl SearchItem for EnvVarCollectionSearchItem {
                 .string_model
                 .title
                 .clone()
-                .unwrap_or("Untitled".to_owned())
-                .to_owned(),
+                .unwrap_or_else(|| crate::t!("common-untitled")),
             appearance.ui_font_family(),
             appearance.monospace_font_size(),
         )
@@ -169,14 +168,15 @@ impl SearchItem for EnvVarCollectionSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!(
-            "Environment Variables: {}",
-            self.cloud_env_var_collection
+        crate::t!(
+            "search-a11y-env-var-collection",
+            name = self
+                .cloud_env_var_collection
                 .model()
                 .string_model
                 .title
                 .clone()
-                .unwrap_or("Untitled".to_owned())
+                .unwrap_or_else(|| crate::t!("common-untitled"))
         )
     }
 }

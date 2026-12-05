@@ -55,7 +55,6 @@ use crate::terminal::resizable_data::{ModalType, ResizableData, DEFAULT_UNIVERSA
 use crate::terminal::{History, HistoryEvent};
 use crate::{report_error, send_telemetry_from_ctx};
 
-const DEFAULT_PLACEHOLDER_TEXT: &str = "Search your history, workflows, and more";
 const PANEL_POSITION_ID: &str = "CommandSearchViewPanel";
 const DETAILS_PANEL_MARGIN: f32 = 4.;
 const MIN_WIDTH_RATIO: f32 = 0.25;
@@ -140,7 +139,7 @@ impl CommandSearchView {
             SearchBar::new(
                 mixer.clone(),
                 search_bar_state.clone(),
-                DEFAULT_PLACEHOLDER_TEXT,
+                crate::t!("search-command-search-placeholder"),
                 |result_index, result| {
                     QueryResultRenderer::new(
                         result,
@@ -488,13 +487,13 @@ impl CommandSearchView {
 
             let (a11y_content, a11y_help_content) = if was_immediately_executed {
                 (
-                    "Result executed".to_owned(),
-                    "Press Cmd-Up to navigate to the command's output.".to_owned(),
+                    crate::t!("search-command-search-a11y-result-executed"),
+                    crate::t!("search-command-search-a11y-result-executed-help"),
                 )
             } else {
                 (
-                    "Result accepted.".to_owned(),
-                    "You can edit the command here before pressing Enter to execute it.".to_owned(),
+                    crate::t!("search-command-search-a11y-result-accepted"),
+                    crate::t!("search-command-search-a11y-result-accepted-help"),
                 )
             };
             ctx.emit_a11y_content(AccessibilityContent::new(
@@ -576,8 +575,7 @@ impl CommandSearchView {
     ) -> Box<dyn Element> {
         if is_ratelimit_error {
             self.render_error_header_text(
-                "Request limit reached. Please configure a BYOP provider or try again later."
-                    .to_string(),
+                crate::t!("search-command-search-request-limit"),
                 appearance,
             )
         } else {
@@ -844,8 +842,8 @@ impl View for CommandSearchView {
 
     fn accessibility_contents(&self, _ctx: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new(
-            "Command Search".to_owned(),
-            "Search your history, workflows, and more.  Use the Up and Down arrows to browse search results after typing.  Press Enter to accept a selected result, inserting it into the terminal input.  Press Escape to close.".to_owned(),
+            crate::t!("search-command-search-title"),
+            crate::t!("search-command-search-a11y-help"),
             WarpA11yRole::MenuRole,
         ))
     }

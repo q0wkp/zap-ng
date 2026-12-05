@@ -134,6 +134,6 @@ impl SearchItem for SkillSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Skill: {}", self.name)
+        crate::t!("search-a11y-skill", name = self.name.to_string())
     }
 }

@@ -580,6 +580,8 @@ impl RootView {
                             ctx.dispatch_typed_action(Action::LightboxNavigateNext);
                         }
                     })),
+                    no_images_text: "No images".to_string(),
+                    loading_text: "Loading...".to_string(),
                 },
             },
         )
@@ -613,6 +615,8 @@ impl RootView {
                             ctx.dispatch_typed_action(Action::LightboxNavigateNext);
                         }
                     })),
+                    no_images_text: "No images".to_string(),
+                    loading_text: "Loading...".to_string(),
                 },
             },
         )

@@ -238,6 +238,6 @@ impl SearchItem for RuleSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Rule: {}", self.rule_content)
+        crate::t!("search-a11y-rule", name = self.rule_content.to_string())
     }
 }

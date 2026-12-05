@@ -50,7 +50,6 @@ pub const REGEX_TOGGLE_TOOLTIP: &str = "Regex toggle";
 pub const CASE_SENSITIVE_LABEL: &str = "Aa";
 pub const CASE_SENSITIVE_TOOLTIP: &str = "Case sensitive search";
 
-pub const FIND_WITHIN_BLOCK_TOOLTIP: &str = "Find in selected block";
 pub const FIND_PLACEHOLDER_TEXT: &str = "Find";
 
 // Moving FindEvent, FindModel implementations away from terminal/.
@@ -173,7 +172,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
                 },
                 ctx,
             );
-            editor.set_placeholder_text(FIND_PLACEHOLDER_TEXT, ctx);
+            editor.set_placeholder_text(crate::t!("find-placeholder"), ctx);
             editor
         });
 
@@ -260,17 +259,18 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
     /// as `focus_next_match` may have multiple entrypoints (that are not Action).
     pub fn emit_result_a11y_content(&mut self, ctx: &mut ViewContext<Self>) {
         let content = if let Some(match_index) = self.model.as_ref(ctx).focused_match_index() {
+            let index: usize = match_index + 1;
+            let count: usize = self.model.as_ref(ctx).match_count();
             AccessibilityContent::new(
-                format!(
-                    "Result {} of {}.",
-                    match_index + 1,
-                    self.model.as_ref(ctx).match_count()
-                ),
-                "Use enter and shift-enter to navigate between matches. Escape to quit.",
+                crate::t!("find-a11y-result-position", index = index, count = count),
+                crate::t!("find-a11y-result-help"),
                 WarpA11yRole::UserAction,
             )
         } else {
-            AccessibilityContent::new_without_help("No results.", WarpA11yRole::UserAction)
+            AccessibilityContent::new_without_help(
+                crate::t!("find-a11y-no-results"),
+                WarpA11yRole::UserAction,
+            )
         };
         ctx.emit_a11y_content(content);
     }
@@ -334,7 +334,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
             let label = if match_count > 0 {
                 format!("{}+ ...", match_count)
             } else {
-                "Scanning...".to_string()
+                crate::t!("find-scanning")
             };
             return Text::new_inline(
                 label,
@@ -533,8 +533,8 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> View for Find<T> {
 
     fn accessibility_contents(&self, _: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new(
-            "Type searched phrase.",
-            "Press escape to quit, use enter and shift-enter to navigate between matches",
+            crate::t!("find-a11y-type-phrase"),
+            crate::t!("find-a11y-type-phrase-help"),
             WarpA11yRole::TextareaRole,
         ))
     }
@@ -565,7 +565,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> View for Find<T> {
             self.button_mouse_states.toggle_regex_search.clone(),
             FindAction::ToggleRegexSearch,
             editor_height,
-            Some(REGEX_TOGGLE_TOOLTIP),
+            Some(&crate::t!("find-regex-toggle-tooltip")),
             ICON_PADDING,
         );
         let case_sensitive_icon = Container::new(
@@ -577,7 +577,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> View for Find<T> {
                     self.button_mouse_states.toggle_case_sensitivity.clone(),
                     FindAction::ToggleCaseSensitivity,
                     editor_height,
-                    Some(CASE_SENSITIVE_TOOLTIP),
+                    Some(&crate::t!("find-case-sensitive-tooltip")),
                     ICON_PADDING,
                 ),
                 "case_sensitive_button",
@@ -594,7 +594,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> View for Find<T> {
                     self.button_mouse_states.toggle_find_in_block.clone(),
                     FindAction::ToggleFindInBlock,
                     editor_height,
-                    Some(FIND_WITHIN_BLOCK_TOOLTIP),
+                    Some(&crate::t!("find-within-block-tooltip")),
                     0.,
                 ),
                 "find_in_block_button",

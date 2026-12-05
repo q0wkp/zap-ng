@@ -99,6 +99,9 @@ impl SearchItem for ExternalSecretSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Secret: {}", &self.external_secret.get_display_name())
+        crate::t!(
+            "search-a11y-secret",
+            name = self.external_secret.get_display_name().to_string()
+        )
     }
 }

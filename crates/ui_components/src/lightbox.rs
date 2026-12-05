@@ -106,6 +106,12 @@ pub struct Options {
     /// Handler to invoke when the user navigates between images.
     /// If `None`, navigation buttons are not shown.
     pub on_navigate: Option<NavigateHandler>,
+
+    /// Text shown when there are no images to display.
+    pub no_images_text: String,
+
+    /// Text shown while an image is loading.
+    pub loading_text: String,
 }
 
 impl crate::Options for Options {
@@ -113,6 +119,8 @@ impl crate::Options for Options {
         Self {
             dismiss_keystroke: None,
             on_navigate: None,
+            no_images_text: "No images".to_string(),
+            loading_text: "Loading...".to_string(),
         }
     }
 }
@@ -125,6 +133,8 @@ impl Component for Lightbox {
         let on_dismiss = params.on_dismiss;
         let image_count = params.images.len();
         let current_index = params.current_index;
+        let no_images_text = params.options.no_images_text.clone();
+        let loading_text = params.options.loading_text.clone();
 
         // Extract current image data via direct indexing.
         let current_image = params.images.get(current_index);
@@ -159,7 +169,9 @@ impl Component for Lightbox {
                         Image::new(asset_source.clone(), CacheOption::Original)
                             .contain()
                             .layout_using_paint_bounds()
-                            .before_load(Align::new(loading_element(appearance)).finish())
+                            .before_load(
+                                Align::new(loading_element(&loading_text, appearance)).finish(),
+                            )
                             .finish(),
                     )
                     .with_max_width(native_size.x())
@@ -172,12 +184,12 @@ impl Component for Lightbox {
                 }
                 // No images provided at all.
                 _ if image_count == 0 => {
-                    Text::new("No images", appearance.ui_font_family(), text_size)
+                    Text::new(no_images_text, appearance.ui_font_family(), text_size)
                         .with_color(ColorU::white())
                         .finish()
                 }
                 // Still loading (either metadata or image bytes).
-                _ => loading_element(appearance),
+                _ => loading_element(&loading_text, appearance),
             };
 
         // Show the description only when the image is fully loaded (native size known).
@@ -289,9 +301,9 @@ impl Component for Lightbox {
 
 /// Builds the shared "Loading..." text element used in both the `Loading` state
 /// and as the `before_load` fallback while the `AssetCache` fetches image bytes.
-fn loading_element(appearance: &Appearance) -> Box<dyn Element> {
+fn loading_element(text: &str, appearance: &Appearance) -> Box<dyn Element> {
     Text::new(
-        "Loading...",
+        text.to_string(),
         appearance.ui_font_family(),
         lightbox_text_size(appearance),
     )

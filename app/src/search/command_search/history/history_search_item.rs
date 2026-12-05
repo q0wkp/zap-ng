@@ -161,7 +161,10 @@ impl SearchItem for HistorySearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("History item: {}", self.entry.command)
+        crate::t!(
+            "search-a11y-history-item",
+            name = self.entry.command.to_string()
+        )
     }
 }
 

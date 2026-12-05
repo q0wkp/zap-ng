@@ -116,7 +116,7 @@ impl CodexModal {
 
         // Title
         let title = FormattedTextElement::from_str(
-            "Use Codex models in ZapNG",
+            crate::t!("workspace-codex-modal-title"),
             appearance.ui_font_family(),
             24.,
         )
@@ -129,7 +129,7 @@ impl CodexModal {
 
         // Description - first paragraph
         let description_1 = FormattedTextElement::from_str(
-            "Codex is OpenAI's most advanced agentic coding model for real-world engineering.",
+            crate::t!("workspace-codex-modal-description-1"),
             appearance.ui_font_family(),
             14.,
         )
@@ -141,8 +141,7 @@ impl CodexModal {
 
         // Description - second paragraph
         let description_2 = FormattedTextElement::from_str(
-            "Use Codex directly in Oz and leverage \
-            features like in-app code review, agent session sharing and file editing.",
+            crate::t!("workspace-codex-modal-description-2"),
             appearance.ui_font_family(),
             14.,
         )

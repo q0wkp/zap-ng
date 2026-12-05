@@ -103,28 +103,36 @@ pub enum AIContextMenuCategory {
 }
 
 impl AIContextMenuCategory {
-    pub fn name(&self) -> &'static str {
+    pub fn name(&self) -> String {
         match self {
-            AIContextMenuCategory::CurrentFolderFiles => "Files and folders",
-            AIContextMenuCategory::RepoFiles => "Files and folders",
-            AIContextMenuCategory::Commands => "Commands",
-            AIContextMenuCategory::Blocks => "Blocks",
-            AIContextMenuCategory::Workflows => "Workflows",
-            AIContextMenuCategory::Notebooks => "Notebooks",
-            AIContextMenuCategory::Plans => "Plans",
-            AIContextMenuCategory::Diffs => "Diffs",
-            AIContextMenuCategory::Docs => "Docs",
-            AIContextMenuCategory::Tasks => "Past tasks",
-            AIContextMenuCategory::Rules => "Rules",
-            AIContextMenuCategory::Servers => "Servers and integrations",
-            AIContextMenuCategory::Terminal => "Terminal",
-            AIContextMenuCategory::Web => "Web",
-            AIContextMenuCategory::RecentDiff => "Most recent diff",
-            AIContextMenuCategory::RecentBlock => "Most recent block",
-            AIContextMenuCategory::Code => "Code",
-            AIContextMenuCategory::DiffSet => "Diff sets",
-            AIContextMenuCategory::Conversations => "Conversations",
-            AIContextMenuCategory::Skills => "Skills",
+            AIContextMenuCategory::CurrentFolderFiles => {
+                crate::t!("ai-context-menu-category-files-and-folders")
+            }
+            AIContextMenuCategory::RepoFiles => {
+                crate::t!("ai-context-menu-category-files-and-folders")
+            }
+            AIContextMenuCategory::Commands => crate::t!("ai-context-menu-category-commands"),
+            AIContextMenuCategory::Blocks => crate::t!("ai-context-menu-category-blocks"),
+            AIContextMenuCategory::Workflows => crate::t!("ai-context-menu-category-workflows"),
+            AIContextMenuCategory::Notebooks => crate::t!("ai-context-menu-category-notebooks"),
+            AIContextMenuCategory::Plans => crate::t!("ai-context-menu-category-plans"),
+            AIContextMenuCategory::Diffs => crate::t!("ai-context-menu-category-diffs"),
+            AIContextMenuCategory::Docs => crate::t!("ai-context-menu-category-docs"),
+            AIContextMenuCategory::Tasks => crate::t!("ai-context-menu-category-tasks"),
+            AIContextMenuCategory::Rules => crate::t!("ai-context-menu-category-rules"),
+            AIContextMenuCategory::Servers => crate::t!("ai-context-menu-category-servers"),
+            AIContextMenuCategory::Terminal => crate::t!("ai-context-menu-category-terminal"),
+            AIContextMenuCategory::Web => crate::t!("ai-context-menu-category-web"),
+            AIContextMenuCategory::RecentDiff => crate::t!("ai-context-menu-category-recent-diff"),
+            AIContextMenuCategory::RecentBlock => {
+                crate::t!("ai-context-menu-category-recent-block")
+            }
+            AIContextMenuCategory::Code => crate::t!("ai-context-menu-category-code"),
+            AIContextMenuCategory::DiffSet => crate::t!("ai-context-menu-category-diff-sets"),
+            AIContextMenuCategory::Conversations => {
+                crate::t!("ai-context-menu-category-conversations")
+            }
+            AIContextMenuCategory::Skills => crate::t!("ai-context-menu-category-skills"),
         }
     }
 
@@ -1313,7 +1321,7 @@ impl AIContextMenu {
         let theme = appearance.theme();
         Container::new(
             Text::new(
-                "Loading results...",
+                crate::t!("ai-context-menu-loading-results"),
                 appearance.ui_font_family(),
                 appearance.monospace_font_size(),
             )

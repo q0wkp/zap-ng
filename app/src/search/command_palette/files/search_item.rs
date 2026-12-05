@@ -102,17 +102,20 @@ impl SearchItem for FileSearchItem {
 
     fn accessibility_label(&self) -> String {
         if self.is_directory {
-            format!("Directory: {}", self.path.display())
+            crate::t!(
+                "search-a11y-directory",
+                name = self.path.display().to_string()
+            )
         } else {
-            format!("File: {}", self.path.display())
+            crate::t!("search-a11y-file", name = self.path.display().to_string())
         }
     }
 
     fn accessibility_help_message(&self) -> Option<String> {
         Some(if self.is_directory {
-            "Press Enter to navigate to this directory".to_string()
+            crate::t!("search-a11y-press-enter-to-open-directory")
         } else {
-            "Press Enter to open this file".to_string()
+            crate::t!("search-a11y-press-enter-to-open-file")
         })
     }
 
@@ -166,7 +169,10 @@ impl SearchItem for CreateFileSearchItem {
         let text_color = highlight_state.sub_text_fill(appearance).into_solid();
 
         let label = Text::new_inline(
-            format!("Create a file named {}…", &self.file_name),
+            crate::t!(
+                "search-files-create-file-named",
+                name = self.file_name.clone()
+            ),
             appearance.ui_font_family(),
             appearance.monospace_font_size(),
         )
@@ -200,13 +206,13 @@ impl SearchItem for CreateFileSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Create file: {}", self.file_name)
+        crate::t!("search-a11y-create-file", name = self.file_name.clone())
     }
 
     fn accessibility_help_message(&self) -> Option<String> {
-        Some(format!(
-            "Press Enter to create {} in the current directory",
-            self.file_name
+        Some(crate::t!(
+            "search-a11y-press-enter-to-create-file",
+            name = self.file_name.clone()
         ))
     }
 

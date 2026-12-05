@@ -21,9 +21,6 @@ use crate::themes::theme::Blend;
 use crate::ui_components::icons::Icon as UIIcon;
 use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
 
-const OPEN_WARP_AI_ITEM_BODY_TEXT: &str = "Ask ZapNG AI for command suggestions";
-const TRANSLATE_WITH_WARP_AI_ITEM_BODY_TEXT: &str = "Translate into shell command using ZapNG AI";
-
 #[derive(Clone, Debug)]
 pub enum WarpAISearchItem {
     /// Translates the query within command search.
@@ -34,10 +31,10 @@ pub enum WarpAISearchItem {
 }
 
 impl WarpAISearchItem {
-    fn item_body_text(&self) -> &'static str {
+    fn item_body_text(&self) -> String {
         match self {
-            WarpAISearchItem::Translate => TRANSLATE_WITH_WARP_AI_ITEM_BODY_TEXT,
-            WarpAISearchItem::Open => OPEN_WARP_AI_ITEM_BODY_TEXT,
+            WarpAISearchItem::Translate => crate::t!("search-command-search-ai-translate"),
+            WarpAISearchItem::Open => crate::t!("search-command-search-ai-open"),
         }
     }
 }
@@ -125,7 +122,10 @@ impl SearchItem for WarpAISearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("ZapNG AI: {}", self.item_body_text())
+        crate::t!(
+            "search-command-search-ai-a11y-label",
+            text = self.item_body_text()
+        )
     }
 }
 
