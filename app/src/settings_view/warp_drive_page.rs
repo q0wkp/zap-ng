@@ -83,6 +83,8 @@ impl SettingsPageMeta for WarpDriveSettingsPageView {
     }
 
     fn update_filter(&mut self, query: &str, ctx: &mut ViewContext<Self>) -> MatchData {
+        self.page
+            .index_shown_text(self, &Self::section().to_string(), query, ctx);
         self.page.update_filter(query, ctx)
     }
 

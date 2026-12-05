@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; t! can record its text for the settings search.
 
 //! Fluent-based localization layer for ZapNG Desktop.
 //!
@@ -219,7 +219,7 @@ pub fn current_languages() -> Vec<LanguageIdentifier> {
 #[macro_export]
 macro_rules! t {
     ($message_id:literal $(,)?) => {{
-        match $crate::i18n::loader() {
+        let text: String = match $crate::i18n::loader() {
             Some(loader) => ::i18n_embed_fl::fl!(loader, $message_id),
             None => {
                 ::log::warn!(
@@ -228,10 +228,12 @@ macro_rules! t {
                 );
                 String::from($message_id)
             }
-        }
+        };
+        $crate::i18n::note_translated_text(&text);
+        text
     }};
     ($message_id:literal, $($args:tt)*) => {{
-        match $crate::i18n::loader() {
+        let text: String = match $crate::i18n::loader() {
             Some(loader) => ::i18n_embed_fl::fl!(loader, $message_id, $($args)*),
             None => {
                 ::log::warn!(
@@ -240,8 +242,48 @@ macro_rules! t {
                 );
                 String::from($message_id)
             }
-        }
+        };
+        $crate::i18n::note_translated_text(&text);
+        text
     }};
+}
+
+thread_local! {
+    /// Text that `t!` returned while [`capture_translated_text`] runs on this thread.
+    static CAPTURED_TEXT: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` and returns, beside its result, every text `t!` produced meanwhile on this thread,
+/// one per line. The settings search renders each setting through this to learn the translated
+/// names and descriptions it shows.
+pub fn capture_translated_text<R>(f: impl FnOnce() -> R) -> (R, String) {
+    let previous = CAPTURED_TEXT.with(|captured| captured.replace(Some(String::new())));
+    let result = f();
+    let text = CAPTURED_TEXT
+        .with(|captured| captured.replace(previous))
+        .unwrap_or_default();
+    (result, text)
+}
+
+/// Called by `t!` with each text it returns; records it while [`capture_translated_text`] runs.
+#[doc(hidden)]
+pub fn note_translated_text(text: &str) {
+    CAPTURED_TEXT.with(|captured| {
+        if let Ok(mut captured) = captured.try_borrow_mut() {
+            if let Some(buffer) = captured.as_mut() {
+                buffer.push_str(text);
+                buffer.push('\n');
+            }
+        }
+    });
+}
+
+/// Whether the interface is shown in English (also before `init()` has run).
+pub fn ui_language_is_english() -> bool {
+    current_languages()
+        .first()
+        .is_none_or(|language| language.language.as_str() == "en")
 }
 
 /// 与 `t!` 等价,但返回 `&'static str`(每次调用都会通过 `Box::leak` 永久占用一段堆)。

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; search also finds settings by the translated text they show.
 
 use core::fmt::{self, Display};
 use std::borrow::Cow;
@@ -1220,6 +1220,7 @@ pub(super) enum PageType<V: warpui::View> {
         vertical_scroll_state: Option<ClippedScrollStateHandle>,
         horizontal_scroll_state: Option<ClippedScrollStateHandle>,
         min_page_width: f32,
+        shown_text: ShownTextIndex,
     },
     /// A page which is a series of [`SettingsWidget`]s that don't fall under sub-categories.
     Uncategorized {
@@ -1230,6 +1231,7 @@ pub(super) enum PageType<V: warpui::View> {
         horizontal_scroll_state: ClippedScrollStateHandle,
         highlighted_widget_id: Option<&'static str>,
         min_page_width: f32,
+        shown_text: ShownTextIndex,
     },
     /// A page which is a series of [`SettingsWidget`]s that fall under sub-categories.
     Categorized {
@@ -1240,6 +1242,7 @@ pub(super) enum PageType<V: warpui::View> {
         horizontal_scroll_state: ClippedScrollStateHandle,
         highlighted_widget_id: Option<&'static str>,
         min_page_width: f32,
+        shown_text: ShownTextIndex,
     },
 }
 
@@ -1311,6 +1314,7 @@ impl<V: warpui::View> PageType<V> {
             vertical_scroll_state,
             horizontal_scroll_state,
             min_page_width: MIN_PAGE_WIDTH,
+            shown_text: Default::default(),
         }
     }
 
@@ -1327,6 +1331,7 @@ impl<V: warpui::View> PageType<V> {
             horizontal_scroll_state: Default::default(),
             highlighted_widget_id: Default::default(),
             min_page_width: MIN_PAGE_WIDTH,
+            shown_text: Default::default(),
         }
     }
 
@@ -1353,6 +1358,7 @@ impl<V: warpui::View> PageType<V> {
             horizontal_scroll_state: Default::default(),
             highlighted_widget_id: Default::default(),
             min_page_width: MIN_PAGE_WIDTH,
+            shown_text: Default::default(),
         }
     }
 
@@ -1419,26 +1425,105 @@ impl<V: warpui::View> PageType<V> {
         }
     }
 
+    /// Gathers the translated text each widget shows (its labels and descriptions, with the
+    /// names of its category and page), so that [`Self::update_filter`] also finds settings by
+    /// the names the user reads. Only done while a search is active and the interface is not in
+    /// English: English search keeps to the widgets' search terms. The text is gathered once per
+    /// search and dropped when the query is cleared.
+    pub(super) fn index_shown_text(
+        &self,
+        view: &V,
+        page_name: &str,
+        query: &str,
+        app: &AppContext,
+    ) {
+        let index = self.shown_text();
+        if query.is_empty() || crate::i18n::ui_language_is_english() {
+            index.0.replace(None);
+            return;
+        }
+        if index.0.borrow().is_some() {
+            return;
+        }
+        let appearance = Appearance::as_ref(app);
+        let page_title = self.title().unwrap_or_default();
+        let widget_text = |widget: &dyn SettingsWidget<View = V>, category: &str| {
+            let shown = if widget.should_render(app) {
+                crate::i18n::capture_translated_text(|| widget.render(view, appearance, app)).1
+            } else {
+                String::new()
+            };
+            format!("{page_name}\n{page_title}\n{category}\n{shown}").to_lowercase()
+        };
+        let groups = match self {
+            Self::Monolith { widget, .. } => vec![vec![widget_text(widget.as_ref(), "")]],
+            Self::Uncategorized { widgets, .. } => {
+                vec![widgets
+                    .iter()
+                    .map(|w| widget_text(w.as_ref(), ""))
+                    .collect()]
+            }
+            Self::Categorized { categories, .. } => categories
+                .iter()
+                .map(|category| {
+                    category
+                        .widgets
+                        .iter()
+                        .map(|w| widget_text(w.as_ref(), category.title))
+                        .collect()
+                })
+                .collect(),
+        };
+        index.0.replace(Some(groups));
+    }
+
+    fn shown_text(&self) -> &ShownTextIndex {
+        match self {
+            Self::Monolith { shown_text, .. }
+            | Self::Uncategorized { shown_text, .. }
+            | Self::Categorized { shown_text, .. } => shown_text,
+        }
+    }
+
+    fn title(&self) -> Option<&'static str> {
+        match self {
+            Self::Monolith { title, .. }
+            | Self::Uncategorized { title, .. }
+            | Self::Categorized { title, .. } => *title,
+        }
+    }
+
     /// Apply the search query by matching against all the widgets and storing the results.
     /// Uses all-words matching: every word in the query must appear somewhere in the
-    /// widget's search terms (but not necessarily contiguously).
+    /// widget's search terms or, outside English, in the text it shows (but not necessarily
+    /// contiguously). Words are matched as substrings, so Chinese needs no word boundaries.
     pub(super) fn update_filter(&mut self, query: &str, app: &AppContext) -> MatchData {
-        /// Returns true if every whitespace-delimited word in `query` appears
-        /// somewhere in `terms` (case-insensitive). An empty query matches everything.
-        fn search_terms_match(terms: &str, query: &str) -> bool {
+        let synonyms = SearchSynonyms::for_ui_language();
+        let shown_index = self.shown_text().0.borrow().clone();
+        let shown_text = |group: usize, index: usize| -> &str {
+            shown_index
+                .as_ref()
+                .and_then(|groups| groups.get(group))
+                .and_then(|widgets| widgets.get(index))
+                .map_or("", String::as_str)
+        };
+        let search_terms_match = |terms: &str, shown: &str| -> bool {
             if query.is_empty() {
                 return true;
             }
             let terms_lower = terms.to_lowercase();
-            query
-                .to_lowercase()
-                .split_whitespace()
-                .all(|word| terms_lower.contains(word))
-        }
+            query.to_lowercase().split_whitespace().all(|word| {
+                terms_lower.contains(word)
+                    || shown.contains(word)
+                    || synonyms
+                        .english_terms(word)
+                        .any(|term| terms_lower.contains(term))
+            })
+        };
         match self {
             Self::Monolith { widget, filter, .. } => {
-                *filter =
-                    widget.should_render(app) && search_terms_match(widget.search_terms(), query);
+                *filter = widget.should_render(app)
+                    && search_terms_match(widget.search_terms(), shown_text(0, 0));
                 (*filter).into()
             }
             Self::Uncategorized {
@@ -1449,7 +1534,7 @@ impl<V: warpui::View> PageType<V> {
                     .enumerate()
                     .filter_map(|(i, widget)| {
                         (widget.should_render(app)
-                            && search_terms_match(widget.search_terms(), query))
+                            && search_terms_match(widget.search_terms(), shown_text(0, i)))
                         .then_some(i)
                     })
                     .collect();
@@ -1464,14 +1549,18 @@ impl<V: warpui::View> PageType<V> {
             } => {
                 *filter = categories
                     .iter()
-                    .map(|category| {
+                    .enumerate()
+                    .map(|(group, category)| {
                         category
                             .widgets
                             .iter()
                             .enumerate()
                             .filter_map(|(i, widget)| {
                                 (widget.should_render(app)
-                                    && search_terms_match(widget.search_terms(), query))
+                                    && search_terms_match(
+                                        widget.search_terms(),
+                                        shown_text(group, i),
+                                    ))
                                 .then_some(i)
                             })
                             .collect_vec()
@@ -1845,6 +1934,54 @@ pub(super) enum FilteredPageType<'a, V: warpui::View> {
 }
 
 /// A grouping of related [`SettingsWidget`]s that fall under the same sub-header.
+/// The lowercased text each widget of a page shows, grouped like the page's widgets (one group
+/// for a page without categories). Filled by [`PageType::index_shown_text`].
+#[derive(Default)]
+pub(super) struct ShownTextIndex(std::cell::RefCell<Option<Vec<Vec<String>>>>);
+
+/// Words of the interface language that the settings' labels do not contain, each mapped to the
+/// English search terms it stands for (背景 finds the settings whose terms say "background").
+/// Read from the `settings-search-synonyms` entry: `word: term term; word: term`.
+pub(super) struct SearchSynonyms(Vec<(String, Vec<String>)>);
+
+impl SearchSynonyms {
+    pub(super) fn for_ui_language() -> Self {
+        if crate::i18n::ui_language_is_english() {
+            return Self(Vec::new());
+        }
+        Self::parse(&crate::t!("settings-search-synonyms"))
+    }
+
+    pub(super) fn parse(table: &str) -> Self {
+        Self(
+            table
+                .split([';', '；'])
+                .filter_map(|entry| {
+                    let (word, terms) = entry.split_once([':', '：'])?;
+                    let word = word.trim().to_lowercase();
+                    let terms = terms
+                        .split_whitespace()
+                        .map(str::to_lowercase)
+                        .collect::<Vec<_>>();
+                    (!word.is_empty() && !terms.is_empty()).then_some((word, terms))
+                })
+                .collect(),
+        )
+    }
+
+    /// The English terms for a query word: those of every listed word it begins, so that a
+    /// word still being typed finds its settings too.
+    pub(super) fn english_terms<'a>(
+        &'a self,
+        query_word: &'a str,
+    ) -> impl Iterator<Item = &'a str> {
+        self.0
+            .iter()
+            .filter(move |(word, _)| word.starts_with(query_word))
+            .flat_map(|(_, terms)| terms.iter().map(String::as_str))
+    }
+}
+
 pub(super) struct Category<V: warpui::View> {
     title: &'static str,
     subtitle: Option<&'static str>,
@@ -1950,3 +2087,7 @@ pub(super) fn build_reset_button(
         })
         .with_text_label(crate::t!("settings-page-reset-to-default"))
 }
+
+#[cfg(test)]
+#[path = "settings_page_tests.rs"]
+mod tests;

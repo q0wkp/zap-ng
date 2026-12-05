@@ -5546,3 +5546,9 @@ ai-agent-error-request-failed = 请求失败：{ $error }
 
 ## ANCHOR-I18N-COORDINATOR
 settings-ai-own-api-key-default-model = 你添加了自己的 { $provider } API 密钥，但默认模型目前是 { $model }，它不使用这个密钥。要更改默认模型吗？
+
+## ANCHOR-I18N-SETTINGS-SEARCH
+# Files: app/src/settings_view/settings_page.rs
+# Words of the interface language that no setting's label contains, each with the English search
+# terms it stands for: `word: term term; word: term`. English needs none.
+settings-search-synonyms = 背景: background; 配色: theme; 皮肤: theme; 暗色: theme; 亮色: theme; 夜间: theme; 提示符: ps1; 提示音: bell; 铃声: bell; 热键: hotkey; 键位: keybindings shortcuts; 放大: zoom; 毛玻璃: blur; 剪切板: clipboard; 自动完成: autocomplete completions

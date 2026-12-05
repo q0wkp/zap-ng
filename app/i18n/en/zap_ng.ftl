@@ -5749,3 +5749,9 @@ ai-agent-error-request-failed = Request failed with error: { $error }
 
 ## ANCHOR-I18N-COORDINATOR
 settings-ai-own-api-key-default-model = You added your own { $provider } API key, but your default model is currently set to { $model }, which isn't backed by that key. Would you like to change your default model?
+
+## ANCHOR-I18N-SETTINGS-SEARCH
+# Files: app/src/settings_view/settings_page.rs
+# Words of the interface language that no setting's label contains, each with the English search
+# terms it stands for: `word: term term; word: term`. English needs none.
+settings-search-synonyms = {""}
