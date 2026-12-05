@@ -47,6 +47,7 @@ pub mod warp_drive;
 pub mod window;
 pub mod workflow;
 pub mod workspace;
+pub mod zh_cn_tour;
 
 pub fn view_of_type<T: View>(app: &App, window_id: WindowId, tab_index: usize) -> ViewHandle<T> {
     app.views_of_type(window_id)

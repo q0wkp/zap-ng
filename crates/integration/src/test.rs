@@ -44,6 +44,7 @@ mod typeahead;
 mod video_recording;
 mod workflows;
 mod workspace;
+mod zh_cn_tour;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -200,6 +201,7 @@ use warpui_core::{
 };
 pub use workflows::*;
 pub use workspace::*;
+pub use zh_cn_tour::*;
 
 use crate::builder::cargo_target_tmpdir;
 use crate::util::{skip_if_powershell_core_2303, ShellRcType};

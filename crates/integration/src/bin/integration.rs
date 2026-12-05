@@ -256,6 +256,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_ssh_with_shell_override);
     register_test!(test_ssh_profiles_ui);
     register_test!(test_ssh_profiles_ui_zh_cn);
+    register_test!(test_zh_cn_tour);
 
     // Remote server integration tests
     register_test!(test_remote_server_connect_bash);

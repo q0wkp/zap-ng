@@ -367,6 +367,10 @@ integration_tests! {
     #[ignore = "Manual test: requires real display for frame capture"]
     test_ssh_profiles_ui_zh_cn,
 
+    // Pictures of every screen in Simplified Chinese — require a real display, run manually
+    #[ignore = "Manual test: requires real display for frame capture"]
+    test_zh_cn_tour,
+
     // SFTP browser popup tests
     test_sftp_pane_opens_in_workspace,
     test_sftp_pane_focus_and_keyboard,
