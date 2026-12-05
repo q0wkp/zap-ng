@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the window blur texture toggle and its settings widget; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the window blur texture toggle and its settings widget; renamed the Warp and Zap names to ZapNG; shows the font weights and the mark of the default font in the user's language.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -127,9 +127,28 @@ const MAX_NEW_WINDOW_ROWS_OR_COLS: u16 = 2000;
 
 fn default_font_label(is_ai_font: bool) -> String {
     if is_ai_font {
-        format!("{} (default)", AIFontName::default_value())
+        default_font_name_label(&AIFontName::default_value())
     } else {
-        format!("{} (default)", MonospaceFontName::default_value())
+        default_font_name_label(&MonospaceFontName::default_value())
+    }
+}
+
+/// The name of a font family that is the default, marked as such in the user's language. An
+/// empty name is the system's own font, which the UI font uses by default.
+fn default_font_name_label(font: &str) -> String {
+    if font.is_empty() {
+        crate::t!("settings-appearance-font-system-default")
+    } else {
+        crate::t!("settings-appearance-font-default", font = font)
+    }
+}
+
+/// The font weight dropdown's label for `weight`, in the user's language.
+fn font_weight_label(weight: Weight) -> String {
+    match weight {
+        Weight::Normal => crate::t!("settings-appearance-font-weight-normal"),
+        Weight::Bold => crate::t!("settings-appearance-font-weight-bold"),
+        other => other.to_string(),
     }
 }
 
@@ -1231,13 +1250,13 @@ impl AppearanceSettingsPageView {
                 .iter()
                 .map(|weight| {
                     DropdownItem::new(
-                        weight.to_string(),
+                        font_weight_label(*weight),
                         AppearancePageAction::SetFontWeight(*weight),
                     )
                 })
                 .collect();
             dropdown.add_items(items, ctx);
-            dropdown.set_selected_by_name(monospace_font_weight.to_string(), ctx);
+            dropdown.set_selected_by_name(font_weight_label(monospace_font_weight), ctx);
             dropdown
         });
 
@@ -1714,7 +1733,7 @@ impl AppearanceSettingsPageView {
             AppearanceEvent::MonospaceFontWeightChanged { .. } => {
                 let font_weight = handle.as_ref(ctx).monospace_font_weight();
                 self.font_weight_dropdown.update(ctx, |dropdown, ctx| {
-                    dropdown.set_selected_by_name(font_weight.to_string(), ctx);
+                    dropdown.set_selected_by_name(font_weight_label(font_weight), ctx);
                 });
             }
             AppearanceEvent::LineHeightRatioChanged { .. } => {
@@ -1807,7 +1826,7 @@ impl AppearanceSettingsPageView {
     {
         let font_name = UiFontName::default_value();
         let mut initial_dropdown_item = DropdownItem::new(
-            format!("{} (default)", font_name),
+            default_font_name_label(&font_name),
             AppearancePageAction::SetUIFontFamily(font_name.clone()),
         );
 
@@ -2564,7 +2583,7 @@ impl AppearanceSettingsPageView {
 
             if !font_name.is_empty() {
                 let label = if font_name == UiFontName::default_value() {
-                    &format!("{} (default)", UiFontName::default_value())
+                    &default_font_name_label(&UiFontName::default_value())
                 } else {
                     &font_name
                 };

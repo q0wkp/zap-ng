@@ -1689,6 +1689,7 @@ impl SettingsWidget for CloudSyncPageWidget {
                 .finish(),
             )
             .with_margin_top(4.)
+            .with_margin_bottom(12.)
             .finish(),
         );
 

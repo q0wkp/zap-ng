@@ -991,7 +991,7 @@ settings-cloud-sync-auto-sync-description = 启用后，配置变更时自动上
 
 # 通过用户自有存储同步 Drive。
 settings-drive-sync-title = Drive 同步
-settings-drive-sync-description = 把 ZapNG Drive(工作流、笔记本、文件夹、环境变量、规则、MCP 服务器和同步设置)保存在你自己的存储中，并在本设备上加密。默认关闭。
+settings-drive-sync-description = 把 ZapNG Drive（工作流、笔记本、文件夹、环境变量、规则、MCP 服务器和同步设置）保存在你自己的存储中，并在本设备上加密。默认关闭。
 settings-drive-sync-enable-label = 同步 ZapNG Drive
 settings-drive-sync-enable-description = 上传本设备的 Drive，并载入其他设备的改动。关闭期间创建的对象会在打开后上传。
 settings-drive-sync-backend-label = 存储
@@ -1559,10 +1559,14 @@ settings-appearance-font-agent-label = 智能体字体
 settings-appearance-font-match-terminal = 匹配终端
 settings-appearance-font-ui-label = UI 字体
 settings-appearance-font-terminal-label = 终端字体
-settings-appearance-font-terminal-fallback-label = 回滚字体
-settings-appearance-font-fallback-system = 系统自动回滚
+settings-appearance-font-terminal-fallback-label = 后备字体
+settings-appearance-font-fallback-system = 系统后备字体
 settings-appearance-font-view-all-system = 查看所有可用系统字体
 settings-appearance-font-weight-label = 字重
+settings-appearance-font-default = { $font }（默认）
+settings-appearance-font-system-default = 系统字体（默认）
+settings-appearance-font-weight-normal = 常规
+settings-appearance-font-weight-bold = 粗体
 settings-appearance-font-size-label = 字号（像素）
 settings-appearance-font-line-height-label = 行高
 settings-appearance-font-reset-default = 恢复默认
