@@ -73,6 +73,17 @@ impl CursorDisplayType {
     }
 }
 
+impl CursorDisplayType {
+    /// Label shown for this cursor shape in the settings view.
+    pub fn label(&self) -> String {
+        match self {
+            CursorDisplayType::Bar => crate::t!("settings-appearance-cursor-bar"),
+            CursorDisplayType::Block => crate::t!("settings-appearance-cursor-block"),
+            CursorDisplayType::Underline => crate::t!("settings-appearance-cursor-underline"),
+        }
+    }
+}
+
 impl Display for CursorDisplayType {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         let value = match &self {
@@ -108,10 +119,10 @@ pub enum CodeEditorLineNumberMode {
 }
 
 impl CodeEditorLineNumberMode {
-    pub fn dropdown_item_label(&self) -> &'static str {
+    pub fn dropdown_item_label(&self) -> String {
         match self {
-            Self::Absolute => "Absolute",
-            Self::Relative => "Relative",
+            Self::Absolute => crate::t!("settings-features-line-numbers-absolute"),
+            Self::Relative => crate::t!("settings-features-line-numbers-relative"),
         }
     }
 }
@@ -165,12 +176,12 @@ pub enum WarpPromptSeparator {
 }
 
 impl WarpPromptSeparator {
-    pub fn dropdown_item_label(&self) -> &'static str {
+    pub fn dropdown_item_label(&self) -> String {
         match self {
-            Self::None => "None",
-            Self::PercentSign => "%",
-            Self::DollarSign => "$",
-            Self::ChevronSymbol => ">",
+            Self::None => crate::t!("common-none"),
+            Self::PercentSign => "%".to_owned(),
+            Self::DollarSign => "$".to_owned(),
+            Self::ChevronSymbol => ">".to_owned(),
         }
     }
 

@@ -398,7 +398,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     // ControlMaster wrapper is still what runs unless the user opts into the
     // tmux wrapper, so this setting stays meaningful.
     toggle_binding_pairs.push(ToggleSettingActionPair::new(
-        "reuse existing SSH ControlMaster in the Warp SSH wrapper",
+        &crate::t!("toggle-suffix-ssh-reuse-control-master"),
         builder(SettingsAction::FeaturesPageToggle(
             FeaturesPageAction::ToggleSshReuseControlMaster,
         )),
@@ -410,7 +410,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     // flag is on, the legacy ControlMaster wrapper is still what runs unless
     // the user opts into the tmux wrapper, so this setting stays meaningful.
     toggle_binding_pairs.push(ToggleSettingActionPair::new(
-        "reuse existing SSH ControlMaster in the Warp SSH wrapper",
+        &crate::t!("toggle-suffix-ssh-reuse-control-master"),
         builder(SettingsAction::FeaturesPageToggle(
             FeaturesPageAction::ToggleSshReuseControlMaster,
         )),
@@ -702,7 +702,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     );
 
     toggle_binding_pairs.push(ToggleSettingActionPair::new(
-        "preserve input focus on block selection",
+        &crate::t!("toggle-suffix-preserve-input-focus-block-selection"),
         builder(SettingsAction::FeaturesPageToggle(
             FeaturesPageAction::TogglePreserveInputFocusOnBlockSelection,
         )),
@@ -7421,8 +7421,10 @@ impl SettingsWidget for Osc52ClipboardAccessWidget {
     ) -> Box<dyn Element> {
         render_dropdown_item(
             appearance,
-            "Clipboard access (OSC 52)",
-            Some("Controls whether programs running in the terminal can read or write your system clipboard."),
+            &crate::t!("settings-features-osc52-clipboard-access"),
+            Some(&crate::t!(
+                "settings-features-osc52-clipboard-access-description"
+            )),
             None,
             LocalOnlyIconState::for_setting(
                 Osc52ClipboardAccessSetting::storage_key(),
@@ -7887,7 +7889,7 @@ impl SettingsWidget for AsyncFindWidget {
         let ui_builder = appearance.ui_builder();
 
         let label = render_body_item_label::<FeaturesPageAction>(
-            "Asynchronous find".into(),
+            crate::t!("settings-features-async-find").into(),
             None,
             None,
             LocalOnlyIconState::for_setting(
@@ -7922,10 +7924,7 @@ impl SettingsWidget for AsyncFindWidget {
             label_with_chip,
             switch,
             appearance,
-            Some(
-                "Use an improved implementation of find to keep the UI responsive while searching for matches on large outputs."
-                    .into(),
-            ),
+            Some(crate::t!("settings-features-async-find-description").into()),
         )
     }
 }

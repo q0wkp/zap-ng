@@ -52,7 +52,6 @@ use crate::window_settings::WindowSettings;
 use crate::workspace::PANEL_HEADER_HEIGHT;
 
 // All units in px
-const THEME_CHOOSER_TITLE: &str = "Themes";
 const CLOSE_BUTTON_MARGIN_RIGHT: f32 = 6.;
 const THEME_NAME_FONT_SIZE: f32 = 14.;
 const TITLE_MARGIN: f32 = 12.;
@@ -96,22 +95,17 @@ pub enum ThemeScope {
 }
 
 impl ThemeScope {
-    const ALL_WINDOWS_LABEL: &'static str = "All windows";
-    const THIS_WINDOW_LABEL: &'static str = "This window";
-
-    fn label(self) -> &'static str {
+    fn label(self) -> String {
         match self {
-            ThemeScope::AllWindows => Self::ALL_WINDOWS_LABEL,
-            ThemeScope::ThisWindow => Self::THIS_WINDOW_LABEL,
+            ThemeScope::AllWindows => crate::t!("themes-chooser-scope-all-windows"),
+            ThemeScope::ThisWindow => crate::t!("themes-chooser-scope-this-window"),
         }
     }
 
     fn from_label(label: &str) -> Option<Self> {
-        match label {
-            Self::ALL_WINDOWS_LABEL => Some(ThemeScope::AllWindows),
-            Self::THIS_WINDOW_LABEL => Some(ThemeScope::ThisWindow),
-            _ => None,
-        }
+        [ThemeScope::AllWindows, ThemeScope::ThisWindow]
+            .into_iter()
+            .find(|scope| scope.label() == label)
     }
 }
 
@@ -703,7 +697,7 @@ impl ThemeChooser {
                     Align::new(
                         appearance
                             .ui_builder()
-                            .span(THEME_CHOOSER_TITLE.to_string())
+                            .span(crate::t!("settings-appearance-category-themes"))
                             .with_style(UiComponentStyles {
                                 font_family_id: Some(appearance.ui_font_family()),
                                 font_size: Some(appearance.ui_font_heading_3()),
@@ -767,7 +761,7 @@ impl ThemeChooser {
 
         let selector = render_tab_selector(
             tabs,
-            self.scope.label(),
+            &self.scope.label(),
             |label, ctx| {
                 if let Some(scope) = ThemeScope::from_label(label) {
                     ctx.dispatch_typed_action(ThemeChooserAction::SetScope(scope));
@@ -940,9 +934,9 @@ impl View for ThemeChooser {
 
     fn accessibility_contents(&self, _: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new(
-                "Theme chooser. Unfortunately, theme chooser window isn't compatible with screen readers yet.",
-                "Press escape to close.",
-                WarpA11yRole::WindowRole,
+            crate::t!("themes-chooser-a11y-description"),
+            crate::t!("themes-chooser-a11y-help"),
+            WarpA11yRole::WindowRole,
         ))
     }
 

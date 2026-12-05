@@ -71,7 +71,10 @@ impl ScriptingSettingsPageView {
             vec![Box::new(LocalControlModeWidget)];
 
         Self {
-            page: PageType::new_uncategorized(widgets, Some("Scripting")),
+            page: PageType::new_uncategorized(
+                widgets,
+                Some(crate::t_static!("settings-section-scripting")),
+            ),
             local_only_icon_tooltip_states: RefCell::new(HashMap::new()),
             local_control_mode_dropdown,
             #[cfg(target_os = "macos")]
@@ -231,11 +234,11 @@ impl SettingsWidget for WarpControlCliInstallWidget {
         let installed = cli_install::is_warpctrl_installed();
         let disabled = view.warpctrl_installing || installed;
         let label = if view.warpctrl_installing {
-            "Installing…"
+            crate::t!("settings-scripting-cli-installing")
         } else if installed {
-            "Installed"
+            crate::t!("context-node-installed")
         } else {
-            "Install"
+            crate::t!("settings-mcp-install-modal-install")
         };
         let mut button = appearance
             .ui_builder()
@@ -243,7 +246,7 @@ impl SettingsWidget for WarpControlCliInstallWidget {
                 ButtonVariant::Secondary,
                 self.install_button_mouse_state.clone(),
             )
-            .with_text_label(label.to_owned());
+            .with_text_label(label);
         if disabled {
             button = button.disabled();
         }
@@ -299,7 +302,7 @@ impl SettingsWidget for LocalControlModeWidget {
             ToggleState::Enabled,
             appearance,
             ChildView::new(&view.local_control_mode_dropdown).finish(),
-            Some("zapngctrl allows for scripting ZapNG's UI. Use with care.".to_owned()),
+            Some(crate::t!("settings-scripting-local-control-description")),
         )
     }
 }
