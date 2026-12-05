@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by Tianyu (Sky) Lu in 2026: pointed the autoupdate comment at the q0wkp release repository; renamed the Warp and Zap names to ZapNG.
+# Modified by Tianyu (Sky) Lu in 2026: wrote the DMG layout itself when create-dmg skips Finder, pointed the autoupdate comment at the q0wkp release repository; renamed the Warp and Zap names to ZapNG.
 
 #
 # Bundle the application for distribution.
@@ -794,13 +794,49 @@ if [[ "$ARTIFACT" = app ]]; then
 
     # Skip running an AppleScript to format the DMG contents if running in Namespace - this consistently times out.
     # See https://github.com/create-dmg/create-dmg/issues/72
+    # The layout that AppleScript would have set is then written by dmg_layout instead.
+    local write_layout=false
     if [[ "${RUNNER_NAME:-}" == nsc-* ]]; then
       args+=(--skip-jenkins)
+      write_layout=true
     fi
 
     args+=("$DMG_DIR/$DMG_NAME" "$source_folder")
 
     create-dmg "${args[@]}"
+
+    if [[ $write_layout = true ]]; then
+      write_dmg_layout "$DMG_DIR/$DMG_NAME"
+    fi
+  }
+
+  # Writes the Finder layout (background, window, icon positions) into the DMG at $1, which
+  # create-dmg leaves without one when it cannot drive Finder. The Python that runs
+  # script/macos/dmg_layout needs ds-store and mac-alias: DMG_LAYOUT_PYTHON names one that has
+  # them (its header says how to make one), python3 otherwise.
+  function write_dmg_layout() {
+    local dmg="$1"
+    local work
+    work="$(mktemp -d)"
+    echo "Writing the Finder layout of $dmg..."
+    hdiutil convert "$dmg" -format UDRW -o "$work/rw.dmg"
+    # Mounted where an opened DMG is (/Volumes/<name>), as the background's alias records the
+    # path it was made on.
+    local mount_point
+    mount_point="$(hdiutil attach "$work/rw.dmg" -nobrowse -noautoopen | awk -F '\t' '$3 ~ /^\/Volumes\// { print $3 }')"
+    local status=0
+    "${DMG_LAYOUT_PYTHON:-python3}" script/macos/dmg_layout "$mount_point" \
+      .background/warp_install_image.png 700 500 128 \
+      "$WARP_APP_NAME.app=150,250" "Applications=550,250" || status=$?
+    hdiutil detach "$mount_point"
+    if [[ $status != 0 ]]; then
+      echo "Could not write the DMG's layout; it opens without its background."
+      rm -rf "$work"
+      return
+    fi
+    rm "$dmg"
+    hdiutil convert "$work/rw.dmg" -format UDZO -imagekey zlib-level=9 -o "$dmg"
+    rm -rf "$work"
   }
 
   # If we're codesigning, stage the signed app and use that to create the DMG.
@@ -828,7 +864,14 @@ if [[ "$ARTIFACT" = app ]]; then
     echo "Cleaning up any existing DMG files before creating new ones..."
     cleanup_dmg_files "$DMG_DIR"
 
-    create_warp_dmg "$BUNDLE_DIR"
+    # The DMG holds the app alone: the bundle directory also holds this DMG directory and what
+    # the build left beside the app.
+    DMG_CONTENTS="$BUNDLE_DIR/dmg-contents"
+    rm -rf "$DMG_CONTENTS"
+    mkdir -p "$DMG_CONTENTS"
+    cp -R "$BUNDLE_DIR/$WARP_APP_NAME.app" "$DMG_CONTENTS"
+    create_warp_dmg "$DMG_CONTENTS"
+    rm -rf "$DMG_CONTENTS"
   fi
 fi
 
