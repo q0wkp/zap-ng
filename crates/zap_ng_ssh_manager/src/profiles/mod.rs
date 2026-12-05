@@ -97,4 +97,7 @@ pub use tree::{
     TreeGroupRow, TreeProfileRow, TreeRow, TreeRowId, move_targets, move_tree_selection,
     parent_row, tree_is_empty, tree_rows,
 };
-pub use typed::{ResolvedDestination, TypedSsh, master_args, parse_typed_ssh, resolve_destination};
+pub use typed::{
+    ResolvedDestination, TypedKind, TypedSsh, UnwrappedArgs, master_args, parse_typed_ssh,
+    resolve_destination, without_warpify_wrapper,
+};

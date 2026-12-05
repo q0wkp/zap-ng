@@ -43,6 +43,10 @@ pub struct Profile {
     /// alias, so that ssh applies everything its configuration says.
     #[serde(skip)]
     pub openssh_alias: Option<String>,
+    /// The options of an ssh the user typed, given to ssh before the alias: they say the
+    /// rest of how to connect. Empty for every profile that is stored.
+    #[serde(skip)]
+    pub ssh_options: Vec<String>,
 }
 
 /// A group of profiles, with the defaults its profiles inherit.
@@ -144,6 +148,7 @@ pub struct ResolvedProfile {
     pub icon: String,
     pub is_builtin: bool,
     pub openssh_alias: Option<String>,
+    pub ssh_options: Vec<String>,
     pub settings: ResolvedSettings,
 }
 
@@ -270,6 +275,7 @@ impl ProfilesDocument {
             icon: profile.icon.clone(),
             is_builtin: profile.is_builtin,
             openssh_alias: profile.openssh_alias.clone(),
+            ssh_options: profile.ssh_options.clone(),
             settings: profile
                 .settings
                 .over(&self.inherited(&profile.group, false, false)),

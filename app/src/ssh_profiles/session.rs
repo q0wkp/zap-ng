@@ -26,10 +26,10 @@ use warpui::{
     WeakViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    control_args, master_args, own_control_path, reattach_after_login_line, resolve_destination,
-    ssh_command, BackspaceMode, ChangedHostKeyChoice, CommandError, ControlOperation,
-    ForwardedPort, Forwards, Launch, Profile, Session, SessionEffect, SessionEnd,
-    SessionEndBehavior, SessionSetup, SessionState, TypedSsh,
+    control_args, master_args, own_control_path, parse_typed_ssh, reattach_after_login_line,
+    resolve_destination, ssh_command, without_warpify_wrapper, BackspaceMode, ChangedHostKeyChoice,
+    CommandError, ControlOperation, ForwardedPort, Forwards, Launch, Profile, Session,
+    SessionEffect, SessionEnd, SessionEndBehavior, SessionSetup, SessionState, TypedKind, TypedSsh,
 };
 
 use super::connection::{login_as, session_command_options};
@@ -46,6 +46,19 @@ const OPEN_POLL: Duration = Duration::from_millis(300);
 /// is taken for over, so that a block ending while a remote shell starts is not mistaken
 /// for ssh's end.
 const END_CONFIRM: Duration = Duration::from_millis(150);
+/// When a running command is looked at for an ssh it started, after it started: soon, for
+/// an alias or a function that runs ssh at once, then less often.
+const SSH_LOOK_DELAYS: [Duration; 4] = [
+    Duration::from_millis(250),
+    Duration::from_millis(750),
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+];
+/// How often a running command is looked at for an ssh after [`SSH_LOOK_DELAYS`].
+const SSH_LOOK_INTERVAL: Duration = Duration::from_secs(5);
+/// How long an ssh that opens no remote terminal (`-N`, `-T`) runs without asking anything
+/// before it is taken for logged in.
+const QUIET_LOGIN: Duration = Duration::from_secs(2);
 /// How often the wait for the next attempt to connect again is shown anew.
 const RETRY_TICK: Duration = Duration::from_secs(1);
 
@@ -227,8 +240,14 @@ fn exit_master(control_path: String) {
 /// What is known of an `ssh` typed into the tab, and of the connection its toolbar uses.
 struct Typed {
     ssh: TypedSsh,
+    /// When it was seen to start: an ssh that opens no remote terminal is taken for logged
+    /// in only once it has run a while without asking anything.
+    started: Instant,
     /// What ssh printed since it started, while the session is not yet seen to be open.
     output: Vec<u8>,
+    /// Whether the connection at the session's control socket is the toolbar's own, which
+    /// ends with the session; not when it is the Warpify wrapper's.
+    owns_socket: bool,
     /// The environment that shows the questions of the toolbar's connection in ZapNG's
     /// dialogs, and its token, once made.
     master_env: Option<(Vec<(String, String)>, Option<String>)>,
@@ -312,6 +331,11 @@ impl TrackedSession {
     pub fn is_typed(&self) -> bool {
         self.typed.is_some()
     }
+
+    /// What the ssh the user ran gives them, for a session that is not a profile's.
+    pub fn typed_kind(&self) -> Option<TypedKind> {
+        self.typed.as_ref().map(|typed| typed.ssh.kind)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -326,6 +350,9 @@ pub struct SshSessions {
     sessions: HashMap<EntityId, TrackedSession>,
     /// The ports each live connection forwards, by its control socket.
     forwards: HashMap<String, Forwards>,
+    /// The watch for an ssh in each terminal's running command, by the number of the
+    /// command it watches: a later command replaces it.
+    ssh_watches: HashMap<EntityId, u64>,
 }
 
 impl Entity for SshSessions {
@@ -416,6 +443,92 @@ impl SshSessions {
         self.watch(terminal, tracked, ctx);
     }
 
+    /// Watches the command that just started in `terminal`, whose pseudo-terminal is `fd`,
+    /// for an ssh in its foreground job while it runs, and follows the first one that is a
+    /// session of the user's ([`parse_typed_ssh`]). The command may start it at once (a line
+    /// that only names an alias or a function) or later (a script). A command started later
+    /// in the terminal ends the watch.
+    pub fn watch_for_ssh(
+        &mut self,
+        terminal: WeakViewHandle<TerminalView>,
+        fd: i32,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let id = terminal.id();
+        let generation = self.ssh_watches.entry(id).or_default();
+        *generation += 1;
+        let generation = *generation;
+        self.look_for_ssh(terminal, fd, generation, 0, ctx);
+    }
+
+    fn look_for_ssh(
+        &mut self,
+        terminal: WeakViewHandle<TerminalView>,
+        fd: i32,
+        generation: u64,
+        look: usize,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let delay = SSH_LOOK_DELAYS
+            .get(look)
+            .copied()
+            .unwrap_or(SSH_LOOK_INTERVAL);
+        let _ = ctx.spawn(
+            async move {
+                Timer::after(delay).await;
+                tokio::task::spawn_blocking(move || super::foreground::foreground_ssh_args(fd))
+                    .await
+                    .ok()
+                    .flatten()
+            },
+            move |me, args, ctx| {
+                let id = terminal.id();
+                log::debug!("ssh profiles: look {look} at the running command found {args:?}");
+                if me.ssh_watches.get(&id) != Some(&generation) {
+                    return;
+                }
+                let Some(view) = terminal.upgrade(ctx) else {
+                    return;
+                };
+                if me
+                    .sessions
+                    .get(&id)
+                    .is_some_and(|tracked| tracked.session.is_running())
+                {
+                    return;
+                }
+                let (is_local, runs) = view.read(ctx, |view, ctx| {
+                    (
+                        view.active_session_is_local(ctx) == Some(true),
+                        view.runs_command(),
+                    )
+                });
+                // The command may not be seen to run yet at the first looks.
+                if !is_local || (!runs && look >= SSH_LOOK_DELAYS.len()) {
+                    return;
+                }
+                let found = args.and_then(|args| {
+                    let unwrapped = without_warpify_wrapper(&args);
+                    let mut tokens = vec!["ssh".to_string()];
+                    tokens.extend(unwrapped.args);
+                    let line = shell_words::join(&tokens);
+                    parse_typed_ssh(&line, &tokens).map(|typed| (typed, unwrapped.control_path))
+                });
+                match found {
+                    Some((typed, control_path)) => {
+                        log::info!(
+                            "ssh profiles: the running command started an ssh to {}",
+                            typed.destination
+                        );
+                        me.ssh_watches.remove(&id);
+                        me.adopt_typed_with(&view, typed, control_path, ctx);
+                    }
+                    None => me.look_for_ssh(terminal, fd, generation, look + 1, ctx),
+                }
+            },
+        );
+    }
+
     /// [`Self::adopt_typed`] once `terminal`, which is being updated now, can be read: its
     /// view calls this as the command starts.
     pub fn adopt_typed_later(
@@ -438,7 +551,68 @@ impl SshSessions {
         typed: TypedSsh,
         ctx: &mut ModelContext<Self>,
     ) {
+        self.adopt_typed_with(terminal, typed, None, ctx);
+        // The Warpify wrapper runs the ssh with a control socket of its own, which the
+        // toolbar can use in place of a connection of its own: nothing is asked again.
+        if let Some(fd) = terminal.read(ctx, |view, _| view.pty_fd()) {
+            self.learn_wrapper_socket(terminal.id(), fd, 0, ctx);
+        }
+    }
+
+    /// Takes the control socket the Warpify wrapper gave the typed ssh of the terminal `id`
+    /// for the toolbar's, once the ssh runs, unless the toolbar made a connection already.
+    fn learn_wrapper_socket(
+        &mut self,
+        id: EntityId,
+        fd: i32,
+        look: usize,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(delay) = SSH_LOOK_DELAYS.get(look).copied() else {
+            return;
+        };
+        let _ = ctx.spawn(
+            async move {
+                Timer::after(delay).await;
+                tokio::task::spawn_blocking(move || super::foreground::foreground_ssh_args(fd))
+                    .await
+                    .ok()
+                    .flatten()
+            },
+            move |me, args, ctx| {
+                let Some(tracked) = me.sessions.get_mut(&id) else {
+                    return;
+                };
+                let Some(typed) = tracked.typed.as_ref() else {
+                    return;
+                };
+                if !tracked.session.is_running() || typed.master_env.is_some() {
+                    return;
+                }
+                match args.and_then(|args| without_warpify_wrapper(&args).control_path) {
+                    Some(socket) => {
+                        tracked.connection.control_path = socket;
+                        if let Some(typed) = tracked.typed.as_mut() {
+                            typed.owns_socket = false;
+                        }
+                    }
+                    None => me.learn_wrapper_socket(id, fd, look + 1, ctx),
+                }
+            },
+        );
+    }
+
+    /// Follows `terminal`, which runs `typed`, from here on; `wrapper_socket` is the control
+    /// socket the Warpify wrapper gave that ssh, if it did.
+    fn adopt_typed_with(
+        &mut self,
+        terminal: &ViewHandle<TerminalView>,
+        typed: TypedSsh,
+        wrapper_socket: Option<String>,
+        ctx: &mut ModelContext<Self>,
+    ) {
         let id = terminal.id();
+        self.ssh_watches.remove(&id);
         if let Some(tracked) = self.sessions.get(&id) {
             if tracked.session.is_running() {
                 return;
@@ -452,10 +626,13 @@ impl SshSessions {
             behavior: SessionEndBehavior::Keep,
             ..Default::default()
         };
-        let control_path = own_control_path(
-            &crate::terminal::local_tty::shell::ssh_socket_dir(),
-            &uuid::Uuid::new_v4().to_string(),
-        );
+        let owns_socket = wrapper_socket.is_none();
+        let control_path = wrapper_socket.unwrap_or_else(|| {
+            own_control_path(
+                &crate::terminal::local_tty::shell::ssh_socket_dir(),
+                &uuid::Uuid::new_v4().to_string(),
+            )
+        });
         let connection = SshConnection {
             line: typed.line.clone(),
             name: typed.destination.clone(),
@@ -469,7 +646,7 @@ impl SshSessions {
             backspace: BackspaceMode::default(),
             forwards: Vec::new(),
         };
-        let args = typed.args.clone();
+        let args = typed.connection_args();
         let mut session = Session::new(setup);
         // The command already runs: this is its start.
         session.command_started();
@@ -487,11 +664,14 @@ impl SshSessions {
             zmx_session: None,
             typed: Some(Typed {
                 ssh: typed,
+                started: Instant::now(),
+                owns_socket,
                 output: Vec::new(),
                 master_env: None,
             }),
         };
         self.watch(terminal, tracked, ctx);
+        terminal.update(ctx, |view, ctx| view.ensure_ssh_session_toolbar(ctx));
         self.poll_open(id, 1, ctx);
         // Where the destination really leads, as ssh's configuration says, for the toolbar.
         let _ = ctx.spawn(
@@ -653,7 +833,9 @@ impl SshSessions {
         }
         if let Some(typed) = &tracked.typed {
             // The toolbar's connection lives only as long as the session.
-            exit_master(tracked.connection.control_path.clone());
+            if typed.owns_socket {
+                exit_master(tracked.connection.control_path.clone());
+            }
             if let Some((_, Some(token))) = &typed.master_env {
                 SshAskpass::handle(ctx).update(ctx, |askpass, _| askpass.end_launch(token));
             }
@@ -694,7 +876,7 @@ impl SshSessions {
         ctx: &mut ModelContext<Self>,
     ) -> Option<(Vec<String>, Vec<(String, String)>)> {
         let typed = self.sessions.get(&id)?.typed.as_ref()?;
-        let mut args = typed.ssh.args.clone();
+        let mut args = typed.ssh.connection_args();
         if let Some((env, _)) = &typed.master_env {
             let env = env.clone();
             if env.is_empty() {
@@ -927,13 +1109,49 @@ impl SshSessions {
                         view.active_session_is_local(ctx) == Some(false)
                     })
                 });
-                if is_live || is_remote {
+                if is_live || is_remote || me.typed_logged_in(id, ctx) {
                     me.on_opened(id, ctx);
                 } else {
                     me.poll_open(id, attempt, ctx);
                 }
             },
         );
+    }
+
+    /// Whether the typed ssh of the terminal `id` has logged in, as its terminal's mode
+    /// tells: an ssh that opened a remote terminal takes every key itself (the terminal is
+    /// no longer read a line at a time, which it is while ssh asks a password); one that
+    /// opened none has run a while with what is typed shown and no question pending.
+    fn typed_logged_in(&self, id: EntityId, ctx: &AppContext) -> bool {
+        let Some(tracked) = self.sessions.get(&id) else {
+            return false;
+        };
+        let Some(typed) = tracked.typed.as_ref() else {
+            return false;
+        };
+        let Some(fd) = self
+            .terminal_view(id, ctx)
+            .and_then(|terminal| terminal.read(ctx, |view, _| view.pty_fd()))
+        else {
+            return false;
+        };
+        let Some(mode) = super::foreground::terminal_mode(fd) else {
+            return false;
+        };
+        if !mode.job_in_foreground {
+            return false;
+        }
+        match typed.ssh.kind {
+            TypedKind::Shell | TypedKind::Command => !mode.canonical,
+            TypedKind::ForwardsOnly | TypedKind::NoTerminal => {
+                let tail = String::from_utf8_lossy(&typed.output).to_lowercase();
+                mode.echo
+                    && mode.canonical
+                    && typed.started.elapsed() >= QUIET_LOGIN
+                    && !tail.contains("yes/no")
+                    && !tail.trim_end().ends_with(':')
+            }
+        }
     }
 
     fn on_opened(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {

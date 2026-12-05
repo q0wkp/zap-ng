@@ -653,6 +653,20 @@ fn sftp_names_an_imported_host_by_its_alias() {
 }
 
 #[test]
+fn sftp_gives_a_typed_ssh_its_options_before_the_destination() {
+    let typed = Profile {
+        name: "web-1".into(),
+        openssh_alias: Some("web-1".into()),
+        ssh_options: ["-i", "/k", "-J", "bastion"].map(String::from).to_vec(),
+        ..Default::default()
+    };
+    assert_eq!(
+        sftp_args_with(&ProfilesDocument::default(), &[], &typed, None, &verify()),
+        format!("{SFTP_FIRST} -s -i /k -J bastion web-1 sftp")
+    );
+}
+
+#[test]
 fn sftp_cannot_connect_without_a_host() {
     let document = ProfilesDocument::default();
     let nowhere = profile("", |_| {});

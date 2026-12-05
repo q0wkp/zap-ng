@@ -793,6 +793,7 @@ impl SshProfileEditor {
             icon: form.icon().to_string(),
             is_builtin: false,
             openssh_alias: None,
+            ssh_options: Vec::new(),
             settings,
         };
         Some(password_slot(

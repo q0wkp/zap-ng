@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: the surface is told the pseudo-terminal of its shell.
+
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -605,6 +610,10 @@ fn on_shell_determined<S: TerminalSurface>(
 
     manager.view.update(ctx, |surface, ctx| {
         surface.on_shell_determined(ctx);
+    });
+    #[cfg(unix)]
+    manager.view.update(ctx, |surface, ctx| {
+        surface.on_pty_started(fd, ctx);
     });
 
     // Initialize the terminal attributes poller.

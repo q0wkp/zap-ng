@@ -2510,6 +2510,9 @@ pub struct TerminalView {
 
     /// The toolbar of the SSH profile's session that runs in this terminal, if one does.
     ssh_session_toolbar: Option<ViewHandle<crate::ssh_profiles::SshSessionToolbar>>,
+    /// The file descriptor of the controlling side of the shell's pseudo-terminal, for a
+    /// local shell: through it the session toolbar finds the ssh the shell runs.
+    pty_fd: Option<i32>,
     /// What the backspace key sends while an SSH profile's session runs here, in place of
     /// DEL.
     ssh_backspace: Option<&'static [u8]>,
@@ -4165,6 +4168,7 @@ impl TerminalView {
             emacs_bindings_banner,
             is_emacs_bindings_banner_open: false,
             ssh_session_toolbar: None,
+            pty_fd: None,
             ssh_backspace: None,
             control_master_error_banner,
             control_master_error_banner_state: Default::default(),
@@ -8349,6 +8353,11 @@ impl TerminalView {
     /// Like `is_long_running`, but also requires the user to be in control of the command
     /// (i.e. the user ran it, or took it over from the agent). Returns `false` for commands
     /// that are currently being driven by the agent.
+    /// Whether the active block's command is running.
+    pub(crate) fn runs_command(&self) -> bool {
+        self.model.lock().block_list().active_block().is_executing()
+    }
+
     pub fn is_long_running_and_user_controlled(&self) -> bool {
         let model = self.model.lock();
         let active_block = model.block_list().active_block();
@@ -8576,39 +8585,52 @@ impl TerminalView {
         ctx.notify();
     }
 
-    /// Gives an interactive `ssh` the user runs in the local shell the session toolbar a
-    /// profile's session has, unless it is the line of the profile launched here.
+    /// Gives an `ssh` the user runs in the local shell the session toolbar a profile's
+    /// session has, unless it is the line of the profile launched here. A line that is one
+    /// plain ssh is followed from its words; any other command is watched while it runs for
+    /// an ssh it starts (through an alias, a function, a variable or a script).
     fn follow_typed_ssh(&mut self, command: &str, ctx: &mut ViewContext<Self>) {
         if self.active_session_is_local(ctx) != Some(true)
             || launch_of_session(self.ssh_profile_launch.as_ref(), command).is_some()
         {
             return;
         }
-        let Some(line) = replayable_ssh_command(command) else {
-            return;
-        };
-        let Ok(tokens) = shell_words::split(line) else {
-            return;
-        };
-        let Some(typed) = zap_ng_ssh_manager::profiles::parse_typed_ssh(line, &tokens) else {
-            return;
-        };
-        log::info!(
-            "ssh profiles: following the typed ssh to {}",
-            typed.destination
-        );
-        if self.ssh_session_toolbar.is_none() {
-            let terminal_id = ctx.view_id();
-            let toolbar = ctx.add_typed_action_view(|ctx| {
-                crate::ssh_profiles::SshSessionToolbar::new(terminal_id, ctx)
-            });
-            self.set_ssh_session_toolbar(Some(toolbar), ctx);
-        }
+        let typed = replayable_ssh_command(command).and_then(|line| {
+            let tokens = shell_words::split(line).ok()?;
+            zap_ng_ssh_manager::profiles::parse_typed_ssh(line, &tokens)
+        });
         // The terminal is being updated now, so its handle cannot be had until it is done.
         let terminal = ctx.handle();
-        crate::ssh_profiles::SshSessions::handle(ctx).update(ctx, |sessions, ctx| {
-            sessions.adopt_typed_later(terminal, typed, ctx);
+        let pty_fd = self.pty_fd;
+        log::debug!(
+            "ssh profiles: following the command, typed {}, pty {pty_fd:?}",
+            typed.is_some()
+        );
+        crate::ssh_profiles::SshSessions::handle(ctx).update(ctx, |sessions, ctx| match typed {
+            Some(typed) => sessions.adopt_typed_later(terminal, typed, ctx),
+            None => {
+                if let Some(fd) = pty_fd {
+                    sessions.watch_for_ssh(terminal, fd, ctx);
+                }
+            }
         });
+    }
+
+    /// The file descriptor of the controlling side of the shell's pseudo-terminal.
+    pub(crate) fn pty_fd(&self) -> Option<i32> {
+        self.pty_fd
+    }
+
+    /// Gives the terminal the toolbar of the SSH session that runs here, unless it has it.
+    pub(crate) fn ensure_ssh_session_toolbar(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.ssh_session_toolbar.is_some() {
+            return;
+        }
+        let terminal_id = ctx.view_id();
+        let toolbar = ctx.add_typed_action_view(|ctx| {
+            crate::ssh_profiles::SshSessionToolbar::new(terminal_id, ctx)
+        });
+        self.set_ssh_session_toolbar(Some(toolbar), ctx);
     }
 
     /// Sets what the backspace key sends in place of DEL; `None` for DEL itself.
@@ -25041,6 +25063,11 @@ impl PtyIntentEvent for Event {
 }
 
 impl TerminalSurface for TerminalView {
+    #[cfg(all(unix, feature = "local_tty"))]
+    fn on_pty_started(&mut self, fd: std::os::fd::RawFd, _ctx: &mut ViewContext<Self>) {
+        self.pty_fd = Some(fd);
+    }
+
     #[cfg(feature = "local_tty")]
     fn on_shell_determined(&mut self, ctx: &mut ViewContext<Self>) {
         if !self.model.lock().shared_session_status().is_viewer() {

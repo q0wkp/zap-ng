@@ -13,10 +13,11 @@ use std::time::Duration;
 
 use warpui::integration::TestStep;
 use warpui::{async_assert, App, SingletonEntity, WindowId};
-use zap_ng_ssh_manager::profiles::{ForwardType, ForwardedPort, SessionState};
+use zap_ng_ssh_manager::profiles::{ForwardType, ForwardedPort, SessionState, TypedKind};
 
-use super::step::{first_view, press, shot, toolbar, type_text};
+use super::step::{first_view, press, shot, toolbar};
 use crate::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use crate::sftp_manager::SftpBrowserView;
 use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
 use crate::ssh_profiles::zmx_sessions::ZmxListing;
 use crate::ssh_profiles::{SshSessionToolbar, SshSessions, ZmxSessions};
@@ -67,7 +68,8 @@ pub fn start_local_sshd(directory: &Path) {
     let config = format!(
         "Port {port}\nListenAddress 127.0.0.1\nHostKey {dir}/host\n\
          AuthorizedKeysFile {dir}/authorized_keys\nPidFile {dir}/sshd.pid\nUsePAM no\n\
-         StrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n",
+         StrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n\
+         Subsystem sftp /usr/libexec/sftp-server\n",
         dir = directory.display()
     );
     std::fs::write(directory.join("sshd_config"), config).expect("the sshd's configuration");
@@ -104,12 +106,12 @@ pub fn can_start_local_sshd() -> bool {
 }
 
 /// The `ssh` the user types: to the test's sshd, with its key and none of the user's
-/// configuration.
-fn typed_command() -> String {
+/// configuration, with `extra` options before the destination and `after` it.
+fn typed_command(extra: &str, after: &str) -> String {
     let sshd = LOCAL_SSHD.get().expect("the test's sshd runs");
     format!(
         "ssh -F /dev/null -i {} -p {} -o StrictHostKeyChecking=no \
-         -o UserKnownHostsFile=/dev/null 127.0.0.1",
+         -o UserKnownHostsFile=/dev/null {extra}127.0.0.1{after}",
         sshd.directory.join("client").display(),
         sshd.port
     )
@@ -169,29 +171,30 @@ fn test_forward() -> ForwardedPort {
     }
 }
 
-/// Types the `ssh` into the local shell and follows it: the toolbar appears and shows the
-/// session open; its zmx list and a forwarded port go over a connection of its own, which
-/// it makes; and once the remote shell exits, the toolbar and that connection are gone.
-pub fn typed_ssh_steps(tag: &str) -> Vec<TestStep> {
-    let forward = test_forward();
-    let added = forward.clone();
+/// Types `line` into the local shell and waits until the toolbar follows the ssh it runs,
+/// as open and of the kind `kind`.
+fn run_and_wait_open(line: String, kind: TypedKind) -> Vec<TestStep> {
     vec![
-        // The local shell has to be ready: before, the line goes nowhere.
-        wait_until_bootstrapped_single_pane_for_tab(0),
-        TestStep::new("Type the ssh")
-            .with_input_string(&typed_command(), None)
+        // An SFTP pane opened before has the focus.
+        TestStep::new("Focus the terminal").with_action(|app, window_id, _| {
+            if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                terminal.update(app, |_, ctx| ctx.focus_self());
+            }
+        }),
+        TestStep::new(&format!("Type '{line}'"))
+            .with_input_string(&line, None)
             .set_post_step_pause(Duration::from_millis(300)),
         press(&["enter"]),
         TestStep::new("Wait for the typed session to open")
             .set_timeout(Duration::from_secs(30))
             .set_on_failure_handler("print the logs", print_logs)
-            .add_named_assertion("the toolbar follows the typed ssh", |app, window_id| {
+            .add_named_assertion("the toolbar follows the ssh", move |app, window_id| {
                 let seen = with_session(app, window_id, |session| {
-                    session.map(|session| (session.is_typed(), session.state()))
+                    session.map(|session| (session.typed_kind(), session.state()))
                 });
                 async_assert!(
-                    seen == Some((true, SessionState::Open)),
-                    "Expected the typed ssh to be followed and open, found {seen:?}"
+                    seen == Some((Some(kind), SessionState::Open)),
+                    "Expected the ssh to be followed as open, found {seen:?}"
                 )
             })
             .add_named_assertion("the toolbar is there", |app, window_id| {
@@ -201,6 +204,47 @@ pub fn typed_ssh_steps(tag: &str) -> Vec<TestStep> {
                 )
             })
             .set_post_step_pause(Duration::from_secs(1)),
+    ]
+}
+
+/// Ends the remote shell or program with `exit_line` (or ssh itself, with Ctrl-C) and waits until the toolbar lets the
+/// session go.
+fn exit_and_wait_ended(exit_line: &'static str) -> Vec<TestStep> {
+    vec![
+        TestStep::new(&format!("Type '{exit_line}' in the remote shell"))
+            .with_action(move |app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    terminal.update(app, |view, ctx| {
+                        view.write_to_pty(format!("{exit_line}\r").into_bytes(), ctx)
+                    });
+                }
+            })
+            .set_post_step_pause(Duration::from_millis(300)),
+        TestStep::new("Wait for the typed session to end")
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the session is no longer followed", |app, window_id| {
+                let followed = with_session(app, window_id, |session| session.is_some());
+                async_assert!(!followed, "Expected the ended ssh to be let go")
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+    ]
+}
+
+/// Types the `ssh` into the local shell and follows it: the toolbar appears and shows the
+/// session open; its zmx list and a forwarded port go over a connection of its own, which
+/// it makes; SFTP connects with the ssh's options; and once the remote shell exits, the
+/// toolbar and that connection are gone. Then the same for an ssh that is not the whole
+/// command line, and for one that runs a remote program in a terminal.
+pub fn typed_ssh_steps(tag: &str) -> Vec<TestStep> {
+    let forward = test_forward();
+    let added = forward.clone();
+    let mut steps = vec![
+        // The local shell has to be ready: before, the line goes nowhere.
+        wait_until_bootstrapped_single_pane_for_tab(0),
+    ];
+    steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    steps.extend([
         shot(tag, "typed-01-toolbar-open"),
         toolbar("Open the zmx sessions", SshSessionToolbarAction::ToggleZmx),
         TestStep::new("Wait for the host's zmx sessions")
@@ -265,16 +309,53 @@ pub fn typed_ssh_steps(tag: &str) -> Vec<TestStep> {
         toolbar("Open the ports", SshSessionToolbarAction::TogglePorts),
         shot(tag, "typed-03-ports"),
         toolbar("Close the ports", SshSessionToolbarAction::ClosePorts),
-        type_text("exit"),
-        press(&["enter"]),
-        TestStep::new("Wait for the typed session to end")
+        // The test's key, port and options reach the host only from the typed command.
+        toolbar("Open SFTP", SshSessionToolbarAction::OpenSftp),
+        TestStep::new("Wait for SFTP to connect")
             .set_timeout(Duration::from_secs(30))
             .set_on_failure_handler("print the logs", print_logs)
-            .add_named_assertion("the session is no longer followed", |app, window_id| {
-                let followed = with_session(app, window_id, |session| session.is_some());
-                async_assert!(!followed, "Expected the ended typed ssh to be let go")
+            .add_named_assertion("SFTP connected", |app, window_id| {
+                let pane = first_view::<SftpBrowserView>(app, window_id);
+                let state = app.read(|ctx| {
+                    pane.map(|pane| format!("{:?}", pane.as_ref(ctx).connection_state()))
+                });
+                async_assert!(
+                    state.as_deref() == Some("Connected"),
+                    "Expected SFTP to connect with the ssh's options, found {state:?}"
+                )
             })
             .set_post_step_pause(Duration::from_secs(1)),
-        shot(tag, "typed-04-ended"),
-    ]
+        shot(tag, "typed-04-sftp"),
+    ]);
+    steps.extend(exit_and_wait_ended("exit"));
+    steps.push(shot(tag, "typed-05-ended"));
+    // An ssh behind another command: found among the running processes.
+    steps.extend(run_and_wait_open(
+        format!("cd ~ && {}", typed_command("", "")),
+        TypedKind::Shell,
+    ));
+    steps.push(shot(tag, "typed-06-chained-open"));
+    steps.extend(exit_and_wait_ended("exit"));
+    // A remote program in a terminal.
+    steps.extend(run_and_wait_open(
+        typed_command("-t ", " /bin/sh -i"),
+        TypedKind::Command,
+    ));
+    steps.push(shot(tag, "typed-07-command-open"));
+    steps.extend(exit_and_wait_ended("exit"));
+    // A connection with no remote terminal: logged in once it runs without asking.
+    steps.extend(run_and_wait_open(
+        typed_command("-T ", ""),
+        TypedKind::NoTerminal,
+    ));
+    steps.push(shot(tag, "typed-08-no-terminal-open"));
+    steps.extend(exit_and_wait_ended("exit"));
+    // Forwards only: no remote command at all, ended with Ctrl-C.
+    steps.extend(run_and_wait_open(
+        typed_command("-N ", ""),
+        TypedKind::ForwardsOnly,
+    ));
+    steps.push(shot(tag, "typed-09-forwards-only-open"));
+    steps.extend(exit_and_wait_ended("\u{3}"));
+    steps
 }

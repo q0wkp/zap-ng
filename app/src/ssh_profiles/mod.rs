@@ -8,6 +8,7 @@ mod askpass;
 pub mod connection;
 pub mod editor;
 pub mod editor_form;
+pub mod foreground;
 pub mod icons;
 pub mod launch;
 mod model;

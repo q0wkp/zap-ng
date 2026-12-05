@@ -320,6 +320,7 @@ impl Builder<'_> {
             if purpose == Purpose::Sftp {
                 args.push("-s".to_string());
             }
+            args.extend(profile.ssh_options.iter().cloned());
             args.push(alias.clone());
             if purpose == Purpose::Sftp {
                 args.push("sftp".to_string());

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: the surface learns the pseudo-terminal of its shell.
+
 use std::borrow::Cow;
 
 use async_channel::Sender;
@@ -63,6 +68,11 @@ where
     /// has started, so the surface can react to shell launch metadata.
     #[cfg(feature = "local_tty")]
     fn on_shell_determined(&mut self, ctx: &mut ViewContext<Self>);
+
+    /// Called once the PTY event loop has started, with the file descriptor of the
+    /// pseudo-terminal's controlling side, which stays open as long as the shell runs.
+    #[cfg(all(unix, feature = "local_tty"))]
+    fn on_pty_started(&mut self, _fd: std::os::fd::RawFd, _ctx: &mut ViewContext<Self>) {}
 
     /// Called when the PTY fails to spawn so the surface can surface the error.
     #[cfg(feature = "local_tty")]
