@@ -73,7 +73,7 @@
 |---|---|---|
 | Agent | 智能体 | warp 自家 + BYOP 通用 |
 | Block | 命令块 | warp 核心概念 |
-| Drive | 云盘 | zap-ng drive 文件协作产品 |
+| Drive | Drive | 产品名 ZapNG Drive，不译 |
 | Workflow | 工作流 | |
 | Notebook | 笔记本 | |
 | Profile | 配置 | execution profile / agent profile |

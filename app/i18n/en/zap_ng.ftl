@@ -1006,8 +1006,8 @@ settings-cloud-sync-auto-sync-description = Automatically upload on config chang
 
 # Drive sync through the user's own storage.
 settings-drive-sync-title = Drive sync
-settings-drive-sync-description = Keep Warp Drive (workflows, notebooks, folders, environment variables, rules, MCP servers and synced settings) in storage you own, encrypted on this device. Off by default.
-settings-drive-sync-enable-label = Sync Warp Drive
+settings-drive-sync-description = Keep ZapNG Drive (workflows, notebooks, folders, environment variables, rules, MCP servers and synced settings) in storage you own, encrypted on this device. Off by default.
+settings-drive-sync-enable-label = Sync ZapNG Drive
 settings-drive-sync-enable-description = Upload this device's Drive and load other devices' changes. Objects made while this is off are uploaded when it is turned on.
 settings-drive-sync-backend-label = Storage
 settings-drive-sync-backend-description = Where the encrypted objects are kept.
