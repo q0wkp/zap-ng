@@ -186,9 +186,13 @@ impl SearchItem for WorkflowSearchItem {
 
     fn accessibility_label(&self) -> String {
         if let Some(description) = &self.workflow_description {
-            format!("Workflow: {} - {}", self.workflow_name, description)
+            crate::t!(
+                "search-a11y-workflow-with-description",
+                name = self.workflow_name.clone(),
+                description = description.clone()
+            )
         } else {
-            format!("Workflow: {}", self.workflow_name)
+            crate::t!("search-a11y-workflow", name = self.workflow_name.clone())
         }
     }
 

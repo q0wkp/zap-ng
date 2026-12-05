@@ -149,9 +149,9 @@ impl<P: BackingView> PaneHeader<P> {
         });
 
         let toolbelt_feature_popup = ctx.add_view(|_| {
-            FeaturePopup::new_feature(NewFeaturePopupLabel::FromString(
-                "Open files and review code diffs".to_string(),
-            ))
+            FeaturePopup::new_feature(NewFeaturePopupLabel::FromString(crate::t!(
+                "pane-header-toolbelt-feature-popup"
+            )))
         });
         ctx.subscribe_to_view(&toolbelt_feature_popup, move |me, _, event, ctx| {
             me.handle_toolbelt_feature_popup_event(event, ctx);

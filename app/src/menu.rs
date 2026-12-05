@@ -681,9 +681,9 @@ impl<A: Action + Clone> MenuItemFields<A> {
 
     pub fn toggle_pane_action(is_maximized: bool) -> Self {
         Self::new(if is_maximized {
-            "Minimize pane"
+            crate::t!("menu-minimize-pane")
         } else {
-            "Maximize pane"
+            crate::t!("menu-maximize-pane")
         })
     }
 
@@ -2489,19 +2489,31 @@ impl<A: Action + Clone> SubMenu<A> {
             Select(_) => {
                 let menu_item = match self.selected_item() {
                     Some(item) => match item {
-                        MenuItem::Item(fields) => format!("{} Selected", fields.get_a11y_text()),
+                        MenuItem::Item(fields) => crate::t!(
+                            "menu-a11y-item-selected",
+                            item = fields.get_a11y_text().to_string()
+                        ),
                         MenuItem::ItemsRow { items } => {
                             let selected_item_text = items
                                 .get(self.selected_item_index.unwrap_or_default())
                                 .map_or_else(|| "", |item| item.get_a11y_text());
-                            format!("{selected_item_text} Selected")
+                            crate::t!(
+                                "menu-a11y-item-selected",
+                                item = selected_item_text.to_string()
+                            )
                         }
                         MenuItem::Separator => String::from(""),
                         MenuItem::Submenu { fields, .. } => {
-                            format!("{} Expanded", fields.get_a11y_text())
+                            crate::t!(
+                                "menu-a11y-item-expanded",
+                                item = fields.get_a11y_text().to_string()
+                            )
                         }
                         MenuItem::Header { fields, .. } => {
-                            format!("{} Selected", fields.get_a11y_text())
+                            crate::t!(
+                                "menu-a11y-item-selected",
+                                item = fields.get_a11y_text().to_string()
+                            )
                         }
                     },
                     None => String::from(""),
@@ -2509,9 +2521,9 @@ impl<A: Action + Clone> SubMenu<A> {
 
                 let instructions = if matches!(self.selected_item(), Some(MenuItem::Submenu { .. }))
                 {
-                    "Press the up key or the down key to select a menu item. Press the right key to open the submenu"
+                    crate::t!("menu-a11y-help-select-or-open-submenu")
                 } else {
-                    "Press the up key or the down key to select a menu item"
+                    crate::t!("menu-a11y-help-select")
                 };
 
                 Custom(AccessibilityContent::new(
@@ -2521,23 +2533,23 @@ impl<A: Action + Clone> SubMenu<A> {
                 ))
             }
             OpenSubmenu => Custom(AccessibilityContent::new(
-                String::from("Submenu Expanded"),
-                "Press the right key to open the selected submenu",
+                crate::t!("menu-a11y-submenu-expanded"),
+                crate::t!("menu-a11y-help-open-submenu"),
                 WarpA11yRole::TextRole,
             )),
             CloseSubmenu(_) => Custom(AccessibilityContent::new(
-                String::from("Submenu Closed"),
-                "Removing focus from a submenu will close the submenu",
+                crate::t!("menu-a11y-submenu-closed"),
+                crate::t!("menu-a11y-help-submenu-close"),
                 WarpA11yRole::TextRole,
             )),
             Close(_) => Custom(AccessibilityContent::new(
-                String::from("Menu Closed"),
-                "Press the escape key to close the menu",
+                crate::t!("menu-a11y-menu-closed"),
+                crate::t!("menu-a11y-help-close-menu"),
                 WarpA11yRole::TextRole,
             )),
             Enter => Custom(AccessibilityContent::new(
-                String::from("Action Selected"),
-                "Press the enter key to execute the selected menu item action",
+                crate::t!("menu-a11y-action-selected"),
+                crate::t!("menu-a11y-help-execute"),
                 WarpA11yRole::TextRole,
             )),
             HoverSubmenuLeafNode { .. }

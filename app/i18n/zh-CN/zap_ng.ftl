@@ -4345,3 +4345,288 @@ ssh-profiles-zmx-new-row = 新建 zmx 会话
 ssh-profiles-zmx-retry = 重试
 ssh-profiles-zmx-detach-all = 断开所有客户端
 ssh-profiles-zmx-connection-closed = 此标签页的连接已关闭
+
+## ANCHOR-I18N-WORKSPACE
+workspace-tab-config-chip-text = 标签页配置都在这里。
+workspace-toast-conversation-not-in-local-history = 本地 ZapNG 历史中没有这个对话。
+workspace-untitled-pane = 未命名窗格
+workspace-tab-config-open-title = 打开：{ $name }
+workspace-tab-group-default-name = 新分组
+workspace-rename-pane = 重命名窗格
+workspace-reset-pane-name = 恢复窗格名称
+workspace-rename-active-pane = 重命名当前窗格
+workspace-reset-active-pane-name = 恢复当前窗格名称
+workspace-current-version = 当前版本：{ $version }
+workspace-install-update-version = 安装更新（{ $version }）
+workspace-cli-installed = 已全局安装 Oz CLI，现在可以在 ZapNG 之外的任何终端中运行“{ $command }”。
+workspace-cli-install-failed = 安装 Oz 命令失败
+workspace-cli-uninstalled = 已移除全局安装的 Oz CLI，在 ZapNG 内仍可使用。
+workspace-cli-uninstall-failed = 卸载 Oz 命令失败
+workspace-pin-tab-group = 固定分组
+workspace-unpin-tab-group = 取消固定分组
+workspace-new-worktree-config-name = 新工作树：{ $repo }
+workspace-new-worktree-config-name-with-branch = 新工作树：{ $repo }，{ $branch }
+workspace-worktree-config-name = 工作树：{ $repo }
+workspace-install-update-tab-title = 安装更新
+workspace-toast-forked = 已分叉“{ $title }”
+workspace-toast-workflow-unavailable = 这个工作流已不可用。
+workspace-toast-check-latest-version = 请查看最新版本后重试。
+workspace-default-user-display-name = 用户
+workspace-ai-intro-body = 让 ZapNG AI 解释错误、推荐命令或编写脚本。
+workspace-fix-settings-with-agent = 用 Oz 修复
+workspace-toast-enable-local-network-access = 已安装 ZapNG 却被转到下载页？{"\u000A"}请在浏览器中为 ZapNG 网页启动器开启本地网络访问权限。
+workspace-a11y-verbosity-set = 已设置无障碍播报级别：{ $verbosity }
+workspace-linear-issue-title = Linear 议题
+workspace-command-from-ai = 来自 Oz 的命令
+workspace-toast-mouse-reporting-enabled = 已开启鼠标上报。
+workspace-toast-mouse-reporting-disabled = 已关闭鼠标上报。
+workspace-toast-press-to-undo = 按 { $keystroke } 撤销。
+workspace-toast-sync-inputs-all-tabs-enabled = 已在所有标签页中开启同步输入。
+workspace-toast-sync-inputs-all-tabs-disabled = 已在所有标签页中关闭同步输入。
+workspace-toast-sync-inputs-tab-enabled = 已在此标签页中开启同步输入。
+workspace-toast-sync-inputs-tab-disabled = 已在此标签页中关闭同步输入。
+workspace-cli-admin-prompt-install = ZapNG 需要管理员权限才能把命令安装到 /usr/local/bin。
+workspace-cli-admin-prompt-uninstall = ZapNG 需要管理员权限才能从 /usr/local/bin 卸载命令。
+workspace-cli-install-cancelled = 已取消安装。
+workspace-cli-uninstall-cancelled = 已取消卸载。
+workspace-cli-install-target-not-symlink = 无法安装 { $command }：{ $path } 已存在且不是符号链接，请先手动删除。
+workspace-cli-symlink-failed-with-admin = 即使使用管理员权限也无法创建符号链接
+workspace-cli-not-installed = { $command } 尚未安装。
+workspace-cli-uninstall-target-not-symlink = 无法卸载 { $command }：{ $path } 已存在且不是符号链接，请手动删除。
+workspace-cli-remove-failed-with-admin = 即使使用管理员权限也无法删除符号链接
+workspace-toolbar-item-tabs-panel = 标签页面板
+workspace-toolbar-item-tools-panel = 工具面板
+workspace-toolbar-item-agent-management = 智能体管理
+workspace-toolbar-item-code-review = 代码评审
+workspace-toolbar-editor-title = 编辑工具栏
+workspace-toolbar-available-items = 可用项目
+workspace-close-shared-session-title = 关闭会话？
+workspace-close-shared-session-body = 这个会话正在共享中。关闭后，所有人的共享都会结束。
+workspace-delete-conversation-named-title = 删除“{ $title }”？
+workspace-delete-conversation-title = 删除对话？
+workspace-delete-conversation-body = 这个对话将被永久删除，且无法撤销。
+workspace-hoa-vertical-tabs-title = 垂直标签页现已成为默认布局
+workspace-hoa-vertical-tabs-description = 垂直标签页按标签页分组，列出所有打开的智能体窗格和终端窗格。显示哪些信息可以按你的工作方式自定义。
+workspace-hoa-switch-to-horizontal-tabs = 改回水平标签页
+workspace-hoa-agent-inbox-title = 全新的智能体收件箱
+workspace-hoa-agent-inbox-description = ZapNG 会把所有命令行编程智能体的通知汇集到一个统一的通知中心，适用于各种编程智能体和运行框架。
+workspace-hoa-tab-config-title = 创建第一个标签页配置
+workspace-hoa-tab-config-description = 为标签页设置一个可复用的起点：选择仓库和会话类型，还可以附加一个工作树。以后想用这套设置打开标签页时随时可用。
+workspace-home-title = 欢迎使用 ZapNG
+workspace-home-content =
+    {""}
+    欢迎使用 ZapNG。
+
+    在这个本地工作区中，你可以：
+    {"*"} 创建、查看和编辑 ZapNG Drive 对象
+    {"*"} 管理本地设置
+    {"*"} 使用本地智能体会话、笔记本和工作流
+workspace-codex-modal-title = 在 ZapNG 中使用 Codex 模型
+workspace-codex-modal-description-1 = Codex 是 OpenAI 面向真实工程场景的最先进的智能体编程模型。
+workspace-codex-modal-description-2 = 在 Oz 中直接使用 Codex，并使用应用内代码评审、智能体会话共享和文件编辑等功能。
+workspace-xwayland-crash-recovery-banner = 检测到应用启动时发生崩溃，已把窗口系统设置改为使用 Xwayland。如果使用了分数缩放，文字可能会变模糊。
+workspace-feature-intro-get-started = 开始使用
+workspace-global-search-searching = 正在搜索…
+workspace-global-search-failed = 全局搜索失败。
+workspace-vertical-tabs-no-search-match = 没有匹配的标签页。
+workspace-vertical-tabs-unsaved = 未保存
+workspace-vertical-tabs-more-count = 另外 { $count } 个
+workspace-vertical-tabs-and-more = 还有 { $count } 个
+workspace-tab-group-tab-count = { $count } 个标签页
+keybinding-desc-workspace-new-tab-group = 新建标签页分组
+keybinding-desc-workspace-new-tab-group-from-tabs = 用当前或选中的标签页创建分组
+keybinding-desc-workspace-remove-tabs-from-group = 将当前或选中的标签页移出分组
+keybinding-desc-workspace-pin-active-tab = 固定当前标签页
+keybinding-desc-workspace-unpin-active-tab = 取消固定当前标签页
+keybinding-desc-workspace-pin-active-tab-group = 固定当前标签页分组
+keybinding-desc-workspace-unpin-active-tab-group = 取消固定当前标签页分组
+keybinding-desc-workspace-copy-current-path = 复制当前路径
+keybinding-desc-workspace-copy-current-path-menu = 复制当前路径
+pane-get-started-new-session-in = {" "}在 { $directory } 中新建会话  { $keystroke }
+pane-group-unsupported-default-shell-banner = ZapNG 暂不支持你的默认 Shell，已改用 zsh。{"  "}
+pane-code-diff-requested-edit-title = 请求的编辑
+pane-header-toolbelt-feature-popup = 打开文件并评审代码差异
+keybinding-desc-root-view-hide-all-windows = 隐藏所有窗口
+keybinding-desc-root-view-show-hotkey-window = 显示专用快捷键窗口
+keybinding-desc-root-view-hide-hotkey-window = 隐藏专用快捷键窗口
+menu-minimize-pane = 还原窗格
+menu-maximize-pane = 最大化窗格
+menu-a11y-item-selected = 已选择 { $item }
+menu-a11y-item-expanded = 已展开 { $item }
+menu-a11y-help-select-or-open-submenu = 按上下方向键选择菜单项，按右方向键打开子菜单
+menu-a11y-help-select = 按上下方向键选择菜单项
+menu-a11y-submenu-expanded = 子菜单已展开
+menu-a11y-help-open-submenu = 按右方向键打开所选子菜单
+menu-a11y-submenu-closed = 子菜单已关闭
+menu-a11y-help-submenu-close = 焦点离开子菜单时子菜单会关闭
+menu-a11y-menu-closed = 菜单已关闭
+menu-a11y-help-close-menu = 按 Esc 键关闭菜单
+menu-a11y-action-selected = 已选择操作
+menu-a11y-help-execute = 按回车键执行所选菜单项
+ai-context-menu-category-files-and-folders = 文件和文件夹
+ai-context-menu-category-commands = 命令
+ai-context-menu-category-blocks = 命令块
+ai-context-menu-category-workflows = 工作流
+ai-context-menu-category-notebooks = 笔记本
+ai-context-menu-category-plans = 计划
+ai-context-menu-category-diffs = 差异
+ai-context-menu-category-docs = 文档
+ai-context-menu-category-tasks = 过往任务
+ai-context-menu-category-rules = 规则
+ai-context-menu-category-servers = 服务器与集成
+ai-context-menu-category-terminal = 终端
+ai-context-menu-category-web = 网页
+ai-context-menu-category-recent-diff = 最近的差异
+ai-context-menu-category-recent-block = 最近的命令块
+ai-context-menu-category-code = 代码
+ai-context-menu-category-diff-sets = 差异集
+ai-context-menu-category-conversations = 对话
+ai-context-menu-category-skills = 技能
+ai-context-menu-loading-results = 正在加载结果…
+search-ai-query-ran-ago = 运行于 { $time }
+search-files-create-file-named = 新建名为 { $name } 的文件…
+search-tabs-title-with-index = { $title } · 标签页 { $index }
+search-launch-config-window-count = { $count } 个窗口
+search-launch-config-tab-count = { $count } 个标签页
+search-bar-a11y-loading-suggestions = 正在加载{ $filter }建议
+search-bar-a11y-error-finding-results = 查找结果时出错
+search-bar-a11y-selected = 已选择 { $item }
+search-command-search-placeholder = 搜索历史记录、工作流等
+search-external-secrets-placeholder = 搜索密钥
+search-notebook-embedding-placeholder = 搜索引用
+search-command-search-a11y-result-executed = 已执行结果
+search-command-search-a11y-result-executed-help = 按 Cmd-Up 跳转到命令输出。
+search-command-search-a11y-result-accepted = 已采用结果。
+search-command-search-a11y-result-accepted-help = 可以先在这里编辑命令，再按回车执行。
+search-command-search-request-limit = 已达到请求上限。请配置一个 BYOP 提供商，或稍后再试。
+search-command-search-title = 命令搜索
+search-command-search-a11y-help = 搜索历史记录、工作流等。输入后用上下方向键浏览搜索结果，按回车采用所选结果并插入终端输入框，按 Esc 关闭。
+search-command-search-looking-for = 我要找…
+search-command-search-example-queries = 查询示例
+search-command-search-ai-translate = 用 ZapNG AI 转换为 Shell 命令
+search-command-search-ai-open = 让 ZapNG AI 推荐命令
+search-command-search-ai-a11y-label = ZapNG AI：{ $text }
+search-a11y-command = 命令：{ $name }
+search-a11y-conversation = 对话：{ $name }
+search-a11y-rule = 规则：{ $name }
+search-a11y-skill = 技能：{ $name }
+search-a11y-section = 分区：{ $name }
+search-a11y-notebook = 笔记本：{ $name }
+search-a11y-notebook-with-description = 笔记本：{ $name }，{ $description }
+search-a11y-workflow = 工作流：{ $name }
+search-a11y-workflow-with-description = 工作流：{ $name }，{ $description }
+search-a11y-history-item = 历史记录：{ $name }
+search-a11y-project = 项目：{ $name }
+search-a11y-ai-query = AI 查询：{ $name }
+search-a11y-secret = 密钥：{ $name }
+search-a11y-env-var-collection = 环境变量：{ $name }
+search-a11y-action-selected = 已选择 { $name }，{ $keystroke }。
+search-a11y-press-enter-to-confirm = 按回车确认。
+search-a11y-press-enter-to-confirm-with-binding = 按回车确认。以后可以用 { $keystroke } 快捷键执行这个操作。
+search-a11y-session-selected = 已选择 { $prompt }。{ $context }。
+search-a11y-press-enter-to-navigate-session = 按回车跳转到这个会话。
+search-a11y-directory = 目录：{ $name }
+search-a11y-file = 文件：{ $name }
+search-a11y-press-enter-to-open-directory = 按回车进入这个目录
+search-a11y-press-enter-to-open-file = 按回车打开这个文件
+search-a11y-create-file = 新建文件：{ $name }
+search-a11y-press-enter-to-create-file = 按回车在当前目录中新建 { $name }
+search-a11y-tab-selected = 已选择标签页：{ $name }。
+search-a11y-press-enter-to-navigate-tab = 按回车跳转到标签页：{ $name }。
+search-a11y-item-selected = 已选择 { $name }。
+search-a11y-press-enter-to-use-launch-config = 按回车使用这个启动配置。
+search-a11y-press-enter-to-launch-session = 按回车启动这个会话。
+slash-cmd-rename-conversation-desc = 重命名当前对话
+slash-cmd-rename-conversation-hint = <新标题>
+quit-warning-running-processes-in-scope =
+    { $scope ->
+        [tab] 此标签页中
+        [window] 此窗口中
+        [pane] 此窗格中
+       *[other] {""}
+    }有 { $count } 个进程正在{ $location ->
+        [windows] { $places } 个窗口中
+        [tabs] { $places } 个标签页中
+       *[none] {""}
+    }运行。
+quit-warning-sharing-sessions-in-scope =
+    你正在{ $scope ->
+        [tab] 此标签页中
+        [window] 此窗口中
+        [pane] 此窗格中
+       *[other] {""}
+    }共享 { $count } 个会话。
+quit-warning-unsaved-file-changes-in-scope =
+    { $scope ->
+        [tab] 此标签页中
+        [window] 此窗口中
+        [pane] 此窗格中
+       *[other] {""}
+    }有未保存的文件更改。
+autoupdate-a11y-update-available = 有可用更新。
+autoupdate-a11y-update-available-help = 可以在命令面板中安装更新并重新启动 ZapNG
+autoupdate-a11y-no-updates = 没有可用更新
+resource-center-binding-open-new-window = 打开新窗口
+resource-center-binding-hide-app = 隐藏 ZapNG
+resource-center-binding-hide-others = 隐藏其他
+resource-center-binding-quit-app = 退出 ZapNG
+resource-center-binding-minimize = 最小化
+resource-center-changelog-fetch-error = 无法获取最新的更新日志。
+resource-center-read-all-changelogs = 查看全部更新日志
+resource-center-keybindings-toggle-panel = 切换此面板
+resource-center-keybindings-configure-hint = 前往“设置 > 键盘快捷键”配置自定义快捷键
+resource-center-invite-friend = 邀请朋友使用 ZapNG
+resource-center-mark-all-read = 全部标为已读
+resource-center-footer-docs = 文档
+resource-center-essentials-title = ZapNG 基础
+tab-configs-fetching-branches = 正在获取分支…
+tab-configs-invalid-branch-name = 名称只能包含字母、数字、连字符和下划线
+tab-configs-new-worktree-title = 新建工作树
+tab-configs-select-repository = 选择仓库
+tab-configs-select-branch = 选择分支
+tab-configs-autogenerate-branch-name = 自动生成工作树分支名
+tab-configs-worktree-branch-name = 工作树分支名
+tab-configs-param-enter-placeholder = 输入 { $name }
+tab-configs-param-default = 默认值：{ $value }
+tab-configs-add-new-repo = + 添加新仓库…
+tab-configs-remove-title = 删除“{ $name }”？
+tab-configs-remove-body = 这个标签页配置将被永久删除，且无法撤销。
+tab-configs-first-config-subtitle-with-session-type = 为标签页设置一个可复用的起点：选择仓库和会话类型，还可以附加一个工作树。以后想用这套设置打开新标签页时随时可用。
+tab-configs-first-config-subtitle = 为标签页设置一个可复用的起点：选择仓库，还可以附加一个工作树。以后想用这套设置打开新标签页时随时可用。
+tab-configs-select-directory = 选择目录
+tab-configs-select-git-repo-for-worktree = 选择一个 git 仓库以启用工作树
+tab-configs-auto-create-worktree = 打开新标签页时自动创建工作树
+tab-configs-auto-branch-requires-worktree = 需要先勾选自动创建工作树，才能选择此项
+tab-configs-auto-generate-branch-name = 自动生成工作树分支名
+tab-configs-session-type-built-in-agent = 内置智能体
+tab-configs-new-tab-config-name = 新标签页：{ $repo }
+tab-configs-new-worktree-branch-name-param = 新工作树的分支名
+tab-configs-default-config-name = 我的标签页配置
+find-regex-toggle-tooltip = 正则表达式
+find-case-sensitive-tooltip = 区分大小写
+find-within-block-tooltip = 在所选命令块中查找
+find-placeholder = 查找
+find-a11y-result-position = 第 { $index } 个结果，共 { $count } 个。
+find-a11y-result-help = 用回车和 Shift-回车在匹配项间跳转，按 Esc 退出。
+find-a11y-no-results = 没有结果。
+find-scanning = 正在扫描…
+find-a11y-type-phrase = 输入要查找的内容。
+find-a11y-type-phrase-help = 按 Esc 退出，用回车和 Shift-回车在匹配项间跳转
+toast-show-more = 显示更多
+action-button-beta-badge = 测试版
+feature-popup-new-badge = 新
+uri-new-tab-created-title = 已新建标签页
+uri-new-tab-created-description = 前往 ZapNG 查看新标签页。
+app-menu-standard-close-window = 关闭窗口
+app-menu-standard-quit = 退出 ZapNG
+app-menu-standard-hide = 隐藏 ZapNG
+app-menu-standard-hide-others = 隐藏其他
+app-menu-standard-show-all = 全部显示
+app-menu-standard-minimize = 最小化
+app-menu-standard-zoom = 缩放
+app-menu-standard-bring-all-to-front = 前置全部窗口
+app-menu-standard-toggle-full-screen = 切换全屏
+app-menu-standard-paste = 粘贴
+workspace-lightbox-no-images = 没有图片
+tab-menu-pin-tab = 固定标签页
+tab-menu-unpin-tab = 取消固定标签页

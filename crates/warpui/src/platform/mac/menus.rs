@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::rc::Rc;
+use std::sync::Mutex;
 
 use cocoa::base::{id, nil};
 use lazy_static::lazy_static;
@@ -166,6 +167,26 @@ extern "C" {
     fn make_warp_custom_menu_item(ctx: *mut c_void) -> id;
     fn set_menu_item_submenu(item: id, submenu: id);
     fn make_services_menu_item() -> id;
+}
+
+/// Titles the app has set for standard menu items, replacing the built-in English ones (the app
+/// passes them in so that the menu bar follows its interface language).
+static STANDARD_MENU_TITLES: Mutex<Option<HashMap<StandardAction, String>>> = Mutex::new(None);
+
+/// Sets the titles shown for standard menu items. Items missing from `titles` keep their
+/// built-in English title. Takes effect for menus built after the call.
+pub fn set_standard_menu_titles(titles: HashMap<StandardAction, String>) {
+    if let Ok(mut current) = STANDARD_MENU_TITLES.lock() {
+        *current = Some(titles);
+    }
+}
+
+fn standard_menu_title(action: StandardAction) -> Option<Retained<NSString>> {
+    let titles = STANDARD_MENU_TITLES.lock().ok()?;
+    titles
+        .as_ref()?
+        .get(&action)
+        .map(|title| NSString::from_str(title))
 }
 
 struct StandardMenuItemProperties {
@@ -357,9 +378,10 @@ unsafe fn make_menu_item(menu_item: MenuItem) -> id {
         MenuItem::Standard(standard_action) => {
             let mtm = MainThreadMarker::new_unchecked();
             let properties = resolve_standard_action(standard_action);
+            let custom_title = standard_menu_title(standard_action);
             let nsmenu_item = NSMenuItem::initWithTitle_action_keyEquivalent(
                 mtm.alloc(),
-                properties.title,
+                custom_title.as_deref().unwrap_or(properties.title),
                 Some(properties.action),
                 properties.shortcut,
             );

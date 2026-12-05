@@ -264,7 +264,10 @@ impl SearchItem for WorkflowSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Workflow: {}", self.workflow_data().name())
+        crate::t!(
+            "search-a11y-workflow",
+            name = self.workflow_data().name().to_string()
+        )
     }
 }
 

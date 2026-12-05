@@ -131,6 +131,9 @@ impl SearchItem for ConversationSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Conversation: {}", self.item.title)
+        crate::t!(
+            "search-a11y-conversation",
+            name = self.item.title.to_string()
+        )
     }
 }

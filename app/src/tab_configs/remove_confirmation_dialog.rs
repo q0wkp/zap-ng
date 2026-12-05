@@ -114,13 +114,11 @@ impl View for RemoveTabConfigConfirmationDialog {
             .with_margin_right(12.)
             .finish();
 
-        let title = format!("Remove '{}'?", self.config_name);
+        let title = crate::t!("tab-configs-remove-title", name = self.config_name.clone());
 
         let dialog = Dialog::new(
             title,
-            Some(
-                "This tab config will be permanently deleted. This action cannot be undone.".into(),
-            ),
+            Some(crate::t!("tab-configs-remove-body").into()),
             UiComponentStyles {
                 width: Some(DIALOG_WIDTH),
                 ..dialog_styles(appearance)

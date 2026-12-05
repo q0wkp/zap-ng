@@ -143,6 +143,6 @@ impl SearchItem for NotebookSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Notebook: {}", self.model.title)
+        crate::t!("search-a11y-notebook", name = self.model.title.to_string())
     }
 }

@@ -108,15 +108,17 @@ impl View for DeleteConversationConfirmationDialog {
         let title = self
             .source
             .as_ref()
-            .map(|s| format!("Delete '{}'?", s.conversation_title))
-            .unwrap_or_else(|| "Delete conversation?".into());
+            .map(|s| {
+                crate::t!(
+                    "workspace-delete-conversation-named-title",
+                    title = s.conversation_title.clone()
+                )
+            })
+            .unwrap_or_else(|| crate::t!("workspace-delete-conversation-title"));
 
         let dialog = Dialog::new(
             title,
-            Some(
-                "This conversation will be permanently deleted. This action cannot be undone."
-                    .into(),
-            ),
+            Some(crate::t!("workspace-delete-conversation-body").into()),
             UiComponentStyles {
                 width: Some(DIALOG_WIDTH),
                 ..dialog_styles(appearance)

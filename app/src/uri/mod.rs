@@ -928,8 +928,8 @@ impl Action {
             | Self::OpenRepo
             | Self::NewAgentConversation => W::default(),
             Self::NewTab => W::ShowPrimaryWindow(WindowActivationFallbackBehavior::Notify {
-                title: "New tab created".to_owned(),
-                description: "Go to ZapNG to see your new tab.".to_owned(),
+                title: crate::t!("uri-new-tab-created-title"),
+                description: crate::t!("uri-new-tab-created-description"),
             }),
             Self::NewWindow => W::Nothing,
         }

@@ -957,13 +957,13 @@ pub fn accessibility_content(
     match (request_type, update_available) {
         // Found autoupdate
         (RequestType::ManualCheck, Ok(UpdateReady::Yes { .. })) => Some(AccessibilityContent::new(
-            "Update available.",
-            "Use the command palette to install and relaunch ZapNG",
+            crate::t!("autoupdate-a11y-update-available"),
+            crate::t!("autoupdate-a11y-update-available-help"),
             WarpA11yRole::HelpRole,
         )),
         // Any non-successful autoupdate check
         (RequestType::ManualCheck, _) => Some(AccessibilityContent::new_without_help(
-            "No updates available",
+            crate::t!("autoupdate-a11y-no-updates"),
             WarpA11yRole::HelpRole,
         )),
         _ => None,

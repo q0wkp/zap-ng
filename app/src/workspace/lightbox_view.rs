@@ -187,6 +187,8 @@ impl View for LightboxView {
                             ctx.dispatch_typed_action(LightboxViewAction::NavigateNext);
                         }
                     })),
+                    no_images_text: crate::t!("workspace-lightbox-no-images"),
+                    loading_text: crate::t!("common-loading"),
                 },
             },
         )

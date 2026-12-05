@@ -86,6 +86,6 @@ impl SearchItem for CommandSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Command: {}", self.command)
+        crate::t!("search-a11y-command", name = self.command.to_string())
     }
 }

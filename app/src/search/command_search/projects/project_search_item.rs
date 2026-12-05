@@ -151,7 +151,7 @@ impl SearchItem for ProjectSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Project: {}", self.name)
+        crate::t!("search-a11y-project", name = self.name.to_string())
     }
 }
 

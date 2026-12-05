@@ -1898,7 +1898,7 @@ fn render_groups(
         } else {
             return Container::new(
                 Text::new_inline(
-                    "No tabs match your search.",
+                    crate::t!("workspace-vertical-tabs-no-search-match"),
                     appearance.ui_font_family(),
                     12.,
                 )
@@ -2794,17 +2794,13 @@ fn render_grouped_tabs_header(
             let title_text = group
                 .name
                 .clone()
-                .unwrap_or_else(|| "New Group".to_string());
+                .unwrap_or_else(|| crate::t!("workspace-tab-group-default-name"));
             Text::new_inline(title_text, font_family, 12.)
                 .with_clip(ClipConfig::ellipsis())
                 .with_color(main_text_color.into())
                 .finish()
         };
-    let subtitle_text = if member_count == 1 {
-        "1 tab".to_string()
-    } else {
-        format!("{member_count} tabs")
-    };
+    let subtitle_text = crate::t!("workspace-tab-group-tab-count", count = member_count);
     let subtitle = Text::new_inline(subtitle_text, font_family, 10.)
         .with_clip(ClipConfig::ellipsis())
         .with_color(sub_text_color.into())
@@ -3584,7 +3580,7 @@ impl TypedPane<'_> {
                 .file_view(app)
                 .as_ref(app)
                 .contains_unsaved_changes(app)
-                .then(|| "Unsaved".to_string()),
+                .then(|| crate::t!("workspace-vertical-tabs-unsaved")),
             TypedPane::Terminal(_)
             | TypedPane::CodeDiff
             | TypedPane::File
@@ -4804,7 +4800,7 @@ fn render_summary_overflow_line(
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     Text::new_inline(
-        format!("+ {hidden_count} more"),
+        crate::t!("workspace-vertical-tabs-more-count", count = hidden_count),
         appearance.ui_font_family(),
         10.,
     )
@@ -6783,7 +6779,7 @@ fn render_code_detail_section(
 
     if extra_open_tabs > 0 {
         section.add_child(render_detail_wrapping_text(
-            format!("and {extra_open_tabs} more"),
+            crate::t!("workspace-vertical-tabs-and-more", count = extra_open_tabs),
             12.,
             text_colors.sub,
             None,

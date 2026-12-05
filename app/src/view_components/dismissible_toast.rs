@@ -300,12 +300,12 @@ impl<A: Action + Clone> TypedActionView for DismissibleToastStack<A> {
         match action {
             DismissibleToastAction::ToggleMessageExpanded(uuid) => {
                 let label = self.toasts.iter().find(|toast| toast.uuid == *uuid).map_or(
-                    "Show more",
+                    crate::t!("toast-show-more"),
                     |toast| {
                         if toast.message_expanded {
-                            "Show less"
+                            crate::t!("workspace-conversation-list-show-less")
                         } else {
-                            "Show more"
+                            crate::t!("toast-show-more")
                         }
                     },
                 );
@@ -531,13 +531,13 @@ impl<A: Action + Clone> DismissibleToast<A> {
 
         if toast_message_is_truncated(&self.main_text) {
             let label = if message_expanded {
-                "Show less"
+                crate::t!("workspace-conversation-list-show-less")
             } else {
-                "Show more"
+                crate::t!("toast-show-more")
             };
             let toggle_button = ui_builder
                 .button(ButtonVariant::Text, self.expand_button_mouse_state.clone())
-                .with_text_label(label.to_string())
+                .with_text_label(label)
                 .with_style(UiComponentStyles {
                     font_color: Some(self.flavor.text_color(appearance)),
                     font_weight: Some(Weight::Bold),

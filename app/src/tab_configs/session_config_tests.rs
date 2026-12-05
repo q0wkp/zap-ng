@@ -19,16 +19,19 @@ fn generated_worktree_path_string(repo: &str, worktree_name: &str) -> String {
 
 #[test]
 fn terminal_command_prefix_is_none() {
+    crate::i18n::init(Some("en"));
     assert_eq!(SessionType::Terminal.command_prefix(), None);
 }
 
 #[test]
 fn oz_command_prefix_is_none() {
+    crate::i18n::init(Some("en"));
     assert_eq!(SessionType::Oz.command_prefix(), None);
 }
 
 #[test]
 fn cli_agent_command_prefix_delegates() {
+    crate::i18n::init(Some("en"));
     assert_eq!(
         SessionType::CliAgent(CLIAgent::Claude).command_prefix(),
         Some("claude")
@@ -47,6 +50,7 @@ fn cli_agent_command_prefix_delegates() {
 
 #[test]
 fn terminal_no_worktree() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(
         &SessionType::Terminal,
         Path::new("/home/user/project"),
@@ -67,6 +71,7 @@ fn terminal_no_worktree() {
 
 #[test]
 fn cli_agent_no_worktree() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(
         &SessionType::CliAgent(CLIAgent::Claude),
         Path::new("/home/user/project"),
@@ -81,6 +86,7 @@ fn cli_agent_no_worktree() {
 
 #[test]
 fn terminal_with_worktree() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(
         &SessionType::Terminal,
         Path::new("/home/user/repo"),
@@ -108,6 +114,7 @@ fn terminal_with_worktree() {
 
 #[test]
 fn cli_agent_with_worktree() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(
         &SessionType::CliAgent(CLIAgent::Gemini),
         Path::new("/home/user/repo"),
@@ -133,6 +140,7 @@ fn cli_agent_with_worktree() {
 
 #[test]
 fn oz_no_worktree_same_as_terminal() {
+    crate::i18n::init(Some("en"));
     let oz = build_tab_config(
         &SessionType::Oz,
         Path::new("/home/user/project"),
@@ -153,6 +161,7 @@ fn oz_no_worktree_same_as_terminal() {
 
 #[test]
 fn oz_with_worktree_has_worktree_commands_but_no_agent_command() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(&SessionType::Oz, Path::new("/home/user/repo"), true, false);
     let expected_worktree_path =
         generated_worktree_path_string("/home/user/repo", "{{worktree_branch_name}}");
@@ -170,6 +179,7 @@ fn oz_with_worktree_has_worktree_commands_but_no_agent_command() {
 
 #[test]
 fn directory_path_is_absolute_in_directory() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(
         &SessionType::Terminal,
         Path::new("/absolute/path/here"),
@@ -188,6 +198,7 @@ fn directory_path_is_absolute_in_directory() {
 
 #[test]
 fn round_trip_terminal_no_worktree() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(
         &SessionType::Terminal,
         Path::new("/home/user/project"),
@@ -204,6 +215,7 @@ fn round_trip_terminal_no_worktree() {
 
 #[test]
 fn round_trip_cli_agent_with_worktree() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(
         &SessionType::CliAgent(CLIAgent::Claude),
         Path::new("/home/user/repo"),
@@ -227,6 +239,7 @@ fn round_trip_cli_agent_with_worktree() {
 
 #[test]
 fn render_terminal_produces_correct_pane_template() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(
         &SessionType::Terminal,
         Path::new("/home/user/project"),
@@ -252,6 +265,7 @@ fn render_terminal_produces_correct_pane_template() {
 
 #[test]
 fn render_cli_agent_produces_correct_commands() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(
         &SessionType::CliAgent(CLIAgent::Claude),
         Path::new("/home/user/project"),
@@ -274,6 +288,7 @@ fn render_cli_agent_produces_correct_commands() {
 
 #[test]
 fn render_worktree_substitutes_default_branch_name() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(
         &SessionType::Terminal,
         Path::new("/home/user/repo"),
@@ -299,6 +314,7 @@ fn render_worktree_substitutes_default_branch_name() {
 
 #[test]
 fn write_tab_config_creates_file_with_correct_naming() {
+    crate::i18n::init(Some("en"));
     let dir = tempfile::tempdir().expect("Should create temp dir");
     let config = build_tab_config(
         &SessionType::Terminal,
@@ -322,6 +338,7 @@ fn write_tab_config_creates_file_with_correct_naming() {
 
 #[test]
 fn write_tab_config_content_is_valid_toml() {
+    crate::i18n::init(Some("en"));
     let dir = tempfile::tempdir().expect("Should create temp dir");
     let config = build_tab_config(
         &SessionType::CliAgent(CLIAgent::Claude),
@@ -342,6 +359,7 @@ fn write_tab_config_content_is_valid_toml() {
 
 #[test]
 fn write_tab_config_creates_directory_if_missing() {
+    crate::i18n::init(Some("en"));
     let dir = tempfile::tempdir().expect("Should create temp dir");
     let nested = dir.path().join("nested").join("tab_configs");
     let config = build_tab_config(&SessionType::Terminal, Path::new("/tmp"), false, true);
@@ -352,6 +370,7 @@ fn write_tab_config_creates_directory_if_missing() {
 
 #[test]
 fn write_tab_config_custom_base_name() {
+    crate::i18n::init(Some("en"));
     let dir = tempfile::tempdir().expect("Should create temp dir");
     let config = build_tab_config(
         &SessionType::Terminal,
@@ -367,6 +386,7 @@ fn write_tab_config_custom_base_name() {
 
 #[test]
 fn terminal_with_autogenerated_worktree() {
+    crate::i18n::init(Some("en"));
     let config = build_tab_config(
         &SessionType::Terminal,
         Path::new("/home/user/repo"),
@@ -420,6 +440,7 @@ fn make_terminal_leaf(cwd: Option<&str>, is_focused: bool) -> PaneNodeSnapshot {
 
 #[test]
 fn snapshot_single_terminal_pane() {
+    crate::i18n::init(Some("en"));
     let snapshot = make_terminal_leaf(Some("/home/user/project"), true);
     let config = tab_config_from_pane_snapshot(&snapshot, None, None);
 
@@ -441,6 +462,7 @@ fn snapshot_single_terminal_pane() {
 
 #[test]
 fn snapshot_two_pane_horizontal_split() {
+    crate::i18n::init(Some("en"));
     let snapshot = PaneNodeSnapshot::Branch(BranchSnapshot {
         direction: crate::app_state::SplitDirection::Horizontal,
         children: vec![
@@ -477,6 +499,7 @@ fn snapshot_two_pane_horizontal_split() {
 
 #[test]
 fn snapshot_2x2_grid() {
+    crate::i18n::init(Some("en"));
     let left = PaneNodeSnapshot::Branch(BranchSnapshot {
         direction: crate::app_state::SplitDirection::Vertical,
         children: vec![
@@ -522,6 +545,7 @@ fn snapshot_2x2_grid() {
 
 #[test]
 fn snapshot_non_terminal_leaf_replaced_with_terminal() {
+    crate::i18n::init(Some("en"));
     use crate::app_state::NotebookPaneSnapshot;
     use crate::drive::OpenWarpDriveObjectSettings;
 
@@ -554,6 +578,7 @@ fn snapshot_non_terminal_leaf_replaced_with_terminal() {
 
 #[test]
 fn snapshot_preserves_custom_title_and_color() {
+    crate::i18n::init(Some("en"));
     let snapshot = make_terminal_leaf(Some("/home/user"), true);
     let config = tab_config_from_pane_snapshot(
         &snapshot,
@@ -570,6 +595,7 @@ fn snapshot_preserves_custom_title_and_color() {
 
 #[test]
 fn snapshot_round_trip_toml() {
+    crate::i18n::init(Some("en"));
     let snapshot = PaneNodeSnapshot::Branch(BranchSnapshot {
         direction: crate::app_state::SplitDirection::Horizontal,
         children: vec![
@@ -634,6 +660,7 @@ fn make_cloud_leaf(is_focused: bool) -> PaneNodeSnapshot {
 
 #[test]
 fn snapshot_agent_pane_gets_agent_type() {
+    crate::i18n::init(Some("en"));
     let snapshot = make_agent_leaf(Some("/home/user/project"), true);
     let config = tab_config_from_pane_snapshot(&snapshot, None, None);
 
@@ -648,6 +675,7 @@ fn snapshot_agent_pane_gets_agent_type() {
 
 #[test]
 fn snapshot_cloud_pane_gets_agent_type() {
+    crate::i18n::init(Some("en"));
     let snapshot = make_cloud_leaf(true);
     let config = tab_config_from_pane_snapshot(&snapshot, None, None);
 
@@ -658,6 +686,7 @@ fn snapshot_cloud_pane_gets_agent_type() {
 
 #[test]
 fn snapshot_mixed_terminal_agent_cloud_split() {
+    crate::i18n::init(Some("en"));
     let snapshot = PaneNodeSnapshot::Branch(BranchSnapshot {
         direction: crate::app_state::SplitDirection::Horizontal,
         children: vec![
@@ -686,6 +715,7 @@ fn snapshot_mixed_terminal_agent_cloud_split() {
 
 #[test]
 fn snapshot_3_deep_nesting() {
+    crate::i18n::init(Some("en"));
     // Root(H) -> left(V) -> inner(H) -> [leaf_c, leaf_d]
     //                     -> leaf_b
     //         -> right_leaf
@@ -760,6 +790,7 @@ fn snapshot_3_deep_nesting() {
 
 #[test]
 fn snapshot_asymmetric_tree() {
+    crate::i18n::init(Some("en"));
     // Root(H) -> deep_left(V) -> [leaf_a, leaf_b]
     //         -> right_leaf
     // Left subtree has 3 panes; right has 1.
@@ -802,6 +833,7 @@ fn snapshot_asymmetric_tree() {
 
 #[test]
 fn snapshot_3_way_split() {
+    crate::i18n::init(Some("en"));
     let snapshot = PaneNodeSnapshot::Branch(BranchSnapshot {
         direction: crate::app_state::SplitDirection::Horizontal,
         children: vec![
@@ -835,6 +867,7 @@ fn snapshot_3_way_split() {
 
 #[test]
 fn snapshot_round_trip_agent_and_cloud_pane_types() {
+    crate::i18n::init(Some("en"));
     let snapshot = PaneNodeSnapshot::Branch(BranchSnapshot {
         direction: crate::app_state::SplitDirection::Horizontal,
         children: vec![
@@ -865,6 +898,7 @@ fn snapshot_round_trip_agent_and_cloud_pane_types() {
 
 #[test]
 fn snapshot_round_trip_3_deep_nesting() {
+    crate::i18n::init(Some("en"));
     let inner = PaneNodeSnapshot::Branch(BranchSnapshot {
         direction: crate::app_state::SplitDirection::Vertical,
         children: vec![
@@ -911,6 +945,7 @@ fn snapshot_round_trip_3_deep_nesting() {
 
 #[test]
 fn detects_git_repo_with_dot_git_dir() {
+    crate::i18n::init(Some("en"));
     let dir = tempfile::tempdir().expect("Should create temp dir");
     std::fs::create_dir(dir.path().join(".git")).expect("Should create .git dir");
 
@@ -919,6 +954,7 @@ fn detects_git_repo_with_dot_git_dir() {
 
 #[test]
 fn detects_non_git_directory() {
+    crate::i18n::init(Some("en"));
     let dir = tempfile::tempdir().expect("Should create temp dir");
 
     assert!(!is_git_repo(dir.path()));
@@ -926,6 +962,7 @@ fn detects_non_git_directory() {
 
 #[test]
 fn detects_git_repo_in_parent() {
+    crate::i18n::init(Some("en"));
     let dir = tempfile::tempdir().expect("Should create temp dir");
     std::fs::create_dir(dir.path().join(".git")).expect("Should create .git dir");
     let subdir = dir.path().join("src");
@@ -936,6 +973,7 @@ fn detects_git_repo_in_parent() {
 
 #[test]
 fn root_directory_does_not_loop() {
+    crate::i18n::init(Some("en"));
     // Ensures the walk terminates at the filesystem root without panicking.
     assert!(!is_git_repo(Path::new("/")));
 }

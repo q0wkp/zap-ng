@@ -288,7 +288,7 @@ impl TabConfigParamsModal {
                 TabConfigParamType::Text => {
                     let default_text = param.default.clone().unwrap_or_default();
                     let placeholder = if default_text.is_empty() {
-                        format!("Enter {name}")
+                        crate::t!("tab-configs-param-enter-placeholder", name = name.clone())
                     } else {
                         default_text.clone()
                     };
@@ -602,7 +602,10 @@ impl View for TabConfigParamsModal {
                     form.add_child(
                         Container::new(
                             Text::new_inline(
-                                format!("Default: {default_value}"),
+                                crate::t!(
+                                    "tab-configs-param-default",
+                                    value = default_value.clone()
+                                ),
                                 appearance.ui_font_family(),
                                 appearance.ui_font_footnote(),
                             )

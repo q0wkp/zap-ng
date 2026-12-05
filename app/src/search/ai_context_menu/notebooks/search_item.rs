@@ -197,9 +197,13 @@ impl SearchItem for NotebookSearchItem {
 
     fn accessibility_label(&self) -> String {
         if let Some(description) = &self.notebook_description {
-            format!("Notebook: {} - {}", self.notebook_name, description)
+            crate::t!(
+                "search-a11y-notebook-with-description",
+                name = self.notebook_name.clone(),
+                description = description.clone()
+            )
         } else {
-            format!("Notebook: {}", self.notebook_name)
+            crate::t!("search-a11y-notebook", name = self.notebook_name.clone())
         }
     }
 
@@ -208,7 +212,7 @@ impl SearchItem for NotebookSearchItem {
 
         // Use notebook name, or "Untitled" if empty
         let display_name = if self.notebook_name.is_empty() {
-            "Untitled".to_string()
+            crate::t!("common-untitled")
         } else {
             self.notebook_name.clone()
         };

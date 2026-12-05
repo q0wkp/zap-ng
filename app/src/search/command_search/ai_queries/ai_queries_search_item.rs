@@ -156,9 +156,9 @@ impl SearchItem for AIQuerySearchResultItem {
         details_column.add_child(
             Container::new(
                 ui_builder
-                    .paragraph(format!(
-                        "Ran {}",
-                        format_approx_duration_from_now(self.start_time)
+                    .paragraph(crate::t!(
+                        "search-ai-query-ran-ago",
+                        time = format_approx_duration_from_now(self.start_time)
                     ))
                     .build()
                     .finish(),
@@ -183,6 +183,6 @@ impl SearchItem for AIQuerySearchResultItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("AI query: {}", self.query_text)
+        crate::t!("search-a11y-ai-query", name = self.query_text.to_string())
     }
 }

@@ -171,6 +171,7 @@ fn test_drive_data_source_correctly_filters_no_filter() {
 
 #[test]
 fn test_drive_data_source_correctly_filters_workflow_filter() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         // Initialize CloudModel
@@ -216,6 +217,7 @@ fn test_drive_data_source_correctly_filters_workflow_filter() {
 
 #[test]
 fn test_drive_data_source_correctly_filters_notebook_filter() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         // Initialize CloudModel
