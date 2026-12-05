@@ -23,10 +23,12 @@ pub use task::{
     AgentConfigSnapshot, AgentSource, AmbientAgentTask, AmbientAgentTaskState, AttachmentInput,
     TaskStatusMessage,
 };
-pub const OUT_OF_CREDITS_TASK_FAILURE_MESSAGE: &str =
-    "Agent usage limit reached. Please try again later.";
-pub const SERVER_OVERLOADED_TASK_FAILURE_MESSAGE: &str =
-    "ZapNG is temporarily overloaded. Please try again shortly.";
+pub fn out_of_credits_task_failure_message() -> String {
+    crate::t!("ai-ambient-failure-out-of-credits")
+}
+pub fn server_overloaded_task_failure_message() -> String {
+    crate::t!("ai-ambient-failure-server-overloaded")
+}
 
 /// JSON payload for starting an agent run. In ZapNG this is only used by local UI/CLI
 /// plumbing; no remote run endpoint is contacted.

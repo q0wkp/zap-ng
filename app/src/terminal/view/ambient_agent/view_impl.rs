@@ -30,8 +30,6 @@ use crate::terminal::view::rich_content::RichContentInsertionPosition;
 use crate::terminal::view::{Event as TerminalViewEvent, TerminalView};
 use crate::terminal::CLIAgent;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-const CHILD_AGENT_GITHUB_AUTH_REQUIRED_BLOCKED_ACTION: &str =
-    "GitHub authentication required before starting the child agent.";
 
 impl TerminalView {
     fn active_ambient_agent_conversation_id(&self, ctx: &AppContext) -> Option<AIConversationId> {
@@ -225,8 +223,7 @@ impl TerminalView {
                 if self.active_ambient_agent_conversation_is_child(ctx) {
                     self.update_active_ambient_agent_conversation_status(
                         ConversationStatus::Blocked {
-                            blocked_action: CHILD_AGENT_GITHUB_AUTH_REQUIRED_BLOCKED_ACTION
-                                .to_string(),
+                            blocked_action: crate::t!("ambient-agent-child-github-auth-required"),
                         },
                         None,
                         ctx,
@@ -426,15 +423,15 @@ impl TerminalView {
         } else {
             // Show loading screen - determine the message based on progress state
             let message = if progress.harness_started_at.is_some() {
-                "Starting Environment (Step 3/3)"
+                crate::t!("ambient-agent-progress-starting-environment")
             } else if progress.claimed_at.is_some() {
-                "Creating Environment (Step 2/3)"
+                crate::t!("ambient-agent-progress-creating-environment")
             } else {
-                "Connecting to Host (Step 1/3)"
+                crate::t!("ambient-agent-progress-connecting")
             };
 
             render_ambient_agent_loading_screen(
-                message,
+                &message,
                 appearance,
                 &ui_state.loading_shimmer_handle,
                 &ui_state.tip_model,

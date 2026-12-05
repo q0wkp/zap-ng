@@ -113,15 +113,33 @@ use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
 use crate::{cmd_or_ctrl_shift, report_error, send_telemetry_from_ctx, TelemetryEvent};
 
-const REQUESTED_EDIT_REFINE_LABEL: &str = "Refine";
-const REQUESTED_EDIT_ACCEPT_LABEL: &str = "Accept";
-const REQUESTED_EDIT_ACCEPT_AND_AUTOEXECUTE_LABEL: &str = "Auto-approve";
-const REQUESTED_EDIT_EDIT_LABEL: &str = "Edit";
-const REQUESTED_EDIT_MINIMIZE_LABEL: &str = "Done";
-const SUGGESTED_EDIT_ACCEPT_LABEL: &str = "Accept";
-const SUGGESTED_EDIT_ACCEPT_AND_CONTINUE_LABEL: &str = "Accept and continue with agent";
-const SUGGESTED_EDIT_ITERATE_WITH_AGENT_LABEL: &str = "Iterate with agent";
-const SUGGESTED_EDIT_DISMISS_LABEL: &str = "Dismiss";
+fn requested_edit_refine_label() -> String {
+    crate::t!("ai-block-refine")
+}
+fn requested_edit_accept_label() -> String {
+    crate::t!("ai-block-accept")
+}
+fn requested_edit_accept_and_autoexecute_label() -> String {
+    crate::t!("ai-block-auto-approve")
+}
+fn requested_edit_edit_label() -> String {
+    crate::t!("common-edit")
+}
+fn requested_edit_minimize_label() -> String {
+    crate::t!("common-done")
+}
+fn suggested_edit_accept_label() -> String {
+    crate::t!("ai-block-accept")
+}
+fn suggested_edit_accept_and_continue_label() -> String {
+    crate::t!("ai-inline-action-accept-and-continue")
+}
+fn suggested_edit_iterate_with_agent_label() -> String {
+    crate::t!("ai-inline-action-iterate-with-agent")
+}
+fn suggested_edit_dismiss_label() -> String {
+    crate::t!("common-dismiss")
+}
 const MAX_EDITOR_HEIGHT: f32 = 500.;
 const INLINE_EDITOR_HEIGHT: f32 = 94.;
 const INLINE_EDITOR_HEIGHT_EXPANDED: f32 = 400.;
@@ -434,7 +452,7 @@ impl CodeDiffView {
             self.accept_split_button_menu.update(ctx, |menu, ctx| {
                 menu.set_items(
                     vec![MenuItemFields::new_multiline(
-                        SUGGESTED_EDIT_ACCEPT_AND_CONTINUE_LABEL,
+                        suggested_edit_accept_and_continue_label(),
                         2,
                     )
                     .with_on_select_action(
@@ -456,14 +474,14 @@ impl CodeDiffView {
             .unwrap_or_default();
 
             let accept_item = MenuItemFields::new_with_label(
-                REQUESTED_EDIT_ACCEPT_LABEL,
+                requested_edit_accept_label().as_str(),
                 accept_keystroke.as_str(),
             )
             .with_on_select_action(CodeDiffViewAction::TryAccept)
             .into_item();
 
             let auto_item = MenuItemFields::new_with_label(
-                REQUESTED_EDIT_ACCEPT_AND_AUTOEXECUTE_LABEL,
+                requested_edit_accept_and_autoexecute_label().as_str(),
                 auto_keystroke.as_str(),
             )
             .with_on_select_action(CodeDiffViewAction::AcceptAndAutoExecute)
@@ -704,9 +722,9 @@ impl CodeDiffView {
             .collect();
 
         let cancel_button_label = if is_passive {
-            SUGGESTED_EDIT_DISMISS_LABEL
+            suggested_edit_dismiss_label()
         } else {
-            REQUESTED_EDIT_REFINE_LABEL
+            requested_edit_refine_label()
         };
         let cancel_button = CompactibleActionButton::new(
             cancel_button_label.to_string(),
@@ -721,7 +739,7 @@ impl CodeDiffView {
         );
 
         let edit_button = CompactibleActionButton::new(
-            REQUESTED_EDIT_EDIT_LABEL.to_string(),
+            requested_edit_edit_label(),
             Some(KeystrokeSource::Binding(EDIT_REQUESTED_EDIT_NAME)),
             ButtonSize::Small,
             CodeDiffViewAction::Edit,
@@ -731,7 +749,7 @@ impl CodeDiffView {
         );
 
         let minimize_button = CompactibleActionButton::new(
-            REQUESTED_EDIT_MINIMIZE_LABEL.to_string(),
+            requested_edit_minimize_label(),
             Some(KeystrokeSource::Fixed(
                 MINIMIZE_REQUESTED_EDIT_KEYSTROKE.clone(),
             )),
@@ -743,7 +761,7 @@ impl CodeDiffView {
         );
 
         let iterate_with_agent_button = CompactibleActionButton::new(
-            SUGGESTED_EDIT_ITERATE_WITH_AGENT_LABEL.to_string(),
+            suggested_edit_iterate_with_agent_label(),
             Some(KeystrokeSource::Binding(SET_INPUT_MODE_AGENT_ACTION_NAME)),
             ButtonSize::Small,
             CodeDiffViewAction::IterateOnPassiveDiffWithAgent,
@@ -754,9 +772,9 @@ impl CodeDiffView {
 
         let accept_and_autoexecute_split_button = CompactibleSplitActionButton::new(
             if is_passive {
-                SUGGESTED_EDIT_ACCEPT_LABEL.to_string()
+                suggested_edit_accept_label()
             } else {
-                REQUESTED_EDIT_ACCEPT_LABEL.to_string()
+                requested_edit_accept_label()
             },
             Some(accept_keystroke_source(is_passive)),
             ButtonSize::Small,
@@ -1055,7 +1073,7 @@ impl CodeDiffView {
                     .diff_view
                     .as_ref(ctx)
                     .file_name()
-                    .unwrap_or_else(|| "file".to_owned());
+                    .unwrap_or_else(|| crate::t!("ai-inline-action-file-fallback"));
                 let restore = diff
                     .diff_view
                     .update(ctx, |view, ctx| view.restore_and_save_diff(ctx))
@@ -1078,8 +1096,9 @@ impl CodeDiffView {
                         log::error!("Failed to revert file edits: {error}");
                         ToastStack::handle(ctx).update(ctx, |stack, ctx| {
                             stack.add_ephemeral_toast(
-                                DismissibleToast::error(format!(
-                                    "Failed to revert changes to {file_name}"
+                                DismissibleToast::error(crate::t!(
+                                    "ai-inline-action-revert-failed",
+                                    file_name = file_name.to_string()
                                 )),
                                 window_id,
                                 ctx,
@@ -1120,15 +1139,14 @@ impl CodeDiffView {
             return futures::future::ready(Ok(())).boxed();
         }
         let busy = if self.pending_saves > 0 {
-            Some("The file edits are still being saved")
+            Some(crate::t!("ai-inline-action-edits-still-saving"))
         } else if self.revert_in_progress {
-            Some("The file edits are already being reverted")
+            Some(crate::t!("ai-inline-action-edits-already-reverting"))
         } else {
             None
         };
         if let Some(reason) = busy {
-            return futures::future::ready(Err(Arc::new(FileSaveError::Other(reason.to_owned()))))
-                .boxed();
+            return futures::future::ready(Err(Arc::new(FileSaveError::Other(reason)))).boxed();
         }
         self.revert_changes(ctx)
             .unwrap_or_else(|| futures::future::ready(Ok(())).boxed())
@@ -1637,7 +1655,7 @@ impl CodeDiffView {
                 fg_overlay_6(appearance.theme())
             };
             let mcp_config_button = render_provider_icon_button(
-                "Open config",
+                &crate::t!("ai-inline-action-open-config"),
                 mcp_button_handle.clone(),
                 appearance,
                 icon,
@@ -1835,10 +1853,16 @@ impl CodeDiffView {
             let diff_type = diff.diff_view.as_ref(app).diff();
             let file_name = match diff.diff_view.as_ref(app).file_name() {
                 Some(file_name) if matches!(diff_type, Some(DiffType::Create { .. })) => {
-                    format!("{file_name} (new)")
+                    crate::t!(
+                        "ai-inline-action-file-new",
+                        file_name = file_name.to_string()
+                    )
                 }
                 Some(file_name) if matches!(diff_type, Some(DiffType::Delete { .. })) => {
-                    format!("{file_name} (deleted)")
+                    crate::t!(
+                        "ai-inline-action-file-deleted",
+                        file_name = file_name.to_string()
+                    )
                 }
                 Some(file_name) => {
                     // Check if this is a rename
@@ -1973,7 +1997,7 @@ impl CodeDiffView {
         if Self::is_rename_without_changes(diff_type) {
             let placeholder = Container::new(
                 Text::new(
-                    "File renamed without changes",
+                    crate::t!("ai-inline-action-file-renamed-without-changes"),
                     appearance.monospace_font_family(),
                     appearance.monospace_font_size(),
                 )
@@ -2154,11 +2178,11 @@ impl CodeDiffView {
 
         if self.display_mode.is_embedded() {
             let label = if self.is_passive {
-                SUGGESTED_EDIT_DISMISS_LABEL
+                suggested_edit_dismiss_label()
             } else {
-                &crate::t!("common-cancel")
+                crate::t!("common-cancel")
             };
-            self.cancel_button.set_label(label.to_string(), ctx);
+            self.cancel_button.set_label(label, ctx);
         }
 
         for diff in &self.pending_diffs {
@@ -2414,7 +2438,7 @@ impl CodeDiffView {
         let formatted_text = FormattedTextElement::new(
             FormattedText::new([FormattedTextLine::Line(vec![
                 FormattedTextFragment::hyperlink(
-                    "Manage suggested code banner settings",
+                    crate::t!("ai-inline-action-manage-suggested-code-banner"),
                     "Settings > AI",
                 ),
             ])]),
@@ -2940,9 +2964,9 @@ pub fn convert_file_edits_to_file_diffs(
             // For file deletions/moves we may not have any other context to show. Provide a minimal stub.
             if show_as_deleted && dummy_content.is_empty() {
                 dummy_content = if v4a_move_to.is_some() {
-                    "(renamed)".to_string()
+                    crate::t!("ai-inline-action-stub-renamed")
                 } else {
-                    "(deleted file)".to_string()
+                    crate::t!("ai-inline-action-stub-deleted-file")
                 };
             }
 

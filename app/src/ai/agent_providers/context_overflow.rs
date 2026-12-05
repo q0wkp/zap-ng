@@ -27,13 +27,20 @@ pub fn is_context_overflow(message: &str) -> bool {
 
 /// A BYOP request the provider refused as larger than the model's context window. Final: it is
 /// never retried, since the same request would fail again.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "The request is larger than the model's context window. Run /compact to summarize the \
-     conversation, or start a new conversation. ({detail})"
-)]
+#[derive(Debug)]
 pub struct ByopContextOverflowError {
     detail: String,
+}
+
+impl std::error::Error for ByopContextOverflowError {}
+
+impl std::fmt::Display for ByopContextOverflowError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&crate::t!(
+            "ai-provider-error-context-overflow",
+            detail = self.detail.as_str()
+        ))
+    }
 }
 
 impl ByopContextOverflowError {

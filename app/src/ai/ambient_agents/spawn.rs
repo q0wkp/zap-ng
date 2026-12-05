@@ -74,6 +74,6 @@ pub fn spawn_task(
     _timeout: Option<Duration>,
 ) -> impl Stream<Item = Result<AmbientAgentEvent, anyhow::Error>> {
     async_stream::stream! {
-        yield Err(anyhow::anyhow!("Agent spawning is disabled in ZapNG"));
+        yield Err(anyhow::anyhow!(crate::t!("ai-ambient-spawning-disabled")));
     }
 }

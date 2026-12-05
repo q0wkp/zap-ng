@@ -42,7 +42,7 @@ pub(super) fn render_todos(
 
     // Add collapsible header.
     let id = id.clone();
-    let mut header_config = HeaderConfig::new("Tasks", app)
+    let mut header_config = HeaderConfig::new(crate::t!("ai-block-todos-tasks"), app)
         .with_interaction_mode(InteractionMode::ManuallyExpandable(
             ExpandedConfig::new(state.is_expanded, state.header_toggle_mouse_state.clone())
                 .with_toggle_callback(move |ctx| {
@@ -66,7 +66,7 @@ pub(super) fn render_todos(
     let is_list_outdated = has_cancelled_todo
         || todos.len() != conversation.active_todo_list().map_or(0, |list| list.len());
     if is_list_outdated {
-        header_config = header_config.with_badge("Outdated".to_string());
+        header_config = header_config.with_badge(crate::t!("ai-block-todos-outdated"));
     }
 
     let header_element = header_config.render(app);
@@ -183,33 +183,24 @@ pub(super) fn render_completed_todo_items(
         .with_cross_axis_alignment(CrossAxisAlignment::Center)
         .with_child(check_icon);
 
-    let mut completed_text = "".to_owned();
-    for (i, completed_item) in completed_items.iter().enumerate() {
-        let index_and_len = current_todo_list.and_then(|list| {
-            list.get_item_index(&completed_item.id)
-                .map(|i| (i, list.len()))
-        });
-
-        if i == 0 {
-            if let Some((index, list_len)) = index_and_len {
-                completed_text += format!(
-                    "Completed {} ({}/{})",
-                    completed_item.title,
-                    index + 1,
-                    list_len
-                )
-                .as_str()
-            } else {
-                completed_text += format!("Completed {}", completed_item.title).as_str()
+    let completed_items_text = completed_items
+        .iter()
+        .map(|completed_item| {
+            let index_and_len = current_todo_list.and_then(|list| {
+                list.get_item_index(&completed_item.id)
+                    .map(|i| (i, list.len()))
+            });
+            match index_and_len {
+                Some((index, list_len)) => {
+                    format!("{} ({}/{})", completed_item.title, index + 1, list_len)
+                }
+                None => completed_item.title.clone(),
             }
-        } else if let Some((index, list_len)) = index_and_len {
-            completed_text +=
-                format!(", {} ({}/{})", completed_item.title, index + 1, list_len).as_str()
-        } else {
-            completed_text += format!(", {}", completed_item.title).as_str()
-        }
-    }
-    if completed_text.is_empty() {
+        })
+        .collect::<Vec<_>>()
+        .join(&crate::t!("ai-block-list-separator"));
+    let completed_text = crate::t!("ai-block-todos-completed", items = completed_items_text);
+    if completed_items.is_empty() {
         return None;
     }
     content_row.add_child(

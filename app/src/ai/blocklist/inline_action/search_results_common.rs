@@ -352,8 +352,7 @@ impl Default for CollapsibleSearchResultsState {
 /// The on_toggle callback will be called when the user clicks the header.
 pub fn render_collapsible_search_results<F>(
     title_text: String,
-    results_count: usize,
-    results_label: &str,
+    right_label: String,
     state: &CollapsibleSearchResultsState,
     body: Option<Box<dyn Element>>,
     on_toggle: F,
@@ -362,8 +361,6 @@ pub fn render_collapsible_search_results<F>(
 where
     F: Fn(&mut EventContext) + 'static,
 {
-    let right_label = format!("{results_count} {results_label}");
-
     let header = render_search_results_header(
         title_text,
         right_label,

@@ -66,9 +66,9 @@ impl WebSearchView {
         // 个性化进行时短语,对齐 opencode "Searching web..."。
         let _ = Appearance::as_ref(app);
         let text = if let Some(q) = query {
-            format!("Searching the web for \"{q}\"...")
+            crate::t!("ai-inline-action-searching-web-for", query = q.clone())
         } else {
-            "Searching the web...".to_string()
+            crate::t!("ai-block-loading-searching-web")
         };
 
         super::search_results_common::render_loading_header_animated(
@@ -86,9 +86,12 @@ impl WebSearchView {
         app: &AppContext,
     ) -> Box<dyn Element> {
         let title_text = if query.is_empty() {
-            "Searched the web".to_string()
+            crate::t!("ai-inline-action-searched-web")
         } else {
-            format!("Searched the web for \"{query}\"")
+            crate::t!(
+                "ai-inline-action-searched-web-for",
+                query = query.to_string()
+            )
         };
 
         let body = if self.collapsible.is_expanded {
@@ -99,8 +102,7 @@ impl WebSearchView {
 
         render_collapsible_search_results(
             title_text,
-            pages.len(),
-            "URLs",
+            crate::t!("ai-inline-action-url-count", count = pages.len()),
             &self.collapsible,
             body,
             |ctx| {
@@ -139,7 +141,7 @@ impl WebSearchView {
 
         if pages.is_empty() {
             let no_results = Text::new_inline(
-                "No URLs found".to_string(),
+                crate::t!("ai-inline-action-no-urls-found"),
                 appearance.ui_font_family(),
                 appearance.monospace_font_size(),
             )
@@ -192,9 +194,12 @@ impl View for WebSearchView {
             WebSearchStatus::Error { query } => {
                 let appearance = Appearance::as_ref(app);
                 let text = if query.is_empty() {
-                    "Web search failed".to_string()
+                    crate::t!("ai-inline-action-web-search-failed")
                 } else {
-                    format!("Web search failed for \"{query}\"")
+                    crate::t!(
+                        "ai-inline-action-web-search-failed-for",
+                        query = query.clone()
+                    )
                 };
                 super::search_results_common::render_status_header(
                     text,

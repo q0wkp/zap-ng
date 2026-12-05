@@ -49,6 +49,9 @@ use crate::view_components::{
 use crate::workspaces::user_workspaces::UserWorkspacesEvent;
 use crate::{Appearance, TemplatableMCPServerManager, UserWorkspaces};
 
+static MCP_DROPDOWN_HEADER: std::sync::LazyLock<&'static str> =
+    std::sync::LazyLock::new(|| crate::t_static!("settings-ai-mcp-dropdown-header"));
+
 const MODEL_MENU_WIDTH: f32 = 250.;
 
 // 去中心化分支:原 `render_upgrade_footer` 用于在模型下拉菜单底部展示 "前沿模型
@@ -417,13 +420,13 @@ impl ExecutionProfileEditorView {
 
         let mcp_allowlist_dropdown = ctx.add_typed_action_view(|ctx| {
             let mut dropdown = FilterableDropdown::new(ctx);
-            dropdown.set_menu_header_to_static("Select MCP servers");
+            dropdown.set_menu_header_to_static(*MCP_DROPDOWN_HEADER);
             dropdown
         });
 
         let mcp_denylist_dropdown = ctx.add_typed_action_view(|ctx| {
             let mut dropdown = FilterableDropdown::new(ctx);
-            dropdown.set_menu_header_to_static("Select MCP servers");
+            dropdown.set_menu_header_to_static(*MCP_DROPDOWN_HEADER);
             dropdown
         });
 
@@ -1369,7 +1372,7 @@ impl ExecutionProfileEditorView {
     ) {
         profile_name_editor.update(ctx, |editor, ctx| {
             let display_name = if profile_data.is_default_profile {
-                "Default".to_string()
+                crate::t!("common-default")
             } else {
                 profile_data.name.clone()
             };

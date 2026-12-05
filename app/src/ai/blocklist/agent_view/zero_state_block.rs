@@ -702,9 +702,7 @@ fn render_body(props: ZeroStateBodyProps<'_>, app: &AppContext) -> Vec<Box<dyn E
                 key: "/init".to_owned(),
                 ..Default::default()
             }),
-            MessageItem::text(
-                "to index this codebase and generate an AGENTS.md for optimal performance",
-            ),
+            MessageItem::text(crate::t!("ai-agent-view-zero-state-init-hint")),
         ])
         .with_text_color(main_text_color);
         body_items.push(
@@ -844,7 +842,7 @@ fn render_recent_conversations_section(
                         .finish(),
                         Text::new_inline(
                             if last_updated.timestamp() <= 0 {
-                                "Never".to_owned()
+                                crate::t!("ai-agent-view-zero-state-never-indexed")
                             } else {
                                 format_approx_duration_from_now_utc(last_updated.to_utc())
                             },

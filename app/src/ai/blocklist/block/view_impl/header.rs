@@ -89,9 +89,8 @@ pub(super) fn render(props: Props, app: &AppContext) -> Option<Box<dyn Element>>
             props.has_attached_context_selected_text,
             props.num_attached_context_blocks,
         ) {
-            (true, _) => "selected text".to_owned(),
-            (false, 1) => "1 block".to_owned(),
-            (false, n) => format!("{n} blocks"),
+            (true, _) => crate::t!("ai-block-attached-selected-text"),
+            (false, n) => crate::t!("ai-block-attached-blocks", count = n),
         };
 
         left_row.add_child(render_attached_context_chip(

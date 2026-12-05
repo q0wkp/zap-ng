@@ -246,7 +246,7 @@ impl ConversationDetailsData {
             },
             title: conversation
                 .title()
-                .unwrap_or_else(|| "Conversation".to_string()),
+                .unwrap_or_else(|| crate::t!("ai-conversation-details-default-title")),
             creator: None,
             created_at,
             credits: Some(CreditsInfo::LocalConversation(conversation.credits_spent())),
@@ -328,7 +328,7 @@ impl ConversationDetailsData {
                 error_message: None,
                 conversation_id: None,
             },
-            title: "Cloud agent run".to_string(),
+            title: crate::t!("ai-conversation-details-cloud-agent-run"),
             creator: None,
             created_at: None,
             credits: None,
@@ -680,10 +680,10 @@ impl ConversationDetailsPanel {
         .finish();
 
         let created_text = Text::new(
-            format!(
-                "Created by {} • {}",
-                creator.display_name,
-                format_approx_duration_from_now(created_at)
+            crate::t!(
+                "ai-conversation-details-created-by",
+                creator = creator.display_name.clone(),
+                time = format_approx_duration_from_now(created_at)
             ),
             appearance.ui_font_family(),
             ui_font_size,
@@ -718,7 +718,7 @@ impl ConversationDetailsPanel {
         let ui_font_size = appearance.ui_font_size();
 
         let label_text = Text::new(
-            "Error".to_string(),
+            crate::t!("common-error"),
             appearance.ui_font_family(),
             ui_font_size,
         )
@@ -758,7 +758,7 @@ impl ConversationDetailsPanel {
 
         // Section header
         let header = Text::new(
-            "Status".to_string(),
+            crate::t!("ai-conversation-details-status"),
             appearance.ui_font_family(),
             ui_font_size,
         )
@@ -823,7 +823,7 @@ impl ConversationDetailsPanel {
         let ui_font_size = appearance.ui_font_size();
 
         let label_text = Text::new(
-            "Harness".to_string(),
+            crate::t!("ai-conversation-details-harness"),
             appearance.ui_font_family(),
             ui_font_size,
         )
@@ -919,7 +919,7 @@ impl ConversationDetailsPanel {
                 let source_link = appearance
                     .ui_builder()
                     .link(
-                        "Open in GitHub".to_string(),
+                        crate::t!("ai-conversation-details-open-in-github"),
                         Some(github_url),
                         None,
                         self.mouse_states.skill_source_link.clone(),
@@ -940,7 +940,11 @@ impl ConversationDetailsPanel {
         if trimmed.is_empty() {
             return None;
         }
-        Some(self.render_simple_field("Initial query", trimmed, appearance))
+        Some(self.render_simple_field(
+            &crate::t!("ai-conversation-details-initial-query"),
+            trimmed,
+            appearance,
+        ))
     }
 
     fn render_artifacts_section(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
@@ -951,7 +955,7 @@ impl ConversationDetailsPanel {
         let ui_font_size = appearance.ui_font_size();
 
         let label_text = Text::new(
-            "Artifacts".to_string(),
+            crate::t!("ai-conversation-details-artifacts"),
             appearance.ui_font_family(),
             ui_font_size,
         )
@@ -1051,7 +1055,7 @@ impl ConversationDetailsPanel {
         let theme = appearance.theme();
 
         let label_text = Text::new(
-            "Credits used".to_string(),
+            crate::t!("ai-conversation-details-credits-used"),
             appearance.ui_font_family(),
             appearance.ui_font_size(),
         )
@@ -1066,9 +1070,9 @@ impl ConversationDetailsPanel {
         );
 
         let inference_row = self.render_cost_sub_row(
-            "Inference",
+            &crate::t!("ai-conversation-details-inference"),
             inference,
-            "Credits spent on AI model requests",
+            &crate::t!("ai-conversation-details-inference-tooltip"),
             self.mouse_states.inference_info_tooltip.clone(),
             appearance,
         );
@@ -1079,9 +1083,9 @@ impl ConversationDetailsPanel {
         );
 
         let compute_row = self.render_cost_sub_row(
-            "Compute",
+            &crate::t!("ai-conversation-details-compute"),
             compute,
-            "Credits spent on sandbox compute time",
+            &crate::t!("ai-conversation-details-compute-tooltip"),
             self.mouse_states.compute_info_tooltip.clone(),
             appearance,
         );
@@ -1101,7 +1105,10 @@ impl ConversationDetailsPanel {
         let theme = appearance.theme();
 
         let label_text = Text::new(
-            format!("{label}: "),
+            crate::t!(
+                "ai-conversation-details-cost-label",
+                label = label.to_string()
+            ),
             appearance.ui_font_family(),
             appearance.ui_font_size(),
         )
@@ -1331,7 +1338,7 @@ impl View for ConversationDetailsPanel {
                 if let Some(directory) = directory {
                     content.add_child(
                         Container::new(self.render_field_with_copy(
-                            "Directory",
+                            &crate::t!("ai-conversation-details-directory"),
                             directory,
                             ConversationDetailsPanelAction::CopyDirectory,
                             CopyButtonKind::Directory,
@@ -1346,7 +1353,7 @@ impl View for ConversationDetailsPanel {
                 if let Some(id) = conversation_id {
                     content.add_child(
                         Container::new(self.render_field_with_copy(
-                            "Conversation ID",
+                            &crate::t!("ai-conversation-details-conversation-id"),
                             id,
                             ConversationDetailsPanelAction::CopyConversationId,
                             CopyButtonKind::ConversationId,
@@ -1364,7 +1371,7 @@ impl View for ConversationDetailsPanel {
                 if let Some(directory) = directory {
                     content.add_child(
                         Container::new(self.render_field_with_copy(
-                            "Directory",
+                            &crate::t!("ai-conversation-details-directory"),
                             directory,
                             ConversationDetailsPanelAction::CopyDirectory,
                             CopyButtonKind::Directory,
@@ -1378,7 +1385,7 @@ impl View for ConversationDetailsPanel {
                 if let Some(task_id) = task_id {
                     content.add_child(
                         Container::new(self.render_field_with_copy(
-                            "Run ID",
+                            &crate::t!("ai-conversation-details-run-id"),
                             &task_id.to_string(),
                             ConversationDetailsPanelAction::CopyRunId,
                             CopyButtonKind::RunId,
@@ -1407,7 +1414,7 @@ impl View for ConversationDetailsPanel {
                     let formatted = format!("{credits:.1}");
                     content.add_child(
                         Container::new(self.render_simple_field(
-                            "Credits used",
+                            &crate::t!("ai-conversation-details-credits-used"),
                             &formatted,
                             appearance,
                         ))
@@ -1422,18 +1429,27 @@ impl View for ConversationDetailsPanel {
         if let Some(duration) = self.data.run_time {
             let formatted = human_readable_precise_duration(duration);
             content.add_child(
-                Container::new(self.render_simple_field("Run time", &formatted, appearance))
-                    .with_margin_bottom(FIELD_SPACING)
-                    .finish(),
+                Container::new(self.render_simple_field(
+                    &crate::t!("ai-conversation-details-run-time"),
+                    &formatted,
+                    appearance,
+                ))
+                .with_margin_bottom(FIELD_SPACING)
+                .finish(),
             );
         }
 
         if let Some(created_at) = self.data.created_at {
-            let formatted = created_at.format("%I:%M %p on %-m/%-d/%Y").to_string();
+            let date_format = crate::t!("ai-conversation-details-created-on-format");
+            let formatted = created_at.format(&date_format).to_string();
             content.add_child(
-                Container::new(self.render_simple_field("Created on", &formatted, appearance))
-                    .with_margin_bottom(FIELD_SPACING)
-                    .finish(),
+                Container::new(self.render_simple_field(
+                    &crate::t!("ai-conversation-details-created-on"),
+                    &formatted,
+                    appearance,
+                ))
+                .with_margin_bottom(FIELD_SPACING)
+                .finish(),
             );
         }
 

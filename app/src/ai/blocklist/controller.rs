@@ -55,7 +55,7 @@ use crate::ai::api_error::AIApiError;
 use crate::ai::byop_readiness::{
     BlockedByopReadinessError, PendingByopToolResultsError, ReadinessCategory,
     ReadinessDiagnosticCoalescer, ReadinessDiagnosticContext, ReadinessDiagnosticLevel,
-    ReadinessTriggerLayer, BLOCKED_BYOP_REQUEST_MESSAGE,
+    ReadinessTriggerLayer,
 };
 use crate::ai::document::ai_document_model::{
     AIDocumentId, AIDocumentModel, AIDocumentUserEditStatus,
@@ -3243,7 +3243,7 @@ impl BlocklistAIController {
                     conversation_data.id,
                     request_params.model.clone(),
                     is_queued_prompt,
-                    BLOCKED_BYOP_REQUEST_MESSAGE.to_owned(),
+                    crate::ai::byop_readiness::blocked_byop_request_message(),
                     ctx,
                 );
             }
@@ -4292,11 +4292,11 @@ impl BlocklistAIController {
                 }
             }
             Some(warp_multi_agent_api::response_event::stream_finished::Reason::Other(_)) => {
-                let error_message = "Response stream finished unexpectedly (with finish reason `Other`).";
+                let error_message = crate::t!("ai-controller-error-stream-finished-other");
                 history_model.update(ctx, |history_model, ctx| {
                     history_model.mark_response_stream_completed_with_error(
                         RenderableAIError::Other {
-                            error_message: error_message.to_owned(),
+                            error_message,
                             will_attempt_resume: false,
                             waiting_for_network: false,
                         },
@@ -4309,10 +4309,10 @@ impl BlocklistAIController {
                 });
             }
             Some(warp_multi_agent_api::response_event::stream_finished::Reason::ContextWindowExceeded(_)) => {
-                let error_message = "Input exceeded context window limit.";
+                let error_message = crate::t!("ai-controller-error-context-window-exceeded");
                 history_model.update(ctx, |history_model, ctx| {
                     history_model.mark_response_stream_completed_with_error(
-                        RenderableAIError::ContextWindowExceeded(error_message.to_owned()),
+                        RenderableAIError::ContextWindowExceeded(error_message),
                         /*recovery_pending*/ false,
                         stream_id,
                         conversation_id,
@@ -4334,11 +4334,11 @@ impl BlocklistAIController {
                 });
             }
             Some(warp_multi_agent_api::response_event::stream_finished::Reason::LlmUnavailable(_)) => {
-                let error_message = "The LLM is currently unavailable.";
+                let error_message = crate::t!("ai-controller-error-llm-unavailable");
                 history_model.update(ctx, |history_model, ctx| {
                     history_model.mark_response_stream_completed_with_error(
                         RenderableAIError::Other {
-                            error_message: error_message.to_owned(),
+                            error_message,
                             will_attempt_resume: false,
                             waiting_for_network: false,
                         },
@@ -4390,8 +4390,9 @@ impl BlocklistAIController {
             }
             Some(warp_multi_agent_api::response_event::stream_finished::Reason::InternalError(
                 warp_multi_agent_api::response_event::stream_finished::InternalError{ message})) => {
-                let error_message = format!(
-                    "Response stream finished unexpectedly with internal error: {message}",
+                let error_message = crate::t!(
+                    "ai-controller-error-stream-internal-error",
+                    message = message.clone()
                 );
                 history_model.update(ctx, |history_model, ctx| {
                     history_model.mark_response_stream_completed_with_error(
@@ -4409,10 +4410,10 @@ impl BlocklistAIController {
                 });
             }
             Some(warp_multi_agent_api::response_event::stream_finished::Reason::MaxTokenLimit(_)) => {
-                let error_message = "Input exceeded context window limit.";
+                let error_message = crate::t!("ai-controller-error-context-window-exceeded");
                 history_model.update(ctx, |history_model, ctx| {
                     history_model.mark_response_stream_completed_with_error(
-                        RenderableAIError::ContextWindowExceeded(error_message.to_owned()),
+                        RenderableAIError::ContextWindowExceeded(error_message),
                         /*recovery_pending*/ false,
                         stream_id,
                         conversation_id,

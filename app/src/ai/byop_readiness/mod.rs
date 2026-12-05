@@ -18,6 +18,16 @@ pub const BLOCKED_BYOP_REQUEST_MESSAGE: &str =
 pub const PENDING_BYOP_TOOL_RESULTS_MESSAGE: &str =
     "Waiting for a running tool to finish before sending your next request.";
 
+/// The user-facing text of [`BLOCKED_BYOP_REQUEST_MESSAGE`] in the interface's language.
+pub fn blocked_byop_request_message() -> String {
+    crate::t!("ai-byop-readiness-blocked")
+}
+
+/// The user-facing text of [`PENDING_BYOP_TOOL_RESULTS_MESSAGE`] in the interface's language.
+pub fn pending_byop_tool_results_message() -> String {
+    crate::t!("ai-byop-readiness-pending")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReadinessTriggerLayer {
     ControllerPreflight,
@@ -78,7 +88,7 @@ impl<'a> ReadinessDiagnosticContext<'a> {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("{BLOCKED_BYOP_REQUEST_MESSAGE}")]
+#[error("{}", blocked_byop_request_message())]
 pub struct BlockedByopReadinessError {
     category: ReadinessCategory,
 }
@@ -94,7 +104,7 @@ impl BlockedByopReadinessError {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("{PENDING_BYOP_TOOL_RESULTS_MESSAGE}")]
+#[error("{}", pending_byop_tool_results_message())]
 pub struct PendingByopToolResultsError {
     tool_call_count: usize,
 }

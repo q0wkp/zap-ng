@@ -107,40 +107,82 @@ use crate::workspaces::workspace::CustomerType;
 
 pub const STATUS_ICON_SIZE_DELTA: f32 = 4.;
 pub const STATUS_FOOTER_VERTICAL_PADDING: f32 = 4.;
-pub const WAITING_FOR_USER_INPUT_MESSAGE: &str = "Agent waiting for instructions...";
+pub fn waiting_for_user_input_message() -> String {
+    crate::t!("ai-block-waiting-for-instructions")
+}
 const IMAGE_SOURCE_LINK_LINE_INDEX: usize = 1;
 
-const ERROR_APOLOGY_TEXT: &str = "I'm sorry, I couldn't complete that request.";
-const INTERNAL_WARP_ERROR: &str = "Internal ZapNG error.";
+fn error_apology_text() -> String {
+    crate::t!("ai-block-error-apology")
+}
+fn internal_warp_error() -> String {
+    crate::t!("ai-block-error-internal")
+}
 
-pub const LOAD_OUTPUT_MESSAGE: &str = "Warping...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_ADJUSTING: &str = "Adjusting tasks...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_PASSIVE_CODE_GEN: &str = "Generating fix...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_CREATING_DIFF: &str = "Creating diff...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_PREPARING_QUESTION: &str = "Preparing question...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_GENERATING_PLAN: &str = "Generating plan...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_UPDATING_PLAN: &str = "Updating plan...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_SUMMARIZING_CONVERSATION: &str = "Summarizing conversation...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_SUMMARIZING_TOOL_CALL_RESULT: &str =
-    "Summarizing command output...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_READING_FILES: &str = "Reading files...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_GREP: &str = "Grepping...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_FILE_GLOB: &str = "Finding files...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_RUNNING_COMMAND: &str = "Executing command...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_WRITING_TO_COMMAND: &str = "Writing command input...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_WAITING_FOR_COMMAND_COMPLETION: &str =
-    "Waiting for command to exit...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_WEB_SEARCH: &str = "Searching the web...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_FETCHING_REVIEW_COMMENTS: &str = "Fetching PR comments...";
+pub fn load_output_message() -> String {
+    crate::t!("ai-block-loading-warping")
+}
+pub fn load_output_message_for_adjusting() -> String {
+    crate::t!("ai-block-loading-adjusting")
+}
+pub fn load_output_message_for_passive_code_gen() -> String {
+    crate::t!("ai-block-loading-generating-fix")
+}
+pub fn load_output_message_for_creating_diff() -> String {
+    crate::t!("ai-block-loading-creating-diff")
+}
+pub fn load_output_message_for_preparing_question() -> String {
+    crate::t!("ai-block-loading-preparing-question")
+}
+pub fn load_output_message_for_generating_plan() -> String {
+    crate::t!("ai-block-loading-generating-plan")
+}
+pub fn load_output_message_for_updating_plan() -> String {
+    crate::t!("ai-block-loading-updating-plan")
+}
+pub fn load_output_message_for_summarizing_conversation() -> String {
+    crate::t!("ai-block-loading-summarizing-conversation")
+}
+pub fn load_output_message_for_summarizing_tool_call_result() -> String {
+    crate::t!("ai-block-loading-summarizing-output")
+}
+pub fn load_output_message_for_reading_files() -> String {
+    crate::t!("ai-block-loading-reading-files")
+}
+pub fn load_output_message_for_grep() -> String {
+    crate::t!("ai-block-loading-grepping")
+}
+pub fn load_output_message_for_file_glob() -> String {
+    crate::t!("ai-block-loading-finding-files")
+}
+pub fn load_output_message_for_running_command() -> String {
+    crate::t!("ai-block-loading-executing-command")
+}
+pub fn load_output_message_for_writing_to_command() -> String {
+    crate::t!("ai-block-loading-writing-command-input")
+}
+pub fn load_output_message_for_waiting_for_command_completion() -> String {
+    crate::t!("ai-block-loading-waiting-for-exit")
+}
+pub fn load_output_message_for_web_search() -> String {
+    crate::t!("ai-block-loading-searching-web")
+}
+pub fn load_output_message_for_fetching_review_comments() -> String {
+    crate::t!("ai-block-loading-fetching-pr-comments")
+}
 
 #[cfg(feature = "local_fs")]
 pub(crate) type ResolvedBlocklistImageSources = HashMap<String, Option<AssetSource>>;
 
-pub const BLOCKED_ACTION_MESSAGE_FOR_WRITE_TO_LONG_RUNNING_SHELL_COMMAND: &str =
-    "Can I write the following to this running command?";
-pub const BLOCKED_ACTION_MESSAGE_FOR_READING_FILES: &str = "Grant access to the following files?";
-pub const BLOCKED_ACTION_MESSAGE_FOR_GREP_OR_FILE_GLOB: &str =
-    "OK if I search the files in this directory?";
+pub fn blocked_action_message_for_write_to_long_running_shell_command() -> String {
+    crate::t!("ai-block-blocked-write-to-command")
+}
+pub fn blocked_action_message_for_reading_files() -> String {
+    crate::t!("ai-block-blocked-read-files")
+}
+pub fn blocked_action_message_for_grep_or_file_glob() -> String {
+    crate::t!("ai-block-blocked-search-directory")
+}
 
 const BLOCKLIST_VISUAL_SECTION_HEIGHT_LINE_MULTIPLIER: f32 = 10.0;
 const BLOCKLIST_MERMAID_MAX_HEIGHT_LINE_MULTIPLIER: f32 = 40.0;
@@ -281,10 +323,10 @@ pub fn render_warping_indicator<V: View>(
         // Choose the appropriate message based on summarization type
         let base_message = match summarization_type {
             SummarizationType::ConversationSummary => {
-                LOAD_OUTPUT_MESSAGE_FOR_SUMMARIZING_CONVERSATION
+                load_output_message_for_summarizing_conversation()
             }
             SummarizationType::ToolCallResultSummary => {
-                LOAD_OUTPUT_MESSAGE_FOR_SUMMARIZING_TOOL_CALL_RESULT
+                load_output_message_for_summarizing_tool_call_result()
             }
         };
 
@@ -305,45 +347,46 @@ pub fn render_warping_indicator<V: View>(
             base_message.to_string()
         }
     } else if props.model.contains_update_document_action(app) {
-        LOAD_OUTPUT_MESSAGE_FOR_UPDATING_PLAN.to_string()
+        load_output_message_for_updating_plan()
     } else if props.model.contains_create_document_action(app) {
-        LOAD_OUTPUT_MESSAGE_FOR_GENERATING_PLAN.to_string()
+        load_output_message_for_generating_plan()
     } else if props.model.request_type(app).is_passive_code_diff() {
-        LOAD_OUTPUT_MESSAGE_FOR_PASSIVE_CODE_GEN.to_string()
+        load_output_message_for_passive_code_gen()
     } else if is_last_message_requesting_file_edits {
-        LOAD_OUTPUT_MESSAGE_FOR_CREATING_DIFF.to_string()
+        load_output_message_for_creating_diff()
     } else if is_last_message_asking_user_question {
-        LOAD_OUTPUT_MESSAGE_FOR_PREPARING_QUESTION.to_string()
+        load_output_message_for_preparing_question()
     } else if is_searching_web {
-        LOAD_OUTPUT_MESSAGE_FOR_WEB_SEARCH.to_string()
+        load_output_message_for_web_search()
     } else if is_fetching_review_comments {
-        LOAD_OUTPUT_MESSAGE_FOR_FETCHING_REVIEW_COMMENTS.to_string()
+        load_output_message_for_fetching_review_comments()
     } else if is_interrupt_query_for_same_conversation
         && output_to_render
             .as_ref()
             .is_none_or(|output| output.get().messages.is_empty())
     {
         // Only "Adjusting..." if nothing from the current exchange has streamed yet.
-        LOAD_OUTPUT_MESSAGE_FOR_ADJUSTING.to_string()
+        load_output_message_for_adjusting()
     } else {
         match props
             .action_model
             .get_async_running_action(app)
             .map(|action| &action.action)
         {
-            Some(AIAgentActionType::Grep { .. }) => LOAD_OUTPUT_MESSAGE_FOR_GREP.to_owned(),
+            Some(AIAgentActionType::Grep { .. }) => load_output_message_for_grep(),
             Some(AIAgentActionType::CallMCPTool { name, .. }) => {
-                format!("Calling \"{name}\" MCP tool...")
+                crate::t!("ai-block-loading-calling-mcp-tool", name = name.to_string())
             }
             Some(AIAgentActionType::ReadMCPResource { name, .. }) => {
-                format!("Reading \"{name}\" MCP resource...")
+                crate::t!(
+                    "ai-block-loading-reading-mcp-resource",
+                    name = name.to_string()
+                )
             }
             Some(AIAgentActionType::FileGlob { .. })
-            | Some(AIAgentActionType::FileGlobV2 { .. }) => {
-                LOAD_OUTPUT_MESSAGE_FOR_FILE_GLOB.to_owned()
-            }
+            | Some(AIAgentActionType::FileGlobV2 { .. }) => load_output_message_for_file_glob(),
             Some(AIAgentActionType::WriteToLongRunningShellCommand { .. }) => {
-                LOAD_OUTPUT_MESSAGE_FOR_WRITING_TO_COMMAND.to_owned()
+                load_output_message_for_writing_to_command()
             }
             action => {
                 let active_block = props.terminal_model.block_list().active_block();
@@ -353,7 +396,7 @@ pub fn render_warping_indicator<V: View>(
                 {
                     if action.is_none() {
                         should_render_waiting_icon = true;
-                        WAITING_FOR_USER_INPUT_MESSAGE.to_owned()
+                        waiting_for_user_input_message()
                     } else {
                         // Choose the base message depending on whether the agent is waiting
                         // for the command to exit or polling at a fixed interval.
@@ -361,8 +404,8 @@ pub fn render_warping_indicator<V: View>(
                             Some(AIAgentActionType::ReadShellCommandOutput {
                                 delay: Some(ShellCommandDelay::OnCompletion),
                                 ..
-                            }) => LOAD_OUTPUT_MESSAGE_FOR_WAITING_FOR_COMMAND_COMPLETION,
-                            _ => LOAD_OUTPUT_MESSAGE_FOR_RUNNING_COMMAND,
+                            }) => load_output_message_for_waiting_for_command_completion(),
+                            _ => load_output_message_for_running_command(),
                         };
                         // Compute "Next check in {time}" for fixed-interval polls. Only
                         // `ReadShellCommandOutput { delay: Duration(_) }` has a meaningful
@@ -385,11 +428,12 @@ pub fn render_warping_indicator<V: View>(
                         if let Some(remaining) = next_check_remaining {
                             let secs = remaining.as_secs();
                             let formatted = if secs < 60 {
-                                format!("{secs}s")
+                                crate::t!("ai-block-short-seconds", count = secs)
                             } else {
-                                format!("{}m", secs / 60)
+                                let minutes: u64 = secs / 60;
+                                crate::t!("ai-block-short-minutes", count = minutes)
                             };
-                            let suffix = format!(" · Next check in {formatted}");
+                            let suffix = crate::t!("ai-block-next-check-in", time = formatted);
 
                             // Keep the base message constant so the shimmering animation
                             // isn't interrupted every time the countdown ticks. The
@@ -425,8 +469,8 @@ pub fn render_warping_indicator<V: View>(
     if let Some(take_over_button_props) = props.take_over_lrc_control_button {
         has_buttons = true;
         buttons_row.add_child(render_switch_control_to_user_button(
-            "Take over",
-            "Take over control of the command",
+            crate::t!("ai-block-take-over"),
+            crate::t!("ai-block-take-over-tooltip"),
             take_over_button_props,
             appearance,
         ));
@@ -677,9 +721,9 @@ pub fn render_warping_indicator_base(
 pub fn format_elapsed_seconds(elapsed: std::time::Duration) -> String {
     let total_seconds = elapsed.as_secs();
     if total_seconds == 1 {
-        "1 second".to_string()
+        crate::t!("ai-block-elapsed-seconds", count = 1)
     } else {
-        format!("{total_seconds} seconds")
+        crate::t!("ai-block-elapsed-seconds", count = total_seconds)
     }
 }
 
@@ -760,9 +804,9 @@ fn render_hide_responses_button(
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
     let button_text = if should_hide_responses {
-        "Show responses"
+        crate::t!("ai-block-show-responses")
     } else {
-        "Hide responses"
+        crate::t!("ai-block-hide-responses")
     };
     let text = Container::new(
         Text::new(
@@ -776,9 +820,9 @@ fn render_hide_responses_button(
     .finish();
 
     let tooltip_text = if should_hide_responses {
-        "Show agent responses"
+        crate::t!("ai-block-show-agent-responses")
     } else {
-        "Hide agent responses"
+        crate::t!("ai-block-hide-agent-responses")
     };
 
     render_warping_indicator_button(
@@ -795,8 +839,8 @@ fn render_hide_responses_button(
 }
 
 pub fn render_switch_control_to_user_button(
-    text: &'static str,
-    tooltip: &'static str,
+    text: String,
+    tooltip: String,
     props: ButtonProps,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
@@ -817,7 +861,7 @@ pub fn render_switch_control_to_user_button(
         appearance,
         text,
         props.keystroke,
-        tooltip.to_string(),
+        tooltip,
         props.is_active,
         |ctx| {
             ctx.dispatch_typed_action(TerminalAction::SetInputModeTerminal);
@@ -840,7 +884,7 @@ fn render_stop_button(props: ButtonProps, appearance: &Appearance) -> Box<dyn El
         appearance,
         stop_icon,
         props.keystroke,
-        "Stop agent task".to_string(),
+        crate::t!("ai-block-stop-agent-task"),
         props.is_active,
         |ctx: &mut EventContext<'_>| {
             ctx.dispatch_typed_action(BlocklistAIStatusBarAction::Stop);
@@ -867,9 +911,9 @@ fn render_queue_next_prompt_button(
     .finish();
 
     let tooltip_text = if props.is_active {
-        "Auto-queue is on: your next prompt will be queued"
+        crate::t!("ai-block-auto-queue-on")
     } else {
-        "Auto-queue next prompt while agent is responding"
+        crate::t!("ai-block-auto-queue-off")
     };
 
     render_warping_indicator_button(
@@ -904,9 +948,9 @@ fn render_auto_approve_button(props: ButtonProps, appearance: &Appearance) -> Bo
     .finish();
 
     let tooltip_text = if props.is_active {
-        "Turn off auto-approve all agent actions"
+        crate::t!("ai-footer-turn-off-auto-approve-agent-actions")
     } else {
-        "Auto-approve all agent actions for this task"
+        crate::t!("ai-footer-auto-approve-agent-actions-for-task")
     };
 
     render_warping_indicator_button(
@@ -2372,7 +2416,7 @@ fn render_mermaid_diagram_section<A: Action>(
         .finish();
 
     render_visual_card(
-        "Mermaid diagram".to_string(),
+        crate::t!("ai-block-mermaid-diagram"),
         Icon::Dataflow,
         Container::new(mermaid_canvas)
             .with_background(theme.background())
@@ -3267,21 +3311,21 @@ pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<d
         RenderableAIError::QuotaLimit => {
             // ZapNG(Phase 3c A1):删除 QuotaLimit 中依赖 `AIRequestUsageModel`
             // 渲染刷新时间的逻辑。本地化后云端额度不适用，仅保留通用错误文案。
-            format!("{ERROR_APOLOGY_TEXT}\n\n{INTERNAL_WARP_ERROR}")
+            format!("{}\n\n{}", error_apology_text(), internal_warp_error())
         }
         RenderableAIError::ServerOverloaded => {
-            "ZapNG is currently overloaded. Please try again later.".to_string()
+            crate::t!("ai-block-error-server-overloaded")
         }
         RenderableAIError::InternalWarpError => {
-            format!("{ERROR_APOLOGY_TEXT}\n\n{INTERNAL_WARP_ERROR}")
+            format!("{}\n\n{}", error_apology_text(), internal_warp_error())
         }
         RenderableAIError::Other { error_message, .. } => {
             // A still-recovering `Other` error is handled by the early return above; once we
             // reach here recovery has failed, so surface the error directly.
-            format!("{ERROR_APOLOGY_TEXT}\n\n{error_message}")
+            format!("{}\n\n{error_message}", error_apology_text())
         }
         RenderableAIError::AgentExitedShell => {
-            format!("{ERROR_APOLOGY_TEXT}\n\n{}", props.error)
+            format!("{}\n\n{}", error_apology_text(), props.error)
         }
         RenderableAIError::TransientNetworkError { .. } => {
             // Recovering transient errors are handled by the early return above; once we
@@ -3314,8 +3358,12 @@ pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<d
             }
             // Fallback for contexts that don't have the stateful view (e.g. CLI subagent)
             format!(
-                "{ERROR_APOLOGY_TEXT}\n\nAWS credentials expired or missing for {model_name}. \
-                 Please refresh your AWS credentials."
+                "{}\n\n{}",
+                error_apology_text(),
+                crate::t!(
+                    "ai-block-error-aws-credentials",
+                    model_name = model_name.to_string()
+                )
             )
         }
     };
@@ -3383,7 +3431,7 @@ fn render_invalid_api_key_error(
     .finish();
 
     let alert_text = Text::new(
-        "Provided API key is not valid",
+        crate::t!("ai-block-error-invalid-api-key"),
         appearance.ui_font_family(),
         14.,
     )
@@ -3392,9 +3440,10 @@ fn render_invalid_api_key_error(
     .finish();
 
     let detail_text = Text::new(
-        format!(
-            "Failed to authenticate with {provider} when using {model_name}. \
-                     Double-check that your API key is correct."
+        crate::t!(
+            "ai-block-error-invalid-api-key-detail",
+            provider = provider.to_string(),
+            model_name = model_name.to_string()
         ),
         appearance.ui_font_family(),
         14.,
@@ -3573,7 +3622,10 @@ pub(crate) fn render_debug_footer<V: View>(
 
     // render the conversation's debug id so screenshots automatically show the debug id
     let debug_text = Text::new(
-        format!("Debug information: {debug_info}"),
+        crate::t!(
+            "ai-block-debug-information",
+            debug_info = debug_info.clone()
+        ),
         appearance.ui_font_family(),
         appearance.monospace_font_size(),
     )
@@ -3617,7 +3669,7 @@ pub(crate) fn render_debug_footer<V: View>(
     })
     .finish();
     let copy_button_with_tooltip = appearance.ui_builder().tool_tip_on_element(
-        "Copy debug ID".to_string(),
+        crate::t!("ai-block-copy-debug-id"),
         props.debug_copy_button_handle,
         copy_button,
         warpui::elements::ParentAnchor::TopRight,

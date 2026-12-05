@@ -91,6 +91,7 @@ fn pull_request_number_deserializer_rejects_unsupported_json_types() {
 
 #[test]
 fn transient_network_error_includes_user_facing_message_and_debug_details() {
+    crate::i18n::init(Some("en"));
     let error = RenderableAIError::transient_network_error(
         false,
         false,

@@ -264,12 +264,18 @@ fn task_session_status(task: &AmbientAgentTask) -> SessionStatus {
 
 fn task_run_time(task: &AmbientAgentTask) -> Option<String> {
     let Some(duration) = task.run_time() else {
-        return Some("Not started".to_string());
+        return Some(crate::t!("ai-agent-run-not-started"));
     };
     if duration.num_minutes() < 1 {
-        Some(format!("{} seconds", duration.num_seconds()))
+        Some(crate::t!(
+            "ai-agent-run-time-seconds",
+            count = duration.num_seconds()
+        ))
     } else {
-        Some(format!("{} minutes", duration.num_minutes()))
+        Some(crate::t!(
+            "ai-agent-run-time-minutes",
+            count = duration.num_minutes()
+        ))
     }
 }
 

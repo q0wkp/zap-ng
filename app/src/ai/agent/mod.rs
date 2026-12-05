@@ -734,11 +734,6 @@ pub enum RenderableAIError {
 }
 
 impl RenderableAIError {
-    const TRANSIENT_NETWORK_ERROR_MESSAGE: &'static str =
-        "ZapNG lost connection while receiving the agent response. This is usually temporary.";
-    /// User-facing message shown when an agent-issued command exits the shell.
-    pub const AGENT_EXITED_SHELL_MESSAGE: &'static str =
-        "The shell exited while the agent was running a command, so the run could not continue. Ensure the agent is not asked to run commands or source scripts that can exit the shell.";
     /// Creates a transient network error. `kind` is the structured cause (including the raw API
     /// error where one exists), preserved so user reports can disambiguate the different causes
     /// behind the shared user-facing copy.
@@ -837,7 +832,7 @@ impl From<&Arc<AIApiError>> for RenderableAIError {
                     )
                 } else {
                     Self::Other {
-                        error_message: format!("Request failed with error: {value:?}"),
+                        error_message: crate::t!("ai-agent-error-request-failed", error = format!("{value:?}")),
                         will_attempt_resume: false,
                         waiting_for_network: false,
                     }
@@ -862,7 +857,7 @@ impl From<&Arc<AIApiError>> for RenderableAIError {
                 waiting_for_network: false,
             },
             _ => Self::Other {
-                error_message: format!("Request failed with error: {value:?}"),
+                error_message: crate::t!("ai-agent-error-request-failed", error = format!("{value:?}")),
                 will_attempt_resume: false,
                 waiting_for_network: false,
             },
@@ -873,32 +868,47 @@ impl From<&Arc<AIApiError>> for RenderableAIError {
 impl Display for RenderableAIError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::QuotaLimit => write!(f, "Quota limit reached."),
+            Self::QuotaLimit => write!(f, "{}", crate::t!("ai-agent-error-quota-limit")),
             Self::ServerOverloaded => {
-                write!(f, "ZapNG is currently overloaded. Please try again later.")
+                write!(f, "{}", crate::t!("ai-agent-error-server-overloaded"))
             }
-            Self::InternalWarpError => write!(f, "Internal ZapNG error."),
-            Self::ContextWindowExceeded(message) => {
-                write!(f, "Context window exceeded: {message}")
-            }
-            Self::InvalidApiKey { provider, .. } => {
-                write!(f, "Invalid API key for {provider}")
-            }
-            Self::AwsBedrockCredentialsExpiredOrInvalid { model_name } => {
-                write!(
-                    f,
-                    "AWS Bedrock credentials expired or invalid for {model_name}"
+            Self::InternalWarpError => write!(f, "{}", crate::t!("ai-agent-error-internal")),
+            Self::ContextWindowExceeded(message) => write!(
+                f,
+                "{}",
+                crate::t!(
+                    "ai-agent-error-context-window-exceeded",
+                    message = message.as_str()
                 )
-            }
-            Self::TransientNetworkError { kind, .. } => {
-                write!(
-                    f,
-                    "{}\n\nDebug info: {kind}",
-                    Self::TRANSIENT_NETWORK_ERROR_MESSAGE
+            ),
+            Self::InvalidApiKey { provider, .. } => write!(
+                f,
+                "{}",
+                crate::t!(
+                    "ai-agent-error-invalid-api-key",
+                    provider = provider.as_str()
                 )
-            }
+            ),
+            Self::AwsBedrockCredentialsExpiredOrInvalid { model_name } => write!(
+                f,
+                "{}",
+                crate::t!(
+                    "ai-agent-error-aws-bedrock-credentials",
+                    model = model_name.as_str()
+                )
+            ),
+            Self::TransientNetworkError { kind, .. } => write!(
+                f,
+                "{}",
+                crate::t!(
+                    "ai-agent-error-transient-network",
+                    debug_info = kind.to_string()
+                )
+            ),
             Self::Other { error_message, .. } => write!(f, "{error_message}"),
-            Self::AgentExitedShell => write!(f, "{}", Self::AGENT_EXITED_SHELL_MESSAGE),
+            Self::AgentExitedShell => {
+                write!(f, "{}", crate::t!("ai-agent-error-agent-exited-shell"))
+            }
         }
     }
 }
@@ -1087,6 +1097,128 @@ impl Display for AIAgentAction {
 }
 
 impl AIAgentAction {
+    /// A short present-continuous phrase saying what the agent is doing with this action, shown
+    /// in the interface (for example under a child agent's status card).
+    pub fn localized_presence_summary(&self) -> String {
+        match &self.action {
+            AIAgentActionType::RequestCommandOutput { .. } => {
+                crate::t!("ai-agent-action-presence-running-command")
+            }
+            AIAgentActionType::WriteToLongRunningShellCommand { .. } => {
+                crate::t!("ai-agent-action-presence-writing-to-shell")
+            }
+            AIAgentActionType::ReadFiles(_) => crate::t!("ai-agent-action-presence-reading-files"),
+            AIAgentActionType::RequestFileEdits { .. } => {
+                crate::t!("ai-agent-action-presence-editing-files")
+            }
+            AIAgentActionType::Grep { .. } => {
+                crate::t!("ai-agent-action-presence-searching-content")
+            }
+            AIAgentActionType::FileGlob { .. } | AIAgentActionType::FileGlobV2 { .. } => {
+                crate::t!("ai-agent-action-presence-finding-files")
+            }
+            AIAgentActionType::ReadMCPResource { .. } => {
+                crate::t!("ai-agent-action-presence-reading-mcp-resource")
+            }
+            AIAgentActionType::CallMCPTool { .. } => {
+                crate::t!("ai-agent-action-presence-calling-mcp-tool")
+            }
+            AIAgentActionType::SuggestNewConversation { .. } => {
+                crate::t!("ai-agent-action-presence-suggesting-new-conversation")
+            }
+            AIAgentActionType::SuggestPrompt { .. } => {
+                crate::t!("ai-agent-action-presence-suggesting-prompts")
+            }
+            AIAgentActionType::OpenCodeReview => {
+                crate::t!("ai-agent-action-presence-opening-code-review")
+            }
+            AIAgentActionType::ReadDocuments(_) => {
+                crate::t!("ai-agent-action-presence-reading-documents")
+            }
+            AIAgentActionType::EditDocuments(_) => {
+                crate::t!("ai-agent-action-presence-editing-documents")
+            }
+            AIAgentActionType::CreateDocuments(_) => {
+                crate::t!("ai-agent-action-presence-creating-documents")
+            }
+            AIAgentActionType::ReadShellCommandOutput { .. } => {
+                crate::t!("ai-agent-action-presence-reading-shell-output")
+            }
+            AIAgentActionType::InsertCodeReviewComments { .. } => {
+                crate::t!("ai-agent-action-presence-inserting-review-comments")
+            }
+            AIAgentActionType::ReadSkill(_) => crate::t!("ai-agent-action-presence-reading-skill"),
+            AIAgentActionType::TransferShellCommandControlToUser { .. } => {
+                crate::t!("ai-agent-action-presence-transferring-control")
+            }
+            AIAgentActionType::AskUserQuestion { .. } => {
+                crate::t!("ai-agent-action-presence-asking-question")
+            }
+        }
+    }
+
+    /// A short name of this action for the interface, such as the text of a notification that
+    /// the agent is waiting for the user to confirm it.
+    pub fn localized_display_name(&self) -> String {
+        match &self.action {
+            AIAgentActionType::RequestCommandOutput { command, .. } => {
+                crate::t!(
+                    "ai-agent-action-name-run-command",
+                    command = command.as_str()
+                )
+            }
+            AIAgentActionType::WriteToLongRunningShellCommand { .. } => {
+                crate::t!("ai-agent-action-name-write-to-shell")
+            }
+            AIAgentActionType::ReadFiles(_) => crate::t!("ai-agent-action-name-read-files"),
+            AIAgentActionType::RequestFileEdits { file_edits, .. } => {
+                let files = file_edits
+                    .iter()
+                    .filter_map(|edit| edit.file())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                crate::t!("ai-agent-action-name-edit-files", files = files)
+            }
+            AIAgentActionType::Grep { .. } => crate::t!("ai-agent-action-name-grep"),
+            AIAgentActionType::FileGlob { .. } | AIAgentActionType::FileGlobV2 { .. } => {
+                crate::t!("ai-agent-action-name-file-glob")
+            }
+            AIAgentActionType::ReadMCPResource { .. } => {
+                crate::t!("ai-agent-action-name-read-mcp-resource")
+            }
+            AIAgentActionType::CallMCPTool { .. } => {
+                crate::t!("ai-agent-action-name-call-mcp-tool")
+            }
+            AIAgentActionType::SuggestNewConversation { .. } => {
+                crate::t!("ai-agent-action-name-suggest-new-conversation")
+            }
+            AIAgentActionType::SuggestPrompt { .. } => {
+                crate::t!("ai-agent-action-name-suggest-prompt")
+            }
+            AIAgentActionType::OpenCodeReview => crate::t!("ai-agent-action-name-open-code-review"),
+            AIAgentActionType::ReadDocuments(_) => crate::t!("ai-agent-action-name-read-documents"),
+            AIAgentActionType::EditDocuments(_) => crate::t!("ai-agent-action-name-edit-documents"),
+            AIAgentActionType::CreateDocuments(_) => {
+                crate::t!("ai-agent-action-name-create-documents")
+            }
+            AIAgentActionType::ReadShellCommandOutput { .. } => {
+                crate::t!("ai-agent-action-name-read-shell-output")
+            }
+            AIAgentActionType::InsertCodeReviewComments { comments, .. } => crate::t!(
+                "ai-agent-action-name-insert-review-comments",
+                count = comments.len()
+            ),
+            AIAgentActionType::ReadSkill(_) => crate::t!("ai-agent-action-name-read-skill"),
+            AIAgentActionType::TransferShellCommandControlToUser { .. } => {
+                crate::t!("ai-agent-action-name-transfer-control")
+            }
+            AIAgentActionType::AskUserQuestion { questions } => crate::t!(
+                "ai-agent-action-name-ask-user-question",
+                count = questions.len()
+            ),
+        }
+    }
+
     pub fn is_request_file_edit(&self) -> bool {
         matches!(self.action, AIAgentActionType::RequestFileEdits { .. })
     }
@@ -2386,7 +2518,7 @@ impl CurrentHead {
             CurrentHead::BranchName(name) => name.clone(),
             CurrentHead::HeadlessCommitSha(sha) => {
                 let short = sha.chars().take(7).collect::<String>();
-                format!("Commit {short}")
+                crate::t!("ai-agent-head-commit", sha = short)
             }
         }
     }
@@ -2777,7 +2909,7 @@ pub struct CloneRepositoryURL {
 impl CloneRepositoryURL {
     pub fn new(url: String) -> Self {
         Self {
-            query: format!("Clone {url}"),
+            query: crate::t!("ai-agent-clone-repository-query", url = url.as_str()),
             url,
         }
     }
@@ -2851,7 +2983,7 @@ impl AIAgentInput {
                 ..
             } => Some(url.query.clone()),
             Self::InitProjectRules { display_query, .. } => display_query.clone(),
-            Self::CodeReview { .. } => Some("Address these comments".to_string()),
+            Self::CodeReview { .. } => Some(crate::t!("ai-agent-code-review-query")),
             Self::FetchReviewComments { .. } => Some(commands::PR_COMMENTS.name.to_string()),
             Self::InvokeSkill {
                 skill, user_query, ..

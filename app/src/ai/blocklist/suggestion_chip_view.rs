@@ -151,7 +151,10 @@ impl Suggestion {
     pub fn tooltip(&self) -> String {
         match self {
             Suggestion::Rule { rule, .. } => {
-                format!("Add rule: {}", rule.content.clone())
+                crate::t!(
+                    "ai-suggestion-chip-add-rule-tooltip",
+                    content = rule.content.clone()
+                )
             }
             Suggestion::AgentModeWorkflow { workflow, .. } => {
                 let prompt = if workflow.prompt.chars().count() > MAX_PROMPT_TOOLTIP_LENGTH {
@@ -164,7 +167,10 @@ impl Suggestion {
                 } else {
                     workflow.prompt.clone()
                 };
-                format!("Suggested prompt:\n{prompt}")
+                crate::t!(
+                    "ai-suggestion-chip-suggested-prompt-tooltip",
+                    prompt = prompt
+                )
             }
         }
     }

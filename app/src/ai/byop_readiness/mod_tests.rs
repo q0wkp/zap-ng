@@ -651,7 +651,7 @@ fn smoke_blocked_readiness_error_uses_user_facing_copy() {
     let error = BlockedByopReadinessError::new(report.state.category());
     assert_eq!(
         error.to_string(),
-        BLOCKED_BYOP_REQUEST_MESSAGE,
+        blocked_byop_request_message(),
         "blocked readiness must surface the stable user-facing copy"
     );
 }

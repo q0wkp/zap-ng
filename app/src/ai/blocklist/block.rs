@@ -1717,7 +1717,7 @@ impl AIBlock {
 
             if !self.action_buttons.contains_key(&action.id) {
                 let run_button = CompactibleActionButton::new(
-                    "Run".to_string(),
+                    crate::t!("multiline-command-dialog-run"),
                     Some(KeystrokeSource::Fixed(ENTER_KEYSTROKE.clone())),
                     ButtonSize::InlineActionHeader,
                     AIBlockAction::ExecuteRequestedAction {
@@ -1802,9 +1802,13 @@ impl AIBlock {
                         other => other.clone(),
                     };
                     let command_text = if display_input.is_null() {
-                        format!("MCP Tool: {name}")
+                        crate::t!("ai-block-mcp-tool-command", name = name.to_string())
                     } else {
-                        format!("MCP Tool: {name} ({display_input})")
+                        crate::t!(
+                            "ai-block-mcp-tool-command-with-input",
+                            name = name.to_string(),
+                            input = display_input.to_string()
+                        )
                     };
                     self.handle_mcp_tool_stream_update(
                         action_id,
@@ -1832,9 +1836,10 @@ impl AIBlock {
                     action: AIAgentActionType::SuggestNewConversation { .. },
                     ..
                 } => {
-                    let start_new_conversation_button_text = "Start a new conversation".to_owned();
+                    let start_new_conversation_button_text =
+                        crate::t!("ai-block-start-new-conversation");
                     let continue_current_conversation_button_text =
-                        "Continue current conversation".to_owned();
+                        crate::t!("ai-block-continue-current-conversation");
 
                     let server_output_id = self.model.server_output_id(ctx);
                     let accept_action = AIBlockAction::StartNewConversationButtonClicked {
@@ -5223,8 +5228,12 @@ fn set_imported_comment_button_disabled(
     handle.update(ctx, |button, ctx| {
         button.set_disabled(should_disable, ctx);
         if should_disable {
-            let tooltip = repo_path
-                .map(|path| format!("Navigate to {} to open these comments", path.display_path()));
+            let tooltip = repo_path.map(|path| {
+                crate::t!(
+                    "ai-block-navigate-to-open-comments",
+                    path = path.display_path().to_string()
+                )
+            });
             button.set_tooltip(tooltip, ctx);
         } else {
             button.set_tooltip(None::<String>, ctx);
