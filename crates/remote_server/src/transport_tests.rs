@@ -46,3 +46,50 @@ fn a_long_detail_is_cut() {
         Some("short")
     );
 }
+
+#[test]
+fn a_release_without_the_file_says_the_version_is_not_published() {
+    let url = "https://github.com/q0wkp/zap-ng/releases/download/v2026.12.04.2-dev.3/\
+               zap-ng-2026.12.04.2-dev.3-linux-x86_64.tar.gz.sha256";
+    let error = Error::Other(
+        anyhow::Error::new(ReleaseDownloadError::NotPublished {
+            tag: "v2026.12.04.2-dev.3".into(),
+            url: url.into(),
+        })
+        .context("could not download the SHA-256 of the remote server"),
+    );
+    assert_eq!(
+        error.user_facing_detail(),
+        UserFacingDetail::ReleaseNotPublished {
+            version: "2026.12.04.2-dev.3".into()
+        }
+    );
+}
+
+#[test]
+fn a_failed_download_shows_what_the_downloader_said() {
+    let error = Error::Other(
+        anyhow::Error::new(ReleaseDownloadError::Failed {
+            url: "https://github.com/q0wkp/zap-ng/releases/download/v1/x".into(),
+            reason: "curl: (56) Recv failure: Connection reset by peer".into(),
+        })
+        .context("could not download the SHA-256 of the remote server"),
+    );
+    assert_eq!(
+        error.user_facing_detail(),
+        UserFacingDetail::DownloadFailed {
+            reason: "curl: (56) Recv failure: Connection reset by peer".into()
+        }
+    );
+}
+
+#[test]
+fn a_download_that_timed_out_reads_as_a_timeout() {
+    let error = Error::Other(
+        anyhow::Error::new(ReleaseDownloadError::TimedOut {
+            url: "https://github.com/q0wkp/zap-ng/releases/download/v1/x".into(),
+        })
+        .context("could not download the SHA-256 of the remote server"),
+    );
+    assert_eq!(error.user_facing_detail(), UserFacingDetail::TimedOut);
+}

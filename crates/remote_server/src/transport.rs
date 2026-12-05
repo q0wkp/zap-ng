@@ -107,6 +107,25 @@ pub enum Error {
     Other(#[from] anyhow::Error),
 }
 
+/// Why a file of a ZapNG release could not be downloaded: the remote server's tarball, its
+/// SHA-256 file or the signature of that.
+#[derive(Debug, thiserror::Error)]
+pub enum ReleaseDownloadError {
+    /// The release has no such file: the version was never published, or not for this system.
+    #[error("{url} is not published")]
+    NotPublished {
+        /// The tag of the release, `v<version>`.
+        tag: String,
+        url: String,
+    },
+    /// The download did not finish in time.
+    #[error("downloading {url} timed out")]
+    TimedOut { url: String },
+    /// The download failed for another reason, most often the network.
+    #[error("downloading {url} failed: {reason}")]
+    Failed { url: String, reason: String },
+}
+
 /// Maximum number of characters of a script's stderr, or of another error's
 /// text, to include in the user-facing detail. Keeps the banner reasonable even
 /// when a remote script dumps a large amount of output.
@@ -135,6 +154,16 @@ pub enum UserFacingDetail {
         exit_code: i32,
         stderr: String,
     },
+    /// The release of this version has no remote server for the host: `version` was never
+    /// published, as with a build made for testing.
+    ReleaseNotPublished {
+        version: String,
+    },
+    /// A file of the release could not be downloaded; `reason` is what the downloader said,
+    /// cut for display.
+    DownloadFailed {
+        reason: String,
+    },
     /// The error as it says itself, with the causes behind it, cut for display.
     Other(String),
 }
@@ -155,7 +184,23 @@ impl Error {
             // The error as it says itself, with the causes behind it: a release whose files
             // can't be downloaded, a signature that doesn't match.
             Self::Other(error) => {
-                UserFacingDetail::Other(truncate_for_display(&format!("{error:#}")))
+                match error
+                    .chain()
+                    .find_map(|cause| cause.downcast_ref::<ReleaseDownloadError>())
+                {
+                    Some(ReleaseDownloadError::NotPublished { tag, .. }) => {
+                        UserFacingDetail::ReleaseNotPublished {
+                            version: tag.strip_prefix('v').unwrap_or(tag).to_owned(),
+                        }
+                    }
+                    Some(ReleaseDownloadError::TimedOut { .. }) => UserFacingDetail::TimedOut,
+                    Some(ReleaseDownloadError::Failed { reason, .. }) => {
+                        UserFacingDetail::DownloadFailed {
+                            reason: truncate_for_display(reason),
+                        }
+                    }
+                    None => UserFacingDetail::Other(truncate_for_display(&format!("{error:#}"))),
+                }
             }
         }
     }
@@ -175,6 +220,12 @@ impl Error {
             }
             UserFacingDetail::ScriptFailed { exit_code, stderr } => {
                 format!("Script exited with code {exit_code}: {stderr}")
+            }
+            UserFacingDetail::ReleaseNotPublished { version } => {
+                format!("ZapNG {version} has no published SSH extension")
+            }
+            UserFacingDetail::DownloadFailed { reason } => {
+                format!("Could not download the SSH extension from GitHub: {reason}")
             }
             UserFacingDetail::Other(text) => text,
         };

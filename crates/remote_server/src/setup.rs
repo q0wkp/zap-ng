@@ -630,6 +630,13 @@ fn release_tarball_url(tag: &str, os: &str, arch: &str) -> String {
     format!("https://github.com/q0wkp/zap-ng/releases/download/{tag}/zap-ng-{version}-{os}-{arch}.tar.gz")
 }
 
+/// The release tag in a URL of a release's file, `.../releases/download/<tag>/<file>`.
+pub fn release_tag_in_download_url(url: &str) -> Option<&str> {
+    let (_, rest) = url.split_once("/releases/download/")?;
+    let (tag, _) = rest.split_once('/')?;
+    (!tag.is_empty()).then_some(tag)
+}
+
 /// The URL of the SHA-256 file that a release publishes beside the CLI tarball at `tarball_url`:
 /// the tarball's name with `.sha256` appended, holding a line of `sha256sum` output, as
 /// .github/workflows/release.yml writes it.

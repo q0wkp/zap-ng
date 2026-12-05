@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Context as _};
 use remote_server::setup::{self, RemotePlatform};
-use remote_server::transport::Error;
+use remote_server::transport::{Error, ReleaseDownloadError};
 use warpui::r#async::FutureExt as _;
 
 const REMOTE_SERVER_TARBALL_CACHE_FILE_NAME: &str = "zap-ng.tar.gz";
@@ -201,7 +201,7 @@ async fn download_remote_server_tarball_to_cache(
     // cache hit is good enough for this install, so discard our temp file.
     match std::fs::rename(&temp_path, cache_path) {
         Ok(()) => Ok(()),
-        Err(e) if is_valid_cached_tarball(cache_path, sha256, url) => {
+        Err(_) if is_valid_cached_tarball(cache_path, sha256, url) => {
             let _ = std::fs::remove_file(&temp_path);
             Ok(())
         }
@@ -226,6 +226,15 @@ async fn download_remote_server_tarball_with_retries(
     for attempt in 1..=REMOTE_SERVER_TARBALL_DOWNLOAD_ATTEMPTS {
         match download_release_file(url, temp_path).await {
             Ok(()) => return Ok(()),
+            // A file the release does not have won't appear on a second try.
+            Err(e)
+                if matches!(
+                    e.downcast_ref::<ReleaseDownloadError>(),
+                    Some(ReleaseDownloadError::NotPublished { .. })
+                ) =>
+            {
+                return Err(e);
+            }
             Err(e) => {
                 last_retryable_error = Some(e);
                 if attempt < REMOTE_SERVER_TARBALL_DOWNLOAD_ATTEMPTS {
@@ -241,11 +250,14 @@ async fn download_remote_server_tarball_with_retries(
     }))
 }
 
-/// Downloads a file of a release, the remote server's tarball or its SHA-256 file.
+/// Downloads a file of a release, the remote server's tarball or its SHA-256 file. A file the
+/// release does not have fails with [`ReleaseDownloadError::NotPublished`], one that takes too
+/// long with [`ReleaseDownloadError::TimedOut`], any other with [`ReleaseDownloadError::Failed`].
 async fn download_release_file(download_url: &str, path: &Path) -> anyhow::Result<()> {
     let output = async {
         command::r#async::Command::new("curl")
-            .arg("-fSL")
+            // Silent but for errors: curl's progress meter would only fill the error message.
+            .arg("-fsSL")
             .arg("--connect-timeout")
             .arg("15")
             .arg(download_url)
@@ -257,10 +269,8 @@ async fn download_release_file(download_url: &str, path: &Path) -> anyhow::Resul
     }
     .with_timeout(REMOTE_SERVER_TARBALL_DOWNLOAD_TIMEOUT)
     .await
-    .map_err(|_| {
-        anyhow!(
-            "local download of {download_url} timed out after {REMOTE_SERVER_TARBALL_DOWNLOAD_TIMEOUT:?}"
-        )
+    .map_err(|_| ReleaseDownloadError::TimedOut {
+        url: download_url.to_owned(),
     })?
     .map_err(|e| anyhow!("local curl failed to execute: {e}"))?;
 
@@ -268,11 +278,22 @@ async fn download_release_file(download_url: &str, path: &Path) -> anyhow::Resul
         return Ok(());
     }
 
-    let code = output.status.code().unwrap_or(-1);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(anyhow!(
-        "local download of {download_url} failed with code {code}: {stderr}"
-    ))
+    let reason = stderr.trim().to_owned();
+    // With -f, curl exits with 22 on an HTTP error and names the status.
+    let not_found = output.status.code() == Some(22) && reason.contains("404");
+    match setup::release_tag_in_download_url(download_url) {
+        Some(tag) if not_found => Err(ReleaseDownloadError::NotPublished {
+            tag: tag.to_owned(),
+            url: download_url.to_owned(),
+        }
+        .into()),
+        _ => Err(ReleaseDownloadError::Failed {
+            url: download_url.to_owned(),
+            reason,
+        }
+        .into()),
+    }
 }
 
 /// The tag of ZapNG's newest release, which a build made without a release tag installs the remote
@@ -327,9 +348,7 @@ pub(super) async fn release_sha256(download_url: &str, dir: &Path) -> anyhow::Re
     let checksum_path = dir.join("zap-ng.tar.gz.sha256");
     download_release_file(&checksum_url, &checksum_path)
         .await
-        .map_err(|error| {
-            anyhow!("could not download the SHA-256 of the remote server: {error:#}")
-        })?;
+        .context("could not download the SHA-256 of the remote server")?;
     let checksum_file = std::fs::read_to_string(&checksum_path)?;
     if setup::release_tag().is_none() {
         return setup::parse_checksum_file(&checksum_file)
@@ -339,9 +358,7 @@ pub(super) async fn release_sha256(download_url: &str, dir: &Path) -> anyhow::Re
     let signature_path = dir.join("zap-ng.tar.gz.sha256.asc");
     download_release_file(&setup::signature_url(&checksum_url), &signature_path)
         .await
-        .map_err(|error| {
-            anyhow!("could not download the signature of the remote server's SHA-256: {error:#}")
-        })?;
+        .context("could not download the signature of the remote server's SHA-256")?;
     let signature_file = std::fs::read_to_string(&signature_path)?;
     setup::signed_sha256(&checksum_file, &signature_file, download_url)
 }

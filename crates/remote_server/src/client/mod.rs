@@ -1476,23 +1476,39 @@ impl RemoteServerClient {
     }
 }
 
-/// Spawns a background task that reads lines from the server's stderr,
-/// forwards them to the client's logging, and retains the last few lines
-/// in a shared buffer for telemetry.
+/// Spawns a background task that reads lines from the server's stderr and
+/// forwards them to the client's logging.
+///
+/// It reads until the stream ends, whatever the bytes are: when the process
+/// is an ssh client of the user's ControlMaster, a reader that stopped early
+/// would leave the master without anywhere to put the server's stderr, and
+/// the master then prints `channel N: bad ext data` into the user's terminal
+/// for each piece of it.
 #[cfg(not(target_family = "wasm"))]
 pub fn spawn_stderr_forwarder(
     stderr: impl AsyncRead + TransportStream,
     executor: &executor::Background,
 ) {
     use futures::io::AsyncBufReadExt;
-    use futures::StreamExt;
 
     executor
         .spawn(async move {
-            let reader = futures::io::BufReader::new(stderr);
-            let mut lines = reader.lines();
-            while let Some(Ok(line)) = lines.next().await {
-                log::info!("[remote_server] {line}");
+            let mut reader = futures::io::BufReader::new(stderr);
+            let mut line = Vec::new();
+            loop {
+                line.clear();
+                match reader.read_until(b'\n', &mut line).await {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        let text = String::from_utf8_lossy(&line);
+                        log::info!("[remote_server] {}", text.trim_end());
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(error) => {
+                        log::warn!("[remote_server] stderr could not be read: {error}");
+                        break;
+                    }
+                }
             }
         })
         .detach();

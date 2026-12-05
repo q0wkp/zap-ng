@@ -141,12 +141,19 @@ impl SshProcess {
                 .name("sftp-ssh-errors".into())
                 .spawn(move || {
                     let mut chunk = [0u8; 1024];
-                    while let Ok(count) = stderr.read(&mut chunk) {
-                        if count == 0 {
-                            break;
-                        }
-                        if let Ok(mut errors) = errors.lock() {
-                            errors.extend_from_slice(&chunk[..count]);
+                    // Read to the end: ssh may go through the user's ControlMaster, which
+                    // prints "bad ext data" into the user's terminal for what it can no
+                    // longer hand over.
+                    loop {
+                        match stderr.read(&mut chunk) {
+                            Ok(0) => break,
+                            Ok(count) => {
+                                if let Ok(mut errors) = errors.lock() {
+                                    errors.extend_from_slice(&chunk[..count]);
+                                }
+                            }
+                            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                            Err(_) => break,
                         }
                     }
                     errors_read.store(true, Ordering::SeqCst);

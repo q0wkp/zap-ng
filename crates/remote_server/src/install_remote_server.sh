@@ -134,7 +134,7 @@ else
   fi
 
   if [ "$downloader" = curl ]; then
-    curl -fSL --connect-timeout 15 "$url" -o "$tmpdir/zap-ng.tar.gz" || download_status=$?
+    curl -fsSL --connect-timeout 15 "$url" -o "$tmpdir/zap-ng.tar.gz" || download_status=$?
   else
     wget -q -O "$tmpdir/zap-ng.tar.gz" "$url" || download_status=$?
   fi

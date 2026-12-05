@@ -47,6 +47,13 @@ pub fn localized_user_facing_error(
             exit_code = exit_code,
             stderr = stderr
         ),
+        UserFacingDetail::ReleaseNotPublished { version } => crate::t!(
+            "terminal-ssh-ext-detail-release-not-published",
+            version = version
+        ),
+        UserFacingDetail::DownloadFailed { reason } => {
+            crate::t!("terminal-ssh-ext-detail-download-failed", reason = reason)
+        }
         UserFacingDetail::Other(text) => text,
     };
     UserFacingError {

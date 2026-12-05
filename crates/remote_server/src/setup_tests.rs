@@ -399,6 +399,21 @@ fn download_tarball_url_names_the_platform() {
 }
 
 #[test]
+fn release_tag_in_download_url_reads_the_tag_of_a_release_file() {
+    assert_eq!(
+        release_tag_in_download_url(
+            "https://github.com/q0wkp/zap-ng/releases/download/v2026.12.04.2-dev.3/\
+             zap-ng-2026.12.04.2-dev.3-linux-x86_64.tar.gz.sha256"
+        ),
+        Some("v2026.12.04.2-dev.3")
+    );
+    assert_eq!(
+        release_tag_in_download_url("https://github.com/q0wkp/zap-ng/releases/tag/v1"),
+        None
+    );
+}
+
+#[test]
 fn release_tag_in_url_reads_the_release_page() {
     assert_eq!(
         release_tag_in_url("https://github.com/q0wkp/zap-ng/releases/tag/v2026.07.09.2-mod.1.1\n"),
