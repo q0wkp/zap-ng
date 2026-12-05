@@ -244,11 +244,17 @@ pub fn init_subshell_command(
         Some(shell_type) => {
             let subshell_script =
                 init_subshell_script_for_shell(shell_type, &crate::ASSETS, vars, session_id, ctx);
-            match rejoin_subshell_script_for_shell(shell_type, &crate::ASSETS, session_id) {
-                Some(rejoin_script) => format!(
+            match (
+                shell_type,
+                rejoin_subshell_script_for_shell(shell_type, &crate::ASSETS, session_id),
+            ) {
+                (ShellType::Fish, Some(rejoin_script)) => format!(
+                    r#" if test -z "$WARP_BOOTSTRAPPED"; eval '{subshell_script}'; else; eval '{rejoin_script}'; end"#
+                ),
+                (_, Some(rejoin_script)) => format!(
                     r#" if [ -z "$WARP_BOOTSTRAPPED" ]; then eval '{subshell_script}'; else eval '{rejoin_script}'; fi"#
                 ),
-                None => format!(r#" [ -z $WARP_BOOTSTRAPPED ] && eval '{subshell_script}'"#),
+                (_, None) => format!(r#" [ -z $WARP_BOOTSTRAPPED ] && eval '{subshell_script}'"#),
             }
         }
         None => init_subshell_script_for_unknown_shell(&crate::ASSETS, session_id),
@@ -301,7 +307,8 @@ fn init_subshell_script_for_shell(
 }
 
 /// Returns the script that joins a shell bootstrapped before (one in a zmx session attached
-/// again) as a subshell of a new session, for the shells whose bootstrap script can answer it.
+/// again) as a subshell of a new session, for the shells whose bootstrap script can answer it
+/// (bash, zsh and fish).
 ///
 /// The returned script is one line and has escaped single-quotes for the purposes of being passed
 /// as a single-quoted argument to 'eval'.
@@ -313,7 +320,8 @@ fn rejoin_subshell_script_for_shell(
     let file = match shell_type {
         ShellType::Bash => "bundled/bootstrap/bash_rejoin_subshell.sh",
         ShellType::Zsh => "bundled/bootstrap/zsh_rejoin_subshell.sh",
-        ShellType::Fish | ShellType::PowerShell => return None,
+        ShellType::Fish => "bundled/bootstrap/fish_rejoin_subshell.sh",
+        ShellType::PowerShell => return None,
     };
     Some(
         load_and_escape_script(file, assets)

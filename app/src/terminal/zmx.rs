@@ -216,7 +216,7 @@ pub fn is_valid_session_name(name: &str) -> bool {
 }
 
 /// The shell type of a foreground process zmx reported, when it is a shell ZapNG warpifies
-/// inside a zmx session: bash or zsh, whose bootstrap can also take back a shell that a
+/// inside a zmx session: bash, zsh or fish, whose bootstrap can also take back a shell that a
 /// terminal warpified before it detached. A login shell's leading `-` is ignored.
 pub fn warpifiable_shell(foreground: &str) -> Option<ShellType> {
     let name = foreground.trim().trim_start_matches('-');
@@ -224,6 +224,7 @@ pub fn warpifiable_shell(foreground: &str) -> Option<ShellType> {
     match name {
         "bash" => Some(ShellType::Bash),
         "zsh" => Some(ShellType::Zsh),
+        "fish" => Some(ShellType::Fish),
         _ => None,
     }
 }

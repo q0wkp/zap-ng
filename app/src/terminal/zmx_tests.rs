@@ -218,15 +218,16 @@ fn session_names_must_make_a_file_name() {
 }
 
 #[test]
-fn bash_and_zsh_in_the_foreground_are_warpified() {
+fn bash_zsh_and_fish_in_the_foreground_are_warpified() {
     assert_eq!(warpifiable_shell("bash"), Some(ShellType::Bash));
     assert_eq!(warpifiable_shell("-zsh"), Some(ShellType::Zsh));
     assert_eq!(warpifiable_shell("/bin/zsh"), Some(ShellType::Zsh));
+    assert_eq!(warpifiable_shell("fish"), Some(ShellType::Fish));
 }
 
 #[test]
 fn other_foreground_programs_are_not_warpified() {
-    for program in ["fish", "vim", "claude", "bashtop", ""] {
+    for program in ["pwsh", "vim", "claude", "bashtop", ""] {
         assert_eq!(warpifiable_shell(program), None, "{program}");
     }
 }

@@ -11,6 +11,13 @@ begin
 set -l saved_fish_private_mode $fish_private_mode
 set -g fish_private_mode 1
 
+if set -q WARP_REJOINING
+# A shell bootstrapped before, which a new terminal session joins (a zmx session attached again):
+# the rejoin script gave it the new session's ID, and it only reports that it is ready.
+set -e WARP_REJOINING
+warp_bootstrapped
+else
+
 # Disable fish autosuggestions - because input goes through Warp's editor instead,
 # they are never actionable, and the extra output can cause problems.
 set -g fish_autosuggestion_enabled 0
@@ -127,6 +134,9 @@ end
 
 # Run before a command is executed.
 function warp_preexec --on-event fish_preexec
+    # While a rejoined shell waits for the bootstrap script, its hooks would report the
+    # session it was bootstrapped for: stay silent until the script reports the new one.
+    set -q WARP_REJOINING; and return
     set -l command (warp_escape_json "$argv")
     warp_send_json_message "{\"hook\": \"Preexec\", \"value\": {\"command\": \"$command\", \"session_id\": $WARP_SESSION_ID}}"
 
@@ -232,6 +242,9 @@ function warp_precmd --on-event fish_prompt --on-event fish_posterror
     # Handle prompt behavior (we do this first to make sure the exit status is from the command,
     # rather than from our own code)
     set -l exit_code $status
+    # While a rejoined shell waits for the bootstrap script, its hooks would report the
+    # session it was bootstrapped for: stay silent until the script reports the new one.
+    set -q WARP_REJOINING; and return
 
     # This function is triggered by both "fish_prompt" and "fish_posterror" events. If it was
     # "fish_prompt", then $status will be properly set. If it was "fish_posterror", it won't be.
@@ -772,5 +785,6 @@ warp_precmd
 warp_bootstrapped
 
 set -g WARP_BOOTSTRAPPED 1
+end
 set -g fish_private_mode $saved_fish_private_mode
 end

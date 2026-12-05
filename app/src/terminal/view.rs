@@ -9050,7 +9050,7 @@ impl TerminalView {
     }
 
     /// Warpifies the shell inside the zmx session the terminal is attached to, so that its
-    /// commands get blocks of their own: when `zmx attach` reaches a bash or zsh, and again
+    /// commands get blocks of their own: when `zmx attach` reaches a bash, zsh or fish, and again
     /// when zmx switches the terminal to another session. A shell warpified before it was
     /// detached is taken back with the new session's ID.
     fn maybe_warpify_zmx_shell(&mut self, ctx: &mut ViewContext<Self>) {

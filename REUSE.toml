@@ -345,7 +345,7 @@ path = ["app/assets/bundled/bootstrap/bash_body.sh"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: added SSH keepalive options to wrapper connections that set none, and removed the Windows ConPTY output handling.
+# Modified by Tianyu (Sky) Lu in 2026: added SSH keepalive options to wrapper connections that set none, rejoined a shell bootstrapped before as a new session, and removed the Windows ConPTY output handling.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/fish.sh"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
