@@ -568,6 +568,7 @@ default = [
     "open_zap_ng_new_settings_modes",
     "settings_file",
     "onekey_prompt",
+    "remote_code_review",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.
