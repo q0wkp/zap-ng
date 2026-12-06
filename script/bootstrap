@@ -12,6 +12,9 @@
 for arg in "$@"; do
   case "$arg" in
     -y|--yes) export ZAP_NG_SKIP_SUDO_PROMPT=1 ;;
+    --skip-gcloud-auth) export WARP_SKIP_GCLOUD_AUTH=1 ;;
+  esac
+done
   esac
 done
 

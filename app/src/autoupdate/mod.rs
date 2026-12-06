@@ -41,9 +41,7 @@ use crate::features::FeatureFlag;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::AutoupdateSettings;
 use crate::workspace::Workspace;
-use crate::{
-    report_error, send_telemetry_from_ctx, send_telemetry_sync_from_app_ctx, ChannelState,
-};
+use crate::{send_telemetry_sync_from_app_ctx, ChannelState};
 
 /// Checks the update downloaded from `url` into `path` against the release's signed SHA-256:
 /// `<url>.sha256`, a line of sha256sum's output, and `<url>.sha256.asc`, its OpenPGP signature by
@@ -680,13 +678,11 @@ impl AutoupdateState {
                 })
             }
             Ok(DownloadReady::NeedsAuthorization) => {
-                send_telemetry_from_ctx!(TelemetryEvent::UnableToAutoUpdateToNewVersion, ctx);
                 self.manual_upgrade_hint = None;
                 self.stage = AutoupdateStage::UnableToUpdateToNewVersion { new_version };
                 Ok(UpdateReady::No)
             }
             Ok(DownloadReady::ManualUpgrade { hint }) => {
-                send_telemetry_from_ctx!(TelemetryEvent::UnableToAutoUpdateToNewVersion, ctx);
                 self.manual_upgrade_hint = Some(hint);
                 self.stage = AutoupdateStage::UnableToUpdateToNewVersion { new_version };
                 Ok(UpdateReady::No)
@@ -1300,7 +1296,7 @@ pub fn spawn_child_if_necessary(app: &mut AppContext) {
                 log::info!("Terminating app for relaunch. Bye!");
             }
             Err(e) => {
-                report_error!(e.context("Error relaunching app after autoupdate"));
+                crate::report_error!(e.context("Error relaunching app after autoupdate"));
                 AutoupdateState::handle(app).update(app, |autoupdate_state, ctx| {
                     autoupdate_state.relaunch_failed(ctx);
                 });

@@ -1375,6 +1375,8 @@ settings-code-global-search = 全局文件搜索
 settings-code-global-search-desc = 在左侧工具面板添加全局文件搜索。
 settings-code-show-hidden-files = 在项目浏览器中显示隐藏文件
 settings-code-show-hidden-files-desc = 在项目浏览器中显示隐藏文件（以 . 开头的文件）。
+settings-code-auto-save = 自动保存
+settings-code-auto-save-desc = 在输入时以及编辑器失去焦点时自动保存代码编辑器中的更改。
 
 # --- ANCHOR-SUB-EXEC-MODAL-BLOCKS (agent-settings-misc) ---
 # ---- execution_profile_view ----
@@ -1550,6 +1552,10 @@ settings-appearance-window-opacity-graphics-warning = 当前图形设置可能�
 settings-appearance-window-opacity-graphics-warning-hint = 请尝试在“功能”页的“系统”一节中调整图形后端或集成 GPU 设置。
 settings-appearance-window-blur-radius = 窗口模糊半径：{ $value }
 settings-appearance-tools-panel-consistent-label = 工具面板在所有标签页保持一致显示
+settings-appearance-tools-panel-project-explorer-desc = 在工具面板中显示项目浏览器（文件树）标签页。
+settings-appearance-tools-panel-conversations-desc = 在工具面板中显示智能体会话历史标签页。
+settings-appearance-tools-panel-global-search-desc = 在工具面板中显示全局文件搜索标签页。
+settings-appearance-tools-panel-drive-desc = 在工具面板中显示 ZapNG Drive 标签页。
 
 # Input
 settings-appearance-input-type-label = 输入类型
@@ -5616,6 +5622,8 @@ notifications-filter-all-tabs = 所有标签页
 notifications-filter-unread = 未读
 notifications-filter-errors = 错误
 notifications-cli-agent-completed = { $agent } 已完成
+notifications-cli-agent-failed = { $agent } 失败
+notifications-agent-error = 智能体遇到了错误。
 notifications-from-agent = 来自 { $agent } 的通知
 notifications-task-completed = 任务已完成。
 notifications-cli-agent-needs-attention = { $agent } 需要你处理

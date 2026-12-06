@@ -56,10 +56,11 @@ use crate::terminal::input::{
 use crate::terminal::model::session::Session;
 use crate::terminal::view::TerminalAction;
 use crate::view_components::DismissibleToast;
+use crate::workflows::command_parser::compute_workflow_display_data;
 use crate::workspace::{ForkedConversationDestination, ToastStack, WorkspaceAction};
-use crate::{report_error, TelemetryEvent};
+use crate::TelemetryEvent;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AcceptSlashCommandOrSavedPrompt {
     SlashCommand {
         id: SlashCommandId,
@@ -75,6 +76,116 @@ pub enum AcceptSlashCommandOrSavedPrompt {
 }
 impl InlineMenuAction for AcceptSlashCommandOrSavedPrompt {
     const MENU_TYPE: InlineMenuType = InlineMenuType::SlashCommands;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SlashCommandSelectionBehavior {
+    InsertCommandText(String),
+    Execute,
+}
+
+/// Shared menu-selection policy for static slash commands.
+///
+/// GUI and TUI both first decide whether accepting a menu row should insert the
+/// slash command text for further argument entry, or execute the command
+/// immediately. Surface-specific execution remains in `Input::execute_slash_command`
+/// for GUI and in `TuiTerminalSessionView::execute_tui_slash_command` for TUI.
+pub fn slash_command_selection_behavior(command: &StaticCommand) -> SlashCommandSelectionBehavior {
+    if command
+        .argument
+        .as_ref()
+        .is_some_and(|argument| !argument.should_execute_on_selection)
+    {
+        SlashCommandSelectionBehavior::InsertCommandText(format!("{} ", command.name))
+    } else {
+        SlashCommandSelectionBehavior::Execute
+    }
+}
+
+/// Whether an already-open slash command menu should close after the input becomes an exact
+/// static-command or skill match.
+///
+/// This preserves the GUI's existing behavior: exact input stays visible while multiple prior
+/// results remain, but a unique match or the start of argument entry closes the menu.
+pub fn should_close_slash_command_menu_for_exact_match(
+    result_count: usize,
+    argument_started: bool,
+) -> bool {
+    result_count < 2 || argument_started
+}
+
+/// Static slash commands that the TUI can execute.
+///
+/// Converting a registry command to this enum centralizes the supported-command policy and lets
+/// the TUI execution path match every supported command exhaustively.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TuiSlashCommand {
+    Agent,
+    New,
+    Compact,
+    Plan,
+    CreateNewProject,
+    ExportToClipboard,
+    ExportToFile,
+}
+
+impl TuiSlashCommand {
+    /// Classifies a registry command when the TUI supports it.
+    pub fn from_static_command(command: &StaticCommand) -> Option<Self> {
+        match command.name {
+            name if name == commands::AGENT.name => Some(Self::Agent),
+            name if name == commands::NEW.name => Some(Self::New),
+            name if name == commands::COMPACT.name => Some(Self::Compact),
+            name if name == commands::PLAN.name => Some(Self::Plan),
+            name if name == commands::CREATE_NEW_PROJECT.name => Some(Self::CreateNewProject),
+            name if name == commands::EXPORT_TO_CLIPBOARD.name => Some(Self::ExportToClipboard),
+            name if name == commands::EXPORT_TO_FILE.name => Some(Self::ExportToFile),
+            _ => None,
+        }
+    }
+}
+
+/// Returns whether TUI can execute or otherwise handle the static slash command today.
+///
+/// GUI-only actions such as opening settings panes or inline menus should stay hidden until the
+/// TUI has equivalent flows.
+pub fn slash_command_is_supported_in_tui(command: &StaticCommand) -> bool {
+    TuiSlashCommand::from_static_command(command).is_some()
+}
+
+/// Records a static slash command accepted from either the GUI or TUI surface.
+pub fn record_static_slash_command_accepted(
+    command_name: &str,
+    is_in_agent_view: bool,
+    ctx: &mut AppContext,
+) {
+    send_telemetry_from_ctx!(
+        TelemetryEvent::SlashCommandAccepted {
+            command_details: SlashCommandAcceptedDetails::StaticCommand {
+                command_name: command_name.to_owned(),
+            },
+            is_in_agent_view,
+        },
+        ctx
+    );
+}
+
+/// Records a saved prompt accepted from either the GUI or TUI slash menu.
+pub fn record_saved_prompt_accepted(is_in_agent_view: bool, ctx: &mut AppContext) {
+    send_telemetry_from_ctx!(
+        TelemetryEvent::SlashCommandAccepted {
+            command_details: SlashCommandAcceptedDetails::SavedPrompt,
+            is_in_agent_view,
+        },
+        ctx
+    );
+}
+
+pub fn saved_prompt_text_for_id(id: &SyncId, ctx: &AppContext) -> Option<String> {
+    let workflow = CloudModel::as_ref(ctx).get_workflow(id)?;
+    workflow.model().data.is_agent_mode_workflow().then(|| {
+        compute_workflow_display_data(&workflow.model().data).command_with_replaced_arguments
+    })
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -160,36 +271,36 @@ impl Input {
         if !self.is_slash_command_available(command, ctx) {
             return;
         }
-        if command.argument.as_ref().is_none() {
-            self.execute_slash_command(
-                command, None, trigger, /*is_queued_prompt*/ false, None, None, ctx,
-            );
-        } else if command
-            .argument
-            .as_ref()
-            .is_some_and(|arg| arg.should_execute_on_selection)
-        {
-            // TODO (zachbai): this is a hack for Oz launch. Caller
-            // should probably be invoking `execute_slash_command` in this case.
-            let argument = if !self.suggestions_mode_model.as_ref(ctx).is_slash_commands() {
-                let trimmed = self.buffer_text(ctx).trim().to_owned();
-                (!trimmed.is_empty()).then_some(trimmed)
-            } else {
-                None
-            };
-            self.execute_slash_command(
-                command,
-                argument.as_ref(),
-                trigger,
-                /*is_queued_prompt*/ false,
-                None,
-                None,
-                ctx,
-            );
-        } else {
-            self.editor.update(ctx, |editor, ctx| {
-                editor.set_buffer_text(&format!("{} ", command.name), ctx);
-            });
+        match slash_command_selection_behavior(command) {
+            SlashCommandSelectionBehavior::Execute => {
+                // TODO (zachbai): this is a hack for Oz launch. Caller
+                // should probably be invoking `execute_slash_command` in this case.
+                let argument = if command
+                    .argument
+                    .as_ref()
+                    .is_some_and(|arg| arg.should_execute_on_selection)
+                    && !self.suggestions_mode_model.as_ref(ctx).is_slash_commands()
+                {
+                    let trimmed = self.buffer_text(ctx).trim().to_owned();
+                    (!trimmed.is_empty()).then_some(trimmed)
+                } else {
+                    None
+                };
+                self.execute_slash_command(
+                    command,
+                    argument.as_ref(),
+                    trigger,
+                    /*is_queued_prompt*/ false,
+                    None,
+                    None,
+                    ctx,
+                );
+            }
+            SlashCommandSelectionBehavior::InsertCommandText(text) => {
+                self.editor.update(ctx, |editor, ctx| {
+                    editor.set_buffer_text(&text, ctx);
+                });
+            }
         }
     }
 
@@ -215,7 +326,7 @@ impl Input {
         }
 
         match self.slash_command_model.as_ref(ctx).state().clone() {
-            SlashCommandEntryState::None | SlashCommandEntryState::DisabledUntilEmptyBuffer => {
+            SlashCommandEntryState::None => {
                 if self.suggestions_mode_model.as_ref(ctx).is_slash_commands() {
                     self.close_slash_commands_menu(ctx);
                 }
@@ -234,12 +345,12 @@ impl Input {
                 // a valid command in the input) OR if the user has started typing arguments, hide
                 // the menu.
                 if self.suggestions_mode_model.as_ref(ctx).is_slash_commands()
-                    && (self
-                        .inline_slash_commands_view
-                        .as_ref(ctx)
-                        .result_count(ctx)
-                        < 2
-                        || detected_command.argument.is_some())
+                    && should_close_slash_command_menu_for_exact_match(
+                        self.inline_slash_commands_view
+                            .as_ref(ctx)
+                            .result_count(ctx),
+                        detected_command.argument.is_some(),
+                    )
                 {
                     self.close_slash_commands_menu(ctx);
                 }
@@ -263,12 +374,12 @@ impl Input {
             SlashCommandEntryState::SkillCommand(detected_skill) => {
                 // Hide the menu once the user has started typing the prompt
                 if self.suggestions_mode_model.as_ref(ctx).is_slash_commands()
-                    && (self
-                        .inline_slash_commands_view
-                        .as_ref(ctx)
-                        .result_count(ctx)
-                        < 2
-                        || detected_skill.argument.is_some())
+                    && should_close_slash_command_menu_for_exact_match(
+                        self.inline_slash_commands_view
+                            .as_ref(ctx)
+                            .result_count(ctx),
+                        detected_skill.argument.is_some(),
+                    )
                 {
                     self.close_slash_commands_menu(ctx);
                 }
@@ -304,13 +415,7 @@ impl Input {
                 };
                 let is_in_agent_view = FeatureFlag::AgentView.is_enabled()
                     && self.agent_view_controller.as_ref(ctx).is_fullscreen();
-                send_telemetry_from_ctx!(
-                    TelemetryEvent::SlashCommandAccepted {
-                        command_details: SlashCommandAcceptedDetails::SavedPrompt,
-                        is_in_agent_view,
-                    },
-                    ctx
-                );
+                record_saved_prompt_accepted(is_in_agent_view, ctx);
 
                 self.close_slash_commands_menu(ctx);
                 self.clear_buffer_and_reset_undo_stack(ctx);
@@ -709,27 +814,6 @@ impl Input {
             rewind if command.name == commands::REWIND.name => {
                 self.open_rewind_menu(ctx);
             }
-            pr_comments if command.name == commands::PR_COMMENTS.name => {
-                if !FeatureFlag::PRCommentsSlashCommand.is_enabled() {
-                    return false;
-                }
-
-                let Some(repo_path) = self
-                    .active_session_path_if_local(ctx)
-                    .map(|path| path.to_path_buf())
-                    .map(|path| path.to_string_lossy().to_string())
-                else {
-                    report_error!("Expected a valid working directory since /pr-comments is only available from the terminal");
-                    return false;
-                };
-
-                self.ai_controller.update(ctx, move |controller, ctx| {
-                    controller.send_slash_command_request(
-                        SlashCommandRequest::FetchReviewComments { repo_path },
-                        ctx,
-                    )
-                });
-            }
             fork if command.name == commands::FORK.name => {
                 let Some(conversation_id) = self
                     .ai_context_model
@@ -981,15 +1065,7 @@ impl Input {
 
         let is_in_agent_view = FeatureFlag::AgentView.is_enabled()
             && self.agent_view_controller.as_ref(ctx).is_active();
-        send_telemetry_from_ctx!(
-            TelemetryEvent::SlashCommandAccepted {
-                command_details: SlashCommandAcceptedDetails::StaticCommand {
-                    command_name: command.name.to_owned(),
-                },
-                is_in_agent_view,
-            },
-            ctx
-        );
+        record_static_slash_command_accepted(command.name, is_in_agent_view, ctx);
         true
     }
 
@@ -1034,9 +1110,7 @@ impl Input {
                 let user_query = detected_skill.argument.clone();
                 self.execute_skill_command(reference, user_query, None, None, ctx)
             }
-            SlashCommandEntryState::None
-            | SlashCommandEntryState::Composing { .. }
-            | SlashCommandEntryState::DisabledUntilEmptyBuffer => false,
+            SlashCommandEntryState::None | SlashCommandEntryState::Composing { .. } => false,
         }
     }
 
@@ -1087,9 +1161,7 @@ impl Input {
                 let user_query = detected_skill.argument.clone();
                 self.execute_skill_command(reference, user_query, None, None, ctx)
             }
-            SlashCommandEntryState::None
-            | SlashCommandEntryState::Composing { .. }
-            | SlashCommandEntryState::DisabledUntilEmptyBuffer => false,
+            SlashCommandEntryState::None | SlashCommandEntryState::Composing { .. } => false,
         }
     }
 
@@ -1160,7 +1232,7 @@ impl Input {
 /// Every other slash command emits an immediate action (forking, switching model, opening a
 /// menu, etc.), so callers gating prompt queuing or shared-session forwarding should treat those
 /// as "run now".
-pub(crate) fn slash_command_is_submitted_as_prompt(command: &StaticCommand) -> bool {
+pub fn slash_command_is_submitted_as_prompt(command: &StaticCommand) -> bool {
     command.name == commands::INIT.name
         || command.name == commands::COMPACT.name
         || command.name == commands::PLAN.name

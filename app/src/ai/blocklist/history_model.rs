@@ -6,8 +6,9 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 #[cfg(feature = "local_fs")]
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use ai::skills::SkillPathOrigin;
 use anyhow::anyhow;
@@ -87,6 +88,17 @@ pub struct AIConversationMetadata {
 
     /// Local marker for conversations owned by an ambient agent run.
     pub ambient_agent_task_id: Option<AmbientAgentTaskId>,
+
+    /// Local conversation ID of the parent that spawned this child, if any.
+    /// Mirrors [`AIConversation::parent_conversation_id`]; stored here so
+    /// child-agent status can be determined from metadata alone, without
+    /// loading the full conversation. See [`Self::is_child_agent_conversation`].
+    pub parent_conversation_id: Option<AIConversationId>,
+
+    /// Server-side parent agent identifier (the parent's run_id), if any.
+    /// Mirrors [`AIConversation::parent_agent_id`]; the same value the ambient
+    /// task carries as `parent_run_id`.
+    pub parent_agent_id: Option<String>,
 }
 
 impl From<&AIConversation> for AIConversationMetadata {
@@ -110,6 +122,8 @@ impl From<&AIConversation> for AIConversationMetadata {
             is_restorable_locally: true,
             artifacts: conversation.artifacts().to_vec(),
             ambient_agent_task_id: conversation.task_id(),
+            parent_conversation_id: conversation.parent_conversation_id(),
+            parent_agent_id: conversation.parent_agent_id().map(ToString::to_string),
         }
     }
 }
@@ -119,6 +133,13 @@ impl AIConversationMetadata {
     /// being a direct user conversation.
     pub fn is_ambient_agent_conversation(&self) -> bool {
         self.ambient_agent_task_id.is_some()
+    }
+
+    /// Whether this conversation was spawned by a parent orchestrator agent.
+    /// Uses the same predicate as [`AIConversation::is_child_agent_conversation`]
+    /// so the loaded and unloaded representations agree.
+    pub fn is_child_agent_conversation(&self) -> bool {
+        self.parent_conversation_id.is_some() || self.parent_agent_id.is_some()
     }
 }
 
@@ -136,6 +157,15 @@ pub(crate) enum BeginConversationRenameError {
     ConversationNotFound,
     #[error("conversation is not ready to rename")]
     ConversationNotReady,
+}
+
+/// A single agent prompt-history candidate with prompt text and start_ts.
+#[derive(Clone, Debug)]
+pub(crate) struct PromptHistoryEntry {
+    /// The user prompt text.
+    pub(crate) text: Arc<str>,
+    /// When the prompt was submitted.
+    pub(crate) start_ts: DateTime<Local>,
 }
 
 /// Responsible for managing the history of user and AI exchanges.
@@ -182,6 +212,14 @@ pub struct BlocklistAIHistoryModel {
     /// history.
     persisted_queries: Vec<PersistedAIInput>,
 
+    // TODO: When up-arrow prompt history supports pagination, consolidate
+    // `persisted_queries` and `prompt_history` (both seeded from the same `ai_queries`
+    // read) and share the in-memory conversation appending done by `all_ai_queries`.
+    /// Prompt-history candidates for NLD input classification. Seeded once from `ai_queries`
+    /// at startup, then extended with prompts submitted during the session
+    /// (see [`Self::append_session_prompt`]). Ordered oldest-first.
+    prompt_history: Vec<PromptHistoryEntry>,
+
     /// Metadata for both local and ambient agent conversations.
     /// Does not include the actual content of the conversations.
     all_conversations_metadata: HashMap<AIConversationId, AIConversationMetadata>,
@@ -215,6 +253,7 @@ pub struct BlocklistAIHistoryModel {
 impl BlocklistAIHistoryModel {
     pub(crate) fn new(
         persisted_queries: Vec<PersistedAIInput>,
+        prompt_history: Vec<(String, DateTime<Local>)>,
         multi_agent_conversations: &[AgentConversation],
     ) -> Self {
         #[cfg(feature = "local_fs")]
@@ -224,8 +263,18 @@ impl BlocklistAIHistoryModel {
                 .map(|conn| Arc::new(Mutex::new(conn)))
         });
 
+        let prompt_history = prompt_history
+            .into_iter()
+            .filter(|(text, _)| !text.trim().is_empty())
+            .map(|(text, start_ts)| PromptHistoryEntry {
+                text: Arc::from(text),
+                start_ts,
+            })
+            .collect();
+
         let mut model = Self {
             persisted_queries,
+            prompt_history,
             #[cfg(feature = "local_fs")]
             db_connection,
             ..Self::default()
@@ -596,18 +645,41 @@ impl BlocklistAIHistoryModel {
         terminal_surface_id: EntityId,
         ctx: &mut ModelContext<Self>,
     ) -> Result<(), UpdateHistoryError> {
+        let conversation_id = request_input.conversation_id;
         let conversation = self
             .conversations_by_id
-            .get_mut(&request_input.conversation_id)
-            .ok_or(UpdateHistoryError::ConversationNotFound(
-                request_input.conversation_id,
-            ))?;
+            .get_mut(&conversation_id)
+            .ok_or(UpdateHistoryError::ConversationNotFound(conversation_id))?;
+
+        // That first exchange is the synthetic orchestrator prompt (not user input)
+        // which the NLD prompt history needs to exclude.
+        let is_synthetic_orchestrator_prompt = conversation.is_child_agent_conversation()
+            && conversation.root_task_exchanges().next().is_none();
+
+        // Capture the new user query (text + submission time) before `request_input` is consumed.
+        let new_prompt = request_input
+            .all_inputs()
+            .find_map(AIAgentInput::user_query)
+            .map(|text| (text, request_input.request_start_ts));
+
         conversation.update_for_new_request_input(
             request_input,
             stream_id,
             terminal_surface_id,
             ctx,
         )?;
+
+        // Append the new user query to the session NLD prompt history so input classification can
+        // match it. Skip shared ambient agent sessions and the synthetic orchestrator prompt.
+        if !is_synthetic_orchestrator_prompt
+            && !self
+                .ambient_agent_terminal_surface_ids
+                .contains(&terminal_surface_id)
+        {
+            if let Some((text, start_ts)) = new_prompt {
+                self.append_session_prompt(text, start_ts);
+            }
+        }
         Ok(())
     }
 
@@ -1516,7 +1588,7 @@ impl BlocklistAIHistoryModel {
 
     /// Handle clearing the blocklist for a terminal surface.
     /// The terminal surface will also cancel the active stream on processing the event emitted here.
-    pub(crate) fn clear_conversations_for_terminal_surface(
+    pub fn clear_conversations_for_terminal_surface(
         &mut self,
         terminal_surface_id: EntityId,
         ctx: &mut ModelContext<Self>,
@@ -1802,6 +1874,24 @@ impl BlocklistAIHistoryModel {
             .chain(live_queries_vec)
     }
 
+    /// Appends a single user-query prompt to [`Self::prompt_history`], dropping whitespace-only
+    /// prompts. Session prompts arrive in submission order, so pushing keeps the vec ascending.
+    fn append_session_prompt(&mut self, text: String, start_ts: DateTime<Local>) {
+        if text.trim().is_empty() {
+            return;
+        }
+        self.prompt_history.push(PromptHistoryEntry {
+            text: Arc::from(text),
+            start_ts,
+        });
+    }
+
+    /// Returns the prompt-history candidates for NLD input classification, oldest-first
+    /// (ascending). The matcher reverses this to iterate newest-first.
+    pub(crate) fn prompt_history_candidates(&self) -> Vec<PromptHistoryEntry> {
+        self.prompt_history.clone()
+    }
+
     /// Returns the active conversation ID for a terminal surface, if one exists.
     /// The active conversation is the one we're currently or have most recently streamed outputs for.
     /// If you want to check what conversation the next query will follow up in / what is selected in the input selector,
@@ -1941,14 +2031,19 @@ impl BlocklistAIHistoryModel {
             .copied()
     }
 
-    /// Returns local conversation metadata,
-    /// (excluding conversations from ambient agent runs).
+    /// Returns local conversation metadata, excluding conversations that are
+    /// not navigable: ambient agent runs (represented by their task) and
+    /// child (orchestrated) agent conversations (represented under their
+    /// parent's status card). This is the canonical filter for unloaded
+    /// conversations, mirroring `AIConversation::should_exclude_from_navigation`
+    /// for loaded ones. Individual conversations remain accessible by ID via
+    /// [`Self::get_conversation_metadata`].
     pub fn get_local_conversations_metadata(
         &self,
     ) -> impl Iterator<Item = &AIConversationMetadata> {
         self.all_conversations_metadata
             .values()
-            .filter(|m| !m.is_ambient_agent_conversation())
+            .filter(|m| !m.is_ambient_agent_conversation() && !m.is_child_agent_conversation())
     }
 
     /// Returns conversation metadata for a specific conversation ID.
@@ -2072,6 +2167,7 @@ impl BlocklistAIHistoryModel {
         self.conversation_transcript_viewer_terminal_surface_ids
             .clear();
         self.persisted_queries.clear();
+        self.prompt_history.clear();
         self.all_conversations_metadata.clear();
         self.agent_id_to_conversation_id.clear();
         self.server_token_to_conversation_id.clear();

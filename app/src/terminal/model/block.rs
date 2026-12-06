@@ -21,7 +21,6 @@ use enum_iterator::all;
 use hex;
 use instant::Instant;
 pub use interaction_mode::*;
-use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
 pub use serialized_block::*;
@@ -47,15 +46,14 @@ use super::session::{command_executor, Sessions};
 pub use super::BlockId;
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::redaction::redact_secrets;
-use crate::ai::blocklist::agent_view::{AgentViewDisplayMode, AgentViewState};
 use crate::context_chips::prompt_snapshot::PromptSnapshot;
 use crate::report_error;
 use crate::server::ids::SyncId;
 use crate::terminal::block_filter::BlockFilterQuery;
 use crate::terminal::block_list_element::GridType;
 use crate::terminal::event::{
-    BlockCompletedEvent, BlockLatencyData, BlockMetadataReceivedEvent, BlockType,
-    BlockWorkingDirectoryUpdatedEvent, Event, UserBlockCompleted,
+    BlockCompletedEvent, BlockMetadataReceivedEvent, BlockType, BlockWorkingDirectoryUpdatedEvent,
+    Event, UserBlockCompleted,
 };
 use crate::terminal::event_listener::ChannelEventListener;
 use crate::terminal::model::ansi::{
@@ -84,6 +82,33 @@ pub const LONG_RUNNING_BOTTOM_PADDING_LINES: f32 = 0.2;
 /// https://github.com/warpdotdev/command-corrections/blob/main/src/lib.rs#L109
 pub(super) fn has_block_failed(exit_code: ExitCode, block_state: BlockState) -> bool {
     block_state == BlockState::DoneWithExecution && !exit_code.was_successful()
+}
+
+/// Selects which conversation-associated blocks contribute to a transcript layout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TranscriptScope {
+    /// Includes every block regardless of its conversation associations.
+    Unfiltered,
+    /// Includes top-level terminal blocks.
+    #[default]
+    Terminal,
+    /// Includes blocks visible in one conversation.
+    Conversation(AIConversationId),
+}
+
+impl TranscriptScope {
+    /// Returns the scoped conversation, if any.
+    pub fn conversation_id(self) -> Option<AIConversationId> {
+        match self {
+            Self::Conversation(conversation_id) => Some(conversation_id),
+            Self::Unfiltered | Self::Terminal => None,
+        }
+    }
+
+    /// Returns whether the scope displays a conversation transcript.
+    pub fn is_conversation(self) -> bool {
+        matches!(self, Self::Conversation(_))
+    }
 }
 
 pub(super) const MAX_SERIALIZED_STYLIZED_OUTPUT_LINES: usize = 5000;
@@ -122,13 +147,6 @@ const BACKGROUND_OUTPUT_RENDER_DELAY_MS: u64 = 100;
 /// how many rows to take for much narrower terminals, to ensure we have enough content
 /// for block summaries given to AI.
 const MIN_TERMINAL_WIDTH_FOR_TRUNCATION_CALCULATIONS: usize = 150;
-
-lazy_static! {
-    /// A set of commands that perform minimal work that we use as a baseline to measure the latency of blocks.
-    /// Note that while the empty command doesn't invoke pre-exec, it still does get a newline from
-    /// the shell, and runs precmd.
-    static ref BASELINE_COMMANDS: HashSet<&'static str> = HashSet::from(["", "pwd", "whoami", "cd"]);
-}
 
 /// Blocklist Env Var metadata associated with this block.
 #[derive(Debug, Clone)]
@@ -518,7 +536,7 @@ impl From<&Block> for BlockType {
             BootstrapStage::RestoreBlocks => BlockType::Restored,
             BootstrapStage::WarpInput | BootstrapStage::Bootstrapped => BlockType::BootstrapHidden,
             BootstrapStage::ScriptExecution => {
-                if block.is_empty(&AgentViewState::Inactive) {
+                if block.is_empty(&TranscriptScope::Terminal) {
                     BlockType::BootstrapHidden
                 } else {
                     let serialized_block = block.into();
@@ -1344,9 +1362,9 @@ impl Block {
         self.header_grid.clone_command_from_blockgrid(command);
     }
 
-    pub fn is_empty(&self, agent_view_state: &AgentViewState) -> bool {
+    pub fn is_empty(&self, transcript_scope: &TranscriptScope) -> bool {
         // TODO(vorporeal): this should use a larger epsilon
-        self.height(agent_view_state).as_f64() < f64::EPSILON
+        self.height(transcript_scope).as_f64() < f64::EPSILON
     }
 
     pub fn is_restored(&self) -> bool {
@@ -1367,17 +1385,13 @@ impl Block {
     }
 
     /// If true, this block is hidden and has a height of 0.
-    pub fn should_hide_block(&self, agent_view_state: &AgentViewState) -> bool {
+    pub fn should_hide_block(&self, transcript_scope: &TranscriptScope) -> bool {
         if self.hidden {
             return true;
         }
         if FeatureFlag::AgentView.is_enabled() {
-            match agent_view_state {
-                AgentViewState::Active {
-                    display_mode: AgentViewDisplayMode::FullScreen,
-                    conversation_id: active_id,
-                    ..
-                } => {
+            match transcript_scope {
+                TranscriptScope::Conversation(active_id) => {
                     // Agent view is active - show only blocks that belong to this conversation
                     let visible_in_conversation = match &self.agent_view_visibility {
                         AgentViewVisibility::Terminal {
@@ -1401,11 +1415,7 @@ impl Block {
                         return true;
                     }
                 }
-                AgentViewState::Active {
-                    display_mode: AgentViewDisplayMode::Inline,
-                    ..
-                }
-                | AgentViewState::Inactive => {
+                TranscriptScope::Terminal => {
                     // Terminal view - hide blocks that were created in agent mode
                     if matches!(
                         self.agent_view_visibility,
@@ -1414,6 +1424,7 @@ impl Block {
                         return true;
                     }
                 }
+                TranscriptScope::Unfiltered => {}
             }
         }
 
@@ -1475,9 +1486,9 @@ impl Block {
     /// in a shared session context. Note the active block is included in scrollback to get the active prompt.
     pub fn is_scrollback_block_for_shared_session(
         &self,
-        agent_view_state: &AgentViewState,
+        transcript_scope: &TranscriptScope,
     ) -> bool {
-        !self.should_hide_block(agent_view_state) && !self.is_restored()
+        !self.should_hide_block(transcript_scope) && !self.is_restored()
     }
 
     pub fn index(&self) -> BlockIndex {
@@ -1485,15 +1496,15 @@ impl Block {
     }
 
     /// `true` if the block is rendered in the blocklist.
-    pub fn is_visible(&self, agent_view_state: &AgentViewState) -> bool {
-        self.height(agent_view_state) > Lines::zero()
+    pub fn is_visible(&self, transcript_scope: &TranscriptScope) -> bool {
+        self.height(transcript_scope) > Lines::zero()
     }
 
     /// Height is the source-of-truth determinant for whether or not a block is hidden (i.e. if it
-    /// has a height of 0). Thus it depends on agent_view_state, which affects whether or not a
-    /// given block should be hidden.
-    pub fn height(&self, agent_view_state: &AgentViewState) -> Lines {
-        if self.should_hide_block(agent_view_state) {
+    /// has a height of 0). Thus it depends on the transcript scope, which affects whether a block
+    /// should be hidden.
+    pub fn height(&self, transcript_scope: &TranscriptScope) -> Lines {
+        if self.should_hide_block(transcript_scope) {
             Lines::zero()
         } else {
             self.block_banner_height()
@@ -1545,7 +1556,6 @@ impl Block {
         self.event_proxy
             .send_terminal_event(Event::BlockCompleted(BlockCompletedEvent {
                 block_type,
-                block_latency_data: self.block_latency_data(),
                 num_secrets_obfuscated: self.num_secrets_obfuscated(),
                 block_index: self.block_index,
                 block_id: self.id.clone(),
@@ -1556,24 +1566,6 @@ impl Block {
 
     pub fn num_secrets_obfuscated(&self) -> usize {
         self.header_grid.num_secrets_obfuscated() + self.output_grid.num_secrets_obfuscated()
-    }
-
-    fn block_latency_data(&self) -> Option<BlockLatencyData> {
-        // We only want to record block latency data for normal execution
-        // outside of the bootstrap sequence.
-        if self.bootstrap_stage.is_done() && !self.is_background() && !self.is_static() {
-            let command = self.header_grid.command_to_string_with_max_rows(Some(1));
-            BASELINE_COMMANDS.get(command.as_str()).and_then(|command| {
-                self.header_grid
-                    .command_start_time()
-                    .map(|started_at| BlockLatencyData {
-                        command,
-                        started_at,
-                    })
-            })
-        } else {
-            None
-        }
     }
 
     /// Gets optimized content summary for a single block using terminal-width-aware truncation,
@@ -2574,7 +2566,7 @@ impl Block {
             x if x < (self.output_grid_offset() + self.output_grid_displayed_height()) => {
                 BlockSection::OutputGrid((row - self.output_grid_offset()).max(Lines::zero()))
             }
-            x if x < self.height(&AgentViewState::Inactive) => BlockSection::PaddingBottom,
+            x if x < self.height(&TranscriptScope::Terminal) => BlockSection::PaddingBottom,
             _ => BlockSection::NotContained,
         }
     }
@@ -2834,8 +2826,8 @@ impl Block {
     }
 
     /// Returns `true` if this block is a valid option to use as context for an AI model.
-    pub fn can_be_ai_context(&self, agent_view_state: &AgentViewState) -> bool {
-        self.is_visible(agent_view_state)
+    pub fn can_be_ai_context(&self, transcript_scope: &TranscriptScope) -> bool {
+        self.is_visible(transcript_scope)
             && !self.is_in_band_command_block()
             && !self.is_agent_monitoring()
     }
@@ -3065,6 +3057,10 @@ impl ansi::Handler for Block {
 
     fn input(&mut self, c: char) {
         delegate!(self.input(c));
+    }
+
+    fn set_hyperlink(&mut self, hyperlink: Option<warp_terminal::model::ansi::Hyperlink>) {
+        delegate!(self.set_hyperlink(hyperlink));
     }
 
     fn goto(&mut self, row: VisibleRow, column: usize) {

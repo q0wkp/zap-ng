@@ -17,7 +17,7 @@ mod slash_command;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use ai::skills::SkillPathOrigin;
+use ai::skills::{ParsedSkill, SkillPathOrigin, SkillReference};
 use anyhow::anyhow;
 use chrono::{DateTime, Local};
 use input_context::{input_context_for_request, parse_context_attachments};
@@ -61,6 +61,7 @@ use crate::ai::document::ai_document_model::{
     AIDocumentId, AIDocumentModel, AIDocumentUserEditStatus,
 };
 use crate::ai::llms::{LLMId, LLMPreferences};
+use crate::ai::skills::{ActiveSkillLookupError, SkillManager};
 use crate::features::FeatureFlag;
 use crate::global_resource_handles::GlobalResourceHandlesProvider;
 use crate::network::NetworkStatus;
@@ -788,9 +789,8 @@ impl BlocklistAIController {
                 })
                 .collect_vec()
         } else {
-            // Custom AI inputs like CodeReview and FetchReviewComments are encoded as
-            // top-level request variants (`request::input::Type::CodeReview`,
-            // `request::input::Type::FetchReviewComments`, etc.), and `convert_input`
+            // Custom AI inputs like CodeReview are encoded as top-level request
+            // variants (`request::input::Type::CodeReview`, etc.), and `convert_input`
             // only emits those variants in the single-input path.
             //
             // Tool call results are encoded differently: they only exist inside
@@ -799,9 +799,9 @@ impl BlocklistAIController {
             // CodeReview-style input and a ToolCallResult in the same request.
             //
             // So if we prepend an ActionResult here, `convert_input` has to fall back
-            // to the multi-input `UserInputs` path, where CodeReview / FetchReviewComments
-            // are ignored entirely. The stale tool result is preserved, but the custom
-            // AI input disappears from the request.
+            // to the multi-input `UserInputs` path, where CodeReview is ignored
+            // entirely. The stale tool result is preserved, but the custom AI input
+            // disappears from the request.
             vec![]
         };
 
@@ -944,7 +944,7 @@ impl BlocklistAIController {
             AIDocumentModel::handle(ctx).update(ctx, |model, model_ctx| {
                 model.create_document_with_id(
                     document_id,
-                    crate::ai::ai_document_view::DEFAULT_PLANNING_DOCUMENT_TITLE,
+                    ai::document::DEFAULT_PLANNING_DOCUMENT_TITLE,
                     content.clone(),
                     conversation_id,
                     file_link_resolution_context.clone(),
@@ -1091,14 +1091,15 @@ impl BlocklistAIController {
         );
     }
 
-    /// Sends the given user query to the AI model.
+    /// Sends the given user query to the AI model, returning whether it
+    /// reached the shared request dispatch path.
     pub fn send_user_query_in_conversation(
         &mut self,
         query: String,
         conversation_id: AIConversationId,
         participant_id: Option<ParticipantId>,
         ctx: &mut ModelContext<Self>,
-    ) {
+    ) -> bool {
         self.send_user_query_in_conversation_internal(
             query,
             conversation_id,
@@ -1109,7 +1110,7 @@ impl BlocklistAIController {
             /*is_queued_prompt*/ false,
             /*queued_query_id*/ None,
             ctx,
-        );
+        )
     }
 
     /// Sends the first submission of a previously queued user prompt into an existing conversation.
@@ -1195,7 +1196,7 @@ impl BlocklistAIController {
         is_queued_prompt: bool,
         queued_query_id: Option<QueuedQueryId>,
         ctx: &mut ModelContext<Self>,
-    ) {
+    ) -> bool {
         let is_viewer = self
             .terminal_model
             .lock()
@@ -1245,7 +1246,7 @@ impl BlocklistAIController {
                     Err(e) => {
                         report_error!(anyhow::Error::new(e)
                             .context("Could not create CLI subagent task optimistically"));
-                        return;
+                        return false;
                     }
                 }
             } else if let Some(task_id) = active_block
@@ -1263,7 +1264,7 @@ impl BlocklistAIController {
                         "Tried to send follow-up query for non-existent conversation",
                         extra: { "conversation_id" => ?conversation_id }
                     );
-                    return;
+                    return false;
                 };
 
                 (conversation.get_root_task_id().clone(), None)
@@ -1311,6 +1312,7 @@ impl BlocklistAIController {
             is_queued_prompt,
             ctx,
         );
+        true
     }
 
     /// Sends a request triggered by a zero-state prompt suggestion.
@@ -1388,6 +1390,10 @@ impl BlocklistAIController {
         }
         slash_command.send_request(self, None, None, ctx);
     }
+    /// Starts the create-project agent flow with the supplied project description.
+    pub fn send_create_new_project_request(&mut self, query: String, ctx: &mut ModelContext<Self>) {
+        self.send_slash_command_request(SlashCommandRequest::CreateNewProject { query }, ctx);
+    }
 
     /// Cancel any in-flight progress on the active conversation in preparation
     /// for sending a follow-up turn that will land on `target_conversation_id`.
@@ -1412,6 +1418,48 @@ impl BlocklistAIController {
             self.cancel_conversation_progress(active_conversation_id, reason, ctx);
         }
         reason
+    }
+
+    /// Resolves a skill reference against this controller's active execution host.
+    pub(crate) fn resolve_skill_for_invocation(
+        &self,
+        reference: &SkillReference,
+        ctx: &AppContext,
+    ) -> Result<ParsedSkill, ActiveSkillLookupError> {
+        let path_origin = self.skill_path_origin(ctx);
+        SkillManager::handle(ctx)
+            .as_ref(ctx)
+            .active_skill_by_reference_with_origin(reference, &path_origin, ctx)
+            .cloned()
+    }
+
+    /// Sends an already-resolved skill invocation through the shared slash-command request path.
+    pub(crate) fn send_resolved_skill_invocation(
+        &mut self,
+        skill: ParsedSkill,
+        user_query: Option<String>,
+        queued_query_id: Option<QueuedQueryId>,
+        conversation_id: Option<AIConversationId>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let request = SlashCommandRequest::InvokeSkill { skill, user_query };
+        if let Some(query_id) = queued_query_id {
+            self.send_queued_slash_command_request(request, query_id, conversation_id, ctx);
+        } else {
+            self.send_slash_command_request(request, ctx);
+        }
+    }
+
+    /// Resolves and sends a skill invocation for surfaces that do not need intermediate UI work.
+    pub fn send_invoke_skill_request(
+        &mut self,
+        reference: SkillReference,
+        user_query: Option<String>,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<(), ActiveSkillLookupError> {
+        let skill = self.resolve_skill_for_invocation(&reference, ctx)?;
+        self.send_resolved_skill_invocation(skill, user_query, None, None, ctx);
+        Ok(())
     }
 
     /// Same as [`Self::send_slash_command_request`] but marks the emitted `SentRequest`

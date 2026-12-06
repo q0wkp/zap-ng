@@ -1394,6 +1394,8 @@ settings-code-global-search = Global file search
 settings-code-global-search-desc = Adds global file search to the left side tools panel.
 settings-code-show-hidden-files = Show hidden files in project explorer
 settings-code-show-hidden-files-desc = Show dotfiles and hidden files (starting with .) in the project explorer.
+settings-code-auto-save = Auto save
+settings-code-auto-save-desc = Automatically saves changes in the code editor as you type and when the editor loses focus.
 
 # --- ANCHOR-SUB-EXEC-MODAL-BLOCKS (agent-settings-misc) ---
 # ---- execution_profile_view ----
@@ -1571,6 +1573,10 @@ settings-appearance-window-opacity-graphics-warning = The selected graphics sett
 settings-appearance-window-opacity-graphics-warning-hint = Try changing the settings for the graphics backend or integrated GPU in Features > System.
 settings-appearance-window-blur-radius = Window Blur Radius: { $value }
 settings-appearance-tools-panel-consistent-label = Tools panel visibility is consistent across tabs
+settings-appearance-tools-panel-project-explorer-desc = Show the project explorer / file tree tab in the tools panel.
+settings-appearance-tools-panel-conversations-desc = Show the agent conversation history tab in the tools panel.
+settings-appearance-tools-panel-global-search-desc = Show the global file search tab in the tools panel.
+settings-appearance-tools-panel-drive-desc = Show the ZapNG Drive tab in the tools panel.
 
 # Input
 settings-appearance-input-type-label = Input type
@@ -5819,6 +5825,8 @@ notifications-filter-all-tabs = All tabs
 notifications-filter-unread = Unread
 notifications-filter-errors = Errors
 notifications-cli-agent-completed = { $agent } completed
+notifications-cli-agent-failed = { $agent } failed
+notifications-agent-error = The agent encountered an error.
 notifications-from-agent = Notification from { $agent }
 notifications-task-completed = Task completed.
 notifications-cli-agent-needs-attention = { $agent } needs attention

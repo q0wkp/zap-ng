@@ -297,7 +297,8 @@ impl BlocklistAIHistoryModel {
                     .and_then(|json| serde_json::from_str(json).ok())
                     .unwrap_or_default();
                 let server_conversation_token = conversation_data
-                    .and_then(|data| data.server_conversation_token)
+                    .as_ref()
+                    .and_then(|data| data.server_conversation_token.clone())
                     .map(ServerConversationToken::new);
 
                 Some((
@@ -313,6 +314,17 @@ impl BlocklistAIHistoryModel {
                         is_restorable_locally: true,
                         artifacts,
                         ambient_agent_task_id: None,
+                        // Carry parent linkage from persisted data so child-agent
+                        // status survives even if the parent isn't resolvable
+                        // locally (the child-skip above only fires when the
+                        // parent conversation is known).
+                        parent_conversation_id: conversation_data
+                            .as_ref()
+                            .and_then(|data| data.parent_conversation_id.as_deref())
+                            .and_then(|id| AIConversationId::try_from(id.to_owned()).ok()),
+                        parent_agent_id: conversation_data
+                            .as_ref()
+                            .and_then(|data| data.parent_agent_id.clone()),
                     },
                 ))
             })

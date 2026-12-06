@@ -4,9 +4,13 @@ use std::path::PathBuf;
 use ai::skills::SkillProvider;
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
+#[cfg(not(target_family = "wasm"))]
+use repo_metadata::repositories::DetectedRepositories;
 use warp_core::features::FeatureFlag;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::Icon as WarpIcon;
+#[cfg(not(target_family = "wasm"))]
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::fonts::FamilyId;
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
@@ -19,6 +23,10 @@ use crate::search::slash_command_menu::{SlashCommandId, StaticCommand};
 use crate::settings::{AISettings, AISettingsChangedEvent};
 use crate::terminal::cli_agent_sessions::{
     CLIAgentInputState, CLIAgentSessionsModel, CLIAgentSessionsModelEvent,
+};
+use crate::terminal::input::slash_command_model::{
+    slash_command_composition_filter, DetectedCommand, DetectedSkillCommand,
+    ParsedSlashCommandInput,
 };
 use crate::terminal::input::slash_commands::AcceptSlashCommandOrSavedPrompt;
 use crate::terminal::model::session::active_session::{ActiveSession, ActiveSessionEvent};
@@ -35,6 +43,14 @@ const SCORE_MULTIPLIER: OrderedFloat<f64> = OrderedFloat(1000.0);
 /// Add command names here to make them accessible when composing prompts
 /// for a running CLI agent (Claude Code, Codex, etc.).
 const CLI_AGENT_INPUT_ALLOWED_COMMANDS: &[&str] = &["/prompts", "/skills"];
+
+fn split_command_and_argument(buffer: &str) -> (&str, Option<&str>) {
+    buffer
+        .split_once(' ')
+        .map_or((buffer, None), |(command, argument)| {
+            (command, Some(argument))
+        })
+}
 
 /// Command availability gates whose inputs are identical on every surface.
 ///
@@ -153,6 +169,72 @@ pub trait SlashCommandDataSource {
         self.state().active_commands_by_id.iter()
     }
 
+    /// Classifies slash command input consistently across GUI and TUI surfaces.
+    fn parse_input(&self, buffer: &str, ctx: &AppContext) -> ParsedSlashCommandInput {
+        if !buffer.starts_with('/') {
+            return ParsedSlashCommandInput::None;
+        }
+        if let Some(detected) = self.parse_slash_command(buffer) {
+            return ParsedSlashCommandInput::SlashCommand(detected);
+        }
+        if let Some(detected) = self.parse_skill_command(buffer, ctx) {
+            return ParsedSlashCommandInput::SkillCommand(detected);
+        }
+        match slash_command_composition_filter(buffer) {
+            Some(filter) => ParsedSlashCommandInput::Composing {
+                filter: filter.to_owned(),
+            },
+            None => ParsedSlashCommandInput::None,
+        }
+    }
+
+    /// Matches `buffer` against active slash commands, returning the detected command and
+    /// space-delimited argument, if provided.
+    fn parse_slash_command(&self, buffer: &str) -> Option<DetectedCommand> {
+        let (possible_command, possible_argument) = split_command_and_argument(buffer);
+
+        let is_matching_command = |command: &StaticCommand| {
+            if command.name != possible_command {
+                return false;
+            }
+
+            if let Some(argument) = command.argument.as_ref() {
+                argument.is_optional || possible_argument.is_some()
+            } else {
+                possible_argument.is_none_or(|argument| argument.trim().is_empty())
+            }
+        };
+        let matched_command = self
+            .active_commands()
+            .find_map(|(_, command)| is_matching_command(command).then(|| command.clone()))?;
+
+        Some(DetectedCommand {
+            command: matched_command,
+            argument: possible_argument.map(str::to_owned),
+        })
+    }
+
+    /// Matches `buffer` against skills available for the active working directory, returning the
+    /// detected skill and space-delimited argument, if provided.
+    fn parse_skill_command(&self, buffer: &str, ctx: &AppContext) -> Option<DetectedSkillCommand> {
+        let (possible_command, possible_argument) = split_command_and_argument(buffer);
+        let skill_name = possible_command.strip_prefix('/')?;
+
+        let active_session = self.active_session().as_ref(ctx);
+        let cwd_path = active_session.current_working_directory_location(ctx);
+        let matched_skill = SkillManager::handle(ctx)
+            .as_ref(ctx)
+            .get_skills_for_working_directory(cwd_path.as_ref(), ctx)
+            .into_iter()
+            .find(|skill| skill.name == skill_name)?;
+
+        Some(DetectedSkillCommand {
+            reference: matched_skill.reference,
+            name: matched_skill.name,
+            argument: possible_argument.map(str::to_owned),
+        })
+    }
+
     /// Update the active repository root for this terminal. Returns whether the value changed,
     /// so the caller can decide whether to recompute active commands.
     fn update_active_repo_root(&mut self, repo_root: Option<PathBuf>) -> bool {
@@ -164,17 +246,17 @@ pub trait SlashCommandDataSource {
         }
     }
 
-    /// Replace the active command set. Returns whether the number of active commands changed.
-    ///
-    /// This is an imperfect heuristic, but better than re-firing unnecessarily. If it actually
-    /// matters, we can update it.
+    /// Replace the active command set. Returns whether the active commands changed.
     fn replace_active_commands(
         &mut self,
         commands: HashMap<SlashCommandId, StaticCommand>,
     ) -> bool {
-        let changed = commands.len() != self.state().active_commands_by_id.len();
-        self.state_mut().active_commands_by_id = commands;
-        changed
+        if self.state().active_commands_by_id == commands {
+            false
+        } else {
+            self.state_mut().active_commands_by_id = commands;
+            true
+        }
     }
 
     /// Availability bits derived only from state shared by both surfaces.
@@ -183,9 +265,6 @@ pub trait SlashCommandDataSource {
     /// conversation) on top of this baseline.
     fn base_availability(&self, ctx: &AppContext) -> Availability {
         let mut availability = Availability::empty();
-        if self.state().active_repo_root.is_some() {
-            availability |= Availability::REPOSITORY;
-        }
 
         let is_local = self
             .active_session()
@@ -194,6 +273,19 @@ pub trait SlashCommandDataSource {
             .is_some_and(|st| st == SessionType::Local);
         if is_local {
             availability |= Availability::LOCAL;
+        }
+
+        // Derive REPOSITORY from the *live* working directory rather than the
+        // cached `active_repo_root`. The cache is only refreshed after async git
+        // detection resolves, but the pwd-changed recompute runs immediately on
+        // `cd`; keying off the cache would leave repo-gated commands (e.g.
+        // `/pr-comments`) available in the stale window after leaving a repo.
+        // Repo roots are only tracked for local sessions, so this is gated on
+        // `is_local`. `active_repo_root` is retained solely as the recompute
+        // trigger that re-runs this once detection caches a newly-entered
+        // repo's root.
+        if is_local && self.cwd_is_in_repository(ctx) {
+            availability |= Availability::REPOSITORY;
         }
 
         if !self
@@ -210,6 +302,47 @@ pub trait SlashCommandDataSource {
         }
 
         availability
+    }
+
+    /// Whether the active session's current working directory is inside a
+    /// detected git repository. Uses the live cwd (not the cached
+    /// `active_repo_root`) so REPOSITORY-gated commands update immediately on
+    /// `cd`, without waiting for async repo detection to resolve. Delegates path
+    /// membership to `DetectedRepositories`, reusing its centralized
+    /// canonicalization + ancestor walk.
+    #[cfg(not(target_family = "wasm"))]
+    fn cwd_is_in_repository(&self, ctx: &AppContext) -> bool {
+        let active_session = self.active_session().as_ref(ctx);
+        let Some(cwd) = active_session.current_working_directory() else {
+            return false;
+        };
+
+        // Repo detection converts the shell-native CWD (e.g. Git Bash/MSYS2/WSL
+        // "/c/Users/...") to an OS-native path via `ShellLaunchData` before
+        // caching the repo root (see the `detect_possible_git_repo` call site in
+        // `terminal/view.rs`). The live CWD must go through the same conversion
+        // so it can match those cached roots; otherwise repo-gated commands
+        // would be hidden inside a repo on Windows shell variants. Fall back to
+        // the raw path when no session/launch-data conversion applies (the
+        // common native-shell case, where the conversion is already a no-op).
+        let path = active_session
+            .session(ctx)
+            .and_then(|session| {
+                session
+                    .launch_data()
+                    .and_then(|data| data.maybe_convert_absolute_path(cwd))
+            })
+            .unwrap_or_else(|| PathBuf::from(cwd));
+
+        DetectedRepositories::as_ref(ctx)
+            .get_root_for_path(&LocalOrRemotePath::Local(path))
+            .is_some()
+    }
+
+    /// Repo detection is not wired up on wasm, so no directory is ever in a repo.
+    #[cfg(target_family = "wasm")]
+    fn cwd_is_in_repository(&self, _ctx: &AppContext) -> bool {
+        false
     }
 
     /// Whether a command should be shown given the availability set and the shared gates.

@@ -40,6 +40,9 @@ pub fn enabled_features() -> HashSet<FeatureFlag> {
     // Issue #72: HTTP 代理设置页面。不走 channel 判断,所有 channel 含 zap-ng
     // 默认启用,作为企业 VPN / 公司代理场景的基本能力。
     flags.insert(FeatureFlag::HttpProxySettings);
+    // Issue: box-drawing/block glyphs render procedurally to remove seams between
+    // adjacent cells. Enabled on every channel, not only in dogfood builds.
+    flags.insert(FeatureFlag::BoxDrawingGlyphs);
 
     let extra_flags: &[FeatureFlag] = &[
         #[cfg(feature = "autoupdate")]
@@ -218,8 +221,6 @@ pub fn enabled_features() -> HashSet<FeatureFlag> {
         FeatureFlag::Projects,
         #[cfg(feature = "drive_objects_as_context")]
         FeatureFlag::DriveObjectsAsContext,
-        #[cfg(feature = "pr_comments_slash_command")]
-        FeatureFlag::PRCommentsSlashCommand,
         #[cfg(feature = "pr_comments_v2")]
         FeatureFlag::PRCommentsV2,
         #[cfg(feature = "pr_comments_skill")]
@@ -410,6 +411,8 @@ pub fn enabled_features() -> HashSet<FeatureFlag> {
         FeatureFlag::ConfigurableContextWindow,
         #[cfg(feature = "remote_code_review")]
         FeatureFlag::RemoteCodeReview,
+        #[cfg(feature = "nld_prompt_history_match")]
+        FeatureFlag::NldPromptHistoryMatch,
     ];
     flags.extend(extra_flags.iter().copied());
 

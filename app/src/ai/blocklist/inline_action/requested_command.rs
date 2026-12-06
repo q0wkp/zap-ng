@@ -929,7 +929,7 @@ impl RequestedCommandView {
             .with_horizontal_padding(INLINE_ACTION_HORIZONTAL_PADDING)
             .with_vertical_padding(4.)
             .with_background(theme.surface_1())
-            .with_corner_radius(CornerRadius::with_bottom(Radius::Pixels(8.)))
+            .with_corner_radius(CornerRadius::with_bottom(Radius::Pixels(7.)))
             .finish()
         });
 
@@ -1040,7 +1040,7 @@ impl RequestedCommandView {
         .with_horizontal_padding(INLINE_ACTION_HORIZONTAL_PADDING)
         .with_vertical_padding(8.)
         .with_border(Border::top(1.).with_border_fill(theme.surface_1()))
-        .with_corner_radius(CornerRadius::with_bottom(Radius::Pixels(8.)))
+        .with_corner_radius(CornerRadius::with_bottom(Radius::Pixels(7.)))
         .finish()
     }
 
@@ -1597,9 +1597,9 @@ impl RequestedCommandView {
             });
 
         if should_round_bottom_corners {
-            config = config.with_corner_radius_override(CornerRadius::with_all(Radius::Pixels(8.)));
+            config = config.with_corner_radius_override(CornerRadius::with_all(Radius::Pixels(7.)));
         } else {
-            config = config.with_corner_radius_override(CornerRadius::with_top(Radius::Pixels(8.)));
+            config = config.with_corner_radius_override(CornerRadius::with_top(Radius::Pixels(7.)));
         }
 
         if let Some(font_override) = font_override {
@@ -1872,7 +1872,7 @@ impl View for RequestedCommandView {
                         .with_corner_radius(if explanation.is_some() {
                             CornerRadius::default()
                         } else {
-                            CornerRadius::with_bottom(Radius::Pixels(8.))
+                            CornerRadius::with_bottom(Radius::Pixels(7.))
                         })
                         .finish(),
                 )
@@ -1888,7 +1888,7 @@ impl View for RequestedCommandView {
         if should_render_mcp_content {
             if FeatureFlag::McpJsonTreeView.is_enabled() {
                 let colors = JsonTreeColors::from_theme(theme);
-                let font_family = appearance.ui_font_family();
+                let font_family = appearance.monospace_font_family();
 
                 let mut tree_column =
                     Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
@@ -2110,7 +2110,7 @@ impl View for RequestedCommandView {
                         .with_horizontal_padding(INLINE_ACTION_HORIZONTAL_PADDING)
                         .with_vertical_padding(REQUESTED_COMMAND_BODY_VERTICAL_PADDING)
                         .with_background(theme.background())
-                        .with_corner_radius(CornerRadius::with_bottom(Radius::Pixels(8.)))
+                        .with_corner_radius(CornerRadius::with_bottom(Radius::Pixels(7.)))
                         .finish(),
                 );
             } else {
@@ -2176,7 +2176,7 @@ impl View for RequestedCommandView {
                         .with_horizontal_padding(INLINE_ACTION_HORIZONTAL_PADDING)
                         .with_vertical_padding(REQUESTED_COMMAND_BODY_VERTICAL_PADDING)
                         .with_background(theme.background())
-                        .with_corner_radius(CornerRadius::with_bottom(Radius::Pixels(8.)))
+                        .with_corner_radius(CornerRadius::with_bottom(Radius::Pixels(7.)))
                         .finish(),
                 );
             }

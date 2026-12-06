@@ -21,7 +21,6 @@
 use std::collections::HashMap;
 
 use warp_core::features::FeatureFlag;
-use warp_core::send_telemetry_from_ctx;
 use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity, ViewHandle};
 
 use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
@@ -31,8 +30,6 @@ use crate::notifications::item::{
     NotificationCategory, NotificationId, NotificationItem, NotificationItems, NotificationOrigin,
     NotificationSourceAgent,
 };
-use crate::server::telemetry::TelemetryEvent;
-use crate::settings::AISettings;
 use crate::terminal::cli_agent_sessions::{
     CLIAgentSessionStatus, CLIAgentSessionsModel, CLIAgentSessionsModelEvent,
 };
@@ -162,6 +159,38 @@ impl NotificationsModel {
                         title,
                         message,
                         NotificationCategory::Complete,
+                        NotificationSourceAgent::CLI {
+                            agent: *agent,
+                            is_ambient: metadata.is_ambient,
+                        },
+                        NotificationOrigin::CLISession(*terminal_view_id),
+                        *terminal_view_id,
+                        vec![],
+                        metadata.branch,
+                        ctx,
+                    );
+                }
+                CLIAgentSessionStatus::Failed {
+                    error_type,
+                    message,
+                } => {
+                    let title = session_context.display_title().unwrap_or_else(|| {
+                        crate::t!(
+                            "notifications-cli-agent-failed",
+                            agent = agent.display_name()
+                        )
+                    });
+                    let body = match (message.as_deref(), error_type.as_deref()) {
+                        (Some(msg), Some(kind)) => format!("{kind}: {msg}"),
+                        (Some(msg), None) => msg.to_owned(),
+                        (None, Some(kind)) => kind.to_owned(),
+                        (None, None) => crate::t!("notifications-agent-error"),
+                    };
+                    let metadata = TerminalViewMetadata::lookup(*terminal_view_id, ctx);
+                    self.add_notification(
+                        title,
+                        body,
+                        NotificationCategory::Error,
                         NotificationSourceAgent::CLI {
                             agent: *agent,
                             is_ambient: metadata.is_ambient,
@@ -409,8 +438,6 @@ impl NotificationsModel {
         branch: Option<String>,
         ctx: &mut ModelContext<Self>,
     ) {
-        let show_agent_notifications = *AISettings::as_ref(ctx).show_agent_notifications;
-
         let is_visible = is_terminal_view_visible(terminal_view_id, ctx);
         let item = NotificationItem::new(
             title,
@@ -423,14 +450,6 @@ impl NotificationsModel {
             artifacts,
             branch,
         );
-        if show_agent_notifications {
-            send_telemetry_from_ctx!(
-                TelemetryEvent::AgentNotificationShown {
-                    agent_variant: agent.into(),
-                },
-                ctx
-            );
-        }
 
         let id = item.id;
         self.notifications.push(item);
