@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: left the shell inside a zmx session out of the subshell chip; renamed the Warp and Zap names to ZapNG.
 
 //! Context chips built into Warp
 
@@ -111,6 +111,10 @@ pub fn ssh_session(ctx: &GeneratorContext) -> Option<ChipValue> {
 pub fn subshell(ctx: &GeneratorContext) -> Option<ChipValue> {
     let session = ctx.active_session?;
     let subshell_info = session.subshell_info().as_ref()?;
+    // The zmx session a shell runs in has a chip of its own at the right end of the input.
+    if subshell_info.warpified_for_zmx {
+        return None;
+    }
 
     let session_type = if let Some(env_var_collection_name) = &subshell_info.env_var_collection_name
     {

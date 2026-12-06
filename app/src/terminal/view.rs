@@ -9202,6 +9202,7 @@ impl TerminalView {
                     .zmx_shell_in_foreground()
                     .is_some_and(|now| now == (session.as_str(), shell_type));
                 if unchanged {
+                    me.model.lock().expect_zmx_bootstrap();
                     me.trigger_subshell_bootstrap(Some(shell_type), false, ctx);
                 }
             },

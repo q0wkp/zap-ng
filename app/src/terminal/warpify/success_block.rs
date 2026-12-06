@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: left out the auto-Warpify snippet for the shell ZapNG warpifies inside a zmx session; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -82,9 +82,10 @@ impl WarpifySuccessBlock {
         // getting the OS to write to the correct RC file.
         let remote_os = TargetOS::Linux;
 
+        // ZapNG warpifies the shell inside a zmx session by itself: no snippet is needed for it.
         let is_auto_warpify_configured = subshell_info
             .as_ref()
-            .map(|info| info.was_triggered_by_rc_file_snippet)
+            .map(|info| info.was_triggered_by_rc_file_snippet || info.warpified_for_zmx)
             .unwrap_or_default();
 
         let auto_warpify_snippet = if is_auto_warpify_configured {

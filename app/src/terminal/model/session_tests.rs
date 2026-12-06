@@ -115,6 +115,7 @@ fn local_ssh_command_follows_the_session_tree() {
         spawning_command: command.to_owned(),
         was_triggered_by_rc_file_snippet: false,
         env_var_collection_name: None,
+        warpified_for_zmx: false,
         ssh_connection_info: parse_interactive_ssh_command(command),
     };
     let remote = |id: u64, spawning_session_id: u64| SessionInfo {

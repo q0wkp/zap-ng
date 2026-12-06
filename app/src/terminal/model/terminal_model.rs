@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands), and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands) and marking the shell ZapNG warpified inside it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 use std::cmp::{max, min};
 use std::collections::{HashMap, HashSet};
@@ -469,6 +469,10 @@ pub struct TerminalModel {
     /// This is only `Some()` in between receiving the SourcedRcFile DCS and the next InitShell
     /// DCS, where it is consumed into `self.pending_session_info`.
     did_receive_rc_file_dcs: Option<bool>,
+
+    /// ZapNG has written the bootstrap into the shell of a zmx session, and the subshell it
+    /// starts is that one.
+    zmx_bootstrap_pending: bool,
     env_var_collection_name: Option<String>,
 
     /// Whether or not the underlying shell process has terminated.
@@ -578,6 +582,10 @@ pub struct SubshellInitializationInfo {
 
     /// The subshell was triggered from an EVC invocation
     pub env_var_collection_name: Option<String>,
+
+    /// The subshell is the shell inside a zmx session, which ZapNG warpifies by itself whenever
+    /// a terminal attaches to the session, with no snippet in the RC file.
+    pub warpified_for_zmx: bool,
 
     /// If the subshell is from an SSH command, store the connection details.
     /// Note that these details come from parsing the ssh command, not from retrieving
@@ -1101,6 +1109,7 @@ impl TerminalModel {
             is_receiving_iterm_image_data: IsReceivingITermImageData::No,
             is_receiving_kitty_image_data: IsReceivingKittyActionData::No,
             did_receive_rc_file_dcs: None,
+            zmx_bootstrap_pending: false,
             handled_exit: false,
             zmx_foreground: None,
             zmx_session: None,
@@ -1971,6 +1980,12 @@ impl TerminalModel {
     /// Notes that the shell of the zmx session the terminal is attached to is being warpified.
     pub fn set_zmx_session_warpified(&mut self) {
         self.zmx_warpified_session = self.zmx_session.clone();
+    }
+
+    /// Notes that the bootstrap is being written into the shell of the zmx session, so that the
+    /// subshell it starts is known as that shell.
+    pub fn expect_zmx_bootstrap(&mut self) {
+        self.zmx_bootstrap_pending = true;
     }
 
     /// The zmx session the active block is attached to, as zmx last reported it, if any.
@@ -3235,6 +3250,7 @@ impl ansi::Handler for TerminalModel {
                 let was_triggered_by_rc_file_snippet =
                     self.did_receive_rc_file_dcs.take().unwrap_or(false);
                 let env_var_collection_name = self.env_var_collection_name.take();
+                let warpified_for_zmx = std::mem::take(&mut self.zmx_bootstrap_pending);
                 let spawning_command = self.block_list().active_block().command_to_string();
 
                 let ssh_connection_info =
@@ -3244,6 +3260,7 @@ impl ansi::Handler for TerminalModel {
                     spawning_command,
                     was_triggered_by_rc_file_snippet,
                     env_var_collection_name,
+                    warpified_for_zmx,
                     ssh_connection_info,
                 })
             } else {
