@@ -419,9 +419,8 @@ impl SshSessions {
             .iter()
             .filter_map(|(id, tracked)| {
                 let forwards = self.forwards(*id);
-                (!forwards.is_empty()).then(|| {
-                    (*id, tracked.connection.name.clone(), forwards.to_vec())
-                })
+                (!forwards.is_empty())
+                    .then(|| (*id, tracked.connection.name.clone(), forwards.to_vec()))
             })
             .collect();
         terminals.sort_by_key(|(id, _, _)| *id);

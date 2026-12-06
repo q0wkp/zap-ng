@@ -22,13 +22,12 @@ use crate::codebase_index_proto::{
     proto_to_codebase_index_status_updated, proto_to_codebase_index_statuses_snapshot,
     RemoteCodebaseIndexStatus,
 };
-use crate::proto::host_scoped_request;
 use crate::proto::{
-    notification, read_file_chunk_response, rename_file_response, server_message,
-    session_scoped_request, Abort, Authenticate, BufferEdit, ClientMessage, CloseBuffer,
-    CreateDirectory, CreateDirectoryResponse, DeleteFile, DiffMode, DiffStateFileDelta,
-    DiffStateMetadataUpdate, DiffStateSnapshot, ErrorCode, GitStatusMetadata, ImageFileVersion,
-    Initialize, InitializeResponse, ListDirectory, ListDirectoryResponse,
+    host_scoped_request, notification, read_file_chunk_response, rename_file_response,
+    server_message, session_scoped_request, Abort, Authenticate, BufferEdit, ClientMessage,
+    CloseBuffer, CreateDirectory, CreateDirectoryResponse, DeleteFile, DiffMode,
+    DiffStateFileDelta, DiffStateMetadataUpdate, DiffStateSnapshot, ErrorCode, GitStatusMetadata,
+    ImageFileVersion, Initialize, InitializeResponse, ListDirectory, ListDirectoryResponse,
     LoadRepoMetadataDirectoryResponse, NavigatedToDirectoryResponse, PrInfo, ReadFileChunk,
     ReadFileChunkResponse, ReadFileContextRequest, ReadFileContextResponse, ReadImageThumbnail,
     ReadImageThumbnailResponse, RemoteAgentContextSnapshot, RenameFile, RepositoryInfo,

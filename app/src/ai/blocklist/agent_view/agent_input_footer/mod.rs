@@ -95,8 +95,7 @@ use crate::terminal::session_settings::{
 use crate::terminal::shared_session::SharedSessionStatus;
 use crate::terminal::view::ambient_agent::{AmbientAgentViewModel, ModelSelector};
 use crate::terminal::view::init::OPEN_CLI_AGENT_RICH_INPUT_KEYBINDING;
-use crate::terminal::view::zmx_chip;
-use crate::terminal::view::TerminalAction;
+use crate::terminal::view::{zmx_chip, TerminalAction};
 #[cfg(not(target_family = "wasm"))]
 use crate::terminal::ShellLaunchData;
 use crate::terminal::{CLIAgent, TerminalModel};

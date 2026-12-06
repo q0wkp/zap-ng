@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use remote_server::setup::ServerFlavor;
 use settings::Setting as _;
 use warp_core::features::FeatureFlag;
 use warpui::elements::{
@@ -27,13 +28,11 @@ use crate::ai::blocklist::{
     BlocklistAIInputEvent, BlocklistAIInputModel,
 };
 use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
-use crate::completer::SessionContext;
-use crate::context_chips::display_chip::{DisplayChipAction, PromptChipShellCommand};
-use remote_server::setup::ServerFlavor;
-
 use crate::appearance::Appearance;
+use crate::completer::SessionContext;
 use crate::context_chips::display_chip::{
-    render_udi_chip, udi_tooltip_positioning, UdiChipConfig, CHIP_MARGIN_RIGHT,
+    render_udi_chip, udi_tooltip_positioning, DisplayChipAction, PromptChipShellCommand,
+    UdiChipConfig, CHIP_MARGIN_RIGHT,
 };
 use crate::remote_server::manager::RemoteServerManager;
 use crate::settings::{InputSettings, SshSettings};

@@ -69,9 +69,7 @@ pub fn test_tab_opens_completions_in_warpified_subshell() -> Builder {
             std::fs::create_dir(dir.join("foo")).expect("must be able to create dirs for test");
         })
         .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
-        .with_step(
-            enter_local_subshell_command("bash").set_post_step_pause(Duration::from_secs(2)),
-        )
+        .with_step(enter_local_subshell_command("bash").set_post_step_pause(Duration::from_secs(2)))
         // ZapNG offers Warpify in the footer, not in the banner Ctrl-I answers.
         .with_step(
             TestStep::new("Warpify the subshell").with_action(|app, window_id, _| {
