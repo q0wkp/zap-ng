@@ -2,7 +2,9 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: rested the pointer on the close button before clicking it, as a deliberate close does; renamed the Warp and Zap names to ZapNG.
+
+use std::time::Duration;
 
 use warp::cmd_or_ctrl_shift;
 use warp::features::FeatureFlag;
@@ -106,9 +108,14 @@ pub fn test_close_notebook_tab() -> Builder {
                 .add_assertion(assert_tab_title(0, "Test Notebook")),
         )
         // Close the first tab, and wait for the second to be focused.
+        // The pointer rests on the button first: a click right after reaching it asks.
+        .with_step(
+            TestStep::new("Point at the notebook tab's close button")
+                .with_hover_over_saved_position("close_tab_button:0")
+                .set_post_step_pause(Duration::from_millis(600)),
+        )
         .with_step(
             TestStep::new("Close the notebook tab")
-                .with_hover_over_saved_position("close_tab_button:0")
                 .with_click_on_saved_position("close_tab_button:0")
                 .add_assertion(assert_tab_title(0, "tab2")),
         )

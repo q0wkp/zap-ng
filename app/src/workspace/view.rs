@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a BYOP request inspector and update banners; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a confirmation of a tab close that may have been accidental, a BYOP request inspector and update banners; renamed the Warp and Zap names to ZapNG.
 
 pub(crate) mod codex_modal;
 pub mod conversation_list;
@@ -94,7 +94,7 @@ use warpui::elements::{
 use warpui::fonts::{Properties, Weight};
 use warpui::geometry::vector::{vec2f, Vector2F};
 use warpui::keymap::Context;
-use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback};
+use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
 use warpui::notification::{NotificationSendError, RequestPermissionsOutcome, UserNotification};
 use warpui::platform::{
     Cursor, FilePickerConfiguration, FullscreenState, SystemTheme, TerminationMode,
@@ -140,8 +140,9 @@ use super::rewind_confirmation_dialog::{
     RewindConfirmationDialog, RewindConfirmationEvent, RewindDialogSource,
 };
 use super::tab_settings::{
-    HeaderToolbarChipSelection, NewTabPlacement, TabSettings, TabSettingsChangedEvent,
-    VerticalTabsDisplayGranularity, WorkspaceDecorationVisibility,
+    tab_close_click_looks_accidental, tab_close_dwell, HeaderToolbarChipSelection, NewTabPlacement,
+    TabSettings, TabSettingsChangedEvent, VerticalTabsDisplayGranularity,
+    WorkspaceDecorationVisibility,
 };
 use super::util::{
     PaneViewLocator, TabMovement, TerminalSessionFallbackBehavior, WelcomeTipsViewState,
@@ -893,6 +894,9 @@ pub struct Workspace {
     pub(crate) hovered_tab_index: Option<TabBarHoverIndex>,
     tab_bar_hover_state: MouseStateHandle,
     tab_fixed_width: Option<f32>,
+    /// When the pointer reached the tab it is on, and the close button of that tab.
+    tab_hovered_at: Option<std::time::Instant>,
+    tab_close_hovered_at: Option<std::time::Instant>,
     traffic_light_mouse_states: TrafficLightMouseStates,
     /// Tab groups in this workspace, keyed by id.
     pub(crate) tab_groups: HashMap<TabGroupId, TabGroup>,
@@ -3169,6 +3173,8 @@ impl Workspace {
             #[cfg(target_family = "wasm")]
             transcript_details_panel,
             tab_fixed_width: None,
+            tab_hovered_at: None,
+            tab_close_hovered_at: None,
             openwarp_launch_modal: openwarp_launch_view,
             feature_intro_modal: feature_intro_view,
             codex_modal,
@@ -3452,6 +3458,9 @@ impl Workspace {
                 }
                 ctx.notify();
             }
+            // Read when a close button is clicked.
+            TabSettingsChangedEvent::ConfirmQuickTabClose { .. }
+            | TabSettingsChangedEvent::QuickTabCloseThresholdMs { .. } => {}
             TabSettingsChangedEvent::VerticalTabsDisplayGranularity { .. } => {
                 let appearance = Appearance::as_ref(ctx);
                 let font_size = Self::tab_rename_editor_font_size(ctx, appearance);
@@ -11526,6 +11535,66 @@ impl Workspace {
             self.sync_agent_conversations(ctx);
         }
         true
+    }
+
+    /// Closes the tab whose close button was clicked, after asking when the click came right after
+    /// the pointer reached the button: the button appears only while the pointer is on the tab,
+    /// so a click meant for the tab can land on it.
+    fn close_tab_from_button(&mut self, index: usize, ctx: &mut ViewContext<Self>) {
+        let hovered_for = tab_close_dwell(
+            self.tab_hovered_at,
+            self.tab_close_hovered_at.take(),
+            std::time::Instant::now(),
+        );
+        let (confirm, threshold) = {
+            let settings = TabSettings::as_ref(ctx);
+            (
+                *settings.confirm_quick_tab_close,
+                std::time::Duration::from_millis(*settings.quick_tab_close_threshold_ms),
+            )
+        };
+        if !confirm || !tab_close_click_looks_accidental(hovered_for, threshold) {
+            self.close_tab(index, false, true, ctx);
+            return;
+        }
+        let workspace = ctx.handle();
+        let kept_workspace = workspace.clone();
+        let title = self
+            .tabs
+            .get(index)
+            .map(|tab| tab.pane_group.as_ref(ctx).display_title(ctx))
+            .unwrap_or_default();
+        let dialog = AlertDialogWithCallbacks::for_app(
+            crate::t!("workspace-quick-close-title"),
+            crate::t!("workspace-quick-close-body", title = title.as_str()),
+            vec![
+                ModalButton::for_app(crate::t!("workspace-quick-close-confirm"), move |app| {
+                    if let Some(workspace) = workspace.upgrade(app) {
+                        workspace.update(app, |workspace, ctx| {
+                            workspace.close_tab(index, false, true, ctx)
+                        });
+                    }
+                }),
+                // The last button is the one Escape presses. The dialog took the pointer off
+                // the tab, and a pointer left where it was sends no new hover: it is on the tab
+                // again from now, so a click after a pause closes the tab without asking.
+                ModalButton::for_app(crate::t!("workspace-quick-close-cancel"), move |app| {
+                    if let Some(workspace) = kept_workspace.upgrade(app) {
+                        workspace.update(app, |workspace, _| {
+                            workspace.tab_hovered_at = Some(std::time::Instant::now());
+                            workspace.tab_close_hovered_at = None;
+                        });
+                    }
+                }),
+            ],
+            // The dialog's "Don't show again" box turns the question off.
+            |app| {
+                TabSettings::handle(app).update(app, |settings, ctx| {
+                    report_if_error!(settings.confirm_quick_tab_close.set_value(false, ctx));
+                });
+            },
+        );
+        self.show_native_modal(dialog, ctx);
     }
 
     /// Opens a confirmation dialog if necessary, or closes immediately if not.
@@ -22730,6 +22799,13 @@ impl TypedActionView for Workspace {
                 self.tab_fixed_width = None;
                 ctx.notify();
             }
+            TabHovered(hovered) => {
+                self.tab_hovered_at = hovered.then(std::time::Instant::now);
+            }
+            TabCloseButtonHovered(hovered) => {
+                self.tab_close_hovered_at = hovered.then(std::time::Instant::now);
+            }
+            CloseTabFromButton(index) => self.close_tab_from_button(*index, ctx),
             FocusTerminalViewInWorkspace { terminal_view_id } => {
                 if !self.focus_terminal_view_locally(*terminal_view_id, ctx) {
                     self.focus_terminal_view_in_other_window(*terminal_view_id, ctx);

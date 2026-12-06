@@ -103,6 +103,14 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "appearance.markdown.heading_h6_scale",
     ),
     (
+        "appearance.tabs.confirm_quick_close",
+        "appearance.tabs.confirm_quick_close",
+    ),
+    (
+        "appearance.tabs.quick_close_threshold_ms",
+        "appearance.tabs.quick_close_threshold_ms",
+    ),
+    (
         "appearance.vertical_tabs.show_title_bar_search_bar",
         "appearance.vertical_tabs.show_title_bar_search_bar",
     ),

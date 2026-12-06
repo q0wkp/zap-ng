@@ -40,6 +40,7 @@ ZapNG aims to be a superset of Warp, apart from the Warp features Zap removed on
 - **Your own model providers**: agents talk to the providers you configure, with a built-in catalog of models, support for Ollama, an inspector for the requests sent, prompt overrides per profile, and redaction of secrets in what is sent.
 - **Other vendors' CLI agents**: CLI agents run in the terminal with ZapNG's agent interface, also inside zmx sessions.
 - **SSH profiles**: the hosts you connect to, kept as profiles in groups that pass their settings down, opened from a tree in the left panel or a selector, with a file browser over SFTP, port forwarding and jump hosts. See [SSH profiles](#ssh-profiles).
+- **Guarded tab close buttons**: a tab's close button shows only while the pointer is on the tab, so a click meant for the tab can land on it. When the button is clicked less than 250 ms after the pointer reached it, ZapNG asks before closing the tab. The question can be turned off in Settings > Appearance > Tabs or from the dialog itself, and the time is `appearance.tabs.quick_close_threshold_ms` in `zap-ng.toml`.
 - **Image previews**: clicking a path to an image shows a thumbnail in the link's tooltip, also for a path on an SSH host.
 - **SSH extension**: ZapNG installs its own extension, zapify, on a host you connect to, and can instead use Warp's official extension where the host has it. See [SSH extension](#ssh-extension).
 - **Plugins**: WebAssembly components that run in a sandbox. See [Plugins](#plugins).

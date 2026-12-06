@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the window blur texture toggle and its settings widget; renamed the Warp and Zap names to ZapNG; shows the font weights and the mark of the default font in the user's language.
+// Modified by Tianyu (Sky) Lu in 2026: removed the window blur texture toggle and its settings widget, added the switch for confirming a tab close that may have been accidental; renamed the Warp and Zap names to ZapNG; shows the font weights and the mark of the default font in the user's language.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -99,10 +99,10 @@ use crate::window_settings::{
 };
 use crate::workspace::header_toolbar_editor::HeaderToolbarInlineEditor;
 use crate::workspace::tab_settings::{
-    canonical_directory_key, DirectoryTabColor, PreserveActiveTabColor, ShowCodeReviewButton,
-    ShowIndicatorsButton, ShowTitleBarSearchBar, ShowVerticalTabPanelInRestoredWindows,
-    TabCloseButtonPosition, TabSettings, TabSettingsChangedEvent,
-    UseLatestUserPromptAsConversationTitleInTabNames, UseVerticalTabs,
+    canonical_directory_key, ConfirmQuickTabClose, DirectoryTabColor, PreserveActiveTabColor,
+    ShowCodeReviewButton, ShowIndicatorsButton, ShowTitleBarSearchBar,
+    ShowVerticalTabPanelInRestoredWindows, TabCloseButtonPosition, TabSettings,
+    TabSettingsChangedEvent, UseLatestUserPromptAsConversationTitleInTabNames, UseVerticalTabs,
     WorkspaceDecorationVisibility,
 };
 use crate::workspace::WorkspaceAction;
@@ -552,6 +552,7 @@ pub enum AppearancePageAction {
     ToggleMatchNotebookToMonospaceFontSize,
     ToggleMatchAIToTerminalFontFamily,
     ToggleTabIndicators,
+    ToggleConfirmQuickTabClose,
     ToggleShowCodeReviewButton,
     TogglePreserveActiveTabColor,
     ToggleVerticalTabs,
@@ -712,6 +713,15 @@ impl TypedActionView for AppearanceSettingsPageView {
                 ctx.open_url(url);
             }
             ToggleTabIndicators => self.toggle_tab_indicators(ctx),
+            ToggleConfirmQuickTabClose => {
+                let tab_settings = TabSettings::handle(ctx);
+                ctx.update_model(&tab_settings, |tab_settings, ctx| {
+                    let new_value = !*tab_settings.confirm_quick_tab_close.value();
+                    report_if_error!(tab_settings
+                        .confirm_quick_tab_close
+                        .set_value(new_value, ctx));
+                });
+            }
             ToggleShowCodeReviewButton => self.toggle_show_code_review_button(ctx),
             TogglePreserveActiveTabColor => self.toggle_preserve_active_tab_color(ctx),
             ToggleVerticalTabs => self.toggle_vertical_tabs(ctx),
@@ -1647,8 +1657,10 @@ impl AppearanceSettingsPageView {
         ));
 
         let tab_settings = TabSettings::as_ref(ctx);
-        let mut tab_settings_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
-            vec![Box::new(TabIndicatorWidget::default())];
+        let mut tab_settings_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
+            Box::new(TabIndicatorWidget::default()),
+            Box::new(QuickTabCloseWidget::default()),
+        ];
         if !FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
             tab_settings_widgets.push(Box::new(CodeReviewButtonWidget::default()));
         }
@@ -5375,6 +5387,56 @@ impl SettingsWidget for TabIndicatorWidget {
                 })
                 .finish(),
             None,
+        )
+    }
+}
+
+/// The switch for asking before closing a tab whose close button was clicked right after the
+/// pointer reached it.
+#[derive(Default)]
+struct QuickTabCloseWidget {
+    switch_state: SwitchStateHandle,
+}
+
+impl SettingsWidget for QuickTabCloseWidget {
+    type View = AppearanceSettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "tab close button accidental click confirm"
+    }
+
+    fn render(
+        &self,
+        view: &Self::View,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        let tab_settings = TabSettings::as_ref(app);
+
+        render_body_item::<AppearancePageAction>(
+            crate::t!("settings-appearance-tab-confirm-quick-close-label"),
+            None,
+            LocalOnlyIconState::for_setting(
+                ConfirmQuickTabClose::storage_key(),
+                ConfirmQuickTabClose::sync_to_cloud(),
+                &mut view.local_only_icon_tooltip_states.borrow_mut(),
+                app,
+            ),
+            ToggleState::Enabled,
+            appearance,
+            appearance
+                .ui_builder()
+                .switch(self.switch_state.clone())
+                .check(*tab_settings.confirm_quick_tab_close)
+                .build()
+                .on_click(move |ctx, _, _| {
+                    ctx.dispatch_typed_action(AppearancePageAction::ToggleConfirmQuickTabClose);
+                })
+                .finish(),
+            Some(crate::t!(
+                "settings-appearance-tab-confirm-quick-close-description",
+                ms = tab_settings.quick_tab_close_threshold_ms.to_string()
+            )),
         )
     }
 }

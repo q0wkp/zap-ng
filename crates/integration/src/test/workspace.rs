@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: rested the pointer on the close button before clicking it, as a deliberate close does, and added a test of the confirmation of a quick click on it; renamed the Warp and Zap names to ZapNG.
 
 //! Integration tests for workspace-level behavior.
 
@@ -644,8 +644,12 @@ pub fn test_close_tab_with_long_running_process() -> Builder {
                 ),
         )
         .with_step(
-            new_step_with_default_assertions("Close the tab with a long-running command")
+            TestStep::new("Point at the tab's close button")
                 .with_hover_over_saved_position("close_tab_button:1")
+                .set_post_step_pause(Duration::from_millis(600)),
+        )
+        .with_step(
+            new_step_with_default_assertions("Close the tab with a long-running command")
                 .with_click_on_saved_position("close_tab_button:1")
                 .add_assertion(assert_tab_count(2))
                 .add_assertion(
@@ -1380,4 +1384,59 @@ pub fn test_single_tab_handoff_continues_drag() -> Builder {
                 .add_assertion(assert_focused_editor_in_tab(0)),
         )
         .with_step(focus_saved_window(TARGET_WINDOW_KEY).add_assertion(assert_tab_count(1)))
+}
+
+/// A click on a tab's close button right after the pointer reached it asks before closing the
+/// tab; one after the pointer rested on the button closes it at once.
+pub fn test_quick_click_on_tab_close_button_asks() -> Builder {
+    // The dialog's screenshot shows its texts.
+    warp::integration_testing::ssh_profiles::start_in_simplified_chinese();
+    new_builder()
+        .with_real_display()
+        .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
+        .with_step(
+            new_step_with_default_assertions("Open a new tab")
+                .with_click_on_saved_position(NEW_TAB_BUTTON_POSITION_ID),
+        )
+        .with_step(wait_until_bootstrapped_single_pane_for_tab(1))
+        .with_step(
+            TestStep::new("Click the close button as soon as the pointer reaches it")
+                .with_hover_over_saved_position("close_tab_button:1")
+                .with_click_on_saved_position("close_tab_button:1")
+                .add_assertion(assert_tab_count(2))
+                .add_assertion(|app, window_id| {
+                    let workspace = workspace_view(app, window_id);
+                    workspace.read(app, |workspace, ctx| {
+                        async_assert!(
+                            workspace.is_native_quit_modal_open(ctx),
+                            "Expected the question whether to close the tab"
+                        )
+                    })
+                }),
+        )
+        .with_step(
+            TestStep::new("Screenshot quick-close-dialog")
+                .with_take_screenshot("quick-close-dialog.png"),
+        )
+        // The second button keeps the tab.
+        .with_step(press_native_modal_button(1))
+        .with_step(TestStep::new("The tab stays").add_assertion(assert_tab_count(2)))
+        .with_step(
+            TestStep::new("Point at the close button")
+                .with_hover_over_saved_position("close_tab_button:1")
+                .set_post_step_pause(Duration::from_millis(600)),
+        )
+        .with_step(
+            TestStep::new("Click the close button after resting on it")
+                .with_click_on_saved_position("close_tab_button:1")
+                .set_on_failure_handler("say whether it asked again", |app, window_id| {
+                    let asked = workspace_view(app, window_id).read(app, |workspace, ctx| {
+                        workspace.is_native_quit_modal_open(ctx)
+                    });
+                    AssertionOutcome::failure(format!(
+                        "the tab stayed open; the question is open again: {asked}"
+                    ))
+                })
+                .add_assertion(assert_tab_count(1)),
+        )
 }

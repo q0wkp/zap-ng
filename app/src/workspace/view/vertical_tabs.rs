@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: handled the new request inspector pane type in the vertical tabs; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: handled the new request inspector pane type in the vertical tabs and sent the close button's clicks through the accidental-close check; renamed the Warp and Zap names to ZapNG.
 
 pub mod telemetry;
 
@@ -2520,6 +2520,9 @@ fn render_tab_group_internal(
         });
     }
 
+    group_element = group_element.additional_on_hover(|is_hover, ctx, _, _| {
+        ctx.dispatch_typed_action(WorkspaceAction::TabHovered(is_hover));
+    });
     let group_element = group_element.with_defer_events_to_children().finish();
 
     // Skip the per-tab drag while the enclosing group is already being dragged as a block.
@@ -2639,8 +2642,11 @@ fn render_group_action_buttons(
         container.finish()
     })
     .with_cursor(Cursor::PointingHand)
+    .on_hover(|is_hover, ctx, _, _| {
+        ctx.dispatch_typed_action(WorkspaceAction::TabCloseButtonHovered(is_hover));
+    })
     .on_click(move |ctx, _, _| {
-        ctx.dispatch_typed_action(WorkspaceAction::CloseTab(tab_index));
+        ctx.dispatch_typed_action(WorkspaceAction::CloseTabFromButton(tab_index));
     })
     .finish();
 

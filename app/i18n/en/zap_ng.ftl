@@ -149,6 +149,10 @@ agent-management-loading-cloud-runs = Loading agent runs
 # =============================================================================
 
 workspace-menu-update-warp-manually = Update ZapNG manually
+workspace-quick-close-title = Close this tab?
+workspace-quick-close-body = The close button of “{ $title }” was clicked right after the pointer reached it. If you meant to click the tab itself, keep it open.
+workspace-quick-close-confirm = Close tab
+workspace-quick-close-cancel = Keep open
 workspace-menu-whats-new = What's new
 workspace-menu-settings = Settings
 workspace-menu-keyboard-shortcuts = Keyboard shortcuts
@@ -1633,6 +1637,8 @@ settings-appearance-tab-close-position-label = Tab close button position
 settings-appearance-tab-close-position-right = Right
 settings-appearance-tab-close-position-left = Left
 settings-appearance-tab-show-indicators-label = Show tab indicators
+settings-appearance-tab-confirm-quick-close-label = Ask before closing a tab on a quick click
+settings-appearance-tab-confirm-quick-close-description = When a tab's close button is clicked less than { $ms } ms after the pointer reached it, the click may have been meant for the tab, so ZapNG asks before closing it.
 settings-appearance-tab-show-code-review-label = Show code review button
 settings-appearance-tab-preserve-active-color-label = Preserve active tab color for new tabs
 settings-appearance-tab-vertical-layout-label = Use vertical tab layout

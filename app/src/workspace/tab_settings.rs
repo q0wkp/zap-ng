@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added the confirmation of a tab closed by a click that may have been accidental; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -578,12 +578,62 @@ define_settings_group!(TabSettings, settings: [
         toml_path: "appearance.vertical_tabs.show_details_on_hover",
         description: "Whether to show a details sidecar when hovering over a vertical tab.",
     },
+    // A click on a tab's close button that came right after the pointer reached it may have
+    // been meant for the tab: ZapNG asks before closing the tab.
+    confirm_quick_tab_close: ConfirmQuickTabClose {
+        type: bool,
+        default: true,
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
+        private: false,
+        toml_path: "appearance.tabs.confirm_quick_close",
+        description: "Asks before closing a tab when its close button was clicked right after the pointer reached it, which may have been a click meant for the tab.",
+    },
+    quick_tab_close_threshold_ms: QuickTabCloseThresholdMs {
+        type: u64,
+        default: 250,
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
+        private: false,
+        toml_path: "appearance.tabs.quick_close_threshold_ms",
+        description: "How long, in milliseconds, the pointer has to rest on a tab's close button before a click on it closes the tab without asking.",
+    },
     header_toolbar_chip_selection: HeaderToolbarChipSelection,
     new_tab_placement: NewTabPlacement,
     workspace_decoration_visibility: WorkspaceDecorationVisibility,
     close_button_position: TabCloseButtonPosition,
     directory_tab_colors: DirectoryTabColors,
 ]);
+
+/// How long the pointer rested on a tab's close button before the click at `now`, from when it
+/// reached the tab (`tab_at`) and the button (`button_at`). The button hears the pointer only
+/// when it moves, or when it is pressed: a pointer that came to rest where the button then
+/// appeared is first seen by the button at the click itself, and is timed from when it reached
+/// the tab.
+pub fn tab_close_dwell(
+    tab_at: Option<std::time::Instant>,
+    button_at: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> Option<std::time::Duration> {
+    /// Less than a hand needs to move onto the button and press it.
+    const SEEN_AT_THE_CLICK: std::time::Duration = std::time::Duration::from_millis(20);
+    match button_at.map(|at| now.saturating_duration_since(at)) {
+        Some(dwell) if dwell >= SEEN_AT_THE_CLICK => Some(dwell),
+        _ => tab_at.map(|at| now.saturating_duration_since(at)),
+    }
+}
+
+/// Whether a click on a tab's close button may have been meant for the tab: the pointer rested
+/// on the button for less than `threshold` before the click, or never reached it as far as ZapNG
+/// saw.
+pub fn tab_close_click_looks_accidental(
+    hovered_for: Option<std::time::Duration>,
+    threshold: std::time::Duration,
+) -> bool {
+    hovered_for.is_none_or(|hovered_for| hovered_for < threshold)
+}
 
 #[cfg(test)]
 #[path = "tab_settings_tests.rs"]

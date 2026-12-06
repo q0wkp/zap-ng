@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added the action that shows the port forwarding panel and actions for the multi-line command confirmation dialog and the request inspector, and passed the default CLI agent to new sessions; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added the action that shows the port forwarding panel and actions for the multi-line command confirmation dialog, the request inspector and the confirmation of a tab close that may have been accidental, and passed the default CLI agent to new sessions; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -167,6 +167,13 @@ pub enum WorkspaceAction {
         width: f32,
     },
     TabHoverWidthEnd,
+    /// The pointer reached (`true`) or left a tab, whose close button then shows.
+    TabHovered(bool),
+    /// The pointer reached (`true`) or left a tab's close button.
+    TabCloseButtonHovered(bool),
+    /// A click on a tab's close button: closes the tab, or asks first when the click came
+    /// right after the pointer reached the button.
+    CloseTabFromButton(usize),
     ToggleTabBarOverflowMenu,
     ToggleWelcomeTips,
     CloseTab(usize),
@@ -851,6 +858,7 @@ impl WorkspaceAction {
             | SetActiveTabName(_)
             | SetActiveTabColor(_)
             | CloseTab(_)
+            | CloseTabFromButton(_)
             | CloseActiveTab
             | CloseOtherTabs(_)
             | CloseNonActiveTabs
@@ -1046,6 +1054,8 @@ impl WorkspaceAction {
             | TerminateApp
             | TabHoverWidthStart { .. }
             | TabHoverWidthEnd
+            | TabHovered(_)
+            | TabCloseButtonHovered(_)
             | OpenAIFactCollection
             | OpenMCPServerCollection
             | FocusTerminalViewInWorkspace { .. }

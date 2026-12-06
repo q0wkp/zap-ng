@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the shell indicator of a tab and read the window background opacity directly; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the shell indicator of a tab, read the window background opacity directly and sent the close button's clicks through the accidental-close check; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -1324,6 +1324,7 @@ impl<'a> TabComponent<'a> {
                 .with_hovered_styles(hover_styles)
                 .build()
                 .on_hover(move |is_hover, ctx, _, _| {
+                    ctx.dispatch_typed_action(WorkspaceAction::TabCloseButtonHovered(is_hover));
                     if is_hover {
                         // When hover starts, dispatch action with current width
                         if let Some(rect) = ctx.element_position_by_id(&position_id) {
@@ -1340,7 +1341,7 @@ impl<'a> TabComponent<'a> {
                     if is_last_tab {
                         ctx.dispatch_typed_action(WorkspaceAction::TabHoverWidthEnd);
                     }
-                    ctx.dispatch_typed_action(WorkspaceAction::CloseTab(tab_index))
+                    ctx.dispatch_typed_action(WorkspaceAction::CloseTabFromButton(tab_index))
                 })
                 .finish()
         } else if !is_narrow && self.show_pin_indicator() {
@@ -1892,6 +1893,9 @@ impl UiComponent for TabComponent<'_> {
         let mut tab = Hoverable::new(tab_mouse_state, move |state| {
             let is_hovered = state.is_hovered() || self.is_drag_target;
             self.render_tab_container(is_hovered)
+        })
+        .on_hover(|is_hover, ctx, _, _| {
+            ctx.dispatch_typed_action(WorkspaceAction::TabHovered(is_hover));
         });
 
         // Add tooltip hover on top with delay if we have a tooltip message

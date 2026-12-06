@@ -146,6 +146,10 @@ agent-management-loading-cloud-runs = 正在加载智能体运行
 # =============================================================================
 
 workspace-menu-update-warp-manually = 手动更新 ZapNG
+workspace-quick-close-title = 关闭这个标签页？
+workspace-quick-close-body = 指针刚移到“{ $title }”的关闭按钮上就点击了。如果你想点的是标签页本身，请保留它。
+workspace-quick-close-confirm = 关闭标签页
+workspace-quick-close-cancel = 保留
 workspace-menu-whats-new = 最新变化
 workspace-menu-settings = 设置
 workspace-menu-keyboard-shortcuts = 快捷键
@@ -1612,6 +1616,8 @@ settings-appearance-tab-close-position-label = 标签页关闭按钮位置
 settings-appearance-tab-close-position-right = 右侧
 settings-appearance-tab-close-position-left = 左侧
 settings-appearance-tab-show-indicators-label = 显示标签页指示器
+settings-appearance-tab-confirm-quick-close-label = 快速点击关闭按钮时先确认
+settings-appearance-tab-confirm-quick-close-description = 指针移到标签页的关闭按钮上不到 { $ms } 毫秒就点击时，可能是想点标签页本身，ZapNG 会先询问再关闭。
 settings-appearance-tab-show-code-review-label = 显示代码评审按钮
 settings-appearance-tab-preserve-active-color-label = 新标签页保留当前标签页颜色
 settings-appearance-tab-vertical-layout-label = 使用垂直标签页布局
