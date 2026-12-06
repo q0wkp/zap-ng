@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: made Linux updates run the package manager for package installs, use versioned release file names and fetch from this fork's releases; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: made Linux updates run the package manager for package installs, use versioned release file names fetch from this fork's releases and check the release's signature of the AppImage; renamed the Warp and Zap names to ZapNG.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -80,6 +80,35 @@ pub(super) fn apply_update() -> Result<ReadyForRelaunch> {
             "ZapNG does not support package-manager autoupdate for {package_manager}; install the new release manually"
         ),
     }
+}
+
+/// Puts the AppImage at `package`, one the user picked, in place of the running AppImage, as a
+/// downloaded update's is. Only an AppImage can be replaced so: a package manager's install is
+/// updated by that package manager.
+pub(super) async fn install_local_appimage(package: &Path) -> Result<()> {
+    // The path of the running executable, read before it is replaced (see CURRENT_EXE).
+    let _ = CURRENT_EXE.as_ref();
+    let UpdateMethod::AppImage(appimage_path) = UpdateMethod::detect() else {
+        bail!(
+            "only ZapNG run as an AppImage can be updated from a file; this one is updated by \
+             its package manager"
+        );
+    };
+    let dir = appimage_path
+        .parent()
+        .with_context(|| format!("the AppImage {} has no folder", appimage_path.display()))?;
+    let mut staged = tempfile::NamedTempFile::new_in(dir)?;
+    std::io::copy(&mut std::fs::File::open(package)?, staged.as_file_mut())?;
+    staged
+        .as_file_mut()
+        .set_permissions(appimage_path.metadata()?.permissions())?;
+    staged.persist(&appimage_path)?;
+    log::info!(
+        "Replaced the AppImage {} with {}",
+        appimage_path.display(),
+        package.display()
+    );
+    Ok(())
 }
 
 pub(super) fn relaunch() -> Result<()> {
@@ -185,14 +214,10 @@ mod appimage {
         }
         on_progress(DownloadProgress { downloaded, total });
 
-        // ZapNG:在覆盖原 AppImage 之前先对临时文件做 SHA-256 校验,
-        // 防御 CDN 中间人 / 网络损坏。其他 channel 跳过(有自家流程)。
+        // The AppImage replaces the running one only with the release's signature: the
+        // temporary file goes with NamedTempFile when this returns an error.
         if matches!(channel, warp_core::channel::Channel::Oss) {
-            let temp_path = new_appimage.path().to_path_buf();
-            if let Err(e) = crate::autoupdate::verify_oss_asset_sha256(&temp_path, &asset) {
-                // 临时文件会随 NamedTempFile drop 自动清理,这里只需返回错误。
-                return Err(e);
-            }
+            crate::autoupdate::verify_signed_download(client, &url, new_appimage.path()).await?;
         }
 
         log::info!(

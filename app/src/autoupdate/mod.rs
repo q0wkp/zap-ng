@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added updating package-manager installs by running the package manager, pointed updates at this fork's releases and dropped the Windows updater; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added updating package-manager installs by running the package manager, pointed updates at this fork's releases, checked downloaded updates against the release's signed SHA-256 and dropped the Windows updater; renamed the Warp and Zap names to ZapNG.
 
 mod changelog;
 mod channel_versions;
@@ -11,6 +11,8 @@ mod command_update;
 pub(crate) mod github;
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod local;
 #[cfg(target_os = "macos")]
 mod mac;
 
@@ -43,57 +45,46 @@ use crate::{
     report_error, send_telemetry_from_ctx, send_telemetry_sync_from_app_ctx, ChannelState,
 };
 
-/// OSS 下载完成后给三平台共用的 SHA-256 校验:
-/// 1. 如果 cached release 没找到匹配 asset,跳过(降级到无校验);
-/// 2. asset 没有 digest 字段(老 release),跳过;
-/// 3. 摘要不是 sha256:xxx 格式或长度不对,跳过;
-/// 4. 正常情况下读文件流式计算 sha256,匹配则返回 Ok,不匹配返回 Err 并把文件
-///    标记为失效(由调用方决定是否删除)。
-///
-/// 在 OSS 路径外不应调用本函数:其他 channel 使用 codesign / Inno 内置校验。
-pub(crate) fn verify_oss_asset_sha256(
+/// Checks the update downloaded from `url` into `path` against the release's signed SHA-256:
+/// `<url>.sha256`, a line of sha256sum's output, and `<url>.sha256.asc`, its OpenPGP signature by
+/// the release signing key this ZapNG was built with (crates/remote_server/src/
+/// release_signing_key.pub). The SHA-256 file comes from where the update does, so the
+/// signature is what tells an update the release workflow built from one put in its place. An
+/// update without a valid signature is refused, never installed unchecked.
+pub(crate) async fn verify_signed_download(
+    client: &http_client::Client,
+    url: &str,
     path: &std::path::Path,
-    asset_name: &str,
-) -> anyhow::Result<()> {
-    let Some(release) = github::cached_release() else {
-        log::info!("ZapNG: 没有 cached release,跳过 SHA-256 校验");
-        return Ok(());
-    };
-    let Some(asset) = release.find_asset(asset_name) else {
-        log::warn!("ZapNG: cached release 中找不到 {asset_name},跳过 SHA-256 校验");
-        return Ok(());
-    };
-    let Some(expected) = asset.sha256_hex() else {
-        log::info!(
-            "ZapNG: asset {asset_name} 没有可识别的 digest(可能是 sha256 之外的算法),跳过校验"
-        );
-        return Ok(());
-    };
+) -> Result<()> {
+    use remote_server::setup;
 
-    use std::io::Read as _;
+    let checksum_url = setup::checksum_url(url);
+    let checksum_file = fetch_release_text(client, &checksum_url)
+        .await
+        .context("could not download the update's SHA-256")?;
+    let signature_file = fetch_release_text(client, &setup::signature_url(&checksum_url))
+        .await
+        .context("could not download the signature of the update's SHA-256")?;
+    setup::signed_sha256(&checksum_file, &signature_file, url)?;
+    let name = url.rsplit('/').next().unwrap_or(url);
+    setup::verify_sha256(path, &checksum_file, name)?;
+    log::info!("The update's SHA-256 and its signature are valid ({name})");
+    Ok(())
+}
 
-    use sha2::{Digest as _, Sha256};
-    let mut hasher = Sha256::new();
-    let mut file = std::fs::File::open(path)
-        .with_context(|| format!("Failed to open the downloaded file: {}", path.display()))?;
-    let mut buf = [0u8; 64 * 1024];
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    let actual = format!("{:x}", hasher.finalize());
-    if actual == expected {
-        log::info!("ZapNG: SHA-256 校验通过 ({asset_name})");
-        Ok(())
-    } else {
-        Err(anyhow!(
-            "SHA-256 verification failed: expected={expected} actual={actual} (asset={asset_name}, path={})",
-            path.display()
-        ))
-    }
+async fn fetch_release_text(client: &http_client::Client, url: &str) -> Result<String> {
+    client
+        .get(url)
+        .header("User-Agent", github::USER_AGENT)
+        .timeout(github::FETCH_TIMEOUT)
+        .send()
+        .await
+        .with_context(|| format!("Failed to fetch {url}"))?
+        .error_for_status()
+        .with_context(|| format!("Failed to fetch {url}"))?
+        .text()
+        .await
+        .with_context(|| format!("Failed to read {url}"))
 }
 
 /// A successfully downloaded and unpacked target update.
@@ -789,6 +780,32 @@ impl AutoupdateState {
         }
     }
 
+    /// Records that the package the user picked is in place to install, as a downloaded update
+    /// would be, so that `WorkspaceAction::ApplyUpdate` installs it and restarts.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(crate) fn local_update_staged(
+        &mut self,
+        prepared: &local::Prepared,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        self.downloaded_update = Some(DownloadedUpdate {
+            version: prepared.version.clone(),
+            update_id: prepared.update_id.clone(),
+        });
+        self.set_autoupdate_stage(
+            AutoupdateStage::UpdateReady {
+                new_version: prepared.version.clone(),
+                update_id: prepared.update_id.clone(),
+            },
+            ctx,
+        );
+    }
+
+    /// The client updates are downloaded with.
+    pub(crate) fn http_client(&self) -> Arc<http_client::Client> {
+        self.http_client.clone()
+    }
+
     /// Set the current autoupdate stage. This must *only* be called from within the [`autoupdate`]
     /// module to correctly maintain the update state machine.
     fn set_autoupdate_stage(&mut self, stage: AutoupdateStage, ctx: &mut ModelContext<Self>) {
@@ -1066,9 +1083,9 @@ pub fn apply_update(
     _initiating_workspace: &mut Workspace,
     _ctx: &mut ViewContext<Workspace>,
 ) -> Result<ReadyForRelaunch> {
-    // ZapNG:各平台 apply_update 都走与官方一致的入口,只是各平台 relaunch()
-    // 内部针对 OSS 分支选择了不同的"安装动作"(mac: open dmg / Linux AppImage:
-    // in-place 覆盖+重启)。
+    // ZapNG's own builds are installed by each platform's update code: on macOS the new app takes
+    // the old one's place (or, where ZapNG may not write its folder, `relaunch()` opens the DMG),
+    // on Linux the new AppImage the old one's.
 
     // Installed by a package manager: run its upgrade in a new tab, and wait for the tab to report
     // that it succeeded before offering to relaunch.
@@ -1217,14 +1234,6 @@ fn finalize_update<F>(app: &mut AppContext, callback: F)
 where
     F: FnOnce(Result<()>, &mut AppContext) + Send + 'static,
 {
-    // ZapNG(Channel::Oss):mac 平台 dmg 已下载,无需 mount/swap/verify,直接
-    // 由 relaunch() 用 `open <dmg>` 触发 Finder 安装。这里跳过 apply_update_async,
-    // 否则 mac::apply_update_async 会试图 codesign verify(没有 Apple Team ID 会失败)。
-    if matches!(ChannelState::channel(), Channel::Oss) {
-        callback(Ok(()), app);
-        return;
-    }
-
     cfg_if::cfg_if! {
         if #[cfg(target_os = "macos")] {
             mac::apply_update_async(app, |autoupdate_state, result, ctx| {

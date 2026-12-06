@@ -685,7 +685,7 @@ settings-debug-hide-inband-blocks = 隐藏行内命令块
 # about_page.rs
 settings-about-copyright = 版权所有 2026 ZapNG
 settings-about-automatic-updates-label = 自动检查更新
-settings-about-automatic-updates-description = 开启后，ZapNG 会在后台定期检查是否有新版本；发现新版本后自动下载安装包到本地缓存，等您主动点击“立即安装”时才会启动安装程序，期间不会改动当前正在运行的 ZapNG。
+settings-about-automatic-updates-description = 开启后，ZapNG 会在后台定期检查是否有新版本，发现新版本后下载到本地缓存，并用发布版的签名校验。在您点击“立即安装”之前，正在运行的 ZapNG 不会有任何改动。
 settings-about-update-checking = 正在检查更新…
 settings-about-update-up-to-date = 已是最新版本。
 settings-about-update-available = 发现新版本 { $version }。
@@ -695,7 +695,7 @@ settings-about-update-ready = { $version } 已下载，可立即安装。
 settings-about-update-check-now = 检查更新
 settings-about-update-open-release = 前往 GitHub 下载
 settings-about-update-install-now = 立即安装
-settings-about-update-install-hint-macos = 安装包将打开，请把 ZapNG 拖到“应用程序”文件夹完成升级。
+settings-about-update-install-hint-macos = ZapNG 会用新版本替换当前版本并重启。如果 ZapNG 没有权限写入它所在的文件夹，会改为打开安装包，请把 ZapNG 拖到“应用程序”文件夹。
 settings-about-update-install-hint-linux = AppImage 将就地更新并重启 ZapNG。
 settings-about-update-installed = { $version } 已安装。
 settings-about-update-restart-now = 立即重启
@@ -706,6 +706,17 @@ settings-about-export-logs = 导出日志…
 settings-about-export-logs-description = 将最近的应用日志（以及存在时的 MCP / 自动更新日志）和一份诊断摘要打包为 zip，由您选择保存位置，便于分享给排查人员。
 settings-about-export-logs-success = 日志已导出到 { $path }
 settings-about-export-logs-failure = 导出日志失败：{ $error }
+settings-about-local-update-label = 从文件或地址安装更新
+settings-about-local-update-description = 本机上或某个 http(s) 地址上的 ZapNG 安装包（macOS 用 DMG，Linux 用 AppImage）。如果它旁边有 .sha256 和 .sha256.asc 文件，ZapNG 会用发布版的签名校验它；没有的话，安装前会先弹出警告。
+settings-about-local-update-placeholder = 文件路径或 http(s) 地址
+settings-about-local-update-choose = 选择文件…
+settings-about-local-update-install = 安装
+settings-about-local-update-checking = 正在校验 { $name }…
+settings-about-local-update-installing = 正在安装 { $name }…
+settings-about-local-update-failed = 无法安装更新：{ $error }
+settings-about-local-update-unverified-title = 无法验证这个更新
+settings-about-local-update-unverified-body = { $name } 没有发布版的签名，原因是 { $reason }。请只在确认它的来源可靠时安装。
+settings-about-local-update-install-anyway = 仍然安装
 
 # ZapNG：main_page.rs 相关文案随 Account 设置页一同删除。
 

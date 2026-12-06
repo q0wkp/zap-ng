@@ -6,7 +6,8 @@
 # The release of prebuilt archives: pushing a version tag runs ci.yml, then builds the archives on
 # each system, and creates the GitHub release with them. This file holds all of the project's
 # releasing; what is marked Per project is this project's own. By hand: the same build commands,
-# sha256sum of each CLI archive into its .sha256, then gh release create with the archives.
+# sha256sum of each CLI archive, DMG and AppImage into its .sha256, signed into .sha256.asc, then
+# gh release create with them.
 name: Release
 
 on:
@@ -57,7 +58,7 @@ jobs:
       matrix:
         # Per project: the systems the release ships for, each with the name its files carry:
         # zap-ng-<version>-<name>.dmg and .tar.gz on macOS, .AppImage and .tar.gz on Linux, the version
-        # being the tag without its v, and github-release adds each .tar.gz's .sha256 and .sha256.asc. ZapNG's
+        # being the tag without its v, and github-release adds each file's .sha256 and .sha256.asc. ZapNG's
         # auto-update (app/src/autoupdate/github.rs), its remote server
         # (crates/remote_server/src/setup.rs) and q0wkp/pkgs look for these names. The deb,
         # rpm and Arch packages keep the names their package managers give them.
@@ -278,19 +279,20 @@ jobs:
           merge-multiple: true
           path: dist/
 
-      # The remote server installs a CLI archive on another host only once its SHA-256 matches
-      # the one in zap-ng-<version>-<name>.tar.gz.sha256 (crates/remote_server/src/setup.rs), a line
-      # of sha256sum's output. Computed here, from the files the release gets.
-      - name: Write the SHA-256 of the CLI archives
+      # ZapNG installs a file of a release only once its SHA-256 matches the one in
+      # <file>.sha256, a line of sha256sum's output: the remote server a CLI archive on another host
+      # (crates/remote_server/src/setup.rs), the updater a DMG or an AppImage (app/src/autoupdate).
+      # Computed here, from the files the release gets.
+      - name: Write the SHA-256 of the archives, DMGs and AppImages
         working-directory: dist
         run: |
           version="${GITHUB_REF_NAME#v}"
           found=
-          for archive in zap-ng-"$version"-*.tar.gz; do
+          for archive in zap-ng-"$version"-*.tar.gz zap-ng-"$version"-*.dmg zap-ng-"$version"-*.AppImage; do
             [ -f "$archive" ] || continue
             sha256sum "$archive" > "$archive.sha256"
             cat "$archive.sha256"
-            found=1
+            case $archive in *.tar.gz) found=1 ;; esac
           done
           if [ -z "$found" ]; then
             echo "::error::no CLI archive zap-ng-$version-*.tar.gz to write the SHA-256 of"
@@ -298,11 +300,13 @@ jobs:
           fi
 
       # A .sha256 comes from where its archive does, so it only tells a damaged download from a
-      # whole one. ZapNG built from this tag installs the archive only when the .sha256 also has a
-      # signature, <archive>.sha256.asc (OpenPGP, armored), by the key whose public half that ZapNG was built
-      # with, crates/remote_server/src/release_signing_key.pub at this tag. Each signature is
-      # checked against that file here, so a secret that doesn't match it fails the release
-      # instead of publishing archives no ZapNG would install.
+      # whole one. ZapNG installs the file only when the .sha256 also has a signature,
+      # <file>.sha256.asc (OpenPGP, armored), by the key whose public half ZapNG was built with,
+      # crates/remote_server/src/release_signing_key.pub: the remote server checks a CLI archive
+      # with the key of the ZapNG built from this tag, the updater a DMG or an AppImage with the
+      # key of the ZapNG it replaces. Each signature is checked against that file here, so a
+      # secret that doesn't match it fails the release instead of publishing files no ZapNG would
+      # install.
       - name: Sign the SHA-256 files
         working-directory: dist
         env:
@@ -332,7 +336,7 @@ jobs:
           fi
 
           version="${GITHUB_REF_NAME#v}"
-          for checksum in zap-ng-"$version"-*.tar.gz.sha256; do
+          for checksum in zap-ng-"$version"-*.sha256; do
             gpg --batch --quiet --armor --detach-sign --output "$checksum.asc" "$checksum"
             gpg --batch --quiet --verify "$checksum.asc" "$checksum"
           done

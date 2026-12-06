@@ -695,7 +695,7 @@ settings-debug-hide-inband-blocks = Hide in-band command blocks
 # about_page.rs
 settings-about-copyright = Copyright 2026 ZapNG
 settings-about-automatic-updates-label = Automatic updates
-settings-about-automatic-updates-description = When enabled, ZapNG checks for new versions in the background and downloads the installer to a local cache. The currently running ZapNG is not touched until you click "Install now" to launch the installer yourself.
+settings-about-automatic-updates-description = When enabled, ZapNG checks for new versions in the background, downloads them to a local cache and checks each against the release's signature. The running ZapNG is not touched until you click "Install now".
 settings-about-update-checking = Checking for updates…
 settings-about-update-up-to-date = ZapNG is up to date.
 settings-about-update-available = New version { $version } is available.
@@ -705,7 +705,7 @@ settings-about-update-ready = { $version } is downloaded and ready to install.
 settings-about-update-check-now = Check for updates
 settings-about-update-open-release = Download from GitHub
 settings-about-update-install-now = Install now
-settings-about-update-install-hint-macos = The installer will open — drag ZapNG into your Applications folder to finish.
+settings-about-update-install-hint-macos = ZapNG will put the new version in place of this one and restart. Where it may not write its own folder, the installer opens instead: drag ZapNG into Applications.
 settings-about-update-install-hint-linux = The AppImage will be replaced in place and ZapNG will restart.
 settings-about-update-installed = { $version } is installed.
 settings-about-update-restart-now = Restart now
@@ -716,6 +716,17 @@ settings-about-export-logs = Export logs…
 settings-about-export-logs-description = Bundles recent app logs (and MCP / update logs when present) plus a diagnostic summary into a zip you choose where to save, so you can share it for troubleshooting.
 settings-about-export-logs-success = Logs exported to { $path }
 settings-about-export-logs-failure = Failed to export logs: { $error }
+settings-about-local-update-label = Install an update from a file or an address
+settings-about-local-update-description = A ZapNG DMG (macOS) or AppImage (Linux) on this computer, or at an http(s) address. It is checked against the release's signature when its .sha256 and .sha256.asc files lie next to it; otherwise ZapNG warns you before installing it.
+settings-about-local-update-placeholder = A path or an http(s) address
+settings-about-local-update-choose = Choose file…
+settings-about-local-update-install = Install
+settings-about-local-update-checking = Checking { $name }…
+settings-about-local-update-installing = Installing { $name }…
+settings-about-local-update-failed = Could not install the update: { $error }
+settings-about-local-update-unverified-title = This update could not be verified
+settings-about-local-update-unverified-body = { $name } does not carry the release's signature: { $reason }. Install it only if you know where it comes from.
+settings-about-local-update-install-anyway = Install anyway
 
 # ZapNG: main_page.rs (Account / version / autoupdate) strings removed alongside
 # the Account settings page. The About page now owns version / update CTAs.

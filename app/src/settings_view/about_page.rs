@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: showed an install action for package-manager updates, pointed the release link at this repository, and removed the Windows install hint; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: showed an install action for package-manager updates, pointed the release link at this repository, removed the Windows install hint, and added installing an update from a file or an address; renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
 use warp_core::execution_mode::AppExecutionMode;
@@ -10,10 +10,11 @@ use warp_core::settings::ToggleableSetting as _;
 use warp_errors::report_if_error;
 use warpui::assets::asset_cache::AssetSource;
 use warpui::elements::{
-    Align, CacheOption, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Image,
-    MainAxisAlignment, MouseStateHandle, ParentElement, Wrap,
+    Align, CacheOption, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex,
+    Image, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Shrinkable, Wrap,
 };
-use warpui::ui_components::components::UiComponent;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
@@ -25,6 +26,7 @@ use super::{LocalOnlyIconState, SettingsSection, ToggleState};
 use crate::appearance::Appearance;
 use crate::autoupdate::{self, github, AutoupdateStage, AutoupdateState};
 use crate::channel::ChannelState;
+use crate::editor::{EditorView, SingleLineEditorOptions, TextOptions};
 use crate::settings::AutoupdateSettings;
 use crate::workspace::WorkspaceAction;
 
@@ -45,10 +47,33 @@ pub enum AboutPageAction {
     /// 由 `WorkspaceAction::ExportLogsToPath` 负责实现。
     #[cfg(not(target_family = "wasm"))]
     ExportLogs,
+    /// Opens a file picker for a package to install, then installs the one picked.
+    ChooseUpdateFile,
+    /// Installs the package at the path or address in the field.
+    InstallFromAddress,
+    /// Installs the package at this path, picked in the file picker.
+    InstallFromPath(String),
+    /// Installs the package that could not be checked, after the user said so in the warning.
+    InstallUnverified,
+}
+
+/// Where installing a package the user picked stands.
+#[derive(Clone, Debug, Default)]
+enum LocalUpdateState {
+    #[default]
+    Idle,
+    /// Getting or checking the package, or putting it in place: what is being done.
+    Working(String),
+    Failed(String),
 }
 
 pub struct AboutPageView {
     page: PageType<Self>,
+    /// The path or address of a package to install.
+    local_editor: ViewHandle<EditorView>,
+    local_state: LocalUpdateState,
+    /// The package that could not be checked, while the warning about it is open.
+    unverified: Option<autoupdate::local::Prepared>,
 }
 
 impl AboutPageView {
@@ -59,9 +84,133 @@ impl AboutPageView {
             ctx.notify();
         });
 
+        let local_editor = ctx.add_typed_action_view(|ctx| {
+            let appearance = Appearance::as_ref(ctx);
+            let options = SingleLineEditorOptions {
+                text: TextOptions {
+                    font_size_override: Some(appearance.ui_font_size()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut editor = EditorView::single_line(options, ctx);
+            editor.set_placeholder_text(crate::t!("settings-about-local-update-placeholder"), ctx);
+            editor
+        });
+
         AboutPageView {
             page: PageType::new_monolith(AboutPageWidget::default(), None, false),
+            local_editor,
+            local_state: LocalUpdateState::Idle,
+            unverified: None,
         }
+    }
+
+    /// Gets the package at `source` and checks it: installs it when it carries the release's
+    /// signature, and otherwise warns first.
+    fn start_local_update(
+        &mut self,
+        source: autoupdate::local::Source,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        if matches!(self.local_state, LocalUpdateState::Working(_)) {
+            return;
+        }
+        let name = source.file_name();
+        self.local_state = LocalUpdateState::Working(crate::t!(
+            "settings-about-local-update-checking",
+            name = name
+        ));
+        ctx.notify();
+        let client = AutoupdateState::as_ref(ctx).http_client();
+        ctx.spawn(
+            async move { autoupdate::local::prepare(source, &client).await },
+            |view, result, ctx| match result {
+                Ok(prepared) => match prepared.unverified.clone() {
+                    None => view.install_local_update(prepared, ctx),
+                    Some(reason) => view.warn_unverified(prepared, reason, ctx),
+                },
+                Err(err) => {
+                    view.local_state = LocalUpdateState::Failed(format!("{err:#}"));
+                    ctx.notify();
+                }
+            },
+        );
+    }
+
+    /// Asks whether to install a package that could not be checked, saying why.
+    fn warn_unverified(
+        &mut self,
+        prepared: autoupdate::local::Prepared,
+        reason: String,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let name = prepared.name.clone();
+        self.unverified = Some(prepared);
+        self.local_state = LocalUpdateState::Idle;
+        ctx.notify();
+
+        let window_id = ctx.window_id();
+        let view_id = ctx.view_id();
+        let dialog = warpui::modals::AlertDialogWithCallbacks::for_app(
+            crate::t!("settings-about-local-update-unverified-title"),
+            crate::t!(
+                "settings-about-local-update-unverified-body",
+                name = name,
+                reason = reason
+            ),
+            vec![
+                warpui::modals::ModalButton::for_app(crate::t!("common-cancel"), |_app| {}),
+                warpui::modals::ModalButton::for_app(
+                    crate::t!("settings-about-local-update-install-anyway"),
+                    move |app| {
+                        app.dispatch_typed_action_for_view(
+                            window_id,
+                            view_id,
+                            &AboutPageAction::InstallUnverified,
+                        );
+                    },
+                ),
+            ],
+            |_app| {},
+        );
+        let workspace = ctx
+            .views_of_type::<crate::workspace::Workspace>(window_id)
+            .and_then(|workspaces| workspaces.first().cloned());
+        match workspace {
+            Some(workspace) => {
+                workspace.update(ctx, |view, ctx| view.show_native_modal(dialog, ctx))
+            }
+            None => log::warn!("No workspace in window {window_id:?} to show the update warning"),
+        }
+    }
+
+    /// Puts the package in place of the running app and restarts into it.
+    fn install_local_update(
+        &mut self,
+        prepared: autoupdate::local::Prepared,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.local_state = LocalUpdateState::Working(crate::t!(
+            "settings-about-local-update-installing",
+            name = prepared.name.clone()
+        ));
+        ctx.notify();
+        ctx.spawn(
+            async move { autoupdate::local::stage(&prepared).await.map(|()| prepared) },
+            |view, result, ctx| match result {
+                Ok(prepared) => {
+                    AutoupdateState::handle(ctx).update(ctx, |state, ctx| {
+                        state.local_update_staged(&prepared, ctx);
+                    });
+                    ctx.dispatch_typed_action(&WorkspaceAction::ApplyUpdate);
+                }
+                Err(err) => {
+                    view.local_state = LocalUpdateState::Failed(format!("{err:#}"));
+                    ctx.notify();
+                }
+            },
+        );
     }
 }
 
@@ -103,6 +252,45 @@ impl TypedActionView for AboutPageView {
                 // 后完成打包与 toast 反馈。
                 ctx.dispatch_typed_action(&WorkspaceAction::ExportLogsToPath);
             }
+            AboutPageAction::ChooseUpdateFile => {
+                let window_id = ctx.window_id();
+                let view_id = ctx.view_id();
+                ctx.open_file_picker(
+                    move |result, ctx| match result {
+                        Ok(paths) => {
+                            if let Some(path) = paths.into_iter().next() {
+                                ctx.dispatch_typed_action_for_view(
+                                    window_id,
+                                    view_id,
+                                    &AboutPageAction::InstallFromPath(path),
+                                );
+                            }
+                        }
+                        Err(err) => log::warn!("The file picker failed: {err:?}"),
+                    },
+                    warpui::platform::FilePickerConfiguration::new(),
+                );
+            }
+            AboutPageAction::InstallFromPath(path) => {
+                let path = path.clone();
+                self.local_editor
+                    .update(ctx, |editor, ctx| editor.set_buffer_text(&path, ctx));
+                self.start_local_update(
+                    autoupdate::local::Source::File(std::path::PathBuf::from(path)),
+                    ctx,
+                );
+            }
+            AboutPageAction::InstallFromAddress => {
+                let text = self.local_editor.as_ref(ctx).buffer_text(ctx);
+                if let Some(source) = autoupdate::local::Source::parse(&text) {
+                    self.start_local_update(source, ctx);
+                }
+            }
+            AboutPageAction::InstallUnverified => {
+                if let Some(prepared) = self.unverified.take() {
+                    self.install_local_update(prepared, ctx);
+                }
+            }
         }
     }
 }
@@ -125,18 +313,20 @@ struct AboutPageWidget {
     /// "导出日志"链接的悬停 / 按下状态。
     #[cfg(not(target_family = "wasm"))]
     export_logs_link_mouse_state: MouseStateHandle,
+    choose_update_file_mouse_state: MouseStateHandle,
+    install_local_update_mouse_state: MouseStateHandle,
 }
 
 impl SettingsWidget for AboutPageWidget {
     type View = AboutPageView;
 
     fn search_terms(&self) -> &str {
-        "about warp version automatic updates auto update 自动更新 检查更新 新版本"
+        "about warp version automatic updates auto update install update from file address 自动更新 检查更新 新版本 从文件安装更新"
     }
 
     fn render(
         &self,
-        _view: &AboutPageView,
+        view: &AboutPageView,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -281,11 +471,109 @@ impl SettingsWidget for AboutPageWidget {
             );
         }
 
+        content.add_child(
+            Container::new(self.render_local_update(view, appearance))
+                .with_margin_top(24.)
+                .finish(),
+        );
+
         Align::new(content.finish()).finish()
     }
 }
 
 impl AboutPageWidget {
+    /// The field and buttons that install an update from a file or an address, and where that
+    /// stands.
+    fn render_local_update(
+        &self,
+        view: &AboutPageView,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        let ui_builder = appearance.ui_builder();
+        let working = matches!(view.local_state, LocalUpdateState::Working(_));
+        let button = |variant: ButtonVariant,
+                      mouse: &MouseStateHandle,
+                      label: String,
+                      action: AboutPageAction|
+         -> Box<dyn Element> {
+            let mut button = ui_builder
+                .button(variant, mouse.clone())
+                .with_style(UiComponentStyles {
+                    font_size: Some(appearance.ui_font_body()),
+                    padding: Some(Coords::uniform(6.)),
+                    ..Default::default()
+                })
+                .with_text_label(label);
+            if working {
+                button = button.disabled();
+            }
+            Container::new(
+                button
+                    .build()
+                    .on_click(move |ctx, _, _| ctx.dispatch_typed_action(action.clone()))
+                    .finish(),
+            )
+            .with_margin_left(6.)
+            .finish()
+        };
+        let input = Flex::row()
+            .with_main_axis_size(MainAxisSize::Max)
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_child(Shrinkable::new(1., ChildView::new(&view.local_editor).finish()).finish())
+            .with_child(button(
+                ButtonVariant::Text,
+                &self.choose_update_file_mouse_state,
+                crate::t!("settings-about-local-update-choose"),
+                AboutPageAction::ChooseUpdateFile,
+            ))
+            .with_child(button(
+                ButtonVariant::Accent,
+                &self.install_local_update_mouse_state,
+                crate::t!("settings-about-local-update-install"),
+                AboutPageAction::InstallFromAddress,
+            ))
+            .finish();
+
+        let mut column = Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .with_child(
+                ui_builder
+                    .span(crate::t!("settings-about-local-update-label"))
+                    .build()
+                    .finish(),
+            )
+            .with_child(
+                ui_builder
+                    .span(crate::t!("settings-about-local-update-description"))
+                    .with_soft_wrap()
+                    .build()
+                    .with_margin_top(4.)
+                    .finish(),
+            )
+            .with_child(Container::new(input).with_margin_top(8.).finish());
+        let status = match &view.local_state {
+            LocalUpdateState::Idle => None,
+            LocalUpdateState::Working(text) => Some(ui_builder.span(text.clone())),
+            LocalUpdateState::Failed(error) => Some(
+                ui_builder
+                    .span(crate::t!(
+                        "settings-about-local-update-failed",
+                        error = error.clone()
+                    ))
+                    .with_style(UiComponentStyles {
+                        font_color: Some(appearance.theme().ui_error_color()),
+                        ..Default::default()
+                    }),
+            ),
+        };
+        if let Some(status) = status {
+            column.add_child(status.with_soft_wrap().build().with_margin_top(6.).finish());
+        }
+        ConstrainedBox::new(column.finish())
+            .with_max_width(520.)
+            .finish()
+    }
+
     /// 渲染"更新状态"行:状态文字 + 操作链接(检查更新 / 进度展示 / 立即安装 / GitHub 兜底)。
     fn render_update_status(&self, appearance: &Appearance, app: &AppContext) -> Box<dyn Element> {
         let ui_builder = appearance.ui_builder();

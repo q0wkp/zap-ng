@@ -45,6 +45,7 @@ ZapNG aims to be a superset of Warp, apart from the Warp features Zap removed on
 - **Plugins**: WebAssembly components that run in a sandbox. See [Plugins](#plugins).
 - **Import from Zap**: see [Importing from Zap](#importing-from-zap).
 - **Interface languages**: English, Chinese, Japanese and Russian.
+- **Signed updates**: ZapNG updates itself from its GitHub releases, replacing the installed app or AppImage where it stands and starting the new version. A DMG or AppImage is installed only when its SHA-256 carries the release's OpenPGP signature, by the key ZapNG was built with; where ZapNG may not write its own folder on macOS, it opens the DMG for you to install instead. Installs from a package manager are updated by that package manager. The About page in the settings also installs an update you pick, a DMG or AppImage on your computer or at an http(s) address: it is checked the same way when its `.sha256` and `.sha256.asc` files lie next to it, and otherwise ZapNG warns you and installs it only if you confirm.
 - **Fixes from Warp**: fixes Warp made after ZapNG forked from it are ported; [CHANGES.csv](CHANGES.csv) lists them.
 
 <!-- ## Installation: to be written once the packages carry the new name. -->

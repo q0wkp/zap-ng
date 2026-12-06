@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: named DMGs after the release version, updated Homebrew installs through brew, and downloaded updates from this fork's releases; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: named DMGs after the release version, updated Homebrew installs through brew, downloaded updates from this fork's releases, and installed them in place once the release's signature of the DMG checks out; renamed the Warp and Zap names to ZapNG.
 
 #![allow(deprecated)]
 
@@ -110,6 +110,16 @@ where
                 new_version,
                 update_id,
             } => {
+                // An update ZapNG cannot install itself is a DMG for the user to open: nothing
+                // to apply before `relaunch()` opens it.
+                let staged =
+                    dmg_path(&ChannelState::channel(), &new_version, &update_id).with_file_name(
+                        versioned_app_name(ChannelState::channel(), &new_version.version),
+                    );
+                if !staged.exists() {
+                    callback(autoupdate_state, Ok(None), ctx);
+                    return;
+                }
                 let update_id_clone = update_id.clone();
                 // Apply the update in a background thread.
                 ctx.spawn(
@@ -138,16 +148,18 @@ where
     })
 }
 
+/// Whether `apply_update` has put the new version in place of this app, which `relaunch()` then
+/// starts.
+static APPLIED_IN_PLACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub(super) fn relaunch() -> Result<()> {
     let channel = ChannelState::channel();
 
-    // ZapNG(Channel::Oss):没有代码签名,无法用 RENAME_SWAP 在原地替换 bundle。
-    // 改成调 `/usr/bin/open <dmg>`,让 Finder 弹出标准挂载窗口,用户拖到
-    // Applications 目录完成安装。这里不调用 `open -n bundle` 重启自己,因为
-    // 当前进程在 apply_update 阶段已请求 terminate,UI 已经知道要等用户手动
-    // 关闭+重开。dmg 同样在当前进程退出后再启动 Finder。
-    // Installed with Homebrew, which has already put the new version in place: start it below.
+    // An update ZapNG could not put in place itself is a DMG, opened once ZapNG has quit for the
+    // user to drag the new version into Applications. One installed with Homebrew is already in
+    // place: start it below.
     if matches!(channel, Channel::Oss)
+        && !APPLIED_IN_PLACE.load(std::sync::atomic::Ordering::SeqCst)
         && super::command_update::homebrew_upgrade_command().is_none()
     {
         return oss_open_installer();
@@ -389,15 +401,15 @@ async fn is_directory_writable(directory: &Path) -> Result<bool> {
 /// team identifier matches Warp's team identifier.
 async fn verify_code_signature(component: &str, path: &Path) -> Result<()> {
     // Verify the signature of the staged update bundle with team identifier
-    let codesign_verify_output = Command::new("/usr/bin/codesign")
-        .arg("-v")
-        .arg(format!(
+    let mut codesign = Command::new("/usr/bin/codesign");
+    codesign.arg("-v");
+    if !matches!(ChannelState::channel(), Channel::Oss) {
+        codesign.arg(format!(
             "-R=certificate leaf[subject.OU] = \"{}\"",
             warp_core::macos::APPLE_TEAM_ID
-        ))
-        .arg(path)
-        .output()
-        .await?;
+        ));
+    }
+    let codesign_verify_output = codesign.arg(path).output().await?;
     ensure!(
         codesign_verify_output.status.success(),
         "Failed to verify code signature for {component} with team identifier: {codesign_verify_output:?}"
@@ -437,14 +449,16 @@ pub(super) async fn download_update_and_cleanup(
         }
     }
 
-    // ZapNG(Channel::Oss):没有 Apple Developer ID 签名,不能走官方
-    // download_and_extract_binary(mount + cp + codesign verify + RENAME_SWAP)。
-    // OSS 路径只把 dmg 流式下载到 cache_dir/autoupdate/<id>/,apply 时由
-    // `relaunch()` 走 `open <dmg>` 让 Finder 弹标准挂载窗口,用户拖到 Applications。
-    let result = if matches!(channel, Channel::Oss) {
-        oss_download_dmg(channel, version_info, update_id, client, on_progress).await
-    } else {
+    // An app ZapNG may not replace where it stands (a folder the user can't write) gets the DMG
+    // opened for the user to drag the new version into Applications instead.
+    let in_place = !matches!(channel, Channel::Oss)
+        || !needs_authorization(PathBuf::from(get_bundle_path()?).as_path())
+            .await
+            .unwrap_or(true);
+    let result = if in_place {
         download_and_extract_binary(channel, version_info, update_id, client, on_progress).await
+    } else {
+        oss_download_dmg(channel, version_info, update_id, client, on_progress).await
     };
     if result.is_err() {
         cleanup_all_except(last_successful_update_id).await;
@@ -452,9 +466,8 @@ pub(super) async fn download_update_and_cleanup(
     result
 }
 
-/// OSS 专用下载:只把 dmg 流式落盘到 `cache_dir/autoupdate/<update_id>/<dmg>`,
-/// 不做挂载也不做代码签名校验。返回 `DownloadReady::Yes` 表示安装包已就绪,
-/// 上层会切到 `UpdateReady`,等待用户点击"立即安装"触发 `relaunch()`。
+/// Downloads the DMG into `cache_dir/autoupdate/<update_id>/` and checks its signature, for an app
+/// ZapNG cannot replace itself: `relaunch()` opens the DMG once ZapNG has quit.
 async fn oss_download_dmg(
     channel: Channel,
     version_info: &VersionInfo,
@@ -472,16 +485,58 @@ async fn oss_download_dmg(
 
     let dmg_path_buf = download_dmg(&channel, version_info, update_id, client, on_progress).await?;
 
-    // 故意不做 hdiutil mount / verify_code_signature:OSS 没有 Apple
-    // codesign 也不需要把 .app 拷进当前 bundle。dmg 本身就是用户要"打开"的物件。
-    // 但校验 GitHub Release 元数据里的 SHA-256,防御 CDN 中间人/资产损坏。
-    let asset_name = dmg_name(channel, &version_info.version);
-    if let Err(e) = super::verify_oss_asset_sha256(&dmg_path_buf, &asset_name) {
-        // 校验失败时立即删除已下载文件,避免用户点击"安装"后打开损坏的 dmg。
-        let _ = async_fs::remove_file(&dmg_path_buf).await;
-        return Err(e);
-    }
+    verify_signed_dmg(channel, version_info, client, &dmg_path_buf).await?;
     Ok(DownloadReady::Yes)
+}
+
+/// Checks the downloaded DMG against the release's signed SHA-256, and deletes it when the check
+/// fails, so that nothing installs it.
+async fn verify_signed_dmg(
+    channel: Channel,
+    version_info: &VersionInfo,
+    client: &http_client::Client,
+    dmg: &Path,
+) -> Result<()> {
+    let url = update_url(channel, &version_info.version);
+    if let Err(err) = super::verify_signed_download(client, &url, dmg).await {
+        let _ = async_fs::remove_file(dmg).await;
+        return Err(err);
+    }
+    Ok(())
+}
+
+/// Puts the app inside the DMG at `dmg`, a package the user picked, where a downloaded update's
+/// app waits to take the running app's place.
+pub(super) async fn stage_local_dmg(
+    dmg: &Path,
+    update_id: &str,
+    version_info: &VersionInfo,
+) -> Result<()> {
+    let channel = ChannelState::channel();
+    let bundle_path = PathBuf::from(get_bundle_path()?);
+    if needs_authorization(&bundle_path).await.unwrap_or(true) {
+        bail!(
+            "ZapNG may not write the folder it is in ({}); open the DMG and drag ZapNG into \
+             Applications instead",
+            bundle_path.parent().unwrap_or(&bundle_path).display()
+        );
+    }
+
+    async_fs::create_dir_all(get_download_dir(update_id)).await?;
+    let staged_dmg = dmg_path(&channel, version_info, update_id);
+    if dmg != staged_dmg {
+        async_fs::copy(dmg, &staged_dmg)
+            .await
+            .with_context(|| format!("could not copy {}", dmg.display()))?;
+    }
+    let mountpoint = mount_dmg(&staged_dmg, update_id).await?;
+    let target = temporary_target_path(channel, version_info, &staged_dmg)?;
+    let copied = copy_app_from_dmg(&channel, &mountpoint, &target).await;
+    if let Err(err) = unmount_dmg(mountpoint).await {
+        warp_errors::report_error!(&err.context("Error unmounting dmg for update"));
+    }
+    copied?;
+    verify_code_signature("bundle", &target).await
 }
 
 /// Apply the downloaded update.
@@ -570,6 +625,7 @@ async fn apply_update(channel: Channel, version_info: &VersionInfo, update_id: &
 
     log::info!("Setting installed version to {:?}", &version_info);
     log::info!("Applied update in {:?}", update_start.elapsed());
+    APPLIED_IN_PLACE.store(true, std::sync::atomic::Ordering::SeqCst);
 
     Ok(())
 }
@@ -674,6 +730,9 @@ async fn download_and_extract_binary(
     async_fs::create_dir_all(&download_dir).await?;
 
     let dmg_path = download_dmg(&channel, version_info, update_id, client, on_progress).await?;
+    if matches!(channel, Channel::Oss) {
+        verify_signed_dmg(channel, version_info, client, &dmg_path).await?;
+    }
 
     // Mount the downloaded dmg so we can copy out the binary.
     let mountpoint = mount_dmg(&dmg_path, update_id).await?;
@@ -690,7 +749,8 @@ async fn download_and_extract_binary(
     }
 
     // Ensure that the new app we just downloaded has both integrity (e.g. no corrupted files)
-    // and validity (it was signed by us).
+    // and validity (it was signed by us). ZapNG's own builds carry no Developer ID: the release's
+    // signature of the DMG has shown they are ours, and codesign checks that the copy is whole.
     // Store the executable path in a variable to prevent temporary value issues.
     let executable_path_buf = target.join(executable_path(channel));
     let verification_start = Instant::now();
@@ -892,7 +952,12 @@ fn update_url(channel: Channel, version: &str) -> String {
     )
 }
 
+/// The app's name inside the DMG. ZapNG's DMG holds `ZapNG.app`, while its other files are
+/// named `zap-ng`.
 fn app_name(channel: Channel) -> String {
+    if matches!(channel, Channel::Oss) {
+        return "ZapNG.app".to_owned();
+    }
     format!("{}.app", app_name_prefix(channel))
 }
 
