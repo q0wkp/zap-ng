@@ -244,6 +244,10 @@ pub fn initialize_app(app: &mut App) {
     app.add_singleton_model(voice_input::VoiceInput::new);
 
     app.add_singleton_model(|_| IgnoredSuggestionsModel::new(vec![]));
+    // Executing a command follows any ssh it runs (TerminalView::follow_typed_ssh).
+    app.add_singleton_model(|_| crate::ssh_profiles::SshProfiles::mock());
+    app.add_singleton_model(crate::ssh_profiles::SshAskpass::new);
+    app.add_singleton_model(crate::ssh_profiles::SshSessions::new);
     app.add_singleton_model(|_| TemplatableMCPServerManager::default());
     app.add_singleton_model(|ctx| {
         AIExecutionProfilesModel::new(&crate::LaunchMode::new_for_unit_test(), ctx)
