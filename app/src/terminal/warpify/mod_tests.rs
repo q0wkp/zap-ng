@@ -26,11 +26,15 @@ fn is_on_path(program: &str) -> bool {
         .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
 }
 
+/// Runs `command` in `shell` with `home` as the home directory, where the shell looks for its RC
+/// file.
 fn run_in_home(shell: &str, command: &str, home: &Path) {
     let status = Command::new(shell)
         .arg("-c")
         .arg(command)
         .env("HOME", home)
+        .env_remove("ZDOTDIR")
+        .env_remove("XDG_CONFIG_HOME")
         .stdin(Stdio::null())
         .status()
         .expect("the shell starts");
@@ -45,7 +49,8 @@ fn test_auto_warpify_snippet_names_the_rc_file_and_the_shell() {
     assert!(command.ends_with(">> ~/.zshrc"));
 }
 
-/// Running the snippet again leaves one copy of it in the RC file.
+/// Running the snippet again leaves one copy of it in the RC file, and the shell then reads the
+/// file without errors.
 #[test]
 fn test_auto_warpify_snippet_is_added_once() {
     for (shell_type, rc_file) in [
@@ -69,5 +74,22 @@ fn test_auto_warpify_snippet_is_added_once() {
         let rc = std::fs::read_to_string(&rc_path).unwrap();
         assert!(rc.starts_with("# the user's own settings\n"), "{rc}");
         assert_eq!(rc.matches("# Auto-Warpify").count(), 1, "{shell}: {rc}");
+
+        // An interactive shell that reads the RC file sends the hook.
+        let output = Command::new(shell)
+            .args(["-i", "-c", "true"])
+            .env("HOME", home.path())
+            .env_remove("ZDOTDIR")
+            .env_remove("XDG_CONFIG_HOME")
+            .stdin(Stdio::null())
+            .output()
+            .expect("the shell starts");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains("\x1bP$f{\"hook\": \"SourcedRcFileForWarp\"")
+                && stdout.contains("}}\x1b\\"),
+            "{shell} sent {stdout:?}, stderr {:?}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 }
