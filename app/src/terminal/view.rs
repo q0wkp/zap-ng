@@ -2546,6 +2546,9 @@ pub struct TerminalView {
     /// The zmx sessions on the host where the active block is attached to one, as last listed.
     /// The context menu offers to switch to them.
     zmx_sessions: Vec<String>,
+    /// The open context menu is the zmx chip's menu, which is filled again when the list of
+    /// sessions it was opened with is replaced.
+    zmx_menu_open: bool,
     active_block_metadata: Option<BlockMetadata>,
     /// Memoized result of `canonical_session_pwd_if_local`.
     canonical_session_pwd_cache: RefCell<Option<LocalSessionCanonicalPwdCache>>,
@@ -4180,6 +4183,7 @@ impl TerminalView {
             focus_handle: None,
             sessions,
             zmx_sessions: Vec::new(),
+            zmx_menu_open: false,
             remote_server_shimmer_handle: ShimmeringTextStateHandle::new(),
             active_block_metadata: None,
             canonical_session_pwd_cache: RefCell::new(None),
@@ -16054,11 +16058,25 @@ impl TerminalView {
         session.executes_commands_out_of_band().then_some(session)
     }
 
+    /// The session that runs zmx's own commands beside the terminal: the one whose `zmx attach`
+    /// block is attached, on the host where the zmx sessions are. Once the shell inside the zmx
+    /// session is warpified, the active block runs in that shell instead, which can only type
+    /// commands into itself.
+    fn zmx_command_session(&self, ctx: &AppContext) -> Option<Arc<Session>> {
+        let attaching = self
+            .model
+            .lock()
+            .zmx_attaching_session()
+            .and_then(|id| self.sessions.as_ref(ctx).get(id))
+            .filter(|session| session.executes_commands_out_of_band());
+        attaching.or_else(|| self.out_of_band_session(ctx))
+    }
+
     /// Lists the zmx sessions of the host the active block is attached on, for the context menu.
     /// zmx names the session whenever a client attaches or is switched, which is when the list
     /// can have changed for this pane.
     fn refresh_zmx_sessions(&mut self, ctx: &mut ViewContext<Self>) {
-        let Some(session) = self.out_of_band_session(ctx) else {
+        let Some(session) = self.zmx_command_session(ctx) else {
             self.zmx_sessions.clear();
             return;
         };
@@ -16097,6 +16115,12 @@ impl TerminalView {
                 self.context_menu_items(&menu_source, ctx)
             }
             ContextMenuType::AltScreen { .. } => self.rebuild_alt_screen_context_menu_items(ctx),
+            ContextMenuType::Input { .. } if self.zmx_menu_open => {
+                let Some(items) = self.zmx_menu_items() else {
+                    return;
+                };
+                items
+            }
             ContextMenuType::Input { .. } => self.input_context_menu_items(ctx),
             ContextMenuType::Prompt { .. }
             | ContextMenuType::OneKeyPrompt
@@ -16111,8 +16135,6 @@ impl TerminalView {
         ctx.notify();
     }
 
-    /// Asks the zmx client running in the active block to switch to the session `target`.
-    /// The menu of the zmx chip: the other sessions to switch to, and detaching.
     /// Redraws the footers that show the zmx session chip, which are views of their own and
     /// would otherwise go on showing the session the terminal was in when they last drew.
     fn redraw_zmx_chips(&mut self, ctx: &mut ViewContext<Self>) {
@@ -16129,10 +16151,26 @@ impl TerminalView {
         ctx.notify();
     }
 
+    /// Opens the zmx chip's menu with the sessions as last listed, and lists them again: the
+    /// menu is filled again when the new list arrives.
     fn show_zmx_menu(&mut self, position: Vector2F, ctx: &mut ViewContext<Self>) {
-        let Some(current) = self.model.lock().zmx_session().map(str::to_owned) else {
+        let Some(items) = self.zmx_menu_items() else {
             return;
         };
+        self.show_context_menu(
+            ContextMenuState {
+                menu_type: ContextMenuType::Input { position },
+            },
+            items,
+            ctx,
+        );
+        self.zmx_menu_open = true;
+        self.refresh_zmx_sessions(ctx);
+    }
+
+    /// The items of the zmx chip's menu: the other sessions to switch to, and detaching.
+    fn zmx_menu_items(&self) -> Option<Vec<MenuItem<TerminalAction>>> {
+        let current = self.model.lock().zmx_session().map(str::to_owned)?;
         let mut items: Vec<MenuItem<TerminalAction>> = self
             .zmx_sessions
             .iter()
@@ -16157,20 +16195,15 @@ impl TerminalView {
                 ))
                 .into_item(),
         );
-        self.show_context_menu(
-            ContextMenuState {
-                menu_type: ContextMenuType::Input { position },
-            },
-            items,
-            ctx,
-        );
+        Some(items)
     }
 
+    /// Asks the zmx client attached to the session to switch to the session `target`.
     fn switch_zmx_session(&mut self, target: &str, ctx: &mut ViewContext<Self>) {
         let Some(current) = self.model.lock().zmx_session().map(str::to_owned) else {
             return;
         };
-        let Some(session) = self.out_of_band_session(ctx) else {
+        let Some(session) = self.zmx_command_session(ctx) else {
             return;
         };
         let command = zmx::switch_session_command(&current, target);

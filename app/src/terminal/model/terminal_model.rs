@@ -1993,6 +1993,11 @@ impl TerminalModel {
         self.zmx_session.as_deref()
     }
 
+    /// The shell session whose `zmx attach` block is attached to the zmx session, if any.
+    pub fn zmx_attaching_session(&self) -> Option<SessionId> {
+        self.zmx_attaching_session
+    }
+
     pub fn is_alt_screen_active(&self) -> bool {
         self.alt_screen_active
     }

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: marked the zmx chip's menu closed when another menu opens.
+
 use warp_core::send_telemetry_from_ctx;
 use warpui::{SingletonEntity, UpdateView};
 
@@ -328,6 +333,7 @@ impl TerminalView {
         items: Vec<MenuItem<TerminalAction>>,
         ctx: &mut ViewContext<Self>,
     ) {
+        self.zmx_menu_open = false;
         ctx.update_view(&self.context_menu, |context_menu, view_ctx| {
             context_menu.set_origin(menu_state.menu_type.origin());
             let width = match menu_state.menu_type {
