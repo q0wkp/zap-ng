@@ -258,6 +258,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_ssh_profiles_ui_zh_cn);
     register_test!(test_zh_cn_tour);
     register_test!(test_typed_ssh_toolbar);
+    register_test!(test_typed_ssh_zmx_tab_completions);
     register_test!(test_app_port_forwards);
 
     // Remote server integration tests
@@ -313,6 +314,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_can_bootstrap_local_bash_subshell);
     register_test!(test_can_bootstrap_local_fish_subshell);
     register_test!(test_can_bootstrap_local_zsh_subshell);
+    register_test!(test_tab_opens_completions_in_warpified_subshell);
     register_test!(test_can_bootstrap_remote_bash_subshell);
     register_test!(test_can_bootstrap_remote_zsh_subshell);
 

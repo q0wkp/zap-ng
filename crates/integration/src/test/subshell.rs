@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added a test of Tab completions in a warpified subshell; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use settings::Setting as _;
+use warp::integration_testing::input::{input_contains_string, tab_completions_menu_is_open};
 use warp::integration_testing::step::new_step_with_default_assertions;
 use warp::integration_testing::subshell::util::ssh_command;
 use warp::integration_testing::subshell::{
@@ -15,9 +17,12 @@ use warp::integration_testing::subshell::{
 };
 use warp::integration_testing::terminal::util::current_shell_starter_and_version;
 use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
-use warp::integration_testing::view_getters::single_input_view_for_tab;
+use warp::integration_testing::view_getters::{
+    single_input_view_for_tab, single_terminal_view_for_tab,
+};
 use warp::root_view::SubshellCommandArg;
 use warp::terminal::shell::ShellType;
+use warp::terminal::view::TerminalAction;
 use warp::terminal::warpify::settings::AddedSubshellCommands;
 use warpui_core::integration::{AssertionOutcome, TestStep};
 use warpui_core::windowing::state::ApplicationStage;
@@ -52,6 +57,60 @@ macro_rules! generate_can_bootstrap_local_subshell_for_shell {
 generate_can_bootstrap_local_subshell_for_shell!(test_can_bootstrap_local_bash_subshell, "bash");
 generate_can_bootstrap_local_subshell_for_shell!(test_can_bootstrap_local_fish_subshell, "fish");
 generate_can_bootstrap_local_subshell_for_shell!(test_can_bootstrap_local_zsh_subshell, "zsh");
+
+/// In a warpified subshell, Tab after `cd ` opens the completions menu, as in the shell it was
+/// started from, and inserts nothing into the input.
+pub fn test_tab_opens_completions_in_warpified_subshell() -> Builder {
+    new_builder()
+        .use_tmp_filesystem_for_test_root_directory()
+        .set_should_run_test(skip_if_powershell_core_2303)
+        .with_setup(|utils| {
+            let dir = utils.test_dir();
+            std::fs::create_dir(dir.join("foo")).expect("must be able to create dirs for test");
+        })
+        .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
+        .with_step(
+            enter_local_subshell_command("bash").set_post_step_pause(Duration::from_secs(2)),
+        )
+        // ZapNG offers Warpify in the footer, not in the banner Ctrl-I answers.
+        .with_step(
+            TestStep::new("Warpify the subshell").with_action(|app, window_id, _| {
+                let terminal = single_terminal_view_for_tab(app, window_id, 0);
+                app.dispatch_typed_action(
+                    window_id,
+                    &[terminal.id()],
+                    &TerminalAction::TriggerSubshellBootstrap,
+                );
+            }),
+        )
+        .with_step(
+            TestStep::new("Screenshot subshell-warpified")
+                .set_post_step_pause(Duration::from_secs(3))
+                .with_take_screenshot("subshell-warpified"),
+        )
+        .with_step(assert_subshell_is_bootstrapped(0, 0))
+        .with_step(
+            new_step_with_default_assertions("Type cd in the subshell's input")
+                .with_typed_characters(&["cd "])
+                .add_named_assertion("Input holds cd", input_contains_string(0, "cd ".into())),
+        )
+        .with_step(
+            new_step_with_default_assertions("Press Tab")
+                .with_keystrokes(&["tab"])
+                .add_named_assertion(
+                    "The completions menu is open",
+                    tab_completions_menu_is_open(0, true),
+                )
+                .add_named_assertion(
+                    "Tab inserted nothing",
+                    input_contains_string(0, "cd ".into()),
+                ),
+        )
+        .with_step(
+            TestStep::new("Screenshot subshell-tab-completions")
+                .with_take_screenshot("subshell-tab-completions"),
+        )
+}
 
 macro_rules! generate_can_bootstrap_remote_subshell_for_shell {
     ($fn_name:ident, $shell:literal) => {

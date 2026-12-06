@@ -16,7 +16,9 @@ use warpui::{async_assert, App, SingletonEntity, WindowId};
 use zap_ng_ssh_manager::profiles::{ForwardType, ForwardedPort, SessionState, TypedKind};
 
 use super::step::{first_view, press, shot, toolbar};
+use crate::integration_testing::input::{input_contains_string, tab_completions_menu_is_open};
 use crate::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use crate::integration_testing::view_getters::single_input_view_for_tab;
 use crate::sftp_manager::SftpBrowserView;
 use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
 use crate::ssh_profiles::zmx_sessions::ZmxListing;
@@ -362,5 +364,133 @@ pub fn typed_ssh_steps(tag: &str) -> Vec<TestStep> {
     ));
     steps.push(shot(tag, "typed-09-forwards-only-open"));
     steps.extend(exit_and_wait_ended("\u{3}"));
+    steps
+}
+
+/// The zmx the test runs on the host: the first `zmx` on the test's own PATH.
+pub fn test_zmx() -> Option<PathBuf> {
+    std::env::var_os("PATH")
+        .into_iter()
+        .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+        .map(|directory| directory.join("zmx"))
+        .find(|candidate| candidate.is_file())
+}
+
+/// The directory the test's zmx keeps its sessions in, apart from the user's own.
+fn test_zmx_dir() -> PathBuf {
+    LOCAL_SSHD
+        .get()
+        .expect("the test's sshd runs")
+        .directory
+        .join("zmx")
+}
+
+/// The zmx session the test attaches to.
+const TEST_ZMX_SESSION: &str = "zap-ng-test";
+
+/// Ends the test's zmx session, whose server would otherwise outlive the test.
+pub fn kill_test_zmx_session() {
+    let (Some(zmx), Some(_)) = (test_zmx(), LOCAL_SSHD.get()) else {
+        return;
+    };
+    let _ = Command::new(zmx)
+        .args(["kill", TEST_ZMX_SESSION])
+        .env("ZMX_DIR", test_zmx_dir())
+        .env("ZMX_SESSION_PREFIX", "")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// Types the `ssh`, attaches to a zmx session in the remote shell and waits until ZapNG has
+/// warpified the shell inside it; then Tab after `cd ` in the input opens the completions
+/// menu and inserts nothing.
+pub fn typed_zmx_tab_steps(tag: &str) -> Vec<TestStep> {
+    let zmx = test_zmx().expect("the test finds zmx");
+    let attach = format!(
+        "ZMX_DIR={} ZMX_SESSION_PREFIX= {} attach {TEST_ZMX_SESSION}\r",
+        test_zmx_dir().display(),
+        zmx.display()
+    );
+    let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
+    steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    steps.extend([
+        TestStep::new("Attach to a zmx session in the remote shell")
+            .with_action(move |app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    let attach = attach.clone();
+                    terminal.update(app, |view, ctx| view.write_to_pty(attach.into_bytes(), ctx));
+                }
+            })
+            .set_post_step_pause(Duration::from_millis(300)),
+        TestStep::new("Let zmx start").set_post_step_pause(Duration::from_secs(5)),
+        shot(tag, "zmx-00-attached"),
+        TestStep::new("Wait for the shell in the zmx session to be warpified")
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the zmx state", |app, window_id| {
+                let terminal = first_view::<TerminalView>(app, window_id);
+                let state = app.read(|ctx| {
+                    terminal.map(|terminal| {
+                        let model = terminal.as_ref(ctx).model.lock();
+                        let active = model.block_list().active_block();
+                        format!(
+                            "session {:?}, foreground {:?}, bootstrapped {}, active block's \
+                             session {:?}, attaching session {:?}, command {:?}",
+                            model.zmx_session(),
+                            model.zmx_foreground(),
+                            model.block_list().is_bootstrapped(),
+                            active.session_id(),
+                            model.zmx_attaching_session(),
+                            active.command_to_string(),
+                        )
+                    })
+                });
+                eprintln!("--- zmx state: {state:?}");
+                print_logs(app, window_id)
+            })
+            .add_named_assertion("the zmx shell is warpified", |app, window_id| {
+                let terminal = first_view::<TerminalView>(app, window_id);
+                let state = app.read(|ctx| {
+                    terminal.map(|terminal| {
+                        let model = terminal.as_ref(ctx).model.lock();
+                        let active = model.block_list().active_block();
+                        (
+                            model.zmx_session().map(str::to_owned),
+                            model.block_list().is_bootstrapped(),
+                            active.session_id().is_some()
+                                && active.session_id() != model.zmx_attaching_session(),
+                        )
+                    })
+                });
+                async_assert!(
+                    state == Some((Some(TEST_ZMX_SESSION.to_owned()), true, true)),
+                    "Expected the shell in the zmx session to be warpified, found {state:?}"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, "zmx-01-warpified"),
+        TestStep::new("Focus the input").with_action(|app, window_id, _| {
+            let input = single_input_view_for_tab(app, window_id, 0);
+            input.update(app, |_, ctx| ctx.focus_self());
+        }),
+        TestStep::new("Type cd")
+            .with_typed_characters(&["cd "])
+            .set_post_step_pause(Duration::from_millis(300))
+            .add_named_assertion("the input holds cd", input_contains_string(0, "cd ".into())),
+        TestStep::new("Press Tab")
+            .with_keystrokes(&["tab"])
+            .set_timeout(Duration::from_secs(10))
+            .add_named_assertion(
+                "the completions menu is open",
+                tab_completions_menu_is_open(0, true),
+            )
+            .add_named_assertion(
+                "Tab inserted nothing",
+                input_contains_string(0, "cd ".into()),
+            )
+            .set_on_failure_handler("print the logs", print_logs),
+        shot(tag, "zmx-02-tab"),
+    ]);
     steps
 }
