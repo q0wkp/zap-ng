@@ -82,7 +82,10 @@ pub fn subshell_bootstrap_success_block_bytes(
                     .trim_ascii_end()
                     .to_owned()
                     .to_vec(),
+                // The snippet first checks whether the RC file already has it, so that
+                // running it again doesn't append a second copy.
                 vec![
+                    rc_file_path.unwrap_or("<Your RC file>").to_owned(),
                     shell_type.name().to_owned(),
                     rc_file_path.unwrap_or("<Your RC file>").to_owned(),
                 ],
@@ -118,3 +121,7 @@ fn replace_template_chars_with_arguments(
     }
     templated_bytes
 }
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;
