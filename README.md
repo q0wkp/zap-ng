@@ -178,6 +178,15 @@ Releases are built for:
 - Linux: x86_64
 - macOS: aarch64 and x86_64
 
+On macOS, ZapNG offers to open folders, shell scripts and executables, and claims no text or source files. If your
+Mac opens such files (yaml, json, Markdown, source code) with ZapNG, this hands them back to an editor, the first
+installed of VSCodium, Visual Studio Code, Cursor, Zed, Sublime Text, BBEdit and TextEdit, or the one you name with
+`--to <BUNDLE_ID>` after `bash -s --`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/q0wkp/zap-ng/main/script/macos/reset_file_associations | bash
+```
+
 Windows is intentionally not supported, since I don't use ZapNG on Windows. If you want Windows support back, you
 are welcome to do it in a fork of your own: [WINDOWS_REMOVAL.csv](WINDOWS_REMOVAL.csv) lists the commits and pull
 requests that removed the Windows code and, for each file, where the commit changed it, which you may find helpful.
