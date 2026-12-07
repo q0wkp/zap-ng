@@ -82,7 +82,7 @@ fn switch_command_names_the_client_inside_the_current_session() {
     std::fs::write(
         &fake,
         format!(
-            "#!/bin/sh\nprintf '%s|%s|%s|%s|%s\\n' \"$ZMX_SESSION\" \"$ZMX_CLIENT\" \"${{ZMX_SESSION_PREFIX-unset}}\" \"$1\" \"$2\" > '{}'\n",
+            "#!/bin/sh\n[ \"$1\" = help ] && {{ echo '  ZMX_CLIENT  Client id'; exit 0; }}\nprintf '%s|%s|%s|%s|%s\\n' \"$ZMX_SESSION\" \"$ZMX_CLIENT\" \"${{ZMX_SESSION_PREFIX-unset}}\" \"$1\" \"$2\" > '{}'\n",
             record.display()
         ),
     )
@@ -97,6 +97,7 @@ fn switch_command_names_the_client_inside_the_current_session() {
         .env("PATH", format!("{}:/usr/bin:/bin", dir.path().display()))
         .env("HOME", dir.path())
         .env("ZMX_SESSION_PREFIX", "pfx-")
+        .stdin(std::process::Stdio::null())
         .status()
         .unwrap();
 
@@ -231,4 +232,38 @@ fn other_foreground_programs_are_not_warpified() {
     for program in ["pwsh", "vim", "claude", "bashtop", ""] {
         assert_eq!(warpifiable_shell(program), None, "{program}");
     }
+}
+
+/// A zmx whose help does not list `ZMX_CLIENT` is not asked to switch: it would move the leader.
+#[cfg(unix)]
+#[test]
+fn switch_command_fails_on_a_zmx_that_does_not_know_the_client() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let fake = dir.path().join("zmx");
+    let record = dir.path().join("record");
+    std::fs::write(
+        &fake,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = help ] && {{ echo '  ZMX_SESSION  Session name'; exit 0; }}\necho \"$1\" > '{}'\n",
+            record.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    // `-l` would read the user's own profile; the test only needs the script.
+    let command = switch_client_command("dev", "3", "other").replacen("sh -lc", "sh -c", 1);
+    let status = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .env("PATH", format!("{}:/usr/bin:/bin", dir.path().display()))
+        .env("HOME", dir.path())
+        .stdin(std::process::Stdio::null())
+        .status()
+        .unwrap();
+
+    assert!(!status.success());
+    assert!(!record.exists(), "zmx was asked to attach");
 }
