@@ -388,13 +388,25 @@ fn test_zmx_dir() -> PathBuf {
 /// The zmx session the test attaches to.
 const TEST_ZMX_SESSION: &str = "zap-ng-test";
 
-/// Ends the test's zmx session, whose server would otherwise outlive the test.
+/// The zmx session the switch test moves the terminal to.
+const TEST_ZMX_TARGET: &str = "zap-ng-test-2";
+
+/// The other zmx client the switch test attaches to the test's session.
+static OTHER_ZMX_CLIENT: std::sync::Mutex<Option<std::process::Child>> =
+    std::sync::Mutex::new(None);
+
+/// Ends the test's zmx sessions, whose servers would otherwise outlive the test, and the other
+/// client the switch test started.
 pub fn kill_test_zmx_session() {
+    if let Some(mut child) = OTHER_ZMX_CLIENT.lock().ok().and_then(|mut c| c.take()) {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
     let (Some(zmx), Some(_)) = (test_zmx(), LOCAL_SSHD.get()) else {
         return;
     };
     let _ = Command::new(zmx)
-        .args(["kill", TEST_ZMX_SESSION])
+        .args(["kill", TEST_ZMX_SESSION, TEST_ZMX_TARGET])
         .env("ZMX_DIR", test_zmx_dir())
         .env("ZMX_SESSION_PREFIX", "")
         .stdin(Stdio::null())
@@ -403,15 +415,48 @@ pub fn kill_test_zmx_session() {
         .status();
 }
 
+/// The number of clients zmx lists for the test's session `name`.
+fn test_zmx_clients(name: &str) -> Option<u32> {
+    let output = Command::new(test_zmx()?)
+        .arg("list")
+        .env("ZMX_DIR", test_zmx_dir())
+        .env("ZMX_SESSION_PREFIX", "")
+        .env_remove("ZMX_SESSION")
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    let listing = String::from_utf8_lossy(&output.stdout);
+    let line = listing
+        .lines()
+        .find(|line| line.contains(&format!("name={name}\t")))?;
+    line.split('\t')
+        .find_map(|field| field.strip_prefix("clients="))
+        .and_then(|count| count.parse().ok())
+}
+
+/// The zmx session the terminal reports being attached to.
+fn reported_zmx_session(app: &mut App, window_id: WindowId) -> Option<String> {
+    let terminal = first_view::<TerminalView>(app, window_id)?;
+    app.read(|ctx| {
+        terminal
+            .as_ref(ctx)
+            .model
+            .lock()
+            .zmx_session()
+            .map(str::to_owned)
+    })
+}
+
 /// Types the `ssh`, attaches to a zmx session in the remote shell and waits until ZapNG has
-/// warpified the shell inside it; then Tab after `cd ` in the input opens the completions
-/// menu and inserts nothing.
-pub fn typed_zmx_tab_steps(tag: &str) -> Vec<TestStep> {
+/// warpified the shell inside it.
+fn attach_test_zmx_steps(tag: &str) -> Vec<TestStep> {
     let zmx = test_zmx().expect("the test finds zmx");
+    // As a user's shell has it: zmx on the PATH, so that a switch can run it by name.
+    let bin = zmx.parent().expect("zmx is in a directory");
     let attach = format!(
-        "ZMX_DIR={} ZMX_SESSION_PREFIX= {} attach {TEST_ZMX_SESSION}\r",
+        "export ZMX_DIR={} PATH={}:$PATH; ZMX_SESSION_PREFIX= zmx attach {TEST_ZMX_SESSION}\r",
         test_zmx_dir().display(),
-        zmx.display()
+        bin.display()
     );
     let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
     steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
@@ -470,6 +515,16 @@ pub fn typed_zmx_tab_steps(tag: &str) -> Vec<TestStep> {
             })
             .set_post_step_pause(Duration::from_secs(1)),
         shot(tag, "zmx-01-warpified"),
+    ]);
+    steps
+}
+
+/// Types the `ssh`, attaches to a zmx session in the remote shell and waits until ZapNG has
+/// warpified the shell inside it; then Tab after `cd ` in the input opens the completions
+/// menu and inserts nothing.
+pub fn typed_zmx_tab_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = attach_test_zmx_steps(tag);
+    steps.extend([
         TestStep::new("Focus the input").with_action(|app, window_id, _| {
             let input = single_input_view_for_tab(app, window_id, 0);
             input.update(app, |_, ctx| ctx.focus_self());
@@ -491,6 +546,104 @@ pub fn typed_zmx_tab_steps(tag: &str) -> Vec<TestStep> {
             )
             .set_on_failure_handler("print the logs", print_logs),
         shot(tag, "zmx-02-tab"),
+    ]);
+    steps
+}
+
+/// Starts a second zmx client on the test's session, in a terminal of its own, that types a
+/// key: it becomes the session's leader, as a terminal left attached elsewhere is.
+fn start_other_zmx_client() {
+    let zmx = test_zmx().expect("the test finds zmx");
+    let script = r#"
+import os, pty, select, subprocess, sys, time
+master, slave = pty.openpty()
+env = {k: v for k, v in os.environ.items() if k != "ZMX_SESSION"}
+p = subprocess.Popen(sys.argv[1:], stdin=slave, stdout=slave, stderr=slave, env=env)
+time.sleep(2)
+os.write(master, b"\x05")
+while p.poll() is None:
+    if select.select([master], [], [], 0.2)[0]:
+        os.read(master, 65536)
+"#;
+    let child = Command::new("python3")
+        .args(["-c", script])
+        .arg(&zmx)
+        .args(["attach", TEST_ZMX_SESSION])
+        .env("ZMX_DIR", test_zmx_dir())
+        .env("ZMX_SESSION_PREFIX", "")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("python3 runs");
+    *OTHER_ZMX_CLIENT.lock().expect("the client's lock") = Some(child);
+}
+
+/// With a second client attached to the test's zmx session and leading it, switching the
+/// terminal to another session from its zmx menu moves the terminal, not the other client.
+pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = attach_test_zmx_steps(tag);
+    steps.extend([
+        TestStep::new("Attach a second client that leads the session")
+            .with_action(|_, _, _| start_other_zmx_client())
+            .set_timeout(Duration::from_secs(15))
+            .add_named_assertion("the session has two clients", |_, _| {
+                let clients = test_zmx_clients(TEST_ZMX_SESSION);
+                async_assert!(
+                    clients == Some(2),
+                    "Expected two clients, found {clients:?}"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(3)),
+        TestStep::new("Switch to another session from the zmx menu")
+            .with_action(|app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    terminal.update(app, |view, ctx| {
+                        view.switch_zmx_session(TEST_ZMX_TARGET, ctx)
+                    });
+                }
+            })
+            .set_timeout(Duration::from_secs(30))
+            .add_named_assertion("the terminal is in the other session", |app, window_id| {
+                let session = reported_zmx_session(app, window_id);
+                async_assert!(
+                    session.as_deref() == Some(TEST_ZMX_TARGET),
+                    "Expected the terminal in {TEST_ZMX_TARGET}, found {session:?}"
+                )
+            })
+            .add_named_assertion("the other client stayed", |_, _| {
+                let clients = test_zmx_clients(TEST_ZMX_SESSION);
+                async_assert!(
+                    clients == Some(1),
+                    "Expected one client left, found {clients:?}"
+                )
+            })
+            .set_on_failure_handler("print the switch state", |app, window_id| {
+                let session = reported_zmx_session(app, window_id);
+                let terminal = first_view::<TerminalView>(app, window_id);
+                let state = app.read(|ctx| {
+                    terminal.map(|terminal| {
+                        let view = terminal.as_ref(ctx);
+                        let pending = view.has_pending_command_or_awaiting_completion(ctx);
+                        let input = view.input().as_ref(ctx).buffer_text(ctx);
+                        let model = view.model.lock();
+                        let active = model.block_list().active_block();
+                        format!(
+                            "pending {pending}, input {input:?}, active block {:?} finished {}",
+                            active.command_to_string(),
+                            active.finished(),
+                        )
+                    })
+                });
+                eprintln!(
+                    "--- zmx switch state: session {session:?}, clients {:?} and {:?}, {state:?}",
+                    test_zmx_clients(TEST_ZMX_SESSION),
+                    test_zmx_clients(TEST_ZMX_TARGET),
+                );
+                print_logs(app, window_id)
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, "zmx-03-switched"),
     ]);
     steps
 }

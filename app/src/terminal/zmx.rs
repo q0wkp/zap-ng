@@ -48,17 +48,6 @@ pub fn parse_session_names(output: &str) -> Vec<String> {
         .collect()
 }
 
-/// The command that moves the client attached to `current` over to `target`. Inside a session
-/// (`ZMX_SESSION` set) `zmx attach` doesn't attach: it asks that session's client to switch, which
-/// is why this can run beside the terminal instead of in it. Both names are full session names,
-/// as zmx reports them, so the prefix zmx would add is cleared.
-pub fn switch_session_command(current: &str, target: &str) -> String {
-    sh_command(
-        "ZMX_SESSION=\"$1\" ZMX_SESSION_PREFIX= zmx attach \"$2\" >/dev/null 2>&1",
-        &[current, target],
-    )
-}
-
 /// The exit status of the commands below when zmx is not found on the host.
 pub const NOT_INSTALLED_STATUS: i32 = 127;
 

@@ -27,7 +27,9 @@ use repo_metadata::CanonicalizedPath;
 use warp_errors::report_if_error;
 use warp_util::remote_path::RemotePath;
 use warp_util::standardized_path::StandardizedPath;
-use zap_ng_ssh_manager::profiles::{saved_secrets, SavedSecret, SavedSecretKind};
+use zap_ng_ssh_manager::profiles::{
+    saved_secrets, zmx_reattach_line, SavedSecret, SavedSecretKind,
+};
 use zap_ng_ssh_manager::KeychainSecretStore;
 
 use crate::ai::block_context::BlockContext;
@@ -668,6 +670,9 @@ pub const ALIAS_EXPANSION_BANNER_SEEN_KEY: &str = "AliasExpansionBannerSeen";
 /// and triggering the warpification (subshell bootstrapping).
 /// Reached this number after experimenting with different values to find a reliable delay.
 const AUTO_WARPIFY_DELAY: u64 = 1000;
+
+/// How long a zmx client is given to detach before the shell it ran in is typed into.
+const ZMX_DETACH_DELAY_MS: u64 = 500;
 
 /// Binding names to be customized if the user indicates they prefer
 /// Emacs-style keybindings instead of IDE-style keybindings.
@@ -2503,6 +2508,9 @@ pub struct TerminalView {
     /// The open context menu is the zmx chip's menu, which is filled again when the list of
     /// sessions it was opened with is replaced.
     zmx_menu_open: bool,
+    /// The command that attaches this terminal to another zmx session, run in the shell the
+    /// zmx client ran in once the client has detached.
+    zmx_reattach_line: Option<String>,
     active_block_metadata: Option<BlockMetadata>,
     /// Memoized result of `canonical_session_pwd_if_local`.
     canonical_session_pwd_cache: RefCell<Option<LocalSessionCanonicalPwdCache>>,
@@ -4145,6 +4153,7 @@ impl TerminalView {
             sessions,
             zmx_sessions: Vec::new(),
             zmx_menu_open: false,
+            zmx_reattach_line: None,
             remote_server_shimmer_handle: ShimmeringTextStateHandle::new(),
             active_block_metadata: None,
             canonical_session_pwd_cache: RefCell::new(None),
@@ -11920,6 +11929,9 @@ impl TerminalView {
                     ctx.emit(Event::ZmxSessionAttached(session));
                     self.refresh_zmx_sessions(ctx);
                     self.maybe_warpify_zmx_shell(ctx);
+                } else if let Some(line) = self.zmx_reattach_line.take() {
+                    // The client detached for a switch: the shell it ran in attaches again.
+                    self.execute_command_or_set_pending(&line, ctx);
                 }
                 self.redraw_zmx_chips(ctx);
             }
@@ -16109,23 +16121,50 @@ impl TerminalView {
         Some(items)
     }
 
-    /// Asks the zmx client attached to the session to switch to the session `target`.
-    fn switch_zmx_session(&mut self, target: &str, ctx: &mut ViewContext<Self>) {
-        let Some(current) = self.model.lock().zmx_session().map(str::to_owned) else {
+    /// Moves this terminal to the zmx session `target` as a user does by hand: its own zmx
+    /// client detaches, and the shell it ran in attaches to `target`. A switch asked of zmx
+    /// beside the terminal would move the session's leader, the client that typed last, which
+    /// need not be this one.
+    pub(crate) fn switch_zmx_session(&mut self, target: &str, ctx: &mut ViewContext<Self>) {
+        if self
+            .model
+            .lock()
+            .zmx_session()
+            .is_none_or(|current| current == target)
+        {
             return;
+        }
+        let line = zmx_reattach_line(target);
+        let attached_in_a_block = self.zmx_attach_is_a_block();
+        if attached_in_a_block {
+            self.zmx_reattach_line = Some(line.clone());
+        }
+        // zmx's own key for detaching the client it is typed into.
+        self.write_to_pty(vec![0x1c], ctx);
+        if !attached_in_a_block {
+            // The shell the client ran in has no blocks, so nothing tells when the client has
+            // left: the line is typed into it once the client has had time to.
+            let _ = ctx.spawn(
+                Timer::after(Duration::from_millis(ZMX_DETACH_DELAY_MS)),
+                move |me, _, ctx| me.write_to_pty(format!("{line}\r").into_bytes(), ctx),
+            );
+        }
+    }
+
+    /// Whether the terminal attached to its zmx session in a block of its own, a `zmx attach`
+    /// run by a shell ZapNG knows, whose end tells that the client has left.
+    fn zmx_attach_is_a_block(&self) -> bool {
+        let model = self.model.lock();
+        let Some(attaching) = model.zmx_attaching_session() else {
+            return false;
         };
-        let Some(session) = self.zmx_command_session(ctx) else {
-            return;
-        };
-        let command = zmx::switch_session_command(&current, target);
-        ctx.spawn(
-            async move { session.execute_command(&command, None, None).await },
-            |_, output, _| {
-                if let Err(err) = output {
-                    log::warn!("Failed to switch zmx session: {err:#}");
-                }
-            },
-        );
+        model
+            .block_list()
+            .blocks()
+            .iter()
+            .rev()
+            .find(|block| block.session_id() == Some(attaching))
+            .is_some_and(|block| zmx::runs_attach(&block.command_to_string()))
     }
 
     fn input_is_on_git_branch(&self, model: &TerminalModel) -> bool {

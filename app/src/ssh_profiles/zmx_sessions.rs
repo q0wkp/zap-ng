@@ -62,7 +62,6 @@ pub enum ZmxListing {
 pub enum ZmxOperation {
     Kill,
     Detach,
-    Switch,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -351,20 +350,6 @@ impl ZmxSessions {
     ) {
         let command = zmx::detach_session_command(name);
         self.change(host, route, name, ZmxOperation::Detach, command, ctx);
-    }
-
-    /// Moves the clients attached to the session `current` of `host` over to `target`,
-    /// which zmx creates when there is none of that name.
-    pub fn switch(
-        &mut self,
-        host: ZmxHost,
-        route: ZmxRoute,
-        current: &str,
-        target: &str,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let command = zmx::switch_session_command(current, target);
-        self.change(host, route, target, ZmxOperation::Switch, command, ctx);
     }
 
     fn change(

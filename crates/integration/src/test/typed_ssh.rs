@@ -20,7 +20,8 @@ use std::time::Duration;
 
 use warp::integration_testing::ssh_profiles::{
     can_start_local_sshd, kill_test_zmx_session, start_in_english, start_local_sshd,
-    stop_local_sshd, test_zmx, typed_ssh_steps, typed_zmx_tab_steps, wait_for_workspace,
+    stop_local_sshd, test_zmx, typed_ssh_steps, typed_zmx_switch_steps, typed_zmx_tab_steps,
+    wait_for_workspace,
 };
 
 use crate::Builder;
@@ -71,4 +72,31 @@ pub fn test_typed_ssh_zmx_tab_completions() -> Builder {
         })
         .with_step(wait_for_workspace())
         .with_steps(typed_zmx_tab_steps("en"))
+}
+
+/// Switching a terminal to another zmx session from its zmx menu, while a second client that
+/// leads the session is attached to it, reached by an `ssh` typed to the test's sshd. Runs
+/// where a `zmx` and `python3` are on the test's PATH.
+pub fn test_typed_ssh_zmx_switch() -> Builder {
+    start_in_english();
+    let can_run = || can_start_local_sshd() && test_zmx().is_some();
+    if can_run() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-typed-zmx-switch-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(3 * 60))
+        .with_cleanup(|_| {
+            kill_test_zmx_session();
+            stop_local_sshd();
+        })
+        .with_step(wait_for_workspace())
+        .with_steps(typed_zmx_switch_steps("en"))
 }

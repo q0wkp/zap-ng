@@ -495,21 +495,24 @@ impl SshSessionToolbar {
         }
     }
 
-    /// Moves this tab to the zmx session `name`: the zmx client the tab runs is switched
-    /// over, beside the terminal, or the tab's shell attaches to it.
+    /// Moves this tab to the zmx session `name`: the zmx client the tab runs detaches and its
+    /// shell attaches to `name`, or the tab's shell attaches to it.
     fn switch_zmx(&mut self, name: &str, ctx: &mut ViewContext<Self>) {
         let current = self.own_zmx_session(ctx);
         if current.as_deref() == Some(name) {
             self.close_zmx(ctx);
             return;
         }
-        match (current, self.zmx_host(ctx), self.zmx_route(ctx)) {
-            (Some(current), Some(host), Some(route)) => {
-                ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| {
-                    sessions.switch(host, route, &current, name, ctx);
-                });
+        match (current, self.zmx_route(ctx)) {
+            (Some(_), _) => {
+                if let Some(terminal) =
+                    SshSessions::as_ref(ctx).terminal_view(self.terminal_id, ctx)
+                {
+                    let name = name.to_string();
+                    terminal.update(ctx, |view, ctx| view.switch_zmx_session(&name, ctx));
+                }
             }
-            (None, _, Some(_)) => {
+            (None, Some(_)) => {
                 let id = self.terminal_id;
                 let line = zmx_reattach_line(name);
                 SshSessions::handle(ctx).update(ctx, |sessions, ctx| {
