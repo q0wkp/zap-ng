@@ -16121,32 +16121,29 @@ impl TerminalView {
         Some(items)
     }
 
-    /// Moves this terminal to the zmx session `target`. Where zmx reported the terminal's own
-    /// client, zmx is asked beside the terminal to switch that client. Otherwise it is done as
-    /// a user does by hand: the client detaches, and the shell it ran in attaches to `target`;
-    /// a switch asked of such a zmx would move the session's leader, the client that typed
-    /// last, which need not be this one.
+    /// The zmx session this terminal's client is in and the id zmx reported for that client,
+    /// which a switch asked of zmx beside the terminal names to move this client alone.
+    pub(crate) fn zmx_client(&self) -> Option<(String, String)> {
+        let model = self.model.lock();
+        Some((
+            model.zmx_session()?.to_owned(),
+            model.zmx_client()?.to_owned(),
+        ))
+    }
+
+    /// Moves this terminal to the zmx session `target` as a user does by hand: the client
+    /// detaches, and the shell it ran in attaches to `target`. A switch asked of zmx from here,
+    /// without a connection known to reach the host, could run on another machine; and one
+    /// that names no client moves the session's leader, the client that typed last, which
+    /// need not be this one.
     pub(crate) fn switch_zmx_session(&mut self, target: &str, ctx: &mut ViewContext<Self>) {
-        let (current, client) = {
-            let model = self.model.lock();
-            let Some(current) = model.zmx_session().filter(|current| *current != target) else {
-                return;
-            };
-            (current.to_owned(), model.zmx_client().map(str::to_owned))
-        };
-        if let Some(client) = client {
-            if let Some(session) = self.zmx_command_session(ctx) {
-                let command = zmx::switch_client_command(&current, &client, target);
-                ctx.spawn(
-                    async move { session.execute_command(&command, None, None).await },
-                    |_, output, _| {
-                        if let Err(err) = output {
-                            log::warn!("Failed to switch zmx session: {err:#}");
-                        }
-                    },
-                );
-                return;
-            }
+        if self
+            .model
+            .lock()
+            .zmx_session()
+            .is_none_or(|current| current == target)
+        {
+            return;
         }
         let line = zmx_reattach_line(target);
         let attached_in_a_block = self.zmx_attach_is_a_block();

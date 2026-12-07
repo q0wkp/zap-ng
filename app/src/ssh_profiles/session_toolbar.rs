@@ -139,6 +139,9 @@ pub struct SshSessionToolbar {
     /// The zmx session the tab was in when the session was last looked at, so that the list
     /// is read again when the tab moves to another.
     seen_zmx_session: Option<String>,
+    /// The zmx session this tab's client is being moved to by its id, so that the tab falls
+    /// back to detaching and attaching when zmx could not move it.
+    zmx_switching: Option<String>,
     zmx_scroll: ClippedScrollStateHandle,
     /// Created on first use from `render`, kept so that a hover outlives its frame.
     mouse_states: RefCell<HashMap<String, MouseStateHandle>>,
@@ -388,6 +391,7 @@ impl SshSessionToolbar {
             zmx_name: String::new(),
             zmx_name_tried: false,
             seen_zmx_session: None,
+            zmx_switching: None,
             zmx_scroll: ClippedScrollStateHandle::default(),
             mouse_states: RefCell::new(HashMap::new()),
         }
@@ -448,6 +452,17 @@ impl SshSessionToolbar {
             ZmxSessionsEvent::Finished {
                 host,
                 name,
+                operation: ZmxOperation::Switch,
+                succeeded,
+            } if *host == own_host && self.zmx_switching.as_ref() == Some(name) => {
+                self.zmx_switching = None;
+                if !*succeeded {
+                    self.switch_in_terminal(name, ctx);
+                }
+            }
+            ZmxSessionsEvent::Finished {
+                host,
+                name,
                 operation: ZmxOperation::Detach,
                 succeeded: true,
             } if *host == own_host
@@ -504,12 +519,20 @@ impl SshSessionToolbar {
             return;
         }
         match (current, self.zmx_route(ctx)) {
-            (Some(_), _) => {
-                if let Some(terminal) =
-                    SshSessions::as_ref(ctx).terminal_view(self.terminal_id, ctx)
-                {
-                    let name = name.to_string();
-                    terminal.update(ctx, |view, ctx| view.switch_zmx_session(&name, ctx));
+            (Some(_), route) => {
+                // A zmx that names the tab's client moves it alone, over the tab's connection;
+                // an older one is left by detaching, the tab's shell attaching to `name`.
+                let client = SshSessions::as_ref(ctx)
+                    .terminal_view(self.terminal_id, ctx)
+                    .and_then(|terminal| terminal.as_ref(ctx).zmx_client());
+                match (client, route, self.zmx_host(ctx)) {
+                    (Some((current, client)), Some(route), Some(host)) => {
+                        self.zmx_switching = Some(name.to_string());
+                        ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| {
+                            sessions.switch_client(host, route, &current, &client, name, ctx)
+                        });
+                    }
+                    _ => self.switch_in_terminal(name, ctx),
                 }
             }
             (None, Some(_)) => {
@@ -522,6 +545,13 @@ impl SshSessionToolbar {
             _ => return,
         }
         self.close_zmx(ctx);
+    }
+
+    /// Moves this tab to the zmx session `name` from inside its terminal.
+    fn switch_in_terminal(&self, name: &str, ctx: &mut ViewContext<Self>) {
+        if let Some(terminal) = SshSessions::as_ref(ctx).terminal_view(self.terminal_id, ctx) {
+            terminal.update(ctx, |view, ctx| view.switch_zmx_session(name, ctx));
+        }
     }
 
     fn create_zmx(&mut self, ctx: &mut ViewContext<Self>) {

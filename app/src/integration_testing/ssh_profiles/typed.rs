@@ -67,11 +67,13 @@ pub fn start_local_sshd(directory: &Path) {
     )
     .expect("the client's key can be authorized");
     let port = free_port();
+    // ZMX_DIR reaches every session, so that the zmx commands ZapNG runs outside the terminal
+    // find the test's zmx sessions as the shell in it does.
     let config = format!(
         "Port {port}\nListenAddress 127.0.0.1\nHostKey {dir}/host\n\
          AuthorizedKeysFile {dir}/authorized_keys\nPidFile {dir}/sshd.pid\nUsePAM no\n\
          StrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n\
-         Subsystem sftp /usr/libexec/sftp-server\n",
+         Subsystem sftp /usr/libexec/sftp-server\nSetEnv ZMX_DIR={dir}/zmx\n",
         dir = directory.display()
     );
     std::fs::write(directory.join("sshd_config"), config).expect("the sshd's configuration");
@@ -595,54 +597,76 @@ pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
                 )
             })
             .set_post_step_pause(Duration::from_secs(3)),
-        TestStep::new("Switch to another session from the zmx menu")
-            .with_action(|app, window_id, _| {
-                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
-                    terminal.update(app, |view, ctx| {
-                        view.switch_zmx_session(TEST_ZMX_TARGET, ctx)
-                    });
-                }
-            })
-            .set_timeout(Duration::from_secs(30))
-            .add_named_assertion("the terminal is in the other session", |app, window_id| {
-                let session = reported_zmx_session(app, window_id);
-                async_assert!(
-                    session.as_deref() == Some(TEST_ZMX_TARGET),
-                    "Expected the terminal in {TEST_ZMX_TARGET}, found {session:?}"
-                )
-            })
-            .add_named_assertion("the other client stayed", |_, _| {
-                let clients = test_zmx_clients(TEST_ZMX_SESSION);
-                async_assert!(
-                    clients == Some(1),
-                    "Expected one client left, found {clients:?}"
-                )
-            })
-            .set_on_failure_handler("print the switch state", |app, window_id| {
-                let session = reported_zmx_session(app, window_id);
-                let terminal = first_view::<TerminalView>(app, window_id);
-                let state = app.read(|ctx| {
-                    terminal.map(|terminal| {
-                        let view = terminal.as_ref(ctx);
-                        let pending = view.has_pending_command_or_awaiting_completion(ctx);
-                        let input = view.input().as_ref(ctx).buffer_text(ctx);
-                        let model = view.model.lock();
-                        let active = model.block_list().active_block();
-                        format!(
-                            "pending {pending}, input {input:?}, active block {:?} finished {}",
-                            active.command_to_string(),
-                            active.finished(),
-                        )
+        // A zmx that names the terminal's client switches it by its id, an older one by
+        // detaching and attaching again.
+        TestStep::new("Say which way the switch goes").with_action(|app, window_id, _| {
+            let client = first_view::<TerminalView>(app, window_id)
+                .and_then(|terminal| app.read(|ctx| terminal.as_ref(ctx).zmx_client()));
+            eprintln!("--- switching the zmx client {client:?}");
+        }),
+        toolbar(
+            "Switch to another session from the zmx menu",
+            SshSessionToolbarAction::SwitchZmx(TEST_ZMX_TARGET.to_owned()),
+        )
+        .set_timeout(Duration::from_secs(30))
+        .add_named_assertion("the terminal is in the other session", |app, window_id| {
+            let session = reported_zmx_session(app, window_id);
+            async_assert!(
+                session.as_deref() == Some(TEST_ZMX_TARGET),
+                "Expected the terminal in {TEST_ZMX_TARGET}, found {session:?}"
+            )
+        })
+        .add_named_assertion("zmx moved the client by its id", |app, window_id| {
+            // Detaching and attaching again, the fallback, types the attach into the shell.
+            let typed = first_view::<TerminalView>(app, window_id).is_some_and(|terminal| {
+                app.read(|ctx| {
+                    let model = terminal.as_ref(ctx).model.lock();
+                    model.block_list().blocks().iter().any(|block| {
+                        block
+                            .command_to_string()
+                            .contains(&format!("attach {TEST_ZMX_TARGET}"))
                     })
-                });
-                eprintln!(
-                    "--- zmx switch state: session {session:?}, clients {:?} and {:?}, {state:?}",
-                    test_zmx_clients(TEST_ZMX_SESSION),
-                    test_zmx_clients(TEST_ZMX_TARGET),
-                );
-                print_logs(app, window_id)
-            })
-            .set_post_step_pause(Duration::from_secs(1)),
+                })
+            });
+            let client = first_view::<TerminalView>(app, window_id)
+                .and_then(|terminal| app.read(|ctx| terminal.as_ref(ctx).zmx_client()));
+            async_assert!(
+                client.is_none() || !typed,
+                "Expected zmx to move the client {client:?} without typing an attach"
+            )
+        })
+        .add_named_assertion("the other client stayed", |_, _| {
+            let clients = test_zmx_clients(TEST_ZMX_SESSION);
+            async_assert!(
+                clients == Some(1),
+                "Expected one client left, found {clients:?}"
+            )
+        })
+        .set_on_failure_handler("print the switch state", |app, window_id| {
+            let session = reported_zmx_session(app, window_id);
+            let terminal = first_view::<TerminalView>(app, window_id);
+            let state = app.read(|ctx| {
+                terminal.map(|terminal| {
+                    let view = terminal.as_ref(ctx);
+                    let pending = view.has_pending_command_or_awaiting_completion(ctx);
+                    let input = view.input().as_ref(ctx).buffer_text(ctx);
+                    let model = view.model.lock();
+                    let active = model.block_list().active_block();
+                    format!(
+                        "pending {pending}, input {input:?}, active block {:?} finished {}",
+                        active.command_to_string(),
+                        active.finished(),
+                    )
+                })
+            });
+            eprintln!(
+                "--- zmx switch state: session {session:?}, clients {:?} and {:?}, {state:?}",
+                test_zmx_clients(TEST_ZMX_SESSION),
+                test_zmx_clients(TEST_ZMX_TARGET),
+            );
+            print_logs(app, window_id)
+        })
+        .set_post_step_pause(Duration::from_secs(1)),
         shot(tag, "zmx-03-switched"),
     ]);
     steps
