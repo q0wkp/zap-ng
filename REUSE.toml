@@ -333,7 +333,7 @@ path = [
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: rewrote it to describe ZapNG, its configuration, plugins and licensing, moved the list of changes to CHANGES.csv, and dropped Windows and the -mod release tags; renamed the Warp and Zap names to ZapNG.
+# Modified by Tianyu (Sky) Lu in 2026: rewrote it to describe ZapNG, its configuration, plugins and licensing, moved the list of changes to CHANGES.tsv, and dropped Windows and the -mod release tags; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["README.md"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
@@ -500,7 +500,7 @@ SPDX-License-Identifier = "MIT AND AGPL-3.0-only"
 [[annotations]]
 path = [
     "README/README_CN.md",
-    "CHANGES.csv",
+    "CHANGES.tsv",
     "app/src/ai/agent_providers/prompts/tasks/explain_command_system.md",
     "crates/persistence/migrations/2026-11-01-000000_add_ssh_zmx_session/down.sql",
     "crates/persistence/migrations/2026-11-01-000000_add_ssh_zmx_session/up.sql",
