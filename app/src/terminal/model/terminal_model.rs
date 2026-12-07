@@ -484,6 +484,10 @@ pub struct TerminalModel {
     /// The zmx session the terminal is attached to, as zmx last reported it, if any.
     zmx_session: Option<String>,
 
+    /// The id zmx gave the terminal's own client of [`Self::zmx_session`], where zmx reports
+    /// one.
+    zmx_client: Option<String>,
+
     /// The shell session whose `zmx attach` block is attached to [`Self::zmx_session`]. Once the
     /// shell inside the zmx session is warpified, its own commands finish blocks of another
     /// session, and the attachment ends only when this session's block does.
@@ -1113,6 +1117,7 @@ impl TerminalModel {
             handled_exit: false,
             zmx_foreground: None,
             zmx_session: None,
+            zmx_client: None,
             zmx_attaching_session: None,
             zmx_warpified_session: None,
             env_var_collection_name: None,
@@ -2011,6 +2016,11 @@ impl TerminalModel {
         self.zmx_session.as_deref()
     }
 
+    /// The id of the terminal's own client of its zmx session, where zmx reported one.
+    pub fn zmx_client(&self) -> Option<&str> {
+        self.zmx_client.as_deref()
+    }
+
     /// The shell session whose `zmx attach` block is attached to the zmx session, if any.
     pub fn zmx_attaching_session(&self) -> Option<SessionId> {
         self.zmx_attaching_session
@@ -2336,6 +2346,7 @@ impl TerminalModel {
             let was_attached = self.zmx_session.is_some();
             self.zmx_foreground = None;
             self.zmx_session = None;
+            self.zmx_client = None;
             self.zmx_attaching_session = None;
             self.zmx_warpified_session = None;
             if was_attached {
@@ -3846,8 +3857,12 @@ impl ansi::Handler for TerminalModel {
                 .send_terminal_event(Event::ZmxForegroundReported);
         } else if name == zmx::SESSION_USER_VAR {
             self.zmx_session = Some(value);
+            // A zmx that reports its clients does so right after; another leaves none.
+            self.zmx_client = None;
             self.event_proxy
                 .send_terminal_event(Event::ZmxSessionReported);
+        } else if name == zmx::CLIENT_USER_VAR && self.zmx_session.is_some() {
+            self.zmx_client = Some(value);
         }
     }
 

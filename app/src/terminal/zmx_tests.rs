@@ -4,7 +4,7 @@
 use super::{
     age, attach_command, detach_session_command, is_valid_session_name, kill_session_command,
     list_details_command, list_sessions_command, parse_session_list, parse_session_names,
-    runs_attach, short_path, warpifiable_shell, Age, SessionInfo,
+    runs_attach, short_path, switch_client_command, warpifiable_shell, Age, SessionInfo,
 };
 use crate::terminal::shell::ShellType;
 
@@ -59,6 +59,52 @@ fn session_names_are_read_one_a_line() {
         vec!["dev".to_string(), "my build".to_string()]
     );
     assert!(parse_session_names("").is_empty());
+}
+
+#[test]
+fn switch_command_passes_its_arguments_quoted() {
+    let command = switch_client_command("dev", "3", "it's mine");
+    // The names never enter the script: it reads them as $1, $2 and $3.
+    assert!(command
+        .contains("ZMX_SESSION=\"$1\" ZMX_CLIENT=\"$2\" ZMX_SESSION_PREFIX= zmx attach \"$3\""));
+    assert!(command.ends_with("' sh dev 3 'it'\\''s mine'"), "{command}");
+}
+
+/// The switch command, run by a real `sh` against a fake `zmx` that records how it was called.
+#[cfg(unix)]
+#[test]
+fn switch_command_names_the_client_inside_the_current_session() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let fake = dir.path().join("zmx");
+    let record = dir.path().join("record");
+    std::fs::write(
+        &fake,
+        format!(
+            "#!/bin/sh\nprintf '%s|%s|%s|%s|%s\\n' \"$ZMX_SESSION\" \"$ZMX_CLIENT\" \"${{ZMX_SESSION_PREFIX-unset}}\" \"$1\" \"$2\" > '{}'\n",
+            record.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    // `-l` would read the user's own profile; the test only needs the script.
+    let command = switch_client_command("dev", "3", "my build").replacen("sh -lc", "sh -c", 1);
+    let status = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .env("PATH", format!("{}:/usr/bin:/bin", dir.path().display()))
+        .env("HOME", dir.path())
+        .env("ZMX_SESSION_PREFIX", "pfx-")
+        .status()
+        .unwrap();
+
+    assert!(status.success());
+    assert_eq!(
+        std::fs::read_to_string(&record).unwrap(),
+        "dev|3||attach|my build\n"
+    );
 }
 
 #[test]

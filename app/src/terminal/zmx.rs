@@ -18,6 +18,10 @@ pub const FOREGROUND_USER_VAR: &str = "zmx_foreground";
 /// to it.
 pub const SESSION_USER_VAR: &str = "zmx_session";
 
+/// The user variable that zmx sets, after [`SESSION_USER_VAR`], to the id of the terminal's own
+/// client of the session. A zmx without it switches only the session's leader.
+pub const CLIENT_USER_VAR: &str = "zmx_client";
+
 /// Wraps `script` into a command that any login shell hands to `sh` unchanged, and that finds a
 /// zmx installed where the PATH of a non-interactive command doesn't reach. `script` must not
 /// contain single quotes; what follows it becomes its positional parameters.
@@ -46,6 +50,18 @@ pub fn parse_session_names(output: &str) -> Vec<String> {
         .filter(|line| !line.is_empty())
         .map(str::to_owned)
         .collect()
+}
+
+/// The command that moves the terminal attached to the session `current` as its client `client`
+/// over to `target`. Inside a session (`ZMX_SESSION` set) `zmx attach` doesn't attach: it asks
+/// the session to switch the client `ZMX_CLIENT` names, which is why this can run beside the
+/// terminal instead of in it. Both names are full session names, as zmx reports them, so the
+/// prefix zmx would add is cleared.
+pub fn switch_client_command(current: &str, client: &str, target: &str) -> String {
+    sh_command(
+        "ZMX_SESSION=\"$1\" ZMX_CLIENT=\"$2\" ZMX_SESSION_PREFIX= zmx attach \"$3\" >/dev/null 2>&1",
+        &[current, client, target],
+    )
 }
 
 /// The exit status of the commands below when zmx is not found on the host.
