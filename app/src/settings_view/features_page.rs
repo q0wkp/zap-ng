@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added toggles for splitting on the same SSH host and SSH keepalives, set the default session mode through its new setter, and fixed Tab key detection; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added toggles for splitting on the same SSH host and SSH keepalives, made alias expansion a choice of three that includes the alias preview, set the default session mode through its new setter, and fixed Tab key detection; renamed the Warp and Zap names to ZapNG.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -68,19 +68,20 @@ use crate::server::telemetry::TelemetryEvent;
 use crate::settings::ai::AISettings;
 use crate::settings::native_preference::{NativePreferenceSettings, UserNativePreference};
 use crate::settings::{
-    AISettingsChangedEvent, AliasExpansionEnabled, AliasExpansionSettings, AppEditorSettings,
-    AtContextMenuInTerminalMode, AutocompleteSymbols, AutosuggestionKeybindingHint,
-    CloudPreferencesSettings, CodeEditorLineNumberMode, CodeEditorLineNumberModeSetting,
-    CodeSettings, CommandCorrections, CompletionsOpenWhileTyping, CopyOnSelect, CtrlTabBehavior,
-    DefaultSessionMode, DefaultSshKeepalive, EnableSlashCommandsInTerminal, EnableSshAutoDiscovery,
-    ErrorUnderliningEnabled, ExtraMetaKeys, GPUSettings, GlobalHotkeyMode, InputSettings,
-    InputSettingsChangedEvent, LinuxSelectionClipboard, MiddleClickPasteEnabled,
-    MouseScrollMultiplier, PreferLowPowerGPU, PreferOfficialSshExtension, PreferredGraphicsBackend,
-    QuakeModeSettings, ScrollSettings, ScrollSettingsChangedEvent, SelectionSettings,
-    ShowAutosuggestionIgnoreButton, ShowTerminalInputMessageBar, ShowZapifyChip,
-    SplitPaneOnSameSshHost, SshSettings, SyntaxHighlighting, TabBehavior,
-    UserNativeRedirectPreference, VimModeEnabled, VimStatusBar, VimUnnamedSystemClipboard,
-    DEFAULT_QUAKE_MODE_SIZE_PERCENTAGES, QUAKE_WINDOW_AUTOHIDE_SUPPORTED,
+    AISettingsChangedEvent, AliasDisplayMode, AliasExpansionEnabled, AliasExpansionSettings,
+    AliasPreviewSettings, AppEditorSettings, AtContextMenuInTerminalMode, AutocompleteSymbols,
+    AutosuggestionKeybindingHint, CloudPreferencesSettings, CodeEditorLineNumberMode,
+    CodeEditorLineNumberModeSetting, CodeSettings, CommandCorrections, CompletionsOpenWhileTyping,
+    CopyOnSelect, CtrlTabBehavior, DefaultSessionMode, DefaultSshKeepalive,
+    EnableSlashCommandsInTerminal, EnableSshAutoDiscovery, ErrorUnderliningEnabled, ExtraMetaKeys,
+    GPUSettings, GlobalHotkeyMode, InputSettings, InputSettingsChangedEvent,
+    LinuxSelectionClipboard, MiddleClickPasteEnabled, MouseScrollMultiplier, PreferLowPowerGPU,
+    PreferOfficialSshExtension, PreferredGraphicsBackend, QuakeModeSettings, ScrollSettings,
+    ScrollSettingsChangedEvent, SelectionSettings, ShowAutosuggestionIgnoreButton,
+    ShowTerminalInputMessageBar, ShowZapifyChip, SplitPaneOnSameSshHost, SshSettings,
+    SyntaxHighlighting, TabBehavior, UserNativeRedirectPreference, VimModeEnabled, VimStatusBar,
+    VimUnnamedSystemClipboard, DEFAULT_QUAKE_MODE_SIZE_PERCENTAGES,
+    QUAKE_WINDOW_AUTOHIDE_SUPPORTED,
 };
 use crate::terminal::alt_screen_reporting::{
     AltScreenReporting, FocusReportingEnabled, MouseReportingEnabled, ScrollReportingEnabled,
@@ -893,6 +894,7 @@ pub enum FeaturesPageAction {
     ToggleAgentInAppNotifications,
     MakeWarpDefaultTerminal,
     SetCodeEditorLineNumberMode(CodeEditorLineNumberMode),
+    SetAliasDisplayMode(AliasDisplayMode),
 }
 
 lazy_static! {
@@ -1294,6 +1296,10 @@ impl FeaturesPageAction {
                 action: "SetCodeEditorLineNumberMode".to_string(),
                 value: format!("{mode:?}"),
             },
+            Self::SetAliasDisplayMode(mode) => TelemetryEvent::FeaturesPageAction {
+                action: "SetAliasDisplayMode".to_string(),
+                value: format!("{mode:?}"),
+            },
             Self::SetTabBehavior(tab_behavior) => TelemetryEvent::FeaturesPageAction {
                 action: "SetTabBehavior".to_string(),
                 value: format!("{tab_behavior:?}"),
@@ -1465,6 +1471,7 @@ pub struct FeaturesPageView {
     button_mouse_states: MouseStateHandles,
     ctrl_tab_behavior_dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
     code_editor_line_number_mode_dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
+    alias_display_dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
 
     global_hotkey_dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
     activation_hotkey_keybinding_editor_state: KeybindingEditorState,
@@ -2217,6 +2224,18 @@ impl TypedActionView for FeaturesPageView {
                     ctx.notify();
                 });
             }
+            SetAliasDisplayMode(mode) => {
+                AliasExpansionSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings
+                        .alias_expansion_enabled
+                        .set_value(mode.expands_as_typed(), ctx));
+                });
+                AliasPreviewSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings
+                        .show_alias_preview
+                        .set_value(mode.shows_preview(), ctx));
+                });
+            }
         }
 
         send_telemetry_from_ctx!(action.telemetry_event(ctx), ctx);
@@ -2257,7 +2276,12 @@ impl FeaturesPageView {
             ctx.notify()
         });
         ctx.subscribe_to_model(&BlockListSettings::handle(ctx), |_, _, _, ctx| ctx.notify());
-        ctx.subscribe_to_model(&AliasExpansionSettings::handle(ctx), |_, _, _, ctx| {
+        ctx.subscribe_to_model(&AliasExpansionSettings::handle(ctx), |me, _, _, ctx| {
+            Self::update_alias_display_dropdown(me.alias_display_dropdown.clone(), ctx);
+            ctx.notify()
+        });
+        ctx.subscribe_to_model(&AliasPreviewSettings::handle(ctx), |me, _, _, ctx| {
+            Self::update_alias_display_dropdown(me.alias_display_dropdown.clone(), ctx);
             ctx.notify()
         });
         ctx.subscribe_to_model(&CommandSearchSettings::handle(ctx), |_, _, _, ctx| {
@@ -2490,6 +2514,9 @@ impl FeaturesPageView {
 
         let ctrl_tab_behavior_dropdown = ctx.add_typed_action_view(Dropdown::new);
         Self::update_ctrl_tab_behavior_dropdown(ctrl_tab_behavior_dropdown.clone(), ctx);
+
+        let alias_display_dropdown = ctx.add_typed_action_view(Dropdown::new);
+        Self::update_alias_display_dropdown(alias_display_dropdown.clone(), ctx);
 
         let code_editor_line_number_mode_dropdown = ctx.add_typed_action_view(Dropdown::new);
         Self::update_code_editor_line_number_mode_dropdown(
@@ -2733,6 +2760,7 @@ impl FeaturesPageView {
             tab_behavior_dropdown,
             ctrl_tab_behavior_dropdown,
             code_editor_line_number_mode_dropdown,
+            alias_display_dropdown,
             graphics_backend_dropdown,
             new_tab_placement_dropdown,
             osc52_clipboard_access_dropdown,
@@ -3124,6 +3152,32 @@ impl FeaturesPageView {
         ];
 
         PageType::new_categorized(categories, None)
+    }
+
+    fn update_alias_display_dropdown(
+        dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        dropdown.update(ctx, |dropdown, ctx| {
+            let current_value = AliasDisplayMode::current(ctx);
+            let selected_index = AliasDisplayMode::ALL
+                .iter()
+                .position(|val| *val == current_value)
+                .unwrap_or(0);
+            dropdown.set_items(
+                AliasDisplayMode::ALL
+                    .into_iter()
+                    .map(|val| {
+                        DropdownItem::new(
+                            val.dropdown_item_label(),
+                            FeaturesPageAction::SetAliasDisplayMode(val),
+                        )
+                    })
+                    .collect(),
+                ctx,
+            );
+            dropdown.set_selected_by_index(selected_index, ctx);
+        });
     }
 
     fn update_code_editor_line_number_mode_dropdown(
@@ -6274,15 +6328,13 @@ impl SettingsWidget for CommandCorrectionsWidget {
 }
 
 #[derive(Default)]
-struct AliasExpansionWidget {
-    switch_state: SwitchStateHandle,
-}
+struct AliasExpansionWidget {}
 
 impl SettingsWidget for AliasExpansionWidget {
     type View = FeaturesPageView;
 
     fn search_terms(&self) -> &str {
-        "expand alias expansion"
+        "expand alias expansion preview"
     }
 
     fn render(
@@ -6291,10 +6343,10 @@ impl SettingsWidget for AliasExpansionWidget {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        let alias_expansion_settings = AliasExpansionSettings::as_ref(app);
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            crate::t!("settings-features-expand-aliases"),
+        render_dropdown_item(
+            appearance,
+            &crate::t!("settings-features-alias-display"),
+            None,
             None,
             LocalOnlyIconState::for_setting(
                 AliasExpansionEnabled::storage_key(),
@@ -6305,17 +6357,8 @@ impl SettingsWidget for AliasExpansionWidget {
                     .borrow_mut(),
                 app,
             ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*alias_expansion_settings.alias_expansion_enabled)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleAliasExpansion);
-                })
-                .finish(),
             None,
+            &view.alias_display_dropdown,
         )
     }
 }

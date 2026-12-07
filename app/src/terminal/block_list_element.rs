@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: drew the alias preview line under a block's command; renamed the Warp and Zap names to ZapNG.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -760,6 +760,9 @@ pub struct BlockListElement {
 
     block_footer_elements: HashMap<BlockIndex, Box<dyn Element>>,
 
+    /// The alias preview lines (`= ls -alF`) of the visible blocks that have one.
+    alias_preview_elements: HashMap<BlockIndex, Box<dyn Element>>,
+
     find_model: ModelHandle<TerminalFindModel>,
 
     /// If `Some()`, lays out and renders the element next to the cursor.
@@ -1027,6 +1030,7 @@ impl BlockListElement {
             ai_render_context: terminal_view_render_context.ai_render_context,
             input_size_at_last_frame,
             block_footer_elements: HashMap::new(),
+            alias_preview_elements: HashMap::new(),
             cursor_hint_text_element,
             cli_subagent_views,
             inline_menu_positioner,
@@ -2517,6 +2521,7 @@ impl BlockListElement {
         glyphs: &mut CellGlyphCache,
         label_element: Option<&mut Box<dyn Element>>,
         footer_element: Option<&mut Box<dyn Element>>,
+        alias_preview_element: Option<&mut Box<dyn Element>>,
         block_index: BlockIndex,
         block_borders_enabled: bool,
         is_current_block_selected_by_anyone: bool,
@@ -2669,16 +2674,30 @@ impl BlockListElement {
             );
         }
 
+        // The alias preview line goes right under the command.
+        let alias_preview_origin = *grid_origin
+            + vec2f(
+                block_grid_params
+                    .grid_render_params
+                    .size_info
+                    .padding_x_px()
+                    .as_f32(),
+                cell_size_height * block.prompt_and_command_grid().len() as f32,
+            );
+
         // Update grid_origin & draw output
         *grid_origin += vec2f(
             0.,
             cell_size_height
-                * (block.padding_middle() + block.prompt_and_command_grid().len().into_lines())
-                    .as_f64() as f32,
+                * (block.alias_preview_height()
+                    + block.padding_middle()
+                    + block.prompt_and_command_grid().len().into_lines())
+                .as_f64() as f32,
         );
 
-        let block_middle_lines =
-            block.padding_middle() + block.prompt_and_command_number_of_rows().into_lines();
+        let block_middle_lines = block.alias_preview_height()
+            + block.padding_middle()
+            + block.prompt_and_command_number_of_rows().into_lines();
         if let Some(header_rect) = snackbar_header.map(|h| h.header_rect()).flatten() {
             // In the case of a block based header, we need to clip beneath
             // the header in order to make scrolling the block output work.
@@ -2704,6 +2723,10 @@ impl BlockListElement {
                         block_grid_params.bounds.height() - header_rect.height(),
                     ),
                 )));
+        }
+
+        if let Some(alias_preview_element) = alias_preview_element {
+            alias_preview_element.paint(alias_preview_origin, ctx, app);
         }
 
         if !block.should_hide_output_grid() {
@@ -3573,6 +3596,24 @@ impl Element for BlockListElement {
         // references to the terminal model
         drop(viewport_iter);
 
+        self.alias_preview_elements.clear();
+        for block_index in &visible_block_indices {
+            let Some(expanded) = model
+                .block_list()
+                .block_at(*block_index)
+                .and_then(Block::alias_preview)
+            else {
+                continue;
+            };
+            let mut element =
+                Text::new_inline(format!("= {expanded}"), self.font_family, self.font_size)
+                    .with_style(Properties::default().weight(self.font_weight))
+                    .with_color(self.warp_theme.ansi_fg_blue())
+                    .finish();
+            element.layout(constraint, ctx, app);
+            self.alias_preview_elements.insert(*block_index, element);
+        }
+
         if DebugSettings::as_ref(app).should_show_memory_stats() {
             for block_index in &visible_block_indices {
                 if let Some(block) = model.block_list().block_at(*block_index) {
@@ -4078,6 +4119,7 @@ impl Element for BlockListElement {
                         &mut glyphs,
                         self.label_elements.get_mut(block_index),
                         self.block_footer_elements.get_mut(block_index),
+                        self.alias_preview_elements.get_mut(block_index),
                         *block_index,
                         self.block_borders_enabled,
                         is_current_block_selected_by_anyone,

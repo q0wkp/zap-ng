@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added a confirmation before running a long multi-line command line by line, and dropped the Windows and WSL code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added a confirmation before running a long multi-line command line by line, the alias preview line under the input, and dropped the Windows and WSL code paths; renamed the Warp and Zap names to ZapNG.
 
 mod agent;
 pub mod buffer_model;
@@ -239,15 +239,16 @@ use crate::server::telemetry::{
 };
 use crate::session_management::SessionNavigationPromptElements;
 use crate::settings::{
-    AISettings, AISettingsChangedEvent, AliasExpansionSettings, AppEditorSettings,
-    AppEditorSettingsChangedEvent, InputModeSettings, InputSettings, InputSettingsChangedEvent,
-    PrivacySettings, MAX_TIMES_TO_SHOW_AUTOSUGGESTION_HINT,
+    AISettings, AISettingsChangedEvent, AliasExpansionSettings, AliasPreviewSettings,
+    AppEditorSettings, AppEditorSettingsChangedEvent, InputModeSettings, InputSettings,
+    InputSettingsChangedEvent, PrivacySettings, MAX_TIMES_TO_SHOW_AUTOSUGGESTION_HINT,
 };
 use crate::settings_view::{flags, SettingsSection};
 use crate::suggestions::ignored_suggestions_model::{
     IgnoredSuggestionsModel, IgnoredSuggestionsModelEvent, SuggestionType,
 };
 #[cfg(not(target_family = "wasm"))]
+use crate::terminal::alias_preview::expand_command_aliases;
 use crate::terminal::cli_agent_sessions::plugin_manager::PluginModalKind;
 use crate::terminal::cli_agent_sessions::{
     CLIAgentInputState, CLIAgentSessionsModel, CLIAgentSessionsModelEvent,
@@ -1675,6 +1676,8 @@ pub struct Input {
     /// If simply looking for if the editor contents empty, check the editor view directly instead
     /// of using this flag.
     is_editor_empty_on_last_edit: bool,
+    /// The alias preview drawn under the input, kept to redraw the input when it changes.
+    alias_preview_on_last_edit: Option<String>,
 
     /// Weak handle to this input view for drop target data
     weak_view_handle: WeakViewHandle<Input>,
@@ -3294,6 +3297,7 @@ impl Input {
             inline_terminal_menu_positioner,
             cached_agent_mode_hint_key: None,
             is_editor_empty_on_last_edit: is_editor_empty,
+            alias_preview_on_last_edit: None,
             weak_view_handle: ctx.handle(),
             agent_status_view,
             queued_prompts_panel,
@@ -8832,6 +8836,12 @@ impl Input {
 
         self.check_slash_menu_disabled_state(ctx);
 
+        let alias_preview = self.alias_preview(ctx);
+        if alias_preview != self.alias_preview_on_last_edit {
+            self.alias_preview_on_last_edit = alias_preview;
+            ctx.notify();
+        }
+
         let is_ai_input_enabled = self.ai_input_model.as_ref(ctx).is_ai_input_enabled();
 
         if Self::is_nl_ai_autosuggestion_triggering_event(event)
@@ -10748,6 +10758,24 @@ impl Input {
         (FeatureFlag::ClassicCompletions.is_enabled()
             && *InputSettings::as_ref(ctx).classic_completions_mode)
             || FeatureFlag::ForceClassicCompletions.is_enabled()
+    }
+
+    /// The input's command with its aliases expanded, for the line under it (`= ls -alF` under
+    /// `ll`), when the alias preview is on, aliases are not expanded as they are typed, the input
+    /// is a shell command and one of its commands starts with an alias.
+    fn alias_preview(&self, app: &AppContext) -> Option<String> {
+        if !alias_preview_is_shown(app) || self.ai_input_model.as_ref(app).input_type().is_ai() {
+            return None;
+        }
+        let session = self
+            .sessions
+            .as_ref(app)
+            .get(self.active_block_session_id()?)?;
+        let buffer_text = self.editor.as_ref(app).buffer_text(app);
+        if buffer_text.len() > ALIAS_PREVIEW_MAX_INPUT_BYTES {
+            return None;
+        }
+        expand_command_aliases(&buffer_text, &session)
     }
 
     fn should_expand_aliases(&self, ctx: &mut ViewContext<Self>) -> bool {
@@ -13887,14 +13915,21 @@ impl Input {
             bottom_padding = terminal_spacing.editor_bottom_padding - 4.;
         }
 
-        let input_box = Container::new(
+        let editor =
             ConstrainedBox::new(Clipped::new(ChildView::new(&self.editor).finish()).finish())
                 .with_max_height(editor_height_rounded_down.as_f32())
+                .finish();
+        let editor = match self.alias_preview(app) {
+            Some(expanded) => Flex::column()
+                .with_child(editor)
+                .with_child(render_alias_preview(&expanded, appearance))
                 .finish(),
-        )
-        .with_padding_right(*TERMINAL_VIEW_PADDING_LEFT)
-        .with_padding_bottom(bottom_padding)
-        .finish();
+            None => editor,
+        };
+        let input_box = Container::new(editor)
+            .with_padding_right(*TERMINAL_VIEW_PADDING_LEFT)
+            .with_padding_bottom(bottom_padding)
+            .finish();
 
         let input_editor_save_position_id = self.editor_save_position_id();
         SavePosition::new(
@@ -14533,6 +14568,30 @@ impl Autosuggester for Input {
     fn set_autosuggestion_future(&mut self, abort_handle: AbortHandle) {
         self.autosuggestions_abort_handle = Some(abort_handle);
     }
+}
+
+/// Inputs longer than this are not parsed for the alias preview on every draw.
+const ALIAS_PREVIEW_MAX_INPUT_BYTES: usize = 4096;
+
+/// Whether commands that start with an alias are shown with their expansion under them: the
+/// preview is on and aliases are not already replaced as they are typed.
+pub(crate) fn alias_preview_is_shown(app: &AppContext) -> bool {
+    *AliasPreviewSettings::as_ref(app).show_alias_preview.value()
+        && !*AliasExpansionSettings::as_ref(app)
+            .alias_expansion_enabled
+            .value()
+}
+
+/// The line under a command that shows it with its aliases expanded: `= ls -alF`, in the
+/// terminal's blue.
+pub(crate) fn render_alias_preview(expanded: &str, appearance: &Appearance) -> Box<dyn Element> {
+    Text::new(
+        format!("= {expanded}"),
+        appearance.monospace_font_family(),
+        appearance.monospace_font_size(),
+    )
+    .with_color(appearance.theme().ansi_fg_blue())
+    .finish()
 }
 
 /// Returns an optional element to be rendered at the start of the editor buffer, almost like a

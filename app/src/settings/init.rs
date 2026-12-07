@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: kept settings Warp does not have in a separate config file, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: kept settings Warp does not have in a separate config file, registered the alias preview setting, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
 use std::path::Path;
 
@@ -23,8 +23,8 @@ use super::language::LanguageSettings;
 use super::native_preference::NativePreferenceSettings;
 use super::network::NetworkSettings;
 use super::{
-    AISettings, AccessibilitySettings, AliasExpansionSettings, AppEditorSettings,
-    AutoupdateSettings, BlockVisibilitySettings, CodeSettings, DebugSettings,
+    AISettings, AccessibilitySettings, AliasExpansionSettings, AliasPreviewSettings,
+    AppEditorSettings, AutoupdateSettings, BlockVisibilitySettings, CodeSettings, DebugSettings,
     EmacsBindingsSettings, FontSettings, FontSettingsChangedEvent, GPUSettings, InputBoxType,
     InputModeSettings, InputSettings, LocalControlSettings, PaneSettings,
     SameLinePromptBlockSettings, ScrollSettings, SelectionSettings, SshSettings, ThemeSettings,
@@ -76,6 +76,7 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     PaneSettings::register(ctx);
     CommandSearchSettings::register(ctx);
     AliasExpansionSettings::register(ctx);
+    AliasPreviewSettings::register(ctx);
     CodeSettings::register(ctx);
     LigatureSettings::register(ctx);
     GPUSettings::register(ctx);

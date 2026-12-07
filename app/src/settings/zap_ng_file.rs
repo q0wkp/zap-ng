@@ -116,6 +116,10 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
     ),
     // The terminal.
     (
+        "terminal.input.show_alias_preview",
+        "terminal.input.show_alias_preview",
+    ),
+    (
         "terminal.input.multiline_command_confirmation_threshold",
         "terminal.input.multiline_command_confirmation_threshold",
     ),

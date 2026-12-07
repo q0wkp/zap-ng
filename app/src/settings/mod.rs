@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added the module for the settings file of ZapNG-only options, and limited quake-window autohide to macOS; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added the module for the settings file of ZapNG-only options and the alias preview setting, and limited quake-window autohide to macOS; renamed the Warp and Zap names to ZapNG.
 
 mod accessibility;
 pub mod ai;
 mod alias_expansion;
+mod alias_preview;
 pub mod app_icon;
 pub mod app_installation_detection;
 mod autoupdate;
@@ -52,6 +53,7 @@ mod schema_validation_tests;
 pub use accessibility::*;
 pub use ai::*;
 pub use alias_expansion::*;
+pub use alias_preview::*;
 pub use autoupdate::*;
 pub use block_visibility::*;
 pub use cloud_preferences::*;

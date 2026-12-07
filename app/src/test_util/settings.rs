@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: registered the alias preview setting; renamed the Warp and Zap names to ZapNG.
 
 #[cfg(test)]
 use warpui::App;
@@ -28,7 +28,7 @@ pub fn initialize_settings_for_tests_with_mode(
     use crate::settings::manager::SettingsManager;
     use crate::settings::{
         init_and_register_user_preferences, AISettings, AccessibilitySettings,
-        AliasExpansionSettings, AppEditorSettings, BlockVisibilitySettings,
+        AliasExpansionSettings, AliasPreviewSettings, AppEditorSettings, BlockVisibilitySettings,
         CloudPreferencesSettings, CodeSettings, DebugSettings, EmacsBindingsSettings, FontSettings,
         GPUSettings, InputModeSettings, InputSettings, LocalControlSettings,
         NativePreferenceSettings, PaneSettings, SameLinePromptBlockSettings, ScrollSettings,
@@ -73,6 +73,7 @@ pub fn initialize_settings_for_tests_with_mode(
     AccessibilitySettings::register(app);
     app.update(AISettings::register_and_subscribe_to_events);
     AliasExpansionSettings::register(app);
+    AliasPreviewSettings::register(app);
     // ZapNG Wave 7-3:`AmbientAgentSettings` 随 ambient-agent UI 子系统物理删。
     AppEditorSettings::register(app);
     BlockVisibilitySettings::register(app);

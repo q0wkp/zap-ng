@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the integration test of opening a tab with a specific shell from the new-session menu; added the test of the session toolbar of a typed ssh; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the integration test of opening a tab with a specific shell from the new-session menu; added the tests of the session toolbar of a typed ssh and of the alias preview; renamed the Warp and Zap names to ZapNG.
 
 //! Note that for all of these tests, you need to also update
 //! src/integration.rs and src/bin/integration.rs in order to register them
@@ -11,6 +11,7 @@
 mod agent_mode;
 mod ai_assistant;
 mod ai_document;
+mod alias_preview;
 mod app_forwards;
 mod block_filtering;
 mod bootstrapping;
@@ -58,6 +59,7 @@ use std::time::Duration;
 pub use agent_mode::*;
 pub use ai_assistant::*;
 pub use ai_document::*;
+pub use alias_preview::*;
 use anyhow::{anyhow, Result};
 pub use app_forwards::*;
 pub use block_filtering::*;

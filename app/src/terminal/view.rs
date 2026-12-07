@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod agent_view;
@@ -354,6 +354,7 @@ use crate::ssh_profiles::launch::launch_of_session;
 use crate::ssh_profiles::password_prompt::bytes_look_like_password_prompt;
 use crate::ssh_profiles::{SshProfileLaunch, SshProfiles};
 use crate::terminal::alias::{check_for_alias_async, AliasedCommand};
+use crate::terminal::alias_preview::expand_command_aliases;
 use crate::terminal::alt_screen::alt_screen_element::AltScreenElement;
 use crate::terminal::alt_screen::should_intercept_scroll;
 use crate::terminal::alt_screen_reporting::{AltScreenReporting, AltScreenReportingChangedEvent};
@@ -393,8 +394,8 @@ use crate::terminal::grid_size_util::grid_cell_dimensions;
 use crate::terminal::input::decorations::InputBackgroundJobOptions;
 use crate::terminal::input::inline_menu::InlineMenuPositioner;
 use crate::terminal::input::{
-    CommandExecutionSource, InputAction, InputEmptyStateChangeReason, InputState, MenuPositioning,
-    MenuPositioningProvider,
+    alias_preview_is_shown, CommandExecutionSource, InputAction, InputEmptyStateChangeReason,
+    InputState, MenuPositioning, MenuPositioningProvider,
 };
 use crate::terminal::keys::TerminalKeybindings;
 use crate::terminal::ligature_settings::{should_use_ligature_rendering, LigatureSettings};
@@ -14395,6 +14396,25 @@ impl TerminalView {
         }
     }
 
+    /// Gives the block that is about to run `command` the command with its aliases expanded, which
+    /// it shows under the command while the alias preview is on.
+    fn set_alias_preview_of_active_block(
+        &mut self,
+        command: &str,
+        session_id: SessionId,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let alias_preview = alias_preview_is_shown(ctx)
+            .then(|| self.sessions.as_ref(ctx).get(session_id))
+            .flatten()
+            .and_then(|session| expand_command_aliases(command, &session));
+        self.model
+            .lock()
+            .block_list_mut()
+            .active_block_mut()
+            .set_alias_preview(alias_preview);
+    }
+
     fn can_suggest_alias_expansion(&mut self, ctx: &mut ViewContext<TerminalView>) -> bool {
         let has_user_seen_banner: bool = ctx
             .private_user_preferences()
@@ -14413,6 +14433,8 @@ impl TerminalView {
 
         supported_on_current_platform
             && !*alias_expansion_settings.alias_expansion_enabled
+            // The alias preview already shows what the alias stands for.
+            && !alias_preview_is_shown(ctx)
             && !has_user_seen_banner
             // We don't suggest alias expansions for fish since we already expand
             // abbreviations by default.
@@ -20493,6 +20515,7 @@ impl TerminalView {
                 if self.forward_in_background(event, ctx) {
                     return;
                 }
+                self.set_alias_preview_of_active_block(&event.command, event.session_id, ctx);
                 ctx.emit(Event::ExecuteCommand(event.as_ref().clone()));
                 self.follow_typed_ssh(&event.command, ctx);
 

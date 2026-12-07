@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added the zmx module, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added the zmx and alias preview modules, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 use std::cmp::max;
 
@@ -25,6 +25,7 @@ use warpui::{AppContext, WindowId};
 mod block_list_settings;
 
 mod alias;
+pub(crate) mod alias_preview;
 pub(crate) mod alt_screen;
 pub mod alt_screen_reporting;
 mod audible_bell;

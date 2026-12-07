@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the ConPTY handling of leading linefeeds and grid reset checks; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the ConPTY handling of leading linefeeds and grid reset checks; added the alias preview line under the command; renamed the Warp and Zap names to ZapNG.
 
 mod interaction_mode;
 mod serialized_block;
@@ -329,6 +329,8 @@ pub struct Block {
     show_bootstrap_block: bool,
     show_in_band_command_blocks: bool,
     show_memory_stats: bool,
+    /// The command with its aliases expanded, drawn in a line of its own under the command.
+    alias_preview: Option<String>,
 
     /// The timestamp at which this block was created (i.e.: the previous block
     /// finished and this was created, waiting for the user to execute a
@@ -995,6 +997,7 @@ impl Block {
             show_bootstrap_block: show_warp_bootstrap_input,
             show_in_band_command_blocks,
             show_memory_stats,
+            alias_preview: None,
             creation_ts: Local::now(),
             start_ts: None,
             completed_ts: None,
@@ -1510,6 +1513,7 @@ impl Block {
             self.block_banner_height()
                 + self.padding_top()
                 + self.prompt_and_command_height()
+                + self.alias_preview_height()
                 + self.padding_middle()
                 + if self.should_hide_output_grid {
                     Lines::zero()
@@ -1882,6 +1886,7 @@ impl Block {
         self.block_banner_height()
             + self.padding_top()
             + self.prompt_and_command_height()
+            + self.alias_preview_height()
             + self.padding_middle()
     }
 
@@ -2743,6 +2748,33 @@ impl Block {
         self.show_memory_stats = show_memory_stats
     }
 
+    /// Sets the command with its aliases expanded, shown in a line under the command.
+    pub fn set_alias_preview(&mut self, alias_preview: Option<String>) {
+        self.alias_preview = alias_preview;
+    }
+
+    /// The command with its aliases expanded, when the block shows it.
+    pub fn alias_preview(&self) -> Option<&str> {
+        if self.alias_preview_height() == Lines::zero() {
+            return None;
+        }
+        self.alias_preview.as_deref()
+    }
+
+    /// The height of the alias preview line: one line under a command that has one, none
+    /// otherwise.
+    pub fn alias_preview_height(&self) -> Lines {
+        if self.alias_preview.is_none()
+            || self.is_background()
+            || !self.ready_to_render()
+            || self.prompt_and_command_height() == Lines::zero()
+        {
+            Lines::zero()
+        } else {
+            1.0.into_lines()
+        }
+    }
+
     pub fn is_mode_set(&self, mode: TermMode) -> bool {
         self.output_grid.grid_handler.is_mode_set(mode)
     }
@@ -3433,3 +3465,7 @@ impl ansi::Handler for Block {
 #[cfg(test)]
 #[path = "block_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "block_alias_preview_tests.rs"]
+mod alias_preview_tests;
