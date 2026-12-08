@@ -63,6 +63,9 @@ fn record_message(request_id: &str, with_charges: bool) -> api::Message {
                         web_search_count: 1,
                         web_search_cost_in_cents: 0.5,
                         web_search_cost_in_credits: 0.5,
+                        web_fetch_page_count: 0,
+                        web_fetch_cost_in_cents: 0.0,
+                        web_fetch_cost_in_credits: 0.0,
                     },
                 )]),
                 byok_inference_usage: HashMap::new(),
@@ -70,6 +73,7 @@ fn record_message(request_id: &str, with_charges: bool) -> api::Message {
                 platform_usage_in_cents: 2.0,
                 platform_usage_duration: Some(duration(90, 0)),
                 platform_usage_in_credits: 1.0,
+                claude_linked_billing_inference_usage: HashMap::new(),
             },
         )]),
     });

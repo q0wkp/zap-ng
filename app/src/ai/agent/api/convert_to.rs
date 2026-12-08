@@ -216,6 +216,9 @@ pub(super) fn convert_input(
                                         .collect(),
                                     mode: None,
                                     intended_agent: Default::default(),
+                                    author: None,
+                                    origin: None,
+                                    source_message: None,
                                 }
                             }),
                         },
@@ -290,6 +293,9 @@ fn convert_input_to_user_input(
                     referenced_attachments: referenced_attachments.into_iter().map(|(k, attachment)| (k, attachment.into())).collect(),
                     mode: Some(user_query_mode.into()),
                     intended_agent: intended_agent.map(|agent| agent.into()).unwrap_or_default(),
+                    author: None,
+                    origin: None,
+                    source_message: None,
                 },
             ),
         ),
@@ -315,6 +321,9 @@ fn convert_input_to_user_input(
                             referenced_attachments: referenced_attachments.into_iter().map(|(k, attachment)| (k, attachment.into())).collect(),
                             mode: Some(user_query_mode.into()),
                             intended_agent: api::AgentType::Cli.into(),
+                            author: None,
+                            origin: None,
+                            source_message: None,
                         }),
                     running_command: Some(api::RunningShellCommand{
                         command,
@@ -922,6 +931,7 @@ impl From<MCPContext> for api::request::McpContext {
                         .into_iter()
                         .filter_map(convert_mcp_tool)
                         .collect(),
+                    identity: None,
                 })
                 .collect();
 

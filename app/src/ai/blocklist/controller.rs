@@ -4539,7 +4539,12 @@ impl BlocklistAIController {
                         }
                     }
             }
-            Some(warp_multi_agent_api::response_event::stream_finished::Reason::Other(_)) => {
+            // ZapNG does not advertise support for the ChatGPT subscription error
+            // payload yet, so treat it like any other stream-finished error.
+            Some(warp_multi_agent_api::response_event::stream_finished::Reason::Other(_))
+            | Some(
+                warp_multi_agent_api::response_event::stream_finished::Reason::ChatgptSubscriptionError(_),
+            ) => {
                 let error_message = crate::t!("ai-controller-error-stream-finished-other");
                 history_model.update(ctx, |history_model, ctx| {
                     history_model.mark_response_stream_completed_with_error(

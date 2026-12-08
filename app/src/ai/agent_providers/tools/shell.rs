@@ -109,7 +109,9 @@ fn result_to_json(result: &api::message::tool_call_result::Result) -> Option<Val
             "status": "permission_denied",
             "command": r.command,
         }),
-        None => json!({ "status": "cancelled", "command": r.command }),
+        Some(ShellR::TerminalBusy(_)) | None => {
+            json!({ "status": "cancelled", "command": r.command })
+        }
     };
     Some(value)
 }

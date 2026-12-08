@@ -522,6 +522,7 @@ pub(crate) fn convert_tool_call_result_to_input(
                 Some(api::run_shell_command_result::Result::PermissionDenied(
                     api::PermissionDenied { .. },
                 ))
+                | Some(api::run_shell_command_result::Result::TerminalBusy(_))
                 | None => {
                     // If no result is present, treat as cancelled
                     RequestCommandOutputResult::CancelledBeforeExecution
@@ -1257,6 +1258,11 @@ pub(crate) fn convert_tool_call_result_to_input(
         Some(ToolCallResultType::Cancel(_)) => {
             // Cancel results indicate the tool call was explicitly cancelled
             // Look up the original tool call to determine the correct result type
+            create_cancelled_result_for_tool_call(task_id, &tool_call_id, tool_call_map, context)
+        }
+        Some(ToolCallResultType::DeniedByHook(_)) => {
+            // ZapNG has no action result for a hook denial yet; the tool never ran,
+            // so report it through the existing cancelled-result path.
             create_cancelled_result_for_tool_call(task_id, &tool_call_id, tool_call_map, context)
         }
         Some(ToolCallResultType::Subagent(_)) => None,
