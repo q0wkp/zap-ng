@@ -994,7 +994,8 @@ impl ServerFileBrowserView {
         };
 
         let submenu_height = self.context_menu.read(ctx, |menu, _| {
-            let MenuItem::Submenu { menu: submenu, .. } = menu.items().get(parent_index)? else {
+            let items = menu.items();
+            let MenuItem::Submenu { menu: submenu, .. } = items.get(parent_index)? else {
                 return None;
             };
             let row_count = submenu

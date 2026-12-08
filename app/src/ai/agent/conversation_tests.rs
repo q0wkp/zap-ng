@@ -10,7 +10,7 @@ use warp_core::features::FeatureFlag;
 use warp_multi_agent_api as api;
 
 use super::{
-    AIConversation, AIConversationAutoexecuteMode, AIConversationId, TaskId,
+    AIConversation, AIConversationAutoexecuteMode, AIConversationId, ConversationDriver, TaskId,
     UpdateConversationError, artifact_from_fork_proto,
 };
 use crate::ai::artifacts::Artifact;
@@ -72,6 +72,9 @@ fn user_query_message(id: &str, request_id: &str, query: &str) -> api::Message {
             referenced_attachments: HashMap::new(),
             mode: None,
             intended_agent: Default::default(),
+            author: None,
+            origin: None,
+            source_message: None,
         })),
         request_id: request_id.to_string(),
         timestamp: None,
@@ -127,6 +130,9 @@ fn user_query_message_with_shell_context(
             referenced_attachments,
             mode: None,
             intended_agent: Default::default(),
+            author: None,
+            origin: None,
+            source_message: None,
         })),
         request_id: request_id.to_string(),
         timestamp: None,
@@ -1149,4 +1155,39 @@ fn tool_call_pair_message_ids_to_remove_takes_whole_pairs() {
         extra,
         ids(&["a-call", "a-result", "b-call", "b-result-1", "b-result-2"])
     );
+}
+
+#[test]
+fn new_conversation_maps_the_shared_session_flag_to_a_driver() {
+    assert_eq!(
+        AIConversation::new(false).driver(),
+        ConversationDriver::Native
+    );
+    assert_eq!(
+        AIConversation::new(true).driver(),
+        ConversationDriver::SharedSessionViewer
+    );
+}
+
+#[test]
+fn legacy_flag_accessors_reflect_the_driver() {
+    let mut conversation = AIConversation::new(false);
+    assert!(!conversation.is_viewing_shared_session());
+    assert!(!conversation.is_remote_child());
+
+    conversation.set_is_viewing_shared_session(true);
+    assert!(conversation.is_viewing_shared_session());
+    assert_eq!(
+        conversation.driver(),
+        ConversationDriver::SharedSessionViewer
+    );
+
+    conversation.set_is_viewing_shared_session(false);
+    assert_eq!(conversation.driver(), ConversationDriver::Native);
+
+    conversation.mark_as_remote_child();
+    assert!(conversation.is_remote_child());
+    // Clearing the viewer flag on a non-viewer is a no-op, as it was with independent booleans.
+    conversation.set_is_viewing_shared_session(false);
+    assert_eq!(conversation.driver(), ConversationDriver::RemoteChild);
 }

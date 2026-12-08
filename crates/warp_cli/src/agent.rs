@@ -145,6 +145,9 @@ pub enum Harness {
     /// Delegate to the `codex` CLI.
     #[value(name = "codex")]
     Codex,
+    /// Delegate to the `pi` ACP adapter.
+    #[value(name = "pi", hide = true)]
+    Pi,
     /// A harness produced by a newer client/server that this client doesn't
     /// recognize. Surfaced via deserialization fallbacks (e.g. unknown serialized
     /// enum values, unknown `harness_type` strings); never selectable from the
@@ -162,8 +165,8 @@ impl Harness {
     pub fn parse_local_child_harness(value: &str) -> Option<Self> {
         match Self::parse_orchestration_harness(value) {
             Some(harness @ (Self::Claude | Self::OpenCode)) => Some(harness),
-            Some(Self::Oz) | Some(Self::Gemini) | Some(Self::Codex) | Some(Self::Unknown)
-            | None => None,
+            Some(Self::Oz) | Some(Self::Gemini) | Some(Self::Codex) | Some(Self::Pi)
+            | Some(Self::Unknown) | None => None,
         }
     }
 
@@ -174,6 +177,7 @@ impl Harness {
             Self::OpenCode => "OpenCode",
             Self::Gemini => "Gemini CLI",
             Self::Codex => "Codex",
+            Self::Pi => "Pi",
             Self::Unknown => "Unknown",
         }
     }
@@ -192,6 +196,7 @@ impl Harness {
             "opencode" => Some(Harness::OpenCode),
             "gemini" => Some(Harness::Gemini),
             "codex" => Some(Harness::Codex),
+            "pi" => Some(Harness::Pi),
             "unknown" => Some(Harness::Unknown),
             _ => None,
         }
@@ -209,6 +214,7 @@ impl Harness {
             Harness::OpenCode => "opencode",
             Harness::Gemini => "gemini",
             Harness::Codex => "codex",
+            Harness::Pi => "pi",
             Harness::Unknown => "unknown",
         }
     }
@@ -218,6 +224,16 @@ impl fmt::Display for Harness {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.config_name())
     }
+}
+
+/// How the agent driver talks to a third-party harness.
+#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Default, ValueEnum)]
+pub enum HarnessTransport {
+    /// Run the harness CLI interactively inside the driver's terminal session.
+    #[default]
+    Pty,
+    /// Spawn the harness as a child process and drive it over the Agent Client Protocol.
+    Acp,
 }
 
 #[cfg(test)]
@@ -344,6 +360,20 @@ pub struct RunAgentArgs {
     /// "claude" delegates to the `claude` CLI.
     #[arg(long = "harness", value_name = "HARNESS", default_value_t = Harness::Oz, hide = true)]
     pub harness: Harness,
+
+    /// How to drive a third-party harness. Unset means the harness's interactive CLI runs in the
+    /// terminal session; `acp` drives the harness over the Agent Client Protocol instead. Has no
+    /// effect on the `oz` harness.
+    ///
+    /// Cloud workers set this through `WARP_HARNESS_TRANSPORT` rather than the flag, so a pinned
+    /// CLI predating this option ignores it instead of rejecting an unknown argument.
+    #[arg(
+        long = "harness-transport",
+        value_name = "TRANSPORT",
+        env = "WARP_HARNESS_TRANSPORT",
+        hide = true
+    )]
+    pub harness_transport: Option<HarnessTransport>,
 }
 
 impl RunAgentArgs {

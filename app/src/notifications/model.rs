@@ -202,7 +202,7 @@ impl NotificationsModel {
                         ctx,
                     );
                 }
-                CLIAgentSessionStatus::Blocked { message } => {
+                CLIAgentSessionStatus::Blocked { message, .. } => {
                     let title = session_context.display_title().unwrap_or_else(|| {
                         crate::t!(
                             "notifications-cli-agent-needs-attention",

@@ -250,8 +250,9 @@ fn the_menus_offer_what_each_row_allows() {
                 panic!("expected the groups to move to");
             };
             assert_eq!(fields.label(), "Move to group");
-            assert_eq!(labels(targets.items()), ["Ungrouped", "Work"]);
-            let [MenuItem::Item(ungrouped), MenuItem::Item(work)] = targets.items() else {
+            assert_eq!(labels(&targets.items()), ["Ungrouped", "Work"]);
+            let items = targets.items();
+            let [MenuItem::Item(ungrouped), MenuItem::Item(work)] = items.as_slice() else {
                 panic!("expected two groups");
             };
             assert!(!ungrouped.is_disabled());

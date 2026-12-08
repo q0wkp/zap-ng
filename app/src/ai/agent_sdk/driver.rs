@@ -18,10 +18,9 @@ use ai::skills::{parse_skills_dirs_env, read_skills_for_skills_dirs, resolve_ski
 use anyhow::Context as _;
 use futures::FutureExt as _;
 use futures::channel::oneshot;
-use futures::future::{self, Either, FusedFuture};
+use futures::future::FusedFuture;
 use oneshot::{Canceled, Receiver};
-use uuid::Uuid;
-use warp_cli::agent::{Harness, OutputFormat};
+use warp_cli::agent::{Harness, HarnessTransport, OutputFormat};
 use warp_cli::mcp::MCPSpec;
 use warp_core::features::FeatureFlag;
 use warp_core::{safe_debug, safe_error, safe_info};
@@ -30,6 +29,7 @@ use warp_managed_secrets::ManagedSecretValue;
 use warpui::r#async::{FutureExt, TimeoutError};
 use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
+use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
 use crate::ai::agent::{
     AIAgentExchange, AIAgentInput, AIAgentOutput, AIAgentOutputStatus, CancellationReason,
     FinishedAIAgentOutput, RenderableAIError, TransientNetworkErrorKind,
@@ -39,23 +39,19 @@ use crate::ai::agent_sdk::driver::harness::exit_escalation::{
     ExitEscalation, ExitEscalationAction, ExitEscalationEvent, driver_result_after_harness_run,
 };
 use crate::ai::agent_sdk::driver::harness::{
-    HarnessKind, HarnessRunner, SavePoint, ThirdPartyHarness, harness_model_env_vars, task_env_vars,
+    HarnessKind, HarnessRunner, ResolvedMCPServers, SavePoint, ThirdPartyHarness, harness_env_vars,
+    task_env_vars,
 };
 use crate::ai::ambient_agents::{
     AmbientAgentTaskId, AmbientConversationStatus, conversation_output_status_from_conversation,
 };
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::blocklist::hooks::turn::ended_turn_stops_settled;
 use crate::ai::blocklist::{
-    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, BlocklistAIPermissions,
+    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate,
 };
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{LLMId, LLMPreferences};
-use crate::ai::mcp::parsing::{ParsedTemplatableMCPServerResult, normalize_mcp_json, resolve_json};
-use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
-use crate::ai::mcp::{
-    FileBasedMCPManager, FileBasedMCPManagerEvent, JSONMCPServer, MCPServerState,
-    TemplatableMCPServerInstallation, TemplatableMCPServerManager,
-};
 use crate::ai::skills::SkillManager;
 use crate::auth::AuthStateProvider;
 use crate::server::ids::{ServerId, SyncId};
@@ -69,28 +65,14 @@ use crate::terminal::model::BlockId;
 
 pub(crate) mod harness;
 mod harness_output_monitor;
+pub(crate) mod hooks;
+pub(crate) mod mcp_startup;
 pub(super) mod output;
 pub(crate) mod terminal;
 
+use mcp_startup::MCP_SERVER_STARTUP_TIMEOUT;
 use terminal::TerminalDriverEvent;
 
-const MCP_SERVER_STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
-/// Warn that an MCP server's `{{secret_name}}` references resolved to nothing.
-/// Logs secret names only; resolved values must never reach a log line.
-fn log_unresolved_secret_refs(
-    installation: &TemplatableMCPServerInstallation,
-    unresolved_secret_names: &[String],
-) {
-    if unresolved_secret_names.is_empty() {
-        return;
-    }
-    log::warn!(
-        "MCP server '{}' references secret(s) that are not available to this run: {}. \
-         Check that each secret exists and is attached to this agent or run.",
-        installation.templatable_mcp_server().name,
-        unresolved_secret_names.join(", ")
-    );
-}
 const HARNESS_SAVE_INTERVAL: Duration = Duration::from_secs(30);
 /// Delay after the initial exit request before retrying with the harness's
 /// follow-up input (e.g. Claude's confirmation-dialog dismissal). Sent
@@ -153,6 +135,15 @@ const LEGACY_OZ_PARENT_STATE_ROOT_ENV: &str = "OZ_PARENT_STATE_ROOT";
 struct IdleTimeoutSender<T: Send + 'static> {
     tx_cell: Arc<Mutex<Option<oneshot::Sender<T>>>>,
     generation: Arc<AtomicUsize>,
+}
+
+impl<T: Send + 'static> Clone for IdleTimeoutSender<T> {
+    fn clone(&self) -> Self {
+        Self {
+            tx_cell: Arc::clone(&self.tx_cell),
+            generation: Arc::clone(&self.generation),
+        }
+    }
 }
 
 impl<T: Send + 'static> IdleTimeoutSender<T> {
@@ -223,6 +214,8 @@ pub struct AgentDriverOptions {
     pub idle_on_complete: Option<Duration>,
     /// Selected execution harness for this run.
     pub selected_harness: Harness,
+    /// How the selected harness is driven. Only used for non-Oz harnesses.
+    pub harness_transport: HarnessTransport,
     /// Model ID for the selected harness. Only used for non-Oz harnesses.
     pub third_party_harness_model_id: Option<String>,
     /// Fail the run when MCP servers fail to start, instead of continuing
@@ -230,6 +223,8 @@ pub struct AgentDriverOptions {
     pub strict_mcp_startup: bool,
     /// MCP server startup timeout override.
     pub mcp_startup_timeout: Option<Duration>,
+    /// The agent hooks the run's execution configuration selected.
+    pub(crate) hooks: hooks::RunHooks,
 }
 
 /// `AgentDriver` is a model for driving an ambient Warp agent to completion.
@@ -270,6 +265,8 @@ pub struct AgentDriver {
     /// How long to wait for MCP servers to start before degrading (or failing,
     /// in strict mode).
     mcp_startup_timeout: Duration,
+    /// The agent hooks the run's execution configuration selected.
+    hooks: hooks::RunHooks,
 }
 
 pub(crate) enum SDKConversationOutputStatus {
@@ -334,6 +331,17 @@ pub enum AgentDriverError {
     },
     #[error("Failed to parse MCP server JSON: {0}")]
     MCPJsonParseError(String),
+    #[error("Strict agent hook sources could not be loaded: {}", .details.join("; "))]
+    HookSourcesUnavailable {
+        /// One line per strict source that could not take part in the run.
+        details: Vec<String>,
+    },
+    #[error(
+        "This run has agent hooks, which only the Oz harness runs, but its harness is {harness}"
+    )]
+    HooksRequireOzHarness { harness: String },
+    #[error("This run has agent hooks, but this build of ZapNG cannot run them")]
+    HooksUnsupportedByThisBuild,
     #[error("MCP server configuration is missing required variables")]
     MCPMissingVariables,
     #[error(
@@ -447,9 +455,11 @@ impl AgentDriver {
             idle_on_complete,
             secrets,
             selected_harness,
+            harness_transport,
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout,
+            hooks,
         } = options;
 
         safe_info!(
@@ -472,8 +482,9 @@ impl AgentDriver {
             parent_run_id.as_deref(),
             selected_harness,
         ));
-        env_vars.extend(harness_model_env_vars(
+        env_vars.extend(harness_env_vars(
             selected_harness,
+            harness_transport,
             third_party_harness_model_id.as_deref(),
         ));
 
@@ -512,7 +523,31 @@ impl AgentDriver {
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout: mcp_startup_timeout.unwrap_or(MCP_SERVER_STARTUP_TIMEOUT),
+            hooks,
         })
+    }
+
+    /// Builds a driver over an existing terminal for tests that drive a full run.
+    #[cfg(test)]
+    pub(crate) fn new_for_test(
+        working_dir: PathBuf,
+        terminal_driver: ModelHandle<terminal::TerminalDriver>,
+        _ctx: &mut ModelContext<Self>,
+    ) -> Self {
+        Self {
+            terminal_driver,
+            working_dir,
+            secrets: Arc::new(HashMap::new()),
+            resolved_env_vars: Arc::new(HashMap::new()),
+            output_format: OutputFormat::default(),
+            task_id: None,
+            harness: None,
+            idle_on_complete: None,
+            third_party_harness_model_id: None,
+            strict_mcp_startup: false,
+            mcp_startup_timeout: MCP_SERVER_STARTUP_TIMEOUT,
+            hooks: hooks::RunHooks::default(),
+        }
     }
 
     pub fn set_output_format(&mut self, output_format: OutputFormat) {
@@ -524,6 +559,7 @@ impl AgentDriver {
         task: Task,
         ctx: &mut ModelContext<Self>,
     ) -> impl Future<Output = Result<(), AgentDriverError>> + use<> {
+        self.subscribe_to_hook_runtime_events(ctx);
         let (tx, rx) = oneshot::channel();
         let foreground = ctx.spawner();
 
@@ -578,575 +614,6 @@ impl AgentDriver {
                 }),
             }
         }
-    }
-
-    /// Resolve MCP specs into a map of MCP name to `JSONMCPServer` for use in
-    /// third-party harnesses. Each spec is fully resolved (secrets applied, templates
-    /// rendered) so harnesses can serialize directly into their native config format.
-    fn resolve_mcp_specs_to_json(
-        specs: &[MCPSpec],
-        secrets: &HashMap<String, ManagedSecretValue>,
-        ctx: &ModelContext<Self>,
-    ) -> Result<HashMap<String, JSONMCPServer>, AgentDriverError> {
-        let (existing_uuids, mut ephemeral_installations) = Self::resolve_mcp_specs(specs)?;
-        let mut result = HashMap::new();
-
-        // Resolve UUID-referenced servers from the TemplatableMCPServerManager.
-        let manager = TemplatableMCPServerManager::as_ref(ctx);
-        for uuid in &existing_uuids {
-            let installation = manager
-                .get_installed_server(uuid)
-                .ok_or(AgentDriverError::MCPServerNotFound(*uuid))?
-                .clone();
-            let mut installation = installation;
-            let unresolved_secret_names = installation.apply_secrets(secrets);
-            if !unresolved_secret_names.is_empty() {
-                return Err(AgentDriverError::MCPUnresolvedSecrets {
-                    server_name: installation.templatable_mcp_server().name.clone(),
-                    secret_names: unresolved_secret_names,
-                });
-            }
-            let resolved = resolve_json(&installation);
-            let servers: HashMap<String, JSONMCPServer> = serde_json::from_str(&resolved)
-                .map_err(|e| AgentDriverError::MCPJsonParseError(e.to_string()))?;
-            result.extend(servers);
-        }
-
-        // Resolve ephemeral (inline JSON) servers.
-        for installation in ephemeral_installations.iter_mut() {
-            let unresolved_secret_names = installation.apply_secrets(secrets);
-            if !unresolved_secret_names.is_empty() {
-                return Err(AgentDriverError::MCPUnresolvedSecrets {
-                    server_name: installation.templatable_mcp_server().name.clone(),
-                    secret_names: unresolved_secret_names,
-                });
-            }
-            let resolved = resolve_json(installation);
-            let servers: HashMap<String, JSONMCPServer> = serde_json::from_str(&resolved)
-                .map_err(|e| AgentDriverError::MCPJsonParseError(e.to_string()))?;
-            result.extend(servers);
-        }
-
-        Ok(result)
-    }
-
-    fn apply_secrets_to_ephemeral_mcp_installations(
-        installations: Vec<TemplatableMCPServerInstallation>,
-        secrets: &HashMap<String, ManagedSecretValue>,
-    ) -> (Vec<TemplatableMCPServerInstallation>, Vec<String>) {
-        let mut ready = Vec::with_capacity(installations.len());
-        let mut failures = Vec::new();
-
-        for mut installation in installations {
-            let unresolved_secret_names = installation.apply_secrets(secrets);
-            if unresolved_secret_names.is_empty() {
-                ready.push(installation);
-                continue;
-            }
-
-            log_unresolved_secret_refs(&installation, &unresolved_secret_names);
-            failures.push(format!(
-                "'{}' was not started: unresolved secret reference(s): {}",
-                installation.templatable_mcp_server().name,
-                unresolved_secret_names.join(", ")
-            ));
-        }
-
-        (ready, failures)
-    }
-
-    /// Resolve MCP specs into UUIDs for existing servers and ephemeral installations for inline specs.
-    ///
-    /// Returns (existing_server_uuids, ephemeral_installations)
-    fn resolve_mcp_specs(
-        specs: &[MCPSpec],
-    ) -> Result<(Vec<Uuid>, Vec<TemplatableMCPServerInstallation>), AgentDriverError> {
-        let mut existing_uuids = Vec::new();
-        let mut ephemeral_installations = Vec::new();
-
-        for spec in specs {
-            match spec {
-                MCPSpec::Uuid(uuid) => {
-                    existing_uuids.push(*uuid);
-                }
-                MCPSpec::Json(json_str) => {
-                    // Normalize the JSON - if it's a single server definition (has command or url
-                    // at top level), wrap it with a generated name.
-                    let normalized_json = normalize_mcp_json(json_str)
-                        .map_err(|e| AgentDriverError::MCPJsonParseError(e.to_string()))?;
-
-                    // Parse as inline MCP server configuration
-                    let parsed_results =
-                        ParsedTemplatableMCPServerResult::from_user_json(&normalized_json)
-                            .map_err(|e| AgentDriverError::MCPJsonParseError(e.to_string()))?;
-
-                    for result in parsed_results {
-                        let installation = result
-                            .templatable_mcp_server_installation
-                            .ok_or(AgentDriverError::MCPMissingVariables)?;
-                        ephemeral_installations.push(installation);
-                    }
-                }
-            }
-        }
-
-        Ok((existing_uuids, ephemeral_installations))
-    }
-
-    /// Start MCP servers from profile allowlist for the terminal.
-    fn start_profile_mcp_servers(
-        &self,
-        ctx: &mut ModelContext<Self>,
-    ) -> impl Future<Output = Result<(), AgentDriverError>> + use<> {
-        let terminal_id = self.terminal_driver.as_ref(ctx).terminal_view().id();
-        let permissions = BlocklistAIPermissions::as_ref(ctx);
-        let profile_allowlist = permissions.get_mcp_allowlist(ctx, Some(terminal_id));
-
-        if !profile_allowlist.is_empty() {
-            log::info!(
-                "Starting {} MCP servers allowlisted in profile",
-                profile_allowlist.len()
-            );
-        }
-        self.start_mcp_servers(&profile_allowlist, ctx)
-    }
-
-    fn get_mcp_servers_to_start(
-        &self,
-        uuids: &[uuid::Uuid],
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<HashSet<Uuid>, AgentDriverError> {
-        let templatable_mcp_manager = TemplatableMCPServerManager::handle(ctx);
-
-        let mut servers_to_start: HashSet<Uuid> = HashSet::new();
-
-        for uuid in uuids.iter() {
-            if templatable_mcp_manager
-                .as_ref(ctx)
-                .is_server_active_or_pending(*uuid)
-            {
-                log::debug!("MCP server {uuid} is already active or pending; skipping");
-                continue;
-            } else if templatable_mcp_manager
-                .as_ref(ctx)
-                .get_installed_server(uuid)
-                .is_some()
-            {
-                servers_to_start.insert(*uuid);
-            } else {
-                return Err(AgentDriverError::MCPServerNotFound(*uuid));
-            }
-        }
-
-        Ok(servers_to_start)
-    }
-
-    /// Subscribe to MCP server state changes and wait for every server in
-    /// `servers` (keyed by installation UUID, valued by display name) to reach
-    /// a terminal state (`Running` or `FailedToStart`), up to the configured
-    /// startup timeout.
-    ///
-    /// Returns [`AgentDriverError::MCPStartupFailed`] naming the servers that
-    /// failed to start or were still starting at the deadline. Callers decide
-    /// whether that is fatal (see strict MCP startup handling in
-    /// `run_internal`).
-    ///
-    /// Must be called before the servers are spawned so no state changes are
-    /// missed, and never concurrently with another MCP wait: the driver keeps
-    /// at most one subscription to [`TemplatableMCPServerManager`].
-    fn wait_for_mcp_servers_started(
-        &self,
-        servers: HashMap<Uuid, String>,
-        ctx: &mut ModelContext<Self>,
-    ) -> impl Future<Output = Result<(), AgentDriverError>> + use<> {
-        // If no servers to wait for, complete immediately.
-        if servers.is_empty() {
-            return Either::Right(future::ready(Ok(())));
-        }
-
-        // Stall for user-configured timeout, else 20 seconds (configured in [`AgentDriverOptions`]).
-        let timeout = self.mcp_startup_timeout;
-        let (tx, rx) = oneshot::channel::<()>();
-        let mut tx = Some(tx);
-
-        let pending = Arc::new(Mutex::new(servers));
-        let failed: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-        let pending_for_subscription = Arc::clone(&pending);
-        let failed_for_subscription = Arc::clone(&failed);
-
-        let templatable_mcp_manager = TemplatableMCPServerManager::handle(ctx);
-
-        // Clear any stale subscription left behind by a previous wait that
-        // timed out, so it can't tear down this wait's subscription.
-        ctx.unsubscribe_from_model(&templatable_mcp_manager);
-        ctx.subscribe_to_model(&templatable_mcp_manager, move |_me, manager, event, ctx| {
-            let TemplatableMCPServerManagerEvent::StateChanged { uuid, state } = event else {
-                return;
-            };
-            let Ok(mut pending_servers) = pending_for_subscription.lock() else {
-                return;
-            };
-            let Some(name) = pending_servers.get(uuid).cloned() else {
-                // If we receive a state change for a server that we're not waiting for, ignore it.
-                return;
-            };
-            match state {
-                MCPServerState::Running => {
-                    pending_servers.remove(uuid);
-                }
-                MCPServerState::FailedToStart => {
-                    pending_servers.remove(uuid);
-                    let error = TemplatableMCPServerManager::as_ref(ctx)
-                        .get_server_error_message(*uuid)
-                        .map(|message| format!(": {message}"))
-                        .unwrap_or_default();
-                    let detail = format!("'{name}' failed to start{error}");
-                    log::warn!("MCP server {detail}");
-                    if let Ok(mut failed_servers) = failed_for_subscription.lock() {
-                        failed_servers.push(detail);
-                    }
-                }
-                MCPServerState::NotRunning
-                | MCPServerState::Starting
-                | MCPServerState::Authenticating
-                | MCPServerState::ShuttingDown => return,
-            }
-            if pending_servers.is_empty() {
-                log::info!("All requested MCP servers reached a terminal state");
-                if let Some(sender) = tx.take() {
-                    let _ = sender.send(());
-                }
-                ctx.unsubscribe_from_model(&manager);
-            }
-        });
-
-        let spawner = ctx.spawner();
-        Either::Left(async move {
-            let wait_result = rx.with_timeout(timeout).await;
-
-            let mut still_starting: Vec<String> = Vec::new();
-            match wait_result {
-                Ok(Ok(())) => {}
-                Ok(Err(Canceled)) => {
-                    log::error!("Subscription dropped before MCP servers started");
-                    return Err(AgentDriverError::InvalidRuntimeState);
-                }
-                Err(TimeoutError) => {
-                    still_starting = pending
-                        .lock()
-                        .map(|pending_servers| pending_servers.values().cloned().collect())
-                        .unwrap_or_default();
-                    still_starting.sort();
-                    // The subscription is now stale; remove it so it can't
-                    // tear down a later wait's subscription. This completes
-                    // before this future resolves, so it cannot race with a
-                    // subsequent wait.
-                    let _ = spawner
-                        .spawn(|_, ctx| {
-                            let manager = TemplatableMCPServerManager::handle(ctx);
-                            ctx.unsubscribe_from_model(&manager);
-                        })
-                        .await;
-                }
-            }
-
-            let mut details = failed
-                .lock()
-                .map(|failed_servers| failed_servers.clone())
-                .unwrap_or_default();
-            details.sort();
-            details.extend(
-                still_starting
-                    .iter()
-                    .map(|name| format!("'{name}' did not start within {}s", timeout.as_secs())),
-            );
-
-            if details.is_empty() {
-                Ok(())
-            } else {
-                Err(AgentDriverError::MCPStartupFailed { details })
-            }
-        })
-    }
-
-    /// Fold an MCP startup result into `degraded`, propagating any error that
-    /// is fatal regardless of the strict MCP startup setting.
-    fn collect_mcp_degradation(
-        result: Result<(), AgentDriverError>,
-        degraded: &mut Vec<String>,
-    ) -> Result<(), AgentDriverError> {
-        match result {
-            Ok(()) => Ok(()),
-            Err(AgentDriverError::MCPStartupFailed { details }) => {
-                degraded.extend(details);
-                Ok(())
-            }
-            Err(other) => Err(other),
-        }
-    }
-
-    /// Apply strict MCP startup handling to a startup result.
-    ///
-    /// Degraded startup (`MCPStartupFailed`) is fatal only in strict mode.
-    /// Otherwise the run continues without the unavailable servers and the
-    /// degradation is logged.
-    async fn handle_mcp_startup_result(
-        result: Result<(), AgentDriverError>,
-        foreground: &ModelSpawner<Self>,
-    ) -> Result<(), AgentDriverError> {
-        let Err(error) = result else {
-            return Ok(());
-        };
-        let AgentDriverError::MCPStartupFailed { details } = &error else {
-            return Err(error);
-        };
-        let details = details.join("; ");
-
-        let strict = foreground.spawn(|me, _| me.strict_mcp_startup).await?;
-        if strict {
-            return Err(error);
-        }
-
-        log::warn!(
-            "MCP startup degraded ({details}); continuing without the unavailable MCP servers"
-        );
-
-        Ok(())
-    }
-
-    fn spawn_inactive_servers(
-        &self,
-        servers_to_start: HashSet<Uuid>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let templatable_mcp_manager = TemplatableMCPServerManager::handle(ctx);
-        templatable_mcp_manager.update(ctx, |manager, ctx| {
-            for uuid in servers_to_start {
-                manager.spawn_server(uuid, ctx);
-            }
-        });
-    }
-
-    fn start_mcp_servers(
-        &self,
-        uuids: &[uuid::Uuid],
-        ctx: &mut ModelContext<Self>,
-    ) -> impl Future<Output = Result<(), AgentDriverError>> + use<> {
-        let servers_to_start = match self.get_mcp_servers_to_start(uuids, ctx) {
-            Ok(val) => val,
-            Err(e) => {
-                return Either::Right(future::ready(Err(e)));
-            }
-        };
-
-        // If we don't need to start any servers, complete immediately.
-        if servers_to_start.is_empty() {
-            return Either::Right(future::ready(Ok(())));
-        }
-
-        log::info!("Starting {} MCP servers...", servers_to_start.len());
-
-        let named_servers: HashMap<Uuid, String> = {
-            let manager = TemplatableMCPServerManager::as_ref(ctx);
-            servers_to_start
-                .iter()
-                .map(|uuid| {
-                    let name = manager
-                        .get_installed_server(uuid)
-                        .map(|installation| installation.templatable_mcp_server().name.clone())
-                        .unwrap_or_else(|| uuid.to_string());
-                    (*uuid, name)
-                })
-                .collect()
-        };
-        let wait = self.wait_for_mcp_servers_started(named_servers, ctx);
-
-        self.spawn_inactive_servers(servers_to_start, ctx);
-
-        Either::Left(wait)
-    }
-
-    /// Start ephemeral MCP servers from inline JSON specifications.
-    /// These servers are not persisted and exist only for the duration of the agent run.
-    fn start_ephemeral_mcp_servers(
-        &self,
-        installations: Vec<TemplatableMCPServerInstallation>,
-        ctx: &mut ModelContext<Self>,
-    ) -> impl Future<Output = Result<(), AgentDriverError>> + use<> {
-        if installations.is_empty() {
-            return Either::Right(future::ready(Ok(())));
-        }
-        let (installations, mut unresolved_failures) =
-            Self::apply_secrets_to_ephemeral_mcp_installations(installations, &self.secrets);
-
-        if !installations.is_empty() {
-            log::info!("Starting {} ephemeral MCP servers...", installations.len());
-        }
-
-        let named_servers: HashMap<Uuid, String> = installations
-            .iter()
-            .map(|installation| {
-                (
-                    installation.uuid(),
-                    installation.templatable_mcp_server().name.clone(),
-                )
-            })
-            .collect();
-        let wait = self.wait_for_mcp_servers_started(named_servers, ctx);
-
-        // Spawn the ephemeral servers.
-        let templatable_mcp_manager = TemplatableMCPServerManager::handle(ctx);
-        templatable_mcp_manager.update(ctx, move |manager, ctx| {
-            for installation in installations {
-                manager.spawn_cli_ephemeral_server(installation, ctx);
-            }
-        });
-
-        Either::Left(async move {
-            let mut failures = match wait.await {
-                Ok(()) => Vec::new(),
-                Err(AgentDriverError::MCPStartupFailed { details }) => details,
-                Err(other) => return Err(other),
-            };
-            failures.append(&mut unresolved_failures);
-            if failures.is_empty() {
-                Ok(())
-            } else {
-                failures.sort();
-                Err(AgentDriverError::MCPStartupFailed { details: failures })
-            }
-        })
-    }
-
-    /// Wait for all file-based MCP servers with the given UUIDs to reach a terminal state
-    /// (`Running` or `FailedToStart`). Non-fatal: always completes without returning an error.
-    ///
-    /// **Sequencing note:** `AgentDriver` supports only one active subscription to
-    /// [`TemplatableMCPServerManager`] at a time. This function, [`Self::start_mcp_servers`],
-    /// and [`Self::start_ephemeral_mcp_servers`] must therefore run sequentially, never
-    /// concurrently.
-    /// Await the one-time initial global home-config MCP scan (e.g. `~/.warp/.mcp.json`,
-    /// `~/.claude.json`, `~/.codex/config.toml`), returning the UUIDs of servers that were
-    /// actually auto-start requested while it ran.
-    ///
-    /// Checks [`FileBasedMCPManager::initial_global_scan_result`] before subscribing for the
-    /// transient completion event. Non-fatal: resolves with an empty snapshot on timeout or
-    /// cancellation.
-    fn wait_for_initial_global_file_based_mcp_scan(
-        &self,
-        timeout: Duration,
-        ctx: &mut ModelContext<Self>,
-    ) -> impl Future<Output = Vec<Uuid>> + use<> {
-        let manager = FileBasedMCPManager::handle(ctx);
-        if let Some(wait_uuids) = manager.as_ref(ctx).initial_global_scan_result() {
-            return Either::Right(future::ready(wait_uuids));
-        }
-
-        log::info!("Waiting for the initial global file-based MCP scan to complete...");
-        let (tx, rx) = oneshot::channel::<Vec<Uuid>>();
-        let mut tx = Some(tx);
-        ctx.subscribe_to_model(&manager, move |_me, manager, event, ctx| {
-            let FileBasedMCPManagerEvent::InitialGlobalMcpScanComplete { wait_server_uuids } =
-                event
-            else {
-                return;
-            };
-            if let Some(sender) = tx.take() {
-                let _ = sender.send(wait_server_uuids.clone());
-            }
-            ctx.unsubscribe_from_model(&manager);
-        });
-
-        Either::Left(async move {
-            match rx.with_timeout(timeout).await {
-                Ok(Ok(wait_uuids)) => wait_uuids,
-                Ok(Err(Canceled)) => {
-                    log::warn!(
-                        "Initial global file-based MCP scan subscription dropped early; proceeding without"
-                    );
-                    vec![]
-                }
-                Err(TimeoutError) => {
-                    log::warn!(
-                        "Timed out waiting for the initial global file-based MCP scan to complete; proceeding without"
-                    );
-                    vec![]
-                }
-            }
-        })
-    }
-
-    fn wait_for_file_based_mcps_running(
-        &self,
-        uuids: Vec<Uuid>,
-        ctx: &mut ModelContext<Self>,
-    ) -> impl Future<Output = ()> + use<> {
-        // Filter out UUIDs that have already reached a terminal state.
-        let mut pending_uuids: HashSet<Uuid> = {
-            let templatable_manager = TemplatableMCPServerManager::as_ref(ctx);
-            uuids
-                .into_iter()
-                .filter(|uuid| {
-                    !matches!(
-                        templatable_manager.get_server_state(*uuid),
-                        Some(MCPServerState::Running) | Some(MCPServerState::FailedToStart)
-                    )
-                })
-                .collect()
-        };
-
-        if pending_uuids.is_empty() {
-            log::info!("All file-based MCP servers are already running; proceeding");
-            return Either::Right(future::ready(()));
-        }
-
-        let (tx, rx) = oneshot::channel::<()>();
-        let mut tx = Some(tx);
-
-        let templatable_manager_handle = TemplatableMCPServerManager::handle(ctx);
-        ctx.subscribe_to_model(
-            &templatable_manager_handle,
-            move |_me, manager, event, ctx| {
-                if let TemplatableMCPServerManagerEvent::StateChanged { uuid, state } = event {
-                    if !pending_uuids.contains(uuid) {
-                        return;
-                    }
-                    match state {
-                        MCPServerState::Running | MCPServerState::FailedToStart => {
-                            pending_uuids.remove(uuid);
-                        }
-                        _ => {
-                            return;
-                        }
-                    }
-                    if pending_uuids.is_empty() {
-                        log::info!(
-                            "All file-based MCP servers reached a terminal state; proceeding"
-                        );
-                        if let Some(sender) = tx.take() {
-                            let _ = sender.send(());
-                        }
-                        ctx.unsubscribe_from_model(&manager);
-                    }
-                }
-            },
-        );
-
-        Either::Left(async move {
-            match rx.with_timeout(MCP_SERVER_STARTUP_TIMEOUT).await {
-                Ok(Ok(())) => {}
-                Ok(Err(Canceled)) => {
-                    log::warn!(
-                        "File-based MCP server readiness subscription dropped early; proceeding"
-                    );
-                }
-                Err(TimeoutError) => {
-                    log::warn!(
-                        "Timed out waiting for file-based MCP servers to reach a terminal state; proceeding without"
-                    );
-                }
-            }
-        })
     }
 
     /// Load skills from the `WARP_SKILL_DIRS` environment variable as personal (home) tier skills.
@@ -1223,6 +690,22 @@ impl AgentDriver {
             .await
             .map_err(|error| AgentDriverError::BootstrapFailed { error })?;
 
+        // The server rejects hooks on an agent whose harness is not Oz; a run that still has
+        // them fails before any setup work rather than running without them.
+        match &task.harness {
+            HarnessKind::Oz => {}
+            HarnessKind::ThirdParty(_) | HarnessKind::Unsupported(_) => {
+                let has_hooks = foreground
+                    .spawn(|me, _| !me.hooks.sources.is_empty())
+                    .await?;
+                if has_hooks {
+                    return Err(AgentDriverError::HooksRequireOzHarness {
+                        harness: format!("{:?}", task.harness),
+                    });
+                }
+            }
+        }
+
         // For the Oz harness only: set up MCP servers, model overrides, and profile information.
         if matches!(task.harness, HarnessKind::Oz) {
             // Resolve MCP specs into existing server UUIDs and ephemeral installations.
@@ -1244,7 +727,7 @@ impl AgentDriver {
             let mut degraded = Vec::new();
             if !existing_uuids.is_empty() {
                 let result = foreground
-                    .spawn(move |me, ctx| me.start_mcp_servers(&existing_uuids, ctx))
+                    .spawn(move |me, ctx| mcp_startup::start_mcp_servers(me, &existing_uuids, ctx))
                     .await?
                     .await;
                 Self::collect_mcp_degradation(result, &mut degraded)?;
@@ -1253,7 +736,7 @@ impl AgentDriver {
             if !ephemeral_installations.is_empty() {
                 let result = foreground
                     .spawn(move |me, ctx| {
-                        me.start_ephemeral_mcp_servers(ephemeral_installations, ctx)
+                        mcp_startup::start_ephemeral_mcp_servers(me, ephemeral_installations, ctx)
                     })
                     .await?
                     .await;
@@ -1301,11 +784,20 @@ impl AgentDriver {
                     .await?
                     .await;
                 foreground
-                    .spawn(move |me, ctx| {
-                        me.wait_for_file_based_mcps_running(initial_global_scan, ctx)
+                    .spawn(move |_, ctx| {
+                        mcp_startup::wait_for_file_based_mcps_running(initial_global_scan, ctx)
                     })
                     .await?
                     .await;
+
+                // Load the run's agent hooks before its first request. ZapNG's driver has no
+                // Factory repository checkout, so no repository hook sources are added here.
+                foreground
+                    .spawn(|me, ctx| me.prepare_hooks_for_run(ctx))
+                    .await?;
+                foreground
+                    .spawn(|me, ctx| me.load_hook_sources_for_run(ctx))
+                    .await??;
 
                 let conversation_status = foreground
                     .spawn(move |me, ctx| me.execute_run(task.prompt, ctx))
@@ -1337,9 +829,16 @@ impl AgentDriver {
                 .await?;
                 Self::run_preflight_checks(harness.as_ref(), &foreground).await?;
 
-                let runtime_error_patterns = harness.runtime_error_patterns();
-                Self::run_harness(runner, runtime_error_patterns, &foreground, harness_exit_rx)
-                    .await
+                let runtime_error_patterns = harness.runtime_error_patterns_for_run();
+                let runtime_error_patterns: Vec<&str> =
+                    runtime_error_patterns.iter().map(String::as_str).collect();
+                Self::run_harness(
+                    runner,
+                    &runtime_error_patterns,
+                    &foreground,
+                    harness_exit_rx,
+                )
+                .await
             }
             HarnessKind::Unsupported(harness) => Err(AgentDriverError::HarnessSetupFailed {
                 harness: harness.to_string(),
@@ -1451,6 +950,18 @@ impl AgentDriver {
         let (exit_tx, exit_rx) = oneshot::channel();
         let harness_exit = IdleTimeoutSender::new(exit_tx);
 
+        // Harnesses that report progress through the native conversation instead of a CLI agent
+        // session have no hook plugin to install; the conversation's own status drives their
+        // idle window instead.
+        if !harness.drives_cli_agent_session() {
+            foreground
+                .spawn(move |me, ctx| {
+                    me.subscribe_to_native_conversation_status_events(harness_exit, ctx)
+                })
+                .await?;
+            return Ok(exit_rx);
+        }
+
         // Subscribe to CLI agent session events so we can update the task
         // state as the harness emits stop/blocked notifications.
         foreground
@@ -1521,11 +1032,15 @@ impl AgentDriver {
             .spawn(move |_, ctx| Self::resolve_mcp_specs_to_json(&mcp_specs, &secrets, ctx))
             .await
             .map_err(|_| AgentDriverError::InvalidRuntimeState)?;
-        let resolved_mcp_servers = resolved_mcp_servers?;
-        if !resolved_mcp_servers.is_empty() {
+        let resolved_mcp_servers = ResolvedMCPServers {
+            configs: resolved_mcp_servers?,
+            warp_ids: HashMap::new(),
+            installation_ids: HashMap::new(),
+        };
+        if !resolved_mcp_servers.configs.is_empty() {
             log::info!(
                 "Resolved {} MCP server(s) for third-party harness",
-                resolved_mcp_servers.len()
+                resolved_mcp_servers.configs.len()
             );
         }
 
@@ -1571,7 +1086,7 @@ impl AgentDriver {
     /// same `AuthenticationRequired` error code used by the auth preflight.
     async fn run_harness(
         runner: Arc<dyn harness::HarnessRunner>,
-        runtime_error_patterns: &'static [&'static str],
+        runtime_error_patterns: &[&str],
         foreground: &ModelSpawner<Self>,
         harness_exit_rx: oneshot::Receiver<()>,
     ) -> Result<(), AgentDriverError> {
@@ -1609,10 +1124,13 @@ impl AgentDriver {
                         .context("Failed to save harness conversation (periodic)"));
                 }
                 _ = harness_exit_rx => {
+                    let start_event = ExitEscalationEvent::ShutdownRequested {
+                        awaiting_input: Self::session_blocked_on_needs_input(foreground).await,
+                    };
                     break Self::escalate_harness_exit(
                         runner.as_ref(),
                         &harness_name,
-                        ExitEscalationEvent::ShutdownRequested,
+                        start_event,
                         &mut command_handle,
                         foreground,
                     )
@@ -1745,8 +1263,10 @@ impl AgentDriver {
         let mut escalation = ExitEscalation::new();
         match escalation.on_event(start_event) {
             ExitEscalationAction::SendExit => {}
+            ExitEscalationAction::ForceKillAndFinish => {
+                return Self::force_kill_and_report_timeout(harness_name, 1, foreground).await;
+            }
             ExitEscalationAction::SendFollowup
-            | ExitEscalationAction::ForceKillAndFinish
             | ExitEscalationAction::Finish
             | ExitEscalationAction::Ignore => {
                 log::error!(
@@ -1818,15 +1338,36 @@ impl AgentDriver {
             }
         }
 
+        Self::force_kill_and_report_timeout(harness_name, 3, foreground).await
+    }
+
+    async fn force_kill_and_report_timeout(
+        harness_name: &str,
+        attempt: u8,
+        _foreground: &ModelSpawner<Self>,
+    ) -> Result<warp_core::command::ExitCode, AgentDriverError> {
         log::warn!(
             "Ambient agent CLI lifecycle: event=harness_exit_attempt \
-             harness={harness_name} attempt=3 method=timeout"
+             harness={harness_name} attempt={attempt} method=timeout"
         );
         // The terminal model does not expose the shell's process group here, so the
         // ladder ends with the bounded timeout rather than a force-kill.
         Err(AgentDriverError::HarnessExitTimedOut {
             harness: harness_name.to_owned(),
         })
+    }
+
+    async fn session_blocked_on_needs_input(foreground: &ModelSpawner<Self>) -> bool {
+        foreground
+            .spawn(|me, ctx| {
+                let view_id = me.terminal_driver.as_ref(ctx).terminal_view().id();
+                CLIAgentSessionsModel::handle(ctx)
+                    .as_ref(ctx)
+                    .session(view_id)
+                    .is_some_and(|session| session.is_blocked_on_needs_input())
+            })
+            .await
+            .unwrap_or(false)
     }
 
     /// Configure the active terminal session with the specified profile.
@@ -1871,6 +1412,82 @@ impl AgentDriver {
     /// Execute an AI run in the terminal session and wait for it to complete.
     ///
     /// Conversation output is streamed as it's available.
+    /// Ends a run whose conversation settled on a status that ends it, now or after the idle
+    /// window for that status. Read from live state, since the decision can follow the status
+    /// change by the time its stop hooks took: a conversation that is under way again by then is
+    /// left alone.
+    fn end_run_for_settled_conversation(
+        &mut self,
+        conversation_id: AIConversationId,
+        run_exit: IdleTimeoutSender<SDKConversationOutputStatus>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let history_model = BlocklistAIHistoryModel::as_ref(ctx);
+        let Some(conversation) = history_model.conversation(&conversation_id) else {
+            log::warn!("No conversation with id {conversation_id} to end the run for");
+            return;
+        };
+        let status = conversation.status();
+        if !(status.is_done() || status.is_blocked()) {
+            log::info!(
+                "Ambient agent idle lifecycle: event=run_exit_skipped task_id={:?} reason=conversation_under_way_again status={status:?}",
+                self.task_id
+            );
+            return;
+        }
+        let Some(conversation_status) = conversation_output_status_from_conversation(conversation)
+        else {
+            return;
+        };
+        let output_status = match conversation_status {
+            AmbientConversationStatus::Success => SDKConversationOutputStatus::Success,
+            AmbientConversationStatus::Cancelled { reason } => {
+                SDKConversationOutputStatus::Cancelled { reason }
+            }
+            AmbientConversationStatus::Error { error } => {
+                SDKConversationOutputStatus::Error { error }
+            }
+            AmbientConversationStatus::Blocked { blocked_action } => {
+                SDKConversationOutputStatus::Blocked { blocked_action }
+            }
+        };
+        self.end_run_with_status(&run_exit, output_status);
+    }
+
+    /// Ends the run now, or after the idle window for its outcome.
+    fn end_run_with_status(
+        &self,
+        run_exit: &IdleTimeoutSender<SDKConversationOutputStatus>,
+        output_status: SDKConversationOutputStatus,
+    ) {
+        match output_status {
+            SDKConversationOutputStatus::Success
+            | SDKConversationOutputStatus::Blocked { .. }
+            | SDKConversationOutputStatus::Cancelled { .. } => {
+                // Whether to keep the process alive after completion is controlled by the
+                // `warp agent run --idle-on-complete[=<DURATION>]` flag.
+                if let Some(idle_timeout) = self.idle_on_complete {
+                    if idle_timeout.is_zero() {
+                        run_exit.cancel_idle_timeout();
+                        run_exit.end_run_now(output_status);
+                    } else {
+                        run_exit.end_run_after(idle_timeout, output_status);
+                    }
+                } else {
+                    run_exit.end_run_now(output_status);
+                }
+            }
+            // Errors here are terminal: in-flight recoveries surface as TransientError.
+            SDKConversationOutputStatus::Error { .. } => {
+                log::info!(
+                    "Ambient agent idle lifecycle: event=run_completion_immediate task_id={:?} outcome=error",
+                    self.task_id
+                );
+                run_exit.end_run_now(output_status);
+            }
+        }
+    }
+
     fn execute_run(
         &self,
         task_prompt: AgentRunPrompt,
@@ -1965,7 +1582,7 @@ impl AgentDriver {
 
                 }
 
-                BlocklistAIHistoryEvent::UpdatedConversationStatus { terminal_surface_id: conversation_terminal_id, conversation_id, .. } => {
+                BlocklistAIHistoryEvent::UpdatedConversationStatus { terminal_surface_id: conversation_terminal_id, conversation_id, update, new_status } => {
                     if *conversation_terminal_id != terminal_id {
                         return;
                     }
@@ -1974,6 +1591,15 @@ impl AgentDriver {
                         log::warn!("No active conversation for terminal view {conversation_terminal_id} with id {conversation_id}");
                         return;
                     };
+
+                    // Events are delivered once the update that caused them is over, by which
+                    // time the status can have changed again (a denied action sets `InProgress`
+                    // on the way to the failure a hook asked for). The later change has an
+                    // event of its own, and that one decides; acting on this one would read
+                    // the later status before its stop hooks were recorded.
+                    if conversation.status() != new_status {
+                        return;
+                    }
 
                     if conversation.status().is_in_progress() {
                         // Conversation resumed or a new one started; cancel any pending idle timeout.
@@ -2012,52 +1638,33 @@ impl AgentDriver {
                         return;
                     }
 
-                    // Conversation is no longer in progress. Handle completion based on the result.
-                    if let Some(conversation_status) =
-                         conversation_output_status_from_conversation(conversation)
-                    {
-                        let output_status = match conversation_status {
-                            AmbientConversationStatus::Success => {
-                                SDKConversationOutputStatus::Success
-                            }
-                            AmbientConversationStatus::Cancelled { reason } => {
-                                SDKConversationOutputStatus::Cancelled { reason }
-                            }
-                            AmbientConversationStatus::Error { error } => {
-                                SDKConversationOutputStatus::Error { error }
-                            }
-                            AmbientConversationStatus::Blocked { blocked_action } => {
-                                SDKConversationOutputStatus::Blocked { blocked_action }
-                            }
-                        };
-
-                        match output_status {
-                            SDKConversationOutputStatus::Success
-                            | SDKConversationOutputStatus::Blocked { .. }
-                            | SDKConversationOutputStatus::Cancelled { .. } => {
-                                // Whether to keep the process alive after completion is controlled by
-                                // the `warp agent run --idle-on-complete[=<DURATION>]` flag.
-                                if let Some(idle_timeout) = me.idle_on_complete {
-                                    if idle_timeout.is_zero() {
-                                        run_exit.cancel_idle_timeout();
-                                        run_exit.end_run_now(output_status);
-                                    } else {
-                                        run_exit.end_run_after(idle_timeout, output_status);
-                                    }
-                                } else {
-                                    run_exit.end_run_now(output_status);
-                                }
-                            }
-                            // Errors here are terminal: in-flight recoveries surface as
-                            // TransientError (handled above).
-                            SDKConversationOutputStatus::Error { .. } => {
-                                log::info!(
-                                    "Ambient agent idle lifecycle: event=run_completion_immediate task_id={:?} terminal_view_id={terminal_id:?} outcome=error",
-                                    me.task_id
-                                );
-                                run_exit.end_run_now(output_status);
-                            }
-                        }
+                    // A turn that was cancelled or failed fires its stop hooks after its status
+                    // is set; the run ends once they are done, so a hook that records every
+                    // turn's end sees the last one. The controller records the stop from this
+                    // same event, but which of the two sees the event first is not fixed, so it
+                    // is recorded here as well before asking whether there is one to wait for.
+                    if let ConversationStatusUpdate::Changed { prev_status } = update {
+                        let controller = me
+                            .terminal_driver
+                            .as_ref(ctx)
+                            .terminal_view()
+                            .as_ref(ctx)
+                            .ai_controller()
+                            .clone();
+                        controller.update(ctx, |controller, ctx| {
+                            controller.stop_ended_turn(*conversation_id, prev_status, new_status, ctx);
+                        });
+                    }
+                    if let Some(stops_settled) = ended_turn_stops_settled(*conversation_id, ctx) {
+                        log::info!(
+                            "Ambient agent idle lifecycle: event=run_exit_deferred task_id={:?} terminal_view_id={terminal_id:?} reason=turn_stop_hooks",
+                            me.task_id
+                        );
+                        let conversation_id = *conversation_id;
+                        let run_exit = run_exit.clone();
+                        ctx.spawn(stops_settled, move |me, _, ctx| {
+                            me.end_run_for_settled_conversation(conversation_id, run_exit, ctx);
+                        });
                     }
                 }
 
@@ -2230,6 +1837,85 @@ impl AgentDriver {
                 | CLIAgentSessionsModelEvent::Ended { .. } => {}
             },
         );
+    }
+
+    /// Drives the harness exit signal from the status of the driver's bound native
+    /// conversation, for harnesses that author that conversation's turns themselves (see
+    /// `ConversationDriver::ExternalHarness`).
+    fn subscribe_to_native_conversation_status_events(
+        &self,
+        harness_exit: IdleTimeoutSender<()>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let terminal_view_id = self.terminal_driver.as_ref(ctx).terminal_view().id();
+        ctx.subscribe_to_model(&BlocklistAIHistoryModel::handle(ctx), move |me, _, event, ctx| {
+            let BlocklistAIHistoryEvent::UpdatedConversationStatus {
+                conversation_id,
+                terminal_surface_id,
+                update: ConversationStatusUpdate::Changed { .. },
+                new_status,
+            } = event
+            else {
+                return;
+            };
+            if *terminal_surface_id != terminal_view_id {
+                return;
+            }
+            let bound_conversation_id = me
+                .terminal_driver
+                .as_ref(ctx)
+                .terminal_view()
+                .as_ref(ctx)
+                .ai_controller()
+                .as_ref(ctx)
+                .native_prompt_conversation_id();
+            if bound_conversation_id != Some(*conversation_id) {
+                return;
+            }
+            let is_settling_turn = me
+                .harness
+                .as_ref()
+                .is_some_and(|runner| runner.is_settling_turn());
+            if is_settling_turn && !matches!(new_status, ConversationStatus::InProgress) {
+                log::info!(
+                    "Ambient agent harness lifecycle: event=idle_exit_deferred task_id={:?} conversation_id={conversation_id} status={new_status:?} reason=turn_settling",
+                    me.task_id
+                );
+                return;
+            }
+            match new_status {
+                ConversationStatus::InProgress => {
+                    log::info!(
+                        "Ambient agent harness lifecycle: event=idle_timeout_cancel_requested task_id={:?} conversation_id={conversation_id} trigger=turn_in_progress",
+                        me.task_id
+                    );
+                    harness_exit.cancel_idle_timeout();
+                }
+                ConversationStatus::Success
+                | ConversationStatus::Cancelled
+                | ConversationStatus::Blocked { .. } => {
+                    log::info!(
+                        "Ambient agent harness lifecycle: event=turn_settled task_id={:?} conversation_id={conversation_id} idle_window={:?}",
+                        me.task_id,
+                        me.idle_on_complete
+                    );
+                    match me.idle_on_complete {
+                        Some(window) if !window.is_zero() => {
+                            harness_exit.end_run_after(window, ())
+                        }
+                        _ => harness_exit.end_run_now(()),
+                    }
+                }
+                ConversationStatus::Error => {
+                    log::info!(
+                        "Ambient agent harness lifecycle: event=run_completion_immediate task_id={:?} conversation_id={conversation_id} outcome=error",
+                        me.task_id
+                    );
+                    harness_exit.end_run_now(());
+                }
+                ConversationStatus::TransientError => {}
+            }
+        });
     }
 
     /// Handle events re-emitted by the `TerminalDriver`.

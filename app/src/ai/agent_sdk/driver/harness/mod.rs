@@ -14,7 +14,8 @@ use std::sync::Arc;
 use anyhow::Result;
 use async_trait::async_trait;
 use tempfile::NamedTempFile;
-use warp_cli::agent::Harness;
+use uuid::Uuid;
+use warp_cli::agent::{Harness, HarnessTransport};
 use warp_cli::{
     OZ_CLI_ENV, OZ_HARNESS_ENV, OZ_PARENT_RUN_ID_ENV, OZ_RUN_ID_ENV, WARP_CLI_ENV,
     WARP_HARNESS_ENV, WARP_PARENT_RUN_ID_ENV, WARP_RUN_ID_ENV,
@@ -73,14 +74,31 @@ use crate::terminal::CLIAgent;
 use crate::terminal::cli_agent_sessions::{CLIAgentSessionStatus, CLIAgentSessionsModel};
 use crate::util::path::resolve_executable;
 
+pub(crate) mod acp;
 pub(crate) mod claude_code;
 mod codex;
 pub(crate) mod exit_escalation;
 mod gemini;
 mod json_utils;
+mod pi;
+use acp::AcpHarness;
 pub(crate) use claude_code::ClaudeHarness;
 use codex::CodexHarness;
 use gemini::GeminiHarness;
+use pi::pi_env_vars;
+
+/// The MCP servers resolved for a third-party harness run, keyed by server name.
+#[derive(Debug, Default)]
+pub(crate) struct ResolvedMCPServers {
+    /// The config each harness writes into its native format.
+    pub(crate) configs: HashMap<String, JSONMCPServer>,
+    /// The `warp_id` of each server resolved from a managed MCP server or a well-known
+    /// integration, with the semantics of `MCPServerConfig.warp_id`.
+    pub(crate) warp_ids: HashMap<String, String>,
+    /// The installation id of each server, which the native conversation records as
+    /// `CallMCPTool.server_id`.
+    pub(crate) installation_ids: HashMap<String, Uuid>,
+}
 
 /// Trait for third-party agent harnesses that execute prompts via their own CLIs.
 ///
@@ -121,6 +139,19 @@ pub(crate) trait ThirdPartyHarness: Send + Sync {
         &[]
     }
 
+    fn runtime_error_patterns_for_run(&self) -> Vec<String> {
+        self.runtime_error_patterns()
+            .iter()
+            .map(|pattern| (*pattern).to_owned())
+            .collect()
+    }
+    /// Whether the harness runs as an interactive CLI agent in the terminal whose progress is
+    /// observed through CLI agent session events and hook plugins. Harnesses that drive a native
+    /// conversation directly return `false`.
+    fn drives_cli_agent_session(&self) -> bool {
+        true
+    }
+
     /// Build a runner for executing this harness with the given prompt.
     ///
     /// Responsible for all harness-specific setup: writing config files (auth,
@@ -144,7 +175,7 @@ pub(crate) trait ThirdPartyHarness: Send + Sync {
         terminal_driver: ModelHandle<TerminalDriver>,
         resolved_env_vars: &HashMap<OsString, OsString>,
         resolved_secrets: &HashMap<String, ManagedSecretValue>,
-        resolved_mcp_servers: &HashMap<String, JSONMCPServer>,
+        resolved_mcp_servers: &ResolvedMCPServers,
         third_party_harness_model_id: Option<&str>,
     ) -> Result<Box<dyn HarnessRunner>, AgentDriverError>;
 }
@@ -177,18 +208,86 @@ impl fmt::Debug for HarnessKind {
     }
 }
 
-/// Build a [`HarnessKind`] for the given [`Harness`].
+/// Whether a run renders through a native `AIConversation` on the sharer rather than through
+/// a CLI agent block in the terminal.
+#[allow(dead_code)] // ZapNG has no driver-side native queue binding yet.
+pub(crate) fn renders_natively(harness: Harness, transport: HarnessTransport) -> bool {
+    match (harness, transport) {
+        (Harness::Oz | Harness::Pi, _) => true,
+        (
+            Harness::Claude
+            | Harness::Codex
+            | Harness::Gemini
+            | Harness::OpenCode
+            | Harness::Unknown,
+            HarnessTransport::Acp,
+        ) => true,
+        (
+            Harness::Claude
+            | Harness::Codex
+            | Harness::Gemini
+            | Harness::OpenCode
+            | Harness::Unknown,
+            HarnessTransport::Pty,
+        ) => false,
+    }
+}
+
+/// Build a [`HarnessKind`] for the given [`Harness`] and transport.
 ///
 /// We shouldn't ever get a `--harness unknown` here because clap should handle
 /// it.
-pub(crate) fn harness_kind(harness: Harness) -> Result<HarnessKind, AgentDriverError> {
+pub(crate) fn harness_kind(
+    harness: Harness,
+    transport: HarnessTransport,
+) -> Result<HarnessKind, AgentDriverError> {
+    // The transport only selects how a third-party harness is driven; Oz is Warp's own loop
+    // and Pi has no interactive CLI mode, so neither consults it.
     match harness {
-        Harness::Oz => Ok(HarnessKind::Oz),
-        Harness::Claude => Ok(HarnessKind::ThirdParty(Box::new(ClaudeHarness))),
-        Harness::OpenCode => Ok(HarnessKind::Unsupported(Harness::OpenCode)),
-        Harness::Gemini => Ok(HarnessKind::ThirdParty(Box::new(GeminiHarness))),
-        Harness::Codex => Ok(HarnessKind::ThirdParty(Box::new(CodexHarness))),
-        Harness::Unknown => Err(AgentDriverError::InvalidRuntimeState),
+        Harness::Oz => return Ok(HarnessKind::Oz),
+        Harness::Pi => return acp_harness_kind(harness),
+        Harness::Claude
+        | Harness::Codex
+        | Harness::OpenCode
+        | Harness::Gemini
+        | Harness::Unknown => {}
+    }
+    match transport {
+        HarnessTransport::Pty => match harness {
+            Harness::Claude => Ok(HarnessKind::ThirdParty(Box::new(ClaudeHarness))),
+            Harness::Codex => Ok(HarnessKind::ThirdParty(Box::new(CodexHarness))),
+            Harness::OpenCode => Ok(HarnessKind::Unsupported(Harness::OpenCode)),
+            Harness::Gemini => Ok(HarnessKind::ThirdParty(Box::new(GeminiHarness))),
+            Harness::Oz | Harness::Pi | Harness::Unknown => {
+                Err(AgentDriverError::InvalidRuntimeState)
+            }
+        },
+        HarnessTransport::Acp => acp_harness_kind(harness),
+    }
+}
+
+fn acp_harness_kind(harness: Harness) -> Result<HarnessKind, AgentDriverError> {
+    match harness {
+        Harness::Claude | Harness::Codex | Harness::Gemini | Harness::Pi => {
+            Ok(HarnessKind::ThirdParty(Box::new(AcpHarness::new(harness)?)))
+        }
+        Harness::Oz | Harness::OpenCode | Harness::Unknown => {
+            Err(AgentDriverError::HarnessSetupFailed {
+                harness: harness.to_string(),
+                reason: format!("The {harness} harness cannot be driven over ACP."),
+            })
+        }
+    }
+}
+
+/// URL to install instructions for the harness's CLI.
+fn install_docs_url(harness: Harness) -> Option<&'static str> {
+    match harness {
+        Harness::Claude => Some("https://code.claude.com/docs/en/quickstart"),
+        Harness::Codex => Some("https://developers.openai.com/codex/cli"),
+        Harness::Gemini => Some("https://geminicli.com/"),
+        Harness::Pi => Some("https://github.com/svkozak/pi-acp#install"),
+        Harness::Oz | Harness::OpenCode | Harness::Unknown => None,
     }
 }
 
@@ -203,7 +302,8 @@ pub(crate) fn harness_kind(harness: Harness) -> Result<HarnessKind, AgentDriverE
 /// for any third-party harness whose `auth_check_command` returns `None`
 /// (e.g. Gemini today).
 pub(crate) fn auth_check_command_for(harness: Harness) -> Option<String> {
-    let HarnessKind::ThirdParty(third_party) = harness_kind(harness).ok()? else {
+    let HarnessKind::ThirdParty(third_party) = harness_kind(harness, HarnessTransport::Pty).ok()?
+    else {
         return None;
     };
     third_party.auth_check_command()
@@ -338,16 +438,27 @@ pub(crate) fn task_env_vars(
     task_env_vars_for_harness_name(task_id, parent_run_id, selected_harness)
 }
 
-/// Returns environment variables that configure the model for a third-party harness.
-/// Returns an empty map for Oz or when no model is specified.
+/// Returns the per-run environment for a third-party harness.
 ///
-/// We use the `ANTHROPIC_MODEL` env var rather than the `--model` CLI flag because
-/// the env var is the most reliable mechanism and avoids precedence conflicts with
-/// Claude Code's `settings.json`.
-pub(crate) fn harness_model_env_vars(
+/// Claude Code reads its model from `ANTHROPIC_MODEL` on both transports. We use the env var
+/// rather than the `--model` CLI flag because the env var is the most reliable mechanism and
+/// avoids precedence conflicts with Claude Code's `settings.json`.
+///
+/// An ACP session additionally selects the model through the protocol, which only accepts
+/// values the adapter advertises from Claude Code's model picker. The picker lists aliases
+/// such as `opus` and `sonnet`, so `ANTHROPIC_CUSTOM_MODEL_OPTION` adds the requested id as a
+/// picker entry and lets the protocol selection match it verbatim.
+pub(crate) fn harness_env_vars(
     selected_harness: Harness,
+    transport: HarnessTransport,
     third_party_harness_model_id: Option<&str>,
 ) -> HashMap<OsString, OsString> {
+    if selected_harness == Harness::Pi {
+        return pi_env_vars().unwrap_or_else(|error| {
+            log::warn!("Could not prepare Pi environment: {error:#}");
+            HashMap::new()
+        });
+    }
     let mut env_vars = HashMap::new();
     let Some(model_id) = third_party_harness_model_id.filter(|id| !id.is_empty()) else {
         return env_vars;
@@ -356,8 +467,26 @@ pub(crate) fn harness_model_env_vars(
     match selected_harness {
         Harness::Claude => {
             env_vars.insert(OsString::from("ANTHROPIC_MODEL"), OsString::from(model_id));
+            if transport == HarnessTransport::Acp && model_id != "default" {
+                env_vars.insert(
+                    OsString::from("ANTHROPIC_CUSTOM_MODEL_OPTION"),
+                    OsString::from(model_id),
+                );
+            }
         }
-        Harness::Oz | Harness::OpenCode | Harness::Gemini | Harness::Codex | Harness::Unknown => {}
+        Harness::Codex if transport == HarnessTransport::Acp => {
+            // The runner already provides isolation; nested bwrap cannot start in its sandbox.
+            env_vars.insert(
+                OsString::from("INITIAL_AGENT_MODE"),
+                OsString::from("agent-full-access"),
+            );
+        }
+        Harness::Oz
+        | Harness::OpenCode
+        | Harness::Gemini
+        | Harness::Codex
+        | Harness::Pi
+        | Harness::Unknown => {}
     }
 
     env_vars
@@ -420,6 +549,13 @@ pub(crate) trait HarnessRunner: Send + Sync {
     /// Handle a CLI session update such as a prompt submit or completed tool use.
     async fn handle_session_update(&self, _foreground: &ModelSpawner<AgentDriver>) -> Result<()> {
         Ok(())
+    }
+
+    /// Whether the harness is between a turn it has cut short and the follow-up that caused it,
+    /// or still settling an interrupt. A status change observed in that window is not the run
+    /// settling, so the driver must not schedule its exit on it.
+    fn is_settling_turn(&self) -> bool {
+        false
     }
 
     /// Clean up any harness-owned background state after the harness exits.

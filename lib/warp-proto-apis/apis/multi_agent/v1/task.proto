@@ -18,6 +18,7 @@ import "options.proto";
 import "todo.proto";
 import "skill.proto";
 import "orchestration.proto";
+import "attribution.proto";
 
 option go_package = "github.com/warpdotdev/warp-proto-apis/apis/multi_agent/v1/gen/go;v1";
 option features.(pb.go).api_level = API_OPAQUE;
@@ -107,6 +108,10 @@ message ChargedUsage {
 
   // Platform usage charged, in credits
   float platform_usage_in_credits = 6;
+
+  // Claude tokens billed to the team's linked organization, keyed by model ID.
+  // Token costs are zero; Warp web-tool charges remain separately recorded.
+  map<string, InferenceUsage> claude_linked_billing_inference_usage = 7;
 }
 
 
@@ -126,6 +131,15 @@ message InferenceUsage {
 
   // The cumulative cost of the web searches performed in credits
   float web_search_cost_in_credits = 5;
+
+  // Number of web pages fetched via web content tools
+  uint32 web_fetch_page_count = 6;
+
+  // The cumulative cost of requested web-fetch pages in US cents.
+  float web_fetch_cost_in_cents = 7;
+
+  // The cumulative cost of requested web-fetch pages in credits.
+  float web_fetch_cost_in_credits = 8;
 }
 
 message TokenCost {
@@ -157,26 +171,26 @@ message TokenCost {
 // Generic format for counting tokens incurred
 message TokenCount {
     // The total number of input tokens incurred
-    uint32 input = 1;
+    uint64 input = 1;
 
     // The total number of output tokens incurred
-    uint32 output = 2;
+    uint64 output = 2;
 
     // The total number of input cache read tokens incurred
     //
     // This is only populated for Anthropic models, which have the only API which provides such
     // granular cached token usage information.
-    uint32 input_cache_read = 3;
+    uint64 input_cache_read = 3;
 
     // The total number of input cache write tokens incurred
     //
     // This is only populated for Anthropic models, which have the only API which provides such
     // granular cached token usage information.
-    uint32 input_cache_write = 4;
+    uint64 input_cache_write = 4;
 }
 
-// Lifecycle event types emitted by child agents and routed to lead agents.
-// These align with task states to provide a consistent lifecycle model.
+// Kinds of notifications carried by AgentEvent.LifecycleEvent.detail.
+// Each type reports the sender's state, not the recipient's.
 enum LifecycleEventType {
   LIFECYCLE_EVENT_TYPE_UNSPECIFIED = 0;
   // Deprecated: use LIFECYCLE_EVENT_TYPE_IN_PROGRESS instead.
@@ -192,9 +206,12 @@ enum LifecycleEventType {
   LIFECYCLE_EVENT_TYPE_IN_PROGRESS = 7;
   LIFECYCLE_EVENT_TYPE_SUCCEEDED = 8;
   LIFECYCLE_EVENT_TYPE_FAILED = 9;
+  // The sender entered Waiting and is waiting for the recipient.
+  LIFECYCLE_EVENT_TYPE_WAITING = 10;
 }
 
-// A generic event emitted by an agent and routed to other agents.
+// An event delivered to an agent. The recipient is implicit in the receiving
+// conversation and is not encoded in this message.
 message AgentEvent {
   // Unique identifier for idempotency and deduplication.
   string event_id = 1;
@@ -203,12 +220,15 @@ message AgentEvent {
 
   oneof event { LifecycleEvent lifecycle_event = 3; }
 
-  // Lifecycle event payload emitted by a sender agent.
+  // A notification about another agent's state or action. For state details such
+  // as in_progress, the sender is the agent that entered that state. For
+  // waiting, the sender is the agent that began waiting for the recipient.
+  // Sender and recipient roles do not imply a parent/child relationship.
   message LifecycleEvent {
-    // The sender agent ID (conversation ID in V0).
+    // ID of the agent whose state or action is reported, even when the event is
+    // produced on its behalf by the server (conversation ID in V0).
     string sender_agent_id = 1;
-    // Lifecycle detail payload. Empty variants represent enum-like lifecycle
-    // states while still allowing future expansion of per-state metadata.
+    // The notification kind and its metadata, corresponding to LifecycleEventType.
     oneof detail {
       Errored errored = 2;
       // Deprecated: use in_progress instead.
@@ -218,11 +238,14 @@ message AgentEvent {
       // Deprecated: use in_progress instead. Restart is no longer distinguished
       // from start.
       google.protobuf.Empty restarted = 5 [ deprecated = true ];
-      google.protobuf.Empty cancelled = 6;
+      Cancelled cancelled = 6;
       Blocked blocked = 7;
       google.protobuf.Empty in_progress = 8;
       google.protobuf.Empty succeeded = 9;
       Failed failed = 10;
+      // sender_agent_id is waiting for the agent receiving this event.
+      // For example, delivery to B with sender_agent_id=A means A is waiting for B.
+      google.protobuf.Empty waiting = 11;
     }
 
     message Errored {
@@ -232,6 +255,8 @@ message AgentEvent {
     }
 
     message Blocked { string blocked_action = 1 [ (sensitive) = true ]; }
+
+    message Cancelled { string reason = 1 [ (sensitive) = true ]; }
 
     message Failed {
       string reason = 1;
@@ -364,7 +389,7 @@ message Message {
     }
 
     message ContextWindow {
-      // Percentage [0-100] of the model context window used
+      // The fraction [0-1] of the model context window that is used
       // up to the current point in the conversation
       float usage = 1;
     }
@@ -388,6 +413,8 @@ message Message {
       repeated string addresses = 3;
       string subject = 4 [ (sensitive) = true ];
       string message_body = 5 [ (sensitive) = true ];
+      // Server-selected credit, preserved independently of the agent sender.
+      RunAgents.GitHubCommitAttribution github_commit_attribution = 6;
     }
   }
 
@@ -418,6 +445,7 @@ message Message {
 
   // User query message type
   message UserQuery {
+    // Final assembled query text to be sent to the agent.
     string query = 1 [ (sensitive) = true ];
 
     // Context that the client supplied as part of the user query input.
@@ -428,6 +456,29 @@ message Message {
     UserQueryMode mode = 4;
 
     AgentType intended_agent = 5;
+
+    // What produced this query (client, parent agent, wake, schedule,
+    // automation, ...). Copied from Request.Input.UserQuery.origin when the
+    // client supplied it, otherwise server-stamped when the message is
+    // persisted.
+    UserQueryOrigin origin = 6;
+
+    // The server's resolution of the query author to a Warp principal.
+    // Copied from Request.Input.UserQuery.author when supplied; otherwise
+    // server-stamped whenever a Warp user was resolved or source_message is
+    // set, including both external_platform and automation origins. For
+    // queries with source_message, author remains set even if no Warp user
+    // could be resolved: author.principal is unset iff author.resolution is
+    // UNRESOLVED. The original platform identity stays on
+    // source_message.sender even when a Warp user was resolved.
+    // Entirely unset for origins with no human behind them (parent_agent,
+    // agent_message_wake, schedule).
+    QueryAuthor author = 7;
+
+    // The original third-party message/event this query was derived from.
+    // Unset for queries typed directly in a Warp client. `query` remains the
+    // assembled prompt the agent sees; this holds the raw source.
+    ExternalMessage source_message = 8;
   }
 
   // System queries represent prompts from the Warp client that were
@@ -723,6 +774,23 @@ message Message {
           string new = 4 [ (sensitive) = true ];
           // The context lines right after the change.
           string post_context = 5 [ (sensitive) = true ];
+
+          // Prefer when present, including when all lists are empty. Reject
+          // entries containing LF rather than falling back to legacy strings.
+          //
+          // Example (JSON):
+          //   {"lineData": {"preContext": ["context"], "old": ["old text"],
+          //                 "new": ["new text", ""], "postContext": []}}
+          LineData line_data = 6;
+
+          // Exact patch lines, without LF delimiters. CR is line content.
+          // The legacy strings remain newline joins of these same lists.
+          message LineData {
+            repeated string pre_context = 1 [ (sensitive) = true ];
+            repeated string old = 2 [ (sensitive) = true ];
+            repeated string new = 3 [ (sensitive) = true ];
+            repeated string post_context = 4 [ (sensitive) = true ];
+          }
         }
       }
 
@@ -789,6 +857,10 @@ message Message {
       // If set, this should match the `id` of an MCPServer in the request's
       // MCPContext.
       string server_id = 2;
+
+      // Identity of the server named by `server_id`, stamped by warp-server
+      // when it authors the call. Unset on calls that predate this field.
+      MCPServerIdentity server_identity = 3;
     }
 
     // A tool call to execute an MCP tool.
@@ -803,6 +875,10 @@ message Message {
       // If set, this should match the `id` of an MCPServer in the request's
       // MCPContext.
       string server_id = 3;
+
+      // Identity of the server named by `server_id`, stamped by warp-server
+      // when it authors the call. Unset on calls that predate this field.
+      MCPServerIdentity server_identity = 4;
     }
 
     // A tool call to suggest a prompt for the user to run.
@@ -1013,6 +1089,8 @@ message Message {
 
         message MouseDown {
           MouseButton button = 1;
+          // Where to press the button. If unset, the button is pressed at the
+          // pointer's current position.
           Coordinates at = 2;
         }
 
@@ -1224,6 +1302,8 @@ message Message {
       WaitForEventsResult wait_for_events = 40;
       StartRecordingResult start_recording = 41;
       StopRecordingResult stop_recording = 42;
+      // An agent hook denied the tool call before it ran. Valid for any tool.
+      DeniedByHook denied_by_hook = 43;
     }
 
     // Result of a server-side tool call.
@@ -1403,6 +1483,13 @@ message RunShellCommandResult {
 
     // The command was denied permission to run.
     PermissionDenied permission_denied = 6;
+
+    // The requested command was not started because the terminal is busy.
+    TerminalBusy terminal_busy = 7;
+  }
+
+  message TerminalBusy {
+    string running_command_id = 1;
   }
 
   // Deprecated; use [ShellCommandFinished::output] instead;
@@ -1638,6 +1725,12 @@ message PermissionDenied {
   oneof reason { google.protobuf.Empty denylisted_command = 1; }
 }
 
+// The result of a tool call that an agent hook denied before it ran.
+message DeniedByHook {
+  // Why the call was denied, shown to the model.
+  string reason = 1 [ (sensitive) = true ];
+}
+
 message CallMCPToolResult {
   oneof result {
     Success success = 1;
@@ -1668,6 +1761,48 @@ message CallMCPToolResult {
   }
 
   message Error { string message = 1 [ (sensitive) = true ]; }
+}
+
+// Warp-side identity of an MCP server.
+//
+// Clients describe each server they expose in `MCPContext.MCPServer.identity`
+// (setting `integration` or `managed_server_uid`; `display_name` is optional
+// there since `MCPContext.MCPServer.name` carries it). warp-server copies that
+// identity, with `display_name` filled from `name`, onto the server's tool
+// calls as `CallMCPTool.server_identity` / `ReadMCPResource.server_identity`,
+// because `server_id` on those calls is the client's opaque installation id and
+// the persisted conversation carries no `MCPContext` to resolve it. Clients
+// round-trip the stamped copy unchanged.
+message MCPServerIdentity {
+  // Human-readable server name. On tool calls, `MCPContext.MCPServer.name` at
+  // authoring time.
+  string display_name = 1 [ (sensitive) = true ];
+
+  // The well-known integration backing the server, or UNSPECIFIED when it is
+  // not one.
+  MCPIntegration integration = 2;
+
+  // The Warp managed MCP server uid, or empty when the server is not a
+  // managed one.
+  string managed_server_uid = 3;
+}
+
+// Well-known integration MCP servers that a client may reference by id in
+// place of a managed MCP server uid (`MCPServerConfig.warp_id` in the public
+// API). Mirrors warp-server's `managed_mcp.IntegrationMCPID` registry; add a
+// value here when that registry gains an id. A client that predates a value
+// sends UNSPECIFIED for it.
+enum MCPIntegration {
+  MCP_INTEGRATION_UNSPECIFIED = 0;
+  // "linear"
+  MCP_INTEGRATION_LINEAR = 1;
+  // "slack"
+  MCP_INTEGRATION_SLACK = 2;
+  // "jira"
+  MCP_INTEGRATION_JIRA = 3;
+  // "linear_agent_session": Linear's agent-session surface, distinct from the
+  // general Linear integration.
+  MCP_INTEGRATION_LINEAR_AGENT_SESSION = 4;
 }
 
 message SuggestPromptResult {
@@ -2014,6 +2149,10 @@ enum RiskCategory {
 // A client tool call to start a batch of child agents that share run-wide
 // configuration (model, harness, execution mode).
 message RunAgents {
+  message GitHubCommitAttribution {
+    string coauthor_user_uid = 1 [ (sensitive) = true ];
+  }
+
   message Local {}
   message Remote {
     string environment_id = 1;
@@ -2053,6 +2192,8 @@ message RunAgents {
     string model_id = 5;
     Harness harness = 6;
     ExecutionMode execution_mode = 7;
+    // Explicit metadata overrides for this child.
+    map<string, string> metadata = 8 [ (sensitive) = true ];
   }
 
   string summary = 1 [ (sensitive) = true ];
@@ -2068,6 +2209,10 @@ message RunAgents {
   // Optional plan ID. When set and matches an OrchestrationConfigSnapshot's
   // plan_id, run-wide fields inherit from that config.
   string plan_id = 9;
+  // Explicit metadata defaults for every child; per-child entries take precedence.
+  map<string, string> metadata = 10 [ (sensitive) = true ];
+  // Server-selected delegation-turn credit. Presence preserves an empty selection.
+  GitHubCommitAttribution github_commit_attribution = 11;
 }
 
 // The result of a RunAgents tool call.
@@ -2127,6 +2272,8 @@ message SendMessageToAgent {
   string subject = 2 [ (sensitive) = true ];
   // The body of the message.
   string message = 3 [ (sensitive) = true ];
+  // Server-selected delegation-turn credit. Presence preserves an empty selection.
+  RunAgents.GitHubCommitAttribution github_commit_attribution = 4;
 }
 
 // The result of a SendMessageToAgent tool call.

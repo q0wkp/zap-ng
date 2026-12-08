@@ -216,6 +216,9 @@ pub(super) fn convert_input(
                                         .collect(),
                                     mode: None,
                                     intended_agent: Default::default(),
+                                    author: None,
+                                    origin: None,
+                                    source_message: None,
                                 }
                             }),
                         },
@@ -227,6 +230,7 @@ pub(super) fn convert_input(
                 context,
                 runtime_skill,
                 attachments_dir,
+                resolved_prompt: _,
             } => {
                 return Ok(api::request::Input {
                     context: Some(convert_context(context.as_ref())),
@@ -290,6 +294,9 @@ fn convert_input_to_user_input(
                     referenced_attachments: referenced_attachments.into_iter().map(|(k, attachment)| (k, attachment.into())).collect(),
                     mode: Some(user_query_mode.into()),
                     intended_agent: intended_agent.map(|agent| agent.into()).unwrap_or_default(),
+                    author: None,
+                    origin: None,
+                    source_message: None,
                 },
             ),
         ),
@@ -315,6 +322,9 @@ fn convert_input_to_user_input(
                             referenced_attachments: referenced_attachments.into_iter().map(|(k, attachment)| (k, attachment.into())).collect(),
                             mode: Some(user_query_mode.into()),
                             intended_agent: api::AgentType::Cli.into(),
+                            author: None,
+                            origin: None,
+                            source_message: None,
                         }),
                     running_command: Some(api::RunningShellCommand{
                         command,
@@ -641,6 +651,11 @@ impl TryFrom<AIAgentActionResult> for api::request::input::user_inputs::user_inp
             AIAgentActionResultType::TransferShellCommandControlToUser(transfer_control_result) => {
                 Some(transfer_control_result.try_into()?)
             }
+            AIAgentActionResultType::DeniedByHook { reason } => {
+                Some(api::request::input::tool_call_result::Result::DeniedByHook(
+                    api::DeniedByHook { reason },
+                ))
+            }
             AIAgentActionResultType::AskUserQuestion(ask_user_question_result) => {
                 Some(ask_user_question_result.into())
             }
@@ -881,6 +896,38 @@ fn convert_mcp_tool(tool: rmcp::model::Tool) -> Option<api::request::mcp_context
     })
 }
 
+/// Builds the `MCPContext.MCPServer.identity` for a server from its `warp_id`
+/// (the `MCPServerConfig.warp_id` it was resolved from).
+///
+/// A uuid is a managed MCP server; anything else is a well-known integration
+/// id owned by warp-server. An id this build does not know yields `None`, so a
+/// newer server-side integration is simply unnamed rather than misattributed;
+/// so does an empty id (local and ad-hoc servers). `display_name` is left
+/// unset: `MCPContext.MCPServer.name` carries it, and warp-server fills it in
+/// when it copies the identity onto tool calls.
+pub(crate) fn mcp_server_identity(warp_id: &str) -> Option<api::McpServerIdentity> {
+    if warp_id.is_empty() {
+        return None;
+    }
+    if uuid::Uuid::parse_str(warp_id).is_ok() {
+        return Some(api::McpServerIdentity {
+            managed_server_uid: warp_id.to_string(),
+            ..Default::default()
+        });
+    }
+    let integration = match warp_id {
+        "linear" => api::McpIntegration::Linear,
+        "slack" => api::McpIntegration::Slack,
+        "jira" => api::McpIntegration::Jira,
+        "linear_agent_session" => api::McpIntegration::LinearAgentSession,
+        _ => return None,
+    };
+    Some(api::McpServerIdentity {
+        integration: integration as i32,
+        ..Default::default()
+    })
+}
+
 impl From<MCPContext> for api::request::McpContext {
     #[allow(deprecated)]
     fn from(value: MCPContext) -> Self {
@@ -922,6 +969,7 @@ impl From<MCPContext> for api::request::McpContext {
                         .into_iter()
                         .filter_map(convert_mcp_tool)
                         .collect(),
+                    identity: None,
                 })
                 .collect();
 
@@ -952,7 +1000,7 @@ impl From<BlockContext> for api::ExecutedShellCommand {
 
 /// Tries to convert a [`serde_json::Value`] to a [`prost_types::Value`].
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
-fn serde_json_to_prost(value: serde_json::Value) -> Result<prost_types::Value, String> {
+pub(crate) fn serde_json_to_prost(value: serde_json::Value) -> Result<prost_types::Value, String> {
     use std::collections::BTreeMap;
 
     use prost_types::value::Kind::*;

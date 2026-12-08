@@ -155,6 +155,11 @@ fn run_agent(
                     "The opencode harness is only supported for local child agent launches."
                 ));
             }
+            if args.harness_transport.is_some() && !FeatureFlag::AcpHarness.is_enabled() {
+                return Err(anyhow::anyhow!(
+                    "unexpected argument '--harness-transport' found"
+                ));
+            }
 
             // Start the agent driver runner, which will handle the rest of the setup steps
             // (managing both sync and async steps) as well as triggering the driver.
@@ -277,7 +282,7 @@ fn build_merged_config_and_task(
         model: model_override,
         profile: args.profile.clone(),
         mcp_specs: runtime_mcp_specs,
-        harness: harness_kind(args.harness)?,
+        harness: harness_kind(args.harness, args.harness_transport.unwrap_or_default())?,
     };
 
     Ok((merged_config, task))
@@ -502,9 +507,11 @@ impl AgentDriverRunner {
                     idle_on_complete: args.idle_on_complete.map(|d| d.into()),
                     secrets: Default::default(),
                     selected_harness: args.harness,
+                    harness_transport: args.harness_transport.unwrap_or_default(),
                     third_party_harness_model_id,
                     strict_mcp_startup: args.strict_mcp_startup,
                     mcp_startup_timeout: args.mcp_startup_timeout.map(|duration| duration.into()),
+                    hooks: Default::default(),
                 };
 
                 Ok((task, driver_options))

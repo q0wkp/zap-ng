@@ -12,11 +12,22 @@ pub(crate) mod plugin_manager;
 use std::collections::{HashMap, HashSet};
 
 use event::{CLIAgentEvent, CLIAgentEventSource, CLIAgentEventType};
+use warp_core::execution_mode::AppExecutionMode;
 use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use self::listener::CLIAgentSessionListener;
 use super::CLIAgent;
 use crate::ai::blocklist::InputConfig;
+
+const NEEDS_INPUT_STATUS_MESSAGE: &str = "Agent requires user input";
+
+/// What caused a session to become [`CLIAgentSessionStatus::Blocked`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockedSource {
+    PermissionRequest,
+    QuestionAsked,
+    NeedsInput,
+}
 
 /// Status of a tracked CLI agent session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +40,7 @@ pub enum CLIAgentSessionStatus {
     },
     Blocked {
         message: Option<String>,
+        source: BlockedSource,
     },
 }
 
@@ -39,7 +51,7 @@ impl CLIAgentSessionStatus {
             CLIAgentSessionStatus::InProgress => ConversationStatus::InProgress,
             CLIAgentSessionStatus::Success => ConversationStatus::Success,
             CLIAgentSessionStatus::Failed { .. } => ConversationStatus::Error,
-            CLIAgentSessionStatus::Blocked { message } => ConversationStatus::Blocked {
+            CLIAgentSessionStatus::Blocked { message, .. } => ConversationStatus::Blocked {
                 blocked_action: message.clone().unwrap_or_default(),
             },
         }
@@ -174,6 +186,19 @@ impl CLIAgentSession {
         self.received_rich_notification
     }
 
+    /// Whether the session is blocked on a `NeedsInput` notification, so nothing should be
+    /// typed into its terminal.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub fn is_blocked_on_needs_input(&self) -> bool {
+        matches!(
+            self.status,
+            CLIAgentSessionStatus::Blocked {
+                source: BlockedSource::NeedsInput,
+                ..
+            }
+        )
+    }
+
     /// Clears state populated by `PermissionRequest`. Called whenever the
     /// session leaves the permission flow (the user replied, a blocking tool
     /// completed, a new prompt is submitted, or the session ends successfully)
@@ -221,6 +246,11 @@ impl CLIAgentSession {
                     self.session_context.response = event.payload.response.clone();
                 }
                 self.clear_permission_scoped_state();
+                // The agent will wake itself again once that work finishes, so this turn
+                // boundary is a pause rather than the end of the session.
+                if event.payload.has_pending_background_work() {
+                    return None;
+                }
                 CLIAgentSessionStatus::Success
             }
             CLIAgentEventType::StopFailure => {
@@ -238,6 +268,7 @@ impl CLIAgentSession {
                 self.session_context.tool_input_preview = event.payload.tool_input_preview.clone();
                 CLIAgentSessionStatus::Blocked {
                     message: event.payload.summary.clone(),
+                    source: BlockedSource::PermissionRequest,
                 }
             }
             CLIAgentEventType::QuestionAsked => CLIAgentSessionStatus::Blocked {
@@ -246,6 +277,15 @@ impl CLIAgentSession {
                     .summary
                     .clone()
                     .or_else(|| Some(crate::t!("terminal-cli-agent-waiting-for-answer"))),
+                source: BlockedSource::QuestionAsked,
+            },
+            CLIAgentEventType::NeedsInput => CLIAgentSessionStatus::Blocked {
+                message: event
+                    .payload
+                    .summary
+                    .clone()
+                    .or_else(|| Some(NEEDS_INPUT_STATUS_MESSAGE.to_owned())),
+                source: BlockedSource::NeedsInput,
             },
             CLIAgentEventType::PermissionReplied => {
                 if !matches!(self.status, CLIAgentSessionStatus::Blocked { .. }) {
@@ -452,7 +492,16 @@ impl CLIAgentSessionsModel {
         }
 
         let event_type = &event.event;
-        if let Some(new_status) = session.apply_event(event) {
+        // Interactive clients keep ignoring this event: only an unattended run has no one to
+        // answer the prompt.
+        let new_status = if matches!(event.event, CLIAgentEventType::NeedsInput)
+            && !AppExecutionMode::as_ref(ctx).is_autonomous()
+        {
+            None
+        } else {
+            session.apply_event(event)
+        };
+        if let Some(new_status) = new_status {
             let agent = session.agent;
             ctx.emit(CLIAgentSessionsModelEvent::StatusChanged {
                 terminal_view_id,

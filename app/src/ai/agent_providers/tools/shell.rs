@@ -109,6 +109,12 @@ fn result_to_json(result: &api::message::tool_call_result::Result) -> Option<Val
             "status": "permission_denied",
             "command": r.command,
         }),
+        // Another command was still running, so this one was never written to the terminal.
+        Some(ShellR::TerminalBusy(busy)) => json!({
+            "status": "terminal_busy",
+            "command": r.command,
+            "running_command_id": busy.running_command_id,
+        }),
         None => json!({ "status": "cancelled", "command": r.command }),
     };
     Some(value)

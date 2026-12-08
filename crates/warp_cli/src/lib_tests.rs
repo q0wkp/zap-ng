@@ -10,7 +10,54 @@ use std::ffi::OsString;
 use clap::Parser;
 
 use super::*;
-use crate::agent::{AgentCommand, Harness};
+use crate::agent::{AgentCommand, Harness, HarnessTransport};
+
+#[test]
+fn agent_run_parses_harness_transport() {
+    let parse = |extra: &[&str]| {
+        let args = Args::try_parse_from(
+            [
+                "warp",
+                "agent",
+                "run",
+                "--prompt",
+                "hi",
+                "--harness",
+                "claude",
+            ]
+            .into_iter()
+            .chain(extra.iter().copied()),
+        )
+        .unwrap();
+        let Some(Command::CommandLine(boxed_cmd)) = args.command else {
+            panic!("Expected `warp agent run` command");
+        };
+        let CliCommand::Agent(AgentCommand::Run(run_args)) = *boxed_cmd else {
+            panic!("Expected `warp agent run` command");
+        };
+        run_args
+    };
+
+    let default = parse(&[]);
+    assert_eq!(default.harness_transport, None);
+
+    let acp = parse(&["--harness-transport", "acp"]);
+    assert_eq!(acp.harness_transport, Some(HarnessTransport::Acp));
+
+    let pty = parse(&["--harness-transport", "pty"]);
+    assert_eq!(pty.harness_transport, Some(HarnessTransport::Pty));
+
+    Args::try_parse_from([
+        "warp",
+        "agent",
+        "run",
+        "--prompt",
+        "hi",
+        "--harness-transport",
+        "telepathy",
+    ])
+    .expect_err("unknown transports must fail parsing");
+}
 
 #[test]
 fn oz_and_warp_env_var_constants_name_the_same_variables() {
@@ -462,6 +509,10 @@ fn agent_run_defaults_to_no_computer_use_override() {
 #[test]
 fn harness_parse_orchestration_harness_accepts_aliases() {
     assert_eq!(
+        Harness::parse_orchestration_harness("pi"),
+        Some(Harness::Pi)
+    );
+    assert_eq!(
         Harness::parse_orchestration_harness("claude-code"),
         Some(Harness::Claude)
     );
@@ -474,6 +525,7 @@ fn harness_parse_orchestration_harness_accepts_aliases() {
 #[test]
 fn harness_parse_local_child_harness_rejects_oz() {
     assert_eq!(Harness::parse_local_child_harness("oz"), None);
+    assert_eq!(Harness::parse_local_child_harness("pi"), None);
     assert_eq!(
         Harness::parse_local_child_harness("opencode"),
         Some(Harness::OpenCode)

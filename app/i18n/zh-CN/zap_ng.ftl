@@ -2236,6 +2236,7 @@ keybinding-desc-editor-find-in-code-editor = 在代码编辑器中查找
 
 # 代码编辑器（Code） binding desc
 keybinding-desc-code-save-as = 文件另存为
+keybinding-desc-toggle-markdown-display-mode = 切换 Markdown 渲染/源码视图
 keybinding-desc-code-close-all-tabs = 关闭所有标签页
 keybinding-desc-code-close-saved-tabs = 关闭已保存的标签页
 

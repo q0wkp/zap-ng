@@ -18,6 +18,8 @@ pub use convert_from::{
     ConversionParams, ConvertAPIMessageToClientOutputMessage, MaybeAIAgentOutputMessage,
     MessageToAIAgentOutputMessageError, user_inputs_from_messages,
 };
+#[cfg_attr(target_family = "wasm", allow(unused_imports))]
+pub(crate) use convert_to::{mcp_server_identity, serde_json_to_prost};
 use futures_lite::Stream;
 use mcp::TemplatableMCPServerInfo;
 use serde::Serialize;
@@ -389,9 +391,8 @@ impl RequestParams {
         let byop_target_task_id = if request_input.input_messages.len() == 1 {
             request_input
                 .input_messages
-                .keys()
-                .next()
-                .map(ToString::to_string)
+                .first()
+                .map(|(task_id, _)| task_id.to_string())
         } else {
             None
         };

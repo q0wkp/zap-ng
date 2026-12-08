@@ -30,7 +30,7 @@ use crate::pane_group::NewTerminalOptions;
 use crate::root_view::{NewWorkspaceSource, open_new_with_workspace_source};
 use crate::terminal::TerminalView;
 use crate::terminal::model::RespectObfuscatedSecrets;
-use crate::terminal::model::block::{BlockId, SerializedBlock};
+use crate::terminal::model::block::{BlockId, BlockState, SerializedBlock};
 use crate::terminal::model::find::RegexDFAs;
 use crate::terminal::model::grid::RespectDisplayedOutput;
 use crate::terminal::model::index::Point;
@@ -95,6 +95,11 @@ pub(crate) enum TerminalDriverEvent {
     SlowBootstrap,
 }
 
+struct WaitingCommand {
+    exit_tx: oneshot::Sender<Result<ExitCode, AgentDriverError>>,
+    started_block_id: Option<BlockId>,
+}
+
 /// Manages the terminal session lifecycle for the agent driver.
 ///
 /// Responsibilities:
@@ -113,7 +118,7 @@ pub(crate) struct TerminalDriver {
     /// command's block completes, or
     /// `Err(AgentDriverError::SetupCommandExitedShell)` if the shell process
     /// exits while the command is still running.
-    waiting_command: Option<oneshot::Sender<Result<ExitCode, AgentDriverError>>>,
+    waiting_command: Option<WaitingCommand>,
 
     /// State for the pending command we're expecting to start executing.
     /// The `String` is the expected command text, and the sender is used
@@ -286,6 +291,15 @@ impl TerminalDriver {
         });
     }
 
+    /// Sends a raw Ctrl-C (`\x03`) to the PTY, interrupting the foreground process group. Unlike
+    /// [`Self::send_bare_enter_to_cli`] this does not require a CLI agent session, so it also
+    /// reaches harnesses that run as plain commands in the session.
+    pub(super) fn send_interrupt_to_pty(&self, ctx: &mut ModelContext<Self>) {
+        self.terminal_view.update(ctx, |terminal, ctx| {
+            terminal.write_to_pty(b"\x03".to_vec(), ctx);
+        });
+    }
+
     /// Return a snapshot of the block with the given ID.
     pub fn block_snapshot(&self, block_id: &BlockId, ctx: &AppContext) -> Option<SerializedBlock> {
         let terminal = self.terminal_view.as_ref(ctx);
@@ -296,11 +310,17 @@ impl TerminalDriver {
             .map(SerializedBlock::from)
     }
 
-    /// Full visible plaintext of `block_id`'s output grid (no ANSI escape
+    /// Full visible plaintext of `block_id`'s active grid (no ANSI escape
     /// sequences; secrets obfuscated). Used by the harness output monitor
     /// to detect whether the block has stalled — two byte-identical
     /// snapshots taken N seconds apart imply the harness has produced no
     /// new output and no spinner activity.
+    ///
+    /// When the block is in [`BlockState::BeforeExecution`] (preexec has not
+    /// fired yet), terminal output — including shell continuation prompts such
+    /// as `dquote>` from unbalanced quotes — is routed to the command/header
+    /// grid rather than the output grid. We read from there in that state so
+    /// stall detection can observe a stuck continuation prompt.
     ///
     /// We intentionally pass `None` for `max_rows` so we compare the entire
     /// visible output; capping the row count could falsely report "stalled"
@@ -309,7 +329,12 @@ impl TerminalDriver {
         let terminal = self.terminal_view.as_ref(ctx);
         let model = terminal.model.lock();
         let block = model.block_list().block_with_id(block_id)?;
-        Some(block.output_grid().contents_to_string(
+        let grid = if block.state() == BlockState::BeforeExecution {
+            block.prompt_and_command_grid()
+        } else {
+            block.output_grid()
+        };
+        Some(grid.contents_to_string(
             false, // include_escape_sequences
             None,  // max_rows: full visible output
         ))
@@ -401,7 +426,10 @@ impl TerminalDriver {
         redact_secrets(&mut redacted_command);
         self.last_command = Some(redacted_command);
         self.terminal_view.update(ctx, |terminal, ctx| {
-            self.waiting_command = Some(exit_tx);
+            self.waiting_command = Some(WaitingCommand {
+                exit_tx,
+                started_block_id: None,
+            });
             self.pending_command_start = Some((command_string, start_tx));
             terminal.execute_command_or_set_pending(command, ctx);
         });
@@ -641,8 +669,8 @@ impl TerminalDriver {
                 if let Some((_, sender)) = self.pending_command_start.take() {
                     let _ = sender.send(Err(self.shell_exited_error()));
                 }
-                if let Some(sender) = self.waiting_command.take() {
-                    let _ = sender.send(Err(self.shell_exited_error()));
+                if let Some(command) = self.waiting_command.take() {
+                    let _ = command.exit_tx.send(Err(self.shell_exited_error()));
                 }
             }
             crate::terminal::view::Event::SlowBootstrap => {
@@ -656,26 +684,25 @@ impl TerminalDriver {
                     let block_id = self.terminal_view.read(ctx, |terminal, _| {
                         terminal.model.lock().block_list().active_block_id().clone()
                     });
+                    if let Some(command) = self.waiting_command.as_mut() {
+                        command.started_block_id = Some(block_id.clone());
+                    }
                     let _ = sender.send(Ok(block_id));
                 }
             }
             crate::terminal::view::Event::BlockCompleted { block, .. } => {
-                if let Some(sender) = self.waiting_command.take_if(|_| {
-                    let bootstrapping_done = self.terminal_view.read(ctx, |terminal, _| {
-                        terminal
-                            .model
-                            .lock()
-                            .block_list()
-                            .is_bootstrapping_precmd_done()
-                    });
-                    // This was originally checking `bootstrapping_done && block.did_execute`.
-                    // Oddly, we've seen cases where we missed the preexec hook, so
-                    // `block.did_execute` is false even though the command actually did run.
-                    // To hedge against this while we're still figuring out the root cause,
-                    // we instead simply make sure it was not a background block.
-                    bootstrapping_done && !block.is_background
-                }) {
-                    let _ = sender.send(Ok(block.exit_code));
+                // Missing preexec hooks leave did_execute false even for commands that ran.
+                if let Some(command) = self
+                    .waiting_command
+                    .take_if(|command| command.started_block_id.as_ref() == Some(&block.id))
+                {
+                    let _ = command.exit_tx.send(Ok(block.exit_code));
+                } else if let Some(command) = self.waiting_command.as_ref() {
+                    log::info!(
+                        "Ignoring terminal block completion while waiting for command: completed_block_id={:?} started_block_id={:?}",
+                        block.id,
+                        command.started_block_id
+                    );
                 }
             }
             _ => (),

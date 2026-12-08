@@ -100,3 +100,25 @@ fn edit_result_without_notes_has_no_notes_field() {
     assert_eq!(json["status"], "ok");
     assert!(json.get("notes").is_none());
 }
+
+#[test]
+fn a_busy_terminal_is_reported_to_the_model_as_busy() {
+    use crate::ai::agent::task::TaskId;
+    use crate::ai::agent::{AIAgentActionResultType, RequestCommandOutputResult};
+
+    let result = AIAgentActionResult {
+        id: "tool_call".to_string().into(),
+        task_id: TaskId::new("task".to_string()),
+        result: AIAgentActionResultType::RequestCommandOutput(
+            RequestCommandOutputResult::TerminalBusy {
+                block_id: "running-block".to_string().into(),
+                command: "ls".to_owned(),
+            },
+        ),
+    };
+    let json: serde_json::Value =
+        serde_json::from_str(&serialize_action_result(&result).expect("serializes")).unwrap();
+    assert_eq!(json["status"], "terminal_busy");
+    assert_eq!(json["command"], "ls");
+    assert_eq!(json["running_command_id"], "running-block");
+}

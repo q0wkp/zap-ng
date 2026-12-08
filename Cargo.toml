@@ -119,6 +119,7 @@ ashpd = { version = "0.11", default-features = false, features = ["async-std"] }
 async-channel = "2.3.1"
 async-compat = "0.2.5"
 async-io = "2.4.0"
+async-lock = "3.4.0"
 async-process = "2.3.0"
 async-stream = "0.3.5"
 async-task = "4.2.0"
@@ -363,7 +364,7 @@ vte = { git = "https://github.com/warpdotdev/vte.git", rev = "4b399c87b63ba88f45
 walkdir = "2"
 warp-workflows = { git = "https://github.com/warpdotdev/workflows", rev = "793a98ddda6ef19682aed66364faebd2829f0e01" }
 # ZapNG 本地 fork — Warp 的 AI 协议定义(warpdotdev/warp-proto-apis),
-# 基于 Warp 的 74704baabf12116438bc122550f4eb0b6a540b60,删去了 SearchCodebase 相关的字段
+# 基于 Warp 的 7e78c26ae5e1b93807c3db81ee009e25a57d9c9b,删去了 SearchCodebase 相关的字段
 # (ZapNG 没有代码库索引)。Warp 挪动它钉的 rev 时,把 warp-proto-apis 两个版本之间
 # 对 lib/warp-proto-apis 里这些文件的改动打进来,并更新这里记的 Warp 版本。
 warp_multi_agent_api = { path = "lib/warp-proto-apis/apis/multi_agent/v1/gen/rust" }

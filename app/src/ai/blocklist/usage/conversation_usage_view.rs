@@ -145,9 +145,8 @@ impl ConversationUsageView {
         values.push(render_section_header("".to_string(), appearance));
 
         if self.display_mode == DisplayMode::Footer
-            && self.usage_info.credits_spent_for_last_block.is_some()
+            && let Some(last_block_credits) = self.usage_info.credits_spent_for_last_block
         {
-            let last_block_credits = self.usage_info.credits_spent_for_last_block.unwrap();
             labels.push(render_label_text(
                 &crate::t!("ai-usage-credits-spent-last-response"),
                 appearance,

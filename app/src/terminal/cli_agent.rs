@@ -7,7 +7,7 @@
 //! CLI agent detection and configuration.
 //!
 //! This module provides types for detecting and working with CLI-based AI agents
-//! like Claude Code, Gemini CLI, Codex, Amp, Droid, OpenCode, and Grok Build.
+//! like Claude Code, Gemini CLI, Codex, Amp, Droid, OpenCode, Grok Build, and Muse Code.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -23,7 +23,7 @@ use pathfinder_color::ColorU;
 use serde::{Deserialize, Serialize};
 use smol_str::SmolStr;
 use warp_cli::agent::Harness;
-use warp_completer::parsers::simple::top_level_command;
+use warp_completer::parsers::simple::{all_parsed_commands, top_level_command};
 use warp_editor::content::buffer::Buffer;
 use warp_editor::content::markdown::MarkdownStyle;
 use warp_util::path::EscapeChar;
@@ -174,7 +174,15 @@ const KIRO_PURPLE: ColorU = ColorU {
     a: 255,
 };
 
-/// Represents a CLI agent (e.g., Claude Code, Gemini CLI, Codex, Amp, Droid, OpenCode, Copilot, Pi, Auggie, Cursor, Goose, Hermes, Mistral Vibe, Grok Build, Kiro CLI)
+/// Muse Code / Meta brand blue (#0081FB)
+const MUSE_COLOR: ColorU = ColorU {
+    r: 0,
+    g: 129,
+    b: 251,
+    a: 255,
+};
+
+/// Represents a CLI agent (e.g., Claude Code, Gemini CLI, Codex, Amp, Droid, OpenCode, Copilot, Pi, Auggie, Cursor, Goose, Hermes, Mistral Vibe, Grok Build, Kiro CLI, Muse Code)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Sequence, Serialize, Deserialize)]
 pub enum CLIAgent {
     Claude,
@@ -195,6 +203,7 @@ pub enum CLIAgent {
     Vibe,
     Grok,
     Kiro,
+    Muse,
     /// Represents an unknown/custom CLI agent matched by user-configured regex patterns.
     Unknown,
 }
@@ -221,6 +230,7 @@ impl CLIAgent {
             CLIAgent::Vibe => "Vibe",
             CLIAgent::Grok => "Grok",
             CLIAgent::Kiro => "Kiro",
+            CLIAgent::Muse => "Muse",
             CLIAgent::Unknown => "Unknown",
         }
     }
@@ -246,6 +256,7 @@ impl CLIAgent {
             CLIAgent::Vibe => "vibe",
             CLIAgent::Grok => "grok",
             CLIAgent::Kiro => "kiro-cli",
+            CLIAgent::Muse => "muse",
             CLIAgent::Unknown => "",
         }
     }
@@ -253,12 +264,13 @@ impl CLIAgent {
     fn command_prefix_aliases(&self) -> &'static [&'static str] {
         match self {
             CLIAgent::DeepSeek => &["deepseek-tui"],
+            CLIAgent::Antigravity => &["antigravity"],
             CLIAgent::Kiro => &["kiro"],
             _ => &[],
         }
     }
 
-    fn matches_command_prefix(&self, command: &str) -> bool {
+    pub(crate) fn matches_command_prefix(&self, command: &str) -> bool {
         command == self.command_prefix() || self.command_prefix_aliases().contains(&command)
     }
 
@@ -286,7 +298,7 @@ impl CLIAgent {
             Harness::Gemini => Some(CLIAgent::Gemini),
             Harness::OpenCode => Some(CLIAgent::OpenCode),
             Harness::Codex => Some(CLIAgent::Codex),
-            Harness::Unknown => Some(CLIAgent::Unknown),
+            Harness::Pi | Harness::Unknown => Some(CLIAgent::Unknown),
         }
     }
 
@@ -310,6 +322,7 @@ impl CLIAgent {
             CLIAgent::Vibe => "Mistral Vibe",
             CLIAgent::Grok => "Grok Build",
             CLIAgent::Kiro => "Kiro CLI",
+            CLIAgent::Muse => "Muse Code",
             CLIAgent::Unknown => "CLI Agent",
         }
     }
@@ -338,6 +351,7 @@ impl CLIAgent {
             CLIAgent::Vibe => None,
             CLIAgent::Grok => Some(Icon::GrokLogo),
             CLIAgent::Kiro => Some(Icon::KiroLogo),
+            CLIAgent::Muse => Some(Icon::MuseLogo),
             CLIAgent::Unknown => None,
         }
     }
@@ -373,6 +387,11 @@ impl CLIAgent {
             CLIAgent::Vibe => &[SkillProvider::Agents],
             CLIAgent::Grok => &[SkillProvider::Agents],
             CLIAgent::Kiro => &[],
+            CLIAgent::Muse => &[
+                SkillProvider::Agents,
+                SkillProvider::Claude,
+                SkillProvider::Codex,
+            ],
             CLIAgent::Unknown => &[],
         }
     }
@@ -401,6 +420,7 @@ impl CLIAgent {
                 | CLIAgent::DeepSeek
                 | CLIAgent::Grok
                 | CLIAgent::Kiro
+                | CLIAgent::Muse
         )
     }
 
@@ -425,6 +445,7 @@ impl CLIAgent {
             CLIAgent::Vibe => Some(MISTRAL_ORANGE),
             CLIAgent::Grok => Some(GROK_COLOR),
             CLIAgent::Kiro => Some(KIRO_PURPLE),
+            CLIAgent::Muse => Some(MUSE_COLOR),
             CLIAgent::Unknown => None,
         }
     }
@@ -450,6 +471,38 @@ impl CLIAgent {
         }
     }
 
+    /// Returns whether the command's executable name identifies this CLI agent and the
+    /// subcommand is one that starts a session rather than a non-interactive auth command.
+    pub(super) fn matches_command(&self, command: &str, escape_char: Option<EscapeChar>) -> bool {
+        let Some(first_word) = Self::extract_first_command(command.trim_start(), escape_char)
+        else {
+            return false;
+        };
+        let basename = first_word.rsplit(['/', '\\']).next().unwrap_or(&first_word);
+        if !self.matches_command_prefix(basename) {
+            return false;
+        }
+        let non_session_subcommands: &[&str] = match self {
+            CLIAgent::Claude => &["auth"],
+            CLIAgent::Codex => &["login", "logout"],
+            _ => return true,
+        };
+        let is_non_session_command = match escape_char {
+            Some(esc) => all_parsed_commands(command, esc)
+                .next()
+                .is_some_and(|command| {
+                    command
+                        .parts
+                        .get(1)
+                        .is_some_and(|part| non_session_subcommands.contains(&part.item.as_str()))
+                }),
+            None => command
+                .split_whitespace()
+                .nth(1)
+                .is_some_and(|part| non_session_subcommands.contains(&part)),
+        };
+        !is_non_session_command
+    }
     /// Detects the CLI agent from a command string.
     ///
     /// When `escape_char` is provided, full shell parsing is used to skip leading
@@ -491,7 +544,7 @@ impl CLIAgent {
         enum_iterator::all::<CLIAgent>()
             .filter(|agent| !matches!(agent, CLIAgent::Unknown))
             .find(|agent| {
-                agent.matches_command_prefix(&resolved_first_word)
+                agent.matches_command(resolved_command.as_ref(), escape_char)
                     || (matches!(agent, CLIAgent::Claude)
                         && Self::is_aifx_agent_run_claude(&resolved_command, ctx))
                     || (matches!(agent, CLIAgent::Vibe) && resolved_first_word == "vibe-acp")

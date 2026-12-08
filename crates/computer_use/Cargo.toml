@@ -54,6 +54,7 @@ zbus.workspace = true
 
 [dev-dependencies]
 computer_use = { path = ".", features = ["test-util"] }
+serde_json.workspace = true
 
 [build-dependencies]
 cfg_aliases = "0.2.1"

@@ -8,6 +8,7 @@ mod controller;
 pub(crate) mod conversation_selection;
 pub(crate) mod diff_storage;
 pub(crate) mod diff_types;
+pub(crate) mod hooks;
 mod passive_suggestions;
 pub(crate) mod queued_query;
 pub(super) use controller::RequestInput;
@@ -44,6 +45,10 @@ pub(crate) use context_model::{
     block_context_from_terminal_model,
 };
 pub use controller::BlocklistAIController;
+#[cfg_attr(target_family = "wasm", allow(unused_imports))]
+pub(in crate::ai) use controller::external_harness::ExternalHarnessPrompt;
+#[cfg_attr(target_family = "wasm", allow(unused_imports))]
+pub(crate) use controller::external_harness::{ExternalHarnessCancel, ExternalHarnessTurn};
 pub use controller::input_context::{
     BLOCK_CONTEXT_ATTACHMENT_REGEX, DIFF_HUNK_ATTACHMENT_REGEX, DRIVE_OBJECT_ATTACHMENT_REGEX,
 };
@@ -54,7 +59,8 @@ pub(crate) use controller::input_context::{
 pub(crate) use controller::response_stream::ResponseStream;
 pub(crate) use controller::response_stream::ResponseStreamId;
 pub(crate) use controller::{
-    BlocklistAIControllerEvent, ClientIdentifiers, SessionContext, SlashCommandRequest,
+    BlocklistAIControllerEvent, CancellationRoute, ClientIdentifiers, SessionContext,
+    SlashCommandRequest,
 };
 pub(crate) use conversation_selection::{
     ConversationSelection, ConversationSelectionEvent, ConversationSelectionHandle,
@@ -74,6 +80,11 @@ pub(crate) use passive_suggestions::{
     MaaPassiveSuggestionsModel, PassiveSuggestionsModels,
 };
 pub use permissions::{BlocklistAIPermissions, CommandExecutionPermissionAllowedReason};
+#[cfg_attr(target_family = "wasm", allow(unused_imports))]
+pub(crate) use permissions::{
+    CommandExecutionPermission, CommandExecutionPermissionDeniedReason, FileWritePermission,
+    FileWritePermissionDeniedReason,
+};
 #[cfg_attr(target_family = "wasm", allow(unused))]
 pub(crate) use persistence::PersistedAIInputType;
 pub(crate) use persistence::{PersistedAIInput, SerializedBlockListItem};

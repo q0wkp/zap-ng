@@ -404,6 +404,14 @@ fn cli_agent_footer_renders_for_viewer_of_shared_ambient_agent_session() {
         });
     })
 }
+#[test]
+fn test_rich_input_submit_strategy_for_muse_uses_bracketed_paste() {
+    assert_eq!(
+        rich_input_submit_strategy(CLIAgent::Muse),
+        RichInputSubmitStrategy::BracketedPaste
+    );
+}
+
 /// Hermes interprets embedded newlines as submit actions when text is written
 /// directly. Bracketed paste preserves them as part of one input payload.
 #[test]
@@ -471,4 +479,12 @@ fn insert_cli_agent_voice_text_hermes_multiline_uses_bracketed_paste_without_sub
         expected_paste.extend_from_slice(BRACKETED_PASTE_END);
         assert_eq!(writes[0], expected_paste);
     })
+}
+
+#[test]
+fn test_rich_input_submit_strategy_for_antigravity() {
+    assert_eq!(
+        rich_input_submit_strategy(CLIAgent::Antigravity),
+        RichInputSubmitStrategy::DelayedEnter
+    );
 }

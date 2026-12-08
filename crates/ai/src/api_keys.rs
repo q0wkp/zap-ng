@@ -179,6 +179,8 @@ impl ApiKeyManager {
                 aws_credentials,
                 google_cloud_credentials: None,
                 grok_oauth_access_token: String::new(),
+                chatgpt_delegated_access_token: String::new(),
+                skip_chatgpt_subscription: false,
             })
         }
     }

@@ -14,6 +14,7 @@ license.workspace = true
 test-util = []
 
 [dependencies]
+log.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 async-process = { workspace = true }
