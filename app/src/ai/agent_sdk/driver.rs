@@ -2010,7 +2010,12 @@ impl AgentDriver {
                                 // Whether to keep the process alive after completion is controlled by
                                 // the `warp agent run --idle-on-complete[=<DURATION>]` flag.
                                 if let Some(idle_timeout) = me.idle_on_complete {
-                                    run_exit.end_run_after(idle_timeout, output_status);
+                                    if idle_timeout.is_zero() {
+                                        run_exit.cancel_idle_timeout();
+                                        run_exit.end_run_now(output_status);
+                                    } else {
+                                        run_exit.end_run_after(idle_timeout, output_status);
+                                    }
                                 } else {
                                     run_exit.end_run_now(output_status);
                                 }
@@ -2144,7 +2149,12 @@ impl AgentDriver {
                         | CLIAgentSessionStatus::Failed { .. }
                         | CLIAgentSessionStatus::Blocked { .. } => {
                             if let Some(idle_timeout) = me.idle_on_complete {
-                                harness_exit.end_run_after(idle_timeout, ());
+                                if idle_timeout.is_zero() {
+                                    harness_exit.cancel_idle_timeout();
+                                    harness_exit.end_run_now(());
+                                } else {
+                                    harness_exit.end_run_after(idle_timeout, ());
+                                }
                             } else {
                                 harness_exit.end_run_now(());
                             }
