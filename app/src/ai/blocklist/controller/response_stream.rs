@@ -776,17 +776,17 @@ impl ResponseStream {
     /// Logs a non-retried request failure with its classification and reports it as an
     /// error.
     fn report_request_failure(&self, error: &Arc<AIApiError>, is_online: bool) {
-        log::warn!(
-            "MultiAgent request failed after {} retries: has_received_client_actions={}, is_recoverable={}, will_attempt_resume={}, is_online={is_online}",
-            self.retry_count,
-            self.has_received_client_actions,
-            error.is_retryable(),
-            self.should_resume_conversation_after_stream_finished,
+        report_error!(
+            error.as_ref(),
+            extra: {
+                "has_received_client_actions" => self.has_received_client_actions,
+                "is_recoverable" => error.is_retryable(),
+                "will_attempt_resume" => self.should_resume_conversation_after_stream_finished,
+                "is_online" => is_online,
+                "retry_count" => self.retry_count,
+                "error_debug" => %format!("{error:?}"),
+            }
         );
-        report_error!(anyhow!(error.clone()).context(format!(
-            "MultiAgent request failed after {} retries",
-            self.retry_count
-        )));
     }
 
     /// Parks a retry until connectivity returns; cancellation invalidates the parked

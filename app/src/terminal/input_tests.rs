@@ -19,7 +19,7 @@ use unindent::Unindent;
 #[cfg(feature = "voice_input")]
 use voice_input::VoiceInputToggledFrom;
 use warp_completer::completer::{
-    EngineFileType, Match, MatchStrategy, MatchedSuggestion, Priority, Suggestion,
+    EngineFileType, Match, MatchStrategy, MatchedSuggestion, PathSeparators, Priority, Suggestion,
     SuggestionResults, SuggestionType,
 };
 use warp_completer::meta::Span;
@@ -194,6 +194,18 @@ fn renders_fixed_prompt_chip_command_without_interpolation() {
 
 pub fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);
+
+    // NLD is now opt-in by default (`ai_autodetection_enabled_internal` defaults to false).
+    // These tests exercise the natural-language-detection-on code paths (buffer-driven slash
+    // command detection, auto-detection input mode), so explicitly re-enable it here to preserve
+    // the pre-opt-in test behavior. The opt-in default itself is covered by
+    // `ai_autodetection_defaults_to_opt_in` in `settings/ai_tests.rs`.
+    crate::settings::AISettings::handle(app).update(app, |settings, ctx| {
+        settings
+            .ai_autodetection_enabled_internal
+            .set_value(true, ctx)
+            .unwrap();
+    });
 
     // Make sure we set up all necessary custom action bindings.
     app.update(init);
@@ -538,11 +550,11 @@ fn argument_suggestion(name: impl Into<SmolStr>) -> MatchedSuggestion {
 
 /// Creates a [`MatchedSuggestion`] for a file completion result.
 /// Specifically, we ensure the replacement is the entire path
-/// while the display text is just the string after the last slash.
+/// while the display text is just the string after the last valid path separator.
 fn file_suggestion(path: impl Into<SmolStr>) -> MatchedSuggestion {
     let replacement = path.into();
     let display = replacement
-        .rsplit(std::path::MAIN_SEPARATOR)
+        .rsplit(PathSeparators::for_os().all)
         .next()
         .map(Into::into)
         .unwrap_or_else(|| replacement.clone());

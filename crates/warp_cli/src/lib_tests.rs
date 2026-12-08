@@ -4,11 +4,56 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+// ZapNG Wave 7-2:`environment` CLI 随 cloud ambient agent 主体物理删。
+use std::ffi::OsString;
+
 use clap::Parser;
 
 use super::*;
 use crate::agent::{AgentCommand, Harness};
-// ZapNG Wave 7-2:`environment` CLI 随 cloud ambient agent 主体物理删。
+
+#[test]
+#[serial_test::serial]
+fn help_hides_api_key_env_value() {
+    const API_KEY: &str = "warp-cli-test-api-key-NOT-REAL";
+
+    let previous_api_key = set_env_var("WARP_API_KEY", API_KEY);
+
+    let mut command = <Args as clap::CommandFactory>::command();
+    let top_level_help = command.render_long_help().to_string();
+    let args = Args::try_parse_from(["warp", "whoami"]).expect("API key env var should parse");
+
+    restore_env_var("WARP_API_KEY", previous_api_key);
+
+    assert!(
+        top_level_help.contains("WARP_API_KEY"),
+        "help should identify the API key environment variable:\n{top_level_help}"
+    );
+    assert!(
+        !top_level_help.contains(API_KEY),
+        "help should not reveal the API key environment value:\n{top_level_help}"
+    );
+    assert_eq!(args.api_key().map(String::as_str), Some(API_KEY));
+}
+
+fn set_env_var(name: &str, value: &str) -> Option<OsString> {
+    let previous = std::env::var_os(name);
+    // Safety: tests that mutate process environment are marked `serial` so
+    // we do not race with other environment readers/writers in this crate.
+    unsafe { std::env::set_var(name, value) };
+    previous
+}
+
+fn restore_env_var(name: &str, previous: Option<OsString>) {
+    match previous {
+        // Safety: tests that mutate process environment are marked `serial` so
+        // we do not race with other environment readers/writers in this crate.
+        Some(value) => unsafe { std::env::set_var(name, value) },
+        // Safety: tests that mutate process environment are marked `serial` so
+        // we do not race with other environment readers/writers in this crate.
+        None => unsafe { std::env::remove_var(name) },
+    }
+}
 
 #[test]
 fn agent_run_accepts_model() {

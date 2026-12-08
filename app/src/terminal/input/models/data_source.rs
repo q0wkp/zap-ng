@@ -31,8 +31,8 @@ use super::model_spec_scores::{
 use crate::ai::agent_providers::{llm_id as byop_llm_id, lookup_byop};
 use crate::ai::execution_profiles::model_menu_items::is_auto;
 use crate::ai::llms::{
-    DisableReason, LLMId, LLMInfo, LLMPreferences, LLMProvider, LLMSpec,
-    is_using_api_key_for_provider, should_show_bedrock_icon_for_model,
+    DisableReason, LLMId, LLMInfo, LLMPreferences, LLMProvider, LLMSpec, ModelIconFlags,
+    is_using_api_key_for_provider, model_leading_icon, should_show_bedrock_icon_for_model,
 };
 use crate::features::FeatureFlag;
 use crate::search::data_source::{Query, QueryFilter, QueryResult};
@@ -279,16 +279,14 @@ impl ModelSearchItem {
         let is_auto = is_auto(llm);
         let is_using_bedrock = should_show_bedrock_icon_for_model(llm, app);
         let is_using_api_key = is_using_api_key_for_provider(&llm.provider, app);
-        let leading_icon = if is_using_bedrock {
-            Icon::Aws
-        } else {
-            llm.provider.icon().unwrap_or(Icon::Oz)
-        };
-        let credential_icon = if !is_using_bedrock && is_using_api_key {
-            Some(Icon::Key)
-        } else {
-            None
-        };
+        let leading_icon = model_leading_icon(
+            llm,
+            ModelIconFlags {
+                is_auto,
+                is_using_bedrock,
+            },
+        );
+        let credential_icon = (!is_using_bedrock && is_using_api_key).then_some(Icon::Key);
         Self {
             id: llm.id.clone(),
             provider: llm.provider.clone(),

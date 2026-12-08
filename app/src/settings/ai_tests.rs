@@ -5,6 +5,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: added tests that models and providers without an enabled field stay enabled, and that the default CLI agent follows the default session mode; renamed the Warp and Zap names to ZapNG.
 
 use chrono::Utc;
+use settings::schema::SettingSchemaEntry;
+use settings::{Setting as _, SettingSurfaces, SettingsMode};
 use warpui::{App, SingletonEntity};
 
 use super::*;
@@ -32,6 +34,26 @@ fn create_test_request_limit_info(
         max_files_per_repo: 5000,
         embedding_generation_batch_size: 100,
     }
+}
+
+#[test]
+fn auto_approve_denylist_bypass_defaults_on_and_is_available_in_gui_settings() {
+    let setting = AutoApproveBypassesCommandDenylist::new(None);
+    assert!(*setting.value());
+    assert_eq!(
+        AutoApproveBypassesCommandDenylist::toml_path(),
+        Some("agents.warp_agent.other.auto_approve_bypasses_command_denylist")
+    );
+
+    let entry = inventory::iter::<SettingSchemaEntry>
+        .into_iter()
+        .find(|entry| {
+            entry.hierarchy == Some("agents.warp_agent.other")
+                && entry.storage_key == "auto_approve_bypasses_command_denylist"
+        })
+        .expect("expected auto-approve denylist bypass schema entry");
+    let surfaces: SettingSurfaces = (entry.surfaces_fn)();
+    assert!(surfaces.includes(SettingsMode::Gui));
 }
 
 // FocusedTerminalInfo Tests
@@ -921,4 +943,51 @@ fn model_filter_matches_every_term_in_name_or_id() {
     assert!(model.matches_filter("claude 4.5"));
     assert!(!model.matches_filter("claude opus"));
     assert!(!model.matches_filter("gpt"));
+}
+#[test]
+fn ai_autodetection_defaults_to_opt_in() {
+    App::test((), |mut app| async move {
+        initialize_settings_for_tests(&mut app);
+
+        AISettings::handle(&app).read(&app, |settings, ctx| {
+            // NLD is opt-in: a fresh user who never touched the setting has it off.
+            // This fails before the default flip (default was `true`) and passes after.
+            assert!(!*settings.ai_autodetection_enabled_internal.value());
+            // AI is enabled by default, so the getter reflects the opt-in setting
+            // rather than a disabled-AI state.
+            assert!(settings.is_any_ai_enabled(ctx));
+            assert!(!settings.is_ai_autodetection_enabled(ctx));
+        });
+    });
+}
+
+#[test]
+fn ai_autodetection_setting_can_be_toggled_on_and_off() {
+    App::test((), |mut app| async move {
+        initialize_settings_for_tests(&mut app);
+
+        // Mirrors what `/enable-natural-language-detection` does in the TUI.
+        AISettings::handle(&app).update(&mut app, |settings, ctx| {
+            settings
+                .ai_autodetection_enabled_internal
+                .set_value(true, ctx)
+                .unwrap();
+        });
+        AISettings::handle(&app).read(&app, |settings, ctx| {
+            assert!(*settings.ai_autodetection_enabled_internal.value());
+            assert!(settings.is_ai_autodetection_enabled(ctx));
+        });
+
+        // Mirrors what `/disable-natural-language-detection` does in the TUI.
+        AISettings::handle(&app).update(&mut app, |settings, ctx| {
+            settings
+                .ai_autodetection_enabled_internal
+                .set_value(false, ctx)
+                .unwrap();
+        });
+        AISettings::handle(&app).read(&app, |settings, ctx| {
+            assert!(!*settings.ai_autodetection_enabled_internal.value());
+            assert!(!settings.is_ai_autodetection_enabled(ctx));
+        });
+    });
 }

@@ -49,6 +49,8 @@ impl ManagedSecretManager {
         let client = self.client.clone();
         let actor_provider = self.actor_provider.clone();
         async move {
+            value.validate_field_sizes(&name)?;
+
             // We retrieve all upload keys on demand. These should potentially be fetched and stored
             // ahead of time instead.
             let configs = client.get_managed_secret_configs().await?;
@@ -103,6 +105,10 @@ impl ManagedSecretManager {
         let client = self.client.clone();
         let actor_provider = self.actor_provider.clone();
         async move {
+            if let Some(v) = &value {
+                v.validate_field_sizes(&name)?;
+            }
+
             let encrypted_value = if let Some(value) = value {
                 // We retrieve all upload keys on demand. These should potentially be fetched and stored
                 // ahead of time instead.

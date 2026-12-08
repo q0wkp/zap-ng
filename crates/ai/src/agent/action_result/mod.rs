@@ -364,6 +364,20 @@ impl From<&FileContext> for FileLocations {
     }
 }
 
+/// A requested file that could not be read, paired with a reason-specific
+/// failure message (missing, too large, or unprocessable).
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
+pub struct ReadFilesFailedFile {
+    pub path: String,
+    pub message: String,
+}
+
+impl Display for ReadFilesFailedFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.path, self.message)
+    }
+}
+
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum ReadFilesResult {
     Success { files: Vec<FileContext> },

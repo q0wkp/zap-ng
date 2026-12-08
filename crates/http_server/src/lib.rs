@@ -53,7 +53,13 @@ impl HttpServer {
 
         runtime.spawn(async move {
             let addr = SocketAddr::from(([127, 0, 0, 1], PORT));
-            let listener = tokio::net::TcpListener::bind(addr).await?;
+            let listener = match tokio::net::TcpListener::bind(addr).await {
+                Ok(listener) => listener,
+                Err(err) => {
+                    log::error!("Failed to bind local HTTP server on {addr}: {err:#}");
+                    return Ok(());
+                }
+            };
 
             axum::serve(listener, root.layer(TraceLayer::new_for_http())).await
         });

@@ -6,7 +6,7 @@
 pub use cloud_object_models::{
     AIExecutionProfile, ActionPermission, AskUserQuestionPermission, CloudAIExecutionProfile,
     CloudAIExecutionProfileModel, ComputerUsePermission, DEFAULT_COMMAND_EXECUTION_ALLOWLIST,
-    WriteToPtyPermission, prompt_overrides,
+    RunAgentsPermission, WriteToPtyPermission, prompt_overrides,
 };
 use markdown_parser::{FormattedTextFragment, FormattedTextInline};
 use warp_core::features::FeatureFlag;
@@ -37,10 +37,15 @@ pub(crate) fn long_context_pricing_warning_title() -> FormattedTextInline {
     ]
 }
 
+mod config;
 pub mod editor;
 pub mod model_menu_items;
 pub mod profiles;
+pub use config::{ExecutionProfileId, ExecutionProfilesConfig};
 
+// Eval builds always use the hard-coded eval profile, so every caller of these helpers is
+// compiled out there (see `AIExecutionProfilesModel::new` and `migrate_settings_profiles`).
+#[cfg(not(feature = "agent_mode_evals"))]
 pub fn create_default_from_legacy_settings(app: &AppContext) -> AIExecutionProfile {
     // Note that the legacy "Autonomy" and "Code Access" settings are not imported here.
     // The "Code Access" setting defaulted to "Always Ask", which is the most restrictive, so

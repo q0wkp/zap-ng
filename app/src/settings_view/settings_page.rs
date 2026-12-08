@@ -55,7 +55,7 @@ use crate::view_components::{Dropdown, DropdownItemAction, SubmittableTextInput}
 pub const TOGGLE_BUTTON_RIGHT_PADDING: f32 = 5.;
 pub const HEADER_PADDING: f32 = 15.;
 pub const SUBHEADER_MARGIN_BOTTOM: f32 = 4.;
-pub const PAGE_TITLE_MARGIN_BOTTOM: f32 = 4.;
+pub const PAGE_TITLE_MARGIN_BOTTOM: f32 = HEADER_PADDING;
 pub(super) const PAGE_PADDING: f32 = 28.;
 const ALTERNATING_LIST_CLOSE_BUTTON_DIAMETER: f32 = 20.0;
 const ALTERNATING_LIST_ITEM_PADDING: f32 = 8.0;
@@ -1287,6 +1287,28 @@ impl From<usize> for MatchData {
     }
 }
 
+/// Returns true if every whitespace-delimited word in `query` appears somewhere in `terms`
+/// (case-insensitive), or in the widget text the user sees, or in a synonym of the word.
+/// An empty query matches everything.
+pub(super) fn search_terms_match(
+    query: &str,
+    terms: &str,
+    shown: &str,
+    synonyms: &SearchSynonyms,
+) -> bool {
+    if query.is_empty() {
+        return true;
+    }
+    let terms_lower = terms.to_lowercase();
+    query.to_lowercase().split_whitespace().all(|word| {
+        terms_lower.contains(word)
+            || shown.contains(word)
+            || synonyms
+                .english_terms(word)
+                .any(|term| terms_lower.contains(term))
+    })
+}
+
 impl<V: warpui::View> PageType<V> {
     /// A page where the contents cannot be separated for showing search results. If any part
     /// matches the search query, the whole page must show. The whole page is one big
@@ -1507,23 +1529,15 @@ impl<V: warpui::View> PageType<V> {
                 .and_then(|widgets| widgets.get(index))
                 .map_or("", String::as_str)
         };
-        let search_terms_match = |terms: &str, shown: &str| -> bool {
-            if query.is_empty() {
-                return true;
-            }
-            let terms_lower = terms.to_lowercase();
-            query.to_lowercase().split_whitespace().all(|word| {
-                terms_lower.contains(word)
-                    || shown.contains(word)
-                    || synonyms
-                        .english_terms(word)
-                        .any(|term| terms_lower.contains(term))
-            })
-        };
         match self {
             Self::Monolith { widget, filter, .. } => {
                 *filter = widget.should_render(app)
-                    && search_terms_match(widget.search_terms(), shown_text(0, 0));
+                    && search_terms_match(
+                        query,
+                        widget.search_terms(),
+                        shown_text(0, 0),
+                        &synonyms,
+                    );
                 (*filter).into()
             }
             Self::Uncategorized {
@@ -1534,7 +1548,12 @@ impl<V: warpui::View> PageType<V> {
                     .enumerate()
                     .filter_map(|(i, widget)| {
                         (widget.should_render(app)
-                            && search_terms_match(widget.search_terms(), shown_text(0, i)))
+                            && search_terms_match(
+                                query,
+                                widget.search_terms(),
+                                shown_text(0, i),
+                                &synonyms,
+                            ))
                         .then_some(i)
                     })
                     .collect();
@@ -1558,8 +1577,10 @@ impl<V: warpui::View> PageType<V> {
                             .filter_map(|(i, widget)| {
                                 (widget.should_render(app)
                                     && search_terms_match(
+                                        query,
                                         widget.search_terms(),
                                         shown_text(group, i),
+                                        &synonyms,
                                     ))
                                 .then_some(i)
                             })

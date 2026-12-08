@@ -15,8 +15,8 @@ use warpui::fonts::{Properties, Style};
 use warpui::{Action, AppContext, Element};
 
 use crate::ai::llms::{
-    DisableReason, LLMId, LLMInfo, is_using_api_key_for_provider,
-    should_show_bedrock_icon_for_model,
+    DisableReason, LLMId, LLMInfo, ModelIconFlags, is_using_api_key_for_provider,
+    model_leading_icon, should_show_bedrock_icon_for_model,
 };
 use crate::menu::{MenuItem, MenuItemFields, MenuTooltipPosition};
 
@@ -80,7 +80,8 @@ fn make_item_fields<A: Action + Clone>(
     collapse_reasoning_variants: bool,
     app: &AppContext,
 ) -> MenuItem<A> {
-    let label = if collapse_auto && is_auto(llm) {
+    let is_auto_model = is_auto(llm);
+    let label = if collapse_auto && is_auto_model {
         "auto".to_string()
     } else if collapse_reasoning_variants && llm.has_reasoning_level() {
         llm.base_model_name().to_string()
@@ -89,16 +90,14 @@ fn make_item_fields<A: Action + Clone>(
     };
     let is_using_bedrock = should_show_bedrock_icon_for_model(llm, app);
     let is_using_api_key = is_using_api_key_for_provider(&llm.provider, app);
-    let leading_icon = if is_using_bedrock {
-        Icon::Aws
-    } else {
-        llm.provider.icon().unwrap_or(Icon::Oz)
-    };
-    let trailing_credential_icon = if !is_using_bedrock && is_using_api_key {
-        Some(Icon::Key)
-    } else {
-        None
-    };
+    let leading_icon = model_leading_icon(
+        llm,
+        ModelIconFlags {
+            is_auto: is_auto_model,
+            is_using_bedrock,
+        },
+    );
+    let trailing_credential_icon = (!is_using_bedrock && is_using_api_key).then_some(Icon::Key);
 
     let mut item = if let Some(position_id_fn) = position_id_fn {
         let position_id = position_id_fn(&llm.id);
