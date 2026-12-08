@@ -88,6 +88,7 @@ use super::permissions::is_agent_mode_autonomy_allowed;
 use super::suggested_agent_mode_workflow_modal::SuggestedAgentModeWorkflowAndId;
 use super::suggested_rule_modal::SuggestedRuleAndId;
 use super::telemetry_banner::should_collect_ai_ugc_telemetry;
+use super::usage::request_metadata_turn_view::RequestMetadataTurnView;
 use super::{
     BlocklistAIActionModel, BlocklistAIController, BlocklistAIHistoryModel, BlocklistAIPermissions,
     ResponseStreamId,
@@ -97,12 +98,13 @@ use crate::ai::agent::redaction::redact_secrets;
 use crate::ai::agent::telemetry::ForTelemetry as _;
 use crate::ai::agent::{
     AIAgentAction, AIAgentActionId, AIAgentActionResultType, AIAgentActionType, AIAgentAttachment,
-    AIAgentCitation, AIAgentContext, AIAgentInput, AIAgentOutput, AIAgentOutputMessage,
-    AIAgentOutputMessageType, AIAgentTextSection, AIIdentifiers, CancellationReason,
-    CreateDocumentsRequest, CreateDocumentsResult, DocumentToCreate, EditDocumentsResult,
-    MessageId, PassiveSuggestionTrigger, ProgrammingLanguage, RenderableAIError,
-    RequestCommandOutputResult, RequestFileEditsResult, ServerOutputId, SuggestPromptRequest,
-    SuggestPromptResult, SuggestedLoggingId, SummarizationType, TodoOperation,
+    AIAgentCitation, AIAgentContext, AIAgentExchangeId, AIAgentInput, AIAgentOutput,
+    AIAgentOutputMessage, AIAgentOutputMessageType, AIAgentTextSection, AIIdentifiers,
+    CancellationReason, CreateDocumentsRequest, CreateDocumentsResult, DocumentToCreate,
+    EditDocumentsResult, MessageId, PassiveSuggestionTrigger, ProgrammingLanguage,
+    RenderableAIError, RequestCommandOutputResult, RequestFileEditsResult, ServerOutputId,
+    SuggestPromptRequest, SuggestPromptResult, SuggestedLoggingId, SummarizationType,
+    TodoOperation,
 };
 use crate::ai::blocklist::action_model::NewConversationDecision;
 use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewEntryOrigin};
@@ -353,6 +355,9 @@ pub(super) struct AIBlockStateHandles {
 
     /// Mouse state handle for the usage button
     usage_button_handle: MouseStateHandle,
+
+    /// Mouse state handle for the per-turn request-metadata "Turn" panel trigger
+    turn_panel_button_handle: MouseStateHandle,
 
     /// Mouse state handles per citation.
     /// A given citation should only appear once per block.
@@ -875,6 +880,11 @@ pub struct AIBlock {
     /// Whether the usage summary footer is expanded.
     is_usage_footer_expanded: bool,
 
+    /// Whether the per-turn request-metadata "Turn" panel is expanded. Independent of
+    /// `is_usage_footer_expanded`: the two panels are separate surfaces.
+    is_turn_panel_expanded: bool,
+    turn_panel_view: Option<ViewHandle<RequestMetadataTurnView>>,
+
     /// Controller for reading/modifying `AgentView` state for this terminal pane (e.g. if there is
     /// an active agent view or not, which affects whether or not this block should be hidden).
     ///
@@ -1255,6 +1265,8 @@ impl AIBlock {
             rewind_button,
             last_right_clicked_command: None,
             is_usage_footer_expanded: false,
+            is_turn_panel_expanded: false,
+            turn_panel_view: None,
             agent_view_controller,
             aws_bedrock_credentials_error_view: None,
             imported_comments: Default::default(),
@@ -5290,6 +5302,27 @@ fn set_imported_comment_button_disabled(
     });
 }
 
+impl AIBlock {
+    pub(crate) fn set_turn_panel_view(
+        &mut self,
+        view: Option<ViewHandle<RequestMetadataTurnView>>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.turn_panel_view = view;
+        ctx.notify();
+    }
+
+    /// Notifies the terminal view of the turn panel's current expansion state, using this
+    /// block's own conversation/exchange ids.
+    fn emit_turn_panel_toggled(&self, ctx: &mut ViewContext<Self>) {
+        ctx.emit(AIBlockEvent::TurnPanelToggled {
+            conversation_id: self.client_ids.conversation_id,
+            exchange_id: self.client_ids.client_exchange_id,
+            is_expanded: self.is_turn_panel_expanded,
+        });
+    }
+}
+
 fn num_attached_context_blocks(inputs: &[AIAgentInput]) -> usize {
     inputs.iter().fold(0, |count, input| {
         if let Some(context) = input.context() {
@@ -5361,6 +5394,14 @@ pub enum AIBlockEvent {
     /// Emitted when we want to show or hide the usage footer.
     UsageFooterToggled {
         conversation_id: AIConversationId,
+        is_expanded: bool,
+    },
+
+    /// Emitted when we want to show or hide the per-turn request-metadata "Turn" panel.
+    TurnPanelToggled {
+        conversation_id: AIConversationId,
+        /// The exchange this block renders, used to look up that turn's record
+        exchange_id: AIAgentExchangeId,
         is_expanded: bool,
     },
 
@@ -5603,6 +5644,9 @@ pub enum AIBlockAction {
     OpenFeedbackDocs,
     /// Toggle the usage summary footer expansion state
     ToggleIsUsageFooterExpanded,
+    /// Toggle the per-turn request-metadata "Turn" panel expansion state.
+    ToggleIsTurnPanelExpanded,
+    SetIsTurnPanelExpanded(bool),
     CommentExpanded {
         id: CommentId,
     },
@@ -5849,6 +5893,14 @@ impl TypedActionView for AIBlock {
                     conversation_id: self.client_ids.conversation_id,
                     is_expanded: self.is_usage_footer_expanded,
                 });
+            }
+            AIBlockAction::ToggleIsTurnPanelExpanded => {
+                self.is_turn_panel_expanded = !self.is_turn_panel_expanded;
+                self.emit_turn_panel_toggled(ctx);
+            }
+            AIBlockAction::SetIsTurnPanelExpanded(is_expanded) => {
+                self.is_turn_panel_expanded = *is_expanded;
+                self.emit_turn_panel_toggled(ctx);
             }
             AIBlockAction::CommentExpanded { id } => {
                 let Some(comment) = self.comment_states.get_mut(id) else {

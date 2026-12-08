@@ -126,6 +126,7 @@ fn write_result_to_json(result: &api::message::tool_call_result::Result) -> Opti
             "command_id": s.command_id,
             "output": s.output,
             "is_alt_screen_active": s.is_alt_screen_active,
+            "activity": super::long_running_activity_to_json(s.activity.as_ref()),
         }),
         Some(WR::CommandFinished(f)) => json!({
             "status": "completed",
@@ -216,6 +217,7 @@ fn read_result_to_json(result: &api::message::tool_call_result::Result) -> Optio
             "command_id": s.command_id,
             "output": s.output,
             "is_alt_screen_active": s.is_alt_screen_active,
+            "activity": super::long_running_activity_to_json(s.activity.as_ref()),
         }),
         Some(ReadR::CommandFinished(f)) => json!({
             "status": "completed",

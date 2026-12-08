@@ -17,6 +17,7 @@ import "document_content.proto";
 import "options.proto";
 import "todo.proto";
 import "skill.proto";
+import "orchestration.proto";
 
 option go_package = "github.com/warpdotdev/warp-proto-apis/apis/multi_agent/v1/gen/go;v1";
 option features.(pb.go).api_level = API_OPAQUE;
@@ -56,16 +57,135 @@ message Task {
   string server_data = 8;
 }
 
+// An interval of wall-clock time.
+message TimeSpan {
+  google.protobuf.Timestamp started_at = 1;
+  google.protobuf.Timestamp ended_at = 2;
+}
+
+message RequestTiming {
+  // The server-side processing window of the request
+  TimeSpan request_timespan = 1;
+
+  // When the first non-empty LLM output chunk of the request arrived. Unset if
+  // no LLM call produced any output
+  google.protobuf.Timestamp first_token_at = 2;
+
+  // Wall-clock spans of each internal LLM generation call, in order, including
+  // retried attempts. Summing their durations gives the total generation time.
+  repeated TimeSpan llm_generation_timespans = 3;
+}
+
+// The charges incurred by a single agent mode request, or accumulated across
+// every request in a conversation.
+//
+// Charge properties that are aggregated across all usage categories belong on
+// this message; per-category charges live in `usage_by_category`.
+message RequestCharges {
+  // Charged usage broken down by usage category (e.g. "primary_agent",
+  // "compaction", etc.).
+  map<string, ChargedUsage> usage_by_category = 1;
+}
+
+// Usage charged for individual requests or a whole conversation in agent mode
+message ChargedUsage {
+  // Inference usage using the warp API key <model_id, usage>
+  map<string, InferenceUsage> direct_api_inference_usage = 1;
+
+  // Inference usage using a user's API key <model_id, usage>
+  map<string, InferenceUsage> byok_inference_usage = 2;
+
+  // Token usage using a custom endpoint <model_id, usage>
+  // The model id used in custom_endpoint_inference_usage is the config_key of custom model
+  map<string, InferenceUsage> custom_endpoint_inference_usage = 3;
+
+  // Platform usage charged
+  float platform_usage_in_cents = 4;
+
+  // The number of "agent hours" being charged for platform usage
+  google.protobuf.Duration platform_usage_duration = 5;
+
+  // Platform usage charged, in credits
+  float platform_usage_in_credits = 6;
+}
+
+
+// Usage for inference, tracked in tokens and US cents
+message InferenceUsage {
+  // The total number of tokens incurred of each type
+  TokenCount token_count = 1;
+
+  // The cost in US cents of each type of inference token incurred
+  TokenCost token_cost = 2;
+
+  // The number of web searches performed
+  uint32 web_search_count = 3;
+
+  // The cumulative cost of the web searches performed in US cents
+  float web_search_cost_in_cents = 4;
+
+  // The cumulative cost of the web searches performed in credits
+  float web_search_cost_in_credits = 5;
+}
+
+message TokenCost {
+    // Cost of non-cached input tokens, in US cents.
+    float input_cost_in_cents = 1;
+
+    // Cost of output tokens, in US cents.
+    float output_cost_in_cents = 2;
+
+    // Cost of cache-read input tokens, in US cents.
+    float input_cache_read_cost_in_cents = 3;
+
+    // Cost of cache-write input tokens, in US cents.
+    float input_cache_write_cost_in_cents = 4;
+
+    // Cost of non-cached input tokens, in credits.
+    float input_cost_in_credits = 5;
+
+    // Cost of output tokens, in credits.
+    float output_cost_in_credits = 6;
+
+    // Cost of cache-read input tokens, in credits.
+    float input_cache_read_cost_in_credits = 7;
+
+    // Cost of cache-write input tokens, in credits.
+    float input_cache_write_cost_in_credits = 8;
+}
+
+// Generic format for counting tokens incurred
+message TokenCount {
+    // The total number of input tokens incurred
+    uint32 input = 1;
+
+    // The total number of output tokens incurred
+    uint32 output = 2;
+
+    // The total number of input cache read tokens incurred
+    //
+    // This is only populated for Anthropic models, which have the only API which provides such
+    // granular cached token usage information.
+    uint32 input_cache_read = 3;
+
+    // The total number of input cache write tokens incurred
+    //
+    // This is only populated for Anthropic models, which have the only API which provides such
+    // granular cached token usage information.
+    uint32 input_cache_write = 4;
+}
+
 // Lifecycle event types emitted by child agents and routed to lead agents.
 // These align with task states to provide a consistent lifecycle model.
 enum LifecycleEventType {
   LIFECYCLE_EVENT_TYPE_UNSPECIFIED = 0;
   // Deprecated: use LIFECYCLE_EVENT_TYPE_IN_PROGRESS instead.
-  LIFECYCLE_EVENT_TYPE_STARTED = 1 [deprecated = true];
+  LIFECYCLE_EVENT_TYPE_STARTED = 1 [ deprecated = true ];
   // Deprecated: use LIFECYCLE_EVENT_TYPE_SUCCEEDED instead.
-  LIFECYCLE_EVENT_TYPE_IDLE = 2 [deprecated = true];
-  // Deprecated: use LIFECYCLE_EVENT_TYPE_IN_PROGRESS instead. Restart is no longer distinguished from start.
-  LIFECYCLE_EVENT_TYPE_RESTARTED = 3 [deprecated = true];
+  LIFECYCLE_EVENT_TYPE_IDLE = 2 [ deprecated = true ];
+  // Deprecated: use LIFECYCLE_EVENT_TYPE_IN_PROGRESS instead. Restart is no
+  // longer distinguished from start.
+  LIFECYCLE_EVENT_TYPE_RESTARTED = 3 [ deprecated = true ];
   LIFECYCLE_EVENT_TYPE_ERRORED = 4;
   LIFECYCLE_EVENT_TYPE_CANCELLED = 5;
   LIFECYCLE_EVENT_TYPE_BLOCKED = 6;
@@ -92,11 +212,12 @@ message AgentEvent {
     oneof detail {
       Errored errored = 2;
       // Deprecated: use in_progress instead.
-      google.protobuf.Empty started = 3 [deprecated = true];
+      google.protobuf.Empty started = 3 [ deprecated = true ];
       // Deprecated: use succeeded instead.
-      google.protobuf.Empty idle = 4 [deprecated = true];
-      // Deprecated: use in_progress instead. Restart is no longer distinguished from start.
-      google.protobuf.Empty restarted = 5 [deprecated = true];
+      google.protobuf.Empty idle = 4 [ deprecated = true ];
+      // Deprecated: use in_progress instead. Restart is no longer distinguished
+      // from start.
+      google.protobuf.Empty restarted = 5 [ deprecated = true ];
       google.protobuf.Empty cancelled = 6;
       Blocked blocked = 7;
       google.protobuf.Empty in_progress = 8;
@@ -186,6 +307,11 @@ message Message {
   // Citations associated with this message
   repeated Citation citations = 8;
 
+  // Memories retrieved server-side from attached memory stores, set on the
+  // user message that triggered retrieval. Client-visible so the UI can
+  // surface which memories informed the conversation.
+  repeated FetchedMemory fetched_memories = 29;
+
   // The type of message with its specific content
   oneof message {
     UserQuery user_query = 2;
@@ -208,11 +334,45 @@ message Message {
     ModelUsed model_used = 25;
     EventsFromAgents events_from_agents = 26;
     PassiveSuggestionResult passive_suggestion_result = 27;
+    OrchestrationConfigSnapshot orchestration_config_snapshot = 28;
+    RequestMetadata request_metadata = 30;
+  }
+
+  // Server-authored; clients must round-trip this message untouched.
+  message RequestMetadata {
+    RequestTiming timing = 1;
+    RequestCharges charges = 2;
+    bool incomplete = 3;
+    Outcome outcome = 4;
+
+    enum Outcome {
+      OUTCOME_UNSPECIFIED = 0;
+      OUTCOME_COMPLETED = 1;
+      OUTCOME_CANCELED = 2;
+      OUTCOME_ERRORED = 3;
+    }
+
+    ToolCallSummary tool_call_summary = 5;
+    ContextWindow context_window = 6;
+
+    message ToolCallSummary {
+      uint32 tool_calls = 1;
+      uint32 commands_executed = 2;
+      uint32 files_changed = 3;
+      uint32 lines_added = 4;
+      uint32 lines_removed = 5;
+    }
+
+    message ContextWindow {
+      // Percentage [0-100] of the model context window used
+      // up to the current point in the conversation
+      float usage = 1;
+    }
   }
 
   message PassiveSuggestionResult {
     PassiveSuggestionResultType result = 1;
-    InputContext context = 2; 
+    InputContext context = 2;
   }
 
   // A batch of messages received from other agents, persisted in conversation
@@ -233,6 +393,28 @@ message Message {
 
   // A batch of events received from agents.
   message EventsFromAgents { repeated AgentEvent agent_events = 1; }
+
+  // A memory retrieved from an attached memory store for this message.
+  message FetchedMemory {
+    string memory_id = 1;
+
+    string content = 2 [ (sensitive) = true ];
+
+    // The memory store this memory belongs to.
+    string memory_store_id = 3;
+
+    // Where the memory originated. Always set by the server.
+    oneof source {
+      Conversation conversation = 4;
+      Manual manual = 5;
+    }
+
+    // The memory was synthesized from an AI conversation.
+    message Conversation { string conversation_id = 1; }
+
+    // The memory was created directly by a user.
+    message Manual {}
+  }
 
   // User query message type
   message UserQuery {
@@ -260,6 +442,10 @@ message Message {
       CloneRepository clone_repository = 6;
       SummarizeConversation summarize_conversation = 7;
       FetchReviewComments fetch_review_comments = 8;
+      // Injected by the server when restoring a handed-off conversation.
+      // Carries the rehydration context the agent needs but should never
+      // be rendered as user-visible input on the client.
+      HandoffRehydration handoff_rehydration = 9;
     }
 
     InputContext context = 2;
@@ -268,6 +454,14 @@ message Message {
   message AutoCodeDiff { string query = 1 [ (sensitive) = true ]; }
 
   message ResumeConversation {}
+
+  // Injected by the server when a conversation is handed off to a new agent.
+  // Contains rehydration instructions for the agent to restore handoff state.
+  // Clients should treat this as hidden/non-displayed.
+  message HandoffRehydration {
+    // The rehydration instructions for the agent.
+    string instructions = 1 [ (sensitive) = true ];
+  }
 
   // An input type to generate passive suggestions (e.g. prompt suggestions).
   // If any suggestions are generated, they will be produced as tool calls.
@@ -351,8 +545,8 @@ message Message {
 
   // Tool call message type
   message ToolCall {
-    reserved 3;  // OpenWarp: removed SearchCodebase - codebase index 全栈下线
-    reserved search_codebase;
+    reserved 3, 29, 33; // 3: OpenWarp removed SearchCodebase - codebase index 全栈下线; 29, 33: StartAgent, StartAgentV2
+    reserved search_codebase, start_agent, start_agent_v2;
 
     string tool_call_id = 1;
 
@@ -385,13 +579,15 @@ message Message {
       ReadSkill read_skill = 26;
       RequestComputerUse request_computer_use = 27;
       FetchConversation fetch_conversation = 28;
-      StartAgent start_agent = 29;
       SendMessageToAgent send_message_to_agent = 30;
       TransferShellCommandControlToUser transfer_shell_command_control_to_user =
           31;
       AskUserQuestion ask_user_question = 32;
-      StartAgentV2 start_agent_v2 = 33;
       UploadFileArtifact upload_file_artifact = 34;
+      RunAgents run_agents = 35;
+      WaitForEvents wait_for_events = 36;
+      StartRecording start_recording = 37;
+      StopRecording stop_recording = 38;
     }
 
     // A tool call to fetch a conversation's tasks from the client.
@@ -535,6 +731,9 @@ message Message {
         string file_path = 1 [ (sensitive) = true ];
         // The new file contents.
         string content = 2 [ (sensitive) = true ];
+        // If `true`, overwrite the existing file at `file_path` instead of
+        // failing.
+        bool allow_overwrite = 3;
       }
 
       message DeleteFile { string file_path = 1 [ (sensitive) = true ]; }
@@ -613,7 +812,8 @@ message Message {
         PromptChip prompt_chip = 2;
       }
 
-      // Whether the trigger for this suggestion is not actually relevant to the suggestion itself.
+      // Whether the trigger for this suggestion is not actually relevant to the
+      // suggestion itself.
       bool is_trigger_irrelevant = 3;
 
       // Deprecated; remove once prompt suggestions via MAA is fully rolled out.
@@ -662,11 +862,20 @@ message Message {
       message CLISubagent { string command_id = 1; }
 
       message ConversationSearchMetadata {
-        // The natural language query describing what to find in conversation history.
+        // The natural language query describing what to find in conversation
+        // history.
         string query = 1;
-        // The ID of the conversation being searched. Empty when searching the
-        // current conversation.
-        string conversation_id = 2;
+        // The explicit target for the search, if it is not searching the
+        // current conversation. If unset, the search targets the current
+        // conversation. `conversation_id` directly identifies a conversation;
+        // `agent_run_id` identifies an orchestrated child agent run that the
+        // server resolves to that run's conversation for execution.
+        oneof target {
+          // The ID of the conversation being searched.
+          string conversation_id = 2;
+          // The ID of the agent run being searched.
+          string agent_run_id = 3;
+        }
       }
     }
 
@@ -788,6 +997,10 @@ message Message {
           KeyUp key_up = 8;
         }
 
+        // Optional window this action targets. If unset, the action targets the
+        // screen / frontmost application (legacy full-screen behavior).
+        ComputerUseTarget target = 9;
+
         enum MouseButton {
           LEFT = 0;
           RIGHT = 1;
@@ -858,30 +1071,112 @@ message Message {
       ScreenshotParams screenshot_params = 2;
     }
 
+    // A tool call to start recording a video of the computer-use session. The
+    // server owns capture configuration (frame rate, limits) and sends it here;
+    // the agent authors the summary and description.
+    message StartRecording {
+      // Capture frame rate in frames per second.
+      int32 frame_rate = 1;
+      // Limits the runtime enforces; reaching one auto-stops capture.
+      Limits limits = 2;
+      // A short, agent-authored title for the recording, shown as the badge
+      // label in Oz web and the blocklist.
+      string summary = 3;
+      // How many times faster the recorded video should play back relative to
+      // real time. For example, 4 makes a 4-minute recording play in 1 minute.
+      // A value of 0 or 1 means real-time (no speedup). The client applies this
+      // via an ffmpeg presentation-timestamp rescale filter.
+      uint32 playback_speed_multiplier = 4;
+      // The surface to record. If unset or set to screen, record the full
+      // screen (legacy behavior).
+      ComputerUseTarget target = 5;
+      // An optional, longer agent-authored description of what the recording
+      // captures, shown below the recording in detail views such as the video
+      // lightbox.
+      string description = 6;
+
+      // Limits the runtime enforces on a recording.
+      message Limits {
+        // Maximum duration before the runtime auto-stops the recording.
+        google.protobuf.Duration max_duration = 1;
+        // Maximum output size in bytes before the runtime auto-stops the
+        // recording.
+        int64 max_size_bytes = 2;
+      }
+    }
+
+    // A tool call to stop an in-progress recording and publish the resulting
+    // video as a file artifact.
+    message StopRecording {
+      // The recording to stop, as returned by `StartRecordingResult`.
+      string recording_id = 1;
+
+      // Whether the finalized recording should be discarded instead of
+      // uploaded as a file artifact. Defaults to false (persist/upload), so
+      // omitting it preserves legacy behavior; set true only when the agent
+      // explicitly wants to throw the recording away.
+      bool discard = 2;
+    }
+
     message ScreenshotParams {
       // The maximum length of the long edge of the screenshot in pixels.
       int32 max_long_edge_px = 1;
       // The maximum total number of pixels in the screenshot.
       int32 max_total_px = 2;
-      // Capture a rectangular sub-region of the display. If unset, will capture
-      // the full source.
+      // Capture a rectangular sub-region of the selected target. If unset,
+      // capture the full target.
       Region region = 3;
 
-      // A rectangular region defined by its top-left and bottom-right corners,
-      // in physical screen pixel coordinates.
+      // The source to capture. If unset, capture the screen / main display
+      // (legacy behavior).
+      ComputerUseTarget target = 4;
+
+      // A rectangular region defined by its top-left and bottom-right corners.
+      // Coordinates are physical pixels relative to `target`: screen-local for
+      // a screen target and window-local for a window target.
       message Region {
         Coordinates top_left = 1;
         Coordinates bottom_right = 2;
       }
     }
+
+    // The surface a computer-use action or screenshot targets.
+    message ComputerUseTarget {
+      oneof target {
+        // Target the whole screen / frontmost application (legacy behavior).
+        Screen screen = 1;
+        // Target a specific background window of a specific process.
+        Window window = 2;
+      }
+
+      message Screen {}
+
+      message Window {
+        // An opaque, platform-specific identifier for the target window. Sent
+        // as a string so window IDs that cannot be represented as an integer on
+        // some platforms are still supported. The client interprets it.
+        string window_id = 1;
+        // The pid of the process that owns the window.
+        int32 pid = 2;
+      }
+    }
+
+    // A tool call indicating the agent has yielded and is waiting for inbound
+    // events (a user message, an inbound message from another agent, or a
+    // lifecycle event). The wait ends when either (a) a new inbound input
+    // supersedes the call or (b) `idle_timeout_seconds` elapses without any
+    // inbound input arriving.
+    message WaitForEvents {
+      // Upper bound on how long the client should wait. Unset means the client
+      // should fall back to its default waiting policy.
+      int32 idle_timeout_seconds = 1;
+    }
   }
 
   // Entry in the message log representing the result of a tool call.
   message ToolCallResult {
-    reserved 13;     // Removed: RefineResult - no longer used by client
-    reserved refine; // Field name also reserved for field masks
-    reserved 3;      // OpenWarp: removed SearchCodebaseResult - codebase index 全栈下线
-    reserved search_codebase;
+    reserved 3, 13, 33, 37; // 3: OpenWarp removed SearchCodebaseResult - codebase index 全栈下线
+    reserved refine, search_codebase, start_agent, start_agent_v2;
 
     string tool_call_id = 1;
 
@@ -920,13 +1215,15 @@ message Message {
       ReadSkillResult read_skill = 30;
       RequestComputerUseResult request_computer_use_result = 31;
       FetchConversationResult fetch_conversation = 32;
-      StartAgentResult start_agent = 33;
       SendMessageToAgentResult send_message_to_agent = 34;
       TransferShellCommandControlToUserResult
           transfer_shell_command_control_to_user = 35;
       AskUserQuestionResult ask_user_question = 36;
-      StartAgentV2Result start_agent_v2 = 37;
       UploadFileArtifactResult upload_file_artifact = 38;
+      RunAgentsResult run_agents_result = 39;
+      WaitForEventsResult wait_for_events = 40;
+      StartRecordingResult start_recording = 41;
+      StopRecordingResult stop_recording = 42;
     }
 
     // Result of a server-side tool call.
@@ -1057,8 +1354,8 @@ message Message {
     message ArtifactCreated {
       // We do not use this event to notify the client about plan artifact
       // creation, which happens when we sync a plan to Warp Drive, so we
-      // explicitly list the supported created artifact types instead of reusing the
-      // `ConversationArtifact` type.
+      // explicitly list the supported created artifact types instead of reusing
+      // the `ConversationArtifact` type.
       oneof artifact {
         PullRequestArtifact pull_request = 1;
         ScreenshotArtifact screenshot = 2;
@@ -1083,6 +1380,9 @@ message Message {
     string model_id = 1;
     string model_display_name = 2;
     bool is_fallback = 3;
+    // The time at which the provider-side prompt cache for this request is
+    // expected to expire. Absent means unknown / no cache-expiry info.
+    google.protobuf.Timestamp prompt_cache_expires_at = 4 [ (internal) = true ];
   }
 }
 
@@ -1113,6 +1413,8 @@ message RunShellCommandResult {
 }
 
 // Result of a `ReadFiles` tool call.
+// "success" means at least one file was read successfully.
+// "error" means no files were read successfully.
 message ReadFilesResult {
   oneof result {
     TextFilesSuccess text_files_success = 1;
@@ -1120,9 +1422,20 @@ message ReadFilesResult {
     Error error = 2;
   }
 
-  message TextFilesSuccess { repeated FileContent files = 1; }
+  message FailedRead {
+    string path = 1 [ (sensitive) = true ];
+    string message = 2 [ (sensitive) = true ];
+  }
 
-  message AnyFilesSuccess { repeated AnyFileContent files = 1; }
+  message TextFilesSuccess {
+    repeated FileContent files = 1;
+    repeated FailedRead failed_reads = 2;
+  }
+
+  message AnyFilesSuccess {
+    repeated AnyFileContent files = 1;
+    repeated FailedRead failed_reads = 2;
+  }
 
   message Error { string message = 1 [ (sensitive) = true ]; }
 }
@@ -1316,6 +1629,8 @@ message ShellCommandFinished {
   string output = 1 [ (sensitive) = true ];
   int32 exit_code = 2;
   string command_id = 3;
+  google.protobuf.Timestamp start_ts = 4;
+  google.protobuf.Timestamp finish_ts = 5;
 }
 
 // The reason why a shell command was denied permission to run.
@@ -1425,7 +1740,7 @@ message InsertReviewCommentsResult {
   message Error { string message = 1 [ (sensitive) = true ]; }
 }
 
-// Screen coordinates used for computer use actions.
+// Physical pixel coordinates relative to the selected computer-use target.
 message Coordinates {
   int32 x = 1;
   int32 y = 2;
@@ -1440,6 +1755,26 @@ message UseComputerResult {
   message Success {
     RawImage screenshot = 1;
     Coordinates cursor_position = 2;
+
+    // Metadata about the window that the screenshot captured. Set only when a
+    // window target was used (it lets the agent map window-local coordinates to
+    // the screenshot image); unset for full-screen captures.
+    CapturedWindow captured_window = 3;
+
+    // The current set of on-screen windows, refreshed after the actions run, so
+    // the agent always has a fresh list to target.
+    repeated WindowInfo windows = 4;
+
+    // Metadata about a captured window.
+    message CapturedWindow {
+      // An opaque, platform-specific window identifier (see ComputerUseTarget).
+      string window_id = 1;
+      // The captured image's dimensions in native physical pixels, before any
+      // downscaling applied for the model. For a region capture, these are the
+      // region's dimensions rather than the full window's dimensions.
+      int32 width_px = 2;
+      int32 height_px = 3;
+    }
   }
 
   message Error { string message = 1 [ (sensitive) = true ]; }
@@ -1463,6 +1798,21 @@ message ReadSkillResult {
 message ScreenDimensions {
   int32 width_px = 1;
   int32 height_px = 2;
+}
+
+// Metadata about an on-screen window, so the agent can select a window to
+// target.
+message WindowInfo {
+  // An opaque, platform-specific identifier for the window.
+  string window_id = 1;
+  // The pid of the process that owns the window.
+  int32 pid = 2;
+  // The owning application's name (e.g. "Arc", "Notes").
+  string app_name = 3 [ (sensitive) = true ];
+  // The window title, if available.
+  string title = 4 [ (sensitive) = true ];
+  // The window layer (0 is a normal application window).
+  int32 layer = 5;
 }
 
 // Result of a `RequestComputerUse` tool call.
@@ -1492,11 +1842,76 @@ message RequestComputerUseResult {
       LINUX_X11 = 2;
       LINUX_WAYLAND = 3;
     }
+
+    // The current set of on-screen windows the agent may target.
+    repeated WindowInfo windows = 4;
   }
 
   message Rejected {}
 
   message Error { string message = 1 [ (sensitive) = true ]; }
+}
+
+// Result of a `StartRecording` tool call.
+message StartRecordingResult {
+  oneof result {
+    Success success = 1;
+    Error error = 2;
+  }
+
+  message Success {
+    // Identifier for the started recording, used to stop it later.
+    string recording_id = 1;
+    // When the recording started.
+    google.protobuf.Timestamp started_at = 2;
+    // The capture dimensions the client resolved from the display.
+    CaptureSettings settings = 3;
+  }
+
+  message Error { string message = 1 [ (sensitive) = true ]; }
+
+  // The capture dimensions the client resolved from the display.
+  message CaptureSettings {
+    int32 width_px = 1;
+    int32 height_px = 2;
+  }
+}
+
+// Result of a `StopRecording` tool call.
+message StopRecordingResult {
+  oneof result {
+    Success success = 1;
+    Error error = 2;
+    // The agent chose not to persist the recording, so no artifact was
+    // produced. This is not an error.
+    Discarded discarded = 3;
+  }
+
+  message Discarded {}
+
+  message Success {
+    // The UID of the uploaded video file artifact.
+    string artifact_uid = 1;
+    // Total duration of the recording.
+    google.protobuf.Duration duration = 2;
+    int32 width_px = 3;
+    int32 height_px = 4;
+    // Size of the recorded video file in bytes.
+    int64 size_bytes = 5;
+    // Whether the recording finalized cleanly or was cut short.
+    CompletionStatus completion_status = 6;
+    // Human-readable reason the recording terminated.
+    string termination_reason = 7;
+  }
+
+  message Error { string message = 1 [ (sensitive) = true ]; }
+
+  // Indicates whether the recording captured the full requested flow.
+  enum CompletionStatus {
+    COMPLETION_STATUS_UNSPECIFIED = 0;
+    COMPLETION_STATUS_COMPLETE = 1;
+    COMPLETION_STATUS_INCOMPLETE = 2;
+  }
 }
 
 // Result of a `FetchConversation` tool call.
@@ -1532,6 +1947,9 @@ message ShellCommandError {
 // Note that the `Server` tool is omitted from this list as an exception;
 // it's not a tool call understood by the client.
 enum ToolType {
+  reserved 26, 30;
+  reserved START_AGENT, START_AGENT_V2;
+
   RUN_SHELL_COMMAND = 0;
   SEARCH_CODEBASE = 1;
   READ_FILES = 2;
@@ -1558,12 +1976,14 @@ enum ToolType {
   READ_SKILL = 23;
   REQUEST_COMPUTER_USE = 24;
   FETCH_CONVERSATION = 25;
-  START_AGENT = 26;
   SEND_MESSAGE_TO_AGENT = 27;
   TRANSFER_SHELL_COMMAND_CONTROL_TO_USER = 28;
   ASK_USER_QUESTION = 29;
-  START_AGENT_V2 = 30;
   UPLOAD_FILE_ARTIFACT = 31;
+  RUN_AGENTS = 32;
+  WAIT_FOR_EVENTS = 33;
+  START_RECORDING = 34;
+  STOP_RECORDING = 35;
 }
 
 message UserQueryMode {
@@ -1591,69 +2011,19 @@ enum RiskCategory {
   RISK_CATEGORY_RISKY = 5;
 }
 
-// A client tool call to start a new agent in a separate conversation.
-message StartAgent {
-  // The display name for the new agent.
-  string name = 1 [ (sensitive) = true ];
-  // The initial prompt to send to the new agent.
-  string prompt = 2 [ (sensitive) = true ];
-  // Optional lifecycle event subscription for the new child agent.
-  // If omitted, defaults to all lifecycle event types.
-  // If present with an empty event_types list, subscribes to none.
-  LifecycleSubscription lifecycle_subscription = 3;
-  // Where the child agent should run. Defaults to local when omitted.
-  ExecutionMode execution_mode = 4;
-
-  message LifecycleSubscription {
-    // Lifecycle event types the lead agent is subscribing to.
-    // Empty means the lead agent is subscribing to none.
-    repeated LifecycleEventType event_types = 1;
-  }
-
-  message ExecutionMode {
-    oneof mode {
-      google.protobuf.Empty local = 1;
-      Remote remote = 2;
-    }
-
-    message Remote {
-      // Optional cloud environment UID for remote child agents.
-      string environment_id = 1;
-    }
-  }
-}
-
-// The result of a StartAgent tool call.
-message StartAgentResult {
-  oneof result {
-    Success success = 1;
-    Error error = 2;
-  }
-
-  message Success {
-    // The server-assigned child conversation ID.
-    string agent_id = 1;
-  }
-  message Error { string error = 1; }
-}
-
-// A client tool call to start a new agent in a separate run.
-message StartAgentV2 {
-  // The display name for the new agent.
-  string name = 1 [ (sensitive) = true ];
-  // The initial prompt to send to the new agent.
-  string prompt = 2 [ (sensitive) = true ];
-  // Optional lifecycle event subscription for the new child agent.
-  // If omitted, defaults to all lifecycle event types.
-  // If present with an empty event_types list, subscribes to none.
-  LifecycleSubscription lifecycle_subscription = 3;
-  // Where the child agent should run. Defaults to local when omitted.
-  ExecutionMode execution_mode = 4;
-
-  message LifecycleSubscription {
-    // Lifecycle event types the lead agent is subscribing to.
-    // Empty means the lead agent is subscribing to none.
-    repeated LifecycleEventType event_types = 1;
+// A client tool call to start a batch of child agents that share run-wide
+// configuration (model, harness, execution mode).
+message RunAgents {
+  message Local {}
+  message Remote {
+    string environment_id = 1;
+    string worker_host = 2;
+    // LLM-set per call based on whether the children need computer use
+    // (browser automation, visual inspection, etc.). Not a user preference.
+    bool computer_use_enabled = 3;
+    // Optional UID of the runner (OS and resource configuration) for the
+    // remote children.
+    string runner_id = 4;
   }
 
   message ExecutionMode {
@@ -1661,48 +2031,92 @@ message StartAgentV2 {
       Local local = 1;
       Remote remote = 2;
     }
-
-    message Harness {
-      // The harness type identifier (e.g. "oz" or "claude").
-      string type = 1;
-    }
-
-    message Local {
-      // Optional execution harness for the local child run.
-      Harness harness = 1;
-    }
-
-    message Remote {
-      // Optional cloud environment UID for remote child agents.
-      string environment_id = 1;
-      // Optional skill references to use as base context for a remote child run.
-      repeated SkillRef skills = 2;
-      // Optional model override for the remote child run.
-      string model_id = 3;
-      // Whether computer use should be enabled for the remote child run.
-      bool computer_use_enabled = 4;
-      // Optional worker host ID for routing the remote child run.
-      string worker_host = 5;
-      // Optional execution harness for the remote child run.
-      Harness harness = 6;
-      // Optional title for the remote child run.
-      string title = 7 [ (sensitive) = true ];
-    }
   }
+
+  // Configuration for a single child agent in the batch.
+  message AgentRunConfig {
+    // Display name for the child agent. Required: must be non-empty and
+    // unique across the entries in a single RunAgents call. The server
+    // rejects violations with
+    // RunAgentsResult.Failure { error: "agent names must be non-empty and
+    // unique" }.
+    string name = 1 [ (sensitive) = true ];
+    string prompt = 2 [ (sensitive) = true ];
+    // Title for the spawned agent's task.
+    string title = 3 [ (sensitive) = true ];
+    // Optional UID of the named agent (service account) the child run should
+    // execute as. Only valid for factory agents dispatching sibling factory
+    // agents; enforced server-side at dispatch time.
+    string agent_identity_uid = 4;
+
+    // Optional, per-agent overrides.
+    string model_id = 5;
+    Harness harness = 6;
+    ExecutionMode execution_mode = 7;
+  }
+
+  string summary = 1 [ (sensitive) = true ];
+  string base_prompt = 2 [ (sensitive) = true ];
+  repeated SkillRef skills = 3;
+  string model_id = 4;
+  Harness harness = 5;
+  oneof execution_mode {
+    Local local = 6;
+    Remote remote = 7;
+  }
+  repeated AgentRunConfig agent_run_configs = 8;
+  // Optional plan ID. When set and matches an OrchestrationConfigSnapshot's
+  // plan_id, run-wide fields inherit from that config.
+  string plan_id = 9;
 }
 
-// The result of a StartAgentV2 tool call.
-message StartAgentV2Result {
-  oneof result {
-    Success success = 1;
-    Error error = 2;
+// The result of a RunAgents tool call.
+message RunAgentsResult {
+  oneof outcome {
+    Launched launched = 1;
+    Denied denied = 2;
+    Failure failure = 3;
   }
 
-  message Success {
-    // The server-assigned child run ID.
-    string agent_id = 1;
+  // Orchestration launched. Carries the resolved configuration and
+  // per-agent outcomes.
+  message Launched {
+    repeated AgentOutcome agents = 5;
+
+    // Deprecated: use per-agent configurations in AgentOutcome instead.
+    string resolved_model_id = 1 [ deprecated = true ];
+    Harness resolved_harness = 2 [ deprecated = true ];
+    oneof resolved_execution_mode {
+      RunAgents.Local local = 3 [ deprecated = true ];
+      RunAgents.Remote remote = 4 [ deprecated = true ];
+    }
   }
-  message Error { string error = 1; }
+
+  // Declined for a non-error reason.
+  message Denied { string reason = 1; }
+
+  // Actual error: server-side validation rejected the call, or the client
+  // could not begin the launch sequence. NOT used for user-driven outcomes
+  // (disapproval, cancellation) -- those have their own variants.
+  message Failure { string error = 1 [ (sensitive) = true ]; }
+
+  // Per-agent outcome. Clients correlate entries to AgentRunConfig inputs by
+  // `name`.
+  message AgentOutcome {
+    string name = 1 [ (sensitive) = true ];
+    oneof result {
+      LaunchedAgent launched = 2;
+      FailedAgent failed = 3;
+    }
+
+    // How the agent was ultimately configured.
+    string model_id = 4;
+    Harness harness = 5;
+    RunAgents.ExecutionMode execution_mode = 6;
+  }
+
+  message LaunchedAgent { string agent_id = 1; }
+  message FailedAgent { string error = 1 [ (sensitive) = true ]; }
 }
 
 // A client tool call to send a message to one or more agents.
@@ -1805,6 +2219,8 @@ message UploadFileArtifactResult {
   message Error { string message = 1 [ (sensitive) = true ]; }
 }
 
+message WaitForEventsResult {}
+
 message PassiveSuggestionResultType {
   oneof trigger {
     ExecutedShellCommand executed_shell_command = 1;
@@ -1825,7 +2241,8 @@ message PassiveSuggestionResultType {
     repeated Diff diffs = 1;
     // A brief description of the change, if any.
     string summary = 2;
-    // Passive code diffs can be rejected but brought into context for further iteration.
+    // Passive code diffs can be rejected but brought into context for further
+    // iteration.
     bool accepted = 3;
 
     message Diff {
@@ -1837,12 +2254,28 @@ message PassiveSuggestionResultType {
 }
 
 message RawImage {
-  // Raw image bytes.
-  bytes data = 1 [ (sensitive) = true ];
+  // Where the image bytes live. The other RawImage fields (mime_type, width,
+  // height) remain populated for both variants.
+  oneof source {
+    // Raw image bytes.
+    bytes data = 1 [ (sensitive) = true ];
+    // A reference to the image bytes in object storage.
+    StoredScreenshotRef stored_ref = 5;
+  }
   // MIME type of the image content (e.g., "image/png").
   string mime_type = 2;
   // The width of the image, in pixels.
   int32 width = 3;
   // The height of the image, in pixels.
   int32 height = 4;
+}
+
+// A reference to a computer-use screenshot stored in Warp-managed object
+// storage, keyed by `{conversation_id}/{screenshot_uid}`.
+message StoredScreenshotRef {
+  string screenshot_uid = 1;
+  string conversation_id = 2;
+  // The raw (unencoded) byte length of the stored image, kept so the server
+  // can budget LLM payload sizes without fetching the object.
+  int64 size_bytes = 3;
 }

@@ -200,6 +200,7 @@ impl Task {
         };
         let tool_call_id = Uuid::new_v4().to_string();
         let parent_message = api::Message {
+            fetched_memories: vec![],
             id: Uuid::new_v4().to_string(),
             task_id: parent_task_id.clone(),
             server_message_data: String::new(),

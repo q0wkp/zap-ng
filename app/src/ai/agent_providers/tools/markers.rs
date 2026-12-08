@@ -105,6 +105,7 @@ fn transfer_result_to_json(result: &api::message::tool_call_result::Result) -> O
             "command_id": s.command_id,
             "output": s.output,
             "is_alt_screen_active": s.is_alt_screen_active,
+            "activity": super::long_running_activity_to_json(s.activity.as_ref()),
         }),
         Some(TR::CommandFinished(f)) => json!({
             "status": "completed",

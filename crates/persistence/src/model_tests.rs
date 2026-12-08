@@ -21,6 +21,7 @@ fn parentless_task(id: &str, message_count: usize) -> api::Task {
                 message: None,
                 request_id: String::new(),
                 timestamp: None,
+                fetched_memories: vec![],
             })
             .collect(),
         summary: String::new(),

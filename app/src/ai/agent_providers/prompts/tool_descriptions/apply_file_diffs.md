@@ -1,7 +1,7 @@
 Batch-edit files. Each entry in `operations` is one of:
 
 - `edit` — Perform an exact string replacement in an existing file. Provide the file path, the existing string to replace (`old_string`), the new string (`new_string`), and `replace_all` if every occurrence should be replaced.
-- `create` — Create a new file at the given path with the given content. Fails if the file already exists.
+- `create` — Create a new file at the given path with the given content. Fails if the file already exists unless `allow_overwrite: true` is set, which fully replaces the existing contents.
 - `delete` — Delete the file at the given path.
 
 # Edit guidelines

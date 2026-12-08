@@ -79,19 +79,25 @@ message ResponseEvent {
     bool should_refresh_model_config = 9;
 
     // Describes what we charged the user for this AM request.
-    RequestCost request_cost = 10;
+    RequestCost request_cost = 10 [deprecated = true];
 
     // Aggregated usage metadata for a given conversation.
     ConversationUsageMetadata conversation_usage_metadata = 11;
 
+    // The platform and inference usage cost charged to the user for this AM request.
+    RequestCharges request_charges = 13;
+
     message ConversationUsageMetadata {
       // The fraction of the base model's context window that is used in the current conversation (i.e. total tokens / model context window).
       float context_window_usage = 1;
+      // Input tokens of the latest primary-agent LLM call in the latest successfully persisted
+      // top-level request, when that request had Warp-charged or BYOK usage; 0 otherwise.
+      uint32 total_input_tokens = 10;
 
       // Whether messages were summarized for the agent because the conversation got too big (i.e. the context window was too full)
       bool summarized = 2;
 
-      // The total number of credits spent so far in the conversation.
+      // The total number of inference credits spent so far in the conversation.
       float credits_spent = 3;
 
       // Token usage across every model used so far in the conversation.
@@ -102,10 +108,57 @@ message ResponseEvent {
       ToolUsageMetadata tool_usage_metadata = 5;
 
       // Token usage using the warp API key.
-      map<string, ModelTokenUsage> warp_token_usage = 6;
+      map<string, ModelTokenUsage> warp_token_usage = 6 [deprecated = true];
 
       // Token usage using a user's API key.
-      map<string, ModelTokenUsage> byok_token_usage = 7;
+      map<string, ModelTokenUsage> byok_token_usage = 7 [deprecated = true];
+
+      // The total number of platform credits spent so far in the conversation.
+      float platform_credits_spent = 8 [deprecated = true];
+
+      // Token usage using a custom endpoint.
+      // The model id used in custom_endpoint_token_usage is the config_key of custom model
+      map<string, ModelTokenUsage> custom_endpoint_token_usage = 9 [deprecated = true];
+
+      // A breakdown of the context window usage into segments
+      // (e.g. system prompt, tool definitions, conversation history, latest
+      // input). The segment token counts add up to the token total represented
+      // by `context_window_usage`. The client derives per-segment percentages
+      // from these token counts; the API does not guarantee any ordering.
+      repeated ContextWindowSegment context_window_segments = 11 [ (internal) = true ];
+
+      // The usage costs charged to the user so far in the conversation,
+      // summed across every request in the conversation.
+      RequestCharges total_charges = 12;
+    }
+
+    // A single portion of the context window, described by its kind and an
+    // estimated token count.
+    message ContextWindowSegment {
+      // The kind of context window segment this entry represents.
+      ContextWindowSegmentType segment_type = 1;
+
+      // The estimated number of tokens this segment contributes to the
+      // current context window usage.
+      uint32 token_count = 2;
+    }
+
+    // The kind of a ContextWindowSegment.
+    enum ContextWindowSegmentType {
+      // Unknown or unclassified segment.
+      UNKNOWN = 0;
+      // The system prompt.
+      SYSTEM_PROMPT = 1;
+      // Tool definitions provided to the model.
+      TOOL_DEFINITIONS = 2;
+      // Prior conversation history.
+      CONVERSATION_HISTORY = 3;
+      // The latest user input.
+      LATEST_INPUT = 4;
+      // Image attachments.
+      IMAGES = 5;
+      // Any other segment not covered by the values above.
+      OTHER = 6;
     }
 
     // Token usage by model.
@@ -118,10 +171,13 @@ message ResponseEvent {
       string model_id = 1 [deprecated = true];
 
       // The total tokens that we have used with the given model in this conversation.
-      uint32 total_tokens = 2;
+      //
+      // Must be uint64: uint32 is not wide enough to represent the number of tokens used
+      // in a conversation, as observed in practice.
+      uint64 total_tokens = 2;
 
       // Breakdown of total_tokens by usage category (e.g. "primary_agent", "compaction", etc.).
-      map<string, uint32> token_usage_by_category = 3;
+      map<string, uint64> token_usage_by_category = 3;
     }
 
     // Tool usage by tool.
@@ -167,8 +223,11 @@ message ResponseEvent {
     }
 
     message RequestCost {
-        // The exact, fractional cost of the request.
+        // The exact, fractional cost of the request in inference credits.
         float exact = 1;
+
+        // How many platform credits this request incurred.
+        float platform_credits = 2;
     }
 
     // We maintain this message type in addition to the more sparse ModelTokenUsage
@@ -329,4 +388,5 @@ enum LLMProvider {
   LLM_PROVIDER_XAI = 4;
   LLM_PROVIDER_OPENROUTER = 5;
   LLM_PROVIDER_AWS_BEDROCK = 6;
+  LLM_PROVIDER_GEMINI_ENTERPRISE = 7;
 }

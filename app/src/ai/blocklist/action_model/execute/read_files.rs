@@ -220,6 +220,7 @@ impl ReadFilesExecutor {
 
                     Ok(ReadFilesResult::Success {
                         files: file_contexts,
+                        failed_files,
                     })
                 }),
                 on_complete: Box::new(|res: Result<ReadFilesResult, anyhow::Error>, _ctx| {
@@ -239,12 +240,18 @@ impl ReadFilesExecutor {
                 if result.failed_files.is_empty() {
                     Ok(ReadFilesResult::Success {
                         files: result.file_contexts,
+                        failed_files: Vec::new(),
                     })
-                } else {
+                } else if result.file_contexts.is_empty() {
                     let failed_files = describe_failed_files(&result.failed_files);
                     Ok(ReadFilesResult::Error(format!(
                         "Failed to read files: {failed_files}"
                     )))
+                } else {
+                    Ok(ReadFilesResult::Success {
+                        files: result.file_contexts,
+                        failed_files: result.failed_files,
+                    })
                 }
             }),
             on_complete: Box::new(|res: Result<ReadFilesResult, anyhow::Error>, _ctx| {

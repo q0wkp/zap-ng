@@ -13,6 +13,7 @@ pub(crate) mod comment;
 pub(crate) mod icons;
 pub(crate) mod linearization;
 pub(crate) mod redaction;
+pub(crate) mod request_metadata;
 pub(crate) mod task;
 mod task_store;
 pub(super) mod telemetry;
@@ -1348,7 +1349,10 @@ impl<'a> std::fmt::Display for MarkdownActionResult<'a> {
                 }
             },
             AIAgentActionResultType::ReadFiles(result) => match result {
-                ReadFilesResult::Success { files } => {
+                ReadFilesResult::Success {
+                    files,
+                    failed_files,
+                } => {
                     write!(f, "\n\n**Files Read:**\n\n")?;
                     for file in files {
                         writeln!(f, "**{}**", file.file_name)?;
@@ -1357,6 +1361,12 @@ impl<'a> std::fmt::Display for MarkdownActionResult<'a> {
                             && !text.trim().is_empty()
                         {
                             writeln!(f, "```\n{text}\n```\n")?;
+                        }
+                    }
+                    if !failed_files.is_empty() {
+                        write!(f, "\n**Files Failed:**\n\n")?;
+                        for failed_file in failed_files {
+                            writeln!(f, "- **{}**: {}", failed_file.path, failed_file.message)?;
                         }
                     }
                     Ok(())
@@ -2345,6 +2355,8 @@ pub enum AIAgentContext {
         name: String,
         /// The repository owner/organization (e.g. "warpdotdev"), if determinable from the remote URL.
         owner: Option<String>,
+        /// The repository host (e.g. "github.com"), if determinable from the remote URL.
+        host: Option<String>,
     },
 
     /// Information about the GitHub pull request associated with the current branch.
@@ -2357,6 +2369,9 @@ pub enum AIAgentContext {
         draft: bool,
         /// The pull request's base branch.
         base_branch: String,
+        /// The full URL of the pull request (e.g. "https://github.com/owner/repo/pull/123").
+        #[serde(default)]
+        url: String,
     },
 
     /// List of available skills is provided to the agent during initialization
@@ -2402,6 +2417,7 @@ enum AIAgentContextTagged {
     Repository {
         name: String,
         owner: Option<String>,
+        host: Option<String>,
     },
     PullRequest {
         #[serde(default, deserialize_with = "deserialize_pull_request_number")]
@@ -2412,6 +2428,8 @@ enum AIAgentContextTagged {
         draft: bool,
         #[serde(default)]
         base_branch: String,
+        #[serde(default)]
+        url: String,
     },
     Skills {
         skills: Vec<SkillDescriptor>,
@@ -2452,19 +2470,21 @@ impl From<AIAgentContextTagged> for AIAgentContext {
             },
             AIAgentContextTagged::File(file) => AIAgentContext::File(file),
             AIAgentContextTagged::Git { head, branch } => AIAgentContext::Git { head, branch },
-            AIAgentContextTagged::Repository { name, owner } => {
-                AIAgentContext::Repository { name, owner }
+            AIAgentContextTagged::Repository { name, owner, host } => {
+                AIAgentContext::Repository { name, owner, host }
             }
             AIAgentContextTagged::PullRequest {
                 number,
                 state,
                 draft,
                 base_branch,
+                url,
             } => AIAgentContext::PullRequest {
                 number,
                 state,
                 draft,
                 base_branch,
+                url,
             },
             AIAgentContextTagged::Skills { skills } => AIAgentContext::Skills { skills },
         }

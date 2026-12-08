@@ -40,7 +40,13 @@ enum Operation {
     },
     /// 创建新文件。
     #[serde(rename = "create")]
-    Create { file_path: String, content: String },
+    Create {
+        file_path: String,
+        content: String,
+        /// Replace the file's contents when it already exists instead of failing.
+        #[serde(default)]
+        allow_overwrite: bool,
+    },
     /// 删除已有文件。
     #[serde(rename = "delete")]
     Delete { file_path: String },
@@ -74,7 +80,11 @@ fn parameters() -> Value {
                             "properties": {
                                 "op": {"type": "string", "enum": ["create"]},
                                 "file_path": {"type": "string"},
-                                "content": {"type": "string"}
+                                "content": {"type": "string"},
+                                "allow_overwrite": {
+                                    "type": "boolean",
+                                    "description": "When true and the file already exists, fully replace its contents instead of failing."
+                                }
                             },
                             "required": ["op", "file_path", "content"]
                         },
@@ -111,8 +121,15 @@ fn from_args(args: &str) -> Result<api::message::tool_call::Tool> {
                 search,
                 replace,
             }),
-            Operation::Create { file_path, content } => new_files
-                .push(api::message::tool_call::apply_file_diffs::NewFile { file_path, content }),
+            Operation::Create {
+                file_path,
+                content,
+                allow_overwrite,
+            } => new_files.push(api::message::tool_call::apply_file_diffs::NewFile {
+                file_path,
+                content,
+                allow_overwrite,
+            }),
             Operation::Delete { file_path } => deleted_files
                 .push(api::message::tool_call::apply_file_diffs::DeleteFile { file_path }),
         }
