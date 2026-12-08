@@ -578,6 +578,7 @@ default = [
     "history_search_ranking_v2",
     "native_shell_completions",
     "shell_widget_handoff",
+    "lrc_activity_signal",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.
@@ -834,6 +835,7 @@ osc_hyperlinks = []
 shell_widget_handoff = []
 history_search_ranking_v2 = []
 terminal_lifecycle_recovery = []
+lrc_activity_signal = []
 
 [package.metadata.bundle.bin.zap-ng]
 category = "public.app-category.developer-tools"
