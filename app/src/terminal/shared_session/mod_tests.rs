@@ -16,9 +16,9 @@ use crate::assert_lines_approx_eq;
 use crate::terminal::TerminalModel;
 use crate::terminal::color::List;
 use crate::terminal::event_listener::ChannelEventListener;
-use crate::terminal::model::ObfuscateSecrets;
 use crate::terminal::model::block::SerializedBlock;
 use crate::terminal::model::test_utils::block_size;
+use crate::terminal::model::{BlockId, ObfuscateSecrets};
 use crate::terminal::shared_session::protocol::{Scrollback, ScrollbackBlock};
 use crate::themes::default_themes::dark_theme;
 use crate::uri::web_intent_parser::maybe_rewrite_web_url_to_intent;
@@ -116,6 +116,32 @@ fn test_get_all_scrollback() {
 
     // Should contain 2 completed blocks + active block
     assert_eq!(scrollback.blocks.len(), 3);
+}
+
+#[test]
+fn test_all_scrollback_excludes_inserted_restored_blocks() {
+    let channel_event_proxy = ChannelEventListener::new_for_test();
+    let mut model = TerminalModel::mock(None, Some(channel_event_proxy));
+
+    let before_id = model.block_list().active_block_id().clone();
+    model.simulate_block("before", "before");
+    let restored_block = SerializedBlock::new_for_test("restored".into(), "restored".into());
+    let restored_id = restored_block.id.clone();
+    model
+        .block_list_mut()
+        .insert_restored_block(&restored_block);
+    let after_id = model.block_list().active_block_id().clone();
+    model.simulate_block("after", "after");
+
+    let scrollback_ids: Vec<BlockId> =
+        decode_scrollback(&SharedSessionScrollbackType::All.to_scrollback(&model))
+            .into_iter()
+            .map(|block| block.id)
+            .collect();
+
+    assert!(scrollback_ids.contains(&before_id));
+    assert!(scrollback_ids.contains(&after_id));
+    assert!(!scrollback_ids.contains(&restored_id));
 }
 
 #[test]
