@@ -14,7 +14,7 @@ use warpui::ui_components::components::UiComponent;
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 use super::settings_page::{
-    LocalOnlyIconState, MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle,
+    LocalOnlyIconState, MatchData, PageTitle, PageType, SettingsPageMeta, SettingsPageViewHandle,
     SettingsWidget, render_body_item,
 };
 use super::{SettingsSection, ToggleState};
@@ -73,7 +73,9 @@ impl ScriptingSettingsPageView {
         Self {
             page: PageType::new_uncategorized(
                 widgets,
-                Some(crate::t_static!("settings-section-scripting")),
+                Some(PageTitle::new(crate::t_static!(
+                    "settings-section-scripting"
+                ))),
             ),
             local_only_icon_tooltip_states: RefCell::new(HashMap::new()),
             local_control_mode_dropdown,

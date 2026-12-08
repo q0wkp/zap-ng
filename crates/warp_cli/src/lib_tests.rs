@@ -13,6 +13,25 @@ use super::*;
 use crate::agent::{AgentCommand, Harness};
 
 #[test]
+fn oz_and_warp_env_var_constants_name_the_same_variables() {
+    for (oz_name, warp_name) in [
+        (OZ_RUN_ID_ENV, WARP_RUN_ID_ENV),
+        (OZ_PARENT_RUN_ID_ENV, WARP_PARENT_RUN_ID_ENV),
+        (OZ_CLI_ENV, WARP_CLI_ENV),
+        (OZ_HARNESS_ENV, WARP_HARNESS_ENV),
+    ] {
+        let suffix = oz_name
+            .strip_prefix("OZ_")
+            .unwrap_or_else(|| panic!("{oz_name} should be OZ_-prefixed"));
+        assert_eq!(
+            warp_name,
+            format!("WARP_{suffix}"),
+            "{warp_name} does not correspond to {oz_name}"
+        );
+    }
+}
+
+#[test]
 #[serial_test::serial]
 fn help_hides_api_key_env_value() {
     const API_KEY: &str = "warp-cli-test-api-key-NOT-REAL";

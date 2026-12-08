@@ -2541,7 +2541,7 @@ fn render_visual_markdown_block<A: Action>(
     }
 
     if let Some(copy_action_factory) = copy_action_factory {
-        event_handler = event_handler.on_right_mouse_down(move |ctx, _, _| {
+        event_handler = event_handler.on_right_mouse_down(move |ctx, _, _, _| {
             ctx.dispatch_typed_action(copy_action_factory(markdown_source.clone()));
             DispatchEventResult::StopPropagation
         });
@@ -3327,7 +3327,7 @@ pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<d
             // reach here recovery has failed, so surface the error directly.
             format!("{}\n\n{error_message}", error_apology_text())
         }
-        RenderableAIError::AgentExitedShell => {
+        RenderableAIError::AgentExitedShell { .. } => {
             format!("{}\n\n{}", error_apology_text(), props.error)
         }
         RenderableAIError::TransientNetworkError { .. } => {

@@ -30,14 +30,10 @@ path = "src/bin/integration.rs"
 test = false
 required-features = ["integration_tests"]
 
-[[bin]]
-name = "generate_settings_schema"
-path = "src/bin/generate_settings_schema.rs"
-test = false
-
 [dependencies]
 addr = "0.15.6"
 ai.workspace = true
+ai_types.workspace = true
 alphanumeric-sort = "1.5.7"
 anyhow.workspace = true
 arrayvec.workspace = true
@@ -253,6 +249,8 @@ zap_ng_managed_secrets.workspace = true
 zap_ng_sync = { path = "../crates/zap_ng_sync" }
 zap_ng_drive_client = { path = "../crates/zap_ng_drive_client" }
 local_control.workspace = true
+hashbrown.workspace = true
+rustc-hash.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block.workspace = true
@@ -568,6 +566,7 @@ default = [
     "settings_file",
     "onekey_prompt",
     "remote_code_review",
+    "ime_marked_text",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.

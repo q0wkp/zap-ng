@@ -11,8 +11,8 @@ use warp_core::features::FeatureFlag;
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use super::{
-    BlocklistAIController, BlocklistAIControllerEvent, RequestInput, add_pending_file_attachments,
-    input_context_for_request, parse_context_attachments,
+    BlocklistAIController, BlocklistAIControllerEvent, RecoveryBudget, RequestInput,
+    add_pending_file_attachments, input_context_for_request, parse_context_attachments,
 };
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
@@ -191,7 +191,7 @@ impl SlashCommandRequest {
                 is_auto_resume_after_error: false,
             }),
             /*default_to_follow_up_on_success*/ true,
-            /*can_attempt_resume_on_error*/ true,
+            RecoveryBudget::fresh(),
             is_queued_prompt,
             ctx,
         ) {

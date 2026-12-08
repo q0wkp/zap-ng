@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::iter::once;
 use std::path::PathBuf;
 
 use pathfinder_geometry::rect::RectF;
@@ -20,7 +21,7 @@ use super::{
     pane_ids_for_display_granularity, pane_search_text_fragments, preferred_agent_tab_titles,
     push_normalized_unique_summary_label, search_fragments_contain_query,
     select_summary_pane_kind_icons, should_keep_detail_sidecar_visible_for_mouse_position,
-    should_show_tab_group_header, shows_synced_inputs_indicator,
+    should_show_tab_group_header, shows_shortcut_hint, shows_synced_inputs_indicator,
     sort_summary_primary_labels_status_first, summary_overflow_count,
     summary_search_text_fragments, terminal_kind_badge_label, terminal_primary_line_data,
     terminal_pull_request_badge_label, terminal_search_text_fragments,
@@ -32,6 +33,7 @@ use crate::context_chips::display_chip::GitLineChanges;
 use crate::pane_group::pane::IPaneType;
 use crate::pane_group::{PaneId, TerminalPaneId};
 use crate::safe_triangle::SafeTriangle;
+use crate::tab::{ShortcutModifierKind, TAB_ACTIVATE_BINDING_NAMES, reveals_shortcut_hints};
 use crate::terminal::CLIAgent;
 use crate::workspace::tab_settings::VerticalTabsDisplayGranularity;
 
@@ -159,8 +161,8 @@ fn summary_pane_kind_icons_distinguish_ambient_claude_from_local_claude() {
 #[test]
 fn preferred_agent_tab_titles_default_to_title_like_text() {
     let agent_text = TerminalAgentText {
-        conversation_display_title: Some("Generated Oz title".to_string()),
-        conversation_latest_user_prompt: Some("Latest Oz prompt".to_string()),
+        conversation_display_title: Some("Generated ZapNG Agent title".to_string()),
+        conversation_latest_user_prompt: Some("Latest ZapNG Agent prompt".to_string()),
         cli_agent_title: Some("CLI summary".to_string()),
         cli_agent_latest_user_prompt: Some("Latest CLI prompt".to_string()),
         is_oz_agent: true,
@@ -170,7 +172,7 @@ fn preferred_agent_tab_titles_default_to_title_like_text() {
     assert_eq!(
         preferred_agent_tab_titles(&agent_text, AgentTabTextPreference::ConversationTitle),
         (
-            Some("Generated Oz title".to_string()),
+            Some("Generated ZapNG Agent title".to_string()),
             Some("CLI summary".to_string())
         )
     );
@@ -229,8 +231,8 @@ fn terminal_primary_line_uses_terminal_title_when_disabled_cli_has_only_prompt()
 #[test]
 fn preferred_agent_tab_titles_use_latest_prompt_when_enabled() {
     let agent_text = TerminalAgentText {
-        conversation_display_title: Some("Generated Oz title".to_string()),
-        conversation_latest_user_prompt: Some("Latest Oz prompt".to_string()),
+        conversation_display_title: Some("Generated ZapNG Agent title".to_string()),
+        conversation_latest_user_prompt: Some("Latest ZapNG Agent prompt".to_string()),
         cli_agent_title: Some("CLI summary".to_string()),
         cli_agent_latest_user_prompt: Some("Latest CLI prompt".to_string()),
         is_oz_agent: true,
@@ -240,7 +242,7 @@ fn preferred_agent_tab_titles_use_latest_prompt_when_enabled() {
     assert_eq!(
         preferred_agent_tab_titles(&agent_text, AgentTabTextPreference::LatestUserPrompt),
         (
-            Some("Latest Oz prompt".to_string()),
+            Some("Latest ZapNG Agent prompt".to_string()),
             Some("Latest CLI prompt".to_string())
         )
     );
@@ -301,7 +303,7 @@ fn terminal_primary_line_uses_cli_prompt_when_enabled_cli_is_long_running() {
 #[test]
 fn preferred_agent_tab_titles_fall_back_when_preferred_text_is_missing() {
     let agent_text = TerminalAgentText {
-        conversation_display_title: Some("Generated Oz title".to_string()),
+        conversation_display_title: Some("Generated ZapNG Agent title".to_string()),
         conversation_latest_user_prompt: None,
         cli_agent_title: None,
         cli_agent_latest_user_prompt: Some("Latest CLI prompt".to_string()),
@@ -312,7 +314,7 @@ fn preferred_agent_tab_titles_fall_back_when_preferred_text_is_missing() {
     assert_eq!(
         preferred_agent_tab_titles(&agent_text, AgentTabTextPreference::LatestUserPrompt),
         (
-            Some("Generated Oz title".to_string()),
+            Some("Generated ZapNG Agent title".to_string()),
             Some("Latest CLI prompt".to_string())
         )
     );
@@ -1175,6 +1177,54 @@ fn synced_inputs_indicator_hidden_on_non_terminal_rows() {
 }
 
 #[test]
+fn shortcut_hint_shown_when_modifier_held_within_first_eight_tabs() {
+    assert!(shows_shortcut_hint(true, 0));
+    assert!(shows_shortcut_hint(
+        true,
+        TAB_ACTIVATE_BINDING_NAMES.len() - 1
+    ));
+}
+
+#[test]
+fn shortcut_hint_hidden_when_modifier_not_held() {
+    assert!(!shows_shortcut_hint(false, 0));
+}
+
+#[test]
+fn shortcut_hint_hidden_beyond_eighth_tab() {
+    assert!(!shows_shortcut_hint(true, TAB_ACTIVATE_BINDING_NAMES.len()));
+    assert!(!shows_shortcut_hint(
+        true,
+        TAB_ACTIVATE_BINDING_NAMES.len() + 1
+    ));
+}
+
+#[test]
+fn tab_activate_binding_names_cover_first_eight_tabs_in_order() {
+    assert_eq!(TAB_ACTIVATE_BINDING_NAMES.len(), 8);
+    assert_eq!(
+        TAB_ACTIVATE_BINDING_NAMES[0],
+        "workspace:activate_first_tab"
+    );
+    assert_eq!(
+        TAB_ACTIVATE_BINDING_NAMES[TAB_ACTIVATE_BINDING_NAMES.len() - 1],
+        "workspace:activate_eighth_tab"
+    );
+}
+
+#[test]
+fn reveals_shortcut_hints_requires_overlap_with_binding_modifiers() {
+    let super_kind = once(ShortcutModifierKind::Super).collect();
+    assert!(reveals_shortcut_hints(&super_kind, &super_kind));
+
+    let alt_kind = once(ShortcutModifierKind::Alt).collect();
+    assert!(!reveals_shortcut_hints(&alt_kind, &super_kind));
+
+    let empty = std::collections::HashSet::new();
+    assert!(!reveals_shortcut_hints(&empty, &super_kind));
+}
+
+#[test]
 fn summary_search_fragments_include_hidden_overflow_values() {
     let summary = VerticalTabsSummaryData {
         primary_labels: vec![
@@ -1182,7 +1232,7 @@ fn summary_search_fragments_include_hidden_overflow_values() {
                 text: "Claude".to_string(),
                 status: Some(ConversationStatus::InProgress),
             },
-            label("Oz"),
+            label("ZapNG Agent"),
             label("cargo"),
             label("code review"),
             label("hidden work"),

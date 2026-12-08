@@ -47,8 +47,7 @@ impl ActiveSkillLookupError {
     }
 }
 
-mod listed_skill;
-pub use listed_skill::SkillDescriptor;
+pub use ai::skills::SkillDescriptor;
 
 mod skill_utils;
 pub use skill_utils::{

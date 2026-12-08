@@ -37,9 +37,9 @@ use super::agent_providers_widget::AgentProvidersWidget;
 use super::execution_profile_view::{ExecutionProfileView, ExecutionProfileViewEvent};
 use super::set_default_model_modal::{SetDefaultModelModalBody, SetDefaultModelModalBodyEvent};
 use super::settings_page::{
-    HEADER_PADDING, InputListItem, LocalOnlyIconState, MatchData, PageType, SettingsPageMeta,
-    SettingsPageViewHandle, SettingsWidget, TOGGLE_BUTTON_RIGHT_PADDING, ToggleState,
-    build_sub_header, build_toggle_element, render_body_item_label,
+    HEADER_PADDING, InputListItem, LocalOnlyIconState, MatchData, PageTitle, PageType,
+    SettingsPageMeta, SettingsPageViewHandle, SettingsWidget, TOGGLE_BUTTON_RIGHT_PADDING,
+    ToggleState, build_sub_header, build_toggle_element, render_body_item_label,
     render_body_item_label_with_icon, render_custom_size_header, render_dropdown_item,
     render_dropdown_item_label, render_full_pane_width_ai_button, render_input_list,
     render_separator, render_settings_info_banner,
@@ -78,12 +78,13 @@ use crate::settings::{
     AgentModeCodingPermissionsType, AgentModeCommandExecutionDenylist,
     AgentModeCommandExecutionPredicate, AgentModeQuerySuggestionsEnabled,
     AutoApproveBypassesCommandDenylist, AwsBedrockAutoLogin, AwsBedrockCredentialsEnabled,
-    FileBasedMcpEnabled, GitOperationsAutogenEnabled, IncludeAgentCommandsInHistory, InputSettings,
-    IntelligentAutosuggestionsEnabled, LongRunningCommandSubmissionMode, MemoryEnabled,
-    NLDInTerminalEnabled, NaturalLanguageAutosuggestionsEnabled, PromptSubmissionMode,
-    RuleSuggestionsEnabled, ShouldRenderCLIAgentToolbar,
-    ShouldRenderUseAgentToolbarForUserCommands, ShowAgentTips, ShowAgentZeroStateHints,
-    ShowConversationHistory, ShowHintText, ThinkingDisplayMode, VoiceInputEnabled,
+    EnableAiCommandSearchHashTrigger, FileBasedMcpEnabled, GitOperationsAutogenEnabled,
+    IncludeAgentCommandsInHistory, InputSettings, IntelligentAutosuggestionsEnabled,
+    LongRunningCommandSubmissionMode, MemoryEnabled, NLDInTerminalEnabled,
+    NaturalLanguageAutosuggestionsEnabled, PromptSubmissionMode, RuleSuggestionsEnabled,
+    ShouldRenderCLIAgentToolbar, ShouldRenderUseAgentToolbarForUserCommands, ShowAgentTips,
+    ShowAgentZeroStateHints, ShowConversationHistory, ShowHintText, ThinkingDisplayMode,
+    VoiceInputEnabled,
 };
 use crate::terminal::CLIAgent;
 use crate::terminal::cli_agent::{CLIAgentInstallEvent, CLIAgentInstallModel};
@@ -246,6 +247,20 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
                     & id!(flags::IS_ACTIVE_AI_ENABLED)
                     & id!(flags::PROMPT_SUGGESTIONS_FLAG)),
                 flags::CODE_SUGGESTIONS_FLAG,
+            )
+            .with_group(bindings::BindingGroup::WarpAi),
+        ],
+        app,
+    );
+    ToggleSettingActionPair::add_toggle_setting_action_pairs_as_bindings(
+        vec![
+            ToggleSettingActionPair::new(
+                "'#' trigger for AI command search",
+                builder(SettingsAction::AI(
+                    AISettingsPageAction::ToggleAiCommandSearchHashTrigger,
+                )),
+                &(context.clone() & id!(flags::IS_ANY_AI_ENABLED)),
+                flags::AI_COMMAND_SEARCH_HASH_TRIGGER_FLAG,
             )
             .with_group(bindings::BindingGroup::WarpAi),
         ],
@@ -2025,10 +2040,12 @@ impl AISettingsPageView {
         // Single-topic subpages follow the Account-page convention and render their title as
         // page chrome, so filtering their setting widgets never removes the title.
         let title = match subpage {
-            Some(AISubpage::Knowledge) => Some(crate::t_static!("settings-ai-knowledge-section")),
-            Some(AISubpage::ThirdPartyCLIAgents) => {
-                Some(crate::t_static!("settings-ai-third-party-cli-section"))
-            }
+            Some(AISubpage::Knowledge) => Some(PageTitle::new(crate::t_static!(
+                "settings-ai-knowledge-section"
+            ))),
+            Some(AISubpage::ThirdPartyCLIAgents) => Some(PageTitle::new(crate::t_static!(
+                "settings-ai-third-party-cli-section"
+            ))),
             None
             | Some(AISubpage::WarpAgent)
             | Some(AISubpage::Providers)
@@ -2739,6 +2756,7 @@ pub enum AISettingsPageAction {
     ToggleCanUseWarpCreditsWithByok,
     HyperlinkClick(HyperlinkUrl),
     ToggleShowInputHintText,
+    ToggleAiCommandSearchHashTrigger,
     ToggleShowAgentTips,
     /// 切换「显示 Agent 快捷键提示」设置（零状态三件套 + message bar 底部 4 项 hint）。
     ToggleShowAgentZeroStateHints,
@@ -3288,6 +3306,26 @@ impl TypedActionView for AISettingsPageView {
                         ctx
                     );
                 });
+            }
+            AISettingsPageAction::ToggleAiCommandSearchHashTrigger => {
+                InputSettings::handle(ctx).update(ctx, |input_settings, ctx| {
+                    report_if_error!(
+                        input_settings
+                            .enable_ai_command_search_hash_trigger
+                            .toggle_and_save_value(ctx)
+                    );
+                    send_telemetry_from_ctx!(
+                        TelemetryEvent::FeaturesPageAction {
+                            action: "ToggleAiCommandSearchHashTrigger".to_string(),
+                            value: format!(
+                                "{}",
+                                *input_settings.enable_ai_command_search_hash_trigger
+                            ),
+                        },
+                        ctx
+                    );
+                });
+                ctx.notify();
             }
             AISettingsPageAction::ToggleShowAgentTips => {
                 InputSettings::handle(ctx).update(ctx, |input_settings, ctx| match input_settings
@@ -5967,6 +6005,7 @@ struct AIInputWidget {
     autodetection_toggle: SwitchStateHandle,
     nld_in_terminal_toggle: SwitchStateHandle,
     show_input_hint_toggle: SwitchStateHandle,
+    hash_trigger_toggle: SwitchStateHandle,
     show_agent_tips_toggle: SwitchStateHandle,
     // 「显示 Agent 快捷键提示」开关对应的 switch 状态句柄。
     show_agent_zero_state_hints_toggle: SwitchStateHandle,
@@ -5978,7 +6017,7 @@ impl SettingsWidget for AIInputWidget {
     type View = AISettingsPageView;
 
     fn search_terms(&self) -> &str {
-        "oz agent ai input natural language detection autodetection prompt terminal command commands history shell executed execution queue interrupt submission submit auto-queue response while responding default long-running long running lrc auto-approve fast forward denylist permissions"
+        "oz agent ai input natural language detection autodetection prompt terminal command commands history shell executed execution queue interrupt submission submit auto-queue response while responding default long-running long running lrc auto-approve fast forward denylist permissions # hash pound trigger ai command search shorthand shell comment"
     }
 
     fn render(
@@ -6018,11 +6057,22 @@ impl SettingsWidget for AIInputWidget {
             app,
         );
 
+        let hash_trigger_toggle = render_ai_setting_toggle::<EnableAiCommandSearchHashTrigger>(
+            crate::t!("settings-ai-hash-trigger-label"),
+            AISettingsPageAction::ToggleAiCommandSearchHashTrigger,
+            *InputSettings::as_ref(app).enable_ai_command_search_hash_trigger,
+            is_any_ai_enabled,
+            self.hash_trigger_toggle.clone(),
+            &view.local_only_icon_tooltip_states,
+            app,
+        );
+
         let mut widget_children = vec![
             render_separator(appearance),
             input_header,
             natural_language_detection_section,
             show_input_hint_text,
+            hash_trigger_toggle,
         ];
 
         if FeatureFlag::AgentTips.is_enabled() {
@@ -6879,7 +6929,7 @@ impl SettingsWidget for OtherAIWidget {
 }
 
 #[cfg(not(target_family = "wasm"))]
-pub(crate) fn cli_agent_settings_widget_id() -> &'static str {
+pub fn cli_agent_settings_widget_id() -> &'static str {
     CLIAgentWidget::static_widget_id()
 }
 fn cli_agent_widgets() -> Vec<Box<dyn SettingsWidget<View = AISettingsPageView>>> {

@@ -1122,6 +1122,7 @@ settings-ai-unlimited = 不限量
 
 # AI 输入区段
 settings-ai-show-input-hint-text = 显示输入提示文本
+settings-ai-hash-trigger-label = 启用 '#' 触发 AI 命令搜索
 settings-ai-show-agent-tips = 显示智能体提示
 settings-ai-show-agent-zero-state-hints = 显示智能体快捷键提示
 settings-ai-include-agent-commands-in-history = 将智能体执行的命令纳入历史
@@ -5547,7 +5548,7 @@ ai-agent-error-transient-network =
     接收智能体回复时 ZapNG 断开了连接，这通常是暂时的。
 
     调试信息：{ $debug_info }
-ai-agent-error-agent-exited-shell = 智能体运行命令时 Shell 退出了，运行无法继续。请不要让智能体运行可能导致 Shell 退出的命令，也不要让它 source 这类脚本。
+ai-agent-error-agent-exited-shell = 智能体运行命令 `{ $command }` 时 Shell 退出了，运行无法继续。请不要让智能体运行可能导致 Shell 退出的命令，也不要让它 source 这类脚本。
 ai-agent-conversation-status-in-progress = 进行中
 ai-agent-conversation-status-reconnecting = 正在重新连接
 ai-agent-conversation-status-cancelled = 已取消
