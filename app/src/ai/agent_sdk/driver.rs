@@ -27,7 +27,7 @@ use warp_core::{safe_debug, safe_error, safe_info};
 use warp_errors::{report_error, report_if_error};
 use warp_managed_secrets::ManagedSecretValue;
 use warpui::r#async::{FutureExt, TimeoutError};
-use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
 use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
 use crate::ai::agent::{
@@ -638,6 +638,17 @@ impl AgentDriver {
         }
     }
 
+    /// Releases the native conversation bound to the driver's terminal, tolerating a window
+    /// that has already closed: a run can finish after the person closes its pane.
+    fn release_native_prompt_conversation(me: &Self, ctx: &mut AppContext) {
+        let terminal = me.terminal_driver.as_ref(ctx).terminal_view().clone();
+        let _ = terminal.try_update(ctx, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.unbind_native_prompt_conversation(ctx);
+            });
+        });
+    }
+
     /// How long this run stays alive after a completed turn, for tests that assert how the
     /// interface hosts a harness between prompts.
     #[cfg(test)]
@@ -908,17 +919,7 @@ impl AgentDriver {
                 // The run is over: release the native conversation and drop any prompt that
                 // never made it out, so a later local queue against it is not blocked.
                 foreground
-                    .spawn(|me, ctx| {
-                        me.terminal_driver
-                            .as_ref(ctx)
-                            .terminal_view()
-                            .as_ref(ctx)
-                            .ai_controller()
-                            .clone()
-                            .update(ctx, |controller, ctx| {
-                                controller.unbind_native_prompt_conversation(ctx)
-                            });
-                    })
+                    .spawn(|me, ctx| Self::release_native_prompt_conversation(me, ctx))
                     .await?;
 
                 // Pause before returning to make sure that all conversation events are transmitted before the session is closed.
