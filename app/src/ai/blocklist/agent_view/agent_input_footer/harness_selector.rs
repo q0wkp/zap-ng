@@ -6,9 +6,8 @@
 
 use std::sync::Arc;
 
-use settings::Setting;
-
 use pathfinder_geometry::vector::vec2f;
+use settings::Setting;
 use warp_cli::agent::Harness;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;

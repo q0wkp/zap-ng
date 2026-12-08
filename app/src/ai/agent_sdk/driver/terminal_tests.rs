@@ -16,8 +16,9 @@ use crate::terminal::model::block::{BlockId, BlockState, SerializedBlock};
 use crate::terminal::model::secrets::set_user_and_enterprise_secret_regexes;
 use crate::terminal::view::{Event, ExecuteCommandEvent};
 use crate::test_util::add_window_with_terminal;
-use crate::test_util::terminal::add_window_with_id_and_terminal;
-use crate::test_util::terminal::initialize_app_for_terminal_view;
+use crate::test_util::terminal::{
+    add_window_with_id_and_terminal, initialize_app_for_terminal_view,
+};
 
 #[test]
 fn an_agent_view_host_command_leaves_the_input_visible_and_focused() {

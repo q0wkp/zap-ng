@@ -29,8 +29,7 @@ use warp::integration_testing::settings::{
     assert_settings_section, assert_settings_widget_rendered, open_settings_page,
     type_settings_search,
 };
-use warp::integration_testing::view_getters::settings_view;
-use warp::integration_testing::view_getters::single_terminal_view_for_tab;
+use warp::integration_testing::view_getters::{settings_view, single_terminal_view_for_tab};
 use warp::settings::{
     AISettings, AgentHarnessDefault, AgentProvider, AgentProviderApiType, AgentProviderKind,
     AgentProviderModel, PromptSubmissionMode,

@@ -89,8 +89,6 @@ use crate::notebooks::editor::model::FileLinkResolutionContext;
 use crate::persistence::ModelEvent;
 use crate::search::slash_command_menu::static_commands::commands;
 use crate::server::telemetry::TelemetryEvent;
-use crate::terminal::ShellLaunchData;
-use crate::terminal::TerminalView;
 use crate::terminal::model::block::{
     BlockId, CURSOR_MARKER, formatted_terminal_contents_for_input,
 };
@@ -100,6 +98,7 @@ use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::shared_session::ParticipantId;
 use crate::terminal::ssh::util::InteractiveSshCommand;
 use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
+use crate::terminal::{ShellLaunchData, TerminalView};
 use crate::{report_error, send_telemetry_from_ctx};
 
 #[derive(Debug, Clone)]

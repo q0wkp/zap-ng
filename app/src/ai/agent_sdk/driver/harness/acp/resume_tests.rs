@@ -198,6 +198,7 @@ fn a_recorded_session_is_resumed_in_place_of_a_new_one() {
             },
             "/workspace".to_owned(),
             Vec::new(),
+            None,
             &clock,
         );
         let agent = async {
@@ -229,6 +230,7 @@ fn a_load_replays_history_that_never_reaches_the_turn() {
             },
             "/workspace".to_owned(),
             Vec::new(),
+            None,
             &clock,
         );
         let agent = async {
@@ -279,6 +281,7 @@ fn a_refused_reopen_falls_back_to_a_new_session_with_a_fresh_phase() {
                 },
                 "/workspace".to_owned(),
                 Vec::new(),
+                None,
                 &clock,
             );
             let agent = async {
@@ -313,6 +316,7 @@ fn a_reopen_the_agent_does_not_answer_fails_the_handshake() {
             },
             "/workspace".to_owned(),
             Vec::new(),
+            None,
             &clock,
         );
         let agent = async {
@@ -347,6 +351,7 @@ fn without_a_session_to_reopen_a_new_one_is_opened() {
                 plan,
                 "/workspace".to_owned(),
                 Vec::new(),
+                None,
                 &clock,
             );
             let agent = async {
@@ -511,5 +516,128 @@ fn a_second_process_reopens_the_session_the_first_one_created() {
             requests.iter().any(|request| request["method"] == *reopen),
             "{reopen}: {requests:?}"
         );
+    }
+}
+
+fn system_prompt_meta() -> Option<SessionRequestMeta> {
+    Some(SessionRequestMeta::claude_system_prompt(
+        "system".to_owned(),
+    ))
+}
+
+/// [`system_prompt_meta`] as a session request carries it.
+fn sent_system_prompt_meta() -> Value {
+    json!({"systemPrompt": {"append": "system", "snapshot": false}})
+}
+
+#[test]
+fn a_reopened_session_is_sent_the_system_prompt() {
+    for (method, name) in [
+        (ReopenMethod::Resume, "session/resume"),
+        (ReopenMethod::Load, "session/load"),
+    ] {
+        let (connection, _notifications, mut agent) = connect(rejecting_handler());
+        let clock = PhaseClock::start("opening");
+        block_on(async {
+            let open = open_session(
+                &connection,
+                SessionPlan::Reopen {
+                    method,
+                    session_id: "prior-session".to_owned(),
+                },
+                "/workspace".to_owned(),
+                Vec::new(),
+                system_prompt_meta(),
+                &clock,
+            );
+            let agent = async {
+                let request = answer_next(&mut agent, Some(json!({}))).await;
+                assert_eq!(request["method"], name);
+                assert_eq!(
+                    request["params"],
+                    json!({
+                        "sessionId": "prior-session",
+                        "cwd": "/workspace",
+                        "mcpServers": [],
+                        "_meta": sent_system_prompt_meta(),
+                    })
+                );
+            };
+            let (opened, ()) = join!(open, agent);
+            let (_, origin) = opened.unwrap();
+            assert_eq!(origin, SessionOrigin::Resumed(method));
+        });
+    }
+}
+
+#[test]
+fn a_new_session_is_sent_the_system_prompt() {
+    let (connection, _notifications, mut agent) = connect(rejecting_handler());
+    let clock = PhaseClock::start("opening");
+    block_on(async {
+        let open = open_session(
+            &connection,
+            SessionPlan::New,
+            "/workspace".to_owned(),
+            Vec::new(),
+            system_prompt_meta(),
+            &clock,
+        );
+        let agent = async {
+            let request = answer_next(&mut agent, Some(json!({"sessionId": "fresh"}))).await;
+            assert_eq!(request["method"], "session/new");
+            assert_eq!(
+                request["params"],
+                json!({
+                    "cwd": "/workspace",
+                    "mcpServers": [],
+                    "_meta": sent_system_prompt_meta(),
+                })
+            );
+        };
+        let (opened, ()) = join!(open, agent);
+        opened.unwrap();
+    });
+}
+
+#[test]
+fn the_new_session_opened_after_a_refused_reopening_is_sent_the_system_prompt() {
+    for (method, name) in [
+        (ReopenMethod::Resume, "session/resume"),
+        (ReopenMethod::Load, "session/load"),
+    ] {
+        let (connection, _notifications, mut agent) = connect(rejecting_handler());
+        let clock = PhaseClock::start("opening");
+        block_on(async {
+            let open = open_session(
+                &connection,
+                SessionPlan::Reopen {
+                    method,
+                    session_id: "prior-session".to_owned(),
+                },
+                "/workspace".to_owned(),
+                Vec::new(),
+                system_prompt_meta(),
+                &clock,
+            );
+            let agent = async {
+                let refused = answer_next(&mut agent, None).await;
+                assert_eq!(refused["method"], name);
+                assert_eq!(refused["params"]["_meta"], sent_system_prompt_meta());
+                let new = answer_next(&mut agent, Some(json!({"sessionId": "fresh"}))).await;
+                assert_eq!(new["method"], "session/new");
+                assert_eq!(
+                    new["params"],
+                    json!({
+                        "cwd": "/workspace",
+                        "mcpServers": [],
+                        "_meta": sent_system_prompt_meta(),
+                    })
+                );
+            };
+            let (opened, ()) = join!(open, agent);
+            let (session, _) = opened.unwrap();
+            assert_eq!(session.session_id, "fresh");
+        });
     }
 }

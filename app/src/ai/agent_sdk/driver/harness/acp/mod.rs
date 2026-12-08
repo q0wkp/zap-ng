@@ -68,7 +68,7 @@ use self::protocol::{
     CancelParams, ClientCapabilities, ClientInfo, FsCapabilities, InitializeParams,
     InitializeResponse, McpServer, PROTOCOL_VERSION, PermissionOptionKind, PermissionOutcome,
     ReadTextFileParams, ReadTextFileResponse, RequestPermissionParams, RequestPermissionResponse,
-    WriteTextFileParams,
+    SessionCapabilities, SessionRequestMeta, WriteTextFileParams,
 };
 use self::resume::{
     PhaseClock, ReopenMethod, ResumeMiss, SessionOrigin, open_session, plan_session,
@@ -132,25 +132,22 @@ impl AcpHarness {
         })
     }
 
-    /// The text of the initial prompt. ACP has no system-prompt channel of its own, so every
-    /// server-composed block that the harness bootstrap did not already place is folded into
-    /// the user turn ahead of the prompt itself. A resumed session's transcript already holds
-    /// the system prompt from its first turn, so it is left out of that turn; the terminal runner
-    /// passes it again through a CLI flag, which keeps it out of the transcript, and ACP has no
-    /// such flag.
+    /// The text of the opening turn: every server-composed block that reaches the agent no
+    /// other way, folded into the user turn ahead of the prompt itself. The system prompt is
+    /// one of them when `system_prompt_in_turn`, unless the harness bootstrap placed it in the
+    /// harness's own config.
     fn initial_prompt_text(
         &self,
         prompt: &str,
         system_prompt: Option<&str>,
         resumption_prompt: Option<&str>,
-        origin: &SessionOrigin,
+        system_prompt_in_turn: bool,
     ) -> String {
-        let system_prompt_in_turn = match (self.harness, origin) {
-            (_, SessionOrigin::Resumed(ReopenMethod::Resume | ReopenMethod::Load)) => None,
-            (Harness::Claude | Harness::Oz | Harness::OpenCode | Harness::Unknown, _) => {
-                system_prompt
+        let system_prompt_in_turn = match self.harness {
+            Harness::Claude | Harness::Oz | Harness::OpenCode | Harness::Unknown => {
+                system_prompt.filter(|_| system_prompt_in_turn)
             }
-            (Harness::Codex | Harness::Gemini | Harness::Pi, _) => None,
+            Harness::Codex | Harness::Gemini | Harness::Pi => None,
         };
         [resumption_prompt, system_prompt_in_turn, Some(prompt)]
             .into_iter()
@@ -158,6 +155,22 @@ impl AcpHarness {
             .filter(|part| !part.trim().is_empty())
             .collect::<Vec<_>>()
             .join("\n\n")
+    }
+
+    /// The system prompt for the request that opens the session to carry. Only Claude's goes
+    /// there: the harness bootstrap places the other harnesses' in their own config.
+    fn session_system_prompt(&self, system_prompt: Option<&str>) -> Option<String> {
+        match self.harness {
+            Harness::Claude => system_prompt
+                .filter(|system_prompt| !system_prompt.trim().is_empty())
+                .map(str::to_owned),
+            Harness::Codex
+            | Harness::Gemini
+            | Harness::Pi
+            | Harness::Oz
+            | Harness::OpenCode
+            | Harness::Unknown => None,
+        }
     }
 
     /// Writes the harness's own config files (trust, auth, system prompt) the way the terminal
@@ -287,18 +300,9 @@ impl ThirdPartyHarness for AcpHarness {
             error,
         })?;
 
-        let prompt_text = self.initial_prompt_text(
-            prompt,
-            system_prompt,
-            resumption_prompt,
-            &SessionOrigin::New,
-        );
-        let resumed_prompt_text = self.initial_prompt_text(
-            prompt,
-            system_prompt,
-            resumption_prompt,
-            &SessionOrigin::Resumed(ReopenMethod::Resume),
-        );
+        let prompt_text = self.initial_prompt_text(prompt, system_prompt, resumption_prompt, true);
+        let prompt_text_without_system_prompt =
+            self.initial_prompt_text(prompt, system_prompt, resumption_prompt, false);
         let attachments = AttachmentResolver::new();
         Ok(Box::new(AcpHarnessRunner {
             harness: self.harness,
@@ -306,7 +310,8 @@ impl ThirdPartyHarness for AcpHarness {
             program_candidates: self.manifest.program_candidates(),
             user_prompt: prompt.to_owned(),
             prompt_text,
-            resumed_prompt_text,
+            prompt_text_without_system_prompt,
+            session_system_prompt: self.session_system_prompt(system_prompt),
             harness_working_dir: harness_working_dir.to_path_buf(),
             resume_record: resume_record.cloned(),
             resume_requested,
@@ -357,9 +362,11 @@ pub(crate) struct AcpHarnessRunner {
     user_prompt: String,
     /// The full text sent to the agent, including server-composed context.
     prompt_text: String,
-    /// `prompt_text` for a run that reopened its agent session, without what the session's
-    /// transcript already holds.
-    resumed_prompt_text: String,
+    /// `prompt_text` for a session that has the system prompt from elsewhere.
+    prompt_text_without_system_prompt: String,
+    /// The system prompt to send on the request that opens the session, to an agent that takes
+    /// one there.
+    session_system_prompt: Option<String>,
     harness_working_dir: PathBuf,
     /// The CLI session this run continues, when it is a follow-up to an earlier ACP run.
     resume_record: Option<crate::persistence::HarnessSessionRecord>,
@@ -557,16 +564,23 @@ impl HarnessRunner for AcpHarnessRunner {
             let steering_supported = initialize.supports_steering();
             log::info!(
                 "ACP agent initialized: protocol v{} agent={agent_description} auth_methods={} \
-                 load_session={} resume_session={} prompt_capabilities={:?} \
-                 steering={steering_supported} other_capabilities={extra_capabilities:?}",
+                 load_session={} resume_session={} session_system_prompt={} \
+                 prompt_capabilities={:?} steering={steering_supported} \
+                 other_capabilities={extra_capabilities:?}",
                 initialize.protocol_version,
                 initialize.auth_methods.len(),
                 capabilities.load_session,
                 capabilities.session_capabilities.supports_resume(),
+                capabilities.session_capabilities.supports_system_prompt(),
                 capabilities.prompt_capabilities,
             );
             self.attachments
                 .set_prompt_capabilities(capabilities.prompt_capabilities);
+            let session_meta = session_meta_for_system_prompt(
+                self.session_system_prompt.as_deref(),
+                &capabilities.session_capabilities,
+            );
+            let system_prompt_sent_with_session = session_meta.is_some();
             clock.restart("opening its session");
             let plan = plan_session(
                 self.resume_record.as_ref(),
@@ -580,6 +594,7 @@ impl HarnessRunner for AcpHarnessRunner {
                 plan,
                 self.harness_working_dir.display().to_string(),
                 self.mcp_servers.clone(),
+                session_meta,
                 &clock,
             )
             .await?;
@@ -603,6 +618,7 @@ impl HarnessRunner for AcpHarnessRunner {
                 suppressed_startup_message,
                 origin,
                 steering_supported,
+                system_prompt_sent_with_session,
             ))
         }
         .fuse();
@@ -616,8 +632,13 @@ impl HarnessRunner for AcpHarnessRunner {
             result = handshake => result,
             _ = deadline => Err(HandshakeError::TimedOut(clock.phase())),
         };
-        let (session_id, suppressed_startup_message, origin, steering_supported) = match session_id
-        {
+        let (
+            session_id,
+            suppressed_startup_message,
+            origin,
+            steering_supported,
+            system_prompt_sent_with_session,
+        ) = match session_id {
             Ok(session) => session,
             Err(error) => {
                 connection.close().await;
@@ -706,6 +727,12 @@ impl HarnessRunner for AcpHarnessRunner {
             // to that task and a `CreateTask` for it would replace the conversation.
             turn.root_task_id.clone()
         };
+        let prompt_text = if system_prompt_belongs_in_turn(&origin, system_prompt_sent_with_session)
+        {
+            self.prompt_text.clone()
+        } else {
+            self.prompt_text_without_system_prompt.clone()
+        };
         let mut mapper = AcpTurnMapper::new(
             mapper_task_id,
             turn.request_id.clone(),
@@ -735,12 +762,7 @@ impl HarnessRunner for AcpHarnessRunner {
             turn,
             session_id,
             suppressed_startup_message,
-            prompt_text: match &origin {
-                SessionOrigin::Resumed(ReopenMethod::Resume | ReopenMethod::Load) => {
-                    self.resumed_prompt_text.clone()
-                }
-                SessionOrigin::New | SessionOrigin::ResumeMissed(_) => self.prompt_text.clone(),
-            },
+            prompt_text,
             attachments: self.attachments.clone(),
             queued: std::collections::VecDeque::new(),
             cancel_deadline: STEER_CANCEL_DEADLINE,
@@ -1200,6 +1222,27 @@ async fn write_text_file(context: &AgentRequestContext, params: Value) -> Result
     .await
 }
 
+/// The extension data that carries `system_prompt` on the request that opens a session, which
+/// only an agent that announced it takes a system prompt there is sent.
+fn session_meta_for_system_prompt(
+    system_prompt: Option<&str>,
+    capabilities: &SessionCapabilities,
+) -> Option<SessionRequestMeta> {
+    system_prompt
+        .filter(|_| capabilities.supports_system_prompt())
+        .map(|system_prompt| SessionRequestMeta::claude_system_prompt(system_prompt.to_owned()))
+}
+
+/// Whether the opening turn of a session opened as `origin` carries the system prompt. It does
+/// not when the request that opened the session did. Nor does it in a reopened session, whose
+/// transcript holds the system prompt from its first turn: sending it in another turn would
+/// add it to that transcript again.
+fn system_prompt_belongs_in_turn(origin: &SessionOrigin, sent_with_session: bool) -> bool {
+    match origin {
+        SessionOrigin::Resumed(ReopenMethod::Resume | ReopenMethod::Load) => false,
+        SessionOrigin::New | SessionOrigin::ResumeMissed(_) => !sent_with_session,
+    }
+}
 fn mcp_server_for_acp(name: &str, server: &JSONMCPServer) -> McpServer {
     match &server.transport_type {
         JSONTransportType::CLIServer {

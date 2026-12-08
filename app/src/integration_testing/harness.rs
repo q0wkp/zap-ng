@@ -4,6 +4,7 @@
 //! tests reach them through these small wrappers. Everything here only reads or invokes the same
 //! model updates the interface uses; the tests still drive the window's input and settings.
 
+use settings::Setting;
 use warp_cli::agent::Harness;
 use warpui::{App, EntityId, SingletonEntity};
 
@@ -15,7 +16,6 @@ use crate::ai::execution_profiles::ActionPermission;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::settings::{AISettings, AgentProvider, PromptSubmissionMode};
-use settings::Setting;
 
 /// The agents the interface can run, mirrored here so the integration crate does not need the
 /// private selection enum.

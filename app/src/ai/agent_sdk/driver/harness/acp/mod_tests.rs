@@ -17,12 +17,7 @@ fn initial_prompt_links_files_after_composed_text() {
     let screenshot = dir.join("image #雪%.png");
     let notes = dir.join("notes.txt");
     let harness = AcpHarness::new(Harness::Claude).unwrap();
-    let text = harness.initial_prompt_text(
-        "inspect these",
-        Some("system"),
-        Some("recovery"),
-        &SessionOrigin::New,
-    );
+    let text = harness.initial_prompt_text("inspect these", Some("system"), Some("recovery"), true);
     let files = [
         ResolvedFile {
             name: "image #雪%.png".to_owned(),
@@ -71,36 +66,110 @@ fn initial_prompt_links_files_after_composed_text() {
 fn initial_prompt_without_files_keeps_the_existing_text() {
     let harness = AcpHarness::new(Harness::Codex).unwrap();
 
-    let text = harness.initial_prompt_text(
-        "hello",
-        Some("staged in config"),
-        Some(" "),
-        &SessionOrigin::New,
-    );
+    let text = harness.initial_prompt_text("hello", Some("staged in config"), Some(" "), true);
 
     assert_eq!(text, "hello");
 }
 
-#[test]
-fn a_resumed_session_is_not_sent_the_system_prompt_again() {
-    let harness = AcpHarness::new(Harness::Claude).unwrap();
+/// The session capabilities of an agent that announced `session_capabilities`.
+fn announced(session_capabilities: Value) -> SessionCapabilities {
+    serde_json::from_value(session_capabilities).unwrap()
+}
 
-    for method in [ReopenMethod::Resume, ReopenMethod::Load] {
-        let resumed = harness.initial_prompt_text(
+/// Claude's opening turn in a session opened as `origin`, by an agent that was or was not sent
+/// the system prompt on the request that opened it.
+fn claude_opening_turn(origin: &SessionOrigin, system_prompt_sent_with_session: bool) -> String {
+    AcpHarness::new(Harness::Claude)
+        .unwrap()
+        .initial_prompt_text(
             "inspect these",
             Some("system"),
             Some("recovery"),
-            &SessionOrigin::Resumed(method),
+            system_prompt_belongs_in_turn(origin, system_prompt_sent_with_session),
+        )
+}
+
+#[test]
+fn a_resumed_session_is_not_sent_the_system_prompt_again() {
+    for method in [ReopenMethod::Resume, ReopenMethod::Load] {
+        assert_eq!(
+            claude_opening_turn(&SessionOrigin::Resumed(method), false),
+            "recovery\n\ninspect these",
+            "{method:?}"
         );
-        assert_eq!(resumed, "recovery\n\ninspect these", "{method}");
     }
-    let fresh = harness.initial_prompt_text(
-        "inspect these",
-        Some("system"),
-        Some("recovery"),
-        &SessionOrigin::ResumeMissed(ResumeMiss::NoRecord),
+
+    assert_eq!(
+        claude_opening_turn(&SessionOrigin::ResumeMissed(ResumeMiss::NoRecord), false),
+        "recovery\n\nsystem\n\ninspect these"
     );
-    assert_eq!(fresh, "recovery\n\nsystem\n\ninspect these");
+}
+
+#[test]
+fn a_system_prompt_sent_with_the_session_is_left_out_of_the_opening_turn() {
+    for origin in [
+        SessionOrigin::New,
+        SessionOrigin::Resumed(ReopenMethod::Resume),
+        SessionOrigin::Resumed(ReopenMethod::Load),
+        SessionOrigin::ResumeMissed(ResumeMiss::NoRecord),
+    ] {
+        assert_eq!(
+            claude_opening_turn(&origin, true),
+            "recovery\n\ninspect these",
+            "{origin:?}"
+        );
+    }
+}
+
+#[test]
+fn claude_sessions_carry_the_system_prompt_for_agents_that_take_one() {
+    let harness = AcpHarness::new(Harness::Claude).unwrap();
+    let system_prompt = harness.session_system_prompt(Some("system"));
+
+    for session_capabilities in [
+        json!({"systemPrompt": {"mode": {"override": {}}}}),
+        json!({"systemPrompt": {}}),
+    ] {
+        let sent = session_meta_for_system_prompt(
+            system_prompt.as_deref(),
+            &announced(session_capabilities),
+        );
+        assert_eq!(
+            serde_json::to_value(sent).unwrap(),
+            json!({"systemPrompt": {"append": "system", "snapshot": false}})
+        );
+    }
+}
+
+#[test]
+fn agents_that_announce_no_system_prompt_are_not_sent_one_with_the_session() {
+    let harness = AcpHarness::new(Harness::Claude).unwrap();
+    let system_prompt = harness.session_system_prompt(Some("system"));
+
+    for session_capabilities in [json!({}), json!({"resume": {}})] {
+        let sent = session_meta_for_system_prompt(
+            system_prompt.as_deref(),
+            &announced(session_capabilities),
+        );
+        assert!(sent.is_none());
+    }
+}
+
+#[test]
+fn a_blank_system_prompt_is_not_sent_with_the_session() {
+    let harness = AcpHarness::new(Harness::Claude).unwrap();
+
+    for system_prompt in [None, Some(""), Some(" \n")] {
+        assert_eq!(harness.session_system_prompt(system_prompt), None);
+    }
+}
+
+#[test]
+fn harnesses_that_stage_the_system_prompt_in_their_config_send_none_with_the_session() {
+    for harness in [Harness::Codex, Harness::Pi] {
+        let harness = AcpHarness::new(harness).unwrap();
+        assert_eq!(harness.session_system_prompt(Some("system")), None);
+    }
 }
 
 #[cfg(unix)]
