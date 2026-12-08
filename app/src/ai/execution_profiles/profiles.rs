@@ -115,6 +115,52 @@ impl ProfileSource {
             }
         )
     }
+
+    /// Returns the stable key for a default profile read from the selected source.
+    fn default_profile_id(self) -> ExecutionProfileId {
+        if self.migrates_legacy_cloud_profiles() {
+            ExecutionProfileId::default_profile()
+        } else {
+            ExecutionProfileId::new()
+        }
+    }
+
+    /// Derives the stable collection key assigned to a legacy object.
+    fn legacy_profile_id(self, sync_id: SyncId, is_default_profile: bool) -> ExecutionProfileId {
+        if is_default_profile {
+            return self.default_profile_id();
+        }
+        if !self.migrates_legacy_cloud_profiles() {
+            return ExecutionProfileId::new();
+        }
+        ExecutionProfileId::from_legacy_sync_id(sync_id)
+    }
+}
+
+/// Tracks which profile source is authoritative while the settings collection is initialized.
+///
+/// This state is process-local. An explicit collection is the durable signal that profiles were
+/// already materialized in the settings file on a previous launch.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum SettingsMigrationState {
+    /// No explicit collection exists yet, so reads continue using legacy objects.
+    PendingLegacyImport,
+    /// The settings collection is authoritative.
+    Complete,
+}
+
+impl SettingsMigrationState {
+    fn for_launch(source: ProfileSource, settings_profiles_are_explicit: bool) -> Self {
+        if source.migrates_legacy_cloud_profiles() && !settings_profiles_are_explicit {
+            Self::PendingLegacyImport
+        } else {
+            Self::Complete
+        }
+    }
+
+    fn settings_are_authoritative(self) -> bool {
+        matches!(self, Self::Complete)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -159,6 +205,8 @@ impl DefaultProfileState {
 pub struct AIExecutionProfilesModel {
     /// Authoritative persistence backend selected for this launch.
     source: ProfileSource,
+    /// State of the one-time import into the settings collection.
+    settings_migration_state: SettingsMigrationState,
     /// Whether post-auth onboarding must preserve the materialized default profile.
     preserve_profile_onboarding_overrides: bool,
     /// Previous settings snapshot used only to classify collection change events.
@@ -187,6 +235,14 @@ impl AIExecutionProfilesModel {
         let uses_file_backed_profiles = source.uses_settings_backend();
         let should_migrate_legacy_cloud_profiles = source.migrates_legacy_cloud_profiles();
 
+        let settings_profiles_are_explicit = AISettings::as_ref(ctx)
+            .execution_profiles
+            .is_value_explicitly_set();
+        let settings_migration_state =
+            SettingsMigrationState::for_launch(source, settings_profiles_are_explicit);
+        let settings_are_authoritative =
+            uses_file_backed_profiles && settings_migration_state.settings_are_authoritative();
+
         let last_settings_profiles = AISettings::as_ref(ctx).execution_profiles.value().clone();
 
         // Build the source-specific legacy state. The settings backend does not
@@ -204,7 +260,7 @@ impl AIExecutionProfilesModel {
                     default_profile_state,
                     profile_id_to_sync_id,
                     active_profiles_per_session,
-                ) = if uses_file_backed_profiles {
+                ) = if settings_are_authoritative {
                     (
                         DefaultProfileState::Unsynced {
                             id: ExecutionProfileId::default_profile(),
@@ -231,7 +287,7 @@ impl AIExecutionProfilesModel {
 
                     // Insert all non-default profiles from the cloud
                     for cloud_profile in all_profiles_from_cloud.iter().filter(|p| !p.model().string_model.is_default_profile) {
-                        let profile_id = ExecutionProfileId::new();
+                        let profile_id = source.legacy_profile_id(cloud_profile.id, false);
                         profile_id_to_sync_id.insert(profile_id, cloud_profile.id);
                     }
 
@@ -240,14 +296,14 @@ impl AIExecutionProfilesModel {
                         | LaunchMode::Test { .. } => {
                             match default_profile_from_cloud {
                                 Some(p) => {
-                                    let execution_profile_id = ExecutionProfileId::new();
+                                    let execution_profile_id = source.legacy_profile_id(p.id, true);
                                     profile_id_to_sync_id.insert(execution_profile_id.clone(), p.id);
                                     DefaultProfileState::Synced {
                                         id: execution_profile_id,
                                     }
                                 }
                                 None => DefaultProfileState::Unsynced {
-                                    id: ExecutionProfileId::new(),
+                                    id: source.default_profile_id(),
                                     profile: super::create_default_from_legacy_settings(ctx),
                                 },
                             }
@@ -310,7 +366,8 @@ impl AIExecutionProfilesModel {
                             },
                             ..
                         }
-                    ) {
+                    ) || matches!(event, CloudModelEvent::InitialLoadCompleted)
+                    {
                         me.migrate_settings_profiles(ctx);
                     }
                 });
@@ -360,7 +417,8 @@ impl AIExecutionProfilesModel {
 
         let mut model = Self {
             source,
-            preserve_profile_onboarding_overrides: false,
+            settings_migration_state,
+            preserve_profile_onboarding_overrides: settings_profiles_are_explicit,
             last_settings_profiles,
             default_profile_state,
             profile_id_to_sync_id,
@@ -379,6 +437,12 @@ impl AIExecutionProfilesModel {
                 AISettings::as_ref(ctx).execution_profiles.value().clone();
         }
         model
+    }
+
+    /// Returns whether the settings collection is currently authoritative for profile operations.
+    fn settings_are_authoritative(&self) -> bool {
+        self.source.uses_settings_backend()
+            && self.settings_migration_state.settings_are_authoritative()
     }
 
     /// Classifies a collection update into profile events and removes stale selections.
@@ -408,12 +472,22 @@ impl AIExecutionProfilesModel {
         self.active_profiles_per_session
             .retain(|_, id| current_ids.contains(id));
         self.last_settings_profiles = current;
+        if self.settings_migration_state == SettingsMigrationState::PendingLegacyImport
+            && AISettings::as_ref(ctx)
+                .execution_profiles
+                .is_value_explicitly_set()
+        {
+            self.settings_migration_state = SettingsMigrationState::Complete;
+            self.preserve_profile_onboarding_overrides = true;
+        }
     }
 
     /// Materializes the locally stored legacy execution profiles into the file-backed collection.
     #[cfg(not(feature = "agent_mode_evals"))]
     pub(crate) fn migrate_settings_profiles(&mut self, ctx: &mut ModelContext<Self>) {
-        if !self.source.migrates_legacy_cloud_profiles() {
+        if !self.source.migrates_legacy_cloud_profiles()
+            || self.settings_migration_state == SettingsMigrationState::Complete
+        {
             return;
         }
 
@@ -422,6 +496,7 @@ impl AIExecutionProfilesModel {
             .is_value_explicitly_set()
         {
             self.preserve_profile_onboarding_overrides = true;
+            self.settings_migration_state = SettingsMigrationState::Complete;
             return;
         }
 
@@ -432,11 +507,9 @@ impl AIExecutionProfilesModel {
         let mut legacy_profiles = legacy_objects
             .into_iter()
             .map(|profile| {
-                let id = if profile.model().string_model.is_default_profile {
-                    ExecutionProfileId::default_profile()
-                } else {
-                    ExecutionProfileId::from_legacy_sync_id(profile.id)
-                };
+                let id = self
+                    .source
+                    .legacy_profile_id(profile.id, profile.model().string_model.is_default_profile);
                 (id, profile.model().string_model.clone())
             })
             .collect::<Vec<_>>();
@@ -476,14 +549,20 @@ impl AIExecutionProfilesModel {
         let update_result = AISettings::handle(ctx).update(ctx, |settings, ctx| {
             settings.execution_profiles.set_value(profiles, ctx)
         });
-        if let Err(error) = update_result {
-            report_error!(error.context("Failed to migrate execution profiles to settings"));
+        match update_result {
+            Ok(()) => {
+                self.settings_migration_state = SettingsMigrationState::Complete;
+                log::info!("Migrated legacy execution profiles to the settings collection");
+            }
+            Err(error) => {
+                report_error!(error.context("Failed to migrate execution profiles to settings"));
+            }
         }
     }
 
     /// Returns whether onboarding must leave the existing default profile unchanged.
     pub fn should_preserve_onboarding_profile(&self, ctx: &AppContext) -> bool {
-        if self.source.uses_settings_backend() {
+        if self.settings_are_authoritative() {
             self.preserve_profile_onboarding_overrides
         } else {
             self.default_profile(ctx).sync_id().is_some()
@@ -528,7 +607,7 @@ impl AIExecutionProfilesModel {
     pub fn create_profile(&mut self, ctx: &mut ModelContext<Self>) -> Option<ExecutionProfileId> {
         let profile_id = ExecutionProfileId::new();
 
-        if self.source.uses_settings_backend() {
+        if self.settings_are_authoritative() {
             let mut profiles = AISettings::as_ref(ctx).execution_profiles.value().clone();
             let mut new_profile = self.default_profile(ctx).data().clone();
             new_profile.name = String::new();
@@ -576,7 +655,7 @@ impl AIExecutionProfilesModel {
         profile_id: &ExecutionProfileId,
         ctx: &mut ModelContext<Self>,
     ) {
-        if self.source.uses_settings_backend() {
+        if self.settings_are_authoritative() {
             if profile_id.is_default() {
                 log::warn!("Attempted to delete default profile (id: {profile_id})");
                 return;
@@ -623,7 +702,7 @@ impl AIExecutionProfilesModel {
 
     // On logout, we need to clear any existing profile state.
     pub fn reset(&mut self) {
-        if self.source.uses_settings_backend() {
+        if self.settings_are_authoritative() {
             self.active_profiles_per_session.clear();
             return;
         }
@@ -654,14 +733,14 @@ impl AIExecutionProfilesModel {
     }
 
     pub fn default_profile_id(&self) -> ExecutionProfileId {
-        if self.source.uses_settings_backend() {
+        if self.settings_are_authoritative() {
             return ExecutionProfileId::default_profile();
         }
         self.default_profile_state.id()
     }
 
     pub fn default_profile(&self, ctx: &AppContext) -> AIExecutionProfileInfo {
-        if self.source.uses_settings_backend() {
+        if self.settings_are_authoritative() {
             let id = ExecutionProfileId::default_profile();
             let data = AISettings::as_ref(ctx)
                 .execution_profiles
@@ -741,7 +820,7 @@ impl AIExecutionProfilesModel {
         profile_id: &ExecutionProfileId,
         ctx: &AppContext,
     ) -> Option<AIExecutionProfileInfo> {
-        if self.source.uses_settings_backend() {
+        if self.settings_are_authoritative() {
             return AISettings::as_ref(ctx)
                 .execution_profiles
                 .value()
@@ -784,7 +863,7 @@ impl AIExecutionProfilesModel {
     }
 
     pub fn get_all_profile_ids(&self) -> Vec<ExecutionProfileId> {
-        if self.source.uses_settings_backend() {
+        if self.settings_are_authoritative() {
             return self.last_settings_profiles.profile_ids().cloned().collect();
         }
         let default_profile_id = self.default_profile_state.id();
@@ -803,7 +882,7 @@ impl AIExecutionProfilesModel {
     /// Look up a local client profile ID from its cloud sync ID.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub fn get_profile_id_by_sync_id(&self, sync_id: &SyncId) -> Option<ExecutionProfileId> {
-        if self.source.uses_settings_backend() {
+        if self.settings_are_authoritative() {
             return None;
         }
         self.profile_id_to_sync_id
@@ -818,7 +897,7 @@ impl AIExecutionProfilesModel {
     }
 
     pub fn has_multiple_profiles(&self) -> bool {
-        if self.source.uses_settings_backend() {
+        if self.settings_are_authoritative() {
             return self.last_settings_profiles.profile_ids().nth(1).is_some();
         }
         let default_profile_id = self.default_profile_state.id();
@@ -1633,7 +1712,7 @@ impl AIExecutionProfilesModel {
         edit_fn: impl FnOnce(&mut AIExecutionProfile) -> bool,
         ctx: &mut ModelContext<Self>,
     ) -> bool {
-        if self.source.uses_settings_backend() {
+        if self.settings_are_authoritative() {
             let mut profiles = AISettings::as_ref(ctx).execution_profiles.value().clone();
             let Some(profile) = profiles.profile_mut(profile_id) else {
                 return false;
