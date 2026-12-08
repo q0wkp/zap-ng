@@ -6,6 +6,7 @@
 use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
+use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -15,7 +16,7 @@ use warp_core::features::FeatureFlag;
 use warpui_core::assets::asset_cache::{AssetCache, AssetSource, AssetState};
 use warpui_core::fonts::{Properties, Style, Weight};
 use warpui_core::image_cache::ImageType;
-use warpui_core::text_layout::{LayoutCache, StyleAndFont, TextStyle};
+use warpui_core::text_layout::{StyleAndFont, TextStyle};
 use warpui_core::{App, SingletonEntity};
 
 use super::{
@@ -233,11 +234,85 @@ fn test_text_around_link_not_auto_highlighted() {
 }
 
 #[test]
+fn test_layout_delta_never_takes_ownership_of_new_lines_with_multiple_owners() {
+    // Regression test for APP-4844: `EditDelta::new_lines` is wrapped in an `Arc` so that
+    // cloning a delta (e.g. to stash it in `DelayRendering::edits`, or because multiple editors
+    // share the same underlying buffer) is O(1) instead of O(file size). `layout_delta` must not
+    // depend on `new_lines` having a single owner to stay cheap: it takes `&self` and only ever
+    // borrows through the `Arc`, so laying out a delta can never fall back to cloning the whole
+    // (potentially file-sized) block list, no matter how many clones of the delta are alive.
+    //
+    // This exercises `layout_delta` itself (not just raw `Arc` semantics) with two live clones of
+    // the same delta -- the exact shape of two `CodeEditorModel`s sharing one buffer, each
+    // holding their own clone of the `ContentChanged` event's delta -- and confirms neither
+    // layout call touches the `Arc`'s strong count or invalidates the other clone.
+    App::test((), |app| async move {
+        app.read(|ctx| {
+            let text_layout = TextLayout::new(
+                ctx.font_cache().text_layout_system(),
+                &TEST_STYLES,
+                f32::MAX,
+            );
+
+            let block = StyledBufferBlock::Text(StyledTextBlock {
+                block: vec![StyledBufferRun {
+                    run: "hello\n".to_string(),
+                    text_styles: Default::default(),
+                    block_style: BufferBlockStyle::PlainText,
+                }],
+                style: BufferBlockStyle::PlainText,
+                content_length: CharOffset::from(6),
+            });
+
+            let delta = EditDelta {
+                new_lines: Arc::new(vec![block]),
+                old_offset: CharOffset::from(1)..CharOffset::from(1),
+                ..EditDelta::default()
+            };
+
+            // Simulate two editors sharing the same buffer, each holding their own clone of the
+            // delta emitted by the shared `ContentChanged` event.
+            let editor_a_delta = delta.clone();
+            let editor_b_delta = delta.clone();
+            drop(delta);
+            assert_eq!(Arc::strong_count(&editor_a_delta.new_lines), 2);
+
+            let laid_out_a = editor_a_delta.layout_delta(
+                &text_layout,
+                None,
+                &RenderLayoutOptions::default(),
+                None,
+                ctx,
+            );
+            assert_eq!(laid_out_a.laid_out_line.len(), 1);
+            assert_eq!(
+                Arc::strong_count(&editor_a_delta.new_lines),
+                2,
+                "layout_delta must not take ownership of new_lines"
+            );
+
+            let laid_out_b = editor_b_delta.layout_delta(
+                &text_layout,
+                None,
+                &RenderLayoutOptions::default(),
+                None,
+                ctx,
+            );
+            assert_eq!(laid_out_b.laid_out_line.len(), 1);
+            assert_eq!(
+                Arc::strong_count(&editor_a_delta.new_lines),
+                2,
+                "both clones of the delta must remain valid, sharing the same allocation, after layout"
+            );
+            assert!(Arc::ptr_eq(&editor_a_delta.new_lines, &editor_b_delta.new_lines));
+        });
+    })
+}
+
+#[test]
 fn test_layout_partial_url() {
     // Regression test for laying out a partially-styled autodetected URL (CLD-871).
     App::test((), |app| async move {
-        let layout_cache = LayoutCache::new();
-
         let runs = vec![
             StyledBufferRun {
                 run: "A link: https://www.".to_string(),
@@ -258,7 +333,6 @@ fn test_layout_partial_url() {
 
         app.read(|ctx| {
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -325,13 +399,8 @@ fn test_layout_mermaid_block_uses_loaded_svg_aspect_ratio() {
         }
 
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
-            let text_layout = TextLayout::new(
-                &layout_cache,
-                ctx.font_cache().text_layout_system(),
-                &TEST_STYLES,
-                800.,
-            );
+            let text_layout =
+                TextLayout::new(ctx.font_cache().text_layout_system(), &TEST_STYLES, 800.);
             let block_style = BufferBlockStyle::CodeBlock {
                 code_block_type: CodeBlockType::Mermaid,
             };
@@ -348,7 +417,7 @@ fn test_layout_mermaid_block_uses_loaded_svg_aspect_ratio() {
             let mermaid_diagram = mermaid_diagram_layout(content, &text_layout, spacing, ctx);
 
             let (item, _has_trailing_newline) = layout_mermaid_diagram_block(
-                block,
+                &block,
                 mermaid_diagram.0,
                 mermaid_diagram.1,
                 BlockLocation::Middle,
@@ -402,13 +471,8 @@ fn test_unloaded_mermaid_diagram_uses_stable_full_width_placeholder_height() {
     App::test((), |app| async move {
         let _flag = FeatureFlag::MarkdownMermaid.override_enabled(true);
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
-            let text_layout = TextLayout::new(
-                &layout_cache,
-                ctx.font_cache().text_layout_system(),
-                &TEST_STYLES,
-                800.,
-            );
+            let text_layout =
+                TextLayout::new(ctx.font_cache().text_layout_system(), &TEST_STYLES, 800.);
             let contents = "graph TD\nA[Unloaded] --> B[Placeholder]\n";
             let block_style = BufferBlockStyle::CodeBlock {
                 code_block_type: CodeBlockType::Mermaid,
@@ -462,13 +526,8 @@ fn test_empty_mermaid_block_lays_out_as_code_block() {
     App::test((), |app| async move {
         let _flag = FeatureFlag::MarkdownMermaid.override_enabled(true);
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
-            let text_layout = TextLayout::new(
-                &layout_cache,
-                ctx.font_cache().text_layout_system(),
-                &TEST_STYLES,
-                800.,
-            );
+            let text_layout =
+                TextLayout::new(ctx.font_cache().text_layout_system(), &TEST_STYLES, 800.);
             let block = mermaid_code_block("\n");
             let (item, _has_trailing_newline) =
                 layout_mermaid_block_for_test(block, &text_layout, mermaid_layout_options(), ctx)
@@ -497,13 +556,8 @@ fn test_non_parseable_mermaid_block_lays_out_as_code_block() {
     App::test((), |app| async move {
         let _flag = FeatureFlag::MarkdownMermaid.override_enabled(true);
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
-            let text_layout = TextLayout::new(
-                &layout_cache,
-                ctx.font_cache().text_layout_system(),
-                &TEST_STYLES,
-                800.,
-            );
+            let text_layout =
+                TextLayout::new(ctx.font_cache().text_layout_system(), &TEST_STYLES, 800.);
             let block = mermaid_code_block("echo hi\n");
             let (item, _) =
                 layout_mermaid_block_for_test(block, &text_layout, mermaid_layout_options(), ctx)
@@ -560,13 +614,8 @@ fn test_invalid_mermaid_block_stays_as_code_block_after_load_fails() {
                 "Mermaid render for invalid source should have failed"
             );
 
-            let layout_cache = LayoutCache::new();
-            let text_layout = TextLayout::new(
-                &layout_cache,
-                ctx.font_cache().text_layout_system(),
-                &TEST_STYLES,
-                800.,
-            );
+            let text_layout =
+                TextLayout::new(ctx.font_cache().text_layout_system(), &TEST_STYLES, 800.);
             let block = mermaid_code_block(contents);
             let (item, _) =
                 layout_mermaid_block_for_test(block, &text_layout, mermaid_layout_options(), ctx)
@@ -612,13 +661,8 @@ fn test_valid_mermaid_block_lays_out_as_diagram_after_load() {
         }
 
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
-            let text_layout = TextLayout::new(
-                &layout_cache,
-                ctx.font_cache().text_layout_system(),
-                &TEST_STYLES,
-                800.,
-            );
+            let text_layout =
+                TextLayout::new(ctx.font_cache().text_layout_system(), &TEST_STYLES, 800.);
             let block = mermaid_code_block(contents);
             let (item, _) =
                 layout_mermaid_block_for_test(block, &text_layout, mermaid_layout_options(), ctx)
@@ -637,13 +681,8 @@ fn test_mermaid_block_skipped_when_render_disabled() {
     App::test((), |app| async move {
         let _flag = FeatureFlag::MarkdownMermaid.override_enabled(true);
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
-            let text_layout = TextLayout::new(
-                &layout_cache,
-                ctx.font_cache().text_layout_system(),
-                &TEST_STYLES,
-                800.,
-            );
+            let text_layout =
+                TextLayout::new(ctx.font_cache().text_layout_system(), &TEST_STYLES, 800.);
             let block = mermaid_code_block("graph TD\nA --> B\n");
             let options = RenderLayoutOptions {
                 render_mermaid_diagrams: false,
@@ -743,9 +782,7 @@ fn test_layout_text_block_uses_rich_table_when_flag_enabled() {
     App::test((), |app| async move {
         app.read(|ctx| {
             let _flag = FeatureFlag::MarkdownTables.override_enabled(true);
-            let layout_cache = LayoutCache::new();
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -762,7 +799,7 @@ fn test_layout_text_block_uses_rich_table_when_flag_enabled() {
             };
 
             let (item, has_trailing_newline) =
-                layout_text_block(block, &text_layout, BlockLocation::Middle, false)
+                layout_text_block(&block, &text_layout, BlockLocation::Middle, false)
                     .expect("table layout should succeed");
 
             assert!(matches!(item, BlockItem::Table(_)));
@@ -776,9 +813,7 @@ fn test_layout_text_block_uses_plain_text_when_flag_disabled() {
     App::test((), |app| async move {
         app.read(|ctx| {
             let _flag = FeatureFlag::MarkdownTables.override_enabled(false);
-            let layout_cache = LayoutCache::new();
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -795,7 +830,7 @@ fn test_layout_text_block_uses_plain_text_when_flag_disabled() {
             };
 
             let (item, _has_trailing_newline) =
-                layout_text_block(block, &text_layout, BlockLocation::Middle, false)
+                layout_text_block(&block, &text_layout, BlockLocation::Middle, false)
                     .expect("table layout should succeed");
 
             assert!(matches!(item, BlockItem::Paragraph(_)));
@@ -807,9 +842,7 @@ fn test_layout_text_block_uses_plain_text_when_flag_disabled() {
 fn test_layout_table_block_caches_cell_text_frames() {
     App::test((), |app| async move {
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -826,7 +859,7 @@ fn test_layout_table_block_caches_cell_text_frames() {
             };
 
             let table = match layout_table_block(
-                block,
+                &block,
                 &text_layout,
                 TEST_STYLES
                     .block_spacings
@@ -856,9 +889,7 @@ fn test_layout_table_block_caches_cell_text_frames() {
 fn test_layout_table_block_clamps_cell_width_to_max() {
     App::test((), |app| async move {
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -879,7 +910,7 @@ fn test_layout_table_block_clamps_cell_width_to_max() {
             };
 
             let table = match layout_table_block(
-                block,
+                &block,
                 &text_layout,
                 TEST_STYLES
                     .block_spacings
@@ -916,10 +947,8 @@ fn test_layout_table_block_clamps_cell_width_to_max() {
 #[test]
 fn test_table_inline_style_runs_apply_header_bold_default() {
     App::test((), |app| async move {
-        let layout_cache = LayoutCache::new();
         app.read(|ctx| {
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -954,10 +983,8 @@ fn test_table_inline_style_runs_apply_header_bold_default() {
 #[test]
 fn test_table_inline_style_runs_preserve_markdown_cell_styles() {
     App::test((), |app| async move {
-        let layout_cache = LayoutCache::new();
         app.read(|ctx| {
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -1035,9 +1062,7 @@ fn test_layout_code_block_urls() {
         ];
 
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -1183,9 +1208,7 @@ fn test_layout_delta_chunk_boundary_preserves_order_hidden_collapsing_and_traili
     // MAX_LAYOUT_TASKS_PER_PARALLEL_CHUNK), with a hidden run that straddles a chunk boundary.
     App::test((), |app| async move {
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -1214,7 +1237,7 @@ fn test_layout_delta_chunk_boundary_preserves_order_hidden_collapsing_and_traili
 
             let delta = EditDelta {
                 old_offset: CharOffset::from(1)..offset,
-                new_lines,
+                new_lines: new_lines.into(),
                 ..Default::default()
             };
 
@@ -1278,9 +1301,7 @@ fn test_layout_delta_single_chunk_matches_direct_layout() {
     // ends in one.
     App::test((), |app| async move {
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -1299,7 +1320,7 @@ fn test_layout_delta_single_chunk_matches_direct_layout() {
 
             let delta = EditDelta {
                 old_offset: CharOffset::from(1)..CharOffset::from(1 + total_len),
-                new_lines,
+                new_lines: new_lines.into(),
                 ..Default::default()
             };
 
@@ -1361,9 +1382,7 @@ fn test_layout_delta_block_location_is_global_across_chunk_boundaries() {
     // makes a chunk-local-index regression directly observable.
     App::test((), |app| async move {
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -1407,7 +1426,7 @@ fn test_layout_delta_block_location_is_global_across_chunk_boundaries() {
 
             let delta = EditDelta {
                 old_offset: CharOffset::from(1)..offset,
-                new_lines,
+                new_lines: new_lines.into(),
                 ..Default::default()
             };
 
@@ -1460,9 +1479,7 @@ fn test_layout_delta_trailing_newline_carries_over_when_final_chunk_fully_fails(
     // contributed nothing.
     App::test((), |app| async move {
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,
@@ -1510,7 +1527,7 @@ fn test_layout_delta_trailing_newline_carries_over_when_final_chunk_fully_fails(
 
             let delta = EditDelta {
                 old_offset: CharOffset::from(1)..offset,
-                new_lines,
+                new_lines: new_lines.into(),
                 ..Default::default()
             };
 
@@ -1539,9 +1556,7 @@ fn test_layout_temporary_blocks_preserves_order_across_chunk_boundary() {
     // their original order.
     App::test((), |app| async move {
         app.read(|ctx| {
-            let layout_cache = LayoutCache::new();
             let text_layout = TextLayout::new(
-                &layout_cache,
                 ctx.font_cache().text_layout_system(),
                 &TEST_STYLES,
                 f32::MAX,

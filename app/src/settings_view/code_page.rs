@@ -14,8 +14,7 @@
 use std::path::PathBuf;
 
 use ai::project_context::model::{ProjectContextModel, ProjectContextModelEvent};
-use warp_core::features::FeatureFlag;
-use warp_core::settings::ToggleableSetting as _;
+use warp_core::settings::{Setting as _, ToggleableSetting as _};
 use warp_errors::report_if_error;
 use warpui::elements::{ChildView, Element, Empty};
 use warpui::keymap::ContextPredicate;
@@ -28,15 +27,17 @@ use warpui::{
 #[cfg(feature = "local_fs")]
 use super::features::external_editor::ExternalEditorView;
 use super::settings_page::{
-    MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget, render_body_item,
+    MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget,
+    render_body_item, render_dropdown_item,
 };
 use super::{
     LocalOnlyIconState, SettingsAction, SettingsSection, ToggleSettingActionPair, ToggleState,
     flags,
 };
 use crate::appearance::Appearance;
-use crate::settings::CodeSettings;
+use crate::settings::{AppEditorSettings, CodeEditorLineNumberMode, CodeSettings};
 use crate::terminal::general_settings::GeneralSettings;
+use crate::view_components::{Dropdown, DropdownItem};
 use crate::workspace::tab_settings::TabSettings;
 use crate::{TelemetryEvent, send_telemetry_from_ctx};
 
@@ -44,6 +45,7 @@ pub struct CodeSettingsPageView {
     page: PageType<Self>,
     #[cfg(feature = "local_fs")]
     external_editor_view: Option<ViewHandle<ExternalEditorView>>,
+    code_editor_line_number_mode_dropdown: ViewHandle<Dropdown<CodeSettingsPageAction>>,
 }
 
 impl CodeSettingsPageView {
@@ -58,10 +60,25 @@ impl CodeSettingsPageView {
 
         let (page, external_editor_view) = Self::build_page(ctx);
 
+        let code_editor_line_number_mode_dropdown = ctx.add_typed_action_view(Dropdown::new);
+        Self::update_code_editor_line_number_mode_dropdown(
+            code_editor_line_number_mode_dropdown.clone(),
+            ctx,
+        );
+
+        ctx.subscribe_to_model(&AppEditorSettings::handle(ctx), |me, _, _, ctx| {
+            Self::update_code_editor_line_number_mode_dropdown(
+                me.code_editor_line_number_mode_dropdown.clone(),
+                ctx,
+            );
+            ctx.notify();
+        });
+
         Self {
             page,
             #[cfg(feature = "local_fs")]
             external_editor_view,
+            code_editor_line_number_mode_dropdown,
         }
     }
 
@@ -71,25 +88,24 @@ impl CodeSettingsPageView {
     fn build_page(
         ctx: &mut ViewContext<Self>,
     ) -> (PageType<Self>, Option<ViewHandle<ExternalEditorView>>) {
-        let (widgets, external_editor_view) = if FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
+        let editor_view = ctx.add_typed_action_view(ExternalEditorView::new);
+        let mut widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
+            Box::new(ExternalEditorCodeWidget),
+            Box::new(AutoOpenCodeReviewPaneCodeWidget::default()),
+            Box::new(CodeReviewPanelToggleWidget::default()),
+            Box::new(CodeReviewDiffStatsToggleWidget::default()),
+            Box::new(ProjectExplorerToggleWidget::default()),
+            Box::new(GlobalSearchToggleWidget::default()),
+            Box::new(ShowHiddenFilesToggleWidget::default()),
+            Box::new(AutoSaveToggleWidget::default()),
+        ];
+        if AppEditorSettings::as_ref(ctx)
+            .code_editor_line_number_mode
+            .is_supported_on_current_platform()
         {
-            let editor_view = ctx.add_typed_action_view(ExternalEditorView::new);
-            let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
-                Box::new(ExternalEditorCodeWidget),
-                Box::new(AutoOpenCodeReviewPaneCodeWidget::default()),
-                Box::new(CodeReviewPanelToggleWidget::default()),
-                Box::new(CodeReviewDiffStatsToggleWidget::default()),
-                Box::new(ProjectExplorerToggleWidget::default()),
-                Box::new(GlobalSearchToggleWidget::default()),
-                Box::new(ShowHiddenFilesToggleWidget::default()),
-                Box::new(AutoSaveToggleWidget::default()),
-            ];
-            (widgets, Some(editor_view))
-        } else {
-            // legacy 视图:旧设置模式下 Code 页不渲染任何内容(原 CodePageWidget
-            // 仅渲染一个 LSP 时代的 header,无实际意义,直接返回空页面)。
-            (vec![], None)
-        };
+            widgets.insert(1, Box::new(CodeEditorLineNumberModeWidget::default()));
+        }
+        let external_editor_view = Some(editor_view);
         (
             PageType::new_uncategorized(widgets, None),
             external_editor_view,
@@ -99,23 +115,59 @@ impl CodeSettingsPageView {
     /// wasm 构建下没有 ExternalEditorView,只渲染 4 个非外部编辑器开关。
     #[cfg(not(feature = "local_fs"))]
     fn build_page(
-        _ctx: &mut ViewContext<Self>,
+        ctx: &mut ViewContext<Self>,
     ) -> (PageType<Self>, Option<ViewHandle<ExternalEditorView>>) {
-        let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
-            if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
-                vec![
-                    Box::new(AutoOpenCodeReviewPaneCodeWidget::default()),
-                    Box::new(CodeReviewPanelToggleWidget::default()),
-                    Box::new(CodeReviewDiffStatsToggleWidget::default()),
-                    Box::new(ProjectExplorerToggleWidget::default()),
-                    Box::new(GlobalSearchToggleWidget::default()),
-                    Box::new(ShowHiddenFilesToggleWidget::default()),
-                    Box::new(AutoSaveToggleWidget::default()),
-                ]
-            } else {
-                vec![]
-            };
+        let mut widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
+            Box::new(AutoOpenCodeReviewPaneCodeWidget::default()),
+            Box::new(CodeReviewPanelToggleWidget::default()),
+            Box::new(CodeReviewDiffStatsToggleWidget::default()),
+            Box::new(ProjectExplorerToggleWidget::default()),
+            Box::new(GlobalSearchToggleWidget::default()),
+            Box::new(ShowHiddenFilesToggleWidget::default()),
+            Box::new(AutoSaveToggleWidget::default()),
+        ];
+        if AppEditorSettings::as_ref(ctx)
+            .code_editor_line_number_mode
+            .is_supported_on_current_platform()
+        {
+            widgets.insert(0, Box::new(CodeEditorLineNumberModeWidget::default()));
+        }
         (PageType::new_uncategorized(widgets, None), None)
+    }
+
+    fn update_code_editor_line_number_mode_dropdown(
+        dropdown: ViewHandle<Dropdown<CodeSettingsPageAction>>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        dropdown.update(ctx, |dropdown, ctx| {
+            let values = [
+                CodeEditorLineNumberMode::Absolute,
+                CodeEditorLineNumberMode::Relative,
+            ];
+
+            let current_value = *AppEditorSettings::as_ref(ctx)
+                .code_editor_line_number_mode
+                .value();
+
+            let selected_index = values
+                .iter()
+                .position(|val| *val == current_value)
+                .unwrap_or(0);
+
+            dropdown.set_items(
+                values
+                    .into_iter()
+                    .map(|val| {
+                        DropdownItem::new(
+                            val.dropdown_item_label(),
+                            CodeSettingsPageAction::SetCodeEditorLineNumberMode(val),
+                        )
+                    })
+                    .collect(),
+                ctx,
+            );
+            dropdown.set_selected_by_index(selected_index, ctx);
+        });
     }
 }
 
@@ -138,7 +190,7 @@ pub enum CodeSettingsPageEvent {
     OpenProjectRules { rule_paths: Vec<PathBuf> },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum CodeSettingsPageAction {
     OpenProjectRules { rule_paths: Vec<PathBuf> },
     ToggleCodeReviewPanel,
@@ -148,6 +200,7 @@ pub enum CodeSettingsPageAction {
     ToggleGlobalSearch,
     ToggleShowHiddenFiles,
     ToggleAutoSave,
+    SetCodeEditorLineNumberMode(CodeEditorLineNumberMode),
 }
 
 impl TypedActionView for CodeSettingsPageView {
@@ -221,6 +274,23 @@ impl TypedActionView for CodeSettingsPageView {
                 );
                 ctx.notify();
             }
+            CodeSettingsPageAction::SetCodeEditorLineNumberMode(mode) => {
+                AppEditorSettings::handle(ctx).update(ctx, |editor_settings, ctx| {
+                    report_if_error!(
+                        editor_settings
+                            .code_editor_line_number_mode
+                            .set_value(*mode, ctx)
+                    );
+                    ctx.notify();
+                });
+                send_telemetry_from_ctx!(
+                    TelemetryEvent::FeaturesPageAction {
+                        action: "SetCodeEditorLineNumberMode".to_string(),
+                        value: format!("{mode:?}"),
+                    },
+                    ctx
+                );
+            }
         }
     }
 }
@@ -230,53 +300,51 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     context: &ContextPredicate,
     builder: fn(SettingsAction) -> T,
 ) {
-    if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
-        ToggleSettingActionPair::add_toggle_setting_action_pairs_as_bindings(
-            vec![
-                ToggleSettingActionPair::new(
-                    &crate::t!("toggle-suffix-auto-open-code-review-panel"),
-                    builder(SettingsAction::Code(
-                        CodeSettingsPageAction::ToggleAutoOpenCodeReviewPane,
-                    )),
-                    context,
-                    flags::AUTO_OPEN_CODE_REVIEW_PANE_FLAG,
-                ),
-                ToggleSettingActionPair::new(
-                    &crate::t!("toggle-suffix-code-review-button"),
-                    builder(SettingsAction::Code(
-                        CodeSettingsPageAction::ToggleCodeReviewPanel,
-                    )),
-                    context,
-                    flags::SHOW_CODE_REVIEW_BUTTON_FLAG,
-                ),
-                ToggleSettingActionPair::new(
-                    &crate::t!("toggle-suffix-code-review-diff-stats"),
-                    builder(SettingsAction::Code(
-                        CodeSettingsPageAction::ToggleShowCodeReviewDiffStats,
-                    )),
-                    context,
-                    flags::SHOW_CODE_REVIEW_DIFF_STATS_FLAG,
-                ),
-                ToggleSettingActionPair::new(
-                    &crate::t!("toggle-suffix-project-explorer"),
-                    builder(SettingsAction::Code(
-                        CodeSettingsPageAction::ToggleProjectExplorer,
-                    )),
-                    context,
-                    flags::SHOW_PROJECT_EXPLORER,
-                ),
-                ToggleSettingActionPair::new(
-                    &crate::t!("toggle-suffix-global-file-search"),
-                    builder(SettingsAction::Code(
-                        CodeSettingsPageAction::ToggleGlobalSearch,
-                    )),
-                    context,
-                    flags::SHOW_GLOBAL_SEARCH,
-                ),
-            ],
-            app,
-        );
-    }
+    ToggleSettingActionPair::add_toggle_setting_action_pairs_as_bindings(
+        vec![
+            ToggleSettingActionPair::new(
+                &crate::t!("toggle-suffix-auto-open-code-review-panel"),
+                builder(SettingsAction::Code(
+                    CodeSettingsPageAction::ToggleAutoOpenCodeReviewPane,
+                )),
+                context,
+                flags::AUTO_OPEN_CODE_REVIEW_PANE_FLAG,
+            ),
+            ToggleSettingActionPair::new(
+                &crate::t!("toggle-suffix-code-review-button"),
+                builder(SettingsAction::Code(
+                    CodeSettingsPageAction::ToggleCodeReviewPanel,
+                )),
+                context,
+                flags::SHOW_CODE_REVIEW_BUTTON_FLAG,
+            ),
+            ToggleSettingActionPair::new(
+                &crate::t!("toggle-suffix-code-review-diff-stats"),
+                builder(SettingsAction::Code(
+                    CodeSettingsPageAction::ToggleShowCodeReviewDiffStats,
+                )),
+                context,
+                flags::SHOW_CODE_REVIEW_DIFF_STATS_FLAG,
+            ),
+            ToggleSettingActionPair::new(
+                &crate::t!("toggle-suffix-project-explorer"),
+                builder(SettingsAction::Code(
+                    CodeSettingsPageAction::ToggleProjectExplorer,
+                )),
+                context,
+                flags::SHOW_PROJECT_EXPLORER,
+            ),
+            ToggleSettingActionPair::new(
+                &crate::t!("toggle-suffix-global-file-search"),
+                builder(SettingsAction::Code(
+                    CodeSettingsPageAction::ToggleGlobalSearch,
+                )),
+                context,
+                flags::SHOW_GLOBAL_SEARCH,
+            ),
+        ],
+        app,
+    );
 }
 
 #[cfg(feature = "local_fs")]
@@ -355,7 +423,7 @@ impl SettingsPageMeta for CodeSettingsPageView {
     }
 
     fn should_render(&self, _ctx: &AppContext) -> bool {
-        FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
+        true
     }
 
     fn on_page_selected(&mut self, _: bool, _ctx: &mut ViewContext<Self>) {}
@@ -613,6 +681,34 @@ impl SettingsWidget for AutoSaveToggleWidget {
                 })
                 .finish(),
             Some(crate::t!("settings-code-auto-save-desc")),
+        )
+    }
+}
+
+#[derive(Default)]
+struct CodeEditorLineNumberModeWidget {}
+
+impl SettingsWidget for CodeEditorLineNumberModeWidget {
+    type View = CodeSettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "line number numbers relative line vim gutter code editor"
+    }
+
+    fn render(
+        &self,
+        view: &Self::View,
+        appearance: &Appearance,
+        _app: &AppContext,
+    ) -> Box<dyn Element> {
+        render_dropdown_item(
+            appearance,
+            &crate::t!("settings-features-code-editor-line-numbers"),
+            None,
+            None,
+            LocalOnlyIconState::Hidden,
+            None,
+            &view.code_editor_line_number_mode_dropdown,
         )
     }
 }

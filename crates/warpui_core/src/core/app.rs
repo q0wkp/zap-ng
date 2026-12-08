@@ -3507,6 +3507,11 @@ impl AppContext {
             .handled
     }
 
+    #[cfg(any(test, feature = "test-util"))]
+    pub fn simulate_window_closed(&mut self, window_id: WindowId) {
+        let _ = self.handle_window_closed(window_id);
+    }
+
     fn handle_window_event(
         &mut self,
         mut event: Event,
@@ -3752,6 +3757,7 @@ impl AppContext {
                             .remove_text_frame(&key);
                     }
                 }
+                RequestedFallbackFontSource::UncachedText => {}
             }
         }
 
@@ -4785,8 +4791,8 @@ impl AppContext {
         self.platform_delegate.system_theme()
     }
 
-    pub fn is_headless(&self) -> bool {
-        self.platform_delegate.is_headless()
+    pub fn is_gui(&self) -> bool {
+        self.platform_delegate.is_gui()
     }
 
     pub fn microphone_access_state(&self) -> MicrophoneAccessState {

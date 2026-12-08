@@ -58,7 +58,7 @@ pub fn main() -> Result<()> {
                 // GUI application), do so.  This must occur before init_logging, as the
                 // terminal server sets up its own logger, and attempting to set a second
                 // logger leads to a panic.
-                warp::terminal::local_tty::server::run_terminal_server(args);
+                warp::terminal::local_tty::run_terminal_server(args);
                 return Ok(());
             }
             #[allow(unreachable_patterns)]
@@ -204,6 +204,13 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_function_completions);
     register_test!(test_builtin_completions);
     register_test!(test_keyword_completions);
+    register_test!(test_native_shell_completions_menu);
+    register_test!(test_zsh_native_completions_without_compinit_use_filepaths);
+    register_test!(test_command_runs_cleanly_after_native_shell_completion);
+    register_test!(test_native_shell_completions_used_when_no_bundled_spec);
+    register_test!(test_native_shell_completions_skipped_when_a_bundled_spec_answers);
+    register_test!(test_native_shell_completions_reach_a_spec_command_native_only);
+    register_test!(test_native_shell_completions_powershell_member_access);
     register_test!(test_with_launch_config);
     register_test!(test_command_xray_hover);
     register_test!(test_command_xray_for_partial_command);
@@ -242,6 +249,10 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_with_launch_config_with_active_tab_index);
     register_test!(test_with_launch_config_with_active_pane);
     register_test!(test_with_launch_config_with_no_active_pane);
+    register_test!(test_launch_config_restores_tab_groups);
+    register_test!(test_launch_config_restores_tab_groups_into_active_window);
+    register_test!(test_launch_config_restores_pinned_tab_group_into_pinned_prefix);
+    register_test!(test_launch_config_restore_keeps_existing_group_contiguous);
     register_test!(test_find_query_not_evaluated_on_terminal_mode_change);
     register_test!(test_bash_bootstraps_with_prompt_command_array);
     register_test!(test_bash_bootstraps_with_prompt_command_array_that_sets_ps1);
@@ -504,6 +515,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
 
     // AI document tests
     register_test!(test_copy_ai_document_as_markdown_from_overflow_menu);
+    register_test!(test_restored_ai_document_populates_code_block_after_first_layout);
 
     // Keyboard protocol tests
     register_test!(test_keyboard_protocol_disabled_shift_enter);

@@ -5,6 +5,7 @@ use warpui::color::ColorU;
 
 use super::*;
 use crate::terminal::model::ansi::NamedColor;
+use crate::terminal::model::kitty::VirtualPlacement;
 
 /// The diacritics for 0, 1 and 2.
 const D0: char = '\u{0305}';

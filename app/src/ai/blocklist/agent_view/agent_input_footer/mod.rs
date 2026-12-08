@@ -96,7 +96,7 @@ use crate::terminal::session_settings::{
 };
 use crate::terminal::shared_session::SharedSessionStatus;
 use crate::terminal::view::ambient_agent::{AmbientAgentViewModel, ModelSelector};
-use crate::terminal::view::init::OPEN_CLI_AGENT_RICH_INPUT_KEYBINDING;
+use crate::terminal::view::init::{ATTACH_FILE_KEYBINDING, OPEN_CLI_AGENT_RICH_INPUT_KEYBINDING};
 use crate::terminal::view::{TerminalAction, zmx_chip};
 use crate::terminal::{CLIAgent, TerminalModel};
 use crate::ui_components::icon_with_status::render_cli_agent_logo;
@@ -314,6 +314,7 @@ impl AgentInputFooter {
             ActionButton::new("", AgentInputButtonTheme)
                 .with_icon(Icon::Plus)
                 .with_tooltip(crate::t!("terminal-attach-file-tooltip"))
+                .with_tooltip_keybinding(ATTACH_FILE_KEYBINDING)
                 .with_size(button_size)
                 .with_tooltip_alignment(TooltipAlignment::Left)
                 .on_click(|ctx| {
@@ -772,6 +773,14 @@ impl AgentInputFooter {
             .is_some()
     }
 
+    pub(crate) fn select_file(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.is_cli_agent_session_active(ctx) {
+            self.select_cli_file(ctx);
+        } else {
+            ctx.emit(AgentInputFooterEvent::SelectFile);
+        }
+    }
+
     fn select_cli_file(&mut self, ctx: &mut ViewContext<Self>) {
         let window_id = ctx.window_id();
         let view_id = ctx.view_id();
@@ -1052,7 +1061,7 @@ impl AgentInputFooter {
                 if result.is_ok() {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::CLIAgentPluginOperationSucceeded {
-                            cli_agent: agent.into(),
+                            cli_agent: agent,
                             operation: operation_kind,
                         },
                         ctx
@@ -1061,7 +1070,7 @@ impl AgentInputFooter {
                 } else {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::CLIAgentPluginOperationFailed {
-                            cli_agent: agent.into(),
+                            cli_agent: agent,
                             operation: operation_kind,
                         },
                         ctx
@@ -1448,9 +1457,7 @@ impl AgentInputFooter {
 
                         if let Some(agent) = self.cli_agent(ctx) {
                             send_telemetry_from_ctx!(
-                                TelemetryEvent::CLIAgentToolbarVoiceInputUsed {
-                                    cli_agent: agent.into(),
-                                },
+                                TelemetryEvent::CLIAgentToolbarVoiceInputUsed { cli_agent: agent },
                                 ctx
                             );
                         }
@@ -1913,21 +1920,12 @@ impl TypedActionView for AgentInputFooter {
                 }
             }
             AgentInputFooterAction::SelectFile => {
-                // Fork based on CLI agent session: in CLI mode, open a file
-                // picker and insert/write the path; in normal mode, use the
-                // standard AI file attachment flow.
-                if self.is_cli_agent_session_active(ctx) {
-                    self.select_cli_file(ctx);
-                } else {
-                    ctx.emit(AgentInputFooterEvent::SelectFile);
-                }
+                self.select_file(ctx);
             }
             AgentInputFooterAction::InsertFilePath(path) => {
                 if let Some(agent) = self.cli_agent(ctx) {
                     send_telemetry_from_ctx!(
-                        TelemetryEvent::CLIAgentToolbarImageAttached {
-                            cli_agent: agent.into(),
-                        },
+                        TelemetryEvent::CLIAgentToolbarImageAttached { cli_agent: agent },
                         ctx
                     );
                 }
@@ -1973,7 +1971,7 @@ impl TypedActionView for AgentInputFooter {
                     if let Some(agent) = self.cli_agent(ctx) {
                         send_telemetry_from_ctx!(
                             TelemetryEvent::CLIAgentPluginChipClicked {
-                                cli_agent: agent.into(),
+                                cli_agent: agent,
                                 action: PluginChipTelemetryAction::Install,
                             },
                             ctx
@@ -1990,7 +1988,7 @@ impl TypedActionView for AgentInputFooter {
                     if let Some(agent) = self.cli_agent(ctx) {
                         send_telemetry_from_ctx!(
                             TelemetryEvent::CLIAgentPluginChipClicked {
-                                cli_agent: agent.into(),
+                                cli_agent: agent,
                                 action: PluginChipTelemetryAction::Update,
                             },
                             ctx
@@ -2006,7 +2004,7 @@ impl TypedActionView for AgentInputFooter {
                 if let Some(agent) = self.cli_agent(ctx) {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::CLIAgentPluginChipClicked {
-                            cli_agent: agent.into(),
+                            cli_agent: agent,
                             action: PluginChipTelemetryAction::InstallInstructions,
                         },
                         ctx
@@ -2022,7 +2020,7 @@ impl TypedActionView for AgentInputFooter {
                 if let Some(agent) = self.cli_agent(ctx) {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::CLIAgentPluginChipClicked {
-                            cli_agent: agent.into(),
+                            cli_agent: agent,
                             action: PluginChipTelemetryAction::UpdateInstructions,
                         },
                         ctx
@@ -2041,7 +2039,7 @@ impl TypedActionView for AgentInputFooter {
                 {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::CLIAgentPluginChipDismissed {
-                            cli_agent: agent.into(),
+                            cli_agent: agent,
                             chip_kind: kind.into(),
                         },
                         ctx

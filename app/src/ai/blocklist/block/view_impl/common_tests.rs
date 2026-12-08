@@ -22,9 +22,11 @@ use super::{
     VisualMarkdownLightboxCollection, collect_visual_markdown_lightbox_collection,
     compute_visual_section_width, display_query_without_context_references, find_output_cut,
     image_tooltip_handles_for_group, inline_image_source_label,
-    is_supported_blocklist_image_source, lightbox_trigger_for_section, query_context_references,
-    query_prefix_highlight_len, render_scrollable_collapsible_content,
-    should_render_query_and_header, text_sections_with_indices, warping_footer_height,
+    is_supported_blocklist_image_source, lightbox_trigger_for_section, load_output_message,
+    load_output_message_for_creating_diff, load_output_message_for_generating_plan,
+    query_context_references, query_prefix_highlight_len, render_scrollable_collapsible_content,
+    should_render_query_and_header, status_message_naming_model, text_sections_with_indices,
+    warping_footer_height,
 };
 #[cfg(feature = "local_fs")]
 use super::{ResolvedBlocklistImageSources, blocklist_image_asset_source};
@@ -532,4 +534,34 @@ fn is_supported_blocklist_image_source_covers_common_local_formats() {
     // Non-image extensions stay rejected.
     assert!(!is_supported_blocklist_image_source("doc.pdf"));
     assert!(!is_supported_blocklist_image_source("notes.md"));
+}
+
+#[test]
+fn names_the_model_before_a_status_message_ellipsis() {
+    crate::i18n::init(Some("en"));
+    assert_eq!(
+        status_message_naming_model(
+            &load_output_message_for_generating_plan(),
+            "Claude Sonnet 4.5"
+        ),
+        "Generating plan with Claude Sonnet 4.5..."
+    );
+    assert_eq!(
+        status_message_naming_model(&load_output_message(), "Claude Sonnet 4.5"),
+        "Warping with Claude Sonnet 4.5..."
+    );
+    assert_eq!(
+        status_message_naming_model(&load_output_message_for_creating_diff(), "GPT-5.2"),
+        "Creating diff with GPT-5.2..."
+    );
+}
+
+/// A message without the row's usual trailing ellipsis still reads correctly.
+#[test]
+fn names_the_model_after_a_status_message_without_an_ellipsis() {
+    crate::i18n::init(Some("en"));
+    assert_eq!(
+        status_message_naming_model("Generating plan", "Claude Sonnet 4.5"),
+        "Generating plan with Claude Sonnet 4.5"
+    );
 }

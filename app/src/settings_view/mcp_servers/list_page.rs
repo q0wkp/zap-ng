@@ -136,6 +136,7 @@ impl MCPServersListPageView {
                         // Refresh cards when servers are spawned or removed.
                         me.refresh_file_based_server_cards(ctx);
                     }
+                    FileBasedMCPManagerEvent::InitialGlobalMcpScanComplete { .. } => {}
                 });
 
                 // Refresh cards when MCP config files are parsed or removed.
@@ -145,6 +146,7 @@ impl MCPServersListPageView {
                     | FileMCPWatcherEvent::ConfigRemoved { .. } => {
                         me.refresh_file_based_server_cards(ctx);
                     }
+                    FileMCPWatcherEvent::ScanComplete(_) => {}
                 });
             }
         );

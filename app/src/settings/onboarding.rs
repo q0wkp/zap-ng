@@ -7,7 +7,6 @@
 use onboarding::slides::{AgentAutonomy, AgentDevelopmentSettings};
 use onboarding::{SelectedSettings, SessionDefault, UICustomizationSettings};
 use settings::Setting as _;
-use warp_core::features::FeatureFlag;
 use warp_errors::report_if_error;
 use warpui::{AppContext, SingletonEntity as _};
 
@@ -37,23 +36,21 @@ pub fn apply_onboarding_settings(selected_settings: &SelectedSettings, app: &mut
             cli_agent_toolbar_enabled,
             show_agent_notifications,
         } => {
-            if FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
-                if let Some(ui) = ui_customization {
-                    apply_ui_customization_settings(ui, false, app);
-                }
-                AISettings::handle(app).update(app, |settings, ctx| {
-                    report_if_error!(
-                        settings
-                            .should_render_cli_agent_footer
-                            .set_value(*cli_agent_toolbar_enabled, ctx)
-                    );
-                    report_if_error!(
-                        settings
-                            .show_agent_notifications
-                            .set_value(*show_agent_notifications, ctx)
-                    );
-                });
+            if let Some(ui) = ui_customization {
+                apply_ui_customization_settings(ui, false, app);
             }
+            AISettings::handle(app).update(app, |settings, ctx| {
+                report_if_error!(
+                    settings
+                        .should_render_cli_agent_footer
+                        .set_value(*cli_agent_toolbar_enabled, ctx)
+                );
+                report_if_error!(
+                    settings
+                        .show_agent_notifications
+                        .set_value(*show_agent_notifications, ctx)
+                );
+            });
         }
     };
 }
@@ -65,10 +62,6 @@ fn apply_ui_customization_settings(
     is_agent_intent: bool,
     app: &mut AppContext,
 ) {
-    // Customize UI slide should only exist with this flag enabled.
-    if !FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
-        return;
-    }
     TabSettings::handle(app).update(app, |settings, ctx| {
         report_if_error!(
             settings

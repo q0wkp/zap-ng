@@ -48,7 +48,7 @@ impl RenderableBlock for RenderableOrderedListItem {
         ctx: &mut warpui_core::LayoutContext,
         app: &warpui_core::AppContext,
     ) {
-        let text_layout = TextLayout::from_layout_context(ctx, app, model);
+        let text_layout = TextLayout::for_render_state(app, model);
         let block_style = BufferBlockStyle::OrderedList {
             indent_level: ListIndentLevel::One,
             number: None,
@@ -67,13 +67,16 @@ impl RenderableBlock for RenderableOrderedListItem {
             style_runs,
         ));
 
-        self.placeholder
-            .layout(&self.viewport_item, model, ctx, app, |_| {
-                placeholder::Options {
-                    block_style,
-                    text: crate::localization::localized_static("list-placeholder", "List"),
-                }
-            });
+        self.placeholder.layout(
+            &self.viewport_item,
+            model,
+            ctx.text_layout_cache,
+            app,
+            |_| placeholder::Options {
+                block_style,
+                text: crate::localization::localized_static("list-placeholder", "List"),
+            },
+        );
     }
 
     fn paint(

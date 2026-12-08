@@ -18,7 +18,7 @@ use ai::skills::{parse_skills_dirs_env, read_skills_for_skills_dirs, resolve_ski
 use anyhow::Context as _;
 use futures::FutureExt as _;
 use futures::channel::oneshot;
-use futures::future::{self, Either};
+use futures::future::{self, Either, FusedFuture};
 use oneshot::{Canceled, Receiver};
 use uuid::Uuid;
 use warp_cli::agent::{Harness, OutputFormat};
@@ -35,6 +35,9 @@ use crate::ai::agent::{
     FinishedAIAgentOutput, RenderableAIError, TransientNetworkErrorKind,
 };
 use crate::ai::agent_events::DisabledAgentEventStreamClient;
+use crate::ai::agent_sdk::driver::harness::exit_escalation::{
+    ExitEscalation, ExitEscalationAction, ExitEscalationEvent, driver_result_after_harness_run,
+};
 use crate::ai::agent_sdk::driver::harness::{
     HarnessKind, HarnessRunner, SavePoint, ThirdPartyHarness, harness_model_env_vars, task_env_vars,
 };
@@ -50,7 +53,8 @@ use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::ai::mcp::parsing::{ParsedTemplatableMCPServerResult, normalize_mcp_json, resolve_json};
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
 use crate::ai::mcp::{
-    JSONMCPServer, MCPServerState, TemplatableMCPServerInstallation, TemplatableMCPServerManager,
+    FileBasedMCPManager, FileBasedMCPManagerEvent, JSONMCPServer, MCPServerState,
+    TemplatableMCPServerInstallation, TemplatableMCPServerManager,
 };
 use crate::ai::skills::SkillManager;
 use crate::auth::AuthStateProvider;
@@ -71,7 +75,32 @@ pub(crate) mod terminal;
 use terminal::TerminalDriverEvent;
 
 const MCP_SERVER_STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
+/// Warn that an MCP server's `{{secret_name}}` references resolved to nothing.
+/// Logs secret names only; resolved values must never reach a log line.
+fn log_unresolved_secret_refs(
+    installation: &TemplatableMCPServerInstallation,
+    unresolved_secret_names: &[String],
+) {
+    if unresolved_secret_names.is_empty() {
+        return;
+    }
+    log::warn!(
+        "MCP server '{}' references secret(s) that are not available to this run: {}. \
+         Check that each secret exists and is attached to this agent or run.",
+        installation.templatable_mcp_server().name,
+        unresolved_secret_names.join(", ")
+    );
+}
 const HARNESS_SAVE_INTERVAL: Duration = Duration::from_secs(30);
+/// Delay after the initial exit request before retrying with the harness's
+/// follow-up input (e.g. Claude's confirmation-dialog dismissal). Sent
+/// unconditionally, without waiting to see whether it's needed.
+const HARNESS_EXIT_FOLLOWUP_DELAY: Duration = Duration::from_secs(1);
+/// Delay after the follow-up retry before giving up on a graceful exit and
+/// force-killing the harness's process group. Together with
+/// `HARNESS_EXIT_FOLLOWUP_DELAY` this bounds the whole escalation ladder to
+/// ~15s from the initial exit request.
+const HARNESS_EXIT_FORCE_KILL_DELAY: Duration = Duration::from_secs(14);
 /// Timeout for individual harness auth preflight commands.
 const PREFLIGHT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const WARP_DRIVE_SYNC_TIMEOUT: Duration = Duration::from_secs(60);
@@ -307,6 +336,14 @@ pub enum AgentDriverError {
     MCPJsonParseError(String),
     #[error("MCP server configuration is missing required variables")]
     MCPMissingVariables,
+    #[error(
+        "MCP server '{server_name}' references secret(s) that are not available to this run: {}",
+        .secret_names.join(", ")
+    )]
+    MCPUnresolvedSecrets {
+        server_name: String,
+        secret_names: Vec<String>,
+    },
     #[error("Agent profile \"{0}\" not found")]
     ProfileError(String),
     #[error("Local user state is unavailable. Restart ZapNG and try again.")]
@@ -355,7 +392,10 @@ pub enum AgentDriverError {
     #[error("Failed to initialize AWS Bedrock credentials: {0}")]
     AwsBedrockCredentialsFailed(String),
     #[error("Harness command exited with code {exit_code}")]
-    HarnessCommandFailed { exit_code: i32 },
+    HarnessCommandFailed {
+        exit_code: i32,
+        output: Option<String>,
+    },
     #[error("Harness '{harness}' setup failed: {reason}")]
     HarnessSetupFailed { harness: String, reason: String },
     #[error("Harness '{harness}' config setup failed")]
@@ -378,6 +418,14 @@ pub enum AgentDriverError {
         /// Matching row(s) from the harness block, trimmed and capped.
         excerpt: String,
     },
+    /// The harness did not exit within the graceful-shutdown escalation
+    /// ladder (`run_harness`'s exit request, follow-up retry, and force-kill)
+    /// and had to be forcibly terminated.
+    #[error(
+        "Harness '{harness}' did not exit within the graceful shutdown window and was \
+         forcibly terminated."
+    )]
+    HarnessExitTimedOut { harness: String },
 }
 
 impl From<warpui::ModelDropped> for AgentDriverError {
@@ -483,6 +531,7 @@ impl AgentDriver {
             async move {
                 let result = Self::run_internal(task, foreground.clone()).await;
 
+                let result = driver_result_after_harness_run(result);
                 if tx.send(result).is_err() {
                     report_error!("Caller did not wait for agent driver to finish");
                 }
@@ -550,7 +599,13 @@ impl AgentDriver {
                 .ok_or(AgentDriverError::MCPServerNotFound(*uuid))?
                 .clone();
             let mut installation = installation;
-            installation.apply_secrets(secrets);
+            let unresolved_secret_names = installation.apply_secrets(secrets);
+            if !unresolved_secret_names.is_empty() {
+                return Err(AgentDriverError::MCPUnresolvedSecrets {
+                    server_name: installation.templatable_mcp_server().name.clone(),
+                    secret_names: unresolved_secret_names,
+                });
+            }
             let resolved = resolve_json(&installation);
             let servers: HashMap<String, JSONMCPServer> = serde_json::from_str(&resolved)
                 .map_err(|e| AgentDriverError::MCPJsonParseError(e.to_string()))?;
@@ -559,7 +614,13 @@ impl AgentDriver {
 
         // Resolve ephemeral (inline JSON) servers.
         for installation in ephemeral_installations.iter_mut() {
-            installation.apply_secrets(secrets);
+            let unresolved_secret_names = installation.apply_secrets(secrets);
+            if !unresolved_secret_names.is_empty() {
+                return Err(AgentDriverError::MCPUnresolvedSecrets {
+                    server_name: installation.templatable_mcp_server().name.clone(),
+                    secret_names: unresolved_secret_names,
+                });
+            }
             let resolved = resolve_json(installation);
             let servers: HashMap<String, JSONMCPServer> = serde_json::from_str(&resolved)
                 .map_err(|e| AgentDriverError::MCPJsonParseError(e.to_string()))?;
@@ -567,6 +628,31 @@ impl AgentDriver {
         }
 
         Ok(result)
+    }
+
+    fn apply_secrets_to_ephemeral_mcp_installations(
+        installations: Vec<TemplatableMCPServerInstallation>,
+        secrets: &HashMap<String, ManagedSecretValue>,
+    ) -> (Vec<TemplatableMCPServerInstallation>, Vec<String>) {
+        let mut ready = Vec::with_capacity(installations.len());
+        let mut failures = Vec::new();
+
+        for mut installation in installations {
+            let unresolved_secret_names = installation.apply_secrets(secrets);
+            if unresolved_secret_names.is_empty() {
+                ready.push(installation);
+                continue;
+            }
+
+            log_unresolved_secret_refs(&installation, &unresolved_secret_names);
+            failures.push(format!(
+                "'{}' was not started: unresolved secret reference(s): {}",
+                installation.templatable_mcp_server().name,
+                unresolved_secret_names.join(", ")
+            ));
+        }
+
+        (ready, failures)
     }
 
     /// Resolve MCP specs into UUIDs for existing servers and ephemeral installations for inline specs.
@@ -884,19 +970,18 @@ impl AgentDriver {
     /// These servers are not persisted and exist only for the duration of the agent run.
     fn start_ephemeral_mcp_servers(
         &self,
-        mut installations: Vec<TemplatableMCPServerInstallation>,
+        installations: Vec<TemplatableMCPServerInstallation>,
         ctx: &mut ModelContext<Self>,
     ) -> impl Future<Output = Result<(), AgentDriverError>> + use<> {
         if installations.is_empty() {
             return Either::Right(future::ready(Ok(())));
         }
+        let (installations, mut unresolved_failures) =
+            Self::apply_secrets_to_ephemeral_mcp_installations(installations, &self.secrets);
 
-        // Inject secrets into the ephemeral MCP server installations.
-        for installation in installations.iter_mut() {
-            installation.apply_secrets(&self.secrets);
+        if !installations.is_empty() {
+            log::info!("Starting {} ephemeral MCP servers...", installations.len());
         }
-
-        log::info!("Starting {} ephemeral MCP servers...", installations.len());
 
         let named_servers: HashMap<Uuid, String> = installations
             .iter()
@@ -917,7 +1002,20 @@ impl AgentDriver {
             }
         });
 
-        Either::Left(wait)
+        Either::Left(async move {
+            let mut failures = match wait.await {
+                Ok(()) => Vec::new(),
+                Err(AgentDriverError::MCPStartupFailed { details }) => details,
+                Err(other) => return Err(other),
+            };
+            failures.append(&mut unresolved_failures);
+            if failures.is_empty() {
+                Ok(())
+            } else {
+                failures.sort();
+                Err(AgentDriverError::MCPStartupFailed { details: failures })
+            }
+        })
     }
 
     /// Wait for all file-based MCP servers with the given UUIDs to reach a terminal state
@@ -927,6 +1025,57 @@ impl AgentDriver {
     /// [`TemplatableMCPServerManager`] at a time. This function, [`Self::start_mcp_servers`],
     /// and [`Self::start_ephemeral_mcp_servers`] must therefore run sequentially, never
     /// concurrently.
+    /// Await the one-time initial global home-config MCP scan (e.g. `~/.warp/.mcp.json`,
+    /// `~/.claude.json`, `~/.codex/config.toml`), returning the UUIDs of servers that were
+    /// actually auto-start requested while it ran.
+    ///
+    /// Checks [`FileBasedMCPManager::initial_global_scan_result`] before subscribing for the
+    /// transient completion event. Non-fatal: resolves with an empty snapshot on timeout or
+    /// cancellation.
+    fn wait_for_initial_global_file_based_mcp_scan(
+        &self,
+        timeout: Duration,
+        ctx: &mut ModelContext<Self>,
+    ) -> impl Future<Output = Vec<Uuid>> + use<> {
+        let manager = FileBasedMCPManager::handle(ctx);
+        if let Some(wait_uuids) = manager.as_ref(ctx).initial_global_scan_result() {
+            return Either::Right(future::ready(wait_uuids));
+        }
+
+        log::info!("Waiting for the initial global file-based MCP scan to complete...");
+        let (tx, rx) = oneshot::channel::<Vec<Uuid>>();
+        let mut tx = Some(tx);
+        ctx.subscribe_to_model(&manager, move |_me, manager, event, ctx| {
+            let FileBasedMCPManagerEvent::InitialGlobalMcpScanComplete { wait_server_uuids } =
+                event
+            else {
+                return;
+            };
+            if let Some(sender) = tx.take() {
+                let _ = sender.send(wait_server_uuids.clone());
+            }
+            ctx.unsubscribe_from_model(&manager);
+        });
+
+        Either::Left(async move {
+            match rx.with_timeout(timeout).await {
+                Ok(Ok(wait_uuids)) => wait_uuids,
+                Ok(Err(Canceled)) => {
+                    log::warn!(
+                        "Initial global file-based MCP scan subscription dropped early; proceeding without"
+                    );
+                    vec![]
+                }
+                Err(TimeoutError) => {
+                    log::warn!(
+                        "Timed out waiting for the initial global file-based MCP scan to complete; proceeding without"
+                    );
+                    vec![]
+                }
+            }
+        })
+    }
+
     fn wait_for_file_based_mcps_running(
         &self,
         uuids: Vec<Uuid>,
@@ -1140,6 +1289,24 @@ impl AgentDriver {
         // Run the harness with a prompt
         match task.harness {
             HarnessKind::Oz => {
+                // Join global file-based MCP startup immediately before the first Oz turn so it
+                // can overlap preceding setup without omitting tools from the first request.
+                let initial_global_scan = foreground
+                    .spawn(|me, ctx| {
+                        me.wait_for_initial_global_file_based_mcp_scan(
+                            MCP_SERVER_STARTUP_TIMEOUT,
+                            ctx,
+                        )
+                    })
+                    .await?
+                    .await;
+                foreground
+                    .spawn(move |me, ctx| {
+                        me.wait_for_file_based_mcps_running(initial_global_scan, ctx)
+                    })
+                    .await?
+                    .await;
+
                 let conversation_status = foreground
                     .spawn(move |me, ctx| me.execute_run(task.prompt, ctx))
                     .await?
@@ -1417,7 +1584,7 @@ impl AgentDriver {
         let mut harness_exit_rx = harness_exit_rx.fuse();
 
         let scanner_fut = harness_output_monitor::watch_block_for_errors(
-            block_id,
+            block_id.clone(),
             runtime_error_patterns,
             foreground,
         )
@@ -1442,11 +1609,14 @@ impl AgentDriver {
                         .context("Failed to save harness conversation (periodic)"));
                 }
                 _ = harness_exit_rx => {
-                    log::debug!("Requesting harness exit");
-                    report_if_error!(runner
-                        .exit(foreground)
-                        .await
-                        .context("Failed to exit harness"));
+                    break Self::escalate_harness_exit(
+                        runner.as_ref(),
+                        &harness_name,
+                        ExitEscalationEvent::ShutdownRequested,
+                        &mut command_handle,
+                        foreground,
+                    )
+                    .await;
                 }
                 detected = scanner_fut => {
                     if let Some(error) = detected {
@@ -1478,13 +1648,15 @@ impl AgentDriver {
                                 error.excerpt,
                             );
                         } else {
-                            report_if_error!(runner
-                                .exit(foreground)
-                                .await
-                                .context(
-                                    "Failed to exit harness after runtime failure detection",
-                                ));
                             detected_runtime_failure = Some(error);
+                            break Self::escalate_harness_exit(
+                                runner.as_ref(),
+                                &harness_name,
+                                ExitEscalationEvent::ScannerDetected,
+                                &mut command_handle,
+                                foreground,
+                            )
+                            .await;
                         }
                     }
                     // When the schedule exhausts without a hit, the `Fuse`
@@ -1494,6 +1666,12 @@ impl AgentDriver {
             }
         };
 
+        let failure_output = match command_result.as_ref() {
+            Ok(exit_code) if !exit_code.was_successful() => {
+                Self::fetch_harness_failure_output(&block_id, foreground).await
+            }
+            Ok(_) | Err(_) => None,
+        };
         // Final save after the command finishes.
         log::debug!("Triggering final save of harness conversation data");
         report_if_error!(
@@ -1522,14 +1700,133 @@ impl AgentDriver {
 
         let exit_code = command_result?;
         log::debug!("Agent harness exited with status {exit_code}");
-
         if exit_code.was_successful() {
             Ok(())
         } else {
             Err(AgentDriverError::HarnessCommandFailed {
                 exit_code: exit_code.value(),
+                output: failure_output,
             })
         }
+    }
+
+    async fn fetch_harness_failure_output(
+        block_id: &BlockId,
+        foreground: &ModelSpawner<Self>,
+    ) -> Option<String> {
+        let block_id = block_id.clone();
+        foreground
+            .spawn(move |me, ctx| {
+                me.terminal_driver
+                    .as_ref(ctx)
+                    .block_output_plaintext(&block_id, ctx)
+            })
+            .await
+            .ok()
+            .flatten()
+            .map(|output| harness::prepare_harness_failure_output(&output))
+            .filter(|output| !output.is_empty())
+    }
+
+    /// `/exit`, then a follow-up Enter after [`HARNESS_EXIT_FOLLOWUP_DELAY`],
+    /// then a best-effort force-kill after [`HARNESS_EXIT_FORCE_KILL_DELAY`].
+    /// Returns as soon as the command handle resolves, or after the force-kill
+    /// attempt, without waiting to prove the process exited.
+    async fn escalate_harness_exit(
+        runner: &dyn harness::HarnessRunner,
+        harness_name: &str,
+        start_event: ExitEscalationEvent,
+        mut command_handle: &mut (
+                 impl FusedFuture<Output = Result<warp_core::command::ExitCode, AgentDriverError>>
+                 + Unpin
+             ),
+        foreground: &ModelSpawner<Self>,
+    ) -> Result<warp_core::command::ExitCode, AgentDriverError> {
+        let mut escalation = ExitEscalation::new();
+        match escalation.on_event(start_event) {
+            ExitEscalationAction::SendExit => {}
+            ExitEscalationAction::SendFollowup
+            | ExitEscalationAction::ForceKillAndFinish
+            | ExitEscalationAction::Finish
+            | ExitEscalationAction::Ignore => {
+                log::error!(
+                    "Harness exit ladder started in an unexpected state for {harness_name}"
+                );
+                return Err(AgentDriverError::InvalidRuntimeState);
+            }
+        }
+
+        log::info!(
+            "Ambient agent CLI lifecycle: event=harness_exit_attempt \
+             harness={harness_name} attempt=1 method=exit"
+        );
+        report_if_error!(
+            runner
+                .exit(foreground)
+                .await
+                .context("Failed to exit harness")
+        );
+
+        let resolved = futures::select! {
+            exit_code = command_handle => Some(exit_code),
+            _ = warpui::r#async::Timer::after(HARNESS_EXIT_FOLLOWUP_DELAY).fuse() => None,
+        };
+        if let Some(exit_code) = resolved {
+            let _ = escalation.on_event(ExitEscalationEvent::CommandExited);
+            return exit_code;
+        }
+
+        match escalation.on_event(ExitEscalationEvent::FollowupDeadlineElapsed) {
+            ExitEscalationAction::SendFollowup => {}
+            ExitEscalationAction::SendExit
+            | ExitEscalationAction::ForceKillAndFinish
+            | ExitEscalationAction::Finish
+            | ExitEscalationAction::Ignore => {
+                log::error!("Harness exit ladder missed follow-up transition for {harness_name}");
+                return Err(AgentDriverError::InvalidRuntimeState);
+            }
+        }
+
+        log::info!(
+            "Ambient agent CLI lifecycle: event=harness_exit_attempt \
+             harness={harness_name} attempt=2 method=exit_followup"
+        );
+        report_if_error!(
+            runner
+                .exit_followup(foreground)
+                .await
+                .context("Failed to send harness exit follow-up")
+        );
+
+        let resolved = futures::select! {
+            exit_code = command_handle => Some(exit_code),
+            _ = warpui::r#async::Timer::after(HARNESS_EXIT_FORCE_KILL_DELAY).fuse() => None,
+        };
+        if let Some(exit_code) = resolved {
+            let _ = escalation.on_event(ExitEscalationEvent::CommandExited);
+            return exit_code;
+        }
+
+        match escalation.on_event(ExitEscalationEvent::ForceKillDeadlineElapsed) {
+            ExitEscalationAction::ForceKillAndFinish => {}
+            ExitEscalationAction::SendExit
+            | ExitEscalationAction::SendFollowup
+            | ExitEscalationAction::Finish
+            | ExitEscalationAction::Ignore => {
+                log::error!("Harness exit ladder missed force-kill transition for {harness_name}");
+                return Err(AgentDriverError::InvalidRuntimeState);
+            }
+        }
+
+        log::warn!(
+            "Ambient agent CLI lifecycle: event=harness_exit_attempt \
+             harness={harness_name} attempt=3 method=timeout"
+        );
+        // The terminal model does not expose the shell's process group here, so the
+        // ladder ends with the bounded timeout rather than a force-kill.
+        Err(AgentDriverError::HarnessExitTimedOut {
+            harness: harness_name.to_owned(),
+        })
     }
 
     /// Configure the active terminal session with the specified profile.
@@ -1741,7 +2038,12 @@ impl AgentDriver {
                                 // Whether to keep the process alive after completion is controlled by
                                 // the `warp agent run --idle-on-complete[=<DURATION>]` flag.
                                 if let Some(idle_timeout) = me.idle_on_complete {
-                                    run_exit.end_run_after(idle_timeout, output_status);
+                                    if idle_timeout.is_zero() {
+                                        run_exit.cancel_idle_timeout();
+                                        run_exit.end_run_now(output_status);
+                                    } else {
+                                        run_exit.end_run_after(idle_timeout, output_status);
+                                    }
                                 } else {
                                     run_exit.end_run_now(output_status);
                                 }
@@ -1875,7 +2177,12 @@ impl AgentDriver {
                         | CLIAgentSessionStatus::Failed { .. }
                         | CLIAgentSessionStatus::Blocked { .. } => {
                             if let Some(idle_timeout) = me.idle_on_complete {
-                                harness_exit.end_run_after(idle_timeout, ());
+                                if idle_timeout.is_zero() {
+                                    harness_exit.cancel_idle_timeout();
+                                    harness_exit.end_run_now(());
+                                } else {
+                                    harness_exit.end_run_after(idle_timeout, ());
+                                }
                             } else {
                                 harness_exit.end_run_now(());
                             }
