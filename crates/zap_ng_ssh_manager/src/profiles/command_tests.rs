@@ -678,9 +678,11 @@ fn sftp_cannot_connect_without_a_host() {
 
 #[test]
 fn a_connection_made_again_attaches_to_the_zmx_session_it_was_in() {
-    let mut settings = ResolvedSettings::default();
-    settings.cwd = "/srv".into();
-    settings.zmx_session = "work".into();
+    let settings = ResolvedSettings {
+        cwd: "/srv".into(),
+        zmx_session: "work".into(),
+        ..Default::default()
+    };
     assert_eq!(
         reattach_after_login_line(&settings, "me-build log", true),
         " cd -- /srv; ZMX_SESSION_PREFIX= zmx attach 'me-build log'"

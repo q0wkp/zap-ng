@@ -7,12 +7,13 @@
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use command::blocking::Command;
 use warpui::integration::TestStep;
-use warpui::{async_assert, App, SingletonEntity, WindowId};
+use warpui::{App, SingletonEntity, WindowId, async_assert};
 use zap_ng_ssh_manager::profiles::{ForwardType, ForwardedPort, SessionState, TypedKind};
 
 use super::step::{first_view, press, shot, toolbar};
@@ -48,6 +49,8 @@ fn keygen(path: &Path) {
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "zap-ng-test", "-f"])
         .arg(path)
         .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .status()
         .expect("ssh-keygen runs");
     assert!(status.success(), "ssh-keygen made {}", path.display());
@@ -84,6 +87,8 @@ pub fn start_local_sshd(directory: &Path) {
         .arg("-E")
         .arg(directory.join("sshd.log"))
         .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .status()
         .expect("sshd runs");
     assert!(status.success(), "sshd started");
@@ -99,6 +104,8 @@ pub fn stop_local_sshd() {
         let _ = Command::new("kill")
             .arg(pid.trim())
             .stdin(Stdio::null())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
             .status();
     }
     let _ = std::fs::remove_dir_all(&sshd.directory);
@@ -295,7 +302,7 @@ pub fn typed_ssh_steps(tag: &str) -> Vec<TestStep> {
                     return;
                 };
                 let forward = forward.clone();
-                let sessions = app.read(|ctx| SshSessions::handle(ctx));
+                let sessions = app.read(SshSessions::handle);
                 sessions.update(app, |sessions, ctx| {
                     sessions.add_forward(terminal.id(), forward, ctx);
                 });

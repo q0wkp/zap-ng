@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use warpui::elements::Text;
 use warpui::Element;
+use warpui::elements::Text;
 
 use super::{
-    render_inline_block_list_banner, InlineBannerContent, InlineBannerIcon, InlineBannerStyle,
+    InlineBannerContent, InlineBannerIcon, InlineBannerStyle, render_inline_block_list_banner,
 };
 use crate::appearance::Appearance;
 

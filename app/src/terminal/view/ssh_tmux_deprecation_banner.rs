@@ -15,10 +15,10 @@ use warpui::platform::Cursor;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
+use crate::Appearance;
 use crate::terminal::model::session::SessionId;
 use crate::terminal::warpify::render::SSH_DOCS_URL;
 use crate::ui_components::icons::Icon;
-use crate::Appearance;
 
 #[derive(Clone, Debug)]
 pub enum SshTmuxDeprecationBannerAction {
@@ -99,7 +99,7 @@ impl View for SshTmuxDeprecationBanner {
         let learn_more = appearance
             .ui_builder()
             .link(
-                crate::t!("common-learn-more").into(),
+                crate::t!("common-learn-more"),
                 None,
                 Some(Box::new(|ctx| {
                     ctx.dispatch_typed_action(SshTmuxDeprecationBannerAction::LearnMore);

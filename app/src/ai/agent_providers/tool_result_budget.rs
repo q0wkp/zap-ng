@@ -64,12 +64,11 @@ pub fn fit(content: &str, limit: usize) -> Option<String> {
     if size <= limit {
         return None;
     }
-    if let Ok(mut value) = serde_json::from_str::<Value>(content) {
-        if value.is_object() || value.is_array() {
-            if let Some(cut) = fit_json(&mut value, limit) {
-                return Some(cut);
-            }
-        }
+    if let Ok(mut value) = serde_json::from_str::<Value>(content)
+        && (value.is_object() || value.is_array())
+        && let Some(cut) = fit_json(&mut value, limit)
+    {
+        return Some(cut);
     }
     Some(fit_text(content, limit))
 }

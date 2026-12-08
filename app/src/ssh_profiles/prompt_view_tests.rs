@@ -8,9 +8,9 @@ use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
 use warpui::platform::WindowStyle;
 use warpui::{App, EntityIdSet, WindowId, WindowInvalidation};
-use zap_ng_ssh_manager::profiles::askpass::AskpassReply;
-use zap_ng_ssh_manager::profiles::ChangedHostKey;
 use zap_ng_ssh_manager::SecretKind;
+use zap_ng_ssh_manager::profiles::ChangedHostKey;
+use zap_ng_ssh_manager::profiles::askpass::AskpassReply;
 
 use super::*;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
@@ -88,7 +88,7 @@ fn open_prompt(app: &mut App) -> (WindowId, ViewHandle<SshPromptView>) {
 
 /// Has ssh ask `question`, and returns where its answer arrives.
 fn ask(app: &mut App, question: Question) -> Receiver<AskpassReply> {
-    let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+    let askpass = app.read(SshAskpass::handle);
     askpass.update(app, |askpass, ctx| askpass.ask_for_test(question, ctx))
 }
 
@@ -486,11 +486,13 @@ fn changed_host_key(file: &std::path::Path) -> ChangedHostKey {
     }
 }
 
+type ChangedHostKeyAnswer = (u64, ChangedHostKeyChoice, Option<String>);
+
 /// Collects the answers about changed host keys.
-fn changed_answers(app: &mut App) -> Arc<Mutex<Vec<(u64, ChangedHostKeyChoice, Option<String>)>>> {
+fn changed_answers(app: &mut App) -> Arc<Mutex<Vec<ChangedHostKeyAnswer>>> {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let sink = seen.clone();
-    let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+    let askpass = app.read(SshAskpass::handle);
     app.update(|ctx| {
         ctx.subscribe_to_model(&askpass, move |_, event, _| {
             if let SshAskpassEvent::ChangedHostKeyAnswered {
@@ -514,7 +516,7 @@ fn a_changed_host_key_shows_both_keys_and_is_left_by_escape() {
         let contents = format!("web.lan ssh-ed25519 {KNOWN_KEY}\n");
         std::fs::write(&file, &contents).unwrap();
 
-        let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+        let askpass = app.read(SshAskpass::handle);
         let id = askpass.update(&mut app, |askpass, ctx| {
             askpass.ask_changed_host_key(changed_host_key(&file), "web".into(), ctx)
         });
@@ -554,7 +556,7 @@ fn a_changed_host_key_shows_both_keys_and_is_left_by_escape() {
 fn a_question_from_ssh_is_shown_before_a_changed_host_key() {
     App::test((), |mut app| async move {
         let (window_id, view) = open_prompt(&mut app);
-        let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+        let askpass = app.read(SshAskpass::handle);
         // The file is not there: the dialog then shows the new key alone.
         let id = askpass.update(&mut app, |askpass, ctx| {
             askpass.ask_changed_host_key(

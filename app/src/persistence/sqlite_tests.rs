@@ -16,8 +16,8 @@ use pathfinder_geometry::vector::Vector2F;
 use warp_core::features::FeatureFlag;
 
 use super::{
-    decode_path, deduplicate_events, encode_path, read_sqlite_data, save_app_state, setup_database,
-    take_prewarm_result, PrewarmState,
+    PrewarmState, decode_path, deduplicate_events, encode_path, read_sqlite_data, save_app_state,
+    setup_database, take_prewarm_result,
 };
 use crate::app_state::{
     AppState, CodePaneSnapShot, CodePaneTabSnapshot, LeafContents, LeafSnapshot, PaneNodeSnapshot,
@@ -31,8 +31,8 @@ use crate::persistence::{BlockCompleted, ModelEvent, PersistedDataScope};
 use crate::server::ids::ClientId;
 use crate::server_time::ServerTimestamp;
 use crate::tab::SelectedTabColor;
-use crate::terminal::model::block::SerializedBlock;
 use crate::terminal::ShellLaunchData;
+use crate::terminal::model::block::SerializedBlock;
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::workspace::tab_group::TabGroupId;
 

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use itertools::Itertools;
 use string_offset::{ByteOffset, CharCounter, CharOffset};
 

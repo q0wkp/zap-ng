@@ -7,10 +7,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use async_trait::async_trait;
-use futures::future::Either;
 use futures::StreamExt;
+use futures::future::Either;
 use instant::Instant;
 use warpui::r#async::Timer;
 

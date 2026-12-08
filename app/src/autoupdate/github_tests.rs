@@ -44,11 +44,15 @@ fn test_release_file_found_by_its_version() {
     }))
     .unwrap();
 
-    assert!(release
-        .find_asset(&appimage_name(release.version()))
-        .is_some());
-    assert!(release
-        .find_asset(&dmg_name(release.version(), true))
-        .is_some());
+    assert!(
+        release
+            .find_asset(&appimage_name(release.version()))
+            .is_some()
+    );
+    assert!(
+        release
+            .find_asset(&dmg_name(release.version(), true))
+            .is_some()
+    );
     assert!(release.find_asset("ZapNG-x86_64.AppImage").is_none());
 }

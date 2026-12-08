@@ -156,6 +156,12 @@ pub struct GistClient {
     takeover: Option<(GistNames, Takeover)>,
 }
 
+impl Default for GistClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GistClient {
     /// 创建新的 GistClient 实例。
     /// build 失败属于不可恢复的运行时错误（TLS backend 初始化失败等),宁可 panic

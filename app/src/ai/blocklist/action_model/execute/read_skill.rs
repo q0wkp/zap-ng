@@ -7,9 +7,9 @@
 use std::path::Path;
 
 use ai::agent::action_result::{AnyFileContent, FileContext};
+use ai::skills::SkillReference;
 #[cfg(feature = "local_fs")]
 use ai::skills::parse_skill;
-use ai::skills::SkillReference;
 use futures::future::{BoxFuture, FutureExt};
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
@@ -47,7 +47,7 @@ impl ReadSkillExecutor {
         &mut self,
         input: ExecuteActionInput,
         ctx: &mut ModelContext<Self>,
-    ) -> impl Into<AnyActionExecution> {
+    ) -> impl Into<AnyActionExecution> + use<> {
         let ExecuteActionInput { action, .. } = input;
         let AIAgentActionType::ReadSkill(ReadSkillRequest { skill: skill_ref }) = &action.action
         else {
@@ -102,33 +102,31 @@ impl ReadSkillExecutor {
         // `SkillReference::SkillPath(name)` 槽位(避免 proto schema 变更)。
         // 这里在 cache miss 时按 name 反查真实 SKILL.md 路径,覆盖 Skill 管理器
         // 能看到的所有 skill(文件 skill + bundled skill)。
-        if let SkillReference::Path(p) = skill_ref {
-            if let Some(candidate_name) = name_candidate(p) {
-                if let Some(skill) = manager.find_skill_by_name(candidate_name) {
-                    // Named lookups must not bypass a disabled bundled skill.
-                    let reference = manager.reference_for_skill_path(&skill.path);
-                    if manager
-                        .active_skill_by_reference_with_origin(&reference, &path_origin, ctx)
-                        .is_err()
-                    {
-                        return ActionExecution::Sync(
-                            ReadSkillResult::Error(format!("Skill not found: {:?}", skill_ref))
-                                .into(),
-                        );
-                    }
-                    send_telemetry_from_ctx!(
-                        SkillTelemetryEvent::Read {
-                            reference: skill_ref.clone(),
-                            name: Some(skill.name.clone()),
-                            scope: Some(skill.scope),
-                            provider: Some(skill.provider),
-                            error: false,
-                        },
-                        ctx
-                    );
-                    return success_execution(skill);
-                }
+        if let SkillReference::Path(p) = skill_ref
+            && let Some(candidate_name) = name_candidate(p)
+            && let Some(skill) = manager.find_skill_by_name(candidate_name)
+        {
+            // Named lookups must not bypass a disabled bundled skill.
+            let reference = manager.reference_for_skill_path(&skill.path);
+            if manager
+                .active_skill_by_reference_with_origin(&reference, &path_origin, ctx)
+                .is_err()
+            {
+                return ActionExecution::Sync(
+                    ReadSkillResult::Error(format!("Skill not found: {:?}", skill_ref)).into(),
+                );
             }
+            send_telemetry_from_ctx!(
+                SkillTelemetryEvent::Read {
+                    reference: skill_ref.clone(),
+                    name: Some(skill.name.clone()),
+                    scope: Some(skill.scope),
+                    provider: Some(skill.provider),
+                    error: false,
+                },
+                ctx
+            );
+            return success_execution(skill);
         }
 
         // Cache miss 兜底:对于 `SkillReference::Path` 形式的引用,
@@ -147,30 +145,27 @@ impl ReadSkillExecutor {
         // WASM 等无 fs 构建里 `extract_skill_parent_directory` / `parse_skill`
         // 不存在,自然也无从读盘。
         #[cfg(feature = "local_fs")]
-        if let SkillReference::Path(skill_path) = skill_ref {
-            if extract_skill_parent_directory(skill_path).is_ok() {
-                if let Some(path) = skill_path.to_local_path().map(Path::to_path_buf) {
-                    let skill_ref_for_async = skill_ref.clone();
-                    return ActionExecution::new_async(
-                        async move { parse_skill(&path) },
-                        move |parsed, _app| match parsed {
-                            Ok(skill) => {
-                                AIAgentActionResultType::ReadSkill(ReadSkillResult::Success {
-                                    content: FileContext::new(
-                                        skill.path.display_path(),
-                                        AnyFileContent::StringContent(skill.content.clone()),
-                                        skill.line_range.clone(),
-                                        None,
-                                    ),
-                                })
-                            }
-                            Err(err) => AIAgentActionResultType::ReadSkill(ReadSkillResult::Error(
-                                format!("Skill not found: {skill_ref_for_async:?} ({err})"),
-                            )),
-                        },
-                    );
-                }
-            }
+        if let SkillReference::Path(skill_path) = skill_ref
+            && extract_skill_parent_directory(skill_path).is_ok()
+            && let Some(path) = skill_path.to_local_path().map(Path::to_path_buf)
+        {
+            let skill_ref_for_async = skill_ref.clone();
+            return ActionExecution::new_async(
+                async move { parse_skill(&path) },
+                move |parsed, _app| match parsed {
+                    Ok(skill) => AIAgentActionResultType::ReadSkill(ReadSkillResult::Success {
+                        content: FileContext::new(
+                            skill.path.display_path(),
+                            AnyFileContent::StringContent(skill.content.clone()),
+                            skill.line_range.clone(),
+                            None,
+                        ),
+                    }),
+                    Err(err) => AIAgentActionResultType::ReadSkill(ReadSkillResult::Error(
+                        format!("Skill not found: {skill_ref_for_async:?} ({err})"),
+                    )),
+                },
+            );
         }
 
         send_telemetry_from_ctx!(

@@ -10,13 +10,13 @@
 //! date: 2026-05-26
 
 use warp_core::ui::appearance::Appearance;
+use warpui::Element;
 use warpui::elements::{
     Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, SavePosition,
     Shrinkable, Text,
 };
 use warpui::platform::Cursor;
-use warpui::Element;
 
 use crate::sftp_manager::browser::SftpBrowserAction;
 use crate::sftp_manager::types::{TransferDirection, TransferState, TransferTask};

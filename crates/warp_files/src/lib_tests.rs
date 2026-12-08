@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
-use async_channel::{unbounded, Receiver};
+use async_channel::{Receiver, unbounded};
 use warpui_core::r#async::block_on;
 use warpui_core::{App, ModelHandle};
 

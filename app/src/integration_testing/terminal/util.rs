@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use command::blocking::Command;
 use rand::distributions::Alphanumeric;
-use rand::{thread_rng, Rng};
+use rand::{Rng, thread_rng};
 use regex::Regex;
 use warp_core::command::ExitCode;
 

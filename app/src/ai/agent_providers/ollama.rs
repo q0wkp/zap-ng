@@ -15,7 +15,7 @@ use futures::StreamExt;
 use http_client::Client;
 use serde::Deserialize;
 
-use super::openai_compatible::{normalize_base_url, OpenAiCompatibleError};
+use super::openai_compatible::{OpenAiCompatibleError, normalize_base_url};
 use crate::settings::AgentProviderApiType;
 
 /// How many `api/show` requests run at once. Ollama is usually one local process.

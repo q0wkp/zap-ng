@@ -4,7 +4,7 @@
 use pathfinder_geometry::vector::vec2f;
 use warpui::platform::WindowStyle;
 use warpui::{App, EntityIdSet, WindowId, WindowInvalidation};
-use zap_ng_ssh_manager::profiles::{template_profile, Profile, TEMPLATE_PROFILE_ID};
+use zap_ng_ssh_manager::profiles::{Profile, TEMPLATE_PROFILE_ID, template_profile};
 use zap_ng_ssh_manager::{SecretKind, SshSecretStore};
 
 use super::*;
@@ -285,10 +285,12 @@ fn a_profile_is_hidden_and_deleted_with_its_secret() {
             assert!(profiles.document().profile("p-web").is_none());
             assert!(!profiles.document().is_hidden("p-web"));
         });
-        assert!(secrets
-            .get("p-web", SecretKind::Password)
-            .unwrap()
-            .is_none());
+        assert!(
+            secrets
+                .get("p-web", SecretKind::Password)
+                .unwrap()
+                .is_none()
+        );
         assert!(secrets.get("p-db", SecretKind::Password).unwrap().is_some());
         view.read(&app, |view, _| assert!(view.profile_row("p-web").is_none()));
 
@@ -480,12 +482,13 @@ fn connecting_and_editing_are_handed_to_the_workspace() {
                 other => panic!("unexpected action: {other:?}"),
             }
             // One read from ~/.ssh/config is not.
-            assert!(view
-                .workspace_action(
+            assert!(
+                view.workspace_action(
                     &SshProfilesPageAction::ClickProfile("openssh-config:bastion".into()),
                     app
                 )
-                .is_none());
+                .is_none()
+            );
 
             let new_from = |id: &str| match view
                 .workspace_action(&SshProfilesPageAction::NewProfileFrom(id.into()), app)

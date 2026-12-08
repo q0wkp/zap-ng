@@ -8,11 +8,12 @@ use std::collections::{HashMap, HashSet};
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::features::FeatureFlag;
 
+use crate::terminal::SizeInfo;
 use crate::terminal::event_listener::ChannelEventListener;
 use crate::terminal::model::ansi::{self, Handler};
 use crate::terminal::model::blockgrid::{BlockGrid, CursorDisplayPoint};
-use crate::terminal::model::grid::grid_handler::PerformResetGridChecks;
 use crate::terminal::model::grid::Dimensions;
+use crate::terminal::model::grid::grid_handler::PerformResetGridChecks;
 use crate::terminal::model::image_map::StoredImageMetadata;
 use crate::terminal::model::index::{Point, VisibleRow};
 use crate::terminal::model::kitty::{
@@ -21,7 +22,6 @@ use crate::terminal::model::kitty::{
 };
 use crate::terminal::model::secrets::ObfuscateSecrets;
 use crate::terminal::model::test_utils;
-use crate::terminal::SizeInfo;
 use crate::test_util::mock_blockgrid;
 
 #[test]
@@ -245,10 +245,12 @@ pub fn test_kitty_image_scaled_to_nothing_is_not_placed() {
         .expect("kitty action should be ignored");
 
     assert_eq!(block_grid.grid_handler().cursor_point(), Point::new(0, 0));
-    assert!(block_grid
-        .grid_handler()
-        .get_image_placement_data(1, 1)
-        .is_none());
+    assert!(
+        block_grid
+            .grid_handler()
+            .get_image_placement_data(1, 1)
+            .is_none()
+    );
 }
 
 /// An image stored without pixels has no aspect ratio to scale by, so placing it later must be
@@ -273,10 +275,12 @@ pub fn test_kitty_display_of_stored_image_without_pixels_is_ignored() {
         .expect("kitty action should be ignored");
 
     assert_eq!(block_grid.grid_handler().cursor_point(), Point::new(0, 0));
-    assert!(block_grid
-        .grid_handler()
-        .get_image_placement_data(1, 1)
-        .is_none());
+    assert!(
+        block_grid
+            .grid_handler()
+            .get_image_placement_data(1, 1)
+            .is_none()
+    );
 }
 
 /// A virtual placement is shown through placeholder cells, so it takes no room in the grid.
@@ -309,10 +313,12 @@ pub fn test_kitty_virtual_placement_is_not_placed_in_the_grid() {
         .expect("kitty image should be stored");
 
     assert_eq!(block_grid.grid_handler().cursor_point(), Point::new(0, 0));
-    assert!(block_grid
-        .grid_handler()
-        .get_image_placement_data(1, 1)
-        .is_none());
+    assert!(
+        block_grid
+            .grid_handler()
+            .get_image_placement_data(1, 1)
+            .is_none()
+    );
 }
 
 /// Places a 2x2-cell Kitty image at the cursor, leaving the cursor where it is.

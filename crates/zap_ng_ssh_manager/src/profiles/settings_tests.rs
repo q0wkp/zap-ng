@@ -107,8 +107,10 @@ fn proxy_ports_have_their_defaults() {
 
 #[test]
 fn a_blank_terminal_type_falls_back() {
-    let mut settings = ResolvedSettings::default();
-    settings.term = "  ".into();
+    let settings = ResolvedSettings {
+        term: "  ".into(),
+        ..Default::default()
+    };
     assert_eq!(settings.term_or_default(), "xterm-256color");
 }
 

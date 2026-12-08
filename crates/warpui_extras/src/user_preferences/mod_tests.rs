@@ -92,10 +92,12 @@ fn atomic_write_keeps_a_symbolic_link_and_replaces_its_target() {
 
     write_file_atomically(&link_path, b"second").expect("the write should succeed");
 
-    assert!(fs::symlink_metadata(&link_path)
-        .expect("failed to read the link")
-        .file_type()
-        .is_symlink());
+    assert!(
+        fs::symlink_metadata(&link_path)
+            .expect("failed to read the link")
+            .file_type()
+            .is_symlink()
+    );
     assert_eq!(
         fs::read(&real_path).expect("failed to read the file"),
         b"second"

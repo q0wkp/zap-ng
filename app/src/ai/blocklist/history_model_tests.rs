@@ -14,8 +14,8 @@ use warp_multi_agent_api as api;
 use warpui::{App, EntityId, ModelHandle};
 
 use super::{
-    convert_persisted_conversation_to_ai_conversation_with_metadata, AIConversationMetadata,
-    AIQueryHistoryOutputStatus, BlocklistAIHistoryModel, PersistedAIInput, PersistedAIInputType,
+    AIConversationMetadata, AIQueryHistoryOutputStatus, BlocklistAIHistoryModel, PersistedAIInput,
+    PersistedAIInputType, convert_persisted_conversation_to_ai_conversation_with_metadata,
 };
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::{AIConversation, AIConversationId, ConversationStatus};
@@ -25,19 +25,19 @@ use crate::ai::agent::{
     RenderableAIError, Shared, TransientNetworkErrorKind, UserQueryMode,
 };
 use crate::ai::ambient_agents::{
-    conversation_output_status_from_conversation, AmbientAgentTaskId, AmbientConversationStatus,
+    AmbientAgentTaskId, AmbientConversationStatus, conversation_output_status_from_conversation,
 };
-use crate::ai::blocklist::controller::RequestInput;
 use crate::ai::blocklist::ResponseStreamId;
+use crate::ai::blocklist::controller::RequestInput;
 use crate::ai::byop_readiness::{
     RepairRecord, RepairSource, RepairState, RepairStateStatus, ToolCallKey,
 };
 use crate::ai::llms::LLMId;
 use crate::input_suggestions::HistoryInputSuggestion;
+use crate::persistence::ModelEvent;
 use crate::persistence::model::{
     AgentConversation, AgentConversationData, AgentConversationRecord, PersistedAutoexecuteMode,
 };
-use crate::persistence::ModelEvent;
 use crate::terminal::model::session::SessionId;
 use crate::test_util::ai_agent_tasks::create_api_task;
 use crate::test_util::settings::initialize_settings_for_tests;
@@ -1753,11 +1753,11 @@ fn has_dangling_subagent_pair(task: &warp_multi_agent_api::Task) -> bool {
         .filter_map(|m| m.tool_call_result().map(|r| r.tool_call_id.as_str()))
         .collect();
     // A sub-agent call without its result.
-    let call_without_result = subagent_call_ids.iter().any(|id| !result_ids.contains(id));
+
     // A result for a sub-agent call that no longer exists. (Non-sub-agent tool
     // results, e.g. run_shell_command, are not tracked in `subagent_call_ids`
     // and so are correctly ignored here.)
-    call_without_result
+    subagent_call_ids.iter().any(|id| !result_ids.contains(id))
 }
 
 /// Helper: build + restore a conversation, find the root exchange holding
@@ -2183,7 +2183,7 @@ fn straddle_rewind_followup_requests_are_clean_and_durable() {
         let restored_tasks: Vec<warp_multi_agent_api::Task> = loop {
             match receiver.recv_timeout(Duration::from_secs(2)) {
                 Ok(ModelEvent::UpdateMultiAgentConversation { updated_tasks, .. }) => {
-                    break updated_tasks
+                    break updated_tasks;
                 }
                 Ok(_) => continue,
                 Err(_) => panic!("rewind must persist a task snapshot"),
@@ -2581,8 +2581,8 @@ fn statuses_after_stream_error(
         });
     });
     // Two steps: a tail-expression `lock()` temporary would outlive `derived` (E0597).
-    let result = std::mem::take(&mut *derived.lock().unwrap());
-    result
+
+    std::mem::take(&mut *derived.lock().unwrap())
 }
 
 /// A failure with a recovery scheduled moves the conversation to the

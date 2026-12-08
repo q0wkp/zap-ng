@@ -51,7 +51,7 @@ impl super::SecureStorage for SecureStorage {
         // The keychain is not asked for the keys of a service; `security` removes one item of
         // the service at a time and fails once none is left.
         for _ in 0..MAX_ITEMS_TO_REMOVE {
-            let removed = std::process::Command::new("/usr/bin/security")
+            let removed = command::blocking::Command::new("/usr/bin/security")
                 .args(["delete-generic-password", "-s", &self.service_name])
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())

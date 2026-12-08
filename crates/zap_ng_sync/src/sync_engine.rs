@@ -30,6 +30,12 @@ pub struct SyncEngine<C: GistOps> {
     client: C,
 }
 
+impl Default for SyncEngine<GistClient> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SyncEngine<GistClient> {
     /// 创建新的 SyncEngine 实例（使用真实 GistClient）
     pub fn new() -> Self {

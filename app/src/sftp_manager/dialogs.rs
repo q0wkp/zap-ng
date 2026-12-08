@@ -9,7 +9,7 @@
 //! author: logic
 //! date: 2026-05-26
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
@@ -23,7 +23,7 @@ use warpui::{Element, ViewHandle};
 
 use crate::editor::EditorView;
 use crate::sftp_manager::browser::SftpBrowserAction;
-use crate::sftp_manager::types::{format_size, Dialog, FileEntry, TransferDirection};
+use crate::sftp_manager::types::{Dialog, FileEntry, TransferDirection, format_size};
 
 /// 对话框最大宽度
 const DIALOG_MAX_WIDTH: f32 = 360.0;
@@ -183,6 +183,10 @@ fn render_cancel_button(
 /// 渲染描述性确认对话框（标题 + 描述 + 确认/取消按钮）
 ///
 /// 适用于删除确认、移动确认、覆盖确认等场景。
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the existing call signature."
+)]
 fn render_confirm_dialog(
     title: &str,
     description: &str,
@@ -536,8 +540,8 @@ fn render_file_details(
 
 /// 渲染移动对话框
 fn render_move_dialog(
-    source: &PathBuf,
-    target_dir: &PathBuf,
+    source: &Path,
+    target_dir: &Path,
     appearance: &Appearance,
     confirm_btn_state: MouseStateHandle,
     cancel_btn_state: MouseStateHandle,
@@ -567,9 +571,13 @@ fn render_move_dialog(
 }
 
 /// 渲染覆盖确认对话框
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the existing call signature."
+)]
 fn render_overwrite_confirm(
-    _source: &PathBuf,
-    target: &PathBuf,
+    _source: &Path,
+    target: &Path,
     _file_size: u64,
     direction: TransferDirection,
     appearance: &Appearance,

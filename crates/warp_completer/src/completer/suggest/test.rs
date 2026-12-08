@@ -10,7 +10,7 @@ use std::iter::FromIterator;
 use typed_path::TypedPathBuf;
 
 use super::{
-    suggestions, CompleterOptions, CompletionsFallbackStrategy, SuggestionResults, SuggestionType,
+    CompleterOptions, CompletionsFallbackStrategy, SuggestionResults, SuggestionType, suggestions,
 };
 use crate::completer::context::CompletionContext;
 use crate::completer::engine::EngineDirEntry;
@@ -19,12 +19,12 @@ use crate::completer::testing::{
     FakeCompletionContext, MockGeneratorContext, MockPathCompletionContext,
 };
 use crate::meta::Span;
+use crate::signatures::CommandRegistry;
 use crate::signatures::testing::{
     add_content_signature, cd_signature, create_test_command_registry,
     enum_then_path_option_signature, fuzzy_signature, git_signature, java_signature, ls_signature,
     npm_signature, signature_with_empty_positional, test_signature,
 };
-use crate::signatures::CommandRegistry;
 
 #[cfg(unix)]
 mod unix_constants {
@@ -888,7 +888,9 @@ pub fn test_equal_sign_flag_does_not_bleed_variadic_suggestions() {
     eq_results.sort();
     assert_eq!(
         eq_results,
-        vec!["eight", "five", "four", "nine", "one", "seven", "six", "three", "two"]
+        vec![
+            "eight", "five", "four", "nine", "one", "seven", "six", "three", "two"
+        ]
     );
 }
 

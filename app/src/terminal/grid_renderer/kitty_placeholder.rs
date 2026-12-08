@@ -8,13 +8,13 @@ use std::collections::HashMap;
 use warpui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
 use warpui::elements::CornerRadius;
 use warpui::geometry::rect::RectF;
-use warpui::geometry::vector::{vec2f, Vector2F};
+use warpui::geometry::vector::{Vector2F, vec2f};
 use warpui::image_cache::{AnimatedImageBehavior, CacheOption, FitType, Image, ImageCache};
 use warpui::{AppContext, ClipBounds, PaintContext, SingletonEntity};
 
 use crate::terminal::model::cell::Cell;
 use crate::terminal::model::image_map::StoredImageMetadata;
-use crate::terminal::model::kitty_placeholder::{image_rect_in_box, PlaceholderCell};
+use crate::terminal::model::kitty_placeholder::{PlaceholderCell, image_rect_in_box};
 
 /// Placeholder cells next to each other in a grid row that show neighbouring columns of one row
 /// of an image, and so can be drawn as one piece of it.

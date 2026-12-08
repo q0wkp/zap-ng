@@ -14,7 +14,7 @@ use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
 use typed_path::{TypedPath, TypedPathBuf};
 use warp_command_signatures::{IconType, PathSuggestionType};
-use warp_util::path::{expand_session_home, ShellFamily, HOME_DIR_ENV_VAR_PREFIX};
+use warp_util::path::{HOME_DIR_ENV_VAR_PREFIX, ShellFamily, expand_session_home};
 
 use crate::completer::context::{PathCompletionContext, PathSeparators};
 use crate::completer::matchers::MatchStrategy;

@@ -4,10 +4,10 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warpui_core::r#async::LocalBoxFuture;
 use warpui_core::integration::TestDriver;
 use warpui_core::keymap::{CustomTag, Keystroke};
 pub use warpui_core::platform::app::*;
-use warpui_core::r#async::LocalBoxFuture;
 use warpui_core::{AppContext, AssetProvider};
 
 use super::AsInnerMut;

@@ -11,6 +11,7 @@ use itertools::Itertools;
 use warpui::{App, Entity, ModelHandle, SingletonEntity};
 
 use super::QueueDependency;
+use crate::NetworkStatus;
 use crate::ai::facts::{AIFact, AIMemory, CloudAIFactModel};
 use crate::cloud_object::model::actions::{
     ObjectAction, ObjectActionHistory, ObjectActionSubtype, ObjectActionType,
@@ -31,9 +32,8 @@ use crate::server::sync_queue::{
 };
 use crate::system::SystemStats;
 use crate::test_util::assert_eventually;
-use crate::workflows::workflow::{Argument, ArgumentType, Workflow};
 use crate::workflows::CloudWorkflowModel;
-use crate::NetworkStatus;
+use crate::workflows::workflow::{Argument, ArgumentType, Workflow};
 
 #[derive(Default)]
 struct Events(Vec<SyncQueueEvent>);
@@ -1568,9 +1568,11 @@ fn test_sync_queue_bulk_generic_string_object_update_waits_for_matching_create()
                 sync_queue.queue_dependencies().get(&update_b_id).unwrap(),
                 &HashSet::<QueueDependency>::new()
             );
-            assert!(!sync_queue
-                .in_flight_bulk_create_objects
-                .contains_key(&bulk_create_id));
+            assert!(
+                !sync_queue
+                    .in_flight_bulk_create_objects
+                    .contains_key(&bulk_create_id)
+            );
             let queued_revision = sync_queue.queue().iter().find_map(|(_, item)| match item {
                 QueueItem::UpdateAIFact { id, revision, .. }
                     if *id == SyncId::ClientId(client_id_b) =>

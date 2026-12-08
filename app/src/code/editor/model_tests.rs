@@ -11,8 +11,8 @@ use vec1::vec1;
 use warp_editor::content::buffer::{InitialBufferState, SelectionOffsets};
 use warp_editor::multiline::MultilineString;
 use warp_util::content_version::ContentVersion;
-use warpui::text::point::Point;
 use warpui::App;
+use warpui::text::point::Point;
 
 use super::*;
 use crate::code::editor::line::EditorLineLocation;
@@ -940,10 +940,10 @@ async fn compute_diff_and_expand(app: &mut App, editor: &ModelHandle<CodeEditorM
     app.update(|ctx| {
         let mut diff_tx = Some(diff_tx);
         ctx.subscribe_to_model(editor, move |_, event, _| {
-            if let CodeEditorModelEvent::DiffUpdated = event {
-                if let Some(tx) = diff_tx.take() {
-                    let _ = tx.send(());
-                }
+            if let CodeEditorModelEvent::DiffUpdated = event
+                && let Some(tx) = diff_tx.take()
+            {
+                let _ = tx.send(());
             }
         });
 

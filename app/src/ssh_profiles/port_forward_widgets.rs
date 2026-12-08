@@ -6,6 +6,7 @@
 //! stopped it, the buttons that start, stop, restart and remove it, and what its ssh printed.
 
 use warp_core::ui::theme::color::internal_colors;
+use warpui::EntityId;
 use warpui::color::ColorU;
 use warpui::elements::{
     ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, CornerRadius,
@@ -16,7 +17,6 @@ use warpui::fonts::{Properties, Weight};
 use warpui::platform::Cursor;
 use warpui::ui_components::components::UiComponent;
 use warpui::units::IntoPixels;
-use warpui::EntityId;
 use zap_ng_ssh_manager::profiles::{ForwardStatus, ForwardType};
 
 use super::port_forwards::Entry;

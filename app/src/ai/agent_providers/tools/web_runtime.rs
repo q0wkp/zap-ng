@@ -27,14 +27,14 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
-use base64::engine::general_purpose::STANDARD as BASE64;
+use anyhow::{Context, Result, bail};
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use reqwest::StatusCode;
 use reqwest::header::{ACCEPT, ACCEPT_LANGUAGE, CONTENT_LENGTH, CONTENT_TYPE, USER_AGENT};
 use reqwest::redirect::Policy;
-use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::exa;
 
@@ -164,10 +164,10 @@ fn validate_url_not_internal(url_str: &str) -> Result<()> {
     let host = parsed.host_str().context("URL has no host")?;
 
     // 如果 host 已经是 IP 字面量，直接检查。
-    if let Ok(ip) = host.parse::<IpAddr>() {
-        if is_blocked_ip(ip) {
-            bail!("URL targets a blocked IP address range");
-        }
+    if let Ok(ip) = host.parse::<IpAddr>()
+        && is_blocked_ip(ip)
+    {
+        bail!("URL targets a blocked IP address range");
     }
 
     // 额外解析 hostname，尽早发现指向内部 IP 的 DNS 结果。这里使用端口 0，
@@ -321,14 +321,10 @@ async fn response_to_fetch_output(
         .headers()
         .get(CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
+        && let Ok(len) = len_str.parse::<usize>()
+        && len > MAX_RESPONSE_SIZE
     {
-        if let Ok(len) = len_str.parse::<usize>() {
-            if len > MAX_RESPONSE_SIZE {
-                bail!(
-                    "Response too large (Content-Length {len} > {MAX_RESPONSE_SIZE} bytes limit)"
-                );
-            }
-        }
+        bail!("Response too large (Content-Length {len} > {MAX_RESPONSE_SIZE} bytes limit)");
     }
 
     let bytes = resp.bytes().await.context("read response body")?;

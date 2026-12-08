@@ -13,14 +13,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::{vec2f, Vector2F};
+use pathfinder_geometry::vector::{Vector2F, vec2f};
 use warpui::event::Event;
 use warpui::integration::TestStep;
-use warpui::{async_assert, App, SingletonEntity, TypedActionView, View, ViewContext, WindowId};
-use zap_ng_ssh_manager::profiles::{
-    template_profile, ChangedHostKey, ChangedHostKeyChoice, Profile, Question, SshPrompt, TreeRowId,
-};
+use warpui::{App, SingletonEntity, TypedActionView, View, ViewContext, WindowId, async_assert};
 use zap_ng_ssh_manager::SecretKind;
+use zap_ng_ssh_manager::profiles::{
+    ChangedHostKey, ChangedHostKeyChoice, Profile, Question, SshPrompt, TreeRowId, template_profile,
+};
 
 use super::seed::*;
 use crate::integration_testing::view_getters::workspace_view;
@@ -35,13 +35,13 @@ use crate::ssh_profiles::session::prepare_connection;
 use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
 use crate::ssh_profiles::test_support::MemorySecretStore;
 use crate::ssh_profiles::tree_view::{ConfirmationChoice, SshProfileTree, SshProfileTreeAction};
-use crate::ssh_profiles::zmx_sessions::{installed_locally, ZmxHost, ZmxHostState, ZmxListing};
+use crate::ssh_profiles::zmx_sessions::{ZmxHost, ZmxHostState, ZmxListing, installed_locally};
 use crate::ssh_profiles::{
     SshAskpass, SshEditTarget, SshProfileEditor, SshProfileSelector, SshProfileSelectorAction,
     SshProfiles, SshPromptView, SshSessionToolbar, SshSessions, UsernameRequest, ZmxSessions,
 };
-use crate::terminal::zmx::{self, SessionInfo};
 use crate::terminal::TerminalView;
+use crate::terminal::zmx::{self, SessionInfo};
 use crate::workspace::{Workspace, WorkspaceAction};
 
 /// How long a view is given to draw a change (a menu placed by the position of its row
@@ -246,7 +246,7 @@ pub fn resize_window(width: f32, height: f32) -> TestStep {
 pub fn seed_profiles() -> TestStep {
     TestStep::new("Seed the SSH profiles")
         .with_action(|app, window_id, _| {
-            let profiles = app.read(|ctx| SshProfiles::handle(ctx));
+            let profiles = app.read(SshProfiles::handle);
             profiles.update(app, |profiles, ctx| {
                 profiles.set_secret_store(Box::new(MemorySecretStore::default()));
                 profiles.update(ctx, |document| *document = seed_document());
@@ -279,7 +279,7 @@ fn clear_profiles() -> TestStep {
             if let Some(home) = dirs::home_dir() {
                 let _ = std::fs::remove_file(home.join(".ssh").join("config"));
             }
-            let profiles = app.read(|ctx| SshProfiles::handle(ctx));
+            let profiles = app.read(SshProfiles::handle);
             profiles.update(app, |profiles, ctx| {
                 profiles.update(ctx, |document| *document = Default::default());
                 profiles.update_state(ctx, |state| {
@@ -911,7 +911,7 @@ fn ask_and_decline(
     let mut steps = vec![
         TestStep::new(&format!("ssh asks: {name}"))
             .with_action(move |app, _, _| {
-                let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+                let askpass = app.read(SshAskpass::handle);
                 askpass.update(app, |askpass, ctx| {
                     // The answer is not waited for: the question is declined below.
                     let _ = askpass.ask_for_test(question.clone(), ctx);
@@ -927,7 +927,7 @@ fn ask_and_decline(
     steps.push(
         TestStep::new(&format!("Decline: {name}"))
             .with_action(move |app, _, _| {
-                let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+                let askpass = app.read(SshAskpass::handle);
                 askpass.update(app, |askpass, ctx| askpass.answer(id, None, false, ctx));
             })
             .set_post_step_pause(SETTLE),
@@ -1100,7 +1100,7 @@ pub fn changed_host_key_steps(tag: &str) -> Vec<TestStep> {
     vec![
         TestStep::new("ssh refuses a changed host key")
             .with_action(|app, _, _| {
-                let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+                let askpass = app.read(SshAskpass::handle);
                 askpass.update(app, |askpass, ctx| {
                     askpass.ask_changed_host_key(
                         ChangedHostKey {
@@ -1121,7 +1121,7 @@ pub fn changed_host_key_steps(tag: &str) -> Vec<TestStep> {
         shot(tag, "prompt-08-changed-host-key"),
         TestStep::new("Stay disconnected")
             .with_action(|app, _, _| {
-                let askpass = app.read(|ctx| SshAskpass::handle(ctx));
+                let askpass = app.read(SshAskpass::handle);
                 askpass.update(app, |askpass, ctx| {
                     if let Some(id) = askpass.first_changed_host_key().map(|question| question.id) {
                         askpass.choose_changed_host_key(id, ChangedHostKeyChoice::Disconnect, ctx);
@@ -1158,7 +1158,7 @@ pub fn session_toolbar_steps(tag: &str) -> Vec<TestStep> {
                     log::error!("ssh profiles ui: no connection for the session toolbar");
                     return;
                 };
-                let sessions = app.read(|ctx| SshSessions::handle(ctx));
+                let sessions = app.read(SshSessions::handle);
                 sessions.update(app, |sessions, ctx| {
                     sessions.show_open_for_test(&terminal, connection, ctx);
                 });
@@ -1180,7 +1180,7 @@ pub fn session_toolbar_steps(tag: &str) -> Vec<TestStep> {
                 let Some(terminal) = first_view::<TerminalView>(app, window_id) else {
                     return;
                 };
-                let sessions = app.read(|ctx| SshSessions::handle(ctx));
+                let sessions = app.read(SshSessions::handle);
                 sessions.update(app, |sessions, ctx| {
                     sessions.show_in_zmx_for_test(terminal.id(), "api", ctx);
                 });
@@ -1198,7 +1198,7 @@ pub fn session_toolbar_steps(tag: &str) -> Vec<TestStep> {
                     log::error!("ssh profiles ui: the session toolbar has no zmx host");
                     return;
                 };
-                let zmx = app.read(|ctx| ZmxSessions::handle(ctx));
+                let zmx = app.read(ZmxSessions::handle);
                 let state = ZmxHostState {
                     listing: ZmxListing::Loaded(remote_zmx_sessions()),
                     ..Default::default()
@@ -1231,7 +1231,7 @@ pub fn session_toolbar_steps(tag: &str) -> Vec<TestStep> {
                 let Some(terminal) = first_view::<TerminalView>(app, window_id) else {
                     return;
                 };
-                let sessions = app.read(|ctx| SshSessions::handle(ctx));
+                let sessions = app.read(SshSessions::handle);
                 sessions.update(app, |sessions, ctx| {
                     sessions.show_ended_for_test(terminal.id(), ctx);
                 });
@@ -1276,7 +1276,7 @@ fn remote_zmx_sessions() -> Vec<SessionInfo> {
 fn show_zmx_sessions(host: ZmxHost, sessions: Vec<SessionInfo>) -> TestStep {
     TestStep::new("Show the zmx sessions of a host")
         .with_action(move |app, _, _| {
-            let zmx = app.read(|ctx| ZmxSessions::handle(ctx));
+            let zmx = app.read(ZmxSessions::handle);
             let state = ZmxHostState {
                 listing: ZmxListing::Loaded(sessions.clone()),
                 ..Default::default()
@@ -1289,7 +1289,7 @@ fn show_zmx_sessions(host: ZmxHost, sessions: Vec<SessionInfo>) -> TestStep {
 
 /// Runs `zmx` on this computer with `args`, the names taken as they are.
 fn run_local_zmx(args: &[&str]) {
-    let status = std::process::Command::new("zmx")
+    let status = command::blocking::Command::new("zmx")
         .args(args)
         .env("ZMX_SESSION_PREFIX", "")
         .env_remove("ZMX_SESSION")
@@ -1346,7 +1346,7 @@ pub fn tree_zmx_steps(tag: &str) -> Vec<TestStep> {
                     LOCAL_ZMX_SESSIONS[1],
                     now - 7200,
                 ));
-                let zmx = app.read(|ctx| ZmxSessions::handle(ctx));
+                let zmx = app.read(ZmxSessions::handle);
                 let state = ZmxHostState {
                     listing: ZmxListing::Loaded(sessions),
                     ..Default::default()
@@ -1387,7 +1387,7 @@ pub fn tree_zmx_steps(tag: &str) -> Vec<TestStep> {
         press(&["escape"]),
         TestStep::new("Show a host that cannot be reached")
             .with_action(|app, _, _| {
-                let zmx = app.read(|ctx| ZmxSessions::handle(ctx));
+                let zmx = app.read(ZmxSessions::handle);
                 let state = ZmxHostState {
                     listing: ZmxListing::Failed(
                         "ssh: connect to host web-1.example.com port 2222: Operation timed out"

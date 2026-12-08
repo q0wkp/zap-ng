@@ -118,8 +118,13 @@ pub enum NotificationSendError {
 impl NotificationSendError {
     pub fn notifications_error_banner_title(&self) -> &str {
         match self {
-            NotificationSendError::PermissionsDenied | NotificationSendError::PermissionsNotYetGranted => "ZapNG tried to send you a notification for the last block but does not have permission.",
-            NotificationSendError::Other { .. } => "ZapNG tried to send you a notification for the last block, but something went wrong.",
+            NotificationSendError::PermissionsDenied
+            | NotificationSendError::PermissionsNotYetGranted => {
+                "ZapNG tried to send you a notification for the last block but does not have permission."
+            }
+            NotificationSendError::Other { .. } => {
+                "ZapNG tried to send you a notification for the last block, but something went wrong."
+            }
         }
     }
 }

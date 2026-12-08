@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use zap_ng_plugin::{discover, HostDirs, HostServices, Origin, PluginHost};
+use zap_ng_plugin::{HostDirs, HostServices, Origin, PluginHost, discover};
 
 #[derive(Default)]
 struct Keychain {

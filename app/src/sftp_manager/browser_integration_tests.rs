@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
-use warpui::platform::WindowStyle;
 use warpui::TypedActionView;
+use warpui::platform::WindowStyle;
 
 use super::browser::{SftpBrowserAction, SftpBrowserView};
 use super::sftp_backend::{InMemorySftpBackend, SftpBackend};
@@ -123,7 +123,10 @@ fn test_connected_state_with_mock_backend() {
                 "应处于 Connected 状态"
             );
             assert_eq!(v.entries.len(), 2, "应列出 2 个文件");
-            assert!(v.current_path == PathBuf::from("/"), "当前路径应为 /");
+            assert!(
+                v.current_path == std::path::Path::new("/"),
+                "当前路径应为 /"
+            );
         });
     });
 }
@@ -337,7 +340,7 @@ fn test_go_up_from_subdirectory() {
 
         view.read(&app, |v, _| {
             assert!(
-                v.current_path == PathBuf::from("/")
+                v.current_path == std::path::Path::new("/")
                     || v.entries.iter().any(|e| e.name == "subdir"),
                 "GoUp 应返回上级目录"
             );

@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use channel_versions::VersionInfo;
 
 /// Where the update comes from, as the user gave it.
@@ -33,10 +33,10 @@ impl Source {
         if let Some(path) = text.strip_prefix("file://") {
             return Some(Self::File(PathBuf::from(path)));
         }
-        if let Some(rest) = text.strip_prefix("~/") {
-            if let Some(home) = dirs::home_dir() {
-                return Some(Self::File(home.join(rest)));
-            }
+        if let Some(rest) = text.strip_prefix("~/")
+            && let Some(home) = dirs::home_dir()
+        {
+            return Some(Self::File(home.join(rest)));
         }
         Some(Self::File(PathBuf::from(text)))
     }
@@ -77,10 +77,10 @@ pub fn version_in_name(name: &str) -> String {
         return stem.to_owned();
     };
     for system in ["-macos-", "-linux-"] {
-        if let Some((version, _)) = rest.rsplit_once(system) {
-            if !version.is_empty() {
-                return version.to_owned();
-            }
+        if let Some((version, _)) = rest.rsplit_once(system)
+            && !version.is_empty()
+        {
+            return version.to_owned();
         }
     }
     rest.to_owned()

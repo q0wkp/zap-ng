@@ -8,7 +8,7 @@ use byte_unit::Byte;
 use instant::Duration;
 use serde::{Deserialize, Serialize};
 use warpui::keymap::ContextPredicate;
-use warpui::{id, AppContext};
+use warpui::{AppContext, id};
 
 use crate::editor::{InteractionState, ReplicaId};
 

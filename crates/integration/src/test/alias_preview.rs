@@ -11,8 +11,8 @@ use warp::integration_testing::view_getters::single_terminal_view_for_tab;
 use warpui_core::async_assert_eq;
 use warpui_core::integration::TestStep;
 
-use crate::util::{write_rc_files_for_test, ShellRcType};
 use crate::Builder;
+use crate::util::{ShellRcType, write_rc_files_for_test};
 
 /// A command that starts with an alias shows its expansion under it, in the input while it is
 /// typed and in its block once it ran, while the command itself stays as typed. Takes

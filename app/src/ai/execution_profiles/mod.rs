@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added per-profile prompt overrides for BYOP models, defaulting to automatic; renamed the Warp and Zap names to ZapNG.
 pub use cloud_object_models::{
-    prompt_overrides, AIExecutionProfile, ActionPermission, AskUserQuestionPermission,
-    CloudAIExecutionProfile, CloudAIExecutionProfileModel, ComputerUsePermission,
-    WriteToPtyPermission, DEFAULT_COMMAND_EXECUTION_ALLOWLIST,
+    AIExecutionProfile, ActionPermission, AskUserQuestionPermission, CloudAIExecutionProfile,
+    CloudAIExecutionProfileModel, ComputerUsePermission, DEFAULT_COMMAND_EXECUTION_ALLOWLIST,
+    WriteToPtyPermission, prompt_overrides,
 };
 use markdown_parser::{FormattedTextFragment, FormattedTextInline};
 use warp_core::features::FeatureFlag;
@@ -199,7 +199,7 @@ impl StringModel for AIExecutionProfile {
         QueueItem::UpdateAIExecutionProfile {
             model: object.model().clone().into(),
             id: object.id,
-            revision: revision_ts.or_else(|| object.metadata.revision.clone()),
+            revision: revision_ts.or(object.metadata.revision),
         }
     }
 

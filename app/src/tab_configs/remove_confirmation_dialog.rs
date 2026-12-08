@@ -20,7 +20,7 @@ use warpui::{
 
 use crate::appearance::Appearance;
 use crate::report_error;
-use crate::ui_components::dialog::{dialog_styles, Dialog};
+use crate::ui_components::dialog::{Dialog, dialog_styles};
 use crate::view_components::action_button::{
     ActionButton, DangerPrimaryTheme, KeystrokeSource, NakedTheme,
 };
@@ -118,7 +118,7 @@ impl View for RemoveTabConfigConfirmationDialog {
 
         let dialog = Dialog::new(
             title,
-            Some(crate::t!("tab-configs-remove-body").into()),
+            Some(crate::t!("tab-configs-remove-body")),
             UiComponentStyles {
                 width: Some(DIALOG_WIDTH),
                 ..dialog_styles(appearance)

@@ -10,21 +10,21 @@ use settings::{RespectUserSyncSetting, SyncToCloud};
 use warpui::{App, ModelHandle};
 
 use super::*;
-use crate::auth::{AuthManager, AuthStateProvider, UserUid, TEST_USER_UID};
+use crate::auth::{AuthManager, AuthStateProvider, TEST_USER_UID, UserUid};
 use crate::cloud_object::model::actions::ObjectActions;
 use crate::cloud_object::model::generic_string_model::GenericStringModel;
 use crate::cloud_object::model::view::{
-    CloudViewModel, EditorState, UpdateTimestamp, EDITOR_TIMEOUT_DURATION_MINUTES,
+    CloudViewModel, EDITOR_TIMEOUT_DURATION_MINUTES, EditorState, UpdateTimestamp,
 };
 use crate::cloud_object::{
     CloudObjectMetadata, CloudObjectPermissions, CloudObjectStatuses, CloudObjectSyncStatus, Owner,
 };
-use crate::drive::folders::CloudFolderModel;
 use crate::drive::DriveIndexVariant;
+use crate::drive::folders::CloudFolderModel;
 use crate::features::FeatureFlag;
 use crate::notebooks::CloudNotebookModel;
 use crate::server::ids::{ClientId, ServerId};
-use crate::settings::{init_and_register_user_preferences, Preference};
+use crate::settings::{Preference, init_and_register_user_preferences};
 use crate::system::SystemStats;
 use crate::workspaces::team::Team;
 use crate::workspaces::user_profiles::UserProfiles;
@@ -700,15 +700,19 @@ fn test_shared_object_in_unshared_folder() {
             assert!(!notebook.is_trashed(cloud_model));
 
             // Check that iteration APIs include the notebook where it's expected.
-            assert!(cloud_model
-                .active_cloud_objects_in_space(Space::Shared, ctx)
-                .any(|obj| obj.uid() == notebook.uid()));
-            assert!(cloud_model
-                .active_cloud_objects_in_location_without_descendents(
-                    CloudObjectLocation::Space(Space::Shared),
-                    ctx
-                )
-                .any(|obj| obj.uid() == notebook.uid()));
+            assert!(
+                cloud_model
+                    .active_cloud_objects_in_space(Space::Shared, ctx)
+                    .any(|obj| obj.uid() == notebook.uid())
+            );
+            assert!(
+                cloud_model
+                    .active_cloud_objects_in_location_without_descendents(
+                        CloudObjectLocation::Space(Space::Shared),
+                        ctx
+                    )
+                    .any(|obj| obj.uid() == notebook.uid())
+            );
             assert_eq!(
                 cloud_model
                     .trashed_cloud_objects_in_space(Space::Shared, ctx)

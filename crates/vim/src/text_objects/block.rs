@@ -61,15 +61,14 @@ where
     // to remove that from the range. When the block holds nothing but padding with a single
     // newline, e.g. `{\n}`, that newline was already removed as trailing padding, so the range
     // stays empty instead of starting past its end.
-    if preserve_leading_padding {
-        if let Some((i, _)) = buffer
+    if preserve_leading_padding
+        && let Some((i, _)) = buffer
             .chars_at(block_start)
             .ok()?
             .take_while(|c| c.is_whitespace())
             .find_position(|c| *c == '\n')
-        {
-            block_start = (block_start + i + 1).min(block_end);
-        }
+    {
+        block_start = (block_start + i + 1).min(block_end);
     }
 
     Some(block_start..block_end)

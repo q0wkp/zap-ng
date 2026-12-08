@@ -27,7 +27,7 @@ use crate::ai::execution_profiles::profiles::{
     AIExecutionProfilesModel, AIExecutionProfilesModelEvent, ClientProfileId,
 };
 use crate::ai::execution_profiles::prompt_overrides::{
-    menu_choices, PromptChoice, PromptOverrides, PromptSlot,
+    PromptChoice, PromptOverrides, PromptSlot, menu_choices,
 };
 use crate::ai::execution_profiles::{AIExecutionProfile, ActionPermission, WriteToPtyPermission};
 use crate::ai::llms::{LLMId, LLMInfo, LLMPreferences, LLMPreferencesEvent};

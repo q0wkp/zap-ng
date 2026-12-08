@@ -11,6 +11,10 @@ use crate::{
 
 /// A cloud object from the server.
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Keep the existing by-value variant types."
+)]
 pub enum ServerCloudObject {
     Notebook(ServerNotebook),
     Workflow(Box<ServerWorkflow>),

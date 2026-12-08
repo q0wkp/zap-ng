@@ -10,11 +10,11 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use warpui::ViewContext;
 use warpui::clipboard::ClipboardContent;
 use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
-use warpui::ViewContext;
 
-use super::{defer_call, work_dir, DeferredCall, Plugins};
+use super::{DeferredCall, Plugins, defer_call, work_dir};
 use crate::workspace::Workspace;
 
 pub(super) const PLUGIN_ID: &str = "import-zap";
@@ -408,8 +408,8 @@ fn removal_dialog(errors: usize, command: String) -> AlertDialogWithCallbacks<Ap
 /// name ZapNG reads: the tab the left panel showed, which Zap named `ZapDrive`. To be called
 /// before the database is opened.
 pub(super) fn rename_database_values() {
-    use diesel::connection::SimpleConnection as _;
     use diesel::Connection as _;
+    use diesel::connection::SimpleConnection as _;
 
     let path = crate::persistence::database_file_path();
     if !path.is_file() {

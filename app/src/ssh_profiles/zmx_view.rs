@@ -172,18 +172,18 @@ pub fn render_detail(
         if let Some(content) = content.take() {
             stack.add_child(content);
         }
-        if state.is_hovered() {
-            if let Some(tool_tip) = tool_tip.take() {
-                stack.add_positioned_overlay_child(
-                    tool_tip,
-                    OffsetPositioning::offset_from_parent(
-                        vec2f(0., -4.),
-                        ParentOffsetBounds::WindowByPosition,
-                        ParentAnchor::TopLeft,
-                        ChildAnchor::BottomLeft,
-                    ),
-                );
-            }
+        if state.is_hovered()
+            && let Some(tool_tip) = tool_tip.take()
+        {
+            stack.add_positioned_overlay_child(
+                tool_tip,
+                OffsetPositioning::offset_from_parent(
+                    vec2f(0., -4.),
+                    ParentOffsetBounds::WindowByPosition,
+                    ParentAnchor::TopLeft,
+                    ChildAnchor::BottomLeft,
+                ),
+            );
         }
         stack.finish()
     })

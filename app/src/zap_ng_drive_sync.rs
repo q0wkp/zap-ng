@@ -12,20 +12,20 @@ use cloud_object_client::ObjectClient;
 use settings::Setting;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 use zap_ng_drive_client::DriveObjectClient;
+use zap_ng_sync::SyncPlatform;
 use zap_ng_sync::store::encrypted::EncryptedStore;
 use zap_ng_sync::store::gist::GistStore;
 use zap_ng_sync::store::s3::{S3Config, S3Store};
 use zap_ng_sync::store::webdav::{WebDavConfig, WebDavStore};
 use zap_ng_sync::store::{AnyStore, StoreError};
-use zap_ng_sync::SyncPlatform;
 
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::server::cloud_objects::listener::Listener;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::sync_queue::{QueueItem, SyncQueue};
 use crate::settings::{
-    CloudSyncSettings, CloudSyncTokenStore, DriveSyncBackend, DRIVE_GIST_TOKEN_KEY,
-    DRIVE_PASSPHRASE_KEY, DRIVE_S3_SECRET_KEY, DRIVE_WEBDAV_PASSWORD_KEY,
+    CloudSyncSettings, CloudSyncTokenStore, DRIVE_GIST_TOKEN_KEY, DRIVE_PASSPHRASE_KEY,
+    DRIVE_S3_SECRET_KEY, DRIVE_WEBDAV_PASSWORD_KEY, DriveSyncBackend,
 };
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;

@@ -25,8 +25,8 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Local};
-use genai::chat::{ChatOptions, ChatRequest, ToolCall, Usage};
 use genai::Client;
+use genai::chat::{ChatOptions, ChatRequest, ToolCall, Usage};
 use serde_json::Value;
 
 /// What a captured call was made for.

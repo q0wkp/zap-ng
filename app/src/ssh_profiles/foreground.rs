@@ -110,7 +110,7 @@ pub struct TerminalMode {
 
 /// The mode of the terminal whose pseudo-terminal is `fd`.
 pub fn terminal_mode(fd: i32) -> Option<TerminalMode> {
-    use nix::sys::termios::{tcgetattr, LocalFlags};
+    use nix::sys::termios::{LocalFlags, tcgetattr};
     let termios = tcgetattr(fd).ok()?;
     // SAFETY: both only read the terminal's foreground group and session.
     let (group, shell) = unsafe { (libc::tcgetpgrp(fd), libc::tcgetsid(fd)) };

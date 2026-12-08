@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
-use warp_core::{send_telemetry_from_ctx, HostId, SessionId};
+use warp_core::{HostId, SessionId, send_telemetry_from_ctx};
 use warp_util::standardized_path::StandardizedPath;
 use warpui::{ModelContext, SingletonEntity};
 

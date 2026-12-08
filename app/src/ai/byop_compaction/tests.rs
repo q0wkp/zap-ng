@@ -9,12 +9,12 @@
 
 use warp_multi_agent_api as api;
 
-use super::algorithm::{prune_decisions, select, turns, MessageRef, Role, ToolOutputRef};
-use super::commit::{commit_summarization, SummarySource};
+use super::algorithm::{MessageRef, Role, ToolOutputRef, prune_decisions, select, turns};
+use super::commit::{SummarySource, commit_summarization};
 use super::config::CompactionConfig;
 use super::consts::*;
-use super::overflow::{auto_compaction_threshold, needs_auto_compaction, usable, ModelLimit};
-use super::prompt::{build_continue_message, build_prompt, SUMMARY_TEMPLATE};
+use super::overflow::{ModelLimit, auto_compaction_threshold, needs_auto_compaction, usable};
+use super::prompt::{SUMMARY_TEMPLATE, build_continue_message, build_prompt};
 use super::token::estimate;
 use crate::ai::agent::conversation::{AIConversation, AIConversationId};
 

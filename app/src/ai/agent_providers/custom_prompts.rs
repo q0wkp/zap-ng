@@ -15,7 +15,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use anyhow::{bail, Context as _};
+use anyhow::{Context as _, bail};
 use minijinja::{Environment, Error, ErrorKind, Value};
 
 /// The name prefix under which custom files are visible to the template environment.

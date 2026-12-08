@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use itertools::Itertools;
-use testing::{assert_rows_equal, ToRows as _};
+use testing::{ToRows as _, assert_rows_equal};
 
 use super::*;
 use crate::model::char_or_str::CharOrStr;

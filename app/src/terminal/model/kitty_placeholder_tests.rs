@@ -27,9 +27,11 @@ fn rgb(r: u8, g: u8, b: u8) -> Color {
 
 #[test]
 fn diacritics_are_numbered_in_code_point_order() {
-    assert!(ROW_COLUMN_DIACRITICS
-        .windows(2)
-        .all(|pair| pair[0] < pair[1]));
+    assert!(
+        ROW_COLUMN_DIACRITICS
+            .windows(2)
+            .all(|pair| pair[0] < pair[1])
+    );
     assert_eq!(diacritic_value('\u{0305}'), Some(0));
     assert_eq!(diacritic_value('\u{030D}'), Some(1));
     assert_eq!(diacritic_value('\u{0483}'), Some(30));

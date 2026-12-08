@@ -37,7 +37,7 @@ fn test_decrypt_invalid_base64() {
 #[test]
 fn test_decrypt_data_too_short() {
     // 8 bytes < 12 bytes (nonce size)
-    let short = BASE64.encode(&[0u8; 8]);
+    let short = BASE64.encode([0u8; 8]);
     let result = decrypt(TEST_TOKEN, &short);
     assert!(result.is_err());
 }

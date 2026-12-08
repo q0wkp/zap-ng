@@ -4,13 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: limited the paste binding tests to Linux after Windows support was dropped; renamed the Warp and Zap names to ZapNG.
 
+use warpui::App;
 use warpui::keymap::{EditableBinding, Keystroke, Trigger};
 use warpui::platform::OperatingSystem;
-use warpui::App;
 
 use crate::terminal;
 #[cfg(target_os = "linux")]
-use crate::util::bindings::{custom_tag_to_keystroke, CustomAction};
+use crate::util::bindings::{CustomAction, custom_tag_to_keystroke};
 use crate::util::bindings::{keybinding_name_to_display_string, trigger_to_keystroke};
 use crate::workspace::WorkspaceAction;
 

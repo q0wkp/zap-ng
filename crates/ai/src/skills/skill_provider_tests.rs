@@ -9,8 +9,8 @@ use warp_util::remote_path::RemotePath;
 use warp_util::standardized_path::StandardizedPath;
 
 use super::{
-    get_provider_for_path, home_skills_path, provider_parent_directory_for_skills_root,
-    SkillProvider,
+    SkillProvider, get_provider_for_path, home_skills_path,
+    provider_parent_directory_for_skills_root,
 };
 
 #[test]

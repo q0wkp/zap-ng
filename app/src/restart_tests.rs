@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use instant::Instant;
 
 use super::*;
 
@@ -9,9 +11,11 @@ use super::*;
 fn the_command_runs_only_after_the_process_has_ended() {
     let dir = tempfile::tempdir().unwrap();
     let marker = dir.path().join("started");
-    let mut waited_for = std::process::Command::new("sleep")
+    let mut waited_for = command::blocking::Command::new("sleep")
         .arg("1")
         .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .spawn()
         .unwrap();
 

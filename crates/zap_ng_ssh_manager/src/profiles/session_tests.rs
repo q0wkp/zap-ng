@@ -37,11 +37,13 @@ fn open(setup: SessionSetup) -> (Session, Instant) {
 
 #[test]
 fn the_setup_follows_the_profile() {
-    let mut settings = ResolvedSettings::default();
-    settings.scripts = vec![script("", "date"), script("$ ", "uptime")];
-    settings.cwd = "/srv".into();
-    settings.behavior_on_session_end = SessionEndBehavior::Keep;
-    settings.clear_service_messages_on_connect = false;
+    let settings = ResolvedSettings {
+        scripts: vec![script("", "date"), script("$ ", "uptime")],
+        cwd: "/srv".into(),
+        behavior_on_session_end: SessionEndBehavior::Keep,
+        clear_service_messages_on_connect: false,
+        ..Default::default()
+    };
     let setup = SessionSetup::of(&settings);
     assert_eq!(setup.after_login.as_deref(), Some("date;  cd -- /srv"));
     assert_eq!(setup.behavior, SessionEndBehavior::Keep);
@@ -84,13 +86,15 @@ fn opening_clears_the_connection_log_when_the_profile_says_so() {
 #[test]
 fn scripts_that_wait_are_typed_when_their_output_shows_and_the_others_with_the_line_after_login() {
     let now = Instant::now();
-    let mut settings = ResolvedSettings::default();
-    settings.clear_service_messages_on_connect = false;
-    settings.scripts = vec![
-        script("", "date"),
-        script("Password:", "secret"),
-        script("", "late"),
-    ];
+    let settings = ResolvedSettings {
+        clear_service_messages_on_connect: false,
+        scripts: vec![
+            script("", "date"),
+            script("Password:", "secret"),
+            script("", "late"),
+        ],
+        ..Default::default()
+    };
     let mut session = Session::new(SessionSetup::of(&settings));
     session.command_started();
     assert!(session.output(b"Welcome\r\n", now, prompt).is_empty());
@@ -344,7 +348,7 @@ fn the_form_for_a_forward_reads_its_ports() {
 fn a_connection_lists_each_forward_once() {
     let configured = ForwardedPort::default();
     let mut forwards = Forwards::new(&[configured.clone(), configured.clone()]);
-    assert_eq!(forwards.active(), [configured.clone()]);
+    assert_eq!(forwards.active(), std::slice::from_ref(&configured));
     // The description does not make it another forward.
     let described = ForwardedPort {
         description: "web".into(),

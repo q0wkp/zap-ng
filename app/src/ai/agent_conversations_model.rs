@@ -12,8 +12,8 @@ use itertools::Itertools;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use warp_cli::agent::Harness;
 use warp_core::features::FeatureFlag;
-use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::WarpTheme;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::color::ColorU;
 use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity, WindowId};
 
@@ -741,45 +741,42 @@ impl AgentConversationsModel {
         restore_layout: Option<RestoreConversationLayout>,
     ) -> Option<WorkspaceAction> {
         // A conversation a terminal view holds is navigated to where it is.
-        if let Some(conversation_id) = entry.identity.local_conversation_id {
-            if let Some(nav_data) = self
+        if let Some(conversation_id) = entry.identity.local_conversation_id
+            && let Some(nav_data) = self
                 .conversations
                 .get(&conversation_id)
                 .map(|metadata| &metadata.nav_data)
-            {
-                return Some(WorkspaceAction::RestoreOrNavigateToConversation {
-                    conversation_id,
-                    window_id: nav_data.window_id,
-                    pane_view_locator: nav_data.pane_view_locator,
-                    terminal_view_id: nav_data.terminal_view_id,
-                    restore_layout,
-                });
-            }
+        {
+            return Some(WorkspaceAction::RestoreOrNavigateToConversation {
+                conversation_id,
+                window_id: nav_data.window_id,
+                pane_view_locator: nav_data.pane_view_locator,
+                terminal_view_id: nav_data.terminal_view_id,
+                restore_layout,
+            });
         }
 
-        if let Some(task_id) = entry.identity.ambient_agent_task_id {
-            if self
+        if let Some(task_id) = entry.identity.ambient_agent_task_id
+            && self
                 .tasks
                 .get(&task_id)
                 .is_some_and(|task| task.session_id.is_some())
-            {
-                return Some(WorkspaceAction::OpenAmbientAgentSession { task_id });
-            }
+        {
+            return Some(WorkspaceAction::OpenAmbientAgentSession { task_id });
         }
 
-        if let Some(conversation_id) = entry.identity.local_conversation_id {
-            if !entry.backing.has_cloud_data
+        if let Some(conversation_id) = entry.identity.local_conversation_id
+            && (!entry.backing.has_cloud_data
                 || entry.backing.has_local_persisted_data
-                || entry.backing.has_loaded_conversation
-            {
-                return Some(WorkspaceAction::RestoreOrNavigateToConversation {
-                    conversation_id,
-                    window_id: None,
-                    pane_view_locator: None,
-                    terminal_view_id: None,
-                    restore_layout,
-                });
-            }
+                || entry.backing.has_loaded_conversation)
+        {
+            return Some(WorkspaceAction::RestoreOrNavigateToConversation {
+                conversation_id,
+                window_id: None,
+                pane_view_locator: None,
+                terminal_view_id: None,
+                restore_layout,
+            });
         }
 
         entry

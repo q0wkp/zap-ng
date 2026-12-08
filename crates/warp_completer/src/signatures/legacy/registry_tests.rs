@@ -8,7 +8,7 @@ use warp_core::channel::Channel;
 
 use crate::completer::testing::FakeCompletionContext;
 use crate::completer::{CompletionContext, TopLevelCommandCaseSensitivity};
-use crate::signatures::registry::{SignatureResult, MAX_CACHEABLE_COMMAND_LEN};
+use crate::signatures::registry::{MAX_CACHEABLE_COMMAND_LEN, SignatureResult};
 use crate::signatures::testing::{create_test_command_registry, git_signature, test_signature};
 
 /// A minimal signature with the given `name`, for exercising `SignatureCache` boundary

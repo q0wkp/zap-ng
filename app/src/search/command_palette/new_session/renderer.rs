@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warpui::Element;
 use warpui::elements::{Container, Flex, Highlight, ParentElement, Text};
 use warpui::fonts::{Properties, Weight};
-use warpui::Element;
 
 use super::new_session_option::NewSessionOption;
 use crate::appearance::Appearance;

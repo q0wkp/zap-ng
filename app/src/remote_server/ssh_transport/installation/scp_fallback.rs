@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{anyhow, Context as _};
+use anyhow::{Context as _, anyhow};
 use remote_server::setup::{self, RemotePlatform};
 use remote_server::transport::{Error, ReleaseDownloadError};
 use warpui::r#async::FutureExt as _;

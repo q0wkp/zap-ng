@@ -51,16 +51,20 @@ fn items_go_back_only_to_the_endpoint_and_model_that_produced_them() {
         1,
         "a trailing slash names the same endpoint"
     );
-    assert!(decode(
-        &data,
-        &ReasoningScope::new("https://api.openai.com/v1/", "gpt-5-mini")
-    )
-    .is_empty());
-    assert!(decode(
-        &data,
-        &ReasoningScope::new("https://proxy.example/v1/", "gpt-5")
-    )
-    .is_empty());
+    assert!(
+        decode(
+            &data,
+            &ReasoningScope::new("https://api.openai.com/v1/", "gpt-5-mini")
+        )
+        .is_empty()
+    );
+    assert!(
+        decode(
+            &data,
+            &ReasoningScope::new("https://proxy.example/v1/", "gpt-5")
+        )
+        .is_empty()
+    );
 }
 
 #[test]

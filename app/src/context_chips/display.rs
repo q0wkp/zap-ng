@@ -21,7 +21,7 @@ use warpui::{
 
 use super::display_chip::{DisplayChip, DisplayChipConfig, PromptDisplayChipEvent};
 use super::prompt_type::PromptType;
-use super::{git_line_changes_from_chips, ChipResult, ContextChipKind};
+use super::{ChipResult, ContextChipKind, git_line_changes_from_chips};
 use crate::ai::blocklist::agent_view::AgentViewController;
 use crate::ai::blocklist::{
     BlocklistAIContextModel, BlocklistAIHistoryEvent, BlocklistAIHistoryModel,
@@ -31,8 +31,8 @@ use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
 use crate::appearance::Appearance;
 use crate::completer::SessionContext;
 use crate::context_chips::display_chip::{
-    render_udi_chip, udi_tooltip_positioning, DisplayChipAction, PromptChipShellCommand,
-    UdiChipConfig, CHIP_MARGIN_RIGHT,
+    CHIP_MARGIN_RIGHT, DisplayChipAction, PromptChipShellCommand, UdiChipConfig, render_udi_chip,
+    udi_tooltip_positioning,
 };
 use crate::remote_server::manager::RemoteServerManager;
 use crate::settings::{InputSettings, SshSettings};
@@ -498,10 +498,10 @@ impl View for PromptDisplay {
             }
             if chip.should_render(app) {
                 row.add_child(ChildView::new(display_chip).finish());
-                if matches!(chip.chip_kind(), ContextChipKind::Ssh) {
-                    if let Some(extension_chip) = ssh_extension_chip.take() {
-                        row.add_child(extension_chip);
-                    }
+                if matches!(chip.chip_kind(), ContextChipKind::Ssh)
+                    && let Some(extension_chip) = ssh_extension_chip.take()
+                {
+                    row.add_child(extension_chip);
                 }
             }
         });

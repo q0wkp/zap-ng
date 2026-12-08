@@ -20,8 +20,8 @@ use warp_core::execution_mode::AppExecutionMode;
 use warp_core::features::FeatureFlag;
 use warp_core::send_telemetry_from_ctx;
 use warp_core::ui::appearance::Appearance;
-use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::WarpTheme;
+use warp_core::ui::theme::color::internal_colors;
 use warp_multi_agent_api::response_event::stream_finished;
 use warp_multi_agent_api::response_event::stream_finished::TokenUsage;
 use warp_multi_agent_api::{self as api};
@@ -32,8 +32,8 @@ use super::api::ServerConversationToken;
 use super::task::helper::*;
 use super::task::transaction::{SavedTask, Transaction};
 use super::task::{
-    derive_todo_lists_from_root_task, ExtractMessagesError, Task, TaskId, TaskMessageContext,
-    UpdateTaskError, UpgradeOptimisticTaskError,
+    ExtractMessagesError, Task, TaskId, TaskMessageContext, UpdateTaskError,
+    UpgradeOptimisticTaskError, derive_todo_lists_from_root_task,
 };
 use super::task_store::TaskStore;
 use super::{
@@ -43,8 +43,8 @@ use super::{
     ServerOutputId, Shared, SuggestedLoggingId, Suggestions,
 };
 use crate::ai::agent::api::convert_conversation::{
-    compute_time_to_first_token_ms_from_messages, proto_timestamp_to_local_datetime,
-    ConvertToExchanges,
+    ConvertToExchanges, compute_time_to_first_token_ms_from_messages,
+    proto_timestamp_to_local_datetime,
 };
 use crate::ai::agent::comment::CodeReview;
 use crate::ai::agent::icons::{
@@ -66,17 +66,17 @@ use crate::ai::blocklist::{
 use crate::ai::byop_readiness::RepairStateStatus;
 use crate::code_review::CodeReviewTelemetryEvent;
 use crate::notebooks::NotebookId;
+use crate::persistence::ModelEvent;
 use crate::persistence::model::{
     AgentConversationData, ConversationUsageMetadata, ModelTokenUsage, PersistedAutoexecuteMode,
     ToolUsageMetadata,
 };
-use crate::persistence::ModelEvent;
 use crate::terminal::general_settings::GeneralSettings;
 use crate::terminal::model::block::{
     AgentInteractionMetadata, AgentViewVisibility, BlockId, SerializedAIMetadata, SerializedBlock,
 };
 use crate::ui_components::icons::Icon;
-use crate::{report_error, BlocklistAIHistoryModel, GlobalResourceHandlesProvider};
+use crate::{BlocklistAIHistoryModel, GlobalResourceHandlesProvider, report_error};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TodoStatus {
@@ -505,17 +505,18 @@ impl AIConversation {
             let forked_from_server_conversation_token = data
                 .forked_from_server_conversation_token
                 .map(ServerConversationToken::new);
-            let artifacts: Vec<Artifact> =
-                data.artifacts_json
-                    .and_then(|json| {
-                        serde_json::from_str(&json)
-                            .map_err(|e| {
-                                report_error!(anyhow::Error::new(e)
-                                    .context("Failed to deserialize artifacts"))
-                            })
-                            .ok()
-                    })
-                    .unwrap_or_default();
+            let artifacts: Vec<Artifact> = data
+                .artifacts_json
+                .and_then(|json| {
+                    serde_json::from_str(&json)
+                        .map_err(|e| {
+                            report_error!(
+                                anyhow::Error::new(e).context("Failed to deserialize artifacts")
+                            )
+                        })
+                        .ok()
+                })
+                .unwrap_or_default();
             let parent_agent_id = data.parent_agent_id;
             let agent_name = data.agent_name;
             let parent_conversation_id = data
@@ -959,7 +960,7 @@ impl AIConversation {
     pub fn new_exchange_ids_for_response(
         &self,
         stream_id: &ResponseStreamId,
-    ) -> impl Iterator<Item = AIAgentExchangeId> + '_ {
+    ) -> impl Iterator<Item = AIAgentExchangeId> + '_ + use<'_> {
         self.added_exchanges_by_response
             .get(stream_id)
             .into_iter()
@@ -1126,19 +1127,16 @@ impl AIConversation {
                     message: AIAgentOutputMessageType::Action(action),
                     ..
                 } = message
+                    && &action.id == action_id
+                    && let super::AIAgentActionType::CreateDocuments(
+                        super::CreateDocumentsRequest { documents },
+                    ) = &action.action
                 {
-                    if &action.id == action_id {
-                        if let super::AIAgentActionType::CreateDocuments(
-                            super::CreateDocumentsRequest { documents },
-                        ) = &action.action
-                        {
-                            let titles = documents
-                                .iter()
-                                .map(|doc| doc.title.clone())
-                                .collect::<Vec<_>>();
-                            return Some(titles);
-                        }
-                    }
+                    let titles = documents
+                        .iter()
+                        .map(|doc| doc.title.clone())
+                        .collect::<Vec<_>>();
+                    return Some(titles);
                 }
             }
         }
@@ -1217,11 +1215,9 @@ impl AIConversation {
         }
 
         // Check if conversation was never continued (no user queries in any exchange)
-        let never_continued = self
-            .root_task_exchanges()
-            .all(|exchange| !exchange.has_user_query());
 
-        never_continued
+        self.root_task_exchanges()
+            .all(|exchange| !exchange.has_user_query())
     }
 
     /// Returns true if this conversation should be unconditionally excluded
@@ -1431,23 +1427,22 @@ impl AIConversation {
         for artifact in &mut self.artifacts {
             if let Artifact::Plan {
                 document_uid: doc_uid,
-                notebook_uid: ref mut nb_uid,
+                notebook_uid: nb_uid,
                 ..
             } = artifact
+                && doc_uid == &document_uid
             {
-                if doc_uid == &document_uid {
-                    *nb_uid = Some(notebook_uid);
-                    let updated_artifact = artifact.clone();
-                    self.write_updated_conversation_state(ctx);
-                    if let Some(terminal_surface_id) = terminal_surface_id {
-                        ctx.emit(BlocklistAIHistoryEvent::UpdatedConversationArtifacts {
-                            terminal_surface_id,
-                            conversation_id: self.id,
-                            artifact: updated_artifact,
-                        });
-                    }
-                    return;
+                *nb_uid = Some(notebook_uid);
+                let updated_artifact = artifact.clone();
+                self.write_updated_conversation_state(ctx);
+                if let Some(terminal_surface_id) = terminal_surface_id {
+                    ctx.emit(BlocklistAIHistoryEvent::UpdatedConversationArtifacts {
+                        terminal_surface_id,
+                        conversation_id: self.id,
+                        artifact: updated_artifact,
+                    });
                 }
+                return;
             }
         }
     }
@@ -1645,19 +1640,22 @@ impl AIConversation {
             .modify_task(&task_id, |task| task.append_source_messages(messages))
             .ok_or(UpdateConversationError::TaskNotFound)??;
         if let Err(e) = self.send_updated_conversation_state_for_byop_preflight(ctx) {
-            if let Some(rollback_result) = self.task_store.modify_task(&task_id, |task| {
+            match self.task_store.modify_task(&task_id, |task| {
                 task.remove_source_messages_by_ids(&message_ids)
             }) {
-                if let Err(rollback_error) = rollback_result {
-                    log::error!(
-                        "[byop-readiness] failed to roll back preflight messages after \
+                Some(rollback_result) => {
+                    if let Err(rollback_error) = rollback_result {
+                        log::error!(
+                            "[byop-readiness] failed to roll back preflight messages after \
                          persistence error: {rollback_error:?}"
+                        );
+                    }
+                }
+                _ => {
+                    log::error!(
+                        "[byop-readiness] failed to find task while rolling back preflight messages"
                     );
                 }
-            } else {
-                log::error!(
-                    "[byop-readiness] failed to find task while rolling back preflight messages"
-                );
             }
             return Err(e);
         }
@@ -1744,10 +1742,9 @@ impl AIConversation {
             if let Some(idx) = added_exchanges
                 .iter()
                 .position(|new_exchange| new_exchange.exchange_id == exchange_id)
+                && let Err(Size0Error) = added_exchanges.remove(idx)
             {
-                if let Err(Size0Error) = added_exchanges.remove(idx) {
-                    response_entries_to_remove.push(stream_id.clone());
-                }
+                response_entries_to_remove.push(stream_id.clone());
             }
         }
         for response_id in response_entries_to_remove.into_iter() {
@@ -1761,10 +1758,10 @@ impl AIConversation {
                 .then(|| task.id().clone())
         });
 
-        if let Some(task_id) = task_id {
-            if let Some(exchange) = self.task_store.remove_task_exchange(&task_id, exchange_id) {
-                return Ok(exchange);
-            }
+        if let Some(task_id) = task_id
+            && let Some(exchange) = self.task_store.remove_task_exchange(&task_id, exchange_id)
+        {
+            return Ok(exchange);
         }
         Err(UpdateConversationError::ExchangeNotFound)
     }
@@ -2477,9 +2474,7 @@ impl AIConversation {
                             terminal_surface_id,
                         });
 
-                        for AddedExchange {
-                            ref mut task_id, ..
-                        } in self
+                        for AddedExchange { task_id, .. } in self
                             .added_exchanges_by_response
                             .get_mut(response_stream_id)
                             .ok_or(UpdateConversationError::NoPendingRequest)?
@@ -3607,23 +3602,23 @@ impl AIConversation {
             if let Some(tool_call) = message.tool_call() {
                 // Check if this is a moved-messages subtask (summarization subagent).
                 // If so, extract its command blocks here to maintain chronological order.
-                if let Some(subagent) = tool_call.subagent() {
-                    if subagent.is_summarization() {
-                        let subtask_id = TaskId::new(subagent.task_id.clone());
-                        if let Some(subtask) = self.task_store.get(&subtask_id) {
-                            if let Some(subtask_source) = subtask.source() {
-                                // Recursively extract from subtask (in case of nested summarization).
-                                self.extract_command_blocks_from_messages(
-                                    &subtask_source.messages,
-                                    message_id_to_exchange,
-                                    command_blocks,
-                                    seen_command_ids,
-                                );
-                            }
-                        }
-                        // Don't process this message further - it's just a subagent call.
-                        continue;
+                if let Some(subagent) = tool_call.subagent()
+                    && subagent.is_summarization()
+                {
+                    let subtask_id = TaskId::new(subagent.task_id.clone());
+                    if let Some(subtask) = self.task_store.get(&subtask_id)
+                        && let Some(subtask_source) = subtask.source()
+                    {
+                        // Recursively extract from subtask (in case of nested summarization).
+                        self.extract_command_blocks_from_messages(
+                            &subtask_source.messages,
+                            message_id_to_exchange,
+                            command_blocks,
+                            seen_command_ids,
+                        );
                     }
+                    // Don't process this message further - it's just a subagent call.
+                    continue;
                 }
 
                 // Extract from RunShellCommand tool calls.
@@ -3636,101 +3631,92 @@ impl AIConversation {
                     // Find the corresponding tool call result in this message set.
                     if let Some((cmd_result, result_message_id, result_proto_ts)) =
                         tool_call_results.get(tool_call_id.as_str())
-                    {
-                        if let Some(api::run_shell_command_result::Result::CommandFinished(
+                        && let Some(api::run_shell_command_result::Result::CommandFinished(
                             api::ShellCommandFinished {
                                 command_id,
                                 output: command_output,
                                 exit_code,
                             },
                         )) = &cmd_result.result
-                        {
-                            // Track the command_id so attachment/context blocks for the
-                            // same command are skipped (RunShellCommand blocks have
-                            // better timestamps).
-                            if !command_id.is_empty() {
-                                seen_command_ids.insert(command_id.clone());
-                            }
+                    {
+                        // Track the command_id so attachment/context blocks for the
+                        // same command are skipped (RunShellCommand blocks have
+                        // better timestamps).
+                        if !command_id.is_empty() {
+                            seen_command_ids.insert(command_id.clone());
+                        }
 
-                            // start_ts: use the tool call message's proto timestamp, since
-                            // ShellCommandFinished here has no block timestamps.
-                            let start_ts = message
-                                .timestamp
-                                .as_ref()
-                                .map(|ts| proto_timestamp_to_local_datetime(ts.seconds, ts.nanos));
-                            if start_ts.is_none() {
-                                report_error!(
-                                    "RunShellCommand tool call message has no timestamp",
-                                    extra: { "message_id" => %message_id }
-                                );
-                            }
+                        // start_ts: use the tool call message's proto timestamp, since
+                        // ShellCommandFinished here has no block timestamps.
+                        let start_ts = message
+                            .timestamp
+                            .as_ref()
+                            .map(|ts| proto_timestamp_to_local_datetime(ts.seconds, ts.nanos));
+                        if start_ts.is_none() {
+                            report_error!(
+                                "RunShellCommand tool call message has no timestamp",
+                                extra: { "message_id" => %message_id }
+                            );
+                        }
 
-                            // completed_ts: use the earlier of (1) the exchange start_time for
-                            // the exchange containing the result message (from CurrentTime input
-                            // context) and (2) the result message's proto timestamp.
-                            let completed_ts = {
-                                let exchange_ts = message_id_to_exchange
-                                    .get(*result_message_id)
-                                    .map(|exchange| exchange.start_time);
-                                match (*result_proto_ts, exchange_ts) {
-                                    (Some(proto_ts), Some(exchange_ts)) => {
-                                        Some(proto_ts.min(exchange_ts))
-                                    }
-                                    (Some(proto_ts), None) => Some(proto_ts),
-                                    (None, Some(exchange_ts)) => Some(exchange_ts),
-                                    (None, None) => None,
+                        // completed_ts: use the earlier of (1) the exchange start_time for
+                        // the exchange containing the result message (from CurrentTime input
+                        // context) and (2) the result message's proto timestamp.
+                        let completed_ts = {
+                            let exchange_ts = message_id_to_exchange
+                                .get(*result_message_id)
+                                .map(|exchange| exchange.start_time);
+                            match (*result_proto_ts, exchange_ts) {
+                                (Some(proto_ts), Some(exchange_ts)) => {
+                                    Some(proto_ts.min(exchange_ts))
                                 }
-                            };
-
-                            command_blocks.push(CommandBlockInfo {
-                                command: command.clone(),
-                                output: command_output.clone(),
-                                exit_code: ExitCode::from(*exit_code),
-                                ai_metadata: Some(
-                                    serde_json::to_string(&Some(
-                                        Into::<SerializedAIMetadata>::into(
-                                            AgentInteractionMetadata::new_hidden(
-                                                tool_call_id.clone().into(),
-                                                self.id(),
-                                            ),
-                                        ),
-                                    ))
-                                    .unwrap_or_default(),
-                                ),
-                                block_id: None,
-                                requested_command_action_id: Some(tool_call_id.clone().into()),
-                                subagent_task_id: None,
-                                // Use the tool call message ID (not the result message ID)
-                                // so that to_serialized_blocklist_items looks up the exchange
-                                // where the command was initiated — the right exchange for PWD
-                                // and the start_ts fallback.
-                                message_id: message_id.clone(),
-                                start_ts,
-                                completed_ts,
-                            });
-                            if let Some(index) = command_blocks.len().checked_sub(1) {
-                                run_shell_command_block_indices_by_id
-                                    .insert(command_id.clone(), index);
+                                (Some(proto_ts), None) => Some(proto_ts),
+                                (None, Some(exchange_ts)) => Some(exchange_ts),
+                                (None, None) => None,
                             }
+                        };
+
+                        command_blocks.push(CommandBlockInfo {
+                            command: command.clone(),
+                            output: command_output.clone(),
+                            exit_code: ExitCode::from(*exit_code),
+                            ai_metadata: Some(
+                                serde_json::to_string(&Some(Into::<SerializedAIMetadata>::into(
+                                    AgentInteractionMetadata::new_hidden(
+                                        tool_call_id.clone().into(),
+                                        self.id(),
+                                    ),
+                                )))
+                                .unwrap_or_default(),
+                            ),
+                            block_id: None,
+                            requested_command_action_id: Some(tool_call_id.clone().into()),
+                            subagent_task_id: None,
+                            // Use the tool call message ID (not the result message ID)
+                            // so that to_serialized_blocklist_items looks up the exchange
+                            // where the command was initiated — the right exchange for PWD
+                            // and the start_ts fallback.
+                            message_id: message_id.clone(),
+                            start_ts,
+                            completed_ts,
+                        });
+                        if let Some(index) = command_blocks.len().checked_sub(1) {
+                            run_shell_command_block_indices_by_id.insert(command_id.clone(), index);
                         }
                     }
                 }
 
                 // CLI subagent metadata 中的 command_id 是恢复时的真实关联源。
                 // 同一组 messages 里可能有多条命令，必须按 command_id 精确回填。
-                if let Some(subagent) = tool_call.subagent() {
-                    if let Some(api::message::tool_call::subagent::Metadata::Cli(cli)) =
+                if let Some(subagent) = tool_call.subagent()
+                    && let Some(api::message::tool_call::subagent::Metadata::Cli(cli)) =
                         &subagent.metadata
-                    {
-                        if let Some(command_block) = run_shell_command_block_indices_by_id
-                            .get(&cli.command_id)
-                            .and_then(|index| command_blocks.get_mut(*index))
-                        {
-                            command_block.block_id = Some(BlockId::from(cli.command_id.clone()));
-                            command_block.subagent_task_id =
-                                Some(TaskId::new(subagent.task_id.clone()));
-                        }
-                    }
+                    && let Some(command_block) = run_shell_command_block_indices_by_id
+                        .get(&cli.command_id)
+                        .and_then(|index| command_blocks.get_mut(*index))
+                {
+                    command_block.block_id = Some(BlockId::from(cli.command_id.clone()));
+                    command_block.subagent_task_id = Some(TaskId::new(subagent.task_id.clone()));
                 }
             }
 
@@ -4278,27 +4264,20 @@ fn cleanup_conversation_search_temp_dir(
 
     let base_dir = super::conversation_yaml::base_dir();
     for msg in subtask.messages() {
-        if let Some(api::message::Message::ToolCallResult(tcr)) = &msg.message {
-            if let Some(api::message::tool_call_result::Result::FetchConversation(result)) =
+        if let Some(api::message::Message::ToolCallResult(tcr)) = &msg.message
+            && let Some(api::message::tool_call_result::Result::FetchConversation(result)) =
                 &tcr.result
-            {
-                if let Some(api::fetch_conversation_result::Result::Success(success)) =
-                    &result.result
-                {
-                    let dir = std::path::Path::new(&success.directory_path);
-                    if dir.starts_with(&base_dir) {
-                        if let Err(e) = std::fs::remove_dir_all(dir) {
-                            log::warn!(
-                                "Failed to clean up conversation search temp dir {}: {e}",
-                                dir.display(),
-                            );
-                        } else {
-                            log::info!(
-                                "Cleaned up conversation search temp dir: {}",
-                                dir.display(),
-                            );
-                        }
-                    }
+            && let Some(api::fetch_conversation_result::Result::Success(success)) = &result.result
+        {
+            let dir = std::path::Path::new(&success.directory_path);
+            if dir.starts_with(&base_dir) {
+                if let Err(e) = std::fs::remove_dir_all(dir) {
+                    log::warn!(
+                        "Failed to clean up conversation search temp dir {}: {e}",
+                        dir.display(),
+                    );
+                } else {
+                    log::info!("Cleaned up conversation search temp dir: {}", dir.display(),);
                 }
             }
         }
@@ -4438,7 +4417,7 @@ impl AIAgentExchange {
         server_output_id: ServerOutputId,
     ) -> Result<(), UpdateTaskError> {
         match &mut self.output_status {
-            AIAgentOutputStatus::Streaming { ref mut output } => {
+            AIAgentOutputStatus::Streaming { output } => {
                 if let Some(shared_output) = output {
                     // We expect to initialize output that has already been initialized if we retry
                     // after receiving a StreamInit event but before receiving any ClientActions.

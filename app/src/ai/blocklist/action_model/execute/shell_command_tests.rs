@@ -14,8 +14,8 @@ use warpui::{App, EntityId};
 use super::{BlockSelector, ShellCommandExecutor, *};
 use crate::terminal::event::{BlockMetadataReceivedEvent, BlockWorkingDirectoryUpdatedEvent};
 use crate::terminal::model::block::{BlockId, BlockMetadata};
-use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::session::Sessions;
+use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::terminal_model::{BlockIndex, TerminalModel};
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 
@@ -39,11 +39,7 @@ fn detects_interactive_session_commands_across_platforms() {
         "sftp root@example.com",
         "telnet example.com",
     ] {
-        assert_eq!(
-            command_starts_non_terminating_session(command),
-            true,
-            "{command}"
-        );
+        assert!(command_starts_non_terminating_session(command), "{command}");
     }
 }
 
@@ -69,9 +65,8 @@ fn does_not_detect_unrelated_or_non_interactive_ssh_commands() {
         // 未闭合的引号同样拒绝 tokenize。
         r#""ssh hello world"#,
     ] {
-        assert_eq!(
-            command_starts_non_terminating_session(command),
-            false,
+        assert!(
+            !command_starts_non_terminating_session(command),
             "{command}"
         );
     }

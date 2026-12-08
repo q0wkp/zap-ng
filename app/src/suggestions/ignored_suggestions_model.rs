@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 use crate::persistence::ModelEvent;
-use crate::{report_error, GlobalResourceHandlesProvider};
+use crate::{GlobalResourceHandlesProvider, report_error};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub enum SuggestionType {
@@ -84,8 +84,10 @@ impl IgnoredSuggestionsModel {
                 suggestion_type,
             };
             if let Err(err) = sender.send(event) {
-                report_error!(anyhow::Error::new(err)
-                    .context("Failed to save ignored suggestion to database"));
+                report_error!(
+                    anyhow::Error::new(err)
+                        .context("Failed to save ignored suggestion to database")
+                );
             }
         }
 
@@ -117,8 +119,10 @@ impl IgnoredSuggestionsModel {
                 suggestion_type,
             };
             if let Err(err) = sender.send(event) {
-                report_error!(anyhow::Error::new(err)
-                    .context("Failed to remove ignored suggestion from database"));
+                report_error!(
+                    anyhow::Error::new(err)
+                        .context("Failed to remove ignored suggestion from database")
+                );
             }
         }
     }

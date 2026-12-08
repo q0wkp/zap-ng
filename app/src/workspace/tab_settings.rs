@@ -613,9 +613,9 @@ define_settings_group!(TabSettings, settings: [
 /// appeared is first seen by the button at the click itself, and is timed from when it reached
 /// the tab.
 pub fn tab_close_dwell(
-    tab_at: Option<std::time::Instant>,
-    button_at: Option<std::time::Instant>,
-    now: std::time::Instant,
+    tab_at: Option<instant::Instant>,
+    button_at: Option<instant::Instant>,
+    now: instant::Instant,
 ) -> Option<std::time::Duration> {
     /// Less than a hand needs to move onto the button and press it.
     const SEEN_AT_THE_CLICK: std::time::Duration = std::time::Duration::from_millis(20);

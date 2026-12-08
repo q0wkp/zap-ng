@@ -271,9 +271,11 @@ fn the_menus_offer_what_each_row_allows() {
                 panic!("expected an item");
             };
             assert!(edit.is_disabled());
-            assert!(!built_in
-                .iter()
-                .any(|item| matches!(item, MenuItem::Submenu { .. })));
+            assert!(
+                !built_in
+                    .iter()
+                    .any(|item| matches!(item, MenuItem::Submenu { .. }))
+            );
 
             assert_eq!(
                 labels(&menu(Some(TreeRowId::Group("w".into())))),
@@ -541,10 +543,12 @@ fn a_new_group_is_named_in_the_tree_and_groups_ask_before_they_go() {
             let document = SshProfiles::as_ref(app).document();
             assert!(document.group("w").is_none());
             assert_eq!(document.profiles.len(), 3);
-            assert!(document
-                .profiles
-                .iter()
-                .all(|profile| profile.group.is_empty()));
+            assert!(
+                document
+                    .profiles
+                    .iter()
+                    .all(|profile| profile.group.is_empty())
+            );
             assert_eq!(
                 outline(view),
                 [
@@ -664,10 +668,12 @@ fn escape_is_bound_only_while_a_question_is_asked() {
         });
         assert!(!asking(&app));
         app.read(|app| {
-            assert!(SshProfiles::as_ref(app)
-                .document()
-                .profile("p-web")
-                .is_some());
+            assert!(
+                SshProfiles::as_ref(app)
+                    .document()
+                    .profile("p-web")
+                    .is_some()
+            );
         });
     });
 }

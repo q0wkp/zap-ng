@@ -143,10 +143,10 @@ impl View for PortForwardBlock {
                 .with_horizontal_padding(10.)
                 .with_vertical_padding(6.)
                 .with_corner_radius(CornerRadius::with_all(Radius::Pixels(6.)));
-            if mouse.is_hovered() {
-                if let Some(background) = hovered {
-                    container = container.with_background(background);
-                }
+            if mouse.is_hovered()
+                && let Some(background) = hovered
+            {
+                container = container.with_background(background);
             }
             container.finish()
         })

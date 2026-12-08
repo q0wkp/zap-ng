@@ -13,9 +13,9 @@ use warpui::{AppContext, SingletonEntity};
 
 use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::agent_conversations_model::{AgentConversationEntry, AgentConversationProvenance};
+use crate::terminal::CLIAgent;
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::view::TerminalView;
-use crate::terminal::CLIAgent;
 use crate::ui_components::icon_with_status::IconWithStatusVariant;
 
 /// Returns the agent-icon variant for a live [`TerminalView`], or `None` when the terminal is
@@ -123,17 +123,16 @@ fn agent_icon_variant_from_terminal_inputs(
     //    circle immediately once the user commits, even before the harness CLI starts
     //    running in the sandbox. `Unknown` is filtered to avoid rendering an unbranded
     //    gray circle for a harness this client doesn't recognize.
-    if inputs.is_ambient {
-        if let Some(agent) = inputs
+    if inputs.is_ambient
+        && let Some(agent) = inputs
             .ambient_selected_third_party_cli_agent
             .filter(|agent| !matches!(agent, CLIAgent::Unknown))
-        {
-            return Some(IconWithStatusVariant::CLIAgent {
-                agent,
-                status: inputs.selected_conversation_status.clone(),
-                is_ambient: true,
-            });
-        }
+    {
+        return Some(IconWithStatusVariant::CLIAgent {
+            agent,
+            status: inputs.selected_conversation_status.clone(),
+            is_ambient: true,
+        });
     }
 
     // 3. Selected conversation OR ambient (Oz) terminal: Oz agent variant.

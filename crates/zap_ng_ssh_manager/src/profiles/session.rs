@@ -6,7 +6,9 @@
 //! the session is over. The tab reports what happens (output, input, ssh's end, a key) and
 //! does what it is told in return.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use instant::Instant;
 
 use super::command::after_login_line;
 use super::login_script::LoginScripts;

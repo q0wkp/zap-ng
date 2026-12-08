@@ -17,26 +17,28 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use async_stream::stream;
+use instant::Instant;
 use warpui::r#async::Timer;
 use warpui::{
     AppContext, Entity, EntityId, ModelContext, SingletonEntity, TypedActionView, ViewHandle,
     WeakViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    control_args, master_args, own_control_path, parse_typed_ssh, reattach_after_login_line,
-    resolve_destination, ssh_command, without_warpify_wrapper, BackspaceMode, ChangedHostKeyChoice,
-    CommandError, ControlOperation, ForwardedPort, Forwards, Launch, Profile, Session,
-    SessionEffect, SessionEnd, SessionEndBehavior, SessionSetup, SessionState, TypedKind, TypedSsh,
+    BackspaceMode, ChangedHostKeyChoice, CommandError, ControlOperation, ForwardedPort, Forwards,
+    Launch, Profile, Session, SessionEffect, SessionEnd, SessionEndBehavior, SessionSetup,
+    SessionState, TypedKind, TypedSsh, control_args, master_args, own_control_path,
+    parse_typed_ssh, reattach_after_login_line, resolve_destination, ssh_command,
+    without_warpify_wrapper,
 };
 
 use super::connection::{login_as, session_command_options};
 use super::zmx_sessions::ZmxRoute;
 use super::{SshAskpass, SshAskpassEvent, SshProfileLaunch, SshProfiles};
 use crate::terminal::view::TerminalAction;
-use crate::terminal::{zmx, Event as TerminalEvent, TerminalView};
+use crate::terminal::{Event as TerminalEvent, TerminalView, zmx};
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
 
@@ -178,7 +180,7 @@ fn socket_file(control_path: &str) -> PathBuf {
 
 /// Runs ssh with `args` and says whether it succeeded. It never reads the terminal.
 fn run_ssh(args: &[String]) -> bool {
-    std::process::Command::new("ssh")
+    command::blocking::Command::new("ssh")
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -208,7 +210,7 @@ pub fn ensure_master(
     // would never be closed, so it writes into a file read once ssh has come back.
     let errors = tempfile::NamedTempFile::new().map_err(|error| error.to_string())?;
     let stderr = errors.reopen().map_err(|error| error.to_string())?;
-    let status = std::process::Command::new("ssh")
+    let status = command::blocking::Command::new("ssh")
         .args(master_args(control_path, args))
         .envs(env.iter().cloned())
         .stdin(Stdio::null())
@@ -237,6 +239,8 @@ fn exit_master(control_path: String) {
     });
 }
 
+pub(super) type SshEnvironment = Vec<(String, String)>;
+
 /// What is known of an `ssh` typed into the tab, and of the connection its toolbar uses.
 struct Typed {
     ssh: TypedSsh,
@@ -250,7 +254,7 @@ struct Typed {
     owns_socket: bool,
     /// The environment that shows the questions of the toolbar's connection in ZapNG's
     /// dialogs, and its token, once made.
-    master_env: Option<(Vec<(String, String)>, Option<String>)>,
+    master_env: Option<(SshEnvironment, Option<String>)>,
 }
 
 /// What a session that is not yet seen to be open keeps of its output, to tell a prompt.
@@ -693,7 +697,7 @@ impl SshSessions {
         let _ = ctx.spawn(
             async move {
                 tokio::task::spawn_blocking(move || {
-                    std::process::Command::new("ssh")
+                    command::blocking::Command::new("ssh")
                         .arg("-G")
                         .args(&args)
                         .stdin(Stdio::null())
@@ -890,7 +894,7 @@ impl SshSessions {
         &mut self,
         id: EntityId,
         ctx: &mut ModelContext<Self>,
-    ) -> Option<(Vec<String>, Vec<(String, String)>)> {
+    ) -> Option<(Vec<String>, SshEnvironment)> {
         let typed = self.sessions.get(&id)?.typed.as_ref()?;
         let mut args = typed.ssh.connection_args();
         if let Some((env, _)) = &typed.master_env {
@@ -1193,18 +1197,19 @@ impl SshSessions {
         };
         // A typed ssh has no socket to tell that it logged in: the remote shell's first
         // prompt does.
-        if let Some(typed) = tracked.typed.as_mut() {
-            if tracked.session.is_running() && tracked.session.state() == SessionState::Connecting {
-                typed.output.extend_from_slice(bytes);
-                if typed.output.len() > TYPED_OUTPUT_KEPT {
-                    let excess = typed.output.len() - TYPED_OUTPUT_KEPT;
-                    typed.output.drain(..excess);
-                }
-                if looks_like_prompt(&typed.output) {
-                    typed.output.clear();
-                    self.on_opened(id, ctx);
-                    return;
-                }
+        if let Some(typed) = tracked.typed.as_mut()
+            && tracked.session.is_running()
+            && tracked.session.state() == SessionState::Connecting
+        {
+            typed.output.extend_from_slice(bytes);
+            if typed.output.len() > TYPED_OUTPUT_KEPT {
+                let excess = typed.output.len() - TYPED_OUTPUT_KEPT;
+                typed.output.drain(..excess);
+            }
+            if looks_like_prompt(&typed.output) {
+                typed.output.clear();
+                self.on_opened(id, ctx);
+                return;
             }
         }
         let Some(tracked) = self.sessions.get_mut(&id) else {
@@ -1413,18 +1418,18 @@ impl SshSessions {
         terminal: &ViewHandle<TerminalView>,
         ctx: &mut ModelContext<Self>,
     ) {
-        if let Some(tracked) = self.sessions.get_mut(&id) {
-            if let Some(typed) = tracked.typed.as_mut() {
-                // The typed command runs again as it was typed.
-                typed.output.clear();
-                tracked.session.restart();
-                let line = tracked.connection.line.clone();
-                ctx.emit(SshSessionsEvent::Changed(id));
-                terminal.update(ctx, |view, ctx| {
-                    view.execute_command_or_set_pending(&line, ctx)
-                });
-                return;
-            }
+        if let Some(tracked) = self.sessions.get_mut(&id)
+            && let Some(typed) = tracked.typed.as_mut()
+        {
+            // The typed command runs again as it was typed.
+            typed.output.clear();
+            tracked.session.restart();
+            let line = tracked.connection.line.clone();
+            ctx.emit(SshSessionsEvent::Changed(id));
+            terminal.update(ctx, |view, ctx| {
+                view.execute_command_or_set_pending(&line, ctx)
+            });
+            return;
         }
         let Some(mut launched) = self.launch(id, ctx) else {
             return;
@@ -1543,10 +1548,10 @@ impl SshSessions {
             async move {
                 tokio::task::spawn_blocking(move || {
                     // A typed ssh's forwards go over the toolbar's connection, made first.
-                    if let Some((master_args, env)) = master {
-                        if ensure_master(&socket, &master_args, &env).is_err() {
-                            return false;
-                        }
+                    if let Some((master_args, env)) = master
+                        && ensure_master(&socket, &master_args, &env).is_err()
+                    {
+                        return false;
                     }
                     run_ssh(&args)
                 })

@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use crate::AppContext;
 use crate::actions::StandardAction;
 use crate::keymap::Keystroke;
-use crate::AppContext;
 
 pub enum MenuItem {
     Custom(CustomMenuItem),

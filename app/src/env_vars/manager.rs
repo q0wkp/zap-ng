@@ -4,17 +4,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use warpui::{Entity, EntityId, ModelContext, SingletonEntity, WeakViewHandle};
 
-use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::Owner;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::env_vars::view::env_var_collection::EnvVarCollectionView;
 use crate::pane_group::{EnvVarCollectionPane, PaneContent};
 use crate::server::ids::SyncId;
-use crate::{safe_warn, PaneViewLocator, WindowId};
+use crate::{PaneViewLocator, WindowId, safe_warn};
 
 pub struct EnvVarCollectionManager {
     panes_by_hashed_id: HashMap<String, EnvVarCollectionPaneData>,
@@ -161,10 +161,10 @@ impl EnvVarCollectionManager {
                     let env_var_collection = CloudModel::as_ref(ctx)
                         .get_env_var_collection(env_var_collection_id)
                         .cloned();
-                    if let Some(env_var_collection) = env_var_collection {
-                        if let Some(data) = pane_data.handle.upgrade(ctx) {
-                            data.update(ctx, |view, ctx| view.load(env_var_collection, ctx));
-                        }
+                    if let Some(env_var_collection) = env_var_collection
+                        && let Some(data) = pane_data.handle.upgrade(ctx)
+                    {
+                        data.update(ctx, |view, ctx| view.load(env_var_collection, ctx));
                     }
                 }
             }

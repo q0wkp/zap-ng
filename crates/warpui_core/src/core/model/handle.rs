@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::any::{type_name, TypeId};
+use std::any::{TypeId, type_name};
 use std::fmt::{self, Debug};
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
@@ -152,10 +152,10 @@ impl AnyModelHandle {
     }
 
     pub fn downcast<T: Entity>(self) -> Option<ModelHandle<T>> {
-        if self.is::<T>() {
-            if let Some(ref_counts) = self.ref_counts.upgrade() {
-                return Some(ModelHandle::new(self.model_id, &ref_counts));
-            }
+        if self.is::<T>()
+            && let Some(ref_counts) = self.ref_counts.upgrade()
+        {
+            return Some(ModelHandle::new(self.model_id, &ref_counts));
         }
         None
     }

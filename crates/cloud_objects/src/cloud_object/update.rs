@@ -47,7 +47,7 @@ impl Clone for ObjectsToUpdate {
 
 fn copy_updated_object_input(input: &UpdatedObjectInput) -> UpdatedObjectInput {
     UpdatedObjectInput {
-        uid: input.uid.clone(),
+        uid: input.uid,
         actions_ts: input.actions_ts,
         metadata_ts: input.metadata_ts,
         permissions_ts: input.permissions_ts,

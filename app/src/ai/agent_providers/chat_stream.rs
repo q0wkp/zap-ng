@@ -58,7 +58,7 @@ use genai::resolver::{AuthData, Endpoint, ServiceTargetResolver};
 use genai::{Client, ModelIden, ServiceTarget, WebConfig};
 use http_client::current_proxy_config;
 use instant::Instant;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use uuid::Uuid;
 use warp_multi_agent_api as api;
 
@@ -81,12 +81,12 @@ use crate::ai::agent::{
 use crate::ai::api_error::AIApiError;
 use crate::ai::byop_compaction;
 use crate::ai::byop_readiness::{
-    classify_projection, AcceptedRepair, BlockedByopReadinessError, LiveToolCall,
-    LiveToolCallState, ProjectedToolCall, ProjectedToolResult, ProjectionItem, ReadinessCategory,
-    ReadinessContext, ReadinessDiagnosticCoalescer, ReadinessDiagnosticContext,
-    ReadinessDiagnosticLevel, ReadinessReport, ReadinessState, ReadinessTriggerLayer,
-    RedactedToolKind, RepairSource, RepairStateStatus, TerminalResultKind, ToolCallKey,
-    ToolCallRef, ToolResultSource,
+    AcceptedRepair, BlockedByopReadinessError, LiveToolCall, LiveToolCallState, ProjectedToolCall,
+    ProjectedToolResult, ProjectionItem, ReadinessCategory, ReadinessContext,
+    ReadinessDiagnosticCoalescer, ReadinessDiagnosticContext, ReadinessDiagnosticLevel,
+    ReadinessReport, ReadinessState, ReadinessTriggerLayer, RedactedToolKind, RepairSource,
+    RepairStateStatus, TerminalResultKind, ToolCallKey, ToolCallRef, ToolResultSource,
+    classify_projection,
 };
 use crate::ai::execution_profiles::prompt_overrides::{PromptChoice, PromptSlot};
 use crate::settings::AgentProviderApiType;
@@ -375,10 +375,10 @@ fn flush_assistant_buffer(
     messages: &mut Vec<ChatMessage>,
     outbound_tool_groups: &mut Vec<OutboundAssistantToolGroup>,
 ) {
-    if let Some(group) = buf.flush_into_with_group(messages) {
-        if !group.tool_call_keys.is_empty() {
-            outbound_tool_groups.push(group);
-        }
+    if let Some(group) = buf.flush_into_with_group(messages)
+        && !group.tool_call_keys.is_empty()
+    {
+        outbound_tool_groups.push(group);
     }
 }
 
@@ -511,12 +511,11 @@ fn collect_linearized_task_messages(tasks: &[api::Task]) -> Vec<&api::Message> {
         out: &mut Vec<&'a api::Message>,
         seen_user_queries: &mut HashSet<(&'a str, &'a str)>,
     ) {
-        if let Some(api::message::Message::UserQuery(u)) = &msg.message {
-            if !msg.request_id.is_empty()
-                && !seen_user_queries.insert((msg.request_id.as_str(), u.query.as_str()))
-            {
-                return;
-            }
+        if let Some(api::message::Message::UserQuery(u)) = &msg.message
+            && !msg.request_id.is_empty()
+            && !seen_user_queries.insert((msg.request_id.as_str(), u.query.as_str()))
+        {
+            return;
         }
         out.push(msg);
     }
@@ -549,12 +548,12 @@ fn collect_linearized_task_messages(tasks: &[api::Task]) -> Vec<&api::Message> {
                 }
             }
             push_msg(msg, out, seen_user_queries);
-            if let Some(api::message::Message::ToolCall(tc)) = &msg.message {
-                if let Some(api::message::tool_call::Tool::Subagent(sub)) = &tc.tool {
-                    subagent_call_ids.insert(tc.tool_call_id.as_str());
-                    if let Some(subtask) = by_id.get(sub.task_id.as_str()) {
-                        pending_subtasks.push(*subtask);
-                    }
+            if let Some(api::message::Message::ToolCall(tc)) = &msg.message
+                && let Some(api::message::tool_call::Tool::Subagent(sub)) = &tc.tool
+            {
+                subagent_call_ids.insert(tc.tool_call_id.as_str());
+                if let Some(subtask) = by_id.get(sub.task_id.as_str()) {
+                    pending_subtasks.push(*subtask);
                 }
             }
         }
@@ -775,10 +774,10 @@ fn build_serializer_readiness_projection(
     let mut builder = SerializerProjectionBuilder::new();
 
     for (idx, msg) in all_msgs.iter().enumerate() {
-        if let Some(head_end) = summarize_head_end {
-            if idx >= head_end {
-                continue;
-            }
+        if let Some(head_end) = summarize_head_end
+            && idx >= head_end
+        {
+            continue;
         }
 
         if hidden_msg_ids.contains(&msg.id) {
@@ -1434,13 +1433,12 @@ fn build_chat_request(
             // 通过遍历 all_msgs 并查 marker 实现
             let mut out = std::collections::HashSet::new();
             for msg in &all_msgs {
-                if let Some(api::message::Message::ToolCallResult(_)) = &msg.message {
-                    if s.marker(&msg.id)
+                if let Some(api::message::Message::ToolCallResult(_)) = &msg.message
+                    && s.marker(&msg.id)
                         .and_then(|m| m.tool_output_compacted_at)
                         .is_some()
-                    {
-                        out.insert(msg.id.clone());
-                    }
+                {
+                    out.insert(msg.id.clone());
                 }
             }
             out
@@ -1479,10 +1477,10 @@ fn build_chat_request(
 
     for (idx, msg) in all_msgs.iter().enumerate() {
         // 摘要请求:tail 区间不送上游(只送 head + 末尾追加 SUMMARY_TEMPLATE)
-        if let Some(head_end) = summarize_head_end {
-            if idx >= head_end {
-                continue;
-            }
+        if let Some(head_end) = summarize_head_end
+            && idx >= head_end
+        {
+            continue;
         }
         if hidden_msg_ids.contains(&msg.id) {
             if let Some(summary_text) = summary_inserts.get(&msg.id) {
@@ -1874,10 +1872,10 @@ fn build_chat_request(
     // 极高,1h 写入 2× base 摊到多次复用,等效近 0 — 同时挡住外部反代在 system
     // 上注入 5m 引发的 1h-after-5m 排序错误(让 tools 1h 这一个 breakpoint 接管
     // 整个 tools+system 静态前缀)。
-    if matches!(api_type, AgentProviderApiType::Anthropic) {
-        if let Some(last_tool) = tools_array.last_mut() {
-            last_tool.cache_control = Some(CacheControl::Ephemeral1h);
-        }
+    if matches!(api_type, AgentProviderApiType::Anthropic)
+        && let Some(last_tool) = tools_array.last_mut()
+    {
+        last_tool.cache_control = Some(CacheControl::Ephemeral1h);
     }
 
     // 出站消息文本透传给 `serde_json` 处理 JSON escape,不再做激进的字符级
@@ -2543,17 +2541,15 @@ fn repair_tool_call_pairs_for_accepted_history_gaps(
         for key in &group.tool_call_keys {
             let cid = &key.tool_call_id;
             let mut response = responses_by_call_id.remove(cid);
-            if call_id_counts.get(cid) == Some(&1) {
-                if let Some(late_response) = late_responses_by_unique_call_id.remove(cid) {
-                    response = match response {
+            if call_id_counts.get(cid) == Some(&1)
+                && let Some(late_response) = late_responses_by_unique_call_id.remove(cid)
+            {
+                response = match response {
+                    Some(existing) if !should_replace_tool_response(&existing, &late_response) => {
                         Some(existing)
-                            if !should_replace_tool_response(&existing, &late_response) =>
-                        {
-                            Some(existing)
-                        }
-                        _ => Some(late_response),
-                    };
-                }
+                    }
+                    _ => Some(late_response),
+                };
             }
 
             match response {
@@ -2638,10 +2634,10 @@ fn repair_placeholder_content(source: RepairSource) -> String {
 /// 空 messages 不触发,避免给空对话凭空塞内容。
 fn ensure_ends_with_user(messages: &mut Vec<ChatMessage>) {
     use genai::chat::ChatRole;
-    if let Some(last) = messages.last() {
-        if last.role == ChatRole::Assistant {
-            messages.push(ChatMessage::user("Continue."));
-        }
+    if let Some(last) = messages.last()
+        && last.role == ChatRole::Assistant
+    {
+        messages.push(ChatMessage::user("Continue."));
     }
 }
 
@@ -2659,17 +2655,16 @@ fn serialize_outgoing_tool_call(
     // tool oneof = None,原始 `<fn_name>\n<args_str>` 编码在 server_message_data。
     // 必须在主 match 之前优先识别,否则会落到下面 None=>"warp_internal_empty",
     // 上游模型看到一个不存在的工具名会更困惑、也不知道是哪个 call 失败了。
-    if tc.tool.is_none() {
-        if let Some((fn_name, raw_args)) = server_message_data.split_once('\n') {
-            if !fn_name.is_empty() {
-                // When raw_args is invalid JSON (e.g. model emitted \e or \` escape),
-                // fall back to an empty object so the provider receives valid JSON
-                // rather than a JSON string wrapping the invalid content (which causes
-                // "Invalid \escape" 400 on the next turn).
-                let args_value = serde_json::from_str(raw_args).unwrap_or_else(|_| json!({}));
-                return (fn_name.to_owned(), args_value);
-            }
-        }
+    if tc.tool.is_none()
+        && let Some((fn_name, raw_args)) = server_message_data.split_once('\n')
+        && !fn_name.is_empty()
+    {
+        // When raw_args is invalid JSON (e.g. model emitted \e or \` escape),
+        // fall back to an empty object so the provider receives valid JSON
+        // rather than a JSON string wrapping the invalid content (which causes
+        // "Invalid \escape" 400 on the next turn).
+        let args_value = serde_json::from_str(raw_args).unwrap_or_else(|_| json!({}));
+        return (fn_name.to_owned(), args_value);
     }
 
     // 大多数旧实现返回 (String, String);这里改成 (String, Value),把字符串再 parse 一次。
@@ -3291,18 +3286,18 @@ pub(super) fn build_client(
             // 或环境变量 HTTP_PROXY / HTTPS_PROXY。
         }
         http_client::ProxyMode::Custom => {
-            if !proxy_cfg.url.is_empty() {
-                if let Err(err) = web_config.set_proxy_settings(
+            if !proxy_cfg.url.is_empty()
+                && let Err(err) = web_config.set_proxy_settings(
                     &proxy_cfg.url,
                     &proxy_cfg.username,
                     &proxy_cfg.password,
                     &proxy_cfg.no_proxy,
-                ) {
-                    log::warn!(
-                        "[byop] proxy URL '{}' 无效,跳过代理配置: {err}",
-                        proxy_cfg.url
-                    );
-                }
+                )
+            {
+                log::warn!(
+                    "[byop] proxy URL '{}' 无效,跳过代理配置: {err}",
+                    proxy_cfg.url
+                );
             }
         }
     }
@@ -3318,8 +3313,8 @@ pub(super) fn build_client(
 ///
 /// 应用名一律从 `ChannelState::product_name()` 取,确保与入口 bin
 /// 注册的 `AppId` 一致(`bin/oss.rs` 注册 "ZapNG")。
-fn build_user_agent_header(
-) -> Result<reqwest::header::HeaderValue, reqwest::header::InvalidHeaderValue> {
+fn build_user_agent_header()
+-> Result<reqwest::header::HeaderValue, reqwest::header::InvalidHeaderValue> {
     let app_name = warp_core::channel::ChannelState::product_name();
     let ua = match warp_core::channel::ChannelState::app_version() {
         Some(v) if !v.is_empty() => format!("{app_name}/{v}"),
@@ -3447,12 +3442,10 @@ fn build_chat_options(
         api_type,
         AgentProviderApiType::OpenAi | AgentProviderApiType::OpenAiResp
     ) && opencode_compatible_cache_provider(base_url)
+        && let Some(cid) = conversation_id
+        && !cid.is_empty()
     {
-        if let Some(cid) = conversation_id {
-            if !cid.is_empty() {
-                opts = opts.with_prompt_cache_key(cid.to_owned());
-            }
-        }
+        opts = opts.with_prompt_cache_key(cid.to_owned());
     }
 
     // **思考深度档位下发**(对齐 Zed `LanguageModelRequest::thinking_allowed` 各
@@ -4217,16 +4210,14 @@ pub async fn generate_byop_output(
                                 }
                             }
                         }
+                    } else if let Some(id) = text_msg_id.clone() {
+                        yield Ok(make_append_event(&current_task_id, &id, AppendKind::Text(c.content)));
                     } else {
-                        if let Some(id) = text_msg_id.clone() {
-                            yield Ok(make_append_event(&current_task_id, &id, AppendKind::Text(c.content)));
-                        } else {
-                            let new_id = Uuid::new_v4().to_string();
-                            let mut msg = make_agent_output_message(&current_task_id, &request_id, c.content);
-                            msg.id = new_id.clone();
-                            text_msg_id = Some(new_id);
-                            yield Ok(make_add_messages_event(&current_task_id, vec![msg]));
-                        }
+                        let new_id = Uuid::new_v4().to_string();
+                        let mut msg = make_agent_output_message(&current_task_id, &request_id, c.content);
+                        msg.id = new_id.clone();
+                        text_msg_id = Some(new_id);
+                        yield Ok(make_add_messages_event(&current_task_id, vec![msg]));
                     }
                 }
                 ChatStreamEvent::Chunk(_) => {}
@@ -4283,8 +4274,8 @@ pub async fn generate_byop_output(
                             let elapsed_ok = last
                                 .map(|t| now.duration_since(t).as_millis() as u64 >= TOOL_ARGS_UPDATE_THROTTLE_MS)
                                 .unwrap_or(true);
-                            if elapsed_ok {
-                                if let Ok(parsed) =
+                            if elapsed_ok
+                                && let Ok(parsed) =
                                     parse_incoming_tool_call(&call, mcp_context.as_ref())
                                 {
                                     let mut updated = make_tool_call_message(
@@ -4302,10 +4293,7 @@ pub async fn generate_byop_output(
                                     ));
                                 }
                                 // reparse 失败(intermediate 状态):静默,等下次 chunk。
-                            }
-                        } else if let Ok(parsed) =
-                            parse_incoming_tool_call(&call, mcp_context.as_ref())
-                        {
+                        } else if let Ok(parsed) = parse_incoming_tool_call(&call, mcp_context.as_ref()) {
                             // 首次 parse 成功 → 立即 emit 占位卡。
                             // 每个 chunk 在未 emit 占位前都会重 parse(即"retry on every
                             // chunk"),所以即便首帧 args 不全,后续任意 chunk 完整时
@@ -4352,11 +4340,10 @@ pub async fn generate_byop_output(
                     // 优先用 captured_content 里的 tool_calls(更完整),
                     // 否则用 streaming 中累积的 tool_bufs。
                     if let Some(content) = end.captured_content.as_ref() {
-                        if let Some(text) = content.first_text() {
-                            if !text.is_empty() {
+                        if let Some(text) = content.first_text()
+                            && !text.is_empty() {
                                 captured_assistant_text = Some(text.to_owned());
                             }
-                        }
                         if reasoning_scope.is_some() {
                             captured_reasoning_items.extend(
                                 content
@@ -5442,22 +5429,22 @@ fn extract_search_pages_from_exa_results(s: &str) -> Vec<(String, String)> {
     let bytes = s.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'[' {
-            if let Some(rel_close_text) = s[i + 1..].find("](") {
-                let text_end = i + 1 + rel_close_text;
-                let url_start = text_end + 2;
-                if let Some(rel_close_url) = s[url_start..].find(')') {
-                    let url_end = url_start + rel_close_url;
-                    let title = s[i + 1..text_end].trim().to_owned();
-                    let url = s[url_start..url_end].trim().to_owned();
-                    if (url.starts_with("http://") || url.starts_with("https://"))
-                        && seen.insert(url.clone())
-                    {
-                        pages.push((url, title));
-                    }
-                    i = url_end + 1;
-                    continue;
+        if bytes[i] == b'['
+            && let Some(rel_close_text) = s[i + 1..].find("](")
+        {
+            let text_end = i + 1 + rel_close_text;
+            let url_start = text_end + 2;
+            if let Some(rel_close_url) = s[url_start..].find(')') {
+                let url_end = url_start + rel_close_url;
+                let title = s[i + 1..text_end].trim().to_owned();
+                let url = s[url_start..url_end].trim().to_owned();
+                if (url.starts_with("http://") || url.starts_with("https://"))
+                    && seen.insert(url.clone())
+                {
+                    pages.push((url, title));
                 }
+                i = url_end + 1;
+                continue;
             }
         }
         i += 1;
@@ -6634,8 +6621,8 @@ mod serializer_readiness_tests {
     use crate::ai::agent::{AIAgentActionId, AIAgentActionResultType, RequestCommandOutputResult};
     use crate::ai::byop_compaction::state::{CompactionState, CompletedCompaction};
     use crate::ai::byop_readiness::{
-        blocked_byop_request_message, PendingByopToolResultsError, RepairRecord, RepairState,
-        ToolCallKey, ToolCallRef,
+        PendingByopToolResultsError, RepairRecord, RepairState, ToolCallKey, ToolCallRef,
+        blocked_byop_request_message,
     };
 
     fn kind() -> RedactedToolKind {
@@ -7298,9 +7285,11 @@ mod serializer_readiness_tests {
     #[test]
     fn strict_request_body_checker_rejects_orphans_duplicates_and_early_boundaries() {
         let orphan = vec![ChatMessage::user("hi"), tool_response("a")];
-        assert!(strict_chat_completions_ordering_errors(&orphan)
-            .iter()
-            .any(|error| error.contains("orphan")));
+        assert!(
+            strict_chat_completions_ordering_errors(&orphan)
+                .iter()
+                .any(|error| error.contains("orphan"))
+        );
 
         let duplicate = vec![
             ChatMessage::user("hi"),
@@ -7308,9 +7297,11 @@ mod serializer_readiness_tests {
             tool_response("a"),
             tool_response("a"),
         ];
-        assert!(strict_chat_completions_ordering_errors(&duplicate)
-            .iter()
-            .any(|error| error.contains("duplicate")));
+        assert!(
+            strict_chat_completions_ordering_errors(&duplicate)
+                .iter()
+                .any(|error| error.contains("duplicate"))
+        );
 
         let early_boundary = vec![
             ChatMessage::user("hi"),
@@ -7318,9 +7309,11 @@ mod serializer_readiness_tests {
             ChatMessage::user("too soon"),
             tool_response("a"),
         ];
-        assert!(strict_chat_completions_ordering_errors(&early_boundary)
-            .iter()
-            .any(|error| error.contains("before pending")));
+        assert!(
+            strict_chat_completions_ordering_errors(&early_boundary)
+                .iter()
+                .any(|error| error.contains("before pending"))
+        );
 
         let out_of_order = vec![
             ChatMessage::user("hi"),
@@ -7328,9 +7321,11 @@ mod serializer_readiness_tests {
             tool_response("b"),
             tool_response("a"),
         ];
-        assert!(strict_chat_completions_ordering_errors(&out_of_order)
-            .iter()
-            .any(|error| error.contains("out-of-order")));
+        assert!(
+            strict_chat_completions_ordering_errors(&out_of_order)
+                .iter()
+                .any(|error| error.contains("out-of-order"))
+        );
     }
 
     #[test]
@@ -8335,7 +8330,7 @@ mod outbound_secret_redaction_tests {
     use serial_test::serial;
 
     use super::*;
-    use crate::ai::agent_providers::secret_redaction::tests::{SecretPattern, SECRET};
+    use crate::ai::agent_providers::secret_redaction::tests::{SECRET, SecretPattern};
     use crate::test_util::ai_agent_tasks::create_api_task;
 
     /// The secret in the user rules (system prompt), an earlier user query and answer, the
@@ -8607,10 +8602,12 @@ mod byop_compaction_request_tests {
                 }),
                 "{api_type:?}: a tool part is left"
             );
-            assert!(request
-                .messages
-                .iter()
-                .all(|m| !matches!(m.role, ChatRole::Tool)));
+            assert!(
+                request
+                    .messages
+                    .iter()
+                    .all(|m| !matches!(m.role, ChatRole::Tool))
+            );
             let text: String = request
                 .messages
                 .iter()
@@ -8786,7 +8783,7 @@ mod tool_result_budget_request_tests {
     #[test]
     fn a_huge_tool_result_goes_out_cut_and_the_history_keeps_it_whole() {
         let huge = "container log line\n".repeat(200_000);
-        let params = params_with_results(&[huge.clone()]);
+        let params = params_with_results(std::slice::from_ref(&huge));
         let request = build(&params);
         let results = results(&request);
         assert_eq!(results.len(), 1);
@@ -8810,7 +8807,9 @@ mod tool_result_budget_request_tests {
         let ids: Vec<&str> = results.iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(
             ids,
-            ["call-0", "call-1", "call-2", "call-3", "call-4", "call-5", "call-6", "call-7"]
+            [
+                "call-0", "call-1", "call-2", "call-3", "call-4", "call-5", "call-6", "call-7"
+            ]
         );
         let total: usize = results
             .iter()

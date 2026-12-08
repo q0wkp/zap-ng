@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use zap_ng_ssh_manager::profiles::{parse_quick_connect, ProfilesDocument};
+use zap_ng_ssh_manager::profiles::{ProfilesDocument, parse_quick_connect};
 
 use super::*;
 

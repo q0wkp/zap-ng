@@ -7,8 +7,8 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::Icon;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, MainAxisSize,
     MouseStateHandle, ParentElement, Radius, Text,
@@ -19,8 +19,8 @@ use crate::ai::blocklist::usage::render_context_window_usage_icon;
 use crate::ai::blocklist::view_util::format_credits;
 use crate::appearance::Appearance;
 use crate::persistence::model::{
-    token_usage_category_display_name, ModelTokenUsage, FULL_TERMINAL_USE_CATEGORY,
-    PRIMARY_AGENT_CATEGORY,
+    FULL_TERMINAL_USE_CATEGORY, ModelTokenUsage, PRIMARY_AGENT_CATEGORY,
+    token_usage_category_display_name,
 };
 use crate::ui_components::blended_colors;
 
@@ -391,62 +391,60 @@ impl ConversationUsageView {
         ));
 
         // Last response time
-        if self.display_mode == DisplayMode::Footer {
-            if let Some(timing) = &self.timing_info {
-                if timing.time_to_first_token_ms != 0
-                    || timing.total_agent_response_time_ms != 0
-                    || timing.wall_to_wall_response_time_ms.is_some()
-                {
-                    // Space between sections
-                    labels.push(
-                        Container::new(Empty::new().finish())
-                            .with_margin_top(12.)
-                            .finish(),
-                    );
-                    values.push(
-                        Container::new(Empty::new().finish())
-                            .with_margin_top(12.)
-                            .finish(),
-                    );
+        if self.display_mode == DisplayMode::Footer
+            && let Some(timing) = &self.timing_info
+            && (timing.time_to_first_token_ms != 0
+                || timing.total_agent_response_time_ms != 0
+                || timing.wall_to_wall_response_time_ms.is_some())
+        {
+            // Space between sections
+            labels.push(
+                Container::new(Empty::new().finish())
+                    .with_margin_top(12.)
+                    .finish(),
+            );
+            values.push(
+                Container::new(Empty::new().finish())
+                    .with_margin_top(12.)
+                    .finish(),
+            );
 
-                    // Section header
-                    labels.push(render_section_header(
-                        crate::t!("ai-usage-last-response-time-header"),
-                        appearance,
-                    ));
-                    values.push(render_section_header("".to_string(), appearance));
+            // Section header
+            labels.push(render_section_header(
+                crate::t!("ai-usage-last-response-time-header"),
+                appearance,
+            ));
+            values.push(render_section_header("".to_string(), appearance));
 
-                    labels.push(render_label_text(
-                        &crate::t!("ai-usage-time-to-first-token"),
-                        appearance,
-                    ));
-                    values.push(render_value_text(
-                        format_seconds(timing.time_to_first_token_ms as f64 / 1000.0),
-                        appearance,
-                    ));
+            labels.push(render_label_text(
+                &crate::t!("ai-usage-time-to-first-token"),
+                appearance,
+            ));
+            values.push(render_value_text(
+                format_seconds(timing.time_to_first_token_ms as f64 / 1000.0),
+                appearance,
+            ));
 
-                    labels.push(render_label_text(
-                        &crate::t!("ai-usage-total-agent-response-time"),
-                        appearance,
-                    ));
-                    values.push(render_value_text(
-                        format_seconds(timing.total_agent_response_time_ms as f64 / 1000.0),
-                        appearance,
-                    ));
+            labels.push(render_label_text(
+                &crate::t!("ai-usage-total-agent-response-time"),
+                appearance,
+            ));
+            values.push(render_value_text(
+                format_seconds(timing.total_agent_response_time_ms as f64 / 1000.0),
+                appearance,
+            ));
 
-                    if let Some(wall_ms) = timing.wall_to_wall_response_time_ms {
-                        if wall_ms != 0 {
-                            labels.push(render_label_text(
-                                &crate::t!("ai-usage-total-time-including-tool-calls"),
-                                appearance,
-                            ));
-                            values.push(render_value_text(
-                                format_seconds(wall_ms as f64 / 1000.0),
-                                appearance,
-                            ));
-                        }
-                    }
-                }
+            if let Some(wall_ms) = timing.wall_to_wall_response_time_ms
+                && wall_ms != 0
+            {
+                labels.push(render_label_text(
+                    &crate::t!("ai-usage-total-time-including-tool-calls"),
+                    appearance,
+                ));
+                values.push(render_value_text(
+                    format_seconds(wall_ms as f64 / 1000.0),
+                    appearance,
+                ));
             }
         }
 

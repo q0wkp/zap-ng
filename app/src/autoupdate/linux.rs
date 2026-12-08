@@ -7,15 +7,15 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use channel_versions::VersionInfo;
 use instant::Duration;
 use warp_core::channel::{Channel, ChannelState};
 
 use super::command_update::{self, PkgsRelease, PkgsTarget};
 use super::{
-    github, release_assets_directory_url, DownloadProgress, DownloadReady, ProgressCallback,
-    ReadyForRelaunch,
+    DownloadProgress, DownloadReady, ProgressCallback, ReadyForRelaunch, github,
+    release_assets_directory_url,
 };
 
 lazy_static::lazy_static! {

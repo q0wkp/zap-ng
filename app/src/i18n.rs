@@ -17,10 +17,10 @@
 
 use std::sync::OnceLock;
 
-use i18n_embed::fluent::{fluent_language_loader, FluentLanguageLoader};
 #[cfg(not(target_os = "macos"))]
 use i18n_embed::DesktopLanguageRequester;
 use i18n_embed::LanguageLoader;
+use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
 use rust_embed::RustEmbed;
 use unic_langid::LanguageIdentifier;
 
@@ -270,11 +270,11 @@ pub fn capture_translated_text<R>(f: impl FnOnce() -> R) -> (R, String) {
 #[doc(hidden)]
 pub fn note_translated_text(text: &str) {
     CAPTURED_TEXT.with(|captured| {
-        if let Ok(mut captured) = captured.try_borrow_mut() {
-            if let Some(buffer) = captured.as_mut() {
-                buffer.push_str(text);
-                buffer.push('\n');
-            }
+        if let Ok(mut captured) = captured.try_borrow_mut()
+            && let Some(buffer) = captured.as_mut()
+        {
+            buffer.push_str(text);
+            buffer.push('\n');
         }
     });
 }

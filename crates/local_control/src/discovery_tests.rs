@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+
+use command::blocking::Command;
 
 use super::*;
 
@@ -110,6 +111,9 @@ fn abandoned_temp_records_are_pruned_after_grace_period() {
 fn stale_process_record_is_pruned() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut child = Command::new("true")
+        .stdin(std::process::Stdio::inherit())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
         .spawn()
         .expect("short-lived process starts");
     let pid = child.id();
@@ -137,10 +141,16 @@ fn multiple_live_process_records_are_discovered() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut first_process = Command::new("sleep")
         .arg("10")
+        .stdin(std::process::Stdio::inherit())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
         .spawn()
         .expect("first process starts");
     let mut second_process = Command::new("sleep")
         .arg("10")
+        .stdin(std::process::Stdio::inherit())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
         .spawn()
         .expect("second process starts");
     let mut first_record = InstanceRecord::for_current_process(

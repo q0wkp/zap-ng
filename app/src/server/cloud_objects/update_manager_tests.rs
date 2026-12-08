@@ -15,6 +15,7 @@ use settings::{RespectUserSyncSetting, SyncToCloud};
 use warpui::{App, ModelHandle, SingletonEntity};
 
 use super::{InitialLoadResponse, UpdateManager};
+use crate::ASSETS;
 use crate::auth::TEST_USER_UID;
 use crate::cloud_object::model::actions::{
     ObjectAction, ObjectActionHistory, ObjectActionSubtype, ObjectActionType, ObjectActions,
@@ -28,16 +29,16 @@ use crate::cloud_object::{
     RevisionAndLastEditor, ServerMetadata, ServerObject, ServerPermissions, Space,
     UpdateCloudObjectResult,
 };
-use crate::drive::folders::{CloudFolder, CloudFolderModel, FolderId};
 use crate::drive::CloudObjectTypeAndId;
+use crate::drive::folders::{CloudFolder, CloudFolderModel, FolderId};
 use crate::notebooks::{CloudNotebook, CloudNotebookModel, NotebookId};
 use crate::persistence::ModelEvent;
 use crate::server::cloud_objects::listener::ObjectUpdateMessage;
 use crate::server::cloud_objects::test_utils::{
-    create_update_manager_struct, initialize_app, mock_server_api, UpdateManagerStruct,
+    UpdateManagerStruct, create_update_manager_struct, initialize_app, mock_server_api,
 };
 use crate::server::cloud_objects::update_manager::{
-    get_duplicate_object_name, FetchSingleObjectOption, GenericStringObjectInput, InitiatedBy,
+    FetchSingleObjectOption, GenericStringObjectInput, InitiatedBy, get_duplicate_object_name,
 };
 use crate::server::ids::{
     ClientId, HashableId, ObjectUid, ServerId, ServerIdAndType, SyncId, ToServerId,
@@ -48,7 +49,6 @@ use crate::settings::{CloudPreferenceModel, Preference};
 use crate::workflows::workflow::{Argument, ArgumentType, Workflow};
 use crate::workflows::workflow_enum::{CloudWorkflowEnumModel, EnumVariants, WorkflowEnum};
 use crate::workflows::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
-use crate::ASSETS;
 
 fn create_object<K, M>(
     app: &mut App,
@@ -4475,9 +4475,11 @@ fn test_create_object_online_failure() {
 
         // Verify the object was NOT created in CloudModel.
         CloudModel::handle(&app).read(&app, |cloud_model, _ctx| {
-            assert!(cloud_model
-                .get_workflow(&SyncId::ClientId(client_id))
-                .is_none());
+            assert!(
+                cloud_model
+                    .get_workflow(&SyncId::ClientId(client_id))
+                    .is_none()
+            );
         });
 
         // Verify no database events occurred.
@@ -4538,9 +4540,11 @@ fn test_create_object_online_user_facing_error() {
 
         // Verify the object was NOT created in CloudModel.
         CloudModel::handle(&app).read(&app, |cloud_model, _ctx| {
-            assert!(cloud_model
-                .get_workflow(&SyncId::ClientId(client_id))
-                .is_none());
+            assert!(
+                cloud_model
+                    .get_workflow(&SyncId::ClientId(client_id))
+                    .is_none()
+            );
         });
 
         // Verify no database events occurred.
@@ -4667,15 +4671,19 @@ fn test_create_object_online_with_client_folder_id_fails() {
 
         // Await the result and expect failure.
         let error = result.await.expect_err("create should fail");
-        assert!(error
-            .to_string()
-            .contains("Folder does not exist on the server"));
+        assert!(
+            error
+                .to_string()
+                .contains("Folder does not exist on the server")
+        );
 
         // Verify the object was NOT created in CloudModel.
         CloudModel::handle(&app).read(&app, |cloud_model, _ctx| {
-            assert!(cloud_model
-                .get_workflow(&SyncId::ClientId(client_id))
-                .is_none());
+            assert!(
+                cloud_model
+                    .get_workflow(&SyncId::ClientId(client_id))
+                    .is_none()
+            );
         });
 
         // Verify no database events occurred.

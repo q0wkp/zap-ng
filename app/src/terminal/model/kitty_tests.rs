@@ -71,10 +71,10 @@ fn error_reply_starts_with_a_protocol_error_code() {
         reply(KittyDecodeError::InvalidBase64("bad".to_string()).into())
             .starts_with("\x1b_Gi=7;EINVAL:")
     );
-    assert!(reply(
-        InvalidKittyPayload::FileError(FileError::FileReadError("gone".to_string())).into()
-    )
-    .starts_with("\x1b_Gi=7;EBADF:"));
+    assert!(
+        reply(InvalidKittyPayload::FileError(FileError::FileReadError("gone".to_string())).into())
+            .starts_with("\x1b_Gi=7;EBADF:")
+    );
     assert!(reply(KittyError::KittyFeatureDisabled).ends_with("\x1b\\"));
 }
 

@@ -9,8 +9,8 @@
 //! date: 2026-05-26
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use warpui::elements::MouseStateHandle;
 

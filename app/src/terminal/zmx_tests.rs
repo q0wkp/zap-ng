@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use super::{
-    age, attach_command, detach_session_command, is_valid_session_name, kill_session_command,
-    list_details_command, list_sessions_command, parse_session_list, parse_session_names,
-    runs_attach, short_path, switch_client_command, warpifiable_shell, Age, SessionInfo,
+    Age, SessionInfo, age, attach_command, detach_session_command, is_valid_session_name,
+    kill_session_command, list_details_command, list_sessions_command, parse_session_list,
+    parse_session_names, runs_attach, short_path, switch_client_command, warpifiable_shell,
 };
 use crate::terminal::shell::ShellType;
 
@@ -65,8 +65,10 @@ fn session_names_are_read_one_a_line() {
 fn switch_command_passes_its_arguments_quoted() {
     let command = switch_client_command("dev", "3", "it's mine");
     // The names never enter the script: it reads them as $1, $2 and $3.
-    assert!(command
-        .contains("ZMX_SESSION=\"$1\" ZMX_CLIENT=\"$2\" ZMX_SESSION_PREFIX= zmx attach \"$3\""));
+    assert!(
+        command
+            .contains("ZMX_SESSION=\"$1\" ZMX_CLIENT=\"$2\" ZMX_SESSION_PREFIX= zmx attach \"$3\"")
+    );
     assert!(command.ends_with("' sh dev 3 'it'\\''s mine'"), "{command}");
 }
 
@@ -91,13 +93,15 @@ fn switch_command_names_the_client_inside_the_current_session() {
 
     // `-l` would read the user's own profile; the test only needs the script.
     let command = switch_client_command("dev", "3", "my build").replacen("sh -lc", "sh -c", 1);
-    let status = std::process::Command::new("sh")
+    let status = command::blocking::Command::new("sh")
         .arg("-c")
         .arg(command)
         .env("PATH", format!("{}:/usr/bin:/bin", dir.path().display()))
         .env("HOME", dir.path())
         .env("ZMX_SESSION_PREFIX", "pfx-")
         .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
         .status()
         .unwrap();
 
@@ -255,12 +259,14 @@ fn switch_command_fails_on_a_zmx_that_does_not_know_the_client() {
 
     // `-l` would read the user's own profile; the test only needs the script.
     let command = switch_client_command("dev", "3", "other").replacen("sh -lc", "sh -c", 1);
-    let status = std::process::Command::new("sh")
+    let status = command::blocking::Command::new("sh")
         .arg("-c")
         .arg(command)
         .env("PATH", format!("{}:/usr/bin:/bin", dir.path().display()))
         .env("HOME", dir.path())
         .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
         .status()
         .unwrap();
 

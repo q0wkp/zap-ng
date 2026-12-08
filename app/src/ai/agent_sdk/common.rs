@@ -15,8 +15,8 @@ use warpui::{AppContext, SingletonEntity as _};
 use crate::ai::agent_sdk::driver::WARP_DRIVE_SYNC_TIMEOUT;
 use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::Owner;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub fn validate_agent_mode_base_model_id(
@@ -84,14 +84,14 @@ pub fn resolve_owner(team_flag: bool, user_flag: bool, ctx: &AppContext) -> anyh
 /// This keeps workspace state fresh before operations that depend on team membership.
 pub fn refresh_workspace_metadata<C>(
     _ctx: &mut C,
-) -> impl Future<Output = anyhow::Result<()>> + Send + 'static {
+) -> impl Future<Output = anyhow::Result<()>> + Send + 'static + use<C> {
     async { Ok(()) }
 }
 
 /// Refresh Warp Drive before executing an operation.
 pub fn refresh_warp_drive(
     ctx: &AppContext,
-) -> impl Future<Output = anyhow::Result<()>> + Send + 'static {
+) -> impl Future<Output = anyhow::Result<()>> + Send + 'static + use<> {
     CloudModel::as_ref(ctx)
         .initial_load_complete()
         .with_timeout(WARP_DRIVE_SYNC_TIMEOUT)

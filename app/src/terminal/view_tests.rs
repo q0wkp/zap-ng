@@ -57,7 +57,7 @@ use crate::terminal::model::ansi::{self, BootstrappedValue, InitShellValue, Pree
 use crate::terminal::model::block::{
     AgentInteractionMetadata, AgentViewVisibility, BlockId, SerializedAIMetadata, SerializedBlock,
 };
-use crate::terminal::model::blocks::{insert_block, TotalIndex};
+use crate::terminal::model::blocks::{TotalIndex, insert_block};
 use crate::terminal::model::grid::Dimensions as _;
 use crate::terminal::model::terminal_model::WithinBlock;
 use crate::terminal::session_settings::AgentToolbarChipSelection;
@@ -1168,9 +1168,11 @@ fn unregister_cli_agent_session_restores_unlocked_input_config() {
                 sessions.remove_session(view.view_id, ctx);
             });
             assert!(!view.has_active_cli_agent_input_session(ctx));
-            assert!(CLIAgentSessionsModel::as_ref(ctx)
-                .session(view.view_id)
-                .is_none());
+            assert!(
+                CLIAgentSessionsModel::as_ref(ctx)
+                    .session(view.view_id)
+                    .is_none()
+            );
         });
 
         terminal.read(&app, |view, ctx| {
@@ -1750,10 +1752,12 @@ fn root_cloud_mode_pane_sets_root_cloud_mode_context_key() {
         let terminal = add_window_with_terminal(&mut app, None);
 
         terminal.read(&app, |view, ctx| {
-            assert!(!view
-                .keymap_context(ctx)
-                .set
-                .contains(init::ROOT_CLOUD_MODE_PANE_KEY));
+            assert!(
+                !view
+                    .keymap_context(ctx)
+                    .set
+                    .contains(init::ROOT_CLOUD_MODE_PANE_KEY)
+            );
         });
 
         terminal.update(&mut app, |view, ctx| {
@@ -1763,10 +1767,11 @@ fn root_cloud_mode_pane_sets_root_cloud_mode_context_key() {
         });
 
         terminal.read(&app, |view, ctx| {
-            assert!(view
-                .keymap_context(ctx)
-                .set
-                .contains(init::ROOT_CLOUD_MODE_PANE_KEY));
+            assert!(
+                view.keymap_context(ctx)
+                    .set
+                    .contains(init::ROOT_CLOUD_MODE_PANE_KEY)
+            );
         });
 
         terminal.update(&mut app, |view, ctx| {
@@ -1776,10 +1781,12 @@ fn root_cloud_mode_pane_sets_root_cloud_mode_context_key() {
         });
 
         terminal.read(&app, |view, ctx| {
-            assert!(!view
-                .keymap_context(ctx)
-                .set
-                .contains(init::ROOT_CLOUD_MODE_PANE_KEY));
+            assert!(
+                !view
+                    .keymap_context(ctx)
+                    .set
+                    .contains(init::ROOT_CLOUD_MODE_PANE_KEY)
+            );
         });
     });
 }
@@ -1817,8 +1824,8 @@ fn test_clear_session_flag_state() {
     use warp_terminal::shell::ShellType;
 
     use crate::ai::blocklist::SerializedBlockListItem;
-    use crate::terminal::model::block::SerializedBlock;
     use crate::terminal::ShellHost;
+    use crate::terminal::model::block::SerializedBlock;
 
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
@@ -1885,9 +1892,11 @@ fn test_clear_session_flag_state() {
 }
 
 fn assert_block_has_find_match(find_model: &TerminalFindModel, block_index: BlockIndex) {
-    assert!(find_model
-        .block_list_find_run()
-        .is_some_and(|run| run.matches_for_block(block_index).next().is_some()));
+    assert!(
+        find_model
+            .block_list_find_run()
+            .is_some_and(|run| run.matches_for_block(block_index).next().is_some())
+    );
 }
 
 impl TerminalView {
@@ -2232,7 +2241,7 @@ fn test_alt_screen_select_with_sgr_mouse() {
         // We need to manually trigger re-renders to ensure the AltScreenElement is recreated, e.g.
         // so its `is_terminal_selecting` property will be up-to-date.
         macro_rules! rerender {
-            ($app:ident, $presenter:expr, $invalidation:expr, $size_info:expr) => {
+            ($app:ident, $presenter:expr_2021, $invalidation:expr_2021, $size_info:expr_2021) => {
                 app.update(enclose!((presenter, invalidation) move |ctx| {
                     presenter
                         .borrow_mut()
@@ -2738,10 +2747,12 @@ fn test_stable_scrolling_during_grid_truncation() {
                 // Create a dummy, finished block and a long-running block.
                 model.simulate_block("ls", "foo");
                 model.simulate_long_running_block("cat", "");
-                assert!(model
-                    .block_list()
-                    .active_block()
-                    .is_active_and_long_running());
+                assert!(
+                    model
+                        .block_list()
+                        .active_block()
+                        .is_active_and_long_running()
+                );
 
                 // Add enough newlines so that the long-running block spans at
                 // least the viewport and surely exceeds the grid size.
@@ -4627,12 +4638,13 @@ fn inline_agent_view_exits_when_tagged_in_long_running_command_is_tagged_out() {
                 .set_is_agent_tagged_in(true);
 
             assert!(view.agent_view_controller().as_ref(ctx).is_inline());
-            assert!(view
-                .model
-                .lock()
-                .block_list()
-                .active_block()
-                .is_agent_tagged_in());
+            assert!(
+                view.model
+                    .lock()
+                    .block_list()
+                    .active_block()
+                    .is_agent_tagged_in()
+            );
 
             let model = view.model.lock();
             assert!(view.is_input_box_visible(&model, ctx));
@@ -4817,19 +4829,22 @@ fn completed_user_controlled_lrc_resumes_when_not_suppressed() {
                 active_block.id().clone()
             };
 
-            assert!(!view
-                .ai_controller
-                .as_ref(ctx)
-                .has_active_stream_for_conversation(conversation_id, ctx));
+            assert!(
+                !view
+                    .ai_controller
+                    .as_ref(ctx)
+                    .has_active_stream_for_conversation(conversation_id, ctx)
+            );
 
             view.on_user_block_completed(&block_id, ctx);
 
             // A Ctrl-C takeover (Stop) without an explicit teardown should resume the
             // conversation once the command completes, just like a manual takeover.
-            assert!(view
-                .ai_controller
-                .as_ref(ctx)
-                .has_active_stream_for_conversation(conversation_id, ctx));
+            assert!(
+                view.ai_controller
+                    .as_ref(ctx)
+                    .has_active_stream_for_conversation(conversation_id, ctx)
+            );
         });
     })
 }
@@ -4872,10 +4887,12 @@ fn completed_user_controlled_lrc_skips_resume_when_suppressed() {
 
             view.on_user_block_completed(&block_id, ctx);
 
-            assert!(!view
-                .ai_controller
-                .as_ref(ctx)
-                .has_active_stream_for_conversation(conversation_id, ctx));
+            assert!(
+                !view
+                    .ai_controller
+                    .as_ref(ctx)
+                    .has_active_stream_for_conversation(conversation_id, ctx)
+            );
         });
     })
 }
@@ -5061,10 +5078,12 @@ fn use_agent_footer_renders_for_transfer_handoff_even_when_user_command_footer_s
                 let model = view.model.lock();
                 assert!(!view.should_render_use_agent_footer(&model, ctx));
                 let active_block_index = model.block_list().active_block_index();
-                assert!(model
-                    .block_list()
-                    .last_non_hidden_rich_content_block_after_block(Some(active_block_index))
-                    .is_none());
+                assert!(
+                    model
+                        .block_list()
+                        .last_non_hidden_rich_content_block_after_block(Some(active_block_index))
+                        .is_none()
+                );
             }
 
             let conversation_id = view.agent_view_controller().update(ctx, |controller, ctx| {
@@ -5639,10 +5658,12 @@ fn drag_drop_image_in_cli_agent_long_running_command_pastes_via_clipboard() {
             {
                 let mut model = view.model.lock();
                 model.simulate_long_running_block("claude", "");
-                assert!(model
-                    .block_list()
-                    .active_block()
-                    .is_active_and_long_running());
+                assert!(
+                    model
+                        .block_list()
+                        .active_block()
+                        .is_active_and_long_running()
+                );
             }
 
             view.drag_and_drop_files(&[image_path_str], ctx);
@@ -6558,18 +6579,20 @@ fn ctrl_c_does_not_accept_prompt_suggestion_banner() {
                 ctx,
             );
 
-            assert!(view
-                .inline_banners_state
-                .prompt_suggestions_banner
-                .is_some());
+            assert!(
+                view.inline_banners_state
+                    .prompt_suggestions_banner
+                    .is_some()
+            );
 
             // Ctrl-C should not accept the prompt suggestion.
             view.handle_action(&TerminalAction::CtrlC, ctx);
 
-            assert!(view
-                .inline_banners_state
-                .prompt_suggestions_banner
-                .is_some());
+            assert!(
+                view.inline_banners_state
+                    .prompt_suggestions_banner
+                    .is_some()
+            );
         });
     })
 }
@@ -6653,11 +6676,12 @@ fn linear_deeplink_does_not_auto_submit_when_already_in_agent_view() {
         });
 
         terminal.read(&app, |view, ctx| {
-            assert!(view
-                .agent_view_controller()
-                .as_ref(ctx)
-                .agent_view_state()
-                .is_fullscreen());
+            assert!(
+                view.agent_view_controller()
+                    .as_ref(ctx)
+                    .agent_view_state()
+                    .is_fullscreen()
+            );
         });
 
         // Now dispatch the Linear deeplink while already in fullscreen agent view.
@@ -6762,7 +6786,7 @@ fn linear_deeplink_via_default_entrypoint_does_not_auto_submit_in_fullscreen() {
 // 不需要构造 TerminalView / ctx。skim 算法的 Unicode 处理由 fuzzy_match
 // crate 负责,这里只验证我们在 view.rs 中对它的使用是否符合预期。
 
-use super::{filter_and_sort_onekey_candidates, OnekeyMenuRows};
+use super::{OnekeyMenuRows, filter_and_sort_onekey_candidates};
 
 fn rows_indices(rows: OnekeyMenuRows) -> Vec<usize> {
     match rows {
@@ -6773,7 +6797,7 @@ fn rows_indices(rows: OnekeyMenuRows) -> Vec<usize> {
 
 #[test]
 fn onekey_empty_query_returns_full_set_in_original_order() {
-    let candidates = vec![
+    let candidates = [
         ("prod-db", "deploy@10.0.0.5:22"),
         ("staging-web", "ubuntu@stage.foo.com:22"),
         ("生产数据库", "ops@db.example.com:22"),
@@ -6784,14 +6808,14 @@ fn onekey_empty_query_returns_full_set_in_original_order() {
 
 #[test]
 fn onekey_empty_query_after_trim_returns_full_set() {
-    let candidates = vec![("a", "1"), ("b", "2")];
+    let candidates = [("a", "1"), ("b", "2")];
     let result = filter_and_sort_onekey_candidates(candidates.iter().copied(), "   ");
     assert_eq!(rows_indices(result), vec![0, 1]);
 }
 
 #[test]
 fn onekey_query_filters_out_non_matches() {
-    let candidates = vec![("apple", "x"), ("banana", "x"), ("apricot", "x")];
+    let candidates = [("apple", "x"), ("banana", "x"), ("apricot", "x")];
     // "ap" 应该命中 apple / apricot,banana 不命中。
     // 这里不断言 apple / apricot 之间的相对顺序——具体打分由 skim 决定,
     // 我们只保证 banana 被过滤掉。
@@ -6804,7 +6828,7 @@ fn onekey_query_filters_out_non_matches() {
 
 #[test]
 fn onekey_query_matches_subtitle() {
-    let candidates = vec![
+    let candidates = [
         ("server-1", "alice@prod.example.com:22"),
         ("server-2", "bob@stage.example.com:22"),
     ];
@@ -6816,7 +6840,7 @@ fn onekey_query_matches_subtitle() {
 
 #[test]
 fn onekey_query_no_match_returns_no_matches() {
-    let candidates = vec![("a", "1"), ("b", "2")];
+    let candidates = [("a", "1"), ("b", "2")];
     let result = filter_and_sort_onekey_candidates(candidates.iter().copied(), "zzz-not-present");
     assert_eq!(result, OnekeyMenuRows::NoMatches);
 }
@@ -6824,7 +6848,7 @@ fn onekey_query_no_match_returns_no_matches() {
 #[test]
 fn onekey_query_matches_chinese_characters() {
     // 中文字符序列匹配:skim 算法按 Unicode char 处理。
-    let candidates = vec![
+    let candidates = [
         ("生产数据库", "ops@db.example.com:22"),
         ("测试服务器", "qa@test.example.com:22"),
     ];
@@ -6835,7 +6859,7 @@ fn onekey_query_matches_chinese_characters() {
 
 #[test]
 fn onekey_query_matches_japanese_characters() {
-    let candidates = vec![
+    let candidates = [
         ("本番データベース", "ops@db.example.com:22"),
         ("ステージング", "stage@example.com:22"),
     ];
@@ -6846,7 +6870,7 @@ fn onekey_query_matches_japanese_characters() {
 
 #[test]
 fn onekey_query_case_insensitive() {
-    let candidates = vec![("ProductionDB", "ops@example.com:22")];
+    let candidates = [("ProductionDB", "ops@example.com:22")];
     let result = filter_and_sort_onekey_candidates(candidates.iter().copied(), "production");
     assert_eq!(rows_indices(result), vec![0]);
 }
@@ -7036,11 +7060,12 @@ fn cmd_enter_from_terminal_without_selected_block_enters_agent_view() {
         let (window_id, terminal) = add_window_with_id_and_terminal(&mut app, None);
 
         terminal.update(&mut app, |view, ctx| {
-            assert!(view
-                .ai_context_model
-                .as_ref(ctx)
-                .pending_context_block_ids()
-                .is_empty());
+            assert!(
+                view.ai_context_model
+                    .as_ref(ctx)
+                    .pending_context_block_ids()
+                    .is_empty()
+            );
             view.focus_terminal(ctx);
         });
 
@@ -7063,16 +7088,18 @@ fn cmd_enter_from_terminal_without_selected_block_enters_agent_view() {
         );
 
         terminal.read(&app, |view, ctx| {
-            assert!(view
-                .agent_view_controller()
-                .as_ref(ctx)
-                .agent_view_state()
-                .is_fullscreen());
-            assert!(view
-                .ai_context_model
-                .as_ref(ctx)
-                .pending_context_block_ids()
-                .is_empty());
+            assert!(
+                view.agent_view_controller()
+                    .as_ref(ctx)
+                    .agent_view_state()
+                    .is_fullscreen()
+            );
+            assert!(
+                view.ai_context_model
+                    .as_ref(ctx)
+                    .pending_context_block_ids()
+                    .is_empty()
+            );
         });
     });
 }
@@ -7109,11 +7136,12 @@ fn cmd_enter_from_terminal_with_selected_block_enters_agent_view_with_context() 
             };
 
             view.integration_test_change_block_selection_to_single(selected_block_index, ctx);
-            assert!(view
-                .ai_context_model
-                .as_ref(ctx)
-                .pending_context_block_ids()
-                .contains(&selected_block_id));
+            assert!(
+                view.ai_context_model
+                    .as_ref(ctx)
+                    .pending_context_block_ids()
+                    .contains(&selected_block_id)
+            );
             view.focus_terminal(ctx);
             selected_block_id
         });
@@ -7350,18 +7378,21 @@ fn cmd_k_does_not_clear_buffer_when_agent_is_driving_command() {
                 });
             set_active_block_agent_driving(view, conversation_id);
 
-            assert!(view
-                .model
-                .lock()
-                .block_list()
-                .active_block()
-                .is_agent_driving_command());
-            assert!(!view
-                .model
-                .lock()
-                .block_list()
-                .active_block()
-                .is_agent_monitoring());
+            assert!(
+                view.model
+                    .lock()
+                    .block_list()
+                    .active_block()
+                    .is_agent_driving_command()
+            );
+            assert!(
+                !view
+                    .model
+                    .lock()
+                    .block_list()
+                    .active_block()
+                    .is_agent_monitoring()
+            );
 
             let block_count_before = view.model.lock().block_list().blocks().len();
 
@@ -7400,17 +7431,19 @@ fn cmd_k_in_agent_view_clears_active_block_not_full_buffer_when_agent_driving_co
             bootstrap_with_long_running_block(view);
             set_active_block_agent_driving(view, conversation_id);
 
-            assert!(view
-                .agent_view_controller()
-                .as_ref(ctx)
-                .agent_view_state()
-                .is_fullscreen());
-            assert!(view
-                .model
-                .lock()
-                .block_list()
-                .active_block()
-                .is_agent_driving_command());
+            assert!(
+                view.agent_view_controller()
+                    .as_ref(ctx)
+                    .agent_view_state()
+                    .is_fullscreen()
+            );
+            assert!(
+                view.model
+                    .lock()
+                    .block_list()
+                    .active_block()
+                    .is_agent_driving_command()
+            );
 
             conversation_id
         });

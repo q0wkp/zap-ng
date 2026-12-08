@@ -105,7 +105,7 @@ async fn stale_revision_is_rejected_with_the_stored_object() {
     let (a, b) = devices();
     let c = new_notebook(&a, None).await;
     let id: NotebookId = c.server_id_and_type.id.into();
-    let first = c.revision_and_editor.revision.clone();
+    let first = c.revision_and_editor.revision;
 
     let UpdateCloudObjectResult::Success {
         revision_and_editor,
@@ -114,7 +114,7 @@ async fn stale_revision_is_rejected_with_the_stored_object() {
             id,
             None,
             Some(SerializedModel::new("from b".into())),
-            Some(first.clone()),
+            Some(first),
         )
         .await
         .unwrap()
@@ -152,7 +152,7 @@ async fn changed_and_deleted_objects_are_reported() {
         actions_ts: None,
         metadata_ts: Some(c.metadata_ts),
         permissions_ts: Some(c.permissions.permissions_last_updated_ts),
-        revision_ts: Some(c.revision_and_editor.revision.clone().into()),
+        revision_ts: Some(c.revision_and_editor.revision.into()),
         uid: c.server_id_and_type.id,
     };
     let known = ObjectsToUpdate {
@@ -312,7 +312,7 @@ async fn live_s3_two_devices() {
             id,
             None,
             Some(SerializedModel::new("# edited on b".into())),
-            Some(c.revision_and_editor.revision.clone()),
+            Some(c.revision_and_editor.revision),
         )
         .await
         .unwrap()

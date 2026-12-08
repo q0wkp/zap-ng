@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use ai::project_context::model::ProjectContextModel;
 use prost::Message;
 use remote_server::proto::{
-    delete_file_response, rename_file_response, server_message, session_scoped_request,
-    ClientMessage, DeleteFile, RenameFile, ServerMessage,
+    ClientMessage, DeleteFile, RenameFile, ServerMessage, delete_file_response,
+    rename_file_response, server_message, session_scoped_request,
 };
 use remote_server::protocol::RequestId;
 use warp_files::FileModel;

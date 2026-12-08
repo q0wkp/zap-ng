@@ -32,18 +32,19 @@ fn imported(alias: &str) -> Profile {
 
 /// Ungrouped: solo. Work: web, then Work/Databases: db. Empty: nothing. Imported: box.
 fn document() -> ProfilesDocument {
-    let mut document = ProfilesDocument::default();
-    document.groups = vec![
-        group("w", "Work", ""),
-        group("d", "Databases", "w"),
-        group("e", "Empty", ""),
-    ];
-    document.profiles = vec![
-        profile("p-web", "web", "w", "web.lan"),
-        profile("p-db", "db", "d", "db.lan"),
-        profile("p-solo", "solo", "", "solo.example"),
-    ];
-    document
+    ProfilesDocument {
+        groups: vec![
+            group("w", "Work", ""),
+            group("d", "Databases", "w"),
+            group("e", "Empty", ""),
+        ],
+        profiles: vec![
+            profile("p-web", "web", "w", "web.lan"),
+            profile("p-db", "db", "d", "db.lan"),
+            profile("p-solo", "solo", "", "solo.example"),
+        ],
+        ..Default::default()
+    }
 }
 
 fn builtins() -> Vec<Profile> {

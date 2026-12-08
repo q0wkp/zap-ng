@@ -8,10 +8,11 @@
 //! as a session of the profile would, with ssh's questions shown in ZapNG's dialogs.
 
 use std::collections::HashMap;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
+use command::blocking::Command;
 use warpui::{Entity, ModelContext, SingletonEntity};
-use zap_ng_ssh_manager::profiles::{control_command_args, remote_command, Launch, Profile};
+use zap_ng_ssh_manager::profiles::{Launch, Profile, control_command_args, remote_command};
 
 use super::connection::{command_options, login_as};
 use super::{SshAskpass, SshProfiles, SshSessions};

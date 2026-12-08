@@ -1,6 +1,7 @@
 use warpui::App;
 
 use super::*;
+use crate::LaunchMode;
 use crate::ai::agent_providers::AgentProviderSecrets;
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::auth::{AuthManager, AuthStateProvider};
@@ -10,7 +11,6 @@ use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::sync_queue::SyncQueue;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::LaunchMode;
 
 // -- DisableReason::should_clear_preference tests --
 

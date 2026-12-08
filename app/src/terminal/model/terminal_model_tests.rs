@@ -11,7 +11,7 @@ use vec1::vec1;
 use warp_core::command::ExitCode;
 use warp_core::features::FeatureFlag;
 use warp_terminal::model::ansi::ClearMode;
-use warpui::text::{str_to_byte_vec, SelectionType};
+use warpui::text::{SelectionType, str_to_byte_vec};
 
 use super::*;
 use crate::terminal::model::ansi::{CompletionMetadata, Handler, Processor};
@@ -1287,9 +1287,11 @@ fn precmd_with_completion_metadata_recovers_in_band_completion_and_reuses_cached
         terminal.start_in_band_command_execution(),
         StartCommandOutcome::Accepted
     );
-    assert!(terminal
-        .block_list()
-        .is_writing_or_executing_in_band_command());
+    assert!(
+        terminal
+            .block_list()
+            .is_writing_or_executing_in_band_command()
+    );
 
     let next_block_id = BlockId::new();
     terminal.precmd_with_completion_metadata(PrecmdValue {
@@ -1310,9 +1312,11 @@ fn precmd_with_completion_metadata_recovers_in_band_completion_and_reuses_cached
     assert!(completed_block.is_in_band_command_block());
     assert_eq!(completed_block.state(), BlockState::DoneWithExecution);
     assert_eq!(terminal.active_block_id(), &next_block_id);
-    assert!(!terminal
-        .block_list()
-        .is_writing_or_executing_in_band_command());
+    assert!(
+        !terminal
+            .block_list()
+            .is_writing_or_executing_in_band_command()
+    );
     assert_eq!(
         terminal
             .block_list()
@@ -1573,8 +1577,8 @@ fn repeated_precmd_with_completion_metadata_and_prompt_only_precmd_are_ignored()
 }
 
 #[test]
-fn repeated_precmd_with_completion_metadata_and_prompt_only_precmd_are_ignored_when_recovery_is_disabled(
-) {
+fn repeated_precmd_with_completion_metadata_and_prompt_only_precmd_are_ignored_when_recovery_is_disabled()
+ {
     let _recovery_disabled = FeatureFlag::TerminalLifecycleRecovery.override_enabled(false);
     let mut terminal = TerminalModel::mock(None, None);
     normal_command_finished_and_precmd(
@@ -2347,11 +2351,13 @@ fn test_kitty_virtual_placement_is_kept_with_the_image() {
         )]
     );
     // It is shown where placeholder cells are, not in a grid.
-    assert!(!model
-        .block_list()
-        .active_block()
-        .grid_handler()
-        .has_placement_of_image(5));
+    assert!(
+        !model
+            .block_list()
+            .active_block()
+            .grid_handler()
+            .has_placement_of_image(5)
+    );
     assert!(model.is_image_placed(5));
 
     // A second one, for the image as it is stored.

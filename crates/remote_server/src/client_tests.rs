@@ -11,14 +11,14 @@ use warpui_core::r#async::executor;
 
 use super::*;
 use crate::proto::{
-    client_message, host_scoped_request, notification, read_file_chunk_response,
-    resolve_path_response, run_command_response, server_message, session_scoped_request,
-    write_file_chunk_response, ClientMessage, CodebaseIndexStatus, CodebaseIndexStatusState,
-    CodebaseIndexStatusUpdated, CodebaseIndexStatusesSnapshot, ErrorCode, FileSystemEntryKind,
-    GetDiffStateResponse, InitializeResponse, OpenBufferResponse, ReadFileChunkResponse,
-    ReadFileChunkSuccess, RemoteAgentContextSnapshot, RemoteContextFileProto, ResolvePathResponse,
-    ResolvePathSuccess, RunCommandResponse, RunCommandSuccess, ServerMessage, WriteFile,
-    WriteFileChunkResponse, WriteFileChunkSuccess,
+    ClientMessage, CodebaseIndexStatus, CodebaseIndexStatusState, CodebaseIndexStatusUpdated,
+    CodebaseIndexStatusesSnapshot, ErrorCode, FileSystemEntryKind, GetDiffStateResponse,
+    InitializeResponse, OpenBufferResponse, ReadFileChunkResponse, ReadFileChunkSuccess,
+    RemoteAgentContextSnapshot, RemoteContextFileProto, ResolvePathResponse, ResolvePathSuccess,
+    RunCommandResponse, RunCommandSuccess, ServerMessage, WriteFile, WriteFileChunkResponse,
+    WriteFileChunkSuccess, client_message, host_scoped_request, notification,
+    read_file_chunk_response, resolve_path_response, run_command_response, server_message,
+    session_scoped_request, write_file_chunk_response,
 };
 use crate::protocol;
 

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use pathfinder_geometry::vector::{vec2f, Vector2F};
+use pathfinder_geometry::vector::{Vector2F, vec2f};
 use warpui::elements::{ScrollData, ScrollableElement, ZIndex};
 use warpui::event::ModifiersState;
 use warpui::units::{IntoLines, IntoPixels, Pixels};

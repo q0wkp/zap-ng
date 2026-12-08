@@ -8,14 +8,14 @@ use std::sync::Arc;
 
 use warpui::{SingletonEntity, ViewContext, ViewHandle};
 use zap_ng_ssh_manager::profiles::{
-    asks_for_user, reattach_after_login_line, zmx_reattach_line, Profile,
+    Profile, asks_for_user, reattach_after_login_line, zmx_reattach_line,
 };
 
 use super::{DismissibleToast, NewTerminalOptions, PanesLayout, Workspace};
 use crate::settings_view::SettingsSection;
 use crate::ssh_profiles::{
-    plan_ssh_launch, SshProfileSelector, SshProfileSelectorEvent, SshProfiles, SshPromptEvent,
-    UsernameRequest,
+    SshProfileSelector, SshProfileSelectorEvent, SshProfiles, SshPromptEvent, UsernameRequest,
+    plan_ssh_launch,
 };
 
 impl Workspace {

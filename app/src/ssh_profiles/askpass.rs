@@ -19,13 +19,13 @@ use std::time::Duration;
 
 use uuid::Uuid;
 use warpui::{Entity, ModelContext, SingletonEntity};
+use zap_ng_ssh_manager::KeychainSecretStore;
 use zap_ng_ssh_manager::profiles::askpass::{AskpassReply, AskpassRequest, SOCKET_ENV, TOKEN_ENV};
 use zap_ng_ssh_manager::profiles::{
-    asks_about_accepted_key, forget_changed_host_key, last_known_key, prompt_answer,
-    user_known_hosts_files, ChangedHostKey, ChangedHostKeyChoice, KnownKey, Launch, OneTimeHostKey,
-    Outcome, PromptChoice, Question, Questions, SshPrompt,
+    ChangedHostKey, ChangedHostKeyChoice, KnownKey, Launch, OneTimeHostKey, Outcome, PromptChoice,
+    Question, Questions, SshPrompt, asks_about_accepted_key, forget_changed_host_key,
+    last_known_key, prompt_answer, user_known_hosts_files,
 };
-use zap_ng_ssh_manager::KeychainSecretStore;
 
 /// How long ssh is given to record a host key accepted for one connection, and how often
 /// the known hosts files are looked at meanwhile. ssh writes the key right after it reads
@@ -108,6 +108,10 @@ fn serve(mut stream: UnixStream, incoming: &async_channel::Sender<Incoming>) {
         return;
     };
     let (reply_tx, reply_rx) = mpsc::channel();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The native askpass handler waits synchronously for the receiver."
+    )]
     if incoming.send_blocking((request, reply_tx)).is_err() {
         return;
     }
@@ -258,6 +262,10 @@ impl SshAskpass {
             move || {
                 let removed =
                     forget_changed_host_key(&question.changed, question.last_known.as_ref());
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "The native askpass worker sends its result before exiting."
+                )]
                 let _ = settled_tx.send_blocking((question, choice, removed));
             }
         };

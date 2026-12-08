@@ -25,14 +25,14 @@ use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 use zap_ng_ssh_manager::profiles::{
-    base_profile_choices, list_rows, BaseChoice, GroupRow, ListOptions, ListRow, ManagerOptions,
-    ProfileGroup, ProfileOrigin, ProfileRow, ProfileSettings, BUILT_IN_GROUP_ID,
-    IMPORTED_GROUP_NAME,
+    BUILT_IN_GROUP_ID, BaseChoice, GroupRow, IMPORTED_GROUP_NAME, ListOptions, ListRow,
+    ManagerOptions, ProfileGroup, ProfileOrigin, ProfileRow, ProfileSettings, base_profile_choices,
+    list_rows,
 };
 
 use super::settings_page::{
-    render_body_item, render_page_title, MatchData, PageType, SettingsPageMeta,
-    SettingsPageViewHandle, SettingsWidget,
+    MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget,
+    render_body_item, render_page_title,
 };
 use super::{LocalOnlyIconState, SettingsSection, ToggleState};
 use crate::appearance::Appearance;
@@ -42,11 +42,11 @@ use crate::editor::{
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant};
 use crate::search_bar::SearchBar;
 use crate::ssh_profiles::icons::{group_icon, icon_by_name, profile_icon, tint};
-use crate::ssh_profiles::{widgets, SshEditTarget, SshProfiles, SshProfilesEvent};
+use crate::ssh_profiles::{SshEditTarget, SshProfiles, SshProfilesEvent, widgets};
 use crate::ui_components::buttons::icon_button_with_color;
-use crate::ui_components::dialog::{dialog_styles, Dialog};
+use crate::ui_components::dialog::{Dialog, dialog_styles};
 use crate::ui_components::icons::Icon;
-use crate::ui_components::tab_selector::{render_tab_selector, SettingsTab};
+use crate::ui_components::tab_selector::{SettingsTab, render_tab_selector};
 use crate::workspace::WorkspaceAction;
 
 /// The most recent profiles the selector can be told to list.
@@ -1372,6 +1372,10 @@ impl SshProfilesPageView {
 
     /// A row's frame: the indent, the content, and at the right the buttons that show while
     /// the pointer is over the row.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the existing call signature."
+    )]
     fn render_row(
         &self,
         state: MouseStateHandle,

@@ -27,7 +27,7 @@ use pending_response_streams::PendingResponseStreams;
 pub use slash_command::*;
 use warp_core::assertions::safe_assert;
 use warp_multi_agent_api::client_action::{Action, UpdateTaskDescription};
-use warp_multi_agent_api::{message, ClientAction, Task, ToolType};
+use warp_multi_agent_api::{ClientAction, Task, ToolType, message};
 use warpui::r#async::SpawnedFutureHandle;
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
@@ -69,16 +69,16 @@ use crate::notebooks::editor::model::FileLinkResolutionContext;
 use crate::persistence::ModelEvent;
 use crate::search::slash_command_menu::static_commands::commands;
 use crate::server::telemetry::TelemetryEvent;
+use crate::terminal::ShellLaunchData;
 use crate::terminal::model::block::{
-    formatted_terminal_contents_for_input, BlockId, CURSOR_MARKER,
+    BlockId, CURSOR_MARKER, formatted_terminal_contents_for_input,
 };
-use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::session::SessionType;
+use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::shared_session::ParticipantId;
 use crate::terminal::ssh::util::InteractiveSshCommand;
 use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
-use crate::terminal::ShellLaunchData;
 use crate::{report_error, send_telemetry_from_ctx};
 
 #[derive(Debug, Clone)]
@@ -1026,8 +1026,10 @@ impl BlocklistAIController {
             }) {
                 Ok(task_id) => task_id,
                 Err(e) => {
-                    report_error!(anyhow::Error::new(e)
-                        .context("Could not create CLI subagent task optimistically"));
+                    report_error!(
+                        anyhow::Error::new(e)
+                            .context("Could not create CLI subagent task optimistically")
+                    );
                     return;
                 }
             };
@@ -1244,8 +1246,10 @@ impl BlocklistAIController {
                 }) {
                     Ok(task_id) => (task_id, Some(running_command)),
                     Err(e) => {
-                        report_error!(anyhow::Error::new(e)
-                            .context("Could not create CLI subagent task optimistically"));
+                        report_error!(
+                            anyhow::Error::new(e)
+                                .context("Could not create CLI subagent task optimistically")
+                        );
                         return false;
                     }
                 }
@@ -1274,20 +1278,21 @@ impl BlocklistAIController {
         };
 
         // Persist the updated visibility for each promoted block
-        if !promoted_blocks.is_empty() {
-            if let Some(sender) = GlobalResourceHandlesProvider::as_ref(ctx)
+        if !promoted_blocks.is_empty()
+            && let Some(sender) = GlobalResourceHandlesProvider::as_ref(ctx)
                 .get()
                 .model_event_sender
                 .as_ref()
-            {
-                for (block_id, agent_view_visibility) in promoted_blocks {
-                    if let Err(e) = sender.send(ModelEvent::UpdateBlockAgentViewVisibility {
-                        block_id: block_id.to_string(),
-                        agent_view_visibility: agent_view_visibility.into(),
-                    }) {
-                        report_error!(anyhow::Error::new(e)
-                            .context("Error sending UpdateBlockAgentViewVisibility event"));
-                    }
+        {
+            for (block_id, agent_view_visibility) in promoted_blocks {
+                if let Err(e) = sender.send(ModelEvent::UpdateBlockAgentViewVisibility {
+                    block_id: block_id.to_string(),
+                    agent_view_visibility: agent_view_visibility.into(),
+                }) {
+                    report_error!(
+                        anyhow::Error::new(e)
+                            .context("Error sending UpdateBlockAgentViewVisibility event")
+                    );
                 }
             }
         }
@@ -1878,12 +1883,9 @@ impl BlocklistAIController {
             can_attempt_resume_on_error,
             is_queued_prompt,
             ctx,
-        ) {
-            if e.downcast_ref::<PendingByopToolResultsError>().is_none() {
-                log::error!(
-                    "[byop-compaction] failed to send the request after the summary: {e:?}"
-                );
-            }
+        ) && e.downcast_ref::<PendingByopToolResultsError>().is_none()
+        {
+            log::error!("[byop-compaction] failed to send the request after the summary: {e:?}");
         }
         self.byop_compaction_resends.remove(&conversation_id);
     }
@@ -3300,8 +3302,7 @@ impl BlocklistAIController {
             // 用户看不到任何反馈。这里把它也走 blocked request UI 路径,让用户能看到失败原因。
             if let Some(persistence_err) =
                 error.downcast_ref::<crate::ai::agent::conversation::UpdateConversationError>()
-            {
-                if matches!(
+                && matches!(
                     persistence_err,
                     crate::ai::agent::conversation::UpdateConversationError::ByopPreflightPersistenceUnavailable(_)
                     | crate::ai::agent::conversation::UpdateConversationError::ByopPreflightPersistenceSend(_)
@@ -3327,7 +3328,6 @@ impl BlocklistAIController {
                         ctx,
                     );
                 }
-            }
             return Err(error);
         }
 
@@ -3836,19 +3836,18 @@ impl BlocklistAIController {
                                         warp_multi_agent_api::response_event::stream_finished::Reason::Done(_)
                                     ) | None
                                 );
-                                if completed_successfully {
-                                    if let Some(pending_title_generation) =
+                                if completed_successfully
+                                    && let Some(pending_title_generation) =
                                         response_stream.update(ctx, |response_stream, _| {
                                             response_stream.take_pending_title_generation()
                                         })
-                                    {
-                                        self.start_title_generation(
-                                            pending_title_generation,
-                                            stream_id.clone(),
-                                            conversation_id,
-                                            ctx,
-                                        );
-                                    }
+                                {
+                                    self.start_title_generation(
+                                        pending_title_generation,
+                                        stream_id.clone(),
+                                        conversation_id,
+                                        ctx,
+                                    );
                                 }
                                 // ZapNG BYOP 本地会话压缩:在 stream finished 前拿 summarization 标志
                                 let summarize_overflow =
@@ -3889,8 +3888,11 @@ impl BlocklistAIController {
                                         )
                                     });
                                 if let Err(e) = apply_result {
-                                    report_error!(anyhow::Error::new(e)
-                                        .context("Failed to apply client actions to conversation"));
+                                    report_error!(
+                                        anyhow::Error::new(e).context(
+                                            "Failed to apply client actions to conversation"
+                                        )
+                                    );
                                 }
                             }
                         }
@@ -4215,10 +4217,9 @@ impl BlocklistAIController {
                         .action_model
                         .as_ref(ctx)
                         .has_unfinished_actions_for_conversation(conversation_id)
+                    && let Err(e) = self.send_byop_compaction(conversation_id, ctx)
                 {
-                    if let Err(e) = self.send_byop_compaction(conversation_id, ctx) {
-                        log::warn!("[byop-compaction] could not start the summary: {e:?}");
-                    }
+                    log::warn!("[byop-compaction] could not start the summary: {e:?}");
                 }
                 self.send_request_awaiting_compaction(
                     conversation_id,
@@ -4256,6 +4257,10 @@ impl BlocklistAIController {
     // 原实现是“本地 limit 耗尽时从服务端拉取最新 overage 状态”的调优路径，
     // BYOP 本地化后既无 limit 也无 overage，函数本体与唯一调用点都需要一起删除。
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the existing call signature."
+    )]
     pub(super) fn handle_response_stream_finished(
         &mut self,
         stream_id: &ResponseStreamId,
@@ -4318,8 +4323,8 @@ impl BlocklistAIController {
                 // 仅在本流不是摘要本身时检查,防止递归。The summary is sent once the stream
                 // has ended with no tool call left to run (see `AfterStreamFinished`), since a
                 // turn's tool calls are queued only then.
-                if !is_summary_stream {
-                    if let Some(model_limit) = compaction_limit {
+                if !is_summary_stream
+                    && let Some(model_limit) = compaction_limit {
                         let cfg = crate::ai::byop_compaction::CompactionConfig::from_settings(ctx);
                         if crate::ai::byop_compaction::overflow::needs_auto_compaction(
                             &cfg,
@@ -4337,7 +4342,6 @@ impl BlocklistAIController {
                             self.byop_auto_compaction_due.insert(stream_id.clone());
                         }
                     }
-                }
             }
             Some(warp_multi_agent_api::response_event::stream_finished::Reason::Other(_)) => {
                 let error_message = crate::t!("ai-controller-error-stream-finished-other");

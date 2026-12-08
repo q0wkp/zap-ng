@@ -27,12 +27,12 @@ pub struct OnboardingKeybindings {
     pub return_to_terminal_mode: String,
 }
 
+use crate::OnboardingIntention;
 use crate::callout::model::{
     AgentModalityCalloutState, FinalState, OnboardingCalloutModel, OnboardingCalloutModelEvent,
     OnboardingCalloutState, OnboardingQuery, UniversalInputCalloutState,
 };
 use crate::components::onboarding_callout::{self, Button, StepStatus};
-use crate::OnboardingIntention;
 
 /// Options for rendering a callout.
 struct CalloutOptions {
@@ -65,7 +65,10 @@ fn get_universal_input_callout_options(
 ) -> Option<CalloutOptions> {
     match state {
         UniversalInputCalloutState::MeetInput => Some(CalloutOptions {
-            title: localized_static("onboarding-callout-meet-input-title", "Meet the ZapNG input"),
+            title: localized_static(
+                "onboarding-callout-meet-input-title",
+                "Meet the ZapNG input",
+            ),
             text: format!(
                 "{} {} {}",
                 localized(
@@ -519,11 +522,10 @@ impl TypedActionView for OnboardingCalloutView {
                     if let OnboardingCalloutState::UniversalInput(
                         UniversalInputCalloutState::TalkToAgent,
                     ) = model.state()
+                        && !model.has_project()
                     {
-                        if !model.has_project() {
-                            model.finish(ctx);
-                            return;
-                        }
+                        model.finish(ctx);
+                        return;
                     }
                     model.next(ctx);
                 });

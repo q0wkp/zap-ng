@@ -6,7 +6,7 @@
 
 [package]
 authors = ["Warp Team <dev@warp.dev>"]
-edition = "2021"
+edition = "2024"
 name = "zap_ng_terminal"
 publish.workspace = true
 license.workspace = true

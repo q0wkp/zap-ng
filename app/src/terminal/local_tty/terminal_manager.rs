@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc::{SendError, SyncSender};
 use std::sync::Arc;
+use std::sync::mpsc::{SendError, SyncSender};
 use std::thread::JoinHandle;
 
 use anyhow::Context as _;
@@ -33,8 +33,8 @@ use crate::ai::aws_credentials::AwsCredentialRefresher as _;
 use crate::ai::blocklist::SerializedBlockListItem;
 use crate::auth::{AuthState, AuthStateProvider};
 use crate::banner::BannerState;
-use crate::context_chips::prompt::Prompt;
 use crate::context_chips::ContextChipKind;
+use crate::context_chips::prompt::Prompt;
 use crate::features::FeatureFlag;
 use crate::persistence::ModelEvent;
 use crate::server::telemetry::TelemetryEvent;
@@ -62,8 +62,8 @@ use crate::terminal::writeable_pty::terminal_manager_util::{
 };
 use crate::terminal::writeable_pty::{self, Message, PtyIntentEvent, TerminalSurface};
 use crate::terminal::{
-    terminal_manager, ShellLaunchData, ShellLaunchState, SizeInfo,
-    TerminalManager as TerminalManagerTrait, TerminalModel, PTY_READS_BROADCAST_CHANNEL_SIZE,
+    PTY_READS_BROADCAST_CHANNEL_SIZE, ShellLaunchData, ShellLaunchState, SizeInfo,
+    TerminalManager as TerminalManagerTrait, TerminalModel, terminal_manager,
 };
 use crate::{report_error, send_telemetry_on_executor};
 
@@ -453,15 +453,18 @@ impl<S> TerminalManager<S> {
             log::info!("Failed to send Shutdown {e:?}");
         }
 
-        if let Some(join_handle) = self.event_loop_handle.take() {
-            if let Err(e) = join_handle.join() {
-                report_error!(
-                    "Failed to join event loop handle",
-                    extra: { "error" => ?e }
-                );
+        match self.event_loop_handle.take() {
+            Some(join_handle) => {
+                if let Err(e) = join_handle.join() {
+                    report_error!(
+                        "Failed to join event loop handle",
+                        extra: { "error" => ?e }
+                    );
+                }
             }
-        } else {
-            log::warn!("No event loop handle to join when dropping terminal manager.");
+            _ => {
+                log::warn!("No event loop handle to join when dropping terminal manager.");
+            }
         }
 
         self.inactive_pty_reads_rx.close();
@@ -806,7 +809,7 @@ fn wire_up_terminal_attribute_poller_with_surface<S: TerminalSurface>(
             } => {
                 let should_poll = surface_weak_handle.upgrade(ctx).is_some_and(|surface| {
                     surface.read(ctx, |surface, ctx| {
-                        surface.should_start_password_prompt_polling(&command, ctx)
+                        surface.should_start_password_prompt_polling(command, ctx)
                     })
                 });
                 if should_poll {
@@ -822,14 +825,14 @@ fn wire_up_terminal_attribute_poller_with_surface<S: TerminalSurface>(
             TerminalModelEvent::AfterBlockCompleted(completed) => {
                 if let Some(surface) = surface_weak_handle.upgrade(ctx) {
                     let should_stop = surface.read(ctx, |surface, _ctx| {
-                        surface.should_stop_password_prompt_polling(&completed)
+                        surface.should_stop_password_prompt_polling(completed)
                     });
                     if should_stop {
                         poller.update(ctx, |poller, _ctx| {
                             poller.stop_polling();
                         });
                         surface.update(ctx, |surface, ctx| {
-                            surface.on_polled_block_completed(&completed, ctx);
+                            surface.on_polled_block_completed(completed, ctx);
                         });
                     }
                 }

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{Priority, MAX_PRIORITY, MIN_PRIORITY};
+use super::{MAX_PRIORITY, MIN_PRIORITY, Priority};
 
 #[test]
 fn test_priority_normalization() {

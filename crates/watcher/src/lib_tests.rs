@@ -3,8 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added tests that paths moved into or out of the watched tree are reported.
 
-use std::time::Instant;
-
+use instant::Instant;
 use notify_debouncer_full::notify::Event;
 
 use super::*;

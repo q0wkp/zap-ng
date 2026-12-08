@@ -24,8 +24,8 @@ use serde::Serialize;
 use warpui::{AppContext, EntityId, SingletonEntity};
 
 use super::oneshot::{
-    byop_oneshot_completion, resolve_active_ai_oneshot, resolve_next_command_oneshot,
-    OneshotConfig, OneshotOptions,
+    OneshotConfig, OneshotOptions, byop_oneshot_completion, resolve_active_ai_oneshot,
+    resolve_next_command_oneshot,
 };
 use super::prompt_renderer;
 use super::request_inspector::CallKind;

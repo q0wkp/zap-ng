@@ -4,10 +4,10 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
 use fuzzy_match::FuzzyMatchResult;
+use repo_metadata::RepoMetadataModel;
 #[cfg(feature = "local_fs")]
 use repo_metadata::local_model::GetContentsArgs;
 use repo_metadata::repositories::DetectedRepositories;
-use repo_metadata::RepoMetadataModel;
 use warpui::{App, SingletonEntity};
 
 use super::super::search_item::{FileSearchItem, FileSearchResult};
