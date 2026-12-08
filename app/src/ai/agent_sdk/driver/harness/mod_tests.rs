@@ -5,7 +5,11 @@
 
 use warp_cli::agent::Harness;
 
-use super::{auth_check_command_for, validate_cli_installed};
+use super::{
+    HARNESS_FAILURE_OUTPUT_MAX_BYTES, HARNESS_FAILURE_OUTPUT_TRUNCATION_MARKER,
+    auth_check_command_for, prepare_harness_failure_output, truncate_harness_failure_output,
+    validate_cli_installed,
+};
 use crate::ai::agent_sdk::driver::AgentDriverError;
 
 fn assert_harness_setup_failed(err: &AgentDriverError) -> (&str, &str) {
@@ -85,4 +89,45 @@ fn auth_check_command_for_unknown_is_none() {
     // Harness::Unknown causes harness_kind to return Err; the helper still
     // returns None instead of panicking.
     assert!(auth_check_command_for(Harness::Unknown).is_none());
+}
+
+#[test]
+fn short_harness_failure_output_is_preserved() {
+    let output = "Harness startup\nRequest failed: invalid credentials";
+
+    assert_eq!(truncate_harness_failure_output(output), output);
+}
+
+#[test]
+fn harness_failure_output_at_byte_limit_is_preserved() {
+    let output = format!(
+        "START{}END",
+        "x".repeat(HARNESS_FAILURE_OUTPUT_MAX_BYTES - "START".len() - "END".len())
+    );
+
+    assert_eq!(output.len(), 4_096);
+    assert_eq!(truncate_harness_failure_output(&output), output);
+}
+
+#[test]
+fn harness_failure_output_one_byte_over_limit_retains_its_start_and_end() {
+    let output = format!(
+        "START{}END",
+        "x".repeat(HARNESS_FAILURE_OUTPUT_MAX_BYTES + 1 - "START".len() - "END".len())
+    );
+
+    let truncated = truncate_harness_failure_output(&output);
+
+    assert_eq!(output.len(), 4_097);
+    assert!(truncated.len() <= 4_096);
+    assert!(truncated.starts_with("START"));
+    assert!(truncated.ends_with("END"));
+    assert!(truncated.contains(HARNESS_FAILURE_OUTPUT_TRUNCATION_MARKER));
+}
+
+#[test]
+fn prepared_harness_failure_output_is_trimmed() {
+    let prepared = prepare_harness_failure_output("  Harness failed\n");
+
+    assert_eq!(prepared, "Harness failed");
 }
