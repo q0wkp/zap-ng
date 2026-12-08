@@ -774,40 +774,20 @@ impl ResponseStream {
         self.cancellation_tx = None;
     }
 
-    /// Reports a non-retried request failure to crash reporting with classification
-    /// tags.
-    #[cfg_attr(not(feature = "crash_reporting"), expect(unused_variables))]
+    /// Logs a non-retried request failure with its classification and reports it as an
+    /// error.
     fn report_request_failure(&self, error: &Arc<AIApiError>, is_online: bool) {
-        #[cfg(feature = "crash_reporting")]
-        sentry::with_scope(
-            |scope| {
-                scope.set_tag(
-                    "has_received_client_actions",
-                    self.has_received_client_actions,
-                );
-                scope.set_tag("error", format!("{error:?}"));
-                scope.set_tag("is_recoverable", error.is_retryable());
-                scope.set_tag(
-                    "will_attempt_resume",
-                    self.should_resume_conversation_after_stream_finished,
-                );
-                scope.set_tag("is_online", is_online);
-                scope.set_tag("retry_count", self.retry_count);
-            },
-            || {
-                report_error!(anyhow!(error.clone()).context(format!(
-                    "MultiAgent request failed after {} retries",
-                    self.retry_count
-                )));
-            },
+        log::warn!(
+            "MultiAgent request failed after {} retries: has_received_client_actions={}, is_recoverable={}, will_attempt_resume={}, is_online={is_online}",
+            self.retry_count,
+            self.has_received_client_actions,
+            error.is_retryable(),
+            self.should_resume_conversation_after_stream_finished,
         );
-        #[cfg(not(feature = "crash_reporting"))]
-        {
-            report_error!(anyhow!(error.clone()).context(format!(
-                "MultiAgent request failed after {} retries",
-                self.retry_count
-            )));
-        }
+        report_error!(anyhow!(error.clone()).context(format!(
+            "MultiAgent request failed after {} retries",
+            self.retry_count
+        )));
     }
 
     /// Parks a retry until connectivity returns; cancellation invalidates the parked
