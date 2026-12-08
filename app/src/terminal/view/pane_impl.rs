@@ -25,18 +25,18 @@ use crate::appearance::Appearance;
 use crate::features::FeatureFlag;
 use crate::menu::{MenuItem, MenuItemFields};
 use crate::pane_group::focus_state::{PaneFocusHandle, PaneGroupFocusEvent, PaneGroupFocusState};
-use crate::pane_group::pane::view::header::components::{
-    header_edge_min_width, render_pane_header_buttons, render_pane_header_title_text,
-    render_three_column_header, CenteredHeaderEdgeWidth,
-};
 use crate::pane_group::pane::view::PaneHeaderAction;
-use crate::pane_group::pane::{view, PaneStack};
+use crate::pane_group::pane::view::header::components::{
+    CenteredHeaderEdgeWidth, header_edge_min_width, render_pane_header_buttons,
+    render_pane_header_title_text, render_three_column_header,
+};
+use crate::pane_group::pane::{PaneStack, view};
 use crate::pane_group::{BackingView, SplitPaneState, TOGGLE_MAXIMIZE_PANE_BINDING_NAME};
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::model::terminal_model::ConversationTranscriptViewerStatus;
+use crate::terminal::shared_session::SharedSessionActionSource;
 use crate::terminal::shared_session::participant_avatar_view::render_participants_and_role_elements;
 use crate::terminal::shared_session::render_util::shared_session_indicator_color;
-use crate::terminal::shared_session::SharedSessionActionSource;
 use crate::terminal::{TerminalManager, TerminalView};
 use crate::ui_components::agent_icon::terminal_view_agent_icon_variant;
 use crate::ui_components::buttons::icon_button_with_color;
@@ -393,7 +393,7 @@ impl TerminalView {
         let center = self.render_header_title(is_fullscreen_agent_view, header_ctx, app);
         let (right, min_actions_width) = self.render_header_actions(header_ctx, app);
 
-        let header = render_three_column_header(
+        (render_three_column_header(
             left,
             center,
             right,
@@ -403,8 +403,7 @@ impl TerminalView {
             },
             header_ctx.header_left_inset,
             header_ctx.draggable_state.is_dragging(),
-        );
-        header
+        )) as _
     }
 }
 

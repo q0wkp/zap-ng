@@ -17,7 +17,7 @@ use string_offset::{ByteOffset, CharOffset};
 use warp_core::features::FeatureFlag;
 use warp_core::safe_error;
 use warp_editor::content::buffer::{Buffer, ToBufferCharOffset};
-use warp_editor::content::diff::{text_diff, TextDiff};
+use warp_editor::content::diff::{TextDiff, text_diff};
 use warp_util::content_version::ContentVersion;
 use warp_util::file::{FileId, FileLoadError, FileSaveError};
 use warpui::r#async::Timer;
@@ -409,14 +409,14 @@ impl GlobalBufferModel {
     pub fn close_buffer(&mut self, file_id: FileId, ctx: &mut ModelContext<Self>) {
         // 远端 buffer:发 CloseBuffer 让 daemon 释放内存 buffer。
         #[cfg(feature = "local_tty")]
-        if let Some(state) = self.buffers.get(&file_id) {
-            if let BufferSource::Remote { remote_path, .. } = &state.source {
-                let host_id = remote_path.host_id.clone();
-                let path_str = remote_path.path.as_str().to_string();
-                let manager = remote_server::manager::RemoteServerManager::handle(ctx);
-                if let Some(client) = manager.as_ref(ctx).client_for_host(&host_id) {
-                    client.close_buffer(path_str);
-                }
+        if let Some(state) = self.buffers.get(&file_id)
+            && let BufferSource::Remote { remote_path, .. } = &state.source
+        {
+            let host_id = remote_path.host_id.clone();
+            let path_str = remote_path.path.as_str().to_string();
+            let manager = remote_server::manager::RemoteServerManager::handle(ctx);
+            if let Some(client) = manager.as_ref(ctx).client_for_host(&host_id) {
+                client.close_buffer(path_str);
             }
         }
 
@@ -627,16 +627,16 @@ impl GlobalBufferModel {
             // but the content is identical (e.g. after a save). Sending an empty
             // BufferUpdatedPush would cause clients to advance base_content_version
             // without updating the buffer version, creating a spurious mismatch.
-            if !char_offset_edits.is_empty() {
-                if let BufferSource::ServerLocal { sync_clock, .. } = &mut state.source {
-                    let new_sv = sync_clock.bump_server();
-                    ctx.emit(GlobalBufferModelEvent::ServerLocalBufferUpdated {
-                        file_id,
-                        edits: char_offset_edits,
-                        new_server_version: new_sv,
-                        expected_client_version: sync_clock.client_version,
-                    });
-                }
+            if !char_offset_edits.is_empty()
+                && let BufferSource::ServerLocal { sync_clock, .. } = &mut state.source
+            {
+                let new_sv = sync_clock.bump_server();
+                ctx.emit(GlobalBufferModelEvent::ServerLocalBufferUpdated {
+                    file_id,
+                    edits: char_offset_edits,
+                    new_server_version: new_sv,
+                    expected_client_version: sync_clock.client_version,
+                });
             }
         } else {
             ctx.emit(GlobalBufferModelEvent::BufferUpdatedFromFileEvent {
@@ -715,10 +715,10 @@ impl GlobalBufferModel {
 
                             // Abort any pending diff parse since the buffer has
                             // user edits that we must not overwrite.
-                            if let Some(state) = self.buffers.get_mut(id) {
-                                if let Some(pending) = state.pending_diff_parse.take() {
-                                    pending.abort_handle.abort();
-                                }
+                            if let Some(state) = self.buffers.get_mut(id)
+                                && let Some(pending) = state.pending_diff_parse.take()
+                            {
+                                pending.abort_handle.abort();
                             }
 
                             if internal_base_version != Some(*base_version) {
@@ -1003,17 +1003,17 @@ impl GlobalBufferModel {
             .cloned()
         {
             debug_assert!(self.buffers.contains_key(&id));
-            if let Some(state) = self.buffers.get(&id) {
-                if let Some(handle) = state.buffer.upgrade(ctx) {
-                    // Only emit buffer loaded if the base content version is set.
-                    if state.is_loaded() {
-                        ctx.emit(GlobalBufferModelEvent::BufferLoaded {
-                            file_id: id,
-                            content_version: handle.as_ref(ctx).version(),
-                        });
-                    }
-                    return BufferState::new(id, handle.clone());
+            if let Some(state) = self.buffers.get(&id)
+                && let Some(handle) = state.buffer.upgrade(ctx)
+            {
+                // Only emit buffer loaded if the base content version is set.
+                if state.is_loaded() {
+                    ctx.emit(GlobalBufferModelEvent::BufferLoaded {
+                        file_id: id,
+                        content_version: handle.as_ref(ctx).version(),
+                    });
                 }
+                return BufferState::new(id, handle.clone());
             }
         }
 
@@ -1130,18 +1130,17 @@ impl GlobalBufferModel {
         let location = LocalOrRemotePath::Remote(remote_path.clone());
 
         // Return existing buffer if already open.
-        if let Some(id) = self.location_to_id.get_by_left(&location).cloned() {
-            if let Some(state) = self.buffers.get(&id) {
-                if let Some(handle) = state.buffer.upgrade(ctx) {
-                    if state.is_loaded() {
-                        ctx.emit(GlobalBufferModelEvent::BufferLoaded {
-                            file_id: id,
-                            content_version: handle.as_ref(ctx).version(),
-                        });
-                    }
-                    return BufferState::new(id, handle.clone());
-                }
+        if let Some(id) = self.location_to_id.get_by_left(&location).cloned()
+            && let Some(state) = self.buffers.get(&id)
+            && let Some(handle) = state.buffer.upgrade(ctx)
+        {
+            if state.is_loaded() {
+                ctx.emit(GlobalBufferModelEvent::BufferLoaded {
+                    file_id: id,
+                    content_version: handle.as_ref(ctx).version(),
+                });
             }
+            return BufferState::new(id, handle.clone());
         }
 
         let file_id = FileId::new();
@@ -1248,13 +1247,11 @@ impl GlobalBufferModel {
                             },
                         );
                         // Re-borrow after ctx.spawn since the closure captured `me`.
-                        if let Some(state) = me.buffers.get_mut(&file_id) {
-                            if let BufferSource::Remote { pending_batch, .. } = &mut state.source {
-                                if let Some(batch) = pending_batch.as_mut() {
+                        if let Some(state) = me.buffers.get_mut(&file_id)
+                            && let BufferSource::Remote { pending_batch, .. } = &mut state.source
+                                && let Some(batch) = pending_batch.as_mut() {
                                     batch.debounce_timer = Some(handle.abort_handle());
                                 }
-                            }
-                        }
                     }
                 });
             }
@@ -1392,7 +1389,6 @@ impl GlobalBufferModel {
     /// Delegates to `open_local` with `is_server_local = true` so the buffer
     /// is created directly with a `ServerLocal` source and `SyncClock`.
     #[cfg(feature = "local_fs")]
-
     /// Look up a remote buffer's `FileId` by host and path string.
     fn find_remote_file_id(&self, host_id: &warp_core::HostId, path: &str) -> Option<FileId> {
         let std_path = warp_util::standardized_path::StandardizedPath::try_new(path).ok()?;
@@ -1654,14 +1650,12 @@ impl GlobalBufferModel {
 
         // Flush any pending edit batch so the server has the latest content
         // before persisting to disk.
-        if let Some(state) = self.buffers.get_mut(&file_id) {
-            if let BufferSource::Remote { pending_batch, .. } = &mut state.source {
-                if let Some(batch) = pending_batch.take() {
-                    if let Err(e) = batch.flush(&client, &path_str) {
-                        log::warn!("Failed to flush pending edits before save: {e}");
-                    }
-                }
-            }
+        if let Some(state) = self.buffers.get_mut(&file_id)
+            && let BufferSource::Remote { pending_batch, .. } = &mut state.source
+            && let Some(batch) = pending_batch.take()
+            && let Err(e) = batch.flush(&client, &path_str)
+        {
+            log::warn!("Failed to flush pending edits before save: {e}");
         }
 
         ctx.spawn(
@@ -1944,12 +1938,11 @@ impl GlobalBufferModel {
         };
 
         // Discard any pending batch — conflict resolution handles re-sync.
-        if let Some(state) = self.buffers.get_mut(&file_id) {
-            if let BufferSource::Remote { pending_batch, .. } = &mut state.source {
-                if let Some(batch) = pending_batch.take() {
-                    batch.discard();
-                }
-            }
+        if let Some(state) = self.buffers.get_mut(&file_id)
+            && let BufferSource::Remote { pending_batch, .. } = &mut state.source
+            && let Some(batch) = pending_batch.take()
+        {
+            batch.discard();
         }
 
         ctx.emit(GlobalBufferModelEvent::RemoteBufferConflict { file_id });

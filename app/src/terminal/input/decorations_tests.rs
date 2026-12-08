@@ -5,8 +5,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warp_completer::completer::SuggestionTypeName;
-use warpui::text_layout::TextStyle;
 use warpui::App;
+use warpui::text_layout::TextStyle;
 
 use crate::appearance::Appearance;
 use crate::terminal::input::decorations::InputBackgroundJobOptions;

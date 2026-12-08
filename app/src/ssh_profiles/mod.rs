@@ -32,7 +32,7 @@ pub mod zmx_view;
 
 pub use askpass::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent};
 pub use editor::{SshProfileEditor, SshProfileEditorEvent};
-pub use launch::{plan_ssh_launch, plan_ssh_launch_again, SshProfileLaunch};
+pub use launch::{SshProfileLaunch, plan_ssh_launch, plan_ssh_launch_again};
 pub(crate) use model::legacy_hosts_in_database;
 pub use model::{SshProfiles, SshProfilesEvent};
 pub use port_forwards::PortForwards;
@@ -40,7 +40,7 @@ pub use prompt_view::{SshPromptEvent, SshPromptView, UsernameRequest};
 #[cfg(feature = "integration_tests")]
 pub use selector_view::SshProfileSelectorAction;
 pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};
-pub use session::{backspace_bytes, SshSessions};
+pub use session::{SshSessions, backspace_bytes};
 pub use session_toolbar::SshSessionToolbar;
 pub use zmx_sessions::ZmxSessions;
 

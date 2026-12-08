@@ -9,10 +9,10 @@ pub mod uniforms;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use pathfinder_geometry::vector::Vector2F;
@@ -124,7 +124,9 @@ impl Resources {
             let device_lost_clone = device_lost.clone();
             device.set_device_lost_callback(move |device_lost_reason, message| {
                 device_lost_clone.store(true, Ordering::SeqCst);
-                log::warn!("The current device is lost. Reason: {device_lost_reason:?}. Message: {message}")
+                log::warn!(
+                    "The current device is lost. Reason: {device_lost_reason:?}. Message: {message}"
+                )
             });
 
             Ok(Self {
@@ -333,7 +335,7 @@ pub(super) fn sort_adapters(
     gpu_power_preference: &GPUPowerPreference,
     windowing_system: Option<windowing::System>,
     downrank_non_nvidia_vulkan_adapters: bool,
-) -> impl Iterator<Item = wgpu::Adapter> {
+) -> impl Iterator<Item = wgpu::Adapter> + use<> {
     adapters
         .into_iter()
         // Sort adapters by backend priority.
@@ -375,7 +377,9 @@ fn is_supported_adapter(adapter: &wgpu::Adapter, surface: &wgpu::Surface) -> boo
     } else {
         format!(" ({})", info.driver_info)
     };
-    log::info!("{device_type:?}: {device_name}\n\tBackend: {backend:?}\n\tDriver: {driver}{driver_info}\n\tCan present: {can_present}\n\tSupported texture format: {supported_texture_format:?}\n\tSupported alpha mode: {supported_alpha_modes:?}");
+    log::info!(
+        "{device_type:?}: {device_name}\n\tBackend: {backend:?}\n\tDriver: {driver}{driver_info}\n\tCan present: {can_present}\n\tSupported texture format: {supported_texture_format:?}\n\tSupported alpha mode: {supported_alpha_modes:?}"
+    );
 
     can_present && supported_texture_format.is_some()
 }
@@ -591,7 +595,9 @@ fn adapter_stability_sort_func(
         && adapter_info.backend == Backend::Vulkan
         && !is_vulkan_nvidia_adapter(&adapter_info)
     {
-        log::info!("Deprioritizing non-NVIDIA Vulkan adapter (the PRIME performance profile is likely enabled)");
+        log::info!(
+            "Deprioritizing non-NVIDIA Vulkan adapter (the PRIME performance profile is likely enabled)"
+        );
         return AdapterSupport::Unsupported;
     }
 
@@ -646,7 +652,7 @@ enum AdapterSupport {
 /// https://github.com/gfx-rs/wgpu/blob/v0.18/wgpu-core/src/instance.rs#L953-L954
 fn power_preference_adapter_sort_func(
     pref: &GPUPowerPreference,
-) -> impl FnMut(&wgpu::Adapter) -> usize {
+) -> impl FnMut(&wgpu::Adapter) -> usize + use<> {
     match pref {
         GPUPowerPreference::LowPower => {
             |adapter: &wgpu::Adapter| match adapter.get_info().device_type {
@@ -738,7 +744,7 @@ fn get_surface_texture(
 ) -> Result<wgpu::SurfaceTexture, GetSurfaceTextureError> {
     let error = match surface.get_current_texture() {
         CurrentSurfaceTexture::Success(texture) | CurrentSurfaceTexture::Suboptimal(texture) => {
-            return Ok(texture)
+            return Ok(texture);
         }
         CurrentSurfaceTexture::Timeout => GetSurfaceTextureError::Timeout,
         CurrentSurfaceTexture::Occluded => GetSurfaceTextureError::Occluded,

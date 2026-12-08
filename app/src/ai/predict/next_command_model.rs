@@ -15,12 +15,12 @@ use itertools::Itertools;
 #[cfg_attr(not(feature = "local_fs"), allow(unused_imports))]
 use parking_lot::{FairMutex, Mutex};
 use warp_completer::completer::{
-    self, expand_command_aliases, AliasExpansionResult, CompleterOptions,
-    CompletionsFallbackStrategy, MatchStrategy,
+    self, AliasExpansionResult, CompleterOptions, CompletionsFallbackStrategy, MatchStrategy,
+    expand_command_aliases,
 };
 use warp_completer::meta::Spanned;
-use warp_completer::parsers::hir::{Command, Expression, FlagType};
 use warp_completer::parsers::ParsedExpression;
+use warp_completer::parsers::hir::{Command, Expression, FlagType};
 use warp_core::features::FeatureFlag;
 use warp_errors::report_error;
 #[cfg(feature = "local_fs")]
@@ -28,8 +28,8 @@ use warpui::r#async::FutureExt;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::generate_ai_input_suggestions::{
-    create_generate_ai_input_suggestions_request, get_context_messages,
     GenerateAIInputSuggestionsRequest, GenerateAIInputSuggestionsResponseV2, NextCommandContext,
+    create_generate_ai_input_suggestions_request, get_context_messages,
 };
 use crate::ai::agent::api::collect_user_rules;
 use crate::ai::agent_providers::active_ai::next_command as byop_next_command;
@@ -93,13 +93,13 @@ async fn byop_generate_input_suggestions(
     match suggestion {
         Some(cmd) => {
             // 若用户已输入 prefix,模型必须以 prefix 开头才采纳。
-            if let Some(prefix) = request.prefix.as_deref() {
-                if !cmd.starts_with(prefix) {
-                    log::debug!(
-                        "[byop next_command] response `{cmd}` does not start with prefix `{prefix}`; dropping"
-                    );
-                    return Ok(GenerateAIInputSuggestionsResponseV2::default());
-                }
+            if let Some(prefix) = request.prefix.as_deref()
+                && !cmd.starts_with(prefix)
+            {
+                log::debug!(
+                    "[byop next_command] response `{cmd}` does not start with prefix `{prefix}`; dropping"
+                );
+                return Ok(GenerateAIInputSuggestionsResponseV2::default());
             }
             Ok(GenerateAIInputSuggestionsResponseV2 {
                 commands: vec![cmd.clone()],
@@ -331,14 +331,12 @@ impl NextCommandModel {
             self.remote_completion_context = None;
             return new_context;
         }
-        if is_typing {
-            if let Some(kept) = &self.remote_completion_context {
-                if Arc::ptr_eq(&kept.session, &new_context.session)
-                    && kept.current_working_directory == new_context.current_working_directory
-                {
-                    return kept.clone();
-                }
-            }
+        if is_typing
+            && let Some(kept) = &self.remote_completion_context
+            && Arc::ptr_eq(&kept.session, &new_context.session)
+            && kept.current_working_directory == new_context.current_working_directory
+        {
+            return kept.clone();
         }
         self.remote_completion_context = Some(new_context.clone());
         new_context
@@ -636,8 +634,8 @@ impl NextCommandModel {
                             })
                         });
 
-                        if let Some(autosuggestion) = autosuggestion {
-                            if is_command_valid(&autosuggestion, Some(&completion_context), session_env_vars.as_ref()).await {
+                        if let Some(autosuggestion) = autosuggestion
+                            && is_command_valid(&autosuggestion, Some(&completion_context), session_env_vars.as_ref()).await {
                                 return (
                                     Ok(GenerateAIInputSuggestionsResponseV2 {
                                         commands: vec![autosuggestion.clone()],
@@ -652,7 +650,6 @@ impl NextCommandModel {
                                     next_command_context,
                                 );
                             }
-                        }
                     };
 
                     // Only if we have no commands from history and no completions, use the LLM to generate a partial suggestion.
@@ -785,22 +782,20 @@ async fn is_arg_valid(
                     }
                     ArgType::File => {
                         let mut path_arg = PathBuf::from(arg.value().as_str());
-                        if path_arg.is_relative() {
-                            if let Ok(working_dir) = PathBuf::try_from(ctx.current_working_directory.clone()) {
+                        if path_arg.is_relative()
+                            && let Ok(working_dir) = PathBuf::try_from(ctx.current_working_directory.clone()) {
                                 path_arg = working_dir.join(path_arg);
                             }
-                        }
                         if path_arg.is_file() {
                             return true;
                         }
                     }
                     ArgType::Folder => {
                         let mut path_arg = PathBuf::from(arg.value().as_str());
-                        if path_arg.is_relative() {
-                            if let Ok(working_dir) = PathBuf::try_from(ctx.current_working_directory.clone()) {
+                        if path_arg.is_relative()
+                            && let Ok(working_dir) = PathBuf::try_from(ctx.current_working_directory.clone()) {
                                 path_arg = working_dir.join(path_arg);
                             }
-                        }
                         if path_arg.is_dir() {
                             return true;
                         }
@@ -940,10 +935,10 @@ pub async fn is_command_valid(
     }
     if let Some(flags) = shell_command.args.flags {
         for flag in flags.iter() {
-            if let FlagType::Argument { value } = &flag.flag_type {
-                if !is_arg_valid(&expanded_command_line, value, ctx, session_env_vars).await {
-                    return false;
-                }
+            if let FlagType::Argument { value } = &flag.flag_type
+                && !is_arg_valid(&expanded_command_line, value, ctx, session_env_vars).await
+            {
+                return false;
             }
         }
     }

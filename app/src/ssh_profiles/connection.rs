@@ -5,8 +5,8 @@
 //! or a file transfer, so that both name the same user and share the same connection.
 
 use zap_ng_ssh_manager::profiles::{
-    control_path, login_user, own_control_path, CommandOptions, LoginUser, ProfilesDocument,
-    ResolvedProfile,
+    CommandOptions, LoginUser, ProfilesDocument, ResolvedProfile, control_path, login_user,
+    own_control_path,
 };
 
 /// Who a connection to `profile` logs in as: `asked_user` when the user was asked for one,

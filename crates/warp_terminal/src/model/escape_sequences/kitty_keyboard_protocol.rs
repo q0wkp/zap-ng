@@ -4,8 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warpui_core::keymap::Keystroke;
-use warpui_core::platform::keyboard::KeyCode;
 use warpui_core::platform::OperatingSystem;
+use warpui_core::platform::keyboard::KeyCode;
 
 use super::{ModeProvider, TermMode};
 

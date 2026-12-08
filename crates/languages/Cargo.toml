@@ -5,7 +5,7 @@
 
 [package]
 name = "languages"
-edition = "2021"
+edition = "2024"
 authors = ["Warp Team <dev@warp.dev>"]
 publish.workspace = true
 license = "MIT AND AGPL-3.0-only"

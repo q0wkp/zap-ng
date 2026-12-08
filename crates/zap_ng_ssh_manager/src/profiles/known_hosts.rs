@@ -9,11 +9,13 @@
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Stdio;
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
+use command::blocking::Command;
+use instant::Instant;
 use sha2::{Digest, Sha256};
 
 use super::prompts::ChangedHostKey;

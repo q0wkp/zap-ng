@@ -10,8 +10,8 @@ use std::sync::mpsc::SyncSender;
 use chrono::Utc;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use crate::persistence::model::Project;
 use crate::persistence::ModelEvent;
+use crate::persistence::model::Project;
 use crate::report_error;
 
 #[derive(Debug)]
@@ -88,7 +88,9 @@ impl ProjectManagementModel {
         if let Some(sender) = &self.model_event_sender {
             let event = ModelEvent::UpsertProject { project };
             if let Err(err) = sender.send(event) {
-                report_error!(anyhow::Error::new(err).context("Failed to save project to database"));
+                report_error!(
+                    anyhow::Error::new(err).context("Failed to save project to database")
+                );
             }
         }
     }

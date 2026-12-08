@@ -18,9 +18,9 @@ use std::env;
 use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
 
-use anyhow::{bail, Context};
-use base64::engine::general_purpose::STANDARD as BASE64;
+use anyhow::{Context, bail};
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use http_body_util::Empty;
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
@@ -61,10 +61,13 @@ fn slot() -> &'static RwLock<ProxyConfig> {
 /// 安装全局 WebSocket 代理配置。应在启动与设置变更时同时调用
 /// `http_client::set_global_proxy_config`。
 pub fn set_global_proxy_config(cfg: ProxyConfig) {
-    if let Ok(mut guard) = slot().write() {
-        *guard = cfg;
-    } else {
-        log::error!("写入 WebSocket 代理配置失败:RwLock 已 poison");
+    match slot().write() {
+        Ok(mut guard) => {
+            *guard = cfg;
+        }
+        _ => {
+            log::error!("写入 WebSocket 代理配置失败:RwLock 已 poison");
+        }
     }
 }
 

@@ -201,7 +201,7 @@ impl ProjectRules {
         });
 
         match existing_rule {
-            Some(rule) => rule.set_rule_file(&file_name, rule_file),
+            Some(rule) => rule.set_rule_file(file_name, rule_file),
             None => {
                 let mut rule = RuleAtPath {
                     parent_path: parent,
@@ -209,7 +209,7 @@ impl ProjectRules {
                     agents_md: None,
                     claude_md: None,
                 };
-                rule.set_rule_file(&file_name, rule_file);
+                rule.set_rule_file(file_name, rule_file);
                 self.rules.push(rule);
             }
         };

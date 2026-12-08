@@ -17,7 +17,7 @@ mod unix {
     use instant::Instant;
     use nix::sys::signal::kill;
     use nix::sys::stat::Mode;
-    use nix::unistd::{mkfifo, Pid};
+    use nix::unistd::{Pid, mkfifo};
 
     use super::super::*;
 
@@ -101,10 +101,10 @@ mod unix {
         loop {
             // ZapNG 仍使用 edition 2021，因此这里把上游的 let 链改写为嵌套 `if let`，
             // 以保持与上游完全相同的语义（读到 PID 就返回，否则继续轮询直到超时）。
-            if let Ok(contents) = fs::read_to_string(path) {
-                if let Ok(pid) = contents.parse() {
-                    return Pid::from_raw(pid);
-                }
+            if let Ok(contents) = fs::read_to_string(path)
+                && let Ok(pid) = contents.parse()
+            {
+                return Pid::from_raw(pid);
             }
             assert!(
                 Instant::now() < deadline,

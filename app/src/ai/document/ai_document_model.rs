@@ -24,8 +24,8 @@ use warp_editor::render::model::RichTextStyles;
 use warpui::color::ColorU;
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity, WindowId};
 
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::AIAgentActionId;
+use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::appearance::Appearance;
 use crate::global_resource_handles::GlobalResourceHandlesProvider;
@@ -37,9 +37,9 @@ use crate::notebooks::file::MarkdownDisplayMode;
 use crate::persistence::ModelEvent;
 use crate::report_error;
 use crate::settings::FontSettings;
-use crate::terminal::model::session::active_session::ActiveSession;
-use crate::terminal::model::session::Session;
 use crate::terminal::TerminalView;
+use crate::terminal::model::session::Session;
+use crate::terminal::model::session::active_session::ActiveSession;
 use crate::throttle::throttle;
 
 /// The frequency at which we check for modifications and save the AI document to the server.
@@ -586,7 +586,9 @@ impl AIDocumentModel {
             return;
         }
 
-        log::info!("Applying persisted SQLite content for document {id} (content differs from conversation restoration)");
+        log::info!(
+            "Applying persisted SQLite content for document {id} (content differs from conversation restoration)"
+        );
         doc.editor.update(ctx, |editor, editor_ctx| {
             editor.reset_with_markdown(persisted_content, editor_ctx);
         });

@@ -241,9 +241,11 @@ fn apply_rename_updates_loaded_directory_file_entries() {
 #[test]
 fn clear_context_menu_state_removes_items_and_selection() {
     let mut position = Some(vec2f(10.0, 20.0));
-    let mut menu_items = vec![MenuItemFields::new("Refresh")
-        .with_on_select_action(ServerFileBrowserAction::Refresh)
-        .into_item()];
+    let mut menu_items = vec![
+        MenuItemFields::new("Refresh")
+            .with_on_select_action(ServerFileBrowserAction::Refresh)
+            .into_item(),
+    ];
 
     clear_context_menu_state(&mut position, &mut menu_items);
 

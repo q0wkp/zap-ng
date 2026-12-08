@@ -16,10 +16,10 @@
 
 use std::path::{Path, PathBuf};
 
-use warp_core::ui::appearance::Appearance;
-use warp_core::ui::theme::color::internal_colors;
-use warp_core::ui::theme::WarpTheme;
 use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::WarpTheme;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     Border, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Fill, Flex,
     MainAxisAlignment, MainAxisSize, ParentElement, Shrinkable,

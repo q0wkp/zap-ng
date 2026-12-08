@@ -108,10 +108,10 @@ pub(super) async fn install_binary(socket_path: &Path) -> InstallOutcome {
     // Post-install verification: confirm the binary actually landed at the
     // expected path and is functional. This catches silent install failures
     // that would otherwise surface as a cryptic IPC handshake error.
-    if outcome.result.is_ok() {
-        if let Err(error) = verify_installed_binary(socket_path).await {
-            outcome.result = Err(error);
-        }
+    if outcome.result.is_ok()
+        && let Err(error) = verify_installed_binary(socket_path).await
+    {
+        outcome.result = Err(error);
     }
 
     outcome

@@ -53,6 +53,10 @@ pub struct ProfileRow {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Keep the existing by-value variant types."
+)]
 pub enum ListRow {
     Group(GroupRow),
     Profile(ProfileRow),

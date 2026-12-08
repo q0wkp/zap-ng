@@ -4,8 +4,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warp_core::ui::appearance::Appearance;
-use warpui::elements::Icon;
 use warpui::Element;
+use warpui::elements::Icon;
 
 use crate::search::result_renderer::ItemHighlightState;
 

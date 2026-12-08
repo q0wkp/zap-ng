@@ -8,8 +8,8 @@ use std::ffi::OsString;
 use std::process::Stdio;
 
 use anyhow::{Context as _, Result};
-use warpui::platform::TerminationMode;
 use warpui::AppContext;
+use warpui::platform::TerminationMode;
 
 /// Waits until the process whose id is the first argument has ended, for 30 seconds at most,
 /// then runs the other arguments as a command. A second ZapNG started while the first still

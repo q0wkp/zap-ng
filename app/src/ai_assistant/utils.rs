@@ -5,7 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 /// Common functionality used across different AI Assistant components.
-use markdown_parser::{parse_markdown, CodeBlockText, FormattedText, FormattedTextLine};
+use markdown_parser::{CodeBlockText, FormattedText, FormattedTextLine, parse_markdown};
 use pathfinder_color::ColorU;
 use warpui::elements::{
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, HighlightedHyperlink, Icon,

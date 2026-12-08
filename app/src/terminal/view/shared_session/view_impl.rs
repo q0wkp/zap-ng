@@ -14,16 +14,17 @@ use warpui::r#async::Timer;
 use warpui::units::IntoLines;
 use warpui::{AppContext, ModelHandle, SingletonEntity, ViewContext};
 
-use super::adapter::{Adapter, Kind, Participant};
-use super::sharer::inactivity_modal::InactivityModalEvent;
-use super::sharer::Sharer;
-use super::viewer::Viewer;
 use super::ConversationEndedTombstoneView;
+use super::adapter::{Adapter, Kind, Participant};
+use super::sharer::Sharer;
+use super::sharer::inactivity_modal::InactivityModalEvent;
+use super::viewer::Viewer;
 use crate::context_chips::ContextChipKind;
 use crate::editor::{InteractionState, ReplicaId};
 use crate::menu::{MenuItem, MenuItemFields};
 use crate::report_error;
 use crate::settings::InputModeSettings;
+use crate::terminal::TerminalModel;
 use crate::terminal::block_list_viewport::ScrollPositionUpdate;
 use crate::terminal::model::blocks::BlockListPoint;
 use crate::terminal::model::index::Point;
@@ -47,7 +48,6 @@ use crate::terminal::view::{
     ContextMenuAction, Event, InlineBannerItem, InlineBannerType, RichContentInsertionPosition,
     SharedSessionBanners, SizeUpdateBuilder, TerminalAction, TerminalView,
 };
-use crate::terminal::TerminalModel;
 use crate::view_components::ToastFlavor;
 
 impl TerminalView {
@@ -375,10 +375,10 @@ impl TerminalView {
     /// Applies to both sharer and viewer when the session sharing ends.
     pub fn on_session_share_ended(&mut self, ctx: &mut ViewContext<Self>) {
         // Ensure inactivity timer is aborted for sharer
-        if let Some(sharer) = self.shared_session_sharer_mut() {
-            if let Some(old_abort_handle) = sharer.inactivity_timer_abort_handle.take() {
-                old_abort_handle.abort();
-            }
+        if let Some(sharer) = self.shared_session_sharer_mut()
+            && let Some(old_abort_handle) = sharer.inactivity_timer_abort_handle.take()
+        {
+            old_abort_handle.abort();
         }
         #[cfg(not(target_arch = "wasm32"))]
         if self.active_viewer_driven_size.is_some() {
@@ -502,10 +502,10 @@ impl TerminalView {
         // session due to inactivity. Clear any existing timer and return early so
         // the session stays open until explicitly closed.
         if self.model.lock().is_shared_ambient_agent_session() {
-            if let Some(sharer) = self.shared_session_sharer_mut() {
-                if let Some(old_abort_handle) = sharer.inactivity_timer_abort_handle.take() {
-                    old_abort_handle.abort();
-                }
+            if let Some(sharer) = self.shared_session_sharer_mut()
+                && let Some(old_abort_handle) = sharer.inactivity_timer_abort_handle.take()
+            {
+                old_abort_handle.abort();
             }
             return;
         }
@@ -721,11 +721,9 @@ impl TerminalView {
 
         // If we the participant has block(s) selected, scroll to the block where the avatar is.
         // Otherwise, if the participant has block text selected, scroll so the cursor is in view.
-        if let Some(block_index) = {
-            let index =
-                participant.get_selected_block_index_for_avatar(self.model.lock().block_list());
-            index
-        } {
+        if let Some(block_index) =
+            { participant.get_selected_block_index_for_avatar(self.model.lock().block_list()) }
+        {
             self.update_scroll_position_locking(
                 ScrollPositionUpdate::ScrollToTopOfBlockWithBuffer {
                     block_index,

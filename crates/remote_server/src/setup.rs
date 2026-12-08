@@ -8,7 +8,7 @@ mod glibc;
 
 use std::time::Duration;
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 pub use glibc::{GlibcVersion, RemoteLibc};
 use warp_core::channel::{Channel, ChannelState};
 pub const REMOTE_SERVER_ARTIFACT_VERSION_UNPINNED: &str = "unversioned";
@@ -305,7 +305,7 @@ pub fn parse_uname_output(
         other => {
             return Err(Error::UnsupportedOs {
                 os: other.to_string(),
-            })
+            });
         }
     };
 
@@ -315,7 +315,7 @@ pub fn parse_uname_output(
         other => {
             return Err(Error::UnsupportedArch {
                 arch: other.to_string(),
-            })
+            });
         }
     };
 
@@ -575,11 +575,6 @@ pub fn previous_install_check_command() -> String {
     )
 }
 
-/// 返回用于版本化安装路径的版本号。优先使用编译时注入的
-/// `GIT_RELEASE_TAG`;没有 release tag 时回退到 `CARGO_PKG_VERSION`,
-/// 让需要版本化路径的 channel 保持确定性,并在缺少对应 release 资产时
-/// 清晰失败,而不是误用无版本路径。
-
 /// Returns the shell command to remove the current remote-server binary.
 ///
 /// The global bundled resources directory is deliberately left in place:
@@ -589,6 +584,10 @@ pub fn remote_server_removal_command() -> String {
     format!("rm -f {}", remote_server_binary())
 }
 
+/// 返回用于版本化安装路径的版本号。优先使用编译时注入的
+/// `GIT_RELEASE_TAG`;没有 release tag 时回退到 `CARGO_PKG_VERSION`,
+/// 让需要版本化路径的 channel 保持确定性,并在缺少对应 release 资产时
+/// 清晰失败,而不是误用无版本路径。
 fn pinned_version() -> &'static str {
     ChannelState::app_version().unwrap_or(env!("CARGO_PKG_VERSION"))
 }
@@ -607,9 +606,6 @@ pub fn remote_server_artifact_version() -> &'static str {
     }
 }
 
-/// 安装脚本模板独立放在 `.sh` 文件里方便维护。
-/// `{download_url}` 等占位符由 [`install_script`] 替换。
-
 /// Name of the global, version-independent resources directory inside
 /// [`remote_server_dir`], populated by the install script from the
 /// artifact's `resources/` tree (bundled skills, settings schema).
@@ -621,6 +617,8 @@ pub fn remote_server_bundled_resources_dir() -> String {
     format!("{}/{}", remote_server_dir(), BUNDLED_RESOURCES_DIR_NAME)
 }
 
+/// 安装脚本模板独立放在 `.sh` 文件里方便维护。
+/// `{download_url}` 等占位符由 [`install_script`] 替换。
 const INSTALL_SCRIPT_TEMPLATE: &str = include_str!("install_remote_server.sh");
 
 /// 返回安装脚本。`staging_tarball_path` 非空时,脚本跳过远端下载,
@@ -668,7 +666,9 @@ fn install_script_for(
 /// without its `v`.
 fn release_tarball_url(tag: &str, os: &str, arch: &str) -> String {
     let version = tag.strip_prefix('v').unwrap_or(tag);
-    format!("https://github.com/q0wkp/zap-ng/releases/download/{tag}/zap-ng-{version}-{os}-{arch}.tar.gz")
+    format!(
+        "https://github.com/q0wkp/zap-ng/releases/download/{tag}/zap-ng-{version}-{os}-{arch}.tar.gz"
+    )
 }
 
 /// The release tag in a URL of a release's file, `.../releases/download/<tag>/<file>`.
@@ -734,8 +734,8 @@ fn sha256_signed_with(
     signature_file: &str,
     tarball_url: &str,
 ) -> Result<String> {
-    use base64::prelude::{Engine as _, BASE64_STANDARD};
-    use ring::signature::{UnparsedPublicKey, ED25519};
+    use base64::prelude::{BASE64_STANDARD, Engine as _};
+    use ring::signature::{ED25519, UnparsedPublicKey};
 
     let public_key = BASE64_STANDARD
         .decode(public_key.trim())
@@ -790,7 +790,7 @@ impl OpenPgpSignature {
     const SHA512: u8 = 10;
 
     fn parse(armored: &str) -> Result<Self> {
-        use base64::prelude::{Engine as _, BASE64_STANDARD};
+        use base64::prelude::{BASE64_STANDARD, Engine as _};
 
         // The armor is a header line, optional `Key: Value` lines, a blank line, the data in
         // base64, a checksum line starting with `=` and a footer line.
@@ -808,7 +808,15 @@ impl OpenPgpSignature {
 
         let body = Self::packet_body(&packet)?;
         let malformed = || anyhow!("its signature packet is cut short");
-        let [version, kind, key_algorithm, hash_algorithm, hashed_high, hashed_low, ..] = *body
+        let [
+            version,
+            kind,
+            key_algorithm,
+            hash_algorithm,
+            hashed_high,
+            hashed_low,
+            ..,
+        ] = *body
         else {
             return Err(malformed());
         };

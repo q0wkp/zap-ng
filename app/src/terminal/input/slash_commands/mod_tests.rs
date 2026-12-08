@@ -1,5 +1,5 @@
 use super::{
-    slash_command_is_submitted_as_prompt, slash_command_is_supported_in_tui, TuiSlashCommand,
+    TuiSlashCommand, slash_command_is_submitted_as_prompt, slash_command_is_supported_in_tui,
 };
 use crate::search::slash_command_menu::static_commands::commands;
 

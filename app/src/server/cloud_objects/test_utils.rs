@@ -5,8 +5,8 @@
 //! manager expects, a queue pointed at one object client, and a client mock whose background
 //! polling fails so tests keep the objects they add themselves.
 
-use std::sync::mpsc::{sync_channel, Receiver};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, sync_channel};
 
 use cloud_object_client::{MockObjectClient, ObjectClient};
 use warpui::{App, ModelHandle, SingletonEntity};

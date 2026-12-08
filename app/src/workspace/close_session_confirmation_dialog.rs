@@ -22,7 +22,7 @@ use warpui::{
 use crate::appearance::Appearance;
 use crate::pane_group::PaneId;
 use crate::report_error;
-use crate::ui_components::dialog::{dialog_styles, Dialog};
+use crate::ui_components::dialog::{Dialog, dialog_styles};
 use crate::workspace::TabMovement;
 
 #[allow(clippy::enum_variant_names)]
@@ -137,8 +137,8 @@ impl View for CloseSessionConfirmationDialog {
 
         let dialog = Container::new(
             Dialog::new(
-                crate::t!("workspace-close-shared-session-title").into(),
-                Some(crate::t!("workspace-close-shared-session-body").into()),
+                crate::t!("workspace-close-shared-session-title"),
+                Some(crate::t!("workspace-close-shared-session-body")),
                 UiComponentStyles {
                     width: Some(460.),
                     padding: Some(Coords::uniform(24.)),

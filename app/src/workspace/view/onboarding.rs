@@ -18,7 +18,7 @@ use crate::terminal::view::{
     AgentOnboardingVersion, OnboardingIntention, OnboardingVersion, TerminalAction,
 };
 use crate::workspace::Workspace;
-use crate::{report_error, terminal, FeatureFlag};
+use crate::{FeatureFlag, report_error, terminal};
 
 /// Configuration for starting the agent onboarding tutorial.
 #[derive(Debug, Clone)]

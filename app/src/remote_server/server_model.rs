@@ -13,14 +13,14 @@ use ::ai::project_context::model::{ProjectContextModel, ProjectContextModelEvent
 use repo_metadata::repositories::{DetectedRepositories, RepoDetectionSource};
 use repo_metadata::{RepoMetadataEvent, RepoMetadataModel, RepositoryIdentifier};
 use warp_core::channel::ChannelState;
-use warp_core::{safe_error, SessionId};
+use warp_core::{SessionId, safe_error};
 use warp_files::{FileModel, FileModelEvent};
 use warp_util::content_version::ContentVersion;
 use warp_util::file::FileId;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warp_util::standardized_path::StandardizedPath;
-use warpui::platform::TerminationMode;
 use warpui::r#async::{Spawnable, SpawnableOutput, SpawnedFutureHandle};
+use warpui::platform::TerminationMode;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::diff_state_proto;
@@ -28,11 +28,7 @@ use super::diff_state_tracker::{
     DiffModelKey, DiffStateUpdate, RemoteDiffStateManager, SubscribeOutcome,
 };
 use super::proto::{
-    client_message, delete_file_response, discard_files_response, get_diff_state_response,
-    git_commit_chain_response, git_create_pr_response, git_get_committed_branch_files_response,
-    git_push_response, host_scoped_request, notification, remote_skill_proto, rename_file_response,
-    run_command_response, server_message, session_scoped_request, write_file_response, Abort,
-    Authenticate, BranchInfo, ClientMessage, CodebaseIndexStatusesSnapshot, DeleteFile,
+    Abort, Authenticate, BranchInfo, ClientMessage, CodebaseIndexStatusesSnapshot, DeleteFile,
     DeleteFileResponse, DeleteFileSuccess, DiscardFilesError, DiscardFilesResponse,
     DiscardFilesSuccess, ErrorCode, ErrorResponse, FailedFileRead, FileContextProto,
     FileOperationError, GetBranchesError, GetBranchesResponse, GetBranchesSuccess,
@@ -46,21 +42,26 @@ use super::proto::{
     RipgrepSearchRequest, RunCommandError, RunCommandErrorCode, RunCommandRequest,
     RunCommandResponse, RunCommandSuccess, ServerMessage, SessionBootstrapped, UpdateGitHubPrInfo,
     UpdateGitHubRepoInfo, UpdateGitStatus, WriteFile, WriteFileResponse, WriteFileSuccess,
+    client_message, delete_file_response, discard_files_response, get_diff_state_response,
+    git_commit_chain_response, git_create_pr_response, git_get_committed_branch_files_response,
+    git_push_response, host_scoped_request, notification, remote_skill_proto, rename_file_response,
+    run_command_response, server_message, session_scoped_request, write_file_response,
 };
 // Buffer-sync 相关:依赖 GlobalBufferModel,后者的 server-local 操作只在
 // `local_fs` 下可用,因此整套服务端 buffer 处理都按 `local_fs` 门控。
 #[cfg(feature = "local_fs")]
 use super::proto::{
-    create_directory_response, list_directory_response, read_file_chunk_response,
-    read_image_thumbnail_response, resolve_conflict_response, resolve_path_response,
-    save_buffer_response, write_file_chunk_response, BufferEdit, BufferUpdatedPush, CloseBuffer,
-    CreateDirectory, CreateDirectoryResponse, CreateDirectorySuccess, DirEntry,
-    FileSystemEntryKind, ImageFileVersion, ListDirectory, ListDirectoryResponse,
-    ListDirectorySuccess, OpenBuffer, OpenBufferResponse, OpenBufferSuccess, ReadFileChunk,
-    ReadFileChunkResponse, ReadFileChunkSuccess, ReadImageThumbnail, ReadImageThumbnailResponse,
-    ReadImageThumbnailSuccess, ResolveConflict, ResolveConflictResponse, ResolveConflictSuccess,
-    ResolvePath, ResolvePathResponse, ResolvePathSuccess, SaveBuffer, SaveBufferResponse,
-    SaveBufferSuccess, TextEdit, WriteFileChunk, WriteFileChunkResponse, WriteFileChunkSuccess,
+    BufferEdit, BufferUpdatedPush, CloseBuffer, CreateDirectory, CreateDirectoryResponse,
+    CreateDirectorySuccess, DirEntry, FileSystemEntryKind, ImageFileVersion, ListDirectory,
+    ListDirectoryResponse, ListDirectorySuccess, OpenBuffer, OpenBufferResponse, OpenBufferSuccess,
+    ReadFileChunk, ReadFileChunkResponse, ReadFileChunkSuccess, ReadImageThumbnail,
+    ReadImageThumbnailResponse, ReadImageThumbnailSuccess, ResolveConflict,
+    ResolveConflictResponse, ResolveConflictSuccess, ResolvePath, ResolvePathResponse,
+    ResolvePathSuccess, SaveBuffer, SaveBufferResponse, SaveBufferSuccess, TextEdit,
+    WriteFileChunk, WriteFileChunkResponse, WriteFileChunkSuccess, create_directory_response,
+    list_directory_response, read_file_chunk_response, read_image_thumbnail_response,
+    resolve_conflict_response, resolve_path_response, save_buffer_response,
+    write_file_chunk_response,
 };
 #[cfg(feature = "local_fs")]
 use super::ripgrep_search;
@@ -86,9 +87,9 @@ const MAX_BRANCH_COUNT_CAP: usize = 500;
 pub type ConnectionId = uuid::Uuid;
 use super::protocol::RequestId;
 use crate::ai::agent::FileLocations;
-use crate::ai::blocklist::{read_local_file_context, ReadFileContextResult};
+use crate::ai::blocklist::{ReadFileContextResult, read_local_file_context};
 use crate::ai::skills::{
-    bundled_skill_snapshot_protos, BundledSkill, SkillManager, SkillManagerEvent,
+    BundledSkill, SkillManager, SkillManagerEvent, bundled_skill_snapshot_protos,
 };
 use crate::code_review::git_actions;
 use crate::terminal::model::session::command_executor::LocalCommandExecutor;
@@ -680,8 +681,8 @@ impl ServerModel {
                     // When a file-watcher update couldn't be applied because
                     // the buffer has unsaved client edits, forward the conflict
                     // to connected clients so they can show a resolution banner.
-                    if !success {
-                        if let Some(conns) = me.buffers.connections_for_buffer(file_id) {
+                    if !success
+                        && let Some(conns) = me.buffers.connections_for_buffer(file_id) {
                             // Collect to break the immutable borrow on `me.buffers`
                             // before calling `me.send_server_message(&mut self)`.
                             let conns: Vec<_> = conns.iter().copied().collect();
@@ -698,7 +699,6 @@ impl ServerModel {
                                 );
                             }
                         }
-                    }
                 }
                 GlobalBufferModelEvent::RemoteBufferConflict { .. } => {
                     // Not relevant for server-local buffers.
@@ -1710,13 +1710,12 @@ impl ServerModel {
                                 },
                             ),
                         );
-                        if is_git {
-                            if let Some(sent_roots) = me
+                        if is_git
+                            && let Some(sent_roots) = me
                                 .snapshot_sent_roots_by_connection
                                 .get_mut(&conn_id_for_response)
-                            {
-                                sent_roots.insert(root_path);
-                            }
+                        {
+                            sent_roots.insert(root_path);
                         }
                     }
                 }
@@ -2046,36 +2045,33 @@ impl ServerModel {
         // For force_reload on an already-tracked buffer, skip open_server_local
         // to avoid a spurious BufferLoaded event that would consume the pending
         // request before ServerLocalBufferUpdated can use it for exclusion.
-        if msg.force_reload {
-            if let Some(file_id) = self.buffers.file_id_for_path(&msg.path) {
-                self.buffers.add_connection(file_id, conn_id);
-                let gbm = GlobalBufferModel::handle(ctx);
+        if msg.force_reload
+            && let Some(file_id) = self.buffers.file_id_for_path(&msg.path)
+        {
+            self.buffers.add_connection(file_id, conn_id);
+            let gbm = GlobalBufferModel::handle(ctx);
 
-                self.buffers.insert_pending(
-                    file_id,
-                    request_id.clone(),
-                    conn_id,
-                    PendingBufferRequestKind::OpenBuffer,
-                );
-                if let Err(e) =
-                    gbm.update(ctx, |gbm, ctx| gbm.force_reload_server_local(file_id, ctx))
-                {
-                    self.buffers
-                        .take_pending_by_kind(&file_id, PendingBufferRequestKind::OpenBuffer);
-                    return HandlerOutcome::Sync(server_message::Message::OpenBufferResponse(
-                        OpenBufferResponse {
-                            result: Some(
-                                remote_server::proto::open_buffer_response::Result::Error(
-                                    FileOperationError { message: e },
-                                ),
-                            ),
-                        },
-                    ));
-                }
-                return HandlerOutcome::Async(None);
+            self.buffers.insert_pending(
+                file_id,
+                request_id.clone(),
+                conn_id,
+                PendingBufferRequestKind::OpenBuffer,
+            );
+            if let Err(e) = gbm.update(ctx, |gbm, ctx| gbm.force_reload_server_local(file_id, ctx))
+            {
+                self.buffers
+                    .take_pending_by_kind(&file_id, PendingBufferRequestKind::OpenBuffer);
+                return HandlerOutcome::Sync(server_message::Message::OpenBufferResponse(
+                    OpenBufferResponse {
+                        result: Some(remote_server::proto::open_buffer_response::Result::Error(
+                            FileOperationError { message: e },
+                        )),
+                    },
+                ));
             }
-            // Buffer not yet tracked — fall through to open_server_local below.
+            return HandlerOutcome::Async(None);
         }
+        // Buffer not yet tracked — fall through to open_server_local below.
 
         let path = PathBuf::from(&msg.path);
         let gbm = GlobalBufferModel::handle(ctx);
@@ -3335,10 +3331,8 @@ impl ServerModel {
         };
         let already_tracked = self.github_repo_models.contains_key(&std_path);
         self.subscribe_to_github_info_updates(&std_path, ctx);
-        if already_tracked {
-            if let Some(handle) = self.github_repo_models.get(&std_path).cloned() {
-                handle.update(ctx, |model, ctx| model.refresh_pr_info(ctx));
-            }
+        if already_tracked && let Some(handle) = self.github_repo_models.get(&std_path).cloned() {
+            handle.update(ctx, |model, ctx| model.refresh_pr_info(ctx));
         }
     }
 
@@ -3359,10 +3353,8 @@ impl ServerModel {
         };
         let already_tracked = self.github_repo_models.contains_key(&std_path);
         self.subscribe_to_github_info_updates(&std_path, ctx);
-        if already_tracked {
-            if let Some(handle) = self.github_repo_models.get(&std_path).cloned() {
-                handle.update(ctx, |model, ctx| model.refresh_repository_info(ctx));
-            }
+        if already_tracked && let Some(handle) = self.github_repo_models.get(&std_path).cloned() {
+            handle.update(ctx, |model, ctx| model.refresh_repository_info(ctx));
         }
     }
 
@@ -3457,7 +3449,6 @@ impl ServerModel {
     }
 }
 
-#[cfg(feature = "local_fs")]
 /// The largest image file sent as it is instead of as a thumbnail: one already within the
 /// requested bounds, or one that can't be scaled here (an SVG).
 #[cfg(feature = "local_fs")]
@@ -3549,15 +3540,15 @@ fn encode_image_thumbnail(
 }
 
 fn expand_user_path(path: &str) -> PathBuf {
-    if path == "~" {
-        if let Some(home) = dirs::home_dir() {
-            return home;
-        }
+    if path == "~"
+        && let Some(home) = dirs::home_dir()
+    {
+        return home;
     }
-    if let Some(stripped) = path.strip_prefix("~/") {
-        if let Some(home) = dirs::home_dir() {
-            return home.join(stripped);
-        }
+    if let Some(stripped) = path.strip_prefix("~/")
+        && let Some(home) = dirs::home_dir()
+    {
+        return home.join(stripped);
     }
     PathBuf::from(path)
 }

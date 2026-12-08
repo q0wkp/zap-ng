@@ -43,21 +43,25 @@ fn command_line_launch_mode(gui: bool) -> LaunchMode {
 #[test]
 fn headless_modes_do_not_start_local_http_server() {
     // 同机共存的 headless 进程(daemon、proxy、CLI)不能再抢占固定端口的本地 HTTP server。
-    assert!(!LaunchMode::RemoteServerDaemon {
-        identity_key: "test".to_string(),
-    }
-    .should_start_local_http_server());
+    assert!(
+        !LaunchMode::RemoteServerDaemon {
+            identity_key: "test".to_string(),
+        }
+        .should_start_local_http_server()
+    );
     assert!(!LaunchMode::RemoteServerProxy.should_start_local_http_server());
     assert!(!command_line_launch_mode(/* gui */ false).should_start_local_http_server());
 }
 
 #[test]
 fn gui_modes_start_local_http_server() {
-    assert!(LaunchMode::App {
-        args: Default::default(),
-        api_key: None,
-    }
-    .should_start_local_http_server());
+    assert!(
+        LaunchMode::App {
+            args: Default::default(),
+            api_key: None,
+        }
+        .should_start_local_http_server()
+    );
     assert!(LaunchMode::new_for_unit_test().should_start_local_http_server());
     // `agent run --gui` 会拉起 GUI 窗口,因此仍然需要本地 HTTP server。
     assert!(command_line_launch_mode(/* gui */ true).should_start_local_http_server());

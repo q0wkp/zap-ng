@@ -12,23 +12,23 @@ use warpui::elements::Align;
 use warpui::prelude::Empty;
 use warpui::{AppContext, Element, EntityId, SingletonEntity, ViewContext};
 
+use super::AmbientAgentViewModelEvent;
 use super::loading_screen::{
     render_ambient_agent_cancelled_screen, render_ambient_agent_error_screen,
     render_ambient_agent_github_auth_required_screen, render_ambient_agent_loading_screen,
 };
-use super::AmbientAgentViewModelEvent;
-use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
+use crate::ai::AIRequestUsageModel;
 use crate::ai::agent::RenderableAIError;
+use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::agent_sdk::driver::harness::auth_check_command_for;
-use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::conversation_details_panel::ConversationDetailsData;
-use crate::ai::AIRequestUsageModel;
+use crate::terminal::CLIAgent;
 use crate::terminal::view::ambient_agent::AmbientAgentInitialUserQuery;
 use crate::terminal::view::rich_content::RichContentInsertionPosition;
 use crate::terminal::view::{Event as TerminalViewEvent, TerminalView};
-use crate::terminal::CLIAgent;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 impl TerminalView {
@@ -371,10 +371,10 @@ impl TerminalView {
         #[cfg(not(target_family = "wasm"))]
         {
             let command_trimmed = command.trim();
-            if let Some(auth_cmd) = auth_check_command_for(selected_harness) {
-                if auth_cmd.trim() == command_trimmed {
-                    return false;
-                }
+            if let Some(auth_cmd) = auth_check_command_for(selected_harness)
+                && auth_cmd.trim() == command_trimmed
+            {
+                return false;
             }
         }
         match selected_harness {

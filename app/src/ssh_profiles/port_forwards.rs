@@ -10,14 +10,15 @@
 use std::collections::VecDeque;
 use std::io::BufRead;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
+use command::blocking::Command;
 use warpui::r#async::Timer;
 use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 use zap_ng_ssh_manager::profiles::{
-    after_exit, classify_forward_line, forward_command, load_app_forwards, reconnect_delay,
-    save_app_forwards, AfterExit, AppForward, AppForwardsFile, ForwardHost, ForwardLine,
-    ForwardStatus, ForwardedPort, Launch, Profile, APP_FORWARDS_FILE_NAME,
+    APP_FORWARDS_FILE_NAME, AfterExit, AppForward, AppForwardsFile, ForwardHost, ForwardLine,
+    ForwardStatus, ForwardedPort, Launch, Profile, after_exit, classify_forward_line,
+    forward_command, load_app_forwards, reconnect_delay, save_app_forwards,
 };
 
 use super::connection::{command_options, login_as};
@@ -311,7 +312,7 @@ impl PortForwards {
         &self,
         forward: &AppForward,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<(Vec<String>, Vec<(String, String)>, Option<String>), String> {
+    ) -> Result<(Vec<String>, super::session::SshEnvironment, Option<String>), String> {
         let (command, launch) = {
             let profiles = SshProfiles::as_ref(ctx);
             let document = profiles.document();
@@ -409,12 +410,20 @@ impl PortForwards {
             if let Some(stderr) = stderr {
                 for line in std::io::BufReader::new(stderr).lines() {
                     let Ok(line) = line else { break };
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "The native SSH reader sends its output synchronously."
+                    )]
                     if sender.send_blocking(Output::Line(line)).is_err() {
                         break;
                     }
                 }
             }
             let code = child.wait().ok().and_then(|status| status.code());
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "The native SSH reader sends its exit status before exiting."
+            )]
             let _ = sender.send_blocking(Output::Exited(code));
         });
         let id = id.to_string();

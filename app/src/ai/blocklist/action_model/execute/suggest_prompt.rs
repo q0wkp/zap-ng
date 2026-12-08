@@ -4,11 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::BoxFuture;
-use futures::FutureExt;
 use warpui::{Entity, ModelContext};
 
+use crate::AIAgentActionResultType;
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
     AIAgentAction, AIAgentActionId, AIAgentActionType, SuggestPromptRequest, SuggestPromptResult,
@@ -16,7 +17,6 @@ use crate::ai::agent::{
 use crate::ai::blocklist::action_model::execute::{
     ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput,
 };
-use crate::AIAgentActionResultType;
 
 pub struct PromptSuggestionExecutor {
     suggest_prompt_result_tx: Option<oneshot::Sender<SuggestPromptResult>>,
@@ -47,7 +47,7 @@ impl PromptSuggestionExecutor {
         &mut self,
         input: ExecuteActionInput,
         ctx: &mut ModelContext<Self>,
-    ) -> impl Into<AnyActionExecution> {
+    ) -> impl Into<AnyActionExecution> + use<> {
         let AIAgentAction {
             action: AIAgentActionType::SuggestPrompt(request),
             ..

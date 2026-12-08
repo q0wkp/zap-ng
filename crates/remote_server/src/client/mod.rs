@@ -6,35 +6,35 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use dashmap::DashMap;
 use futures::channel::oneshot;
 use futures::io::{AsyncRead, AsyncWrite};
-use warp_core::{safe_error, safe_warn, SessionId};
+use warp_core::{SessionId, safe_error, safe_warn};
 use warp_errors::report_error;
 use warp_util::standardized_path::StandardizedPath;
-use warpui_core::r#async::{executor, FutureExt as _, TransportStream};
+use warpui_core::r#async::{FutureExt as _, TransportStream, executor};
 
 use crate::codebase_index_proto::{
-    proto_to_codebase_index_status_updated, proto_to_codebase_index_statuses_snapshot,
-    RemoteCodebaseIndexStatus,
+    RemoteCodebaseIndexStatus, proto_to_codebase_index_status_updated,
+    proto_to_codebase_index_statuses_snapshot,
 };
 use crate::proto::{
-    host_scoped_request, notification, read_file_chunk_response, rename_file_response,
-    server_message, session_scoped_request, Abort, Authenticate, BufferEdit, ClientMessage,
-    CloseBuffer, CreateDirectory, CreateDirectoryResponse, DeleteFile, DiffMode,
-    DiffStateFileDelta, DiffStateMetadataUpdate, DiffStateSnapshot, ErrorCode, GitStatusMetadata,
-    ImageFileVersion, Initialize, InitializeResponse, ListDirectory, ListDirectoryResponse,
-    LoadRepoMetadataDirectoryResponse, NavigatedToDirectoryResponse, PrInfo, ReadFileChunk,
-    ReadFileChunkResponse, ReadFileContextRequest, ReadFileContextResponse, ReadImageThumbnail,
+    Abort, Authenticate, BufferEdit, ClientMessage, CloseBuffer, CreateDirectory,
+    CreateDirectoryResponse, DeleteFile, DiffMode, DiffStateFileDelta, DiffStateMetadataUpdate,
+    DiffStateSnapshot, ErrorCode, GitStatusMetadata, ImageFileVersion, Initialize,
+    InitializeResponse, ListDirectory, ListDirectoryResponse, LoadRepoMetadataDirectoryResponse,
+    NavigatedToDirectoryResponse, PrInfo, ReadFileChunk, ReadFileChunkResponse,
+    ReadFileContextRequest, ReadFileContextResponse, ReadImageThumbnail,
     ReadImageThumbnailResponse, RemoteAgentContextSnapshot, RenameFile, RepositoryInfo,
     ResolvePath, ResolvePathResponse, RunCommandRequest, RunCommandResponse, SaveBuffer,
     SaveBufferResponse, ServerMessage, SessionBootstrapped, TextEdit, UnsubscribeDiffState,
     UpdateGitHubPrInfo, UpdateGitHubRepoInfo, UpdateGitStatus, WriteFileChunk,
-    WriteFileChunkResponse,
+    WriteFileChunkResponse, host_scoped_request, notification, read_file_chunk_response,
+    rename_file_response, server_message, session_scoped_request,
 };
 use crate::protocol::{self, ProtocolError, RequestId};
 use crate::repo_metadata_proto::{proto_snapshot_to_update, proto_to_repo_metadata_update};
@@ -1392,49 +1392,57 @@ impl RemoteServerClient {
                     let request_id = RequestId::from(msg.request_id.clone());
                     if request_id.is_empty() {
                         // Push message — convert to a domain event and forward.
-                        if let Some(event) = Self::push_message_to_event(msg) {
-                            if event_tx.send(event).await.is_err() {
-                                log::warn!("Event channel closed, dropping push message");
-                            }
+                        if let Some(event) = Self::push_message_to_event(msg)
+                            && event_tx.send(event).await.is_err()
+                        {
+                            log::warn!("Event channel closed, dropping push message");
                         }
-                    } else if let Some((_, tx)) = pending_requests.remove(&request_id) {
-                        // Session-scoped response — resolve the caller's oneshot.
-                        let _ = tx.send(Ok(msg));
                     } else {
-                        // Host-scoped response (either normal path or daemon
-                        // failover). Forward to the manager for matching.
-                        if host_response_tx.try_send(msg).is_err() {
-                            log::warn!(
-                                "Host response channel closed, dropping response \
+                        match pending_requests.remove(&request_id) {
+                            Some((_, tx)) => {
+                                // Session-scoped response — resolve the caller's oneshot.
+                                let _ = tx.send(Ok(msg));
+                            }
+                            _ => {
+                                // Host-scoped response (either normal path or daemon
+                                // failover). Forward to the manager for matching.
+                                if host_response_tx.try_send(msg).is_err() {
+                                    log::warn!(
+                                        "Host response channel closed, dropping response \
                                  with request_id={request_id}"
-                            );
+                                    );
+                                }
+                            }
                         }
                     }
                 }
                 Err(ProtocolError::Decode(ref err, Some(ref request_id))) => {
-                    if let Some((_, tx)) = pending_requests.remove(request_id) {
-                        log::warn!(
-                            "Reader task: malformed response \
+                    match pending_requests.remove(request_id) {
+                        Some((_, tx)) => {
+                            log::warn!(
+                                "Reader task: malformed response \
                              (request_id={request_id}): {err}"
-                        );
-                        let _ = tx.send(Err(ClientError::Protocol(ProtocolError::Decode(
-                            err.clone(),
-                            Some(request_id.clone()),
-                        ))));
-                    } else {
-                        // Not a session-scoped pending request — this is a
-                        // host-scoped response the manager is tracking. Tell
-                        // it so the caller fails fast rather than waiting for
-                        // the request timeout.
-                        log::warn!(
-                            "Reader task: malformed host-scoped response \
+                            );
+                            let _ = tx.send(Err(ClientError::Protocol(ProtocolError::Decode(
+                                err.clone(),
+                                Some(request_id.clone()),
+                            ))));
+                        }
+                        _ => {
+                            // Not a session-scoped pending request — this is a
+                            // host-scoped response the manager is tracking. Tell
+                            // it so the caller fails fast rather than waiting for
+                            // the request timeout.
+                            log::warn!(
+                                "Reader task: malformed host-scoped response \
                              (request_id={request_id}): {err}"
-                        );
-                        let _ = event_tx
-                            .send(ClientEvent::HostScopedDecodeFailed {
-                                request_id: request_id.clone(),
-                            })
-                            .await;
+                            );
+                            let _ = event_tx
+                                .send(ClientEvent::HostScopedDecodeFailed {
+                                    request_id: request_id.clone(),
+                                })
+                                .await;
+                        }
                     }
                 }
                 Err(ProtocolError::Decode(ref err, None)) => {

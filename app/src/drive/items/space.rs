@@ -4,14 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use warpui::elements::MouseStateHandle;
 use warpui::Element;
+use warpui::elements::MouseStateHandle;
 
 use super::{WarpDriveItem, WarpDriveItemId};
 use crate::appearance::Appearance;
 use crate::cloud_object::{CloudObjectMetadata, Space};
-use crate::drive::index::DriveIndexAction;
 use crate::drive::DriveObjectType;
+use crate::drive::index::DriveIndexAction;
 use crate::themes::theme::Fill;
 
 #[derive(Clone)]

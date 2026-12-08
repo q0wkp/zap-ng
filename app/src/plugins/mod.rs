@@ -24,14 +24,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{anyhow, Context as _, Result};
+use anyhow::{Context as _, Result, anyhow};
 use serde::{Deserialize, Serialize};
 use warp_core::channel::ChannelState;
 use warpui_extras::secure_storage;
 pub use zap_import::{
     import_ssh_hosts, offer_zap_import, offer_zap_import_again, take_next_dialog, zap_gist_takeover,
 };
-use zap_ng_plugin::{discover, load_order, HostDirs, HostServices, Plugin, PluginHost};
+use zap_ng_plugin::{HostDirs, HostServices, Plugin, PluginHost, discover, load_order};
 pub use zap_ng_plugin::{Origin, SkipReason};
 
 /// The file, in the plugins' working directory, of the calls to make on the next start.

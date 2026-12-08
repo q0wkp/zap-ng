@@ -484,14 +484,10 @@ impl FileModel {
                         // Only register an individual watcher if not using a repo subscription,
                         // and only record it once it has actually been registered.
                         // Nested `if` rather than a let-chain: this crate is edition 2021.
-                        if watch_individually {
-                            if let Some(watch_path) = me.watch_path(file_id) {
-                                me.register_individual_watcher(&watch_path, ctx);
-                                if let Some(FileBackend::Local(file)) =
-                                    me.file_state.get_mut(file_id)
-                                {
-                                    file.watcher_type = WatcherType::Individual(watch_path);
-                                }
+                        if watch_individually && let Some(watch_path) = me.watch_path(file_id) {
+                            me.register_individual_watcher(&watch_path, ctx);
+                            if let Some(FileBackend::Local(file)) = me.file_state.get_mut(file_id) {
+                                file.watcher_type = WatcherType::Individual(watch_path);
                             }
                         }
 
@@ -690,10 +686,10 @@ impl FileModel {
 
     /// Ensures all parent directories of the given path exist, creating them if necessary.
     pub async fn ensure_parent_directories(path: &Path) -> Result<(), io::Error> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                async_fs::create_dir_all(parent).await?;
-            }
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            async_fs::create_dir_all(parent).await?;
         }
         Ok(())
     }
@@ -711,34 +707,30 @@ impl FileModel {
             let watcher_type = file.watcher_type;
 
             // Nested `if` rather than a let-chain: this crate is edition 2021.
-            if let Some(ref path) = path {
-                if !path_still_used {
-                    match watcher_type {
-                        // Unwatch exactly the directory that was registered for this file, and only
-                        // when no other individually-watched file is still using it.
-                        WatcherType::Individual(watch_path) => {
-                            let watch_path_still_used =
-                                self.file_state.local_values().any(|file| {
-                                    file.watcher_type.individual_watch_path()
-                                        == Some(watch_path.as_path())
-                                });
-                            if !watch_path_still_used {
-                                self.watcher.update(ctx, |watcher, _ctx| {
-                                    std::mem::drop(watcher.unregister_path(watch_path.as_path()));
-                                });
-                            }
+            if let Some(ref path) = path
+                && !path_still_used
+            {
+                match watcher_type {
+                    // Unwatch exactly the directory that was registered for this file, and only
+                    // when no other individually-watched file is still using it.
+                    WatcherType::Individual(watch_path) => {
+                        let watch_path_still_used = self.file_state.local_values().any(|file| {
+                            file.watcher_type.individual_watch_path() == Some(watch_path.as_path())
+                        });
+                        if !watch_path_still_used {
+                            self.watcher.update(ctx, |watcher, _ctx| {
+                                std::mem::drop(watcher.unregister_path(watch_path.as_path()));
+                            });
                         }
-                        WatcherType::Repository => {
-                            if let Some((repo_root, unused_repo)) =
-                                self.repo_path_mapping.remove(path)
-                            {
-                                if unused_repo {
-                                    self.unsubscribe_from_repo(&repo_root, ctx);
-                                }
-                            }
-                        }
-                        WatcherType::None => {}
                     }
+                    WatcherType::Repository => {
+                        if let Some((repo_root, unused_repo)) = self.repo_path_mapping.remove(path)
+                            && unused_repo
+                        {
+                            self.unsubscribe_from_repo(&repo_root, ctx);
+                        }
+                    }
+                    WatcherType::None => {}
                 }
             }
         }

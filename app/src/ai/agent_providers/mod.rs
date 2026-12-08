@@ -200,16 +200,15 @@ pub fn byop_model_limit(
         .find(|m| m.id == model_id)
         .map(|m| (m.context_window, m.max_output_tokens))
         .unwrap_or((0, 0));
-    if window == 0 || max_output == 0 {
-        if let Some((catalog_window, catalog_output)) =
+    if (window == 0 || max_output == 0)
+        && let Some((catalog_window, catalog_output)) =
             models_dev::lookup_limit(&provider.id, &model_id)
-        {
-            if window == 0 {
-                window = catalog_window;
-            }
-            if max_output == 0 {
-                max_output = catalog_output;
-            }
+    {
+        if window == 0 {
+            window = catalog_window;
+        }
+        if max_output == 0 {
+            max_output = catalog_output;
         }
     }
     Some(

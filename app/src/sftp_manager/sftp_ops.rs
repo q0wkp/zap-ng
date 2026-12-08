@@ -12,13 +12,15 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use zap_ng_sftp::types::OpenOptions;
+use command::blocking::Command;
+use instant::Instant;
 use zap_ng_sftp::SubsystemSftp as Sftp;
+use zap_ng_sftp::types::OpenOptions;
 
 use super::types::{FileEntry, FileEntryType};
 
@@ -668,7 +670,7 @@ pub(crate) fn bool_to_rwx(read: bool, write: bool, exec: bool) -> String {
 ///
 /// 远程服务器（Linux）只接受正斜杠路径分隔符，
 /// 在 Windows 上 PathBuf::join 会产生反斜杠，必须转换。
-pub(crate) fn normalize_remote_path(path: &PathBuf) -> PathBuf {
+pub(crate) fn normalize_remote_path(path: &Path) -> PathBuf {
     PathBuf::from(path.to_string_lossy().replace('\\', "/"))
 }
 

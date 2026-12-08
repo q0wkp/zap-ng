@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use warp_core::ui::theme::{Fill, WarpTheme};
 use warp_core::ui::Icon;
+use warp_core::ui::theme::{Fill, WarpTheme};
 use warpui::Element;
 
 pub mod conversation_usage_view;

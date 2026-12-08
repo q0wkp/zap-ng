@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{number_to_alphabet, number_to_roman, ListNumbering};
+use super::{ListNumbering, number_to_alphabet, number_to_roman};
 use crate::elements::OrderedListLabel;
 
 #[test]

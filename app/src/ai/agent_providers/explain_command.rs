@@ -11,7 +11,7 @@ use anyhow::anyhow;
 use warpui::{AppContext, SingletonEntity as _};
 
 use super::oneshot::{
-    byop_oneshot_completion, resolve_active_ai_oneshot, OneshotConfig, OneshotOptions,
+    OneshotConfig, OneshotOptions, byop_oneshot_completion, resolve_active_ai_oneshot,
 };
 use super::request_inspector::CallKind;
 use crate::ai::llms::{LLMId, LLMPreferences};

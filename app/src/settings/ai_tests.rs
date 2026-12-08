@@ -393,9 +393,11 @@ fn test_default_cli_agent_follows_default_session_mode() {
 
         // A stored name that isn't a known agent falls back to the built-in agent.
         AISettings::handle(&app).update(&mut app, |settings, ctx| {
-            report_if_error!(settings
-                .default_cli_agent
-                .set_value("NotAnAgent".to_string(), ctx));
+            report_if_error!(
+                settings
+                    .default_cli_agent
+                    .set_value("NotAnAgent".to_string(), ctx)
+            );
         });
         assert_eq!(current(&app), (DefaultSessionMode::Agent, None));
     });
@@ -412,9 +414,11 @@ fn test_toolbar_command_map_matched_agent() {
         map.insert("^custom-tool".to_string(), String::new());
 
         AISettings::handle(&app).update(&mut app, |settings, ctx| {
-            report_if_error!(settings
-                .cli_agent_footer_enabled_commands
-                .set_value(ToolbarCommandMap::new(map), ctx));
+            report_if_error!(
+                settings
+                    .cli_agent_footer_enabled_commands
+                    .set_value(ToolbarCommandMap::new(map), ctx)
+            );
         });
 
         app.read(|ctx| {

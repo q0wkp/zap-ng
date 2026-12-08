@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::theme::color::internal_colors;
+use warpui::r#async::Timer;
 use warpui::color::ColorU;
 use warpui::elements::{
     Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
@@ -26,7 +27,6 @@ use warpui::elements::{
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::platform::Cursor;
-use warpui::r#async::Timer;
 use warpui::text_layout::ClipConfig;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::UiComponent;
@@ -35,7 +35,7 @@ use warpui::{
     WindowId,
 };
 use zap_ng_ssh_manager::profiles::{
-    zmx_reattach_line, ForwardField, ForwardFields, ForwardType, ForwardedPort, SessionState,
+    ForwardField, ForwardFields, ForwardType, ForwardedPort, SessionState, zmx_reattach_line,
 };
 
 use super::session::{SshSessions, SshSessionsEvent, TrackedSession};
@@ -1328,10 +1328,10 @@ impl SshSessionToolbar {
                 row.add_child(Shrinkable::new(1., texts).finish());
             }
             // The buttons stay while a change is under way or its end is asked about.
-            if mouse.is_hovered() || busy || asked {
-                if let Some(buttons) = buttons.take() {
-                    row.add_child(buttons);
-                }
+            if (mouse.is_hovered() || busy || asked)
+                && let Some(buttons) = buttons.take()
+            {
+                row.add_child(buttons);
             }
             let mut container = Container::new(row.finish())
                 .with_horizontal_padding(8.)

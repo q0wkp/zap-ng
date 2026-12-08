@@ -9,7 +9,7 @@ use warp_util::path::EscapeChar;
 use super::*;
 use crate::parsers::hir::{CommandCallInfo, Flag, FlagType, Flags, ShellCommand};
 use crate::parsers::simple::parse_for_completions;
-use crate::parsers::{classify_command, ClassifiedCommand};
+use crate::parsers::{ClassifiedCommand, classify_command};
 use crate::signatures::testing::{
     add_content_signature, create_test_command_registry, git_signature, test_signature,
 };
@@ -77,11 +77,10 @@ fn classifies_dash_prefixed_tokens_after_end_of_options_as_positionals() {
     assert_eq!(command.args.flags, Some(Flags::new()));
     assert_eq!(
         command.args.positionals,
-        Some(vec![ParsedExpression::new(
-            Expression::Literal,
-            ParsedToken("-operand".to_owned())
-        )
-        .spanned(Span::from((7, 15)))])
+        Some(vec![
+            ParsedExpression::new(Expression::Literal, ParsedToken("-operand".to_owned()))
+                .spanned(Span::from((7, 15)))
+        ])
     );
 }
 

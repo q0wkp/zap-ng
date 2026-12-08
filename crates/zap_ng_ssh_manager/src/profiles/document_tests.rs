@@ -125,13 +125,15 @@ fn a_new_profile_is_named_by_what_it_starts_from() {
 
 #[test]
 fn a_group_cannot_be_put_into_itself_or_below_itself() {
-    let mut document = ProfilesDocument::default();
-    document.groups = vec![
-        group("a", "a", ""),
-        group("b", "b", "a"),
-        group("c", "c", "b"),
-        group("d", "d", ""),
-    ];
+    let mut document = ProfilesDocument {
+        groups: vec![
+            group("a", "a", ""),
+            group("b", "b", "a"),
+            group("c", "c", "b"),
+            group("d", "d", ""),
+        ],
+        ..Default::default()
+    };
     let ids: Vec<&str> = document
         .valid_parents("a")
         .iter()
@@ -159,8 +161,10 @@ fn a_new_group_gets_an_id() {
 #[test]
 fn deleting_a_group_keeps_or_deletes_its_own_profiles_and_frees_its_subgroups() {
     let build = || {
-        let mut document = ProfilesDocument::default();
-        document.groups = vec![group("a", "a", ""), group("b", "b", "a")];
+        let mut document = ProfilesDocument {
+            groups: vec![group("a", "a", ""), group("b", "b", "a")],
+            ..Default::default()
+        };
         document.write_profile(profile("in-a", "a"));
         document.write_profile(profile("in-b", "b"));
         document
@@ -195,21 +199,25 @@ fn deleting_a_group_keeps_or_deletes_its_own_profiles_and_frees_its_subgroups() 
 
 #[test]
 fn a_group_path_runs_from_the_top() {
-    let mut document = ProfilesDocument::default();
-    document.groups = vec![group("a", "prod", ""), group("b", "eu", "a")];
+    let document = ProfilesDocument {
+        groups: vec![group("a", "prod", ""), group("b", "eu", "a")],
+        ..Default::default()
+    };
     assert_eq!(document.group_path("b"), ["prod", "eu"]);
     assert!(document.group_path("").is_empty());
 }
 
 #[test]
 fn the_tree_lists_ungrouped_then_user_groups_then_made_up_ones() {
-    let mut document = ProfilesDocument::default();
-    document.groups = vec![
-        group("z", "zeta", ""),
-        group("a", "Alpha", ""),
-        group("n", "nested", "z"),
-        group("o", "orphan", "gone"),
-    ];
+    let mut document = ProfilesDocument {
+        groups: vec![
+            group("z", "zeta", ""),
+            group("a", "Alpha", ""),
+            group("n", "nested", "z"),
+            group("o", "orphan", "gone"),
+        ],
+        ..Default::default()
+    };
     document.write_profile(profile("loose", ""));
     document.write_profile(profile("in-nested", "n"));
     document.write_profile(profile("b", "a"));
@@ -236,8 +244,10 @@ fn the_tree_lists_ungrouped_then_user_groups_then_made_up_ones() {
 
 #[test]
 fn jump_host_choices_are_the_stored_profiles_by_label() {
-    let mut document = ProfilesDocument::default();
-    document.groups = vec![group("g", "prod", "")];
+    let mut document = ProfilesDocument {
+        groups: vec![group("g", "prod", "")],
+        ..Default::default()
+    };
     document.write_profile(profile("web", "g"));
     document.write_profile(profile("bastion", ""));
     let labels: Vec<String> = document

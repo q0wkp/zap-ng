@@ -20,26 +20,26 @@ use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 use zap_ng_ssh_manager::profiles::sync::ProfilesSyncProvider;
-use zap_ng_ssh_manager::{with_conn, DbVersionStore, KeychainSecretStore, SyncMetaRepository};
+use zap_ng_ssh_manager::{DbVersionStore, KeychainSecretStore, SyncMetaRepository, with_conn};
 use zap_ng_sync::{
     GistClient, GistClientError, SyncEngine, SyncEngineError, SyncPlatform, SyncResult,
 };
 
-use super::settings_page::{
-    render_body_item, AdditionalInfo, LocalOnlyIconState, MatchData, PageType, SettingsPageEvent,
-    SettingsPageMeta, SettingsWidget, ToggleState,
-};
 use super::SettingsSection;
+use super::settings_page::{
+    AdditionalInfo, LocalOnlyIconState, MatchData, PageType, SettingsPageEvent, SettingsPageMeta,
+    SettingsWidget, ToggleState, render_body_item,
+};
 use crate::appearance::Appearance;
 use crate::editor::{EditorView, SingleLineEditorOptions, TextOptions};
 use crate::settings::{
-    CloudSyncSettings, CloudSyncTokenStore, DriveSyncBackend, SyncPlatformSetting,
-    DRIVE_GIST_TOKEN_KEY, DRIVE_PASSPHRASE_KEY, DRIVE_S3_SECRET_KEY, DRIVE_WEBDAV_PASSWORD_KEY,
-    GITEE_TOKEN_KEY, GITHUB_TOKEN_KEY,
+    CloudSyncSettings, CloudSyncTokenStore, DRIVE_GIST_TOKEN_KEY, DRIVE_PASSPHRASE_KEY,
+    DRIVE_S3_SECRET_KEY, DRIVE_WEBDAV_PASSWORD_KEY, DriveSyncBackend, GITEE_TOKEN_KEY,
+    GITHUB_TOKEN_KEY, SyncPlatformSetting,
 };
 use crate::ssh_profiles::{SshProfiles, SshProfilesEvent};
 use crate::view_components::dropdown::{Dropdown, DropdownItem};
-use crate::zap_ng_drive_sync::{disable_drive_sync, enable_drive_sync, DriveSyncConfig};
+use crate::zap_ng_drive_sync::{DriveSyncConfig, disable_drive_sync, enable_drive_sync};
 
 const INPUT_AREA_MAX_WIDTH: f32 = 420.0;
 const BUTTON_PADDING: f32 = 6.0;
@@ -519,7 +519,7 @@ impl CloudSyncPageView {
         );
 
         let mut me = Self {
-            page: PageType::new_monolith(CloudSyncPageWidget::default(), None, false),
+            page: PageType::new_monolith(CloudSyncPageWidget, None, false),
             platform_dropdown,
             token_editor,
             save_state: MouseStateHandle::default(),
@@ -672,7 +672,7 @@ impl CloudSyncPageView {
     /// 必须从本 View 的 render 路径调用,以保证点击事件可路由回 handle_action
     /// (overlay 由 SettingsView 渲染会丢失 view chain)。
     fn build_modal_element(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
-        use crate::ui_components::dialog::{dialog_styles, Dialog};
+        use crate::ui_components::dialog::{Dialog, dialog_styles};
         if self.conflict_visible {
             let description_text = if self.conflict_local_version == self.conflict_remote_version {
                 crate::t!("settings-cloud-sync-conflict-description-equal")
@@ -1903,7 +1903,7 @@ impl SettingsWidget for CloudSyncPageWidget {
                 Ok(message) => (message.clone(), theme.accent().into_solid()),
                 Err(message) => (
                     crate::t!("settings-drive-sync-test-failure", detail = message.clone()),
-                    theme.ui_error_color().into(),
+                    theme.ui_error_color(),
                 ),
             };
             content.add_child(
@@ -2043,7 +2043,7 @@ impl SettingsWidget for CloudSyncPageWidget {
             SyncState::TokenValid { .. } => Some(theme.accent().into_solid()),
             SyncState::Success { .. } => Some(theme.accent().into_solid()),
             SyncState::AlreadyUpToDate { .. } => Some(theme.active_ui_text_color().into_solid()),
-            SyncState::Failed { .. } => Some(theme.ui_error_color().into()),
+            SyncState::Failed { .. } => Some(theme.ui_error_color()),
             SyncState::Conflict { .. } => Some(theme.active_ui_text_color().into_solid()),
             SyncState::Syncing { .. } => Some(theme.active_ui_text_color().into_solid()),
         };
@@ -2131,21 +2131,22 @@ impl SettingsWidget for CloudSyncPageWidget {
         // 冲突 / 下载确认 / 上传确认弹窗 — 在本 View 的 render 路径构造,
         // 用 Stack overlay child(WindowByPosition + Center)实现窗口居中,
         // 同时保证点击事件能路由回 CloudSyncPageView::handle_action。
-        if let Some(modal) = view.build_modal_element(appearance) {
-            let mut stack = Stack::new();
-            stack.add_child(content.finish());
-            stack.add_positioned_overlay_child(
-                modal,
-                OffsetPositioning::offset_from_parent(
-                    vec2f(0., 0.),
-                    ParentOffsetBounds::WindowByPosition,
-                    ParentAnchor::Center,
-                    ChildAnchor::Center,
-                ),
-            );
-            stack.finish()
-        } else {
-            content.finish()
+        match view.build_modal_element(appearance) {
+            Some(modal) => {
+                let mut stack = Stack::new();
+                stack.add_child(content.finish());
+                stack.add_positioned_overlay_child(
+                    modal,
+                    OffsetPositioning::offset_from_parent(
+                        vec2f(0., 0.),
+                        ParentOffsetBounds::WindowByPosition,
+                        ParentAnchor::Center,
+                        ChildAnchor::Center,
+                    ),
+                );
+                stack.finish()
+            }
+            _ => content.finish(),
         }
     }
 }

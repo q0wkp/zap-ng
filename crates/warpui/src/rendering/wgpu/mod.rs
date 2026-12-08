@@ -65,8 +65,8 @@ pub fn init_wgpu_instance(display_handle: Box<dyn WgpuHasDisplayHandle>) {
         instance_lock_guard.get_or_insert_with(|| {
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             {
-                use crate::windowing::winit::app::WINDOWING_SYSTEM;
                 use crate::windowing::WindowingSystem;
+                use crate::windowing::winit::app::WINDOWING_SYSTEM;
                 // If the user hasn't enabled (and is making use of) native Wayland
                 // support, due to the fact that we force use of X11 in
                 // ui/src/windowing/winit/app.rs, we need to make sure wgpu doesn't
@@ -79,13 +79,16 @@ pub fn init_wgpu_instance(display_handle: Box<dyn WgpuHasDisplayHandle>) {
                     || std::env::var_os("WAYLAND_DISPLAY").is_none()
                 {
                     let old_wayland_display = std::env::var_os("WAYLAND_DISPLAY");
-                    std::env::set_var("WAYLAND_DISPLAY", "");
+                    // TODO: Audit that the environment access only happens in single-threaded code.
+                    unsafe { std::env::set_var("WAYLAND_DISPLAY", "") };
                     let instance = create_instance();
                     match old_wayland_display {
                         Some(wayland_display) => {
-                            std::env::set_var("WAYLAND_DISPLAY", wayland_display)
+                            // TODO: Audit that the environment access only happens in single-threaded code.
+                            unsafe { std::env::set_var("WAYLAND_DISPLAY", wayland_display) }
                         }
-                        None => std::env::remove_var("WAYLAND_DISPLAY"),
+                        // TODO: Audit that the environment access only happens in single-threaded code.
+                        None => unsafe { std::env::remove_var("WAYLAND_DISPLAY") },
                     };
                     return instance;
                 }
@@ -167,7 +170,9 @@ pub async fn print_wgpu_adapters(
         } else {
             format!(" ({})", info.driver_info)
         };
-        println!("{device_type:?}: {device_name}\n\tBackend: {backend:?}\n\tDriver: {driver}{driver_info}");
+        println!(
+            "{device_type:?}: {device_name}\n\tBackend: {backend:?}\n\tDriver: {driver}{driver_info}"
+        );
     }
 }
 

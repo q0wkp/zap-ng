@@ -47,7 +47,7 @@ pub(crate) fn localized_static(key: &'static str, fallback: &'static str) -> &'s
     let Ok(mut cache) = cache.lock() else {
         return fallback;
     };
-    *cache
+    cache
         .entry(key)
         .or_insert_with(|| match localizer(key, None) {
             Some(text) => &*Box::leak(text.into_boxed_str()),

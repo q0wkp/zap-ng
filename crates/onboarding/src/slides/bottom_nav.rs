@@ -4,10 +4,10 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warp_core::ui::appearance::Appearance;
+use warpui_core::Element;
 use warpui_core::elements::{
     Align, Container, CrossAxisAlignment, Empty, Flex, MainAxisSize, ParentElement, Shrinkable,
 };
-use warpui_core::Element;
 
 use crate::slides::progress_dots;
 

@@ -75,10 +75,10 @@ pub fn delete_profile_secrets(
 ) -> Result<(), crate::secrets::SshSecretStoreError> {
     let mut result = Ok(());
     for (owner, kind) in profile_secret_slots(id) {
-        if let Err(error) = store.delete(&owner, kind) {
-            if result.is_ok() {
-                result = Err(error);
-            }
+        if let Err(error) = store.delete(&owner, kind)
+            && result.is_ok()
+        {
+            result = Err(error);
         }
     }
     result

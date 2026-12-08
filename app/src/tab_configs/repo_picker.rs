@@ -21,8 +21,6 @@ use crate::view_components::{DropdownItem, FilterableDropdown};
 
 const DEFAULT_DROPDOWN_WIDTH: f32 = 380.;
 
-/// Label for the sticky "Add new repo..." footer at the bottom of the picker.
-
 /// A filterable dropdown showing the current repo, with a sticky
 /// "+ Add new repo..." footer.
 ///

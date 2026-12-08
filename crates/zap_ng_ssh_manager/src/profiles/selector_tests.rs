@@ -169,7 +169,7 @@ fn recent_rows_follow_the_limit_and_the_stored_profile() {
 fn a_recent_address_without_an_id_is_listed_as_it_was_kept() {
     let (document, builtins, _) = sample();
     let quick = crate::profiles::parse_quick_connect("me@host:2222").unwrap();
-    let options = selector_options(&document, &builtins, &[quick.clone()]);
+    let options = selector_options(&document, &builtins, std::slice::from_ref(&quick));
     assert_eq!(options[0].action, SelectorAction::Recent(quick));
     assert_eq!(
         options[0].free_input_equivalent.as_deref(),

@@ -9,14 +9,14 @@
 //! author: logic
 //! date: 2026-05-26
 
-use std::path::{Component, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use warp_core::ui::appearance::Appearance;
+use warpui::Element;
 use warpui::elements::{
     ConstrainedBox, Container, Hoverable, MouseStateHandle, SavePosition, Text,
 };
 use warpui::platform::Cursor;
-use warpui::Element;
 
 use crate::sftp_manager::browser::SftpBrowserAction;
 use crate::ui_components::icons::Icon;
@@ -30,7 +30,7 @@ use crate::ui_components::icons::Icon;
 /// a state made anew on every render reports a hover change each frame while the pointer is
 /// over the segment, which re-renders without end.
 pub fn render_breadcrumb(
-    current_path: &PathBuf,
+    current_path: &Path,
     segment_states: &[MouseStateHandle],
     appearance: &Appearance,
 ) -> Vec<Box<dyn Element>> {
@@ -63,7 +63,7 @@ pub fn render_breadcrumb(
         // 分隔符（第一段之后添加）
         if i > 0 {
             let sep_icon =
-                ConstrainedBox::new(Icon::ChevronRight.to_warpui_icon(sub_color.into()).finish())
+                ConstrainedBox::new(Icon::ChevronRight.to_warpui_icon(sub_color).finish())
                     .with_width(12.0)
                     .with_height(12.0)
                     .finish();

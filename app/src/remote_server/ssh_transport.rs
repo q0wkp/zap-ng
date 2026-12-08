@@ -13,19 +13,19 @@ use std::fmt;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use remote_server::auth::RemoteServerAuthContext;
 use remote_server::client::RemoteServerClient;
 use remote_server::manager::RemoteServerExitStatus;
 use remote_server::setup::{
-    parse_uname_output, remote_server_daemon_dir, PreinstallCheckResult, RemotePlatform,
+    PreinstallCheckResult, RemotePlatform, parse_uname_output, remote_server_daemon_dir,
 };
 use remote_server::ssh::ssh_args;
 use remote_server::transport::{Connection, ControlPath, Error, InstallOutcome, RemoteTransport};
-use warpui::r#async::{executor, FutureExt as _};
+use warpui::r#async::{FutureExt as _, executor};
 
 #[path = "ssh_transport/installation.rs"]
 pub(crate) mod installation;
@@ -563,7 +563,9 @@ async fn dev_install_local_binary(socket_path: &Path) -> Result<()> {
         ));
     }
 
-    log::info!("dev remote-server: 上传本地交叉编译产物到 {remote_binary}(scp -C 压缩,数百 MB 可能需数分钟)");
+    log::info!(
+        "dev remote-server: 上传本地交叉编译产物到 {remote_binary}(scp -C 压缩,数百 MB 可能需数分钟)"
+    );
     // dev 产物有数百 MB,用 DEV_UPLOAD_TIMEOUT(远超 SCP_INSTALL_TIMEOUT),
     // 避免大文件上传被 120s 超时打断后回退到下载陈旧 release。
     remote_server::ssh::scp_upload(

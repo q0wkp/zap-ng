@@ -213,10 +213,11 @@ impl PathCompletionContext for SessionContext {
         // connected yet, the command executor may be an InBand fallback that
         // sends escape sequences to a raw remote shell. Return empty without
         // caching so we retry after the remote server handshake finishes.
-        if let SessionType::WarpifiedRemote { host_id: None } = self.session.session_type() {
-            if FeatureFlag::SshRemoteServer.is_enabled() && !self.session.is_ssh_wrapper_session() {
-                return Arc::new(vec![]);
-            }
+        if let SessionType::WarpifiedRemote { host_id: None } = self.session.session_type()
+            && FeatureFlag::SshRemoteServer.is_enabled()
+            && !self.session.is_ssh_wrapper_session()
+        {
+            return Arc::new(vec![]);
         }
 
         let result = self

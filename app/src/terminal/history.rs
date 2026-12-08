@@ -15,9 +15,9 @@ use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use super::model::block::{AgentInteractionMetadata, Block, SerializedAIMetadata, SerializedBlock};
 use super::shell::ShellType;
+use crate::cloud_object::Space;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::CloudViewModel;
-use crate::cloud_object::Space;
 use crate::report_error;
 use crate::server::ids::{ClientId, HashableId as _, SyncId};
 use crate::terminal::model::session::{Session, SessionId};
@@ -928,13 +928,13 @@ impl History {
         };
 
         for entry in session_commands.iter_mut().rev() {
-            if let Some(entry_start_ts) = &entry.start_ts {
-                if entry_start_ts.timestamp_millis() == command_start_ts.timestamp_millis() {
-                    let entry = Arc::make_mut(entry);
-                    entry.exit_code = Some(exit_code);
-                    entry.completed_ts = Some(command_completed_ts);
-                    break;
-                }
+            if let Some(entry_start_ts) = &entry.start_ts
+                && entry_start_ts.timestamp_millis() == command_start_ts.timestamp_millis()
+            {
+                let entry = Arc::make_mut(entry);
+                entry.exit_code = Some(exit_code);
+                entry.completed_ts = Some(command_completed_ts);
+                break;
             }
         }
     }

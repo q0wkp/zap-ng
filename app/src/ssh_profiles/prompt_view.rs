@@ -29,11 +29,11 @@ use warpui::{
     ViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    links_in, offers_remember, prompt_input, saved_secret_was_rejected, ChangedHostKeyChoice,
-    Profile, PromptChoice, PromptInput, Question, SshPrompt, REMEMBER_BY_DEFAULT,
+    ChangedHostKeyChoice, Profile, PromptChoice, PromptInput, Question, REMEMBER_BY_DEFAULT,
+    SshPrompt, links_in, offers_remember, prompt_input, saved_secret_was_rejected,
 };
 
-use super::{widgets, ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent};
+use super::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent, widgets};
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
 };
@@ -69,6 +69,10 @@ pub struct UsernameRequest {
 
 /// What the dialog is showing.
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Keep the existing by-value variant types."
+)]
 enum Shown {
     Username(UsernameRequest),
     Question(Question),
@@ -998,10 +1002,10 @@ impl View for SshPromptView {
 
     fn on_focus(&mut self, focus_ctx: &FocusContext, ctx: &mut ViewContext<Self>) {
         // The keys of a dialog with a field belong to the field.
-        if focus_ctx.is_self_focused() {
-            if let Some(editor) = self.editor().cloned() {
-                ctx.focus(&editor);
-            }
+        if focus_ctx.is_self_focused()
+            && let Some(editor) = self.editor().cloned()
+        {
+            ctx.focus(&editor);
         }
     }
 

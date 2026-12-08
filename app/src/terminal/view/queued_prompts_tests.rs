@@ -13,8 +13,8 @@ use warpui::{App, SingletonEntity, TypedActionView, ViewHandle};
 use super::queued_prompts_panel::{
     QueuedPromptsPanelAction, QueuedPromptsPanelEvent, QueuedPromptsPanelView,
 };
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::ImageContext;
+use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::block::FinishReason;
 use crate::ai::blocklist::{
@@ -573,9 +573,11 @@ fn enqueue_followup_prompt_appends_to_the_supplied_conversation() {
                 ctx,
             );
 
-            assert!(QueuedQueryModel::as_ref(ctx)
-                .queue(selected_conversation_id)
-                .is_empty());
+            assert!(
+                QueuedQueryModel::as_ref(ctx)
+                    .queue(selected_conversation_id)
+                    .is_empty()
+            );
             let queue = QueuedQueryModel::as_ref(ctx).queue(forked_conversation_id);
             assert_eq!(queue.len(), 1);
             assert_eq!(queue[0].text(), "goes to the forked id");

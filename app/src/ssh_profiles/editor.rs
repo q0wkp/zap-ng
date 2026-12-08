@@ -22,9 +22,9 @@ use warpui::{
     ViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    local_algorithms, passphrase_slot, password_slot, AuthMethod, BackspaceMode, ConnectionMode,
-    CredentialKind, ForwardType, LocalAlgorithms, ResolvedProfile, SecretSlot, SessionEndBehavior,
-    SharedCredential, WarnOnClose,
+    AuthMethod, BackspaceMode, ConnectionMode, CredentialKind, ForwardType, LocalAlgorithms,
+    ResolvedProfile, SecretSlot, SessionEndBehavior, SharedCredential, WarnOnClose,
+    local_algorithms, passphrase_slot, password_slot,
 };
 use zap_ng_ssh_manager::{KeychainSecretStore, SecretKind, SshSecretStore};
 
@@ -893,10 +893,10 @@ impl SshProfileEditor {
         match event {
             EditorEvent::Edited(_) => {
                 let text = self.editors[&field].as_ref(ctx).buffer_text(ctx);
-                if let Some(form) = &mut self.form {
-                    if form.text(field) != text {
-                        form.set_text(field, &text);
-                    }
+                if let Some(form) = &mut self.form
+                    && form.text(field) != text
+                {
+                    form.set_text(field, &text);
                 }
                 ctx.notify();
             }
@@ -965,11 +965,12 @@ impl SshProfileEditor {
     /// Closes the dialog and drops the working copy. The secrets saved for a profile that was
     /// never created go with it.
     fn discard(&mut self, ctx: &mut ViewContext<Self>) {
-        if let Some(form) = &self.form {
-            if form.kind() == FormKind::Profile && form.is_new() {
-                for kind in [SecretKind::Password, SecretKind::RootPassword] {
-                    self.forget_secret(&(form.id().to_string(), kind));
-                }
+        if let Some(form) = &self.form
+            && form.kind() == FormKind::Profile
+            && form.is_new()
+        {
+            for kind in [SecretKind::Password, SecretKind::RootPassword] {
+                self.forget_secret(&(form.id().to_string(), kind));
             }
         }
         self.close(ctx);
@@ -1227,19 +1228,18 @@ impl SshProfileEditor {
     }
 
     fn delete_selected_credential(&mut self, ctx: &mut ViewContext<Self>) {
-        if let Some(manager) = &mut self.credentials {
-            if let Some(index) = manager
+        if let Some(manager) = &mut self.credentials
+            && let Some(index) = manager
                 .selected
                 .filter(|index| *index < manager.items.len())
-            {
-                let removed = manager.items.remove(index);
-                manager.deleted.push(removed.id);
-                manager.selected = if manager.items.is_empty() {
-                    None
-                } else {
-                    Some(index.min(manager.items.len() - 1))
-                };
-            }
+        {
+            let removed = manager.items.remove(index);
+            manager.deleted.push(removed.id);
+            manager.selected = if manager.items.is_empty() {
+                None
+            } else {
+                Some(index.min(manager.items.len() - 1))
+            };
         }
         self.sync_credential_editors(ctx);
         self.refresh_secret_states();
@@ -1556,13 +1556,12 @@ impl TypedActionView for SshProfileEditor {
                 self.refresh_secret_states();
             }
             Action::CredentialSetKind(kind) => {
-                if let Some(manager) = &mut self.credentials {
-                    if let Some(credential) = manager
+                if let Some(manager) = &mut self.credentials
+                    && let Some(credential) = manager
                         .selected
                         .and_then(|index| manager.items.get_mut(index))
-                    {
-                        credential.kind = *kind;
-                    }
+                {
+                    credential.kind = *kind;
                 }
                 self.refresh_secret_states();
             }

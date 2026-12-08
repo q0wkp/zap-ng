@@ -7967,6 +7967,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "command",
  "libc",
  "rand 0.8.6",
  "reqwest",
@@ -15416,6 +15417,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "futures",
+ "instant",
  "log",
  "notify-debouncer-full",
  "zap_ng_errors",
@@ -17453,6 +17455,7 @@ dependencies = [
 name = "zap_ng_sftp"
 version = "0.1.0"
 dependencies = [
+ "command",
  "tempfile",
  "thiserror 2.0.18",
 ]
@@ -17466,6 +17469,7 @@ dependencies = [
  "command",
  "diesel",
  "dirs 6.0.0",
+ "instant",
  "keyring",
  "libsqlite3-sys",
  "log",
@@ -17726,6 +17730,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "command",
  "gloo-storage",
  "log",
  "objc2 0.6.4",

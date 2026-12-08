@@ -139,7 +139,9 @@ fn quick_tab_close_is_confirmed_by_default() {
 
 #[test]
 fn the_dwell_is_timed_from_the_tab_when_the_button_first_saw_the_click() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+
+    use instant::Instant;
     let now = Instant::now() + Duration::from_secs(10);
     let tab = Some(now - Duration::from_millis(900));
     // The pointer moved onto the button 300 ms before the click.

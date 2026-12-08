@@ -9,12 +9,10 @@ use warpui::elements::{Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHan
 use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 
-use super::settings_page::{MatchData, NAV_ITEM_LEFT_MARGIN};
 use super::SettingsSection;
+use super::settings_page::{MatchData, NAV_ITEM_LEFT_MARGIN};
 use crate::appearance::Appearance;
 use crate::ui_components::icons::Icon;
-
-/// The font size for subpage items inside an umbrella.
 
 /// Left margin for subpage items inside an umbrella (top-level margin + indent).
 const SUBPAGE_LEFT_MARGIN: f32 = NAV_ITEM_LEFT_MARGIN + 12.;

@@ -133,6 +133,10 @@ fn a_typed_answer_is_remembered_only_when_ticked_and_offered() {
 }
 
 #[test]
+#[expect(
+    clippy::assertions_on_constants,
+    reason = "Keep the default setting covered by the unit test."
+)]
 fn the_remember_box_starts_unticked() {
     assert!(!REMEMBER_BY_DEFAULT);
 }

@@ -6,8 +6,9 @@
 //! for it stands under the matches for whatever is typed, and says so when the text is no
 //! address.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use instant::Instant;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
@@ -29,11 +30,11 @@ use warpui::{
     ViewContext, ViewHandle,
 };
 use zap_ng_ssh_manager::profiles::{
-    filter_options, group_profiles, move_selection, parse_quick_connect, selector_options, Profile,
-    SelectorAction, SelectorGroup, SelectorOption, GROUP_PATH_SEPARATOR,
+    GROUP_PATH_SEPARATOR, Profile, SelectorAction, SelectorGroup, SelectorOption, filter_options,
+    group_profiles, move_selection, parse_quick_connect, selector_options,
 };
 
-use super::{icons, widgets, SshProfiles};
+use super::{SshProfiles, icons, widgets};
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpEscapeKey, PropagateAndNoOpNavigationKeys,
     SingleLineEditorOptions, TextOptions,

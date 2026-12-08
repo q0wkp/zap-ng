@@ -32,9 +32,9 @@ use super::port_forward_widgets::{self as pw, PortForwardAction as Action};
 use super::port_forwards::{Entry, PortForwards, PortForwardsEvent};
 use super::session::{SshSessions, SshSessionsEvent};
 use super::session_toolbar::{
-    field_text, forward_route, kind_label, set_field_text, text_options, PortField, PORT_FIELDS,
+    PORT_FIELDS, PortField, field_text, forward_route, kind_label, set_field_text, text_options,
 };
-use super::{widgets, SshProfiles};
+use super::{SshProfiles, widgets};
 use crate::appearance::Appearance;
 use crate::editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions};
 use crate::ui_components::icons::Icon;
@@ -390,10 +390,10 @@ impl PortForwardsPanel {
                             .with_horizontal_padding(6.)
                             .with_vertical_padding(3.)
                             .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
-                        if mouse.is_hovered() {
-                            if let Some(background) = hovered {
-                                container = container.with_background(background);
-                            }
+                        if mouse.is_hovered()
+                            && let Some(background) = hovered
+                        {
+                            container = container.with_background(background);
                         }
                         container.finish()
                     })
@@ -578,10 +578,10 @@ impl PortForwardsPanel {
                 .with_horizontal_padding(6.)
                 .with_vertical_padding(4.)
                 .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
-            if mouse.is_hovered() {
-                if let Some(background) = hovered {
-                    container = container.with_background(background);
-                }
+            if mouse.is_hovered()
+                && let Some(background) = hovered
+            {
+                container = container.with_background(background);
             }
             container.finish()
         })

@@ -9,10 +9,10 @@ use std::fmt::Debug;
 use std::ops::AddAssign;
 
 use pathfinder_geometry::rect::RectF;
-use warp_errors::{register_error, ErrorExt};
+use warp_errors::{ErrorExt, register_error};
 use warp_util::file::FileSaveError;
-use warpui::elements::DropTargetData;
 use warpui::AppContext;
+use warpui::elements::DropTargetData;
 
 pub mod buffer_location;
 pub mod diff_viewer;

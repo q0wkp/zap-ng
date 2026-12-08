@@ -18,7 +18,8 @@ fn safe_browser_open_url_accepts_browser_safe_urls() {
 
 #[test]
 fn safe_browser_open_url_accepts_zapng_channel_urls() {
-    for scheme in ["zap-ng"] {
+    {
+        let scheme = "zap-ng";
         let url = format!("{scheme}://action/focus_cloud_mode");
         assert_eq!(safe_browser_open_url(&url).as_deref(), Some(url.as_str()));
     }

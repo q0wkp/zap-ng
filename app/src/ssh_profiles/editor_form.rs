@@ -1086,10 +1086,10 @@ impl EditorForm {
         }
         match self.kind {
             FormKind::Profile => {
-                if let Some(pending) = &self.pending_group {
-                    if pending.id == self.group {
-                        document.write_group(pending.clone());
-                    }
+                if let Some(pending) = &self.pending_group
+                    && pending.id == self.group
+                {
+                    document.write_group(pending.clone());
                 }
                 let group = document
                     .group(&self.group)

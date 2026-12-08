@@ -12,9 +12,9 @@
 //! —— 被测对象本来就是 `GlobalBufferModel`,挂在这里更贴合。
 
 use remote_server::proto::TextEdit;
+use repo_metadata::RepoMetadataModel;
 use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::watcher::DirectoryWatcher;
-use repo_metadata::RepoMetadataModel;
 use warp_core::HostId;
 use warp_files::FileModel;
 use warp_util::content_version::ContentVersion;
@@ -640,10 +640,10 @@ fn server_push_does_not_echo_back_as_client_edit() {
             let tx = user_edit_tx.clone();
             ctx.subscribe_to_model(&state.buffer, move |_me, _, event, _ctx| {
                 use warp_editor::content::buffer::BufferEvent;
-                if let BufferEvent::ContentChanged { origin, .. } = event {
-                    if origin.from_user() {
-                        let _ = tx.try_send(true);
-                    }
+                if let BufferEvent::ContentChanged { origin, .. } = event
+                    && origin.from_user()
+                {
+                    let _ = tx.try_send(true);
                 }
             });
             state

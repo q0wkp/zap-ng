@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use super::{age_text, details, DetailKind};
+use super::{DetailKind, age_text, details};
 use crate::terminal::zmx::{Age, SessionInfo};
 
 /// The time the tests take for now, in seconds since the Unix epoch.

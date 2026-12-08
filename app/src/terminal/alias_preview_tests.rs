@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::*;
-use crate::terminal::model::session::command_executor::testing::TestCommandExecutor;
 use crate::terminal::model::session::SessionInfo;
+use crate::terminal::model::session::command_executor::testing::TestCommandExecutor;
 
 fn session(aliases: &[(&str, &str)]) -> Session {
     let aliases = HashMap::from_iter(

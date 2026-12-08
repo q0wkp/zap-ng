@@ -147,10 +147,10 @@ impl EditorMetadata {
                 // 也会额外触发一次文件系统检查。未来可以改用 std::path::absolute。
                 //
                 // 参考 https://github.com/rust-lang/rust/issues/92750
-                if let Ok(absolute) = file_path.canonicalize() {
-                    if let Ok(file_url) = url::Url::from_file_path(absolute) {
-                        parts.last_mut().unwrap().push_str(file_url.as_str());
-                    }
+                if let Ok(absolute) = file_path.canonicalize()
+                    && let Ok(file_url) = url::Url::from_file_path(absolute)
+                {
+                    parts.last_mut().unwrap().push_str(file_url.as_str());
                 }
             }
             // 本地化名称
@@ -268,16 +268,16 @@ pub fn open_file_path_with_line_and_col(
 ) {
     if full_path.is_file() {
         let with_editor = with_editor.or_else(|| get_app_for_file_from_mime(full_path));
-        if let Some(editor) = with_editor {
-            if let Some(mut command) = editor.command(full_path, line_column_number) {
-                if let Err(err) = command.spawn() {
-                    report_error!(
-                        anyhow::Error::new(err).context("Error launching editor"),
-                        extra: { "editor" => ?editor }
-                    );
-                }
-                return;
+        if let Some(editor) = with_editor
+            && let Some(mut command) = editor.command(full_path, line_column_number)
+        {
+            if let Err(err) = command.spawn() {
+                report_error!(
+                    anyhow::Error::new(err).context("Error launching editor"),
+                    extra: { "editor" => ?editor }
+                );
             }
+            return;
         }
     }
 

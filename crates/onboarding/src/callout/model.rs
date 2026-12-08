@@ -8,9 +8,9 @@ use warp_core::send_telemetry_from_ctx;
 use warp_errors::report_error;
 use warpui_core::{Entity, ModelContext};
 
+use crate::OnboardingIntention;
 use crate::localization::localized;
 use crate::telemetry::OnboardingEvent;
-use crate::OnboardingIntention;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FinalState {

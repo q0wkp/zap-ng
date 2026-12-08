@@ -10,8 +10,8 @@ use arboard::{
 };
 use zbus::zvariant::NoneValue;
 
-use crate::clipboard::ClipboardContent;
 use crate::Clipboard;
+use crate::clipboard::ClipboardContent;
 
 pub struct LinuxClipboard {
     inner: LinuxClipboardInner,

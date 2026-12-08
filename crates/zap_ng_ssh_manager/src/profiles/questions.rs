@@ -24,10 +24,10 @@ pub fn password_slot(
     profile: &ResolvedProfile,
     user: &str,
 ) -> SecretSlot {
-    if let Some(credential) = document.credential(&profile.settings.credential) {
-        if credential.kind == CredentialKind::Password {
-            return (credential.id.clone(), SecretKind::OneKeyPassword);
-        }
+    if let Some(credential) = document.credential(&profile.settings.credential)
+        && credential.kind == CredentialKind::Password
+    {
+        return (credential.id.clone(), SecretKind::OneKeyPassword);
     }
     if profile.id.is_empty() {
         let settings = &profile.settings;

@@ -12,12 +12,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
+use warpui::r#async::SpawnedFutureHandle;
 use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, Element,
@@ -26,17 +27,16 @@ use warpui::elements::{
     ScrollbarWidth, Shrinkable, Stack, Text,
 };
 use warpui::platform::{Cursor, FilePickerConfiguration, SaveFilePickerConfiguration};
-use warpui::r#async::SpawnedFutureHandle;
 use warpui::{
     AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
-use zap_ng_ssh_manager::profiles::{sftp_command, Launch, Profile};
+use zap_ng_ssh_manager::profiles::{Launch, Profile, sftp_command};
 
 use super::context_menu::ContextMenuState;
 use super::sftp_backend::{LiveSftpBackend, SftpBackend};
 use super::sftp_ops;
-use super::sftp_ops::{normalize_remote_path, SftpLaunch, SshProcess};
+use super::sftp_ops::{SftpLaunch, SshProcess, normalize_remote_path};
 use super::types::{
     ConnectionState, Dialog, FileEntry, FileEntryType, TransferDirection, TransferState,
     TransferTask,
@@ -410,30 +410,27 @@ impl SftpBrowserView {
             None => return,
         };
         let path = self.current_path.clone();
-        match sftp.list_dir(&path) {
-            Ok(mut entries) => {
-                entries.sort_by(|a, b| match (a.file_type, b.file_type) {
-                    (FileEntryType::Directory, FileEntryType::Directory) => {
-                        a.name.to_lowercase().cmp(&b.name.to_lowercase())
-                    }
-                    (
-                        FileEntryType::Directory,
-                        FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
-                    ) => std::cmp::Ordering::Less,
-                    (
-                        FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
-                        FileEntryType::Directory,
-                    ) => std::cmp::Ordering::Greater,
-                    (
-                        FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
-                        FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
-                    ) => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-                });
-                self.entries = entries;
-                self.selected.clear();
-                self.sync_row_mouse_handles();
-            }
-            Err(_) => {}
+        if let Ok(mut entries) = sftp.list_dir(&path) {
+            entries.sort_by(|a, b| match (a.file_type, b.file_type) {
+                (FileEntryType::Directory, FileEntryType::Directory) => {
+                    a.name.to_lowercase().cmp(&b.name.to_lowercase())
+                }
+                (
+                    FileEntryType::Directory,
+                    FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
+                ) => std::cmp::Ordering::Less,
+                (
+                    FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
+                    FileEntryType::Directory,
+                ) => std::cmp::Ordering::Greater,
+                (
+                    FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
+                    FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
+                ) => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            });
+            self.entries = entries;
+            self.selected.clear();
+            self.sync_row_mouse_handles();
         }
         let path = self.current_path.display();
         let title = format!("SFTP: {path}");
@@ -603,7 +600,7 @@ impl SftpBrowserView {
         ctx: &mut ViewContext<Self>,
         op: impl FnOnce() -> T + Send + 'static,
         callback: impl FnOnce(&mut Self, Result<T, tokio::task::JoinError>, &mut ViewContext<Self>)
-            + 'static,
+        + 'static,
     ) -> Option<SpawnedFutureHandle> {
         #[cfg(any(test, feature = "integration_tests"))]
         {
@@ -729,7 +726,7 @@ impl SftpBrowserView {
     /// 返回上级目录
     fn go_up(&mut self, ctx: &mut ViewContext<Self>) {
         if let Some(parent) = self.current_path.parent() {
-            let parent = normalize_remote_path(&parent.to_path_buf());
+            let parent = normalize_remote_path(parent);
             if parent != self.current_path {
                 self.navigate_to(parent, ctx);
             }
@@ -828,18 +825,16 @@ impl SftpBrowserView {
 
         self.run_blocking(
             ctx,
-            move || {
+            move || -> Result<(), sftp_ops::SftpOpsError> {
                 for (path, is_dir) in paths.iter().zip(is_dirs.iter()) {
                     let result = if *is_dir {
                         sftp.delete_dir_recursive(path)
                     } else {
                         sftp.delete_file(path)
                     };
-                    if let Err(e) = result {
-                        // 保留 SftpOpsError 本体(而不是提前 to_string),让 UI 侧能调
-                        // `localized()` 按当前 locale 渲染。
-                        return Err(e);
-                    }
+                    // 保留 SftpOpsError 本体(而不是提前 to_string),让 UI 侧能调
+                    // `localized()` 按当前 locale 渲染。
+                    result?;
                 }
                 Ok(())
             },
@@ -1093,9 +1088,9 @@ impl SftpBrowserView {
             .iter()
             .enumerate()
             .filter(|(_, entry)| {
-                self.search_filter.as_ref().map_or(true, |filter| {
-                    entry.name.to_lowercase().contains(&filter.to_lowercase())
-                })
+                self.search_filter
+                    .as_ref()
+                    .is_none_or(|filter| entry.name.to_lowercase().contains(&filter.to_lowercase()))
             })
             .map(|(i, _)| i)
             .collect();
@@ -1481,18 +1476,18 @@ fn safe_join_name(parent: &Path, name: &str) -> Option<PathBuf> {
 }
 
 /// 构建重命名后的完整路径
-fn build_rename_path(original_path: &PathBuf, new_name: &str) -> Option<PathBuf> {
+fn build_rename_path(original_path: &Path, new_name: &str) -> Option<PathBuf> {
     let parent = original_path.parent().unwrap_or(Path::new("/"));
     safe_join_name(parent, new_name).map(|p| normalize_remote_path(&p))
 }
 
 /// 构建新建文件夹的完整路径
-fn build_new_folder_path(parent_path: &PathBuf, folder_name: &str) -> Option<PathBuf> {
+fn build_new_folder_path(parent_path: &Path, folder_name: &str) -> Option<PathBuf> {
     safe_join_name(parent_path, folder_name).map(|p| normalize_remote_path(&p))
 }
 
 /// 构建上传后的远程路径
-fn build_upload_remote_path(current_path: &PathBuf, local_file_name: &str) -> Option<PathBuf> {
+fn build_upload_remote_path(current_path: &Path, local_file_name: &str) -> Option<PathBuf> {
     let name = Path::new(local_file_name)
         .file_name()
         .map(|n| n.to_string_lossy().to_string())

@@ -24,24 +24,24 @@ use warpui::{ModelHandle, ModelSpawner};
 use super::super::terminal::{CommandHandle, TerminalDriver};
 use super::super::{AgentDriver, AgentDriverError};
 use super::json_utils::{read_json_file_or_default, write_json_file};
-use super::{write_temp_file, HarnessRunner, JSONMCPServer, SavePoint, ThirdPartyHarness};
+use super::{HarnessRunner, JSONMCPServer, SavePoint, ThirdPartyHarness, write_temp_file};
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_events::AgentEventStreamClient;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::mcp::JSONTransportType;
-use crate::terminal::model::block::BlockId;
 use crate::terminal::CLIAgent;
+use crate::terminal::model::block::BlockId;
 mod parent_bridge;
 
 use parent_bridge::MessageBridge;
 #[cfg(test)]
 use parent_bridge::{
+    MESSAGE_BRIDGE_CONTEXT_PREAMBLE, MessageBridgeHookOutput, MessageBridgeMessageRecord,
     acknowledge_parent_bridge_hook_output, ensure_parent_bridge_state_dir,
     parent_bridge_char_count, parent_bridge_hook_output_ack_file, parent_bridge_hook_output_file,
     parent_bridge_root, parent_bridge_staged_message_path, parent_bridge_surfaced_message_path,
     prepare_parent_bridge_hook_output, render_parent_bridge_message_block,
-    stage_parent_bridge_message, MessageBridgeHookOutput, MessageBridgeMessageRecord,
-    MESSAGE_BRIDGE_CONTEXT_PREAMBLE,
+    stage_parent_bridge_message,
 };
 
 #[cfg(test)]
@@ -441,10 +441,10 @@ fn claude_config_dir() -> Result<PathBuf> {
 
 // This function is used specifically for determining where to land `.claude.json`.
 fn claude_global_config_path() -> Result<PathBuf> {
-    if let Ok(dir) = std::env::var("CLAUDE_CONFIG_DIR") {
-        if !dir.is_empty() {
-            return Ok(PathBuf::from(dir).join(CLAUDE_JSON_FILE_NAME));
-        }
+    if let Ok(dir) = std::env::var("CLAUDE_CONFIG_DIR")
+        && !dir.is_empty()
+    {
+        return Ok(PathBuf::from(dir).join(CLAUDE_JSON_FILE_NAME));
     }
 
     home_dir_for_claude_config()
@@ -456,10 +456,10 @@ fn claude_global_config_path() -> Result<PathBuf> {
 /// manually so that tests can override the home directory.
 fn home_dir_for_claude_config() -> Option<PathBuf> {
     #[cfg(test)]
-    if let Some(home) = std::env::var_os("HOME") {
-        if !home.is_empty() {
-            return Some(PathBuf::from(home));
-        }
+    if let Some(home) = std::env::var_os("HOME")
+        && !home.is_empty()
+    {
+        return Some(PathBuf::from(home));
     }
     dirs::home_dir()
 }
@@ -557,10 +557,10 @@ fn resolve_anthropic_api_key_suffix(
     resolved_env_vars: &HashMap<OsString, OsString>,
 ) -> Option<String> {
     // Worker-injected process env wins.
-    if let Ok(key) = std::env::var(ANTHROPIC_API_KEY_ENV) {
-        if !key.is_empty() {
-            return suffix_of(&key).map(str::to_owned);
-        }
+    if let Ok(key) = std::env::var(ANTHROPIC_API_KEY_ENV)
+        && !key.is_empty()
+    {
+        return suffix_of(&key).map(str::to_owned);
     }
     // Otherwise use the resolved value from the secrets map.
     resolved_env_vars

@@ -22,6 +22,7 @@ use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
+use crate::TelemetryEvent;
 use crate::ai::agent::SuggestedAgentModeWorkflow;
 use crate::modal::{Modal, ModalEvent};
 use crate::pane_group::PaneEvent;
@@ -30,7 +31,6 @@ use crate::ui_components::blended_colors;
 use crate::workflows::workflow_view::{WorkflowView, WorkflowViewEvent};
 use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::TelemetryEvent;
 
 /// A modal component for displaying and managing suggested agent mode workflows.
 /// This component wraps a WorkflowView in a modal dialog with proper styling and
@@ -181,16 +181,15 @@ impl SuggestedAgentModeWorkflowModal {
             WorkflowViewEvent::CreatedWorkflow(created_workflow_id) => {
                 if let Some(SuggestedAgentModeWorkflowAndId { sync_id, workflow }) =
                     &self.workflow_and_id
+                    && sync_id == created_workflow_id
                 {
-                    if sync_id == created_workflow_id {
-                        ctx.emit(SuggestedAgentModeWorkflowModalEvent::WorkflowCreated);
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::AISuggestedAgentModeWorkflowAdded {
-                                logging_id: workflow.logging_id.clone(),
-                            },
-                            ctx
-                        );
-                    }
+                    ctx.emit(SuggestedAgentModeWorkflowModalEvent::WorkflowCreated);
+                    send_telemetry_from_ctx!(
+                        TelemetryEvent::AISuggestedAgentModeWorkflowAdded {
+                            logging_id: workflow.logging_id.clone(),
+                        },
+                        ctx
+                    );
                 }
                 self.close(ctx);
             }

@@ -17,10 +17,10 @@ use itertools::Itertools;
 use lazy_static::lazy_static;
 use parking_lot::Mutex;
 use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::{vec2f, Vector2F};
+use pathfinder_geometry::vector::{Vector2F, vec2f};
 use warp_errors::report_error;
-use wgpu::rwh::HasDisplayHandle;
 use wgpu::CompositeAlphaMode;
+use wgpu::rwh::HasDisplayHandle;
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Position, Size};
 use winit::error::ExternalError;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy, OwnedDisplayHandle};
@@ -33,10 +33,10 @@ use crate::platform::{
     self, Cursor, FullscreenState, GraphicsBackend, TerminationMode, WindowFocusBehavior,
     WindowOptions, WindowStyle,
 };
-use crate::rendering::wgpu::{from_wgpu_backend, renderer, to_wgpu_backend, Renderer, Resources};
+use crate::rendering::wgpu::{Renderer, Resources, from_wgpu_backend, renderer, to_wgpu_backend};
 use crate::rendering::{GPUPowerPreference, GlyphConfig, OnGPUDeviceSelected};
 use crate::windowing::WindowCallbacks;
-use crate::{fonts, geometry, DisplayId, DisplayIdx, OptionalPlatformWindow, Scene, WindowId};
+use crate::{DisplayId, DisplayIdx, OptionalPlatformWindow, Scene, WindowId, fonts, geometry};
 
 /// The inner margin from the edges of the window within which the mouse can drag to resize the
 /// window. Note that this value is a logical size, not a physical size. It can be converted to a
@@ -221,11 +221,11 @@ impl platform::WindowManager for WindowManager {
 
         // Finally, go back and focus the last active window to make sure it ends up having the
         // focus.
-        if let Some(window_id) = last_active_window {
-            if let Some(window) = self.windows.get(&window_id) {
-                window.focus();
-                next_active_window = Some(window_id);
-            }
+        if let Some(window_id) = last_active_window
+            && let Some(window) = self.windows.get(&window_id)
+        {
+            window.focus();
+            next_active_window = Some(window_id);
         }
 
         if let Some(window_id) = next_active_window {
@@ -396,10 +396,10 @@ impl platform::WindowManager for WindowManager {
         // Skip when a PositionedNoFocus (drag preview) window is present: it
         // was moved to the front on creation and must stay there so that
         // `cross_window_attach_target` can find it at index 0.
-        if !window_ordering.has_positioned_no_focus_window() {
-            if let Some(active_window_id) = self.active_window_id() {
-                window_ordering.move_to_front(active_window_id);
-            }
+        if !window_ordering.has_positioned_no_focus_window()
+            && let Some(active_window_id) = self.active_window_id()
+        {
+            window_ordering.move_to_front(active_window_id);
         }
         window_ordering.front_to_back_window_ids.clone()
     }

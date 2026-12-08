@@ -10,22 +10,22 @@ use warp_core::features::FeatureFlag;
 use warp_multi_agent_api as api;
 
 use super::{
-    artifact_from_fork_proto, AIConversation, AIConversationAutoexecuteMode, AIConversationId,
-    TaskId, UpdateConversationError,
+    AIConversation, AIConversationAutoexecuteMode, AIConversationId, TaskId,
+    UpdateConversationError, artifact_from_fork_proto,
 };
 use crate::ai::artifacts::Artifact;
-use crate::ai::blocklist::block::cli_controller::LongRunningCommandControlState;
 use crate::ai::blocklist::SerializedBlockListItem;
+use crate::ai::blocklist::block::cli_controller::LongRunningCommandControlState;
 use crate::ai::byop_readiness::{
     InvalidRepairState, RepairRecord, RepairSource, RepairState, RepairStateLoadError,
     RepairStateStatus, ToolCallKey,
 };
-use crate::persistence::model::AgentConversationData;
 use crate::persistence::ModelEvent;
+use crate::persistence::model::AgentConversationData;
+use crate::terminal::model::BlockId;
 use crate::terminal::model::block::{
     AgentInteractionMetadata, AgentViewVisibility, SerializedAIMetadata, SerializedBlock,
 };
-use crate::terminal::model::BlockId;
 
 fn restored_conversation(conversation_data: Option<AgentConversationData>) -> AIConversation {
     AIConversation::new_restored(
@@ -1072,7 +1072,7 @@ fn byop_silent_cli_subtask_fails_when_root_cannot_take_the_edge() {
 fn tool_call_pair_message_ids_to_remove_takes_whole_pairs() {
     use std::collections::HashSet;
 
-    use super::{tool_call_pair_message_ids_to_remove, MessageId};
+    use super::{MessageId, tool_call_pair_message_ids_to_remove};
 
     fn tool_call(id: &str, tool_call_id: &str) -> api::Message {
         api::Message {

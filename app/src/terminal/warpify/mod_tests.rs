@@ -1,7 +1,8 @@
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use channel_versions::overrides::TargetOS;
+use command::blocking::Command;
 use warp_terminal::shell::ShellType;
 
 use super::subshell_bootstrap_success_block_bytes;
@@ -36,6 +37,8 @@ fn run_in_home(shell: &str, command: &str, home: &Path) {
         .env_remove("ZDOTDIR")
         .env_remove("XDG_CONFIG_HOME")
         .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .status()
         .expect("the shell starts");
     assert!(status.success(), "{shell} -c {command:?} failed: {status}");

@@ -5,13 +5,13 @@
 //! controls at the bottom of the terminal, whichever row that is (the input's buttons, a CLI
 //! agent's footer, the footer of a long-running command), and opens the zmx menu.
 
+use warpui::Element;
 use warpui::elements::{Hoverable, MouseStateHandle, ParentElement, Stack};
 use warpui::platform::Cursor;
 use warpui::ui_components::components::UiComponent;
-use warpui::Element;
 
 use crate::appearance::Appearance;
-use crate::context_chips::display_chip::{render_udi_chip, udi_tooltip_positioning, UdiChipConfig};
+use crate::context_chips::display_chip::{UdiChipConfig, render_udi_chip, udi_tooltip_positioning};
 use crate::terminal::view::TerminalAction;
 use crate::ui_components::icons::Icon;
 

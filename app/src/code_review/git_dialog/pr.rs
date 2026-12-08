@@ -11,8 +11,8 @@ use warpui::elements::{
 use warpui::{SingletonEntity, ViewContext};
 
 use crate::code_review::git_dialog::{
-    render_branch_section, render_file_changes_box, show_toast, user_facing_git_error, GitDialog,
-    GitDialogAction, GitDialogEvent, GitDialogMode,
+    GitDialog, GitDialogAction, GitDialogEvent, GitDialogMode, render_branch_section,
+    render_file_changes_box, show_toast, user_facing_git_error,
 };
 use crate::report_error;
 use crate::ui_components::icons::Icon;

@@ -35,12 +35,12 @@ use crate::context_chips::{ChipAvailability, ChipDisabledReason, ContextChipKind
 use crate::features::FeatureFlag;
 use crate::menu::MenuItem;
 use crate::settings::WarpPromptSeparator;
+use crate::terminal::History;
 use crate::terminal::model::block::BlockMetadata;
 use crate::terminal::model::session::{CommandExecutor, SessionId, SessionInfo, Sessions};
 use crate::terminal::session_settings::SessionSettings;
 use crate::terminal::shell::Shell;
 use crate::terminal::view::PromptPosition;
-use crate::terminal::History;
 #[cfg(feature = "local_fs")]
 use crate::util::git::PrInfo;
 

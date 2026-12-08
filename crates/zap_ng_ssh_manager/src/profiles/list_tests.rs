@@ -38,19 +38,20 @@ fn imported(alias: &str) -> Profile {
 /// Ungrouped: `solo`. Group `prod` with `web` and `db`, and inside it the group `eu` with
 /// `paris`. An empty group `spare`.
 fn document() -> ProfilesDocument {
-    let mut document = ProfilesDocument::default();
-    document.groups = vec![
-        group("g-prod", "prod", ""),
-        group("g-eu", "eu", "g-prod"),
-        group("g-spare", "spare", ""),
-    ];
-    document.profiles = vec![
-        profile("p-solo", "solo", "", "solo.lan"),
-        profile("p-web", "web", "g-prod", "web.lan"),
-        profile("p-db", "db", "g-prod", "db.lan"),
-        profile("p-paris", "paris", "g-eu", "paris.example"),
-    ];
-    document
+    ProfilesDocument {
+        groups: vec![
+            group("g-prod", "prod", ""),
+            group("g-eu", "eu", "g-prod"),
+            group("g-spare", "spare", ""),
+        ],
+        profiles: vec![
+            profile("p-solo", "solo", "", "solo.lan"),
+            profile("p-web", "web", "g-prod", "web.lan"),
+            profile("p-db", "db", "g-prod", "db.lan"),
+            profile("p-paris", "paris", "g-eu", "paris.example"),
+        ],
+        ..Default::default()
+    }
 }
 
 fn settings_list(filter: &str) -> ListOptions<'_> {

@@ -14,9 +14,9 @@ mod host;
 mod load_order;
 mod manifest;
 
-pub use host::{HostDirs, HostServices, PluginHost, GUEST_HOME_DIR, GUEST_WORK_DIR};
-pub use load_order::{load_order, SkipReason, Skipped};
+pub use host::{GUEST_HOME_DIR, GUEST_WORK_DIR, HostDirs, HostServices, PluginHost};
+pub use load_order::{SkipReason, Skipped, load_order};
 pub use manifest::{
-    discover, Action, Capabilities, Manifest, Origin, Plugin, Rejected, Setting, Text, API_VERSION,
-    MANIFEST_FILE_NAME,
+    API_VERSION, Action, Capabilities, MANIFEST_FILE_NAME, Manifest, Origin, Plugin, Rejected,
+    Setting, Text, discover,
 };

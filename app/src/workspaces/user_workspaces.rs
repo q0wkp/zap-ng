@@ -17,7 +17,7 @@ use super::workspace::{
     UgcCollectionEnablementSetting, Workspace, WorkspaceUid,
 };
 use crate::ai::llms::LLMModelHost;
-use crate::auth::{UserUid, TEST_USER_UID};
+use crate::auth::{TEST_USER_UID, UserUid};
 use crate::channel::ChannelState;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{CloudObjectEventEntrypoint, ObjectType, Owner, Space};

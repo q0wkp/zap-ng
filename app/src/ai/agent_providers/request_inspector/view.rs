@@ -23,10 +23,10 @@ use warpui::{
 };
 
 use super::store::{
-    conversation_short_label, record_text, request_text, response_text, summary_line, CallFilter,
-    CallRecord, CallStore,
+    CallFilter, CallRecord, CallStore, conversation_short_label, record_text, request_text,
+    response_text, summary_line,
 };
-use super::{subscribe, CallGroup, CaptureEvent, Subscription};
+use super::{CallGroup, CaptureEvent, Subscription, subscribe};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view;

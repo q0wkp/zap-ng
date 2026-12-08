@@ -3,11 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::sync::mpsc;
 #[cfg(test)]
 use std::sync::Arc;
 #[cfg(not(test))]
 use std::sync::OnceLock;
+use std::sync::mpsc;
 #[cfg(not(target_family = "wasm"))]
 use std::{
     fs::{self, File, OpenOptions},

@@ -1,14 +1,14 @@
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
-use std::time::Instant;
 
+use instant::Instant;
 use mio::unix::SourceFd;
 use parking_lot::Mutex;
 
 use super::*;
-use crate::terminal::local_tty::{mio_channel, ChildEvent, EventedPty, EventedReadWrite};
 use crate::terminal::SizeInfo;
+use crate::terminal::local_tty::{ChildEvent, EventedPty, EventedReadWrite, mio_channel};
 
 /// How long a test waits for the event loop before calling it stuck.
 const TIMEOUT: Duration = Duration::from_secs(10);

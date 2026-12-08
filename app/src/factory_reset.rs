@@ -107,7 +107,7 @@ fn remove_secrets(app: &mut AppContext) {
     // The SSH profiles' are saved under the ids of the profiles, the shared credentials and
     // the keys.
     use zap_ng_ssh_manager::profiles::sync::secret_slots;
-    use zap_ng_ssh_manager::profiles::{load_profiles, PROFILES_FILE_NAME};
+    use zap_ng_ssh_manager::profiles::{PROFILES_FILE_NAME, load_profiles};
     use zap_ng_ssh_manager::secrets::SshSecretStore as _;
     match load_profiles(&warp_core::paths::config_local_dir().join(PROFILES_FILE_NAME)) {
         Ok(document) => {

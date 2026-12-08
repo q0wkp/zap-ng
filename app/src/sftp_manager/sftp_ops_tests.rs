@@ -64,8 +64,7 @@ fn test_sftp_ops_error_from_sftp_error() {
 
 #[test]
 fn what_ssh_said_last_is_the_reason_it_gave_up() {
-    let refused =
-        "Warning: Permanently added 'example.com' (ED25519) to the list of known hosts.\r\n\
+    let refused = "Warning: Permanently added 'example.com' (ED25519) to the list of known hosts.\r\n\
         root@example.com: Permission denied (publickey,password).\r\n";
     assert_eq!(
         ssh_failure_message(refused, "closed"),

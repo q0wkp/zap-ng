@@ -277,10 +277,10 @@ pub trait CloudObject: Debug {
     /// is not in a folder, this will be the object's space. Otherwise, it will
     /// be the folder the object is placed in directly, even if that folder is nested.
     fn location(&self, cloud_model: &CloudModel, app: &AppContext) -> CloudObjectLocation {
-        if let Some(folder_id) = self.metadata().folder_id {
-            if cloud_model.get_folder(&folder_id).is_some() {
-                return CloudObjectLocation::Folder(folder_id);
-            }
+        if let Some(folder_id) = self.metadata().folder_id
+            && cloud_model.get_folder(&folder_id).is_some()
+        {
+            return CloudObjectLocation::Folder(folder_id);
         }
 
         CloudObjectLocation::Space(self.space(app))
@@ -650,7 +650,7 @@ where
                     .get_latest_processed_at_ts(&self.id.uid())
                     .map(|t| t.into());
                 Some(UpdatedObjectInput {
-                    uid: id.into(),
+                    uid: id,
                     revision_ts: Some(revision.timestamp()),
                     metadata_ts: self.metadata.metadata_last_updated_ts,
                     permissions_ts: self.permissions.permissions_last_updated_ts,
@@ -712,7 +712,7 @@ where
 
     fn conflicting_object_revision(&self) -> Option<Revision> {
         match &self.conflict_status {
-            ConflictStatus::ConflictingChanges { object } => Some(object.metadata.revision.clone()),
+            ConflictStatus::ConflictingChanges { object } => Some(object.metadata.revision),
             ConflictStatus::NoConflicts => None,
         }
     }
@@ -727,18 +727,18 @@ where
 
         self.set_pending_content_changes_status(CloudObjectSyncStatus::NoLocalChanges);
 
-        if let ConflictStatus::ConflictingChanges { object } = new_conflict {
-            if self.model().should_update_after_server_conflict() {
-                // Update metadata revision from the server object.
-                self.metadata.update_revision_from_server(&object.metadata);
-                // Update the model from the server.
-                self.set_model(object.model.clone());
-                // Update conflict status - this may create a new conflict if there are pending changes.
-                if self.metadata.has_pending_content_changes() {
-                    self.conflict_status = ConflictStatus::ConflictingChanges { object };
-                } else {
-                    self.conflict_status = ConflictStatus::NoConflicts;
-                }
+        if let ConflictStatus::ConflictingChanges { object } = new_conflict
+            && self.model().should_update_after_server_conflict()
+        {
+            // Update metadata revision from the server object.
+            self.metadata.update_revision_from_server(&object.metadata);
+            // Update the model from the server.
+            self.set_model(object.model.clone());
+            // Update conflict status - this may create a new conflict if there are pending changes.
+            if self.metadata.has_pending_content_changes() {
+                self.conflict_status = ConflictStatus::ConflictingChanges { object };
+            } else {
+                self.conflict_status = ConflictStatus::NoConflicts;
             }
         }
     }
@@ -939,7 +939,6 @@ impl CloudObjectMetadataExt for CloudObjectMetadata {
         // Second, the time elapsed since the edit. For example, "just now" or "3 months ago".
         let time_ago_string = self
             .revision
-            .clone()
             .map(|r| format_approx_duration_from_now_utc(r.utc()));
 
         let full_string = match (editor_string, time_ago_string) {

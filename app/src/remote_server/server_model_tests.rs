@@ -6,11 +6,11 @@ use warpui::App;
 
 use super::super::diff_state_tracker::RemoteDiffStateManager;
 use super::super::proto::{
-    list_directory_response, read_file_chunk_response, remote_skill_proto, resolve_path_response,
-    server_message, write_file_chunk_response, write_file_response, Authenticate,
-    BundledSkillMetadata, CreateDirectory, HomeSkillMetadata, Initialize, ListDirectory,
-    ReadFileChunk, RemoteAgentContextSnapshot, RemoteContextFileProto, RemoteSkillProto,
-    ResolvePath, ServerMessage, WriteFileChunk, WriteFileResponse, WriteFileSuccess,
+    Authenticate, BundledSkillMetadata, CreateDirectory, HomeSkillMetadata, Initialize,
+    ListDirectory, ReadFileChunk, RemoteAgentContextSnapshot, RemoteContextFileProto,
+    RemoteSkillProto, ResolvePath, ServerMessage, WriteFileChunk, WriteFileResponse,
+    WriteFileSuccess, list_directory_response, read_file_chunk_response, remote_skill_proto,
+    resolve_path_response, server_message, write_file_chunk_response, write_file_response,
 };
 use super::super::protocol::RequestId;
 #[cfg(feature = "local_fs")]

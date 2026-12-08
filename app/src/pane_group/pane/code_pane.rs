@@ -149,10 +149,10 @@ impl PaneContent for CodePane {
                         use crate::code::opened_files::OpenedFilesModel;
 
                         if let Some(repo_root) =
-                            DetectedRepositories::as_ref(ctx).get_root_for_path(&location)
+                            DetectedRepositories::as_ref(ctx).get_root_for_path(location)
                         {
                             OpenedFilesModel::handle(ctx).update(ctx, |opened_files, ctx| {
-                                opened_files.file_opened(repo_root, &location, ctx);
+                                opened_files.file_opened(repo_root, location, ctx);
                             });
                         }
                     }

@@ -10,7 +10,7 @@ use warpui::prelude::{Container, Empty, Flex, Text};
 use warpui::{AppContext, Element, Entity, ModelHandle, SingletonEntity, View, ViewContext};
 
 use crate::ai::blocklist::block::view_impl::query::render_query;
-use crate::ai::blocklist::block::view_impl::{WithContentItemSpacing, CONTENT_VERTICAL_PADDING};
+use crate::ai::blocklist::block::view_impl::{CONTENT_VERTICAL_PADDING, WithContentItemSpacing};
 use crate::auth::AuthStateProvider;
 use crate::terminal::view::ambient_agent::{AmbientAgentViewModel, AmbientAgentViewModelEvent};
 use crate::workspace::view::DEFAULT_USER_DISPLAY_NAME;

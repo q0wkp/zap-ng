@@ -8,7 +8,7 @@
 authors = ["ZapNG Team"]
 default-run = "zap-ng"
 description = "The local-first agentic terminal"
-edition = "2021"
+edition = "2024"
 autobins = false
 name = "zap-ng"
 version = "0.1.0"

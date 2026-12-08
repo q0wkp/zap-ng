@@ -65,10 +65,10 @@ impl ProxyCredentials {
         if self.password.is_empty() {
             // 空字符串语义为"无密码";delete 失败也接受,只 log。
             // 避免 let-chain(app crate 是 Rust 2021),分两步判断。
-            if let Err(e) = ctx.secure_storage().remove_value(SECURE_STORAGE_KEY) {
-                if !matches!(e, secure_storage::Error::NotFound) {
-                    log::error!("Failed to remove proxy password: {e:#}");
-                }
+            if let Err(e) = ctx.secure_storage().remove_value(SECURE_STORAGE_KEY)
+                && !matches!(e, secure_storage::Error::NotFound)
+            {
+                log::error!("Failed to remove proxy password: {e:#}");
             }
             return;
         }

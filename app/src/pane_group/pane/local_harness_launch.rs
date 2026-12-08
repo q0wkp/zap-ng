@@ -12,10 +12,10 @@ use shell_words::quote as shell_quote;
 use uuid::Uuid;
 use warp_cli::agent::Harness;
 
-use crate::ai::agent_sdk::driver::harness::claude_code::prepare_claude_environment_config;
 use crate::ai::agent_sdk::driver::AgentDriverError;
+use crate::ai::agent_sdk::driver::harness::claude_code::prepare_claude_environment_config;
 use crate::ai::agent_sdk::{
-    task_env_vars, validate_cli_installed, ClaudeHarness, ThirdPartyHarness,
+    ClaudeHarness, ThirdPartyHarness, task_env_vars, validate_cli_installed,
 };
 use crate::ai::ambient_agents::task::HarnessConfig;
 use crate::ai::ambient_agents::{AgentConfigSnapshot, AmbientAgentTaskId};
@@ -111,10 +111,10 @@ pub(super) async fn prepare_local_harness_child_launch(
             // hidden child pane.
             prepare_claude_environment_config(&working_dir, &HashMap::new())
                 .map_err(|error| error.to_string())?;
-            if let Some(manager) = plugin_manager_for(claude_harness.cli_agent()) {
-                if let Err(error) = manager.install().await {
-                    log::warn!("Claude plugin installation failed for child harness: {error}");
-                }
+            if let Some(manager) = plugin_manager_for(claude_harness.cli_agent())
+                && let Err(error) = manager.install().await
+            {
+                log::warn!("Claude plugin installation failed for child harness: {error}");
             }
 
             build_local_claude_child_command(&prompt)

@@ -10,7 +10,7 @@ use serde_json::json;
 use serial_test::serial;
 
 use super::{redact_chat_request, redact_json_strings};
-use crate::ai::agent_providers::oneshot::{build_oneshot_request, OneshotConfig, OneshotOptions};
+use crate::ai::agent_providers::oneshot::{OneshotConfig, OneshotOptions, build_oneshot_request};
 use crate::settings::{AgentProviderApiType, ReasoningEffortSetting};
 
 /// A value the custom regex set by [`SecretPattern`] detects.
@@ -79,12 +79,14 @@ fn request_with_secret_everywhere() -> ChatRequest {
         ChatMessage::assistant(format!("summary of earlier turns: {SECRET}")),
     ])
     .with_system(format!("rules: never print {SECRET}"))
-    .with_tools(vec![Tool::new("mcp_tool")
-        .with_description(format!("calls a server with {SECRET}"))
-        .with_schema(json!({
-            "type": "object",
-            "properties": { "key": { "type": "string", "default": SECRET } },
-        }))])
+    .with_tools(vec![
+        Tool::new("mcp_tool")
+            .with_description(format!("calls a server with {SECRET}"))
+            .with_schema(json!({
+                "type": "object",
+                "properties": { "key": { "type": "string", "default": SECRET } },
+            })),
+    ])
 }
 
 #[test]

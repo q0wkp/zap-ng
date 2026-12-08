@@ -12,16 +12,16 @@ use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
 use warpui::integration::TestStep;
-use warpui::{async_assert, App, SingletonEntity};
+use warpui::{App, SingletonEntity, async_assert};
 use zap_ng_ssh_manager::profiles::ForwardStatus;
 
 use super::step::{act, first_view, press, shot, workspace};
 use super::typed::{free_port, print_logs, sshd_port, typed_command};
 use crate::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use crate::ssh_profiles::PortForwards;
 use crate::ssh_profiles::port_forward_block::PortForwardBlock;
 use crate::ssh_profiles::port_forward_widgets::PortForwardAction;
 use crate::ssh_profiles::port_forwards_view::PortForwardsPanel;
-use crate::ssh_profiles::PortForwards;
 use crate::terminal::TerminalView;
 use crate::workspace::WorkspaceAction;
 

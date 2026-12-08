@@ -236,7 +236,9 @@ impl Error {
                 format!("Script exited with code {exit_code}: {stderr}")
             }
             UserFacingDetail::ReleaseNotPublished { version } => {
-                format!("The newest ZapNG release on GitHub, {version}, has no SSH extension for this host")
+                format!(
+                    "The newest ZapNG release on GitHub, {version}, has no SSH extension for this host"
+                )
             }
             UserFacingDetail::DownloadFailed { reason } => {
                 format!("Could not download the SSH extension from GitHub: {reason}")

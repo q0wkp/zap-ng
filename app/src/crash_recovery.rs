@@ -110,8 +110,8 @@ impl CrashRecoveryProcess {
                     .expect("sequence of renders map cannot be empty")
             );
             report_error!(
-                    "Failed to render a frame {NUM_DRAW_ERRORS_BEFORE_EXITING} times in a row; exiting..."
-                );
+                "Failed to render a frame {NUM_DRAW_ERRORS_BEFORE_EXITING} times in a row; exiting..."
+            );
 
             // 退出前停止本地崩溃报告进程,避免留下后台子进程。
             #[cfg(feature = "crash_reporting")]
@@ -158,7 +158,9 @@ impl CrashRecoveryProcess {
             // crash recovery child process and collect its exit status.
             self.kill();
 
-            log::info!("Successfully drew {NUM_SUCCESSFUL_DRAW_FRAMES_PER_WINDOW} frames; killing crash recovery child process");
+            log::info!(
+                "Successfully drew {NUM_SUCCESSFUL_DRAW_FRAMES_PER_WINDOW} frames; killing crash recovery child process"
+            );
         }
     }
 }
@@ -192,26 +194,28 @@ impl CrashRecovery {
         // If we want automated recovery from a crash in this process, spawn a
         // a child recovery process that uses the given crash recovery
         // mechanism.
-        if launch_mode.crash_recovery_enabled() {
-            if let Some(recovery_mechanism) = choose_crash_recovery_mechanism(user_preferences) {
-                let child_process = match spawn_recovery_process(recovery_mechanism) {
-                    Ok(child_process) => child_process,
-                    Err(err) => {
-                        report_error!(anyhow::Error::new(err)
-                            .context("Failed to spawn crash recovery child process"));
-                        return Self {
-                            child_process: Default::default(),
-                            should_notify_user_about_crash,
-                        };
-                    }
-                };
+        if launch_mode.crash_recovery_enabled()
+            && let Some(recovery_mechanism) = choose_crash_recovery_mechanism(user_preferences)
+        {
+            let child_process = match spawn_recovery_process(recovery_mechanism) {
+                Ok(child_process) => child_process,
+                Err(err) => {
+                    report_error!(
+                        anyhow::Error::new(err)
+                            .context("Failed to spawn crash recovery child process")
+                    );
+                    return Self {
+                        child_process: Default::default(),
+                        should_notify_user_about_crash,
+                    };
+                }
+            };
 
-                *IS_CRASH_RECOVERY_PROCESS_RUNNING.write() = true;
-                return Self {
-                    child_process: RefCell::new(Some(CrashRecoveryProcess::new(child_process))),
-                    should_notify_user_about_crash,
-                };
-            }
+            *IS_CRASH_RECOVERY_PROCESS_RUNNING.write() = true;
+            return Self {
+                child_process: RefCell::new(Some(CrashRecoveryProcess::new(child_process))),
+                should_notify_user_about_crash,
+            };
         }
 
         Self {

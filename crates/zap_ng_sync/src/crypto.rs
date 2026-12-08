@@ -32,7 +32,7 @@ fn derive_key(token: &str) -> [u8; 32] {
     hasher.update(token.as_bytes());
     let intermediate: [u8; 32] = hasher.finalize().into();
     let mut hasher2 = Sha256::new();
-    hasher2.update(&intermediate);
+    hasher2.update(intermediate);
     hasher2.finalize().into()
 }
 

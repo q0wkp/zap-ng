@@ -63,11 +63,15 @@ fn bad_manifests_are_refused() {
             "no title",
         ),
         (
-            format!("{MINIMAL}wasm = \"p.wasm\"\nhooks = [\"a\"]\n[[actions]]\nhook = \"b\"\ntitle = \"B\"\n"),
+            format!(
+                "{MINIMAL}wasm = \"p.wasm\"\nhooks = [\"a\"]\n[[actions]]\nhook = \"b\"\ntitle = \"B\"\n"
+            ),
             "doesn't list",
         ),
         (
-            format!("{MINIMAL}wasm = \"p.wasm\"\nhooks = [\"a\"]\n[[actions]]\nhook = \"a\"\ntitle = \"\"\n"),
+            format!(
+                "{MINIMAL}wasm = \"p.wasm\"\nhooks = [\"a\"]\n[[actions]]\nhook = \"a\"\ntitle = \"\"\n"
+            ),
             "no title",
         ),
     ] {

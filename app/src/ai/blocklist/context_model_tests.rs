@@ -40,6 +40,7 @@ use crate::code_review::github_repo_model::GitHubRepoModel;
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::sync_queue::SyncQueue;
+use crate::terminal::CLIAgent;
 use crate::terminal::cli_agent_sessions::{
     CLIAgentInputEntrypoint, CLIAgentInputState, CLIAgentSession, CLIAgentSessionContext,
     CLIAgentSessionStatus, CLIAgentSessionsModel,
@@ -48,7 +49,6 @@ use crate::terminal::color::{self, Colors};
 use crate::terminal::event_listener::ChannelEventListener;
 use crate::terminal::model::test_utils::block_size;
 use crate::terminal::model::{BlockId, TerminalModel};
-use crate::terminal::CLIAgent;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::util::git::{PrInfo, RepositoryInfo};
 
@@ -615,9 +615,10 @@ fn retain_at_context_attachments_in_query_drops_deleted_prefix_reference() {
 
         model.read(&app, |m, _| {
             assert!(!m.pending_at_context_attachments().contains_key("@commit"));
-            assert!(m
-                .pending_at_context_attachments()
-                .contains_key("@commit (4)"));
+            assert!(
+                m.pending_at_context_attachments()
+                    .contains_key("@commit (4)")
+            );
         });
     });
 }

@@ -17,6 +17,7 @@ base64.workspace = true
 command.workspace = true
 diesel = { workspace = true, features = ["sqlite"] }
 dirs.workspace = true
+instant.workspace = true
 keyring.workspace = true
 log.workspace = true
 persistence.workspace = true

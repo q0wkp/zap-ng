@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::future::Future;
-use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
+use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -21,8 +21,8 @@ use regex::Regex;
 use warp_util::sync::Condition;
 use warpui::r#async::{FutureId, Timer};
 use warpui::{
-    duration_with_jitter, AppContext, Entity, ModelContext, RequestState, RetryOption,
-    SingletonEntity,
+    AppContext, Entity, ModelContext, RequestState, RetryOption, SingletonEntity,
+    duration_with_jitter,
 };
 
 use super::listener::ObjectUpdateMessage;
@@ -46,16 +46,16 @@ use crate::cloud_object::{
     ObjectIdType, ObjectType, Owner, Revision, RevisionAndLastEditor, ServerMetadata,
     ServerPermissions, Space, UpdateCloudObjectResult,
 };
-use crate::drive::folders::{CloudFolderModel, FolderId};
 use crate::drive::CloudObjectTypeAndId;
+use crate::drive::folders::{CloudFolderModel, FolderId};
 use crate::env_vars::{CloudEnvVarCollectionModel, EnvVarCollection};
 use crate::network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind};
 use crate::notebooks::{CloudNotebookModel, NotebookId};
 use crate::persistence::ModelEvent;
 use crate::report_error;
 use crate::server::ids::{
-    parse_sqlite_id_to_uid, ClientId, HashableId, HashedSqliteId, ObjectUid, ServerId, SyncId,
-    ToServerId,
+    ClientId, HashableId, HashedSqliteId, ObjectUid, ServerId, SyncId, ToServerId,
+    parse_sqlite_id_to_uid,
 };
 use crate::server::retry_strategies::{
     OUT_OF_BAND_REQUEST_RETRY_STRATEGY, PERIODIC_POLL, PERIODIC_POLL_RETRY_STRATEGY,
@@ -1103,7 +1103,7 @@ impl UpdateManager {
     }
 
     /// Wait for an initial load to complete.
-    pub fn initial_load_complete(&self) -> impl Future<Output = ()> {
+    pub fn initial_load_complete(&self) -> impl Future<Output = ()> + use<> {
         // We're not using `async fn` here so that the returned Future doesn't borrow self.
         self.has_initial_load.wait()
     }
@@ -1176,7 +1176,7 @@ impl UpdateManager {
             if let Some(current_object) = cloud_model.get_by_uid(&uid) {
 
                 // The revision and metadata_ts determine which parts of this update to accept
-                let current_object_revision = current_object.metadata().revision.clone();
+                let current_object_revision = current_object.metadata().revision;
 
                 // First, check if the incoming revision is greater than the in-memory revision.
                 if let Some(in_memory_revision) = current_object_revision {
@@ -1382,18 +1382,17 @@ impl UpdateManager {
                             if matches!(
                                 fetch_single_object_option,
                                 FetchSingleObjectOption::ForceOverwrite
-                            ) {
-                                if let Some(object) = cloud_model.get_mut_by_uid(&uid) {
-                                    let had_conflict = object.has_conflicting_changes();
-                                    object.replace_object_with_conflict();
-                                    // If there was a conflict, `upsert_from_server_cloud_object` won't
-                                    // have emitted an update event. Do it here instead.
-                                    if had_conflict {
-                                        ctx.emit(CloudModelEvent::ObjectUpdated {
-                                            type_and_id: object.object_type_and_id(),
-                                            source: UpdateSource::External,
-                                        });
-                                    }
+                            ) && let Some(object) = cloud_model.get_mut_by_uid(&uid)
+                            {
+                                let had_conflict = object.has_conflicting_changes();
+                                object.replace_object_with_conflict();
+                                // If there was a conflict, `upsert_from_server_cloud_object` won't
+                                // have emitted an update event. Do it here instead.
+                                if had_conflict {
+                                    ctx.emit(CloudModelEvent::ObjectUpdated {
+                                        type_and_id: object.object_type_and_id(),
+                                        source: UpdateSource::External,
+                                    });
                                 }
                             }
 
@@ -1445,12 +1444,11 @@ impl UpdateManager {
         ctx: &mut ModelContext<UpdateManager>,
     ) -> bool {
         let cloud_model = CloudModel::as_ref(ctx);
-        if let Some(object) = cloud_model.get_by_uid(object_uid) {
-            if let Some(current_timestamp) = object.permissions().permissions_last_updated_ts {
-                if current_timestamp >= last_updated_at {
-                    return true;
-                }
-            }
+        if let Some(object) = cloud_model.get_by_uid(object_uid)
+            && let Some(current_timestamp) = object.permissions().permissions_last_updated_ts
+            && current_timestamp >= last_updated_at
+        {
+            return true;
         }
         false
     }
@@ -2387,7 +2385,9 @@ impl UpdateManager {
                 let cloud_model = CloudModel::as_ref(ctx);
                 let object: Option<&CloudWorkflowEnum> = cloud_model.get_object_of_type(enum_id);
                 let Some(object) = object else {
-                    report_error!("Could not find referenced workflow enum to copy over to the new space, skipping");
+                    report_error!(
+                        "Could not find referenced workflow enum to copy over to the new space, skipping"
+                    );
                     continue;
                 };
 
@@ -3105,12 +3105,11 @@ impl UpdateManager {
         if self.object_client.is_some() {
             SyncQueue::handle(ctx).update(ctx, |sync_queue, ctx| {
                 let cloud_model = CloudModel::as_ref(ctx);
-                if let Some(object) = cloud_model.get_object_of_type::<K, M>(&object_id) {
-                    if let Some(queue_item) =
+                if let Some(object) = cloud_model.get_object_of_type::<K, M>(&object_id)
+                    && let Some(queue_item) =
                         object.create_object_queue_item(entrypoint, initiated_by)
-                    {
-                        sync_queue.enqueue(queue_item, ctx);
-                    }
+                {
+                    sync_queue.enqueue(queue_item, ctx);
                 }
             });
         }
@@ -3134,7 +3133,7 @@ impl UpdateManager {
         force_expand: bool,
         initial_folder_id: Option<SyncId>,
         ctx: &mut ModelContext<Self>,
-    ) -> impl Future<Output = anyhow::Result<ServerId>>
+    ) -> impl Future<Output = anyhow::Result<ServerId>> + use<K, M>
     where
         K: HashableId
             + ToServerId
@@ -3262,7 +3261,7 @@ impl UpdateManager {
         object_id: SyncId,
         revision_ts: Option<Revision>,
         ctx: &mut ModelContext<Self>,
-    ) -> impl Future<Output = anyhow::Result<()>>
+    ) -> impl Future<Output = anyhow::Result<()>> + use<K, M>
     where
         K: HashableId
             + ToServerId
@@ -3399,10 +3398,10 @@ impl UpdateManager {
         // Update in-memory model.
         CloudModel::handle(ctx).update(ctx, |cloud_model, ctx| {
             cloud_model.update_object_from_edit(model.clone(), object_id, ctx);
-            if self.object_client.is_some() {
-                if let Some(object) = cloud_model.get_mut_by_uid(&object_id.uid()) {
-                    object.increment_in_flight_request_count();
-                }
+            if self.object_client.is_some()
+                && let Some(object) = cloud_model.get_mut_by_uid(&object_id.uid())
+            {
+                object.increment_in_flight_request_count();
             }
             ctx.notify();
         });
@@ -4410,7 +4409,7 @@ impl UpdateManager {
             if let Some(object) = cloud_model.get_mut_by_uid(&server_id.uid()) {
                 {
                     let metadata = object.metadata_mut();
-                    metadata.revision = Some(new_metadata.revision.clone());
+                    metadata.revision = Some(new_metadata.revision);
                     metadata.metadata_last_updated_ts = Some(new_metadata.metadata_last_updated_ts);
                     metadata.trashed_ts = new_metadata.trashed_ts;
                     metadata.folder_id = new_metadata.folder_id.map(SyncId::from);

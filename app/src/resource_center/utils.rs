@@ -122,27 +122,27 @@ pub fn get_additional_keybindings() -> Vec<CommandBinding> {
     vec![
         CommandBinding::new(
             "workspace:new_window".into(),
-            crate::t!("resource-center-binding-open-new-window").into(),
+            crate::t!("resource-center-binding-open-new-window"),
             Some(Keystroke::parse("cmd-n").expect("Valid keystroke")),
         ),
         CommandBinding::new(
             "workspace:hide_warp".into(),
-            crate::t!("resource-center-binding-hide-app").into(),
+            crate::t!("resource-center-binding-hide-app"),
             Some(Keystroke::parse("cmd-h").expect("Valid keystroke")),
         ),
         CommandBinding::new(
             "workspace:hide_others".into(),
-            crate::t!("resource-center-binding-hide-others").into(),
+            crate::t!("resource-center-binding-hide-others"),
             Some(Keystroke::parse("alt-cmd-h").expect("Valid keystroke")),
         ),
         CommandBinding::new(
             "workspace:quit_warp".into(),
-            crate::t!("resource-center-binding-quit-app").into(),
+            crate::t!("resource-center-binding-quit-app"),
             Some(Keystroke::parse("cmd-q").expect("Valid keystroke")),
         ),
         CommandBinding::new(
             "workspace:minimize".into(),
-            crate::t!("resource-center-binding-minimize").into(),
+            crate::t!("resource-center-binding-minimize"),
             Some(Keystroke::parse("cmd-m").expect("Valid keystroke")),
         ),
     ]

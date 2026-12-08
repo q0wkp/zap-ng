@@ -14,8 +14,8 @@ use std::path::PathBuf;
 
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
-use warpui::platform::WindowStyle;
 use warpui::TypedActionView;
+use warpui::platform::WindowStyle;
 
 use super::browser::{SftpBrowserAction, SftpBrowserView};
 use super::types::{ConnectionState, Dialog, TransferDirection, TransferState};

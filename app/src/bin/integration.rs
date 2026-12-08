@@ -1,6 +1,6 @@
 use anyhow::Result;
-use warp_core::channel::{Channel, ChannelConfig, ChannelState};
 use warp_core::AppId;
+use warp_core::channel::{Channel, ChannelConfig, ChannelState};
 
 fn main() -> Result<()> {
     ChannelState::set(ChannelState::new(

@@ -991,7 +991,8 @@ fn test_exact_match_is_not_reported() {
 
     let diff = fuzzy_match_diffs("test.rs", &input_diffs, "fn a() {\n    only_here();\n}\n");
     assert_eq!(deltas(&diff).len(), 1);
-    assert!(diff
-        .failures
-        .is_none_or(|failures| failures.loose_matches.is_empty()));
+    assert!(
+        diff.failures
+            .is_none_or(|failures| failures.loose_matches.is_empty())
+    );
 }

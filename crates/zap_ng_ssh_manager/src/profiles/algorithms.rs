@@ -3,8 +3,10 @@
 
 //! The algorithms the local ssh supports, as the profile editor offers them.
 
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::OnceLock;
+
+use command::blocking::Command;
 
 /// The algorithms of each kind that the local ssh supports, in the order ssh lists them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

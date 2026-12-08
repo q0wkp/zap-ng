@@ -281,11 +281,11 @@ impl TypedSsh {
             if !flags_kept.is_empty() {
                 kept.push(format!("-{flags_kept}"));
             }
-            if let Some((flag, text)) = value {
-                if !FORWARDS.contains(flag) {
-                    kept.push(format!("-{flag}"));
-                    kept.push(text);
-                }
+            if let Some((flag, text)) = value
+                && !FORWARDS.contains(flag)
+            {
+                kept.push(format!("-{flag}"));
+                kept.push(text);
             }
         }
         kept

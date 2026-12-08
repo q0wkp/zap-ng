@@ -6,7 +6,7 @@
 //! 支持 RRGGBBAA 格式 (8 位 hex) 的 serde 序列化模块。
 //! 同时兼容 RRGGBB (6 位) 格式，此时 alpha 默认为 255 (不透明)。
 
-use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use warpui_core::color::ColorU;
 
 use super::OPAQUE;

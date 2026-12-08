@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use minijinja::{context, Environment, Value};
+use minijinja::{Environment, Value, context};
 
 use super::*;
 

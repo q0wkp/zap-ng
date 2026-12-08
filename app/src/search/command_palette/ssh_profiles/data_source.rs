@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; listed the SSH profiles.
 
-use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
+use fuzzy_match::{FuzzyMatchResult, match_indices_case_insensitive};
 use warpui::{AppContext, Entity, SingletonEntity};
-use zap_ng_ssh_manager::profiles::{selector_options, Profile, SelectorAction};
+use zap_ng_ssh_manager::profiles::{Profile, SelectorAction, selector_options};
 
 use super::SshProfileSearchItem;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;

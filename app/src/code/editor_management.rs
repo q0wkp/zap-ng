@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::path::{Path, PathBuf};
 
 use ai::skills::SkillReference;
@@ -71,7 +71,7 @@ impl CodeEditorStatus {
     pub fn editors_in_tab<'a>(
         tab: &ViewHandle<PaneGroup>,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = Self> + 'a {
+    ) -> impl Iterator<Item = Self> + 'a + use<'a> {
         tab.as_ref(app)
             .code_panes(app)
             .map(move |(_, editor)| Self::editor_status(&editor, app))

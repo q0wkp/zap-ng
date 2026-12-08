@@ -10,10 +10,10 @@ use anyhow::Result;
 use async_trait::async_trait;
 pub use cloud_object_models::{CloudFolder, CloudFolderModel};
 
+use super::CloudObjectTypeAndId;
+use super::items::WarpDriveItem;
 // Re-exported from warp_server_client.
 use super::items::folder::WarpDriveFolder;
-use super::items::WarpDriveItem;
-use super::CloudObjectTypeAndId;
 use crate::appearance::Appearance;
 use crate::cloud_object::{
     CloudModelType, CloudObjectEventEntrypoint, CreateCloudObjectResult, CreateObjectRequest,

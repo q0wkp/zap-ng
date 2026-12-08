@@ -12,11 +12,11 @@ use warp_core::channel::{Channel, ChannelState};
 use warp_core::session_id::SessionId;
 use warp_util::path::warp_shell_path;
 
+use crate::terminal::ShellLaunchData;
 use crate::terminal::available_shells::AvailableShell;
 use crate::terminal::bootstrap::{generate_session_id, init_shell_script_for_shell};
 use crate::terminal::local_tty::docker_sandbox::DockerSandboxShellStarter;
 use crate::terminal::shell::{ShellName, ShellType};
-use crate::terminal::ShellLaunchData;
 use crate::util::path::resolve_executable;
 
 pub const ZSH_SHELL_PATH: &str = "/bin/zsh";

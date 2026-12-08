@@ -7,9 +7,9 @@
 
 use std::future::Future;
 
-use futures::future::ready;
 #[cfg(not(target_family = "wasm"))]
 use futures::future::Either;
+use futures::future::ready;
 #[cfg(not(target_family = "wasm"))]
 use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::repositories::RepoDetectionSource;
@@ -45,7 +45,7 @@ pub fn detect_possible_git_repo<V: View>(
     active_directory: &str,
     source: RepoDetectionSource,
     ctx: &mut ViewContext<V>,
-) -> impl Future<Output = Option<LocalOrRemotePath>> {
+) -> impl Future<Output = Option<LocalOrRemotePath>> + use<V> {
     // Build the remote detection future if this is a remote session.
     // For local sessions, pass None so DetectedRepositories uses the local path.
     // For remote sessions without a connected server, pass a future that
