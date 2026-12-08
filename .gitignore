@@ -7,6 +7,8 @@ app/frameworks/**/*.xcframework
 /lib/*
 !/lib/rust-genai/
 /lib/rust-genai/target/
+!/lib/warp-proto-apis/
+/lib/warp-proto-apis/target/
 /plugins/*/target/
 /crates/zap_ng_plugin/tests/fixtures/*/target/
 /warp.xcworkspace

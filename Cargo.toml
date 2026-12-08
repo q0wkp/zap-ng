@@ -9,6 +9,8 @@ members = [
   "crates/*",
   "app",
 ]
+# Vendored protocol crate with its own workspace (see warp_multi_agent_api below).
+exclude = ["lib/warp-proto-apis"]
 resolver = "2"
 
 # Include all members except serve-wasm (since it's a helper helper for serving
@@ -357,7 +359,11 @@ version-compare = "0.1"
 vte = { git = "https://github.com/warpdotdev/vte.git", rev = "4b399c87b63ba88f45709edaa6383fc519f6c900", default-features = false }
 walkdir = "2"
 warp-workflows = { git = "https://github.com/warpdotdev/workflows", rev = "793a98ddda6ef19682aed66364faebd2829f0e01" }
-warp_multi_agent_api = { git = "https://github.com/zerx-lab/warp-proto-apis.git", rev = "14ab9a71ea3e9521b2ffab2f97a64e7c21050669" }
+# ZapNG 本地 fork — Warp 的 AI 协议定义(warpdotdev/warp-proto-apis),
+# 基于 Warp 的 aa2f9cde164a5b48ac01087d417d1188771f9b6d,删去了 SearchCodebase 相关的字段
+# (ZapNG 没有代码库索引)。Warp 挪动它钉的 rev 时,把 warp-proto-apis 两个版本之间
+# 对 lib/warp-proto-apis 里这些文件的改动打进来,并更新这里记的 Warp 版本。
+warp_multi_agent_api = { path = "lib/warp-proto-apis/apis/multi_agent/v1/gen/rust" }
 wasm-bindgen = "0.2.89"
 wasm-bindgen-futures = "0.4.42"
 web-sys = { version = "0.3.69", features = [
@@ -543,8 +549,3 @@ tikv-jemalloc-sys = { git = "https://github.com/warpdotdev/jemallocator.git", re
 # fork 把判定改为 `OpenAI | DeepSeek`,符合 DeepSeek 官方 thinking_mode 文档。
 # 同时上游计划提 PR(deepseek-reasoning-effort 分支),合并后可撤回这条 patch。
 genai = { path = "lib/rust-genai" }
-
-[patch."https://github.com/warpdotdev/warp-proto-apis.git"]
-# ZapNG 已切到 zerx-lab fork(见上方 dependency 改动),保留这条 patch 以
-# 便其它 transitive deps 若意外引用上游 url 时也走 fork。
-warp_multi_agent_api = { git = "https://github.com/zerx-lab/warp-proto-apis.git", rev = "14ab9a71ea3e9521b2ffab2f97a64e7c21050669" }
