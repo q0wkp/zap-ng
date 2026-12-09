@@ -1,4 +1,4 @@
-use settings::Setting;
+use settings::{Setting, SettingsValue};
 use strum::IntoEnumIterator;
 use warp_cli::agent::Harness;
 use warpui::{App, EntityId, SingletonEntity};
@@ -29,11 +29,11 @@ fn set_default(app: &mut App, setting: AgentHarnessDefault) {
 
 #[test]
 fn the_setting_defaults_to_zapngs_own_agent() {
-    assert_eq!(AgentHarnessDefault::default(), AgentHarnessDefault::Oz);
+    assert_eq!(AgentHarnessDefault::default(), AgentHarnessDefault::ZapNG);
     assert_eq!(
         AgentHarnessDefault::iter().collect::<Vec<_>>(),
         vec![
-            AgentHarnessDefault::Oz,
+            AgentHarnessDefault::ZapNG,
             AgentHarnessDefault::Claude,
             AgentHarnessDefault::Codex,
             AgentHarnessDefault::AskEveryTime,
@@ -59,7 +59,7 @@ fn only_ask_every_time_asks_and_only_before_a_conversation_starts() {
         true
     ));
     assert!(!should_ask_for_new_conversation(
-        AgentHarnessDefault::Oz,
+        AgentHarnessDefault::ZapNG,
         0,
         false
     ));
@@ -114,7 +114,7 @@ fn an_explicit_default_is_used_without_asking() {
 fn a_switch_waits_for_the_next_send() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
-        set_default(&mut app, AgentHarnessDefault::Oz);
+        set_default(&mut app, AgentHarnessDefault::ZapNG);
         let conversation_id = new_conversation(&mut app);
         app.update(|ctx| {
             AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
@@ -143,7 +143,7 @@ fn a_switch_waits_for_the_next_send() {
 fn the_banner_can_be_dismissed_and_goes_away_when_the_agent_starts() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
-        set_default(&mut app, AgentHarnessDefault::Oz);
+        set_default(&mut app, AgentHarnessDefault::ZapNG);
         let conversation_id = new_conversation(&mut app);
         app.update(|ctx| {
             AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
@@ -182,12 +182,12 @@ fn the_banner_can_be_dismissed_and_goes_away_when_the_agent_starts() {
 fn choosing_the_current_agent_cancels_the_pending_switch() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
-        set_default(&mut app, AgentHarnessDefault::Oz);
+        set_default(&mut app, AgentHarnessDefault::ZapNG);
         let conversation_id = new_conversation(&mut app);
         app.update(|ctx| {
             AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
                 model.select(conversation_id, AgentHarnessChoice::Claude, ctx);
-                model.select(conversation_id, AgentHarnessChoice::Oz, ctx);
+                model.select(conversation_id, AgentHarnessChoice::ZapNG, ctx);
             });
             let state = AgentHarnessModel::handle(ctx)
                 .update(ctx, |model, ctx| model.state(conversation_id, ctx).clone());
@@ -213,13 +213,51 @@ fn harness_names_parse_and_complete() {
         Some(AgentHarnessChoice::Codex)
     );
     assert_eq!(
-        AgentHarnessChoice::parse("oz"),
-        Some(AgentHarnessChoice::Oz)
+        AgentHarnessChoice::parse("zapng"),
+        Some(AgentHarnessChoice::ZapNG)
     );
+    assert_eq!(
+        AgentHarnessChoice::parse("zap-ng"),
+        Some(AgentHarnessChoice::ZapNG)
+    );
+    assert_eq!(AgentHarnessChoice::parse("oz"), None);
     assert_eq!(AgentHarnessChoice::parse("gemini"), None);
+    assert_eq!(AgentHarnessChoice::ZapNG.config_name(), "zapng");
     assert_eq!(
         AgentHarnessChoice::completion_names(),
-        ["oz", "claude", "codex"]
+        ["zapng", "claude", "codex"]
+    );
+}
+
+#[test]
+fn the_old_oz_harness_name_is_rejected_with_the_invalid_agent_text() {
+    crate::i18n::init(Some("en"));
+    assert_eq!(AgentHarnessChoice::parse("oz"), None);
+    let message = crate::t!("agent-harness-command-invalid");
+    assert!(
+        message.contains("/harness zapng"),
+        "the invalid-agent text should name the accepted command, got {message:?}"
+    );
+    assert!(
+        !message.contains("/harness oz"),
+        "the invalid-agent text should not offer the old name, got {message:?}"
+    );
+}
+
+#[test]
+fn the_default_agent_setting_stores_zapng_for_zapngs_own_agent() {
+    assert_eq!(
+        AgentHarnessDefault::ZapNG.to_file_value(),
+        serde_json::json!("zapng")
+    );
+    assert_eq!(
+        AgentHarnessDefault::from_file_value(&serde_json::json!("zapng")),
+        Some(AgentHarnessDefault::ZapNG)
+    );
+    assert_eq!(
+        AgentHarnessDefault::from_file_value(&serde_json::json!("oz")),
+        None,
+        "the unreleased setting has no migration from Warp's old value"
     );
 }
 
@@ -236,7 +274,7 @@ fn the_harness_command_is_registered_with_its_agent_names() {
             .argument
             .as_ref()
             .and_then(|argument| argument.hint_text),
-        Some("oz | claude | codex")
+        Some("zapng | claude | codex")
     );
 }
 
@@ -244,7 +282,7 @@ fn the_harness_command_is_registered_with_its_agent_names() {
 fn the_next_queued_message_takes_the_pending_switch_too() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
-        set_default(&mut app, AgentHarnessDefault::Oz);
+        set_default(&mut app, AgentHarnessDefault::ZapNG);
         let conversation_id = new_conversation(&mut app);
         app.update(|ctx| {
             AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
@@ -291,7 +329,7 @@ fn the_harness_slash_command_parses_its_argument() {
 fn an_interface_run_stays_alive_between_turns_until_it_is_switched_away() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
-        set_default(&mut app, AgentHarnessDefault::Oz);
+        set_default(&mut app, AgentHarnessDefault::ZapNG);
         let terminal = add_window_with_terminal(&mut app, None);
         let conversation_id = terminal.update(&mut app, |terminal, ctx| {
             terminal.ai_controller().update(ctx, |controller, ctx| {

@@ -363,7 +363,7 @@ pub enum AgentDriverError {
         details: Vec<String>,
     },
     #[error(
-        "This run has agent hooks, which only the Oz harness runs, but its harness is {harness}"
+        "This run has agent hooks, which only the ZapNG Agent harness runs, but its harness is {harness}"
     )]
     HooksRequireOzHarness { harness: String },
     #[error("This run has agent hooks, but this build of ZapNG cannot run them")]

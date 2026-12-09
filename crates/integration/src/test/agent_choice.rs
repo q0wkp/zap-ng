@@ -762,7 +762,7 @@ fn assert_footer_agent_label(choice: TestHarness) -> TestStep {
         move |app, window_id| {
             let actual = footer_agent_label(app, window_id);
             let expected = match choice {
-                TestHarness::Oz => "ZapNG Agent",
+                TestHarness::ZapNG => "ZapNG Agent",
                 TestHarness::Claude => "Claude Code",
                 TestHarness::Codex => "Codex",
             };
@@ -784,7 +784,7 @@ fn dismiss_switch_banner() -> TestStep {
 
 fn send_harness_command(choice: TestHarness) -> TestStep {
     let name = match choice {
-        TestHarness::Oz => "/harness oz",
+        TestHarness::ZapNG => "/harness zapng",
         TestHarness::Claude => "/harness claude",
         TestHarness::Codex => "/harness codex",
     };
@@ -1341,7 +1341,7 @@ pub fn test_agent_choice_real_codex() -> Builder {
             Duration::from_secs(180),
         ))
         // Back to ZapNG's own agent: its next request must carry the Codex turn.
-        .with_step(choose_agent_from_footer(TestHarness::Oz))
+        .with_step(choose_agent_from_footer(TestHarness::ZapNG))
         .with_step(submit_prompt("back"))
         .with_step(wait_for_provider_request(&fake, "back"))
         .with_step(assert_provider_saw_codex_turn(&fake))
@@ -1373,7 +1373,7 @@ pub fn test_agent_choice_default_agent_setting() -> Builder {
             agent_harness_default_widget_id(),
             true,
         ))
-        .with_step(set_default_agent(AgentHarnessDefault::Oz))
+        .with_step(set_default_agent(AgentHarnessDefault::ZapNG))
         .with_step(set_default_agent(AgentHarnessDefault::Claude))
         .with_step(set_default_agent(AgentHarnessDefault::Codex))
         .with_step(set_default_agent(AgentHarnessDefault::AskEveryTime))
@@ -1405,7 +1405,7 @@ pub fn test_agent_choice_ask_every_time_picker_new_conversation() -> Builder {
             TestStep::new("Answer the picker with ZapNG's own agent").with_action(
                 |app, window_id, _| {
                     let terminal_view_id = terminal_view_id_for_step(app, window_id);
-                    harness::answer_ask(app, terminal_view_id, TestHarness::Oz.choice());
+                    harness::answer_ask(app, terminal_view_id, TestHarness::ZapNG.choice());
                 },
             ),
         )
@@ -1416,7 +1416,7 @@ pub fn test_agent_choice_ask_every_time_picker_new_conversation() -> Builder {
                     let terminal_view_id = terminal_view_id_for_step(app, window_id);
                     let state = state(app, terminal_view_id).expect("conversation state");
                     async_assert!(
-                        !state.asking && state.current == Some(TestHarness::Oz),
+                        !state.asking && state.current == Some(TestHarness::ZapNG),
                         "unexpected state after answering the picker: {state:?}"
                     )
                 },
@@ -1432,7 +1432,7 @@ pub fn test_agent_choice_ask_every_time_picker_new_conversation() -> Builder {
                     let terminal_view_id = terminal_view_id_for_step(app, window_id);
                     let state = state(app, terminal_view_id).expect("conversation state");
                     async_assert!(
-                        !state.asking && state.current == Some(TestHarness::Oz),
+                        !state.asking && state.current == Some(TestHarness::ZapNG),
                         "unexpected state after the first turn: {state:?}"
                     )
                 },
@@ -1468,10 +1468,10 @@ pub fn test_agent_choice_switch_from_footer_and_harness() -> Builder {
         .with_step(dismiss_switch_banner())
         .with_step(assert_pending_switch(TestHarness::Claude, false))
         // Choosing the current agent again cancels the pending switch entirely.
-        .with_step(choose_agent_from_footer(TestHarness::Oz))
-        .with_step(assert_current_agent(TestHarness::Oz))
+        .with_step(choose_agent_from_footer(TestHarness::ZapNG))
+        .with_step(assert_current_agent(TestHarness::ZapNG))
         // Choosing the current agent again cancels the switch, so the selector shows it again.
-        .with_step(assert_footer_agent_label(TestHarness::Oz))
+        .with_step(assert_footer_agent_label(TestHarness::ZapNG))
         .with_step(assert_adapter_log_empty(claude_log.clone()))
         // The same pending switch, this time from the footer selector.
         .with_step(open_footer_menu())
@@ -1665,7 +1665,7 @@ pub fn test_agent_choice_switch_back_resumes_session() -> Builder {
         ))
         .with_step(wait_for_exchange(2))
         .with_step(wait_for_recorded_session())
-        .with_step(send_harness_command(TestHarness::Oz))
+        .with_step(send_harness_command(TestHarness::ZapNG))
         .with_step(submit_prompt("native between"))
         .with_step(wait_for_provider_request(&fake, "native between"))
         .with_step(wait_for_exchange(3))
@@ -1771,7 +1771,7 @@ pub fn test_agent_choice_switch_back_keeps_native_prefix() -> Builder {
         .with_step(wait_for_adapter_prompt(claude_log, "the external turn", 1))
         .with_step(wait_for_exchange(2))
         .with_step(wait_for_conversation_text("Hello from the fake ACP agent"))
-        .with_step(send_harness_command(TestHarness::Oz))
+        .with_step(send_harness_command(TestHarness::ZapNG))
         .with_step(submit_prompt("after the external turn"))
         .with_step(wait_for_provider_request(&fake, "after the external turn"))
         .with_step(assert_selected_provider_request_prefix(&fake))
@@ -1793,7 +1793,7 @@ pub fn test_agent_choice_switch_ends_previous_run() -> Builder {
             1,
         ))
         .with_step(wait_for_process_alive(sandbox.clone(), "claude-agent-acp"))
-        .with_step(choose_agent_from_footer(TestHarness::Oz))
+        .with_step(choose_agent_from_footer(TestHarness::ZapNG))
         .with_step(submit_prompt("back to the native agent"))
         .with_step(wait_for_provider_request(&fake, "back to the native agent"))
         .with_step(wait_for_process_exit(sandbox, "claude-agent-acp"))
@@ -1826,7 +1826,7 @@ pub fn test_agent_choice_failed_start_restores_prompt() -> Builder {
             "Harness 'claude' auth preflight failed",
         ))
         .with_step(wait_for_input_text("this prompt must come back"))
-        .with_step(assert_current_agent(TestHarness::Oz))
+        .with_step(assert_current_agent(TestHarness::ZapNG))
         .with_step(assert_no_provider_request_contains(
             &fake,
             "this prompt must come back",
@@ -1858,7 +1858,7 @@ pub fn test_agent_choice_other_defaults_never_ask() -> Builder {
         warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab(0),
     );
     for (value, expected) in [
-        (AgentHarnessDefault::Oz, TestHarness::Oz),
+        (AgentHarnessDefault::ZapNG, TestHarness::ZapNG),
         (AgentHarnessDefault::Claude, TestHarness::Claude),
         (AgentHarnessDefault::Codex, TestHarness::Codex),
     ] {

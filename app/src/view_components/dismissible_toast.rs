@@ -449,6 +449,11 @@ impl<A: Action + Clone> DismissibleToast<A> {
         Self::new(main_text, ToastFlavor::Error)
     }
 
+    #[cfg(any(test, feature = "integration_tests"))]
+    pub fn test_main_text(&self) -> &str {
+        &self.main_text
+    }
+
     pub fn with_link(mut self, link: ToastLink<A>) -> Self {
         self.link = Some(link);
         self

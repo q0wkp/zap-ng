@@ -374,7 +374,7 @@ fn switching_back_to_oz_after_an_external_turn_dispatches_the_prompt_natively() 
                 );
                 AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
                     model.note_run_started(conversation_id, Harness::Claude, ctx);
-                    model.select(conversation_id, AgentHarnessChoice::Oz, ctx);
+                    model.select(conversation_id, AgentHarnessChoice::ZapNG, ctx);
                 });
                 assert!(
                     !QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(conversation_id),

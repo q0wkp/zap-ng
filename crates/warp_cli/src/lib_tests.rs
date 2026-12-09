@@ -60,6 +60,33 @@ fn agent_run_parses_harness_transport() {
 }
 
 #[test]
+fn agent_run_parses_the_zapng_harness_name() {
+    let args = Args::try_parse_from([
+        "zapng",
+        "agent",
+        "run",
+        "--prompt",
+        "hi",
+        "--harness",
+        "zapng",
+    ])
+    .unwrap();
+    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
+        panic!("Expected `agent run` command");
+    };
+    let CliCommand::Agent(AgentCommand::Run(run_args)) = *boxed_cmd else {
+        panic!("Expected `agent run` command");
+    };
+    assert_eq!(run_args.harness, Harness::Oz);
+}
+
+#[test]
+fn agent_run_rejects_the_old_oz_harness_name() {
+    Args::try_parse_from(["zapng", "agent", "run", "--prompt", "hi", "--harness", "oz"])
+        .expect_err("the old harness name must not parse");
+}
+
+#[test]
 fn oz_and_warp_env_var_constants_name_the_same_variables() {
     for (oz_name, warp_name) in [
         (OZ_RUN_ID_ENV, WARP_RUN_ID_ENV),
@@ -530,6 +557,15 @@ fn harness_parse_local_child_harness_rejects_oz() {
         Harness::parse_local_child_harness("opencode"),
         Some(Harness::OpenCode)
     );
+}
+
+#[test]
+fn harness_parse_orchestration_harness_accepts_zapng() {
+    assert_eq!(
+        Harness::parse_orchestration_harness("zapng"),
+        Some(Harness::Oz)
+    );
+    assert_eq!(Harness::parse_orchestration_harness("oz"), None);
 }
 
 #[test]

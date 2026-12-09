@@ -21,7 +21,7 @@ use settings::Setting;
 /// private selection enum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TestHarness {
-    Oz,
+    ZapNG,
     Claude,
     Codex,
 }
@@ -32,14 +32,14 @@ impl TestHarness {
             Harness::Claude => Self::Claude,
             Harness::Codex => Self::Codex,
             Harness::Oz | Harness::OpenCode | Harness::Gemini | Harness::Pi | Harness::Unknown => {
-                Self::Oz
+                Self::ZapNG
             }
         }
     }
 
     pub fn harness(self) -> Harness {
         match self {
-            Self::Oz => Harness::Oz,
+            Self::ZapNG => Harness::Oz,
             Self::Claude => Harness::Claude,
             Self::Codex => Harness::Codex,
         }
@@ -47,7 +47,7 @@ impl TestHarness {
 
     pub fn choice(self) -> AgentHarnessChoice {
         match self {
-            Self::Oz => AgentHarnessChoice::Oz,
+            Self::ZapNG => AgentHarnessChoice::ZapNG,
             Self::Claude => AgentHarnessChoice::Claude,
             Self::Codex => AgentHarnessChoice::Codex,
         }

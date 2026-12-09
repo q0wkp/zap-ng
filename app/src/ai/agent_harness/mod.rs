@@ -51,7 +51,7 @@ const INTERFACE_RUN_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// ZapNG's own agent, Claude Code, and Codex.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AgentHarnessChoice {
-    Oz,
+    ZapNG,
     Claude,
     Codex,
 }
@@ -68,14 +68,14 @@ pub fn should_ask_for_new_conversation(
 
 impl AgentHarnessChoice {
     pub const ALL: [AgentHarnessChoice; 3] = [
-        AgentHarnessChoice::Oz,
+        AgentHarnessChoice::ZapNG,
         AgentHarnessChoice::Claude,
         AgentHarnessChoice::Codex,
     ];
 
     pub fn harness(self) -> Harness {
         match self {
-            AgentHarnessChoice::Oz => Harness::Oz,
+            AgentHarnessChoice::ZapNG => Harness::Oz,
             AgentHarnessChoice::Claude => Harness::Claude,
             AgentHarnessChoice::Codex => Harness::Codex,
         }
@@ -83,7 +83,7 @@ impl AgentHarnessChoice {
 
     pub fn from_harness(harness: Harness) -> Option<Self> {
         match harness {
-            Harness::Oz => Some(Self::Oz),
+            Harness::Oz => Some(Self::ZapNG),
             Harness::Claude => Some(Self::Claude),
             Harness::Codex => Some(Self::Codex),
             Harness::OpenCode | Harness::Gemini | Harness::Pi | Harness::Unknown => None,
@@ -93,7 +93,7 @@ impl AgentHarnessChoice {
     /// Parses the name accepted by `/harness <agent>`.
     pub fn parse(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
-            "oz" | "zapng" | "zap-ng" => Some(Self::Oz),
+            "zapng" | "zap-ng" => Some(Self::ZapNG),
             "claude" | "claude-code" => Some(Self::Claude),
             "codex" => Some(Self::Codex),
             _ => None,
@@ -101,17 +101,21 @@ impl AgentHarnessChoice {
     }
 
     pub fn config_name(self) -> &'static str {
-        self.harness().config_name()
+        match self {
+            AgentHarnessChoice::ZapNG => "zapng",
+            AgentHarnessChoice::Claude => Harness::Claude.config_name(),
+            AgentHarnessChoice::Codex => Harness::Codex.config_name(),
+        }
     }
 
     /// The names `/harness` completes to.
     pub fn completion_names() -> [&'static str; 3] {
-        ["oz", "claude", "codex"]
+        ["zapng", "claude", "codex"]
     }
 
     pub fn from_setting(setting: AgentHarnessDefault) -> Option<Self> {
         match setting {
-            AgentHarnessDefault::Oz => Some(Self::Oz),
+            AgentHarnessDefault::ZapNG => Some(Self::ZapNG),
             AgentHarnessDefault::Claude => Some(Self::Claude),
             AgentHarnessDefault::Codex => Some(Self::Codex),
             AgentHarnessDefault::AskEveryTime => None,

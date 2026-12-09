@@ -29,7 +29,7 @@ use warp_util::standardized_path::StandardizedPath;
 use warp_util::user_input::UserInput;
 use warpui::platform::WindowStyle;
 use warpui::text::SelectionType;
-use warpui::{App, ReadModel, UpdateView, WindowId};
+use warpui::{App, ReadModel, SingletonEntity, UpdateView, WindowId};
 use watcher::HomeDirectoryWatcher;
 use workflows::workflow::{Argument, ArgumentType, Workflow};
 use workflows::{CloudWorkflow, CloudWorkflowModel};
@@ -112,7 +112,9 @@ use crate::test_util::assert_eventually;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
-use crate::workspace::{ActiveSession, OneTimeModalModel, ToastStack, WorkspaceRegistry};
+use crate::workspace::{
+    ActiveSession, OneTimeModalModel, ToastStack, ToastStackEvent, WorkspaceRegistry,
+};
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider, experiments};
@@ -201,7 +203,7 @@ fn pending_command_waits_for_final_bootstrap_precmd() {
 
 /// The command that hosts an agent-view conversation's external harness is not a draft: once it
 /// starts, it must leave the input, or a prompt typed while the harness is alive is appended to
-/// it and is no longer parsed as the person typed it (for example, `/harness oz` stops being a
+/// it and is no longer parsed as the person typed it (for example, `/harness zapng` stops being a
 /// slash command). Ordinary commands keep their text until the block completes, as before.
 #[test]
 fn a_host_command_leaves_the_input_when_it_starts() {
@@ -5126,6 +5128,52 @@ fn test_new_conversation_input_trigger_remains_single_step_in_non_empty_agent_vi
                 .expect("agent view should still be active");
             assert_ne!(active_conversation_id, conversation_id);
         });
+    });
+}
+
+#[test]
+fn harness_command_rejects_oz_with_the_invalid_agent_text() {
+    App::test((), |mut app| async move {
+        let _agent_view = FeatureFlag::AgentView.override_enabled(true);
+        initialize_app(&mut app);
+        let terminal = add_window_with_bootstrapped_terminal(&mut app, None, None).await;
+        let conversation_id = seed_in_progress_conversation(&mut app, &terminal);
+        select_conversation(&mut app, &terminal, conversation_id);
+        let input = terminal.read(&app, |view, _| view.input().clone());
+
+        let toast_text = Rc::new(RefCell::new(None));
+        let toast_text_for_subscription = toast_text.clone();
+        app.update(|ctx| {
+            ctx.subscribe_to_model(&ToastStack::handle(ctx), move |_, event, _| {
+                if let ToastStackEvent::AddEphemeralToast {
+                    toast: added_toast, ..
+                } = event
+                {
+                    *toast_text_for_subscription.borrow_mut() =
+                        Some(added_toast.test_main_text().to_owned());
+                }
+            });
+        });
+
+        input.update(&mut app, |input, ctx| {
+            let handled = input.execute_slash_command(
+                &commands::HARNESS,
+                Some(&"oz".to_owned()),
+                SlashCommandTrigger::input(),
+                /*is_queued_prompt*/ false,
+                None,
+                None,
+                ctx,
+            );
+            assert!(handled);
+        });
+
+        let expected = crate::t!("agent-harness-command-invalid");
+        assert!(
+            expected.contains("/harness zapng"),
+            "the invalid-agent text should name the accepted command, got {expected:?}"
+        );
+        assert_eq!(toast_text.borrow().as_deref(), Some(expected.as_str()));
     });
 }
 
@@ -10401,7 +10449,8 @@ fn choosing_an_agent_in_the_footer_menu_returns_focus_to_the_input() {
 
         input.update(&mut app, |input, ctx| {
             input.agent_input_footer.update(ctx, |footer, ctx| {
-                footer.test_choose_harness(crate::ai::agent_harness::AgentHarnessChoice::Oz, ctx);
+                footer
+                    .test_choose_harness(crate::ai::agent_harness::AgentHarnessChoice::ZapNG, ctx);
             });
         });
 
