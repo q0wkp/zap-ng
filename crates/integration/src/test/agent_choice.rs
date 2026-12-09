@@ -221,7 +221,7 @@ fn read_tool_reply(
 ) -> impl Fn(&Value) -> String + Send + Sync + 'static {
     move |body: &Value| {
         let user = last_user_message(body);
-        if user.contains("READ_TOOL") {
+        if body_contains(body, "READ_TOOL") {
             if has_tool_result(body) {
                 return sse_text("The tool read handover-tool-result.");
             }
@@ -917,6 +917,47 @@ fn load_over_budget_conversation() -> TestStep {
     )
 }
 
+/// Copies the app's log and the fake adapters' request logs into the test's artifacts directory.
+/// The driver runs this before it clears HOME and deletes the test directory, so a failed run
+/// keeps the evidence that only lives there.
+fn copy_test_logs_to_artifacts(utils: &mut warpui_core::integration::TestSetupUtils) {
+    let Some(artifacts) = utils.artifacts_dir().map(Path::to_path_buf) else {
+        return;
+    };
+    if let Ok(app_log) = warp_logging::log_file_path()
+        && let Some(log_dir) = app_log.parent()
+        && let Ok(entries) = fs::read_dir(log_dir)
+    {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if name.starts_with("warp_integration")
+                && path.is_file()
+                && let Err(error) = fs::copy(&path, artifacts.join(name))
+            {
+                log::warn!("Could not copy the app log {name}: {error}");
+            }
+        }
+    }
+    let fake_acp = utils.test_dir().join("fake-acp");
+    if let Ok(entries) = fs::read_dir(&fake_acp) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if (name.ends_with(".jsonl") || name.ends_with(".pid"))
+                && path.is_file()
+                && let Err(error) = fs::copy(&path, artifacts.join(name))
+            {
+                log::warn!("Could not copy the adapter log {name}: {error}");
+            }
+        }
+    }
+}
+
 /// ZapNG's default build enables the Agent View and agent-harness features. Integration tests
 /// pick per-test feature flags explicitly, so enable the ones this lane drives rather than depend
 /// on the build configuration the test binary happens to have.
@@ -931,8 +972,11 @@ fn enable_agent_choice_features() {
 }
 
 fn agent_choice_builder() -> Builder {
+    // The integration binary calls run_integration_test directly, not warp::run, so nothing has
+    // initialized the translation loader. These tests read and assert the notices' English text.
+    warp::i18n::init(Some("en"));
     enable_agent_choice_features();
-    new_builder()
+    new_builder().with_cleanup(copy_test_logs_to_artifacts)
 }
 
 fn harness_builder(sandbox: AcpSandbox, fake: &FakeModel) -> Builder {

@@ -123,6 +123,10 @@ macro_rules! async_assert_eq {
 pub struct TestSetupUtils {
     env_vars: HashSet<String>,
     root_dir: RootDir,
+    /// Where the test's screenshots and other artifacts are written once the driver starts the
+    /// steps. A test's cleanup runs before the environment and the test directory are removed, so
+    /// it can copy the files that only exist there (the app's log, an adapter's request log) here.
+    artifacts_dir: Option<PathBuf>,
 }
 
 impl TestSetupUtils {
@@ -130,12 +134,22 @@ impl TestSetupUtils {
         TestSetupUtils {
             env_vars: HashSet::new(),
             root_dir,
+            artifacts_dir: None,
         }
     }
 
     /// Returns the $HOME dir for the test.
     pub fn test_dir(&self) -> PathBuf {
         self.root_dir.as_path().to_path_buf()
+    }
+
+    /// The directory the test's artifacts go in, once the driver has configured it.
+    pub fn artifacts_dir(&self) -> Option<&Path> {
+        self.artifacts_dir.as_deref()
+    }
+
+    pub(crate) fn set_artifacts_dir(&mut self, dir: PathBuf) {
+        self.artifacts_dir = Some(dir);
     }
 
     pub fn set_env<K, V>(&mut self, key: K, value: Option<V>)

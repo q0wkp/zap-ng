@@ -61,6 +61,13 @@ pub fn main() -> Result<()> {
                 warp::terminal::local_tty::run_terminal_server(args);
                 return Ok(());
             }
+            #[cfg(not(target_family = "wasm"))]
+            WorkerCommand::AcpBridge { launch_file } => {
+                // An external agent run drives its ACP agent through this same executable, so
+                // the test binary must host the bridge worker just as the app entry point does.
+                warp::run_acp_bridge_worker(launch_file)?;
+                return Ok(());
+            }
             #[allow(unreachable_patterns)]
             other => panic!("Worker not supported in integration tests: {other:?}"),
         }
