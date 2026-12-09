@@ -6,9 +6,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ::remote_server::manager::RemoteServerManager;
+use ai::document::{AIDocumentId, AIDocumentVersion};
 use remote_server::setup::ServerFlavor;
 use settings::Setting as _;
-use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
 use warpui::elements::{
     ChildView, Clipped, Container, CrossAxisAlignment, Element, Flex, Hoverable, MainAxisAlignment,
     MainAxisSize, MouseStateHandle, ParentElement, Stack, Wrap,
@@ -27,18 +31,14 @@ use crate::ai::blocklist::{
     BlocklistAIContextModel, BlocklistAIHistoryEvent, BlocklistAIHistoryModel,
     BlocklistAIInputEvent, BlocklistAIInputModel,
 };
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
-use crate::appearance::Appearance;
 use crate::completer::SessionContext;
 use crate::context_chips::display_chip::{
     CHIP_MARGIN_RIGHT, DisplayChipAction, PromptChipShellCommand, UdiChipConfig, render_udi_chip,
     udi_tooltip_positioning,
 };
-use crate::remote_server::manager::RemoteServerManager;
 use crate::settings::{InputSettings, SshSettings};
 use crate::terminal::input::MenuPositioningProvider;
 use crate::terminal::model_events::ModelEventDispatcher;
-use crate::ui_components::icons::Icon;
 
 /// Enum introduced to abstract over the different row types we use for the prompt display,
 /// between the non-UDI and UDI cases.

@@ -12,7 +12,9 @@ use enclose::enclose;
 use settings::Setting as _;
 use settings::manager::SettingsManager;
 use warp_core::context_flag::ContextFlag;
+use warp_core::features::runtime_flags_menu_items;
 use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
 use warpui::actions::StandardAction;
 use warpui::keymap::{Keystroke, Trigger};
 use warpui::platform::menu::{
@@ -22,7 +24,6 @@ use warpui::windowing::WindowManager;
 use warpui::{AppContext, SingletonEntity};
 
 use crate::default_terminal::DefaultTerminal;
-use crate::features::{FeatureFlag, runtime_flags_menu_items};
 use crate::report_error;
 use crate::root_view::OpenLaunchConfigArg;
 use crate::server::telemetry::LaunchConfigUiLocation;

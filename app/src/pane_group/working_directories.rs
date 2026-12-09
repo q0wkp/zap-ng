@@ -9,17 +9,17 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 #[cfg(feature = "local_fs")]
-use indexmap::IndexSet;
+use ::remote_server::manager::RemoteServerManager;
 #[cfg(feature = "local_fs")]
-use remote_server::manager::RemoteServerManager;
+use indexmap::IndexSet;
 #[cfg(feature = "local_fs")]
 use repo_metadata::repositories::DetectedRepositories;
 use warp_core::SessionId;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 #[cfg(feature = "local_fs")]
 use warpui::{AppContext, SingletonEntity as _};
 use warpui::{Entity, EntityId, ModelContext, ModelHandle, ViewHandle};
 
-use crate::code::buffer_location::LocalOrRemotePath;
 #[cfg(feature = "local_fs")]
 use crate::code::buffer_location::RemotePath;
 #[cfg(feature = "local_fs")]

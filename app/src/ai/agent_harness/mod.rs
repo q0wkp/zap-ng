@@ -13,18 +13,16 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ai_types::AIConversationId;
 use settings::Setting;
-
 use warp_cli::agent::{Harness, HarnessTransport};
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity, ViewHandle};
 
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent_sdk::driver::AgentDriver;
 use crate::ai::agent_sdk::driver::harness::{
     TransportFallbackReason, apply_transport_fallback, harness_kind,
 };
 use crate::ai::agent_sdk::driver::terminal::TerminalDriver;
-use crate::ai::agent_sdk::driver::{AgentDriverOptions, AgentRunPrompt, Task};
+use crate::ai::agent_sdk::driver::{AgentDriver, AgentDriverOptions, AgentRunPrompt, Task};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::persistence::read_harness_session;
 use crate::settings::{AISettings, AgentHarnessDefault};

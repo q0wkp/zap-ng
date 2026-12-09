@@ -7,8 +7,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
-pub use ai::LLMId;
 use ai::api_keys::{ApiKeyManager, ApiKeyManagerEvent};
+use ai::llm_id::LLMId;
 use anyhow::Context as _;
 use parking_lot::FairMutex;
 use serde::{Deserialize, Serialize, de};

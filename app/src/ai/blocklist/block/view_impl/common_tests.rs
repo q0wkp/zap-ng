@@ -11,6 +11,8 @@ use std::sync::Arc;
 use ai::skills::{ParsedSkill, SkillProvider, SkillScope};
 use itertools::Itertools;
 use ui_components::lightbox::{LightboxImage, LightboxImageSource};
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 #[cfg(feature = "local_fs")]
 use warpui::assets::asset_cache::AssetSource;
@@ -34,9 +36,7 @@ use crate::ai::agent::{
     AIAgentAttachment, AIAgentInput, AIAgentTextSection, AgentOutputImage, AgentOutputImageLayout,
     AgentOutputMermaidDiagram, MessageId, UserQueryMode,
 };
-use crate::features::FeatureFlag;
 use crate::search::slash_command_menu::static_commands::commands;
-use crate::ui_components::icons::Icon;
 
 #[test]
 fn query_prefix_highlight_len_highlights_invoke_skill_inputs() {

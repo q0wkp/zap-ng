@@ -5,7 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the section of links to Warp's documentation and blog; renamed the Warp and Zap names to ZapNG.
 
 use warp_core::context_flag::ContextFlag;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::ViewContext;
 
 use super::{

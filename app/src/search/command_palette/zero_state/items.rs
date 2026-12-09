@@ -4,14 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warp_core::ui::appearance::Appearance;
+use warp_search_core::result_renderer::QueryResultRenderer;
 use warpui::elements::{Container, Flex, ParentElement};
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::ui_components::text::WrappableText;
 use warpui::{AppContext, Element, Entity, ModelContext, SingletonEntity};
 
-use crate::appearance::Appearance;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;
-use crate::search::result_renderer::QueryResultRenderer;
 use crate::search::search_bar::SelectionUpdate;
 
 /// List of items shown within the zero state. "Recent" items are shown first followed by

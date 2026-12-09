@@ -13,6 +13,7 @@ license.workspace = true
 [dependencies]
 pathfinder_color.workspace = true
 pathfinder_geometry.workspace = true
+zap_ng_features.workspace = true
 zap_ng_ui_core.workspace = true
 zap_ng_core.workspace = true
 

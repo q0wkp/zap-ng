@@ -5,7 +5,7 @@
 
 //! Smoke tests for BYOP provider configuration and lookup.
 
-use ai::LLMId;
+use ai::llm_id::LLMId;
 use settings::Setting;
 use warpui::{App, SingletonEntity};
 

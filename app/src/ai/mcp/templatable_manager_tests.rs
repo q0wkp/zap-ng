@@ -1,3 +1,4 @@
+use cloud_object_models::{JsonTemplate, TemplatableMCPServer};
 use futures_util::stream::AbortHandle;
 use mcp::oauth::CallbackResult;
 use url::Url;
@@ -5,7 +6,7 @@ use uuid::Uuid;
 use warpui::App;
 
 use super::{SpawnedServerInfo, TemplatableMCPServerManager};
-use crate::ai::mcp::{JsonTemplate, TemplatableMCPServer, TemplatableMCPServerInstallation};
+use crate::ai::mcp::TemplatableMCPServerInstallation;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider};
 

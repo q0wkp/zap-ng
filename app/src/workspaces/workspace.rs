@@ -8,18 +8,18 @@ use std::cmp::Ordering;
 use std::path::PathBuf;
 
 use chrono::Utc;
+use cloud_object_models::{
+    ActionPermission, AgentModeCommandExecutionPredicate, ComputerUsePermission,
+    WriteToPtyPermission,
+};
+use cloud_objects::ids::ServerId;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use super::team::{MembershipRole, Team};
-use crate::ai::execution_profiles::{
-    ActionPermission, ComputerUsePermission, WriteToPtyPermission,
-};
 use crate::ai::llms::LLMModelHost;
-use crate::auth::UserUid;
+use crate::auth::user_uid::UserUid;
 use crate::pricing::StripeSubscriptionPlan;
-use crate::server::ids::ServerId;
-use crate::settings::AgentModeCommandExecutionPredicate;
 
 #[derive(Clone, Copy, Hash, Debug, PartialEq, Eq)]
 pub struct WorkspaceUid(ServerId);

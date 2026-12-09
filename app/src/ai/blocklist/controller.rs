@@ -21,8 +21,14 @@ mod startup_queue;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use ai::agent::action_result::{AIAgentActionResultType, FileContext};
+use ai::document::AIDocumentId;
 use ai::hooks::PromptProvenance;
+use ai::llm_id::LLMId;
 use ai::skills::{ParsedSkill, SkillPathOrigin, SkillReference};
+use ai_types::{
+    AIConversationId, AmbientAgentTaskId, EntrypointType, PassiveSuggestionTriggerType, TaskId,
+};
 use anyhow::anyhow;
 use chrono::{DateTime, Local};
 use input_context::{input_context_for_request, parse_context_attachments};
@@ -32,10 +38,14 @@ use pending_response_streams::PendingResponseStreams;
 pub use slash_command::*;
 use warp_cli::agent::Harness;
 use warp_core::assertions::safe_assert;
+use warp_core::send_telemetry_from_ctx;
+use warp_features::FeatureFlag;
 use warp_multi_agent_api::client_action::{
     Action, AddMessagesToTask, CreateTask, UpdateTaskDescription,
 };
 use warp_multi_agent_api::{ClientAction, Task, ToolType, message};
+use warp_terminal::model::BlockId;
+use warp_terminal::shell::ShellLaunchData;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{
     AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity, WeakViewHandle,
@@ -57,50 +67,39 @@ use super::queued_query::{
 };
 use super::{BlocklistAIInputModel, ResponseStreamId, hooks};
 use crate::ai::agent::api::{self, ServerConversationToken};
-use crate::ai::agent::conversation::{
-    AIConversation, AIConversationId, ConversationDriver, ConversationStatus,
-};
-use crate::ai::agent::task::TaskId;
+use crate::ai::agent::conversation::{AIConversation, ConversationDriver, ConversationStatus};
 use crate::ai::agent::{
-    AIAgentActionResult, AIAgentActionResultType, AIAgentAttachment, AIAgentContext,
-    AIAgentExchange, AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus, AIIdentifiers,
-    CancellationOutcome, CancellationReason, DocumentContentAttachmentSource, EntrypointType,
-    FileContext, FinishedAIAgentOutput, MessageId, PassiveSuggestionResultType,
-    PassiveSuggestionTrigger, PassiveSuggestionTriggerType, RenderableAIError, RequestCost,
-    RequestMetadata, RunningCommand, StaticQueryType, TransientNetworkErrorKind, UserQueryMode,
+    AIAgentActionResult, AIAgentAttachment, AIAgentContext, AIAgentExchange, AIAgentExchangeId,
+    AIAgentInput, AIAgentOutputStatus, AIIdentifiers, CancellationOutcome, CancellationReason,
+    DocumentContentAttachmentSource, FinishedAIAgentOutput, MessageId, PassiveSuggestionResultType,
+    PassiveSuggestionTrigger, RenderableAIError, RequestCost, RequestMetadata, RunningCommand,
+    StaticQueryType, TransientNetworkErrorKind, UserQueryMode,
 };
 use crate::ai::agent_harness::{AgentHarnessModel, HANDOVER_TOKEN_LIMIT};
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::api_error::AIApiError;
 use crate::ai::byop_readiness::{
     BlockedByopReadinessError, PendingByopToolResultsError, ReadinessCategory,
     ReadinessDiagnosticCoalescer, ReadinessDiagnosticContext, ReadinessDiagnosticLevel,
     ReadinessTriggerLayer,
 };
-use crate::ai::document::ai_document_model::{
-    AIDocumentId, AIDocumentModel, AIDocumentUserEditStatus,
-};
-use crate::ai::llms::{LLMId, LLMPreferences};
+use crate::ai::document::ai_document_model::{AIDocumentModel, AIDocumentUserEditStatus};
+use crate::ai::llms::LLMPreferences;
 use crate::ai::skills::{ActiveSkillLookupError, SkillManager};
-use crate::features::FeatureFlag;
 use crate::global_resource_handles::GlobalResourceHandlesProvider;
 use crate::network::NetworkStatus;
 use crate::notebooks::editor::model::FileLinkResolutionContext;
 use crate::persistence::ModelEvent;
+use crate::report_error;
 use crate::search::slash_command_menu::static_commands::commands;
 use crate::server::telemetry::TelemetryEvent;
-use crate::terminal::ShellLaunchData;
 use crate::terminal::TerminalView;
-use crate::terminal::model::block::{
-    BlockId, CURSOR_MARKER, formatted_terminal_contents_for_input,
-};
+use crate::terminal::model::block::{CURSOR_MARKER, formatted_terminal_contents_for_input};
 use crate::terminal::model::session::SessionType;
 use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::shared_session::ParticipantId;
 use crate::terminal::ssh::util::InteractiveSshCommand;
 use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
-use crate::{report_error, send_telemetry_from_ctx};
 
 #[derive(Debug, Clone)]
 pub struct SessionContext {
@@ -149,7 +148,7 @@ impl SessionContext {
 
     /// Returns the remote host ID if this is a `WarpifiedRemote` session with
     /// a connected `RemoteServerClient`.
-    pub fn host_id(&self) -> Option<&warp_core::HostId> {
+    pub fn host_id(&self) -> Option<&warp_util::host_id::HostId> {
         match &self.session_type {
             Some(SessionType::WarpifiedRemote { host_id }) => host_id.as_ref(),
             Some(SessionType::Local) | None => None,

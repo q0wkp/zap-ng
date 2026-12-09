@@ -14,6 +14,7 @@ mod imp;
 use std::path::Path;
 use std::path::PathBuf;
 
+use cloud_object_models::Workflow;
 pub(crate) use imp::load_tab_configs;
 #[cfg(feature = "local_fs")]
 pub use imp::load_workflows;
@@ -25,7 +26,6 @@ use warpui::{Entity, ModelContext, SingletonEntity};
 use crate::launch_configs::launch_config::LaunchConfig;
 use crate::tab_configs::{TabConfig, TabConfigError};
 use crate::themes::theme::{ThemeKind, WarpThemeConfig};
-use crate::workflows::workflow::Workflow;
 
 lazy_static! {
     pub static ref LAUNCH_CONFIG_COMMENT: String = format!(

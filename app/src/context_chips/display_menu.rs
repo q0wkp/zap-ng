@@ -15,6 +15,7 @@ use instant::Instant;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::builder::MIN_FONT_SIZE;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
 use warp_core::ui::theme::color::internal_colors;
 use warp_editor::editor::NavigationKey;
@@ -41,7 +42,6 @@ use warpui::{
 use crate::editor::{
     EditorOptions, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, TextOptions,
 };
-use crate::ui_components::icons::Icon;
 use crate::view_components::copyable_text_field::{
     COPY_FEEDBACK_DURATION, CopyButtonPlacement, CopyableTextFieldConfig,
     render_copyable_text_field,

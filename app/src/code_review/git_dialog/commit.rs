@@ -11,6 +11,7 @@
 use std::path::Path;
 
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::elements::{
     ChildView, ClippedScrollStateHandle, Container, CornerRadius, CrossAxisAlignment, Element,
     Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
@@ -30,7 +31,6 @@ use crate::editor::{
     PropagateAndNoOpNavigationKeys, TextOptions,
 };
 use crate::report_error;
-use crate::ui_components::icons::Icon;
 use crate::util::git::{FileChangeEntry, PrInfo, get_file_change_entries};
 use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
 

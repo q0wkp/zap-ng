@@ -6,6 +6,8 @@
 //! whether it stands, with its title; a click opens what the port forwarding panel shows
 //! of it (its buttons, its error, what its ssh prints).
 
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::elements::{
     ClippedScrollStateHandle, Container, CornerRadius, CrossAxisAlignment, Element, Flex,
     Hoverable, MouseStateHandle, ParentElement, Radius, Shrinkable,
@@ -18,8 +20,6 @@ use super::port_forward_widgets::{self as pw, PortForwardAction as Action};
 use super::port_forwards::{PortForwards, PortForwardsEvent};
 use super::port_forwards_view::handle_forward_action;
 use super::widgets;
-use crate::appearance::Appearance;
-use crate::ui_components::icons::Icon;
 
 pub struct PortForwardBlock {
     /// The forward the block stands for.

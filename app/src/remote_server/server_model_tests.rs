@@ -1,18 +1,18 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 
-use warp_util::standardized_path::StandardizedPath;
-use warpui::{App, ModelHandle};
-
-use super::super::diff_state_tracker::RemoteDiffStateManager;
-use super::super::proto::{
+use ::remote_server::proto::{
     Authenticate, BundledSkillMetadata, CreateDirectory, HomeSkillMetadata, Initialize,
     ListDirectory, ReadFileChunk, RemoteAgentContextSnapshot, RemoteContextFileProto,
     RemoteSkillProto, ResolvePath, ServerMessage, WriteFileChunk, WriteFileResponse,
     WriteFileSuccess, list_directory_response, read_file_chunk_response, remote_skill_proto,
     resolve_path_response, server_message, write_file_chunk_response, write_file_response,
 };
-use super::super::protocol::RequestId;
+use ::remote_server::protocol::RequestId;
+use warp_util::standardized_path::StandardizedPath;
+use warpui::{App, ModelHandle};
+
+use super::super::diff_state_tracker::RemoteDiffStateManager;
 #[cfg(feature = "local_fs")]
 use super::super::server_buffer_tracker::ServerBufferTracker;
 use super::{ConnectionId, DaemonAuthContext, PendingFileOps, ServerModel};
@@ -247,7 +247,7 @@ fn resolve_path_reports_file_metadata() {
         );
         assert_eq!(
             success.kind,
-            super::super::proto::FileSystemEntryKind::File as i32
+            ::remote_server::proto::FileSystemEntryKind::File as i32
         );
         assert_eq!(success.size_bytes, Some(5));
     });
@@ -281,12 +281,12 @@ fn list_directory_returns_sorted_metadata() {
         assert_eq!(success.entries[0].name, "a-dir");
         assert_eq!(
             success.entries[0].kind,
-            super::super::proto::FileSystemEntryKind::Directory as i32
+            ::remote_server::proto::FileSystemEntryKind::Directory as i32
         );
         assert_eq!(success.entries[1].name, "b.txt");
         assert_eq!(
             success.entries[1].kind,
-            super::super::proto::FileSystemEntryKind::File as i32
+            ::remote_server::proto::FileSystemEntryKind::File as i32
         );
         assert_eq!(success.entries[1].size_bytes, Some(1));
     });
@@ -357,7 +357,7 @@ fn create_directory_creates_nested_directories() {
         };
         assert!(matches!(
             response.result,
-            Some(super::super::proto::create_directory_response::Result::Success(_))
+            Some(::remote_server::proto::create_directory_response::Result::Success(_))
         ));
         assert!(nested.is_dir());
     });

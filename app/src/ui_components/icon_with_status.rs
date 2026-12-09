@@ -8,7 +8,7 @@ use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::icons::Icon as WarpIcon;
 use warp_core::ui::theme::color::internal_colors;
-use warp_core::ui::theme::{Fill as WarpThemeFill, WarpTheme};
+use warp_core::ui::theme::{Fill as WarpThemeFill, Fill as ThemeFill, WarpTheme};
 use warpui::assets::asset_cache::AssetSource;
 use warpui::elements::{
     CacheOption, ChildAnchor, ConstrainedBox, Container, CornerRadius, Element, Image,
@@ -17,7 +17,6 @@ use warpui::elements::{
 
 use crate::ai::agent::conversation::ConversationStatus;
 use crate::terminal::CLIAgent;
-use crate::themes::theme::Fill as ThemeFill;
 
 /// Background color used for the Oz agent's circle when it is running in an ambient (cloud)
 /// run. Matches the Oz brand purple used in the cloud-mode design spec.

@@ -16,7 +16,6 @@ use std::path::Path;
 use std::time::Duration;
 
 use settings::Setting as _;
-use warp::features::FeatureFlag;
 use warp::integration_testing::remote_server::{
     assert_command_executor_is_remote_server, assert_remote_server_connected,
     assert_remote_server_has_navigated, assert_remote_server_loaded_repo_metadata_directory,
@@ -31,6 +30,7 @@ use warp::integration_testing::terminal::{
     wait_until_bootstrapped_single_pane_for_tab,
 };
 use warp::terminal::warpify::settings::{SshExtensionInstallMode, SshExtensionInstallModeSetting};
+use warp_features::FeatureFlag;
 use warpui_core::integration::TestStep;
 
 use super::{Builder, new_builder};

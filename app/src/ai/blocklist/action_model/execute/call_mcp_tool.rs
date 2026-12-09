@@ -3,12 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ai::agent::action::AIAgentActionType;
+use ai::agent::action_result::{AIAgentActionResultType, CallMCPToolResult};
 use futures::FutureExt;
 use futures::future::BoxFuture;
 #[cfg(not(target_family = "wasm"))]
 use itertools::Itertools;
 #[cfg(not(target_family = "wasm"))]
 use uuid::Uuid;
+use warp_core::send_telemetry_from_app_ctx;
 #[cfg(not(target_family = "wasm"))]
 use warpui::SingletonEntity;
 use warpui::{Entity, EntityId, ModelContext, ModelHandle};
@@ -16,17 +19,12 @@ use warpui::{Entity, EntityId, ModelContext, ModelHandle};
 #[cfg(not(target_family = "wasm"))]
 use super::get_server_output_id;
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
-use crate::terminal::model::session::active_session::ActiveSession;
 #[cfg(not(target_family = "wasm"))]
-use crate::{
-    TelemetryEvent,
-    ai::{
-        agent::{AIAgentAction, AIAgentActionResultType, CallMCPToolResult},
-        blocklist::{BlocklistAIPermissions, action_model::AIAgentActionType},
-        mcp::TemplatableMCPServerManager,
-    },
-    send_telemetry_from_app_ctx,
-};
+use crate::TelemetryEvent;
+use crate::ai::agent::AIAgentAction;
+use crate::ai::blocklist::BlocklistAIPermissions;
+use crate::ai::mcp::TemplatableMCPServerManager;
+use crate::terminal::model::session::active_session::ActiveSession;
 
 pub struct CallMCPToolExecutor {
     _active_session: ModelHandle<ActiveSession>,

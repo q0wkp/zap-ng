@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cloud_objects::ids::SyncId;
 use comfy_table::Cell;
 use serde::Serialize;
 use warp_cli::GlobalOptions;
@@ -14,7 +15,6 @@ use crate::ai::agent_sdk::output::{self, TableFormat};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::server::ids::SyncId;
 
 /// Handle Agent Profile-related CLI commands.
 pub fn run(

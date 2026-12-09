@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warpui::text::point::Point;
 use warpui::{Entity, ModelContext, ViewHandle};
 
-use crate::editor::{self, EditorView, Point};
+use crate::editor::{self, EditorView};
 
 /// A 'replica' of the input buffer's contents that may be subscribed to without
 /// a strict dependency on the Input view itself.

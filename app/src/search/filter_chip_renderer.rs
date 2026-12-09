@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
+use warp_search_core::data_source::QueryFilter;
 use warpui::elements::{
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable, Icon,
     MouseStateHandle, ParentElement, Radius, Text,
@@ -11,8 +13,7 @@ use warpui::elements::{
 use warpui::platform::Cursor;
 use warpui::{Element, EventContext};
 
-use crate::appearance::Appearance;
-use crate::search::{QueryFilter, QueryFilterText};
+use crate::search::QueryFilterText;
 
 /// Trait to render a filter chip.
 pub trait FilterChipRenderer {

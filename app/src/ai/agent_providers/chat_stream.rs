@@ -5144,7 +5144,7 @@ async fn dispatch_byop_web_tool(tool_name: &str, args_str: &str, redact_secrets:
         match serde_json::from_str::<web_runtime::SearchToolArgs>(args_str) {
             Ok(mut args) => {
                 if redact_secrets {
-                    crate::ai::agent::redaction::redact_secrets(&mut args.query);
+                    ::secret_redaction::redact_secrets(&mut args.query);
                 }
                 let api_key = std::env::var("EXA_API_KEY").ok();
                 match web_runtime::run_websearch(&client, args, api_key.as_deref(), None).await {
@@ -6562,9 +6562,10 @@ mod serializer_readiness_tests {
     use std::collections::{HashMap, HashSet};
     use std::sync::Arc;
 
+    use ai::agent::action_result::{AIAgentActionResultType, RequestCommandOutputResult};
+    use ai_types::{AIAgentActionId, TaskId};
+
     use super::*;
-    use crate::ai::agent::task::TaskId;
-    use crate::ai::agent::{AIAgentActionId, AIAgentActionResultType, RequestCommandOutputResult};
     use crate::ai::byop_compaction::state::{CompactionState, CompletedCompaction};
     use crate::ai::byop_readiness::{
         PendingByopToolResultsError, RepairRecord, RepairState, ToolCallKey, ToolCallRef,

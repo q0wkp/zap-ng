@@ -9,18 +9,19 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use async_trait::async_trait;
-
-use crate::appearance::Appearance;
-use crate::cloud_object::{
-    CloudModelType, CloudObject, CloudObjectEventEntrypoint, CreateCloudObjectResult,
-    CreateObjectRequest, GenericCloudObject, GenericServerObject, GenericStringObjectFormat,
-    GenericStringObjectUniqueKey, ObjectType, Revision, SerializedModel, UpdateCloudObjectResult,
+use cloud_objects::cloud_object::{
+    CloudObjectEventEntrypoint, CreateCloudObjectResult, CreateObjectRequest, GenericCloudObject,
+    GenericServerObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, ObjectType,
+    Revision, UpdateCloudObjectResult,
 };
-use crate::drive::CloudObjectTypeAndId;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{GenericStringObjectId, ServerId, SyncId};
+use warp_core::ui::appearance::Appearance;
+
+use crate::cloud_object::{CloudModelType, CloudObject, SerializedModel};
 use crate::drive::items::WarpDriveItem;
 use crate::persistence::ModelEvent;
 use crate::server::cloud_objects::update_manager::InitiatedBy;
-use crate::server::ids::{ServerId, SyncId};
 use crate::server::sync_queue::QueueItem;
 
 /// A trait that generic string-based objects should implement.
@@ -119,8 +120,7 @@ pub trait StringModel: Clone + Debug + PartialEq + Send + Sync + 'static {
     fn uniqueness_key(&self) -> Option<GenericStringObjectUniqueKey>;
 }
 
-pub use cloud_objects::cloud_object::{GenericStringModel, Serializer};
-pub use cloud_objects::ids::GenericStringObjectId;
+use cloud_objects::cloud_object::{GenericStringModel, Serializer};
 
 impl<M, S> CloudStringObject for GenericCloudObject<GenericStringObjectId, GenericStringModel<M, S>>
 where

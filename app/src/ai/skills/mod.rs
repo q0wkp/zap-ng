@@ -23,7 +23,7 @@ cfg_if::cfg_if! {
     }
 }
 
-pub use ai::skills::SkillReference;
+use ai::skills::SkillReference;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ActiveSkillLookupError {
@@ -47,7 +47,7 @@ impl ActiveSkillLookupError {
     }
 }
 
-pub use ai::skills::SkillDescriptor;
+use ai::skills::SkillDescriptor;
 
 mod skill_utils;
 pub use skill_utils::{

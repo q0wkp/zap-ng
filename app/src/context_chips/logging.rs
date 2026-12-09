@@ -19,11 +19,11 @@ use chrono::{Local, SecondsFormat};
 #[cfg(test)]
 use parking_lot::Mutex;
 use warp_completer::completer::{CommandExitStatus, CommandOutput};
+use warp_terminal::shell::ShellType;
 
 use super::ContextChipKind;
 #[cfg(not(target_family = "wasm"))]
 use crate::report_error;
-use crate::terminal::shell::ShellType;
 
 const EMPTY_VALUE: &str = "<empty>";
 const MISSING_VALUE: &str = "<none>";

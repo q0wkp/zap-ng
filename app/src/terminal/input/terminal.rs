@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use warp_core::settings::Setting;
+use ::settings::Setting;
+use warp_core::ui::appearance::Appearance;
+use warp_features::FeatureFlag;
 use warpui::elements::{
     Border, Clipped, Container, DropTarget, Element, Flex, Hoverable, ParentElement, SavePosition,
     Stack,
@@ -17,9 +19,7 @@ use super::common::{
     wrap_input_with_terminal_padding_and_focus_handler,
 };
 use super::{Input, InputAction, InputDropTargetData};
-use crate::appearance::Appearance;
 use crate::context_chips::spacing;
-use crate::features::FeatureFlag;
 use crate::settings::{AppEditorSettings, InputModeSettings};
 use crate::terminal::block_list_settings::BlockListSettings;
 use crate::terminal::block_list_viewport::InputMode;

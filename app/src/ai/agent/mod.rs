@@ -21,10 +21,11 @@ pub(super) mod telemetry;
 pub(super) mod util;
 
 // Re-export types that were moved to the ai crate.
-pub use ai::agent::action::*;
-pub use ai::agent::action_result::*;
-pub use ai::agent::{AIAgentCitation, FileLocations};
-use warp_core::features::FeatureFlag;
+
+use ai::agent::AIAgentCitation;
+use ai::agent::action::*;
+use ai::agent::action_result::*;
+use warp_features::FeatureFlag;
 
 #[cfg(test)]
 mod suggestion_tests;
@@ -35,37 +36,36 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ai::skills::ParsedSkill;
-pub use ai_types::{AIAgentActionId, EntrypointType, PassiveSuggestionTriggerType};
+use ai::llm_id::LLMId;
+use ai::skills::{ParsedSkill, SkillDescriptor};
+use ai_types::{
+    AIAgentActionId, EntrypointType, PassiveSuggestionTriggerType, TaskId, WarpAiExecutionContext,
+};
 use chrono::{DateTime, Local, TimeDelta};
 use comment::ReviewComment;
 use derivative::Derivative;
 use markdown_parser::{FormattedTable, FormattedText, FormattedTextInline, parse_markdown};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
-use task::TaskId;
 pub use telemetry::AIIdentifiers;
 use uuid::Uuid;
 use warp_core::channel::ChannelState;
 use warp_editor::render::model::LineCount;
 use warp_multi_agent_api::{AgentEvent, AgentType, diff_hunk as diff_hunk_api};
+use warp_terminal::model::BlockId;
+use warp_terminal::shell::ShellType;
 
 pub use self::api::{MaybeAIAgentOutputMessage, MessageToAIAgentOutputMessageError};
-use super::llms::LLMId;
 use crate::TelemetryEvent;
 use crate::ai::api_error::{AIApiError, DeserializationError};
 use crate::ai::block_context::BlockContext;
 use crate::ai::blocklist::block::view_impl::output::are_all_text_sections_empty;
-use crate::ai::skills::SkillDescriptor;
-use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::code::editor_management::CodeSource;
 use crate::code_review::comments::{
     AttachedReviewComment as CodeReviewComment, ReviewCommentBatch,
 };
 use crate::search::slash_command_menu::static_commands::commands;
-use crate::terminal::model::block::BlockId;
 use crate::terminal::shared_session::ParticipantId;
-use crate::terminal::shell::ShellType;
 
 /// A server supplied ID for a specific AI generated output.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
@@ -3592,7 +3592,7 @@ pub struct RequestMetadata {
     pub is_auto_resume_after_error: bool,
 }
 
-pub use cloud_object_models::SuggestedLoggingId;
+use cloud_object_models::SuggestedLoggingId;
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct SuggestedRule {

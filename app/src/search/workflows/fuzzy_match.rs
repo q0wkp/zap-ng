@@ -1,8 +1,8 @@
+use cloud_object_models::Workflow;
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
 
 use crate::report_error;
-use crate::workflows::workflow::Workflow;
 
 #[derive(Clone, Debug)]
 /// Result of fuzzy matching a [`Workflow`].

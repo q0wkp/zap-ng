@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warp_core::ui::theme::AnsiColorIdentifier;
 use warpui::integration::AssertionCallback;
 use warpui::{async_assert, async_assert_eq};
 
 use crate::integration_testing::view_getters::workspace_view;
 use crate::tab::SelectedTabColor;
-use crate::themes::theme::AnsiColorIdentifier;
 use crate::workspace::tab_group::TabGroupId;
 
 pub fn assert_focused_tab_index(tab_index: usize) -> AssertionCallback {

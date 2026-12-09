@@ -13,16 +13,18 @@ use std::time::Duration;
 
 use async_channel::Sender;
 use pathfinder_geometry::vector::vec2f;
-use remote_server::HostId;
 use string_offset::{ByteOffset, CharCounter};
 use warp_core::r#async::debounce;
 use warp_core::send_telemetry_from_ctx;
 use warp_core::ui::Icon;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon as UiIcon;
 use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::{AnsiColorIdentifier, Fill as ThemeFill};
 use warp_editor::editor::NavigationKey;
 use warp_ripgrep::search::Submatch;
+use warp_search_core::result_renderer::ItemHighlightState as SearchHighlightState;
+use warp_util::host_id::HostId;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warp_util::remote_path::RemotePath;
 use warp_util::standardized_path::StandardizedPath;
@@ -52,9 +54,6 @@ use crate::editor::{
     EditorOptions, EditorView, Event as EditorEvent, InteractionState,
     PropagateAndNoOpNavigationKeys, PropagateHorizontalNavigationKeys, TextOptions,
 };
-use crate::search::ItemHighlightState as SearchHighlightState;
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon as UiIcon;
 use crate::ui_components::item_highlight::{ImageOrIcon, ItemHighlightState};
 use crate::ui_components::render_file_search_row::{FileSearchRowOptions, render_file_search_row};
 use crate::util::path::{display_name_with_host, display_path_with_host};
@@ -1170,10 +1169,10 @@ impl GlobalSearchView {
 
             let header_text_fill = match list_highlight_state {
                 ItemHighlightState::None => {
-                    ThemeFill::Solid(blended_colors::text_sub(theme, theme.background()))
+                    ThemeFill::Solid(internal_colors::text_sub(theme, theme.background()))
                 }
                 ItemHighlightState::Hovered => {
-                    ThemeFill::Solid(blended_colors::text_main(theme, theme.background()))
+                    ThemeFill::Solid(internal_colors::text_main(theme, theme.background()))
                 }
                 ItemHighlightState::Selected => ThemeFill::Solid(theme.foreground().into()),
             };
@@ -1319,8 +1318,10 @@ impl GlobalSearchView {
             let list_highlight_state = ItemHighlightState::new(is_selected, mouse_state);
 
             let text_color = match list_highlight_state {
-                ItemHighlightState::None => blended_colors::text_sub(theme, theme.background()),
-                ItemHighlightState::Hovered => blended_colors::text_main(theme, theme.background()),
+                ItemHighlightState::None => internal_colors::text_sub(theme, theme.background()),
+                ItemHighlightState::Hovered => {
+                    internal_colors::text_main(theme, theme.background())
+                }
                 ItemHighlightState::Selected => theme.foreground().into(),
             };
 
@@ -2066,7 +2067,7 @@ impl View for GlobalSearchView {
             appearance.ui_font_family(),
             14.,
         )
-        .with_color(blended_colors::text_sub(theme, theme.background()))
+        .with_color(internal_colors::text_sub(theme, theme.background()))
         .finish();
 
         let editor_line_height = self
@@ -2136,7 +2137,7 @@ impl View for GlobalSearchView {
         let match_text_styles = UiComponentStyles {
             font_family_id: Some(appearance.ui_font_family()),
             font_size: Some(12.),
-            font_color: Some(blended_colors::text_disabled(theme, theme.background())),
+            font_color: Some(internal_colors::text_disabled(theme, theme.background())),
             ..Default::default()
         };
 
@@ -2148,7 +2149,7 @@ impl View for GlobalSearchView {
         let capped_text_styles = UiComponentStyles {
             font_family_id: Some(appearance.ui_font_family()),
             font_size: Some(12.),
-            font_color: Some(blended_colors::text_sub(theme, theme.background())),
+            font_color: Some(internal_colors::text_sub(theme, theme.background())),
             ..Default::default()
         };
         let capped_message = crate::t!("global-search-subset-warning");

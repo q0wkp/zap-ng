@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::str::FromStr;
 
+use ::settings::ToggleableSetting as _;
 use about_page::AboutPageView;
 use ai_page::{AISettingsPageEvent, AISettingsPageView, AISubpage};
 use appearance_page::{AppearancePageAction, AppearanceSettingsPageView};
@@ -26,11 +27,14 @@ use settings_page::{
 };
 use warp_core::channel::ChannelState;
 use warp_core::context_flag::ContextFlag;
-use warp_core::features::FeatureFlag;
 use warp_core::send_telemetry_from_ctx;
-use warp_core::settings::ToggleableSetting as _;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons;
 use warp_core::ui::theme::color::internal_colors;
 use warp_editor::editor::NavigationKey;
+use warp_features::FeatureFlag;
+use warp_terminal::SizeInfo;
+use warp_terminal::model::blockgrid::BlockGrid;
 use warpify_page::{WarpifyPageAction, WarpifyPageView};
 use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable,
@@ -47,7 +51,6 @@ use warpui::{
 };
 
 use crate::ai::execution_profiles::ExecutionProfileId;
-use crate::appearance::Appearance;
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
     TextColors, TextOptions,
@@ -59,9 +62,6 @@ use crate::pane_group::{BackingView, Direction, PaneConfiguration, PaneEvent, Sp
 use crate::server::telemetry::MCPServerCollectionPaneEntrypoint;
 use crate::settings::{AISettings, BlockVisibilitySettings, SettingsFileError};
 use crate::settings_view::mcp_servers_page::{MCPServersSettingsPage, MCPServersSettingsPageEvent};
-use crate::terminal::SizeInfo;
-use crate::terminal::model::blockgrid::BlockGrid;
-use crate::ui_components::icons;
 use crate::util::bindings::{
     BindingGroup, CustomAction, custom_tag_to_keystroke, keybinding_name_to_display_string,
 };
@@ -1239,7 +1239,7 @@ impl SettingsView {
         ]);
 
         // 仅在 flag 启用时装配 Network page。
-        if warp_core::features::FeatureFlag::HttpProxySettings.is_enabled() {
+        if warp_features::FeatureFlag::HttpProxySettings.is_enabled() {
             settings_pages.push(SettingsPage::new(network_page_handle));
         }
 
@@ -1270,7 +1270,7 @@ impl SettingsView {
         ];
 
         // 仅在 flag 启用时在侧栏加 Network 页。插在 About 之前。
-        if warp_core::features::FeatureFlag::HttpProxySettings.is_enabled() {
+        if warp_features::FeatureFlag::HttpProxySettings.is_enabled() {
             let about_pos = nav_items
                 .iter()
                 .position(|i| matches!(i, SettingsNavItem::Page(SettingsSection::About)))

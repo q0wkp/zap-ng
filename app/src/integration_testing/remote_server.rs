@@ -4,17 +4,18 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-use warp_core::{HostId, SessionId};
+use ::remote_server::manager::{
+    RemoteServerErrorKind, RemoteServerManager, RemoteServerManagerEvent, RemoteServerOperation,
+    RemoteSessionState,
+};
+use warp_core::SessionId;
+use warp_util::host_id::HostId;
 use warpui::integration::{
     AssertionCallback, AssertionOutcome, AssertionWithDataCallback, StepDataMap, TestStep,
 };
 use warpui::{App, SingletonEntity, WindowId, async_assert, async_assert_eq};
 
 use crate::integration_testing::view_getters::single_terminal_view_for_tab;
-use crate::remote_server::manager::{
-    RemoteServerErrorKind, RemoteServerManager, RemoteServerManagerEvent, RemoteServerOperation,
-    RemoteSessionState,
-};
 use crate::report_error;
 use crate::terminal::model::session::command_executor::remote_server_executor::RemoteServerCommandExecutor;
 /// Connects through the application's SSH wrapper using an isolated fixture configuration.

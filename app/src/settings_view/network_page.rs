@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use instant::Instant;
 use settings::Setting;
+use warp_core::ui::appearance::Appearance;
 use warp_errors::report_if_error;
 use warpui::elements::{
     Align, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, MainAxisAlignment,
@@ -30,7 +31,6 @@ use super::settings_page::{
     SettingsPageViewHandle, SettingsWidget, ToggleState, render_body_item, render_page_title,
     render_sub_header_with_description,
 };
-use crate::appearance::Appearance;
 use crate::editor::{EditorView, InteractionState, SingleLineEditorOptions, TextOptions};
 use crate::settings::network::{NetworkSettings, ProxyMode};
 use crate::settings::network_secrets::ProxyCredentials;

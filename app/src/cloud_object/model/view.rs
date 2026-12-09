@@ -8,18 +8,20 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use chrono::{Duration, Utc};
+use cloud_object_models::CloudFolder;
+use cloud_objects::drive::sharing::SharingAccessLevel;
+use cloud_objects::ids::{ObjectUid, SyncId};
+use warp_core::safe_info;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use super::persistence::{CloudModel, CloudModelEvent};
-use crate::auth::{AuthStateProvider, UserUid};
+use crate::auth::AuthStateProvider;
+use crate::auth::user_uid::UserUid;
 use crate::cloud_object::{CloudObject, CloudObjectLocation, Space};
-use crate::drive::folders::CloudFolder;
-use crate::drive::sharing::{ContentEditability, SharingAccessLevel};
-use crate::safe_info;
+use crate::drive::sharing::ContentEditability;
 use crate::server::cloud_objects::update_manager::{
     ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
 };
-use crate::server::ids::{ObjectUid, SyncId};
 use crate::server_time::ServerTimestamp;
 use crate::workspaces::user_profiles::UserProfiles;
 

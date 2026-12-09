@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cloud_objects::cloud_object::{GenericStringObjectFormat, JsonObjectType};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
 use itertools::Itertools as _;
 use warpui::elements::ChildView;
 use warpui::{
@@ -11,10 +14,8 @@ use warpui::{
     ViewHandle,
 };
 
+use crate::cloud_object::CloudObject as _;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
-use crate::cloud_object::{CloudObject as _, GenericStringObjectFormat, JsonObjectType};
-use crate::drive::CloudObjectTypeAndId;
-use crate::server::ids::SyncId;
 use crate::view_components::{DropdownItem, FilterableDropdown, FilterableDropdownOrientation};
 
 /// A reusable [`View`] for choosing environment variable collections.

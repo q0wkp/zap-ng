@@ -4,6 +4,8 @@
 //! How the profile editor is drawn.
 
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::color::ColorU;
 use warpui::elements::{
@@ -32,10 +34,8 @@ use super::{
     Confirm, CredentialManager, EditorTab, Prompt, SshProfileEditor,
     SshProfileEditorAction as Action,
 };
-use crate::appearance::Appearance;
 use crate::editor::EditorView;
 use crate::ui_components::buttons::icon_button;
-use crate::ui_components::icons::Icon;
 use crate::ui_components::tab_selector::{SettingsTab, render_tab_selector};
 use crate::view_components::dropdown::Dropdown;
 

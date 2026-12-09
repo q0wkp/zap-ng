@@ -5,19 +5,19 @@
 
 use std::borrow::Cow;
 
+use ai::agent::action::AIAgentPtyWriteMode;
 use async_channel::Sender;
 use warp_completer::meta::Span;
+#[cfg(unix)]
+use warp_terminal::model::BlockIndex;
+use warp_terminal::model::completions::ShellCompletion;
 #[cfg(unix)]
 use warpui::AppContext;
 use warpui::{Entity, View, ViewContext};
 
-use crate::ai::agent::AIAgentPtyWriteMode;
 use crate::terminal::SizeUpdate;
 #[cfg(unix)]
 use crate::terminal::event::AfterBlockCompletedEvent;
-use crate::terminal::model::completions::ShellCompletion;
-#[cfg(unix)]
-use crate::terminal::model::terminal_model::BlockIndex;
 use crate::terminal::view::ExecuteCommandEvent;
 
 /// A normalized request from a terminal UI surface to the PTY controller.

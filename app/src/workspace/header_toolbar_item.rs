@@ -6,11 +6,11 @@
 
 use serde::{Deserialize, Serialize};
 use settings::Setting as _;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
-use crate::features::FeatureFlag;
 use crate::settings::AISettings;
-use crate::ui_components::icons::Icon;
 use crate::workspace::tab_settings::TabSettings;
 
 /// A configurable item in the vertical tabs header toolbar.

@@ -18,17 +18,20 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ai::agent::action::{AIAgentActionType, ShellCommandDelay};
 use itertools::Itertools;
 use markdown_parser::{FormattedText, FormattedTextInline, TableAlignment};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::channel::ChannelState;
-use warp_core::features::FeatureFlag;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::color::blend::Blend;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warp_editor::content::edit::resolve_asset_source_relative_to_directory;
 use warp_editor::content::mermaid_diagram::mermaid_asset_source;
+use warp_features::FeatureFlag;
+use warp_terminal::shell::ShellLaunchData;
 use warp_util::path::to_relative_path;
 use warpui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
 use warpui::elements::new_scrollable::{ScrollableAppearance, SingleAxisConfig};
@@ -56,11 +59,10 @@ use super::{add_highlights_to_rich_text, add_highlights_to_text};
 use crate::ai::agent::conversation::AIConversation;
 use crate::ai::agent::icons::red_stop_icon;
 use crate::ai::agent::{
-    AIAgentAction, AIAgentActionType, AIAgentAttachment, AIAgentInput, AIAgentOutputMessageType,
-    AIAgentTextSection, AgentOutputImage, AgentOutputImageLayout, AgentOutputMermaidDiagram,
-    AgentOutputTable, AgentOutputTableRendering, DriveObjectPayload, FormattedTextLineWrapper,
-    MessageId, ProgrammingLanguage, RenderableAIError, ShellCommandDelay, SummarizationType,
-    WebSearchStatus, icons,
+    AIAgentAction, AIAgentAttachment, AIAgentInput, AIAgentOutputMessageType, AIAgentTextSection,
+    AgentOutputImage, AgentOutputImageLayout, AgentOutputMermaidDiagram, AgentOutputTable,
+    AgentOutputTableRendering, DriveObjectPayload, FormattedTextLineWrapper, MessageId,
+    ProgrammingLanguage, RenderableAIError, SummarizationType, WebSearchStatus, icons,
 };
 use crate::ai::blocklist::block::find::FindState;
 use crate::ai::blocklist::block::status_bar::BlocklistAIStatusBarAction;
@@ -92,15 +94,14 @@ use crate::notebooks::editor::{MarkdownTableAppearance, rich_text_styles};
 use crate::search::slash_command_menu::static_commands::commands;
 use crate::settings::{FontSettings, InputSettings};
 use crate::settings_view::SettingsSection;
+use crate::terminal;
+use crate::terminal::TerminalModel;
 use crate::terminal::find::TerminalFindModel;
 use crate::terminal::grid_renderer::{FOCUSED_MATCH_COLOR, MATCH_COLOR};
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::terminal::view::TerminalAction;
-use crate::terminal::{self, ShellLaunchData, TerminalModel};
 use crate::ui_components::avatar::{Avatar, AvatarContent};
-use crate::ui_components::blended_colors;
 use crate::ui_components::buttons::icon_button;
-use crate::ui_components::icons::Icon;
 use crate::util::link_detection::{DetectedLinksState, add_link_detection_mouse_interactions};
 use crate::workspace::WorkspaceAction;
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -232,7 +233,7 @@ pub struct ButtonProps<'a> {
 pub struct ForceRefreshButtonProps<'a> {
     pub button_handle: &'a MouseStateHandle,
     /// The block the force-refresh should target.
-    pub block_id: crate::terminal::model::block::BlockId,
+    pub block_id: warp_terminal::model::BlockId,
 }
 
 /// Names the model in a status message, keeping the trailing ellipsis at the end:
@@ -773,7 +774,7 @@ pub fn render_output_status_text(
     let internal_element = match label {
         MaybeShimmeringText::Static(text) => {
             let sub_text_color =
-                blended_colors::text_sub(appearance.theme(), appearance.theme().surface_1());
+                internal_colors::text_sub(appearance.theme(), appearance.theme().surface_1());
             Text::new(
                 text,
                 appearance.ui_font_family(),
@@ -816,7 +817,7 @@ fn render_image_source_link(props: ImageSourceLinkProps<'_>, app: &AppContext) -
     render_text_section_with_options(
         TextSectionProps {
             text: props.source,
-            text_color: blended_colors::text_sub(
+            text_color: internal_colors::text_sub(
                 Appearance::as_ref(app).theme(),
                 Appearance::as_ref(app).theme().surface_1(),
             ),
@@ -1020,7 +1021,7 @@ fn render_force_refresh_inline(
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
     let ui_builder = appearance.ui_builder().clone();
-    let sub_text_color = blended_colors::text_sub(theme, theme.surface_1());
+    let sub_text_color = internal_colors::text_sub(theme, theme.surface_1());
     let hovered_text_color: ColorU = theme.foreground().into();
     let font_family = appearance.ui_font_family();
     let font_size = appearance.monospace_font_size() - 2.;
@@ -2493,7 +2494,7 @@ fn render_visual_markdown_block<A: Action>(
         appearance.monospace_font_family(),
         appearance.monospace_font_size(),
     )
-    .with_color(blended_colors::text_sub(theme, theme.surface_2()))
+    .with_color(internal_colors::text_sub(theme, theme.surface_2()))
     .finish();
 
     let image = WarpImage::new(asset_source, CacheOption::BySize)
@@ -2594,7 +2595,7 @@ fn render_visual_card(
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
     let header_background = theme.surface_2();
-    let header_text_color = blended_colors::text_main(theme, header_background);
+    let header_text_color = internal_colors::text_main(theme, header_background);
     let header_icon = ConstrainedBox::new(icon.to_warpui_icon(header_text_color.into()).finish())
         .with_width(16.)
         .with_height(16.)
@@ -2870,7 +2871,7 @@ fn render_legacy_table_section(
         appearance.monospace_font_family(),
         appearance.monospace_font_size(),
     )
-    .with_color(blended_colors::text_main(theme, theme.surface_2()))
+    .with_color(internal_colors::text_main(theme, theme.surface_2()))
     .with_selection_color(if is_ai_input_enabled {
         theme.text_selection_as_context_color().into_solid()
     } else {
@@ -3112,7 +3113,7 @@ pub fn render_code_output_section<A: Action>(
             appearance.monospace_font_family(),
             appearance.monospace_font_size(),
         )
-        .with_color(blended_colors::text_sub(theme, theme.surface_3()))
+        .with_color(internal_colors::text_sub(theme, theme.surface_3()))
         .with_selection_color(if props.is_ai_input_enabled {
             theme.text_selection_as_context_color().into_solid()
         } else {
@@ -3431,7 +3432,7 @@ pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<d
                     appearance.monospace_font_family(),
                     appearance.monospace_font_size(),
                 )
-                .with_color(blended_colors::text_sub(
+                .with_color(internal_colors::text_sub(
                     appearance.theme(),
                     appearance.theme().surface_1(),
                 ))
@@ -3486,7 +3487,7 @@ fn render_invalid_api_key_error(
         appearance.ui_font_family(),
         14.,
     )
-    .with_color(blended_colors::text_sub(
+    .with_color(internal_colors::text_sub(
         appearance.theme(),
         appearance.theme().surface_1(),
     ))
@@ -3634,7 +3635,7 @@ pub(crate) fn render_debug_footer<V: View>(
             ..Default::default()
         };
         let submit_button_hover_style = UiComponentStyles {
-            background: Some(blended_colors::neutral_4(appearance.theme()).into()),
+            background: Some(internal_colors::neutral_4(appearance.theme()).into()),
             ..submit_button_style
         };
         Some(
@@ -3688,7 +3689,7 @@ pub(crate) fn render_debug_footer<V: View>(
         ..Default::default()
     };
     let copy_button_hover_style = UiComponentStyles {
-        background: Some(blended_colors::neutral_4(appearance.theme()).into()),
+        background: Some(internal_colors::neutral_4(appearance.theme()).into()),
         ..copy_button_style
     };
     let debug_info_for_copy = debug_info.clone();
@@ -3768,7 +3769,7 @@ pub fn render_user_avatar(
 ) -> Box<dyn Element> {
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
-    let background = avatar_color.unwrap_or_else(|| blended_colors::accent(theme).into());
+    let background = avatar_color.unwrap_or_else(|| internal_colors::accent(theme).into());
     let avatar = Avatar::new(
         profile_image_path
             .map(|url| AvatarContent::Image {
@@ -3782,7 +3783,7 @@ pub fn render_user_avatar(
             font_family_id: Some(appearance.ui_font_family()),
             font_size: Some(appearance.monospace_font_size() - 2.),
             background: Some(background.into()),
-            font_color: Some(blended_colors::text_main(theme, background)),
+            font_color: Some(internal_colors::text_main(theme, background)),
             border_radius: Some(CornerRadius::with_all(Radius::Percentage(50.))),
             ..Default::default()
         },
@@ -3964,7 +3965,7 @@ pub fn render_query_text(props: UserQueryProps<'_>, app: &AppContext) -> Text {
         appearance.monospace_font_size(),
     )
     .with_style(*props.font_properties)
-    .with_color(blended_colors::text_main(theme, theme.surface_1()))
+    .with_color(internal_colors::text_main(theme, theme.surface_1()))
     .with_selection_color(if props.is_ai_input_enabled {
         theme.text_selection_as_context_color().into_solid()
     } else {

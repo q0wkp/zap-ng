@@ -4,13 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ai::llm_id::LLMId;
+use ai_types::AIConversationId;
 use serde::Serialize;
 use warpui::{AppContext, SingletonEntity};
 
-use super::conversation::AIConversationId;
 use super::{AIAgentCitation, AIAgentExchangeId, ServerOutputId};
 use crate::CloudModel;
-use crate::ai::llms::LLMId;
 use crate::server::telemetry::AgentModeCitation as CitationForTelemetry;
 
 pub trait ForTelemetry {

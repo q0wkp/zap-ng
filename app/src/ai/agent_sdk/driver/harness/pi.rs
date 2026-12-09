@@ -4,13 +4,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow};
+use cloud_object_models::JSONTransportType;
 use serde_json::{Map, Value, json};
 use tempfile::Builder;
 use warp_managed_secrets::ManagedSecretValue;
 
 use super::JSONMCPServer;
 use super::json_utils::{read_json_file_or_default, write_json_file};
-use crate::ai::mcp::JSONTransportType;
 
 /// Pinned to the version baked into the sidecar image so a Pi found on `PATH` resolves the
 /// same adapter the sidecar ships.

@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: let an Agent item carry the CLI agent made the default, so new sessions launch it; renamed the Warp and Zap names to ZapNG.
 
+use warp_core::ui::appearance::Appearance;
 use warp_util::path::user_friendly_path;
 use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisSize,
@@ -14,7 +15,6 @@ use warpui::ui_components::button::{ButtonTooltipPosition, ButtonVariant};
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{AppContext, Element, SingletonEntity};
 
-use crate::appearance::Appearance;
 use crate::settings::ai::DefaultSessionMode;
 use crate::tab_configs::TabConfig;
 use crate::terminal::CLIAgent;

@@ -4,12 +4,12 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warp_cli::agent::Harness;
+use warp_terminal::shell::ShellType;
 
 use super::{
     build_local_claude_child_command, build_local_opencode_child_command,
     normalize_local_child_harness, validate_local_harness_shell,
 };
-use crate::terminal::shell::ShellType;
 
 #[test]
 fn normalize_local_child_harness_accepts_supported_aliases() {

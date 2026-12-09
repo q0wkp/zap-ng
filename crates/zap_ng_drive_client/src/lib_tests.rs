@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use cloud_objects::auth::UserUid;
+use cloud_objects::auth::user_uid::UserUid;
 use zap_ng_sync::store::Listed;
 use zap_ng_sync::store::memory::MemoryStore;
 

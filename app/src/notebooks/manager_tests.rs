@@ -6,6 +6,7 @@
 
 use std::sync::mpsc;
 
+use cloud_objects::cloud_object::Owner;
 use warp_core::ui::appearance::Appearance;
 use warpui::platform::WindowStyle;
 use warpui::{AddSingletonModel, App, EntityId, ModelHandle, ViewContext, ViewHandle};
@@ -13,7 +14,6 @@ use warpui::{AddSingletonModel, App, EntityId, ModelHandle, ViewContext, ViewHan
 use super::NotebookManager;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::auth::{AuthManager, AuthStateProvider};
-use crate::cloud_object::Owner;
 use crate::cloud_object::model::actions::ObjectActions;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::CloudViewModel;

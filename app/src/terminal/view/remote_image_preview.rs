@@ -13,9 +13,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use ::remote_server::manager::RemoteServerManager;
 use instant::Instant;
 use remote_server::proto::{ImageFileVersion, read_image_thumbnail_response};
-use warp_core::HostId;
+use warp_util::host_id::HostId;
 use warpui::assets::asset_cache::{AssetCache, AssetSource};
 use warpui::r#async::Timer;
 use warpui::image_cache::ImageType;
@@ -25,7 +26,6 @@ use super::TerminalView;
 use super::tooltips::{
     IMAGE_PREVIEW_MAX_HEIGHT, IMAGE_PREVIEW_MAX_WIDTH, LinkImagePreview, image_preview_size,
 };
-use crate::remote_server::manager::RemoteServerManager;
 
 /// How long a thumbnail is kept after it was last shown.
 const THUMBNAIL_TIME_TO_LIVE: Duration = Duration::from_secs(24 * 60 * 60);

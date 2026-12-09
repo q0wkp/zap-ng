@@ -1,4 +1,5 @@
-use settings::{Setting, SettingsValue};
+use ::settings::Setting;
+use settings_value::SettingsValue;
 use strum::IntoEnumIterator;
 use warp_cli::agent::Harness;
 use warpui::{App, EntityId, SingletonEntity};

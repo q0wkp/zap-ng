@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use secret_redaction::SecretLevel;
 use string_offset::StringRange;
-pub use warp_terminal::model::secrets::*;
 use warpui::EntityId;
 
 use crate::ai::blocklist::block::TextLocation;

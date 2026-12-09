@@ -7,6 +7,8 @@
 /// Common functionality used across different AI Assistant components.
 use markdown_parser::{CodeBlockText, FormattedText, FormattedTextLine, parse_markdown};
 use pathfinder_color::ColorU;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, HighlightedHyperlink, Icon,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
@@ -19,8 +21,6 @@ use warpui::{AppContext, Element, ModelHandle};
 use super::panel::AIAssistantAction;
 use super::requests::Requests;
 use super::transcript::CodeBlockMouseStateHandles;
-use crate::appearance::Appearance;
-use crate::ui_components::blended_colors;
 
 const SQUARE_ALERT_SVG_PATH: &str = "bundled/svg/alert-square.svg";
 const TRIANGLE_ALERT_SVG_PATH: &str = "bundled/svg/alert-triangle.svg";
@@ -317,7 +317,7 @@ pub fn render_request_limit_info(
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     let text_color: ColorU =
-        blended_colors::text_sub(appearance.theme(), appearance.theme().background());
+        internal_colors::text_sub(appearance.theme(), appearance.theme().background());
 
     let num_requests_used = request_model.as_ref(app).num_requests_used();
     let num_requests_remaining = request_model.as_ref(app).num_remaining_reqs();

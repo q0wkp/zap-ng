@@ -9,21 +9,19 @@
 use std::collections::HashMap;
 use std::future::Future;
 
+use ai_types::AIConversationId;
 use chrono::TimeZone;
 use futures::FutureExt;
 use itertools::Itertools as _;
-use persistence::model::AgentConversationRecord;
+use persistence::model::{
+    AgentConversation, AgentConversationData, AgentConversationRecord, AgentConversationSummary,
+};
 
 use super::{AIConversationMetadata, BlocklistAIHistoryModel, MAX_HISTORICAL_CONVERSATIONS};
 use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::agent::conversation::{
-    AIConversation, AIConversationId, ServerAIConversationMetadata,
-};
+use crate::ai::agent::conversation::{AIConversation, ServerAIConversationMetadata};
 #[cfg(feature = "local_fs")]
 use crate::persistence::agent::read_agent_conversation_by_id;
-use crate::persistence::model::{
-    AgentConversation, AgentConversationData, AgentConversationSummary,
-};
 use crate::terminal::model::block::SerializedBlock;
 
 /// A conversation transcript from a CLI agent harness (e.g. Claude Code).

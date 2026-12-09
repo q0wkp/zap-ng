@@ -3,6 +3,9 @@
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use thousands::Separable;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
     Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
@@ -14,9 +17,6 @@ use super::render_context_window_usage_icon;
 use crate::ai::agent::request_metadata::{
     RequestMetadataRecord, TurnPanelData, TurnSummary, summarize_turn,
 };
-use crate::appearance::Appearance;
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
 
 /// A single label/value pair rendered as a row in the panel's shared label/value columns.
 type LabelValueRow = (Box<dyn Element>, Box<dyn Element>);
@@ -106,12 +106,12 @@ impl RequestMetadataTurnView {
             weight: warpui::fonts::Weight::Bold,
             ..Default::default()
         })
-        .with_color(blended_colors::text_main(theme, background))
+        .with_color(internal_colors::text_main(theme, background))
         .finish();
 
         let close_icon_size = font_size;
         let close_button = Hoverable::new(self.close_button_mouse_state.clone(), {
-            let icon_color = blended_colors::text_sub(theme, background);
+            let icon_color = internal_colors::text_sub(theme, background);
             move |state| {
                 let mut container = Container::new(
                     ConstrainedBox::new(Icon::X.to_warpui_icon(icon_color.into()).finish())
@@ -122,7 +122,7 @@ impl RequestMetadataTurnView {
                 .with_uniform_padding(2.);
                 if state.is_hovered() {
                     container = container
-                        .with_background(blended_colors::neutral_4(appearance.theme()))
+                        .with_background(internal_colors::neutral_4(appearance.theme()))
                         .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
                 }
                 container.finish()
@@ -152,7 +152,7 @@ impl RequestMetadataTurnView {
             appearance.overline_font_family(),
             header_font_size,
         )
-        .with_color(blended_colors::text_disabled(theme, theme.surface_2()))
+        .with_color(internal_colors::text_disabled(theme, theme.surface_2()))
         .soft_wrap(false)
         .finish()
     }
@@ -161,7 +161,7 @@ impl RequestMetadataTurnView {
         let charge = &self.summary.model_charges[index];
         let font_size = appearance.ui_font_size() + 1.;
         let theme = appearance.theme();
-        let text_color = blended_colors::text_main(theme, theme.surface_2());
+        let text_color = internal_colors::text_main(theme, theme.surface_2());
         let row_state = &self.model_rows[index];
         let expanded = row_state.expanded;
 
@@ -270,7 +270,7 @@ impl RequestMetadataTurnView {
             weight: warpui::fonts::Weight::Bold,
             ..Default::default()
         })
-        .with_color(blended_colors::text_main(theme, theme.surface_2()))
+        .with_color(internal_colors::text_main(theme, theme.surface_2()))
         .finish();
         (
             Self::render_section_header(
@@ -285,7 +285,7 @@ impl RequestMetadataTurnView {
         let usage = self.summary.context_window_usage?;
         let font_size = appearance.ui_font_size() + 2.;
         let theme = appearance.theme();
-        let text_color = blended_colors::text_main(theme, theme.surface_2());
+        let text_color = internal_colors::text_main(theme, theme.surface_2());
 
         let label = Text::new(
             crate::t!("ai-usage-turn-context-window-usage"),
@@ -575,7 +575,7 @@ fn render_label_text_sized(
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
     Text::new(text.to_string(), appearance.ui_font_family(), font_size)
-        .with_color(blended_colors::text_sub(theme, theme.surface_2()))
+        .with_color(internal_colors::text_sub(theme, theme.surface_2()))
         .finish()
 }
 
@@ -592,7 +592,7 @@ fn render_indented_label_text(
 fn render_value_text(text: String, font_size: f32, appearance: &Appearance) -> Box<dyn Element> {
     let theme = appearance.theme();
     Text::new(text, appearance.ui_font_family(), font_size)
-        .with_color(blended_colors::text_main(theme, theme.surface_2()))
+        .with_color(internal_colors::text_main(theme, theme.surface_2()))
         .finish()
 }
 

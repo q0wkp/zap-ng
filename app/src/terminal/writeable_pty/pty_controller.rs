@@ -8,29 +8,31 @@ use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+use ai::agent::action::AIAgentPtyWriteMode;
 use async_channel::{Receiver, Sender};
 use parking_lot::FairMutex;
 use thiserror::Error;
 use warp_completer::meta::Span;
 #[cfg(feature = "local_fs")]
 use warp_errors::report_error;
+use warp_terminal::bootstrap::script_for_shell;
+use warp_terminal::model::ansi::Handler;
+use warp_terminal::model::completions::ShellCompletion;
+use warp_terminal::model::escape_sequences;
+use warp_terminal::shell::ShellType;
+use warp_terminal::writeable_pty::Message;
 use warp_util::path::ShellFamily;
 use warpui::r#async::block_on;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
-use super::Message;
 use crate::SessionSettings;
-use crate::ai::agent::AIAgentPtyWriteMode;
 use crate::terminal::input::CommandExecutionSource;
 use crate::terminal::line_editor_status::{LineEditorStatus, LineEditorStatusEvent};
-use crate::terminal::model::ansi::Handler;
-use crate::terminal::model::completions::ShellCompletion;
+use crate::terminal::model::StartCommandOutcome;
 use crate::terminal::model::session::{
     ExecutorCommandEvent, InBandCommandCancelledEvent, SessionInfo, Sessions,
 };
-use crate::terminal::model::{StartCommandOutcome, escape_sequences};
 use crate::terminal::model_events::{AnsiHandlerEvent, ModelEvent, ModelEventDispatcher};
-use crate::terminal::shell::ShellType;
 use crate::terminal::view::LINEFEED_REGEX;
 #[cfg(not(target_family = "wasm"))]
 use crate::terminal::writeable_pty::bootstrap_file::TempBootstrapFile;
@@ -335,7 +337,7 @@ impl<T: EventLoopSender> PtyController<T> {
     ) {
         let shell_type = pending_session_info.shell.shell_type();
 
-        let bootstrap = bootstrap::script_for_shell(shell_type, &crate::ASSETS);
+        let bootstrap = script_for_shell(shell_type, &crate::ASSETS);
         self.write_bootstrap_script_to_shell(pending_session_info, ctx, shell_type, bootstrap);
     }
 

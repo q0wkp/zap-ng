@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use std::sync::mpsc::SyncSender;
 
 use chrono::Utc;
+use persistence::model::Project;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 use crate::persistence::ModelEvent;
-use crate::persistence::model::Project;
 use crate::report_error;
 
 #[derive(Debug)]

@@ -23,8 +23,9 @@ use futures_lite::future;
 use instant::Instant;
 use nix::errno::Errno;
 use nix::unistd::{fchown, getgid, getuid};
+use warp_core::channel::{Channel, ChannelState};
 use warp_core::macos::get_bundle_path;
-use warp_core::safe_error;
+use warp_core::{safe_error, safe_info};
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use super::{
@@ -32,8 +33,7 @@ use super::{
 };
 use crate::appearance::AppearanceManager;
 use crate::autoupdate::{AutoupdateStage, AutoupdateState};
-use crate::channel::{Channel, ChannelState};
-use crate::{report_error, safe_info};
+use crate::report_error;
 
 // Relative path to the directory containing old executables from before an autoupdate.
 //

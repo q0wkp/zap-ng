@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use ai::LLMId;
+use ai::llm_id::LLMId;
 use cloud_objects::cloud_object::{
     GenericCloudObject, GenericServerObject, GenericStringModel, JsonObjectType,
 };
@@ -9,7 +9,7 @@ use lazy_static::lazy_static;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use warp_core::channel::ChannelState;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 
 use crate::prompt_overrides::PromptOverrides;
 use crate::{JsonModel, JsonSerializer};

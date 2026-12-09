@@ -5,8 +5,8 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use url::Url;
+use warp_core::channel::ChannelState;
 
-use crate::ChannelState;
 use crate::cloud_object::extract_server_id_and_object_type_from_warp_drive_link;
 use crate::drive::OpenWarpDriveObjectArgs;
 

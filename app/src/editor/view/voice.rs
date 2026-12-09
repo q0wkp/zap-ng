@@ -4,11 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: made cancelling a voice session also abort the recording's pending callback, not only the transcription; renamed the Warp and Zap names to ZapNG.
 
+use input_classifier::InputType;
 use settings::Setting as _;
 use voice_input::{StartListeningError, VoiceInput, VoiceSessionResult};
 use warp_core::send_telemetry_from_ctx;
-use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons;
 use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill};
 use warpui::r#async::SpawnedFutureHandle;
 use warpui::elements::{Container, CornerRadius, Icon, Radius};
 use warpui::platform::Cursor;
@@ -17,15 +20,11 @@ use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{AppContext, Element, SingletonEntity, ViewContext, ViewHandle, elements};
 
 use super::{EditorAction, EditorView, VoiceTranscriber, VoiceTranscriptionOptions};
-use crate::ai::blocklist::InputType;
-use crate::appearance::Appearance;
 use crate::editor::EditorElement;
 use crate::report_error;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{AISettings, VoiceInputToggleKey};
-use crate::themes::theme::Fill;
 use crate::ui_components::buttons::{icon_button, icon_button_with_color};
-use crate::ui_components::icons;
 use crate::view_components::{FeaturePopup, NewFeaturePopupLabel};
 use crate::voice::transcriber::TranscribeError;
 use crate::workspace::ToastStack;
@@ -532,7 +531,7 @@ impl EditorView {
 
     fn render_voice_transcription_button_tooltip(
         &self,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
         app: &AppContext,
     ) -> Box<dyn FnOnce() -> Box<dyn Element>> {
         let tooltip_background = appearance.theme().surface_1().into_solid();
@@ -579,7 +578,7 @@ impl EditorView {
     pub(super) fn render_voice_transcription_button(
         &self,
         icon_size: f32,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
         let mut button = if voice_input::VoiceInput::handle(app)

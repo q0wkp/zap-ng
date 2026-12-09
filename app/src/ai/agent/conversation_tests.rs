@@ -6,11 +6,14 @@
 
 use std::collections::HashMap;
 
-use warp_core::features::FeatureFlag;
+use ai_types::AIConversationId;
+use persistence::model::AgentConversationData;
+use warp_features::FeatureFlag;
 use warp_multi_agent_api as api;
+use warp_terminal::model::BlockId;
 
 use super::{
-    AIConversation, AIConversationAutoexecuteMode, AIConversationId, ConversationDriver, TaskId,
+    AIConversation, AIConversationAutoexecuteMode, ConversationDriver, TaskId,
     UpdateConversationError, artifact_from_fork_proto,
 };
 use crate::ai::artifacts::Artifact;
@@ -21,8 +24,6 @@ use crate::ai::byop_readiness::{
     RepairStateStatus, ToolCallKey,
 };
 use crate::persistence::ModelEvent;
-use crate::persistence::model::AgentConversationData;
-use crate::terminal::model::BlockId;
 use crate::terminal::model::block::{
     AgentInteractionMetadata, AgentViewVisibility, SerializedAIMetadata, SerializedBlock,
 };

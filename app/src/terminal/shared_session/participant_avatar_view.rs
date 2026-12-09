@@ -7,6 +7,8 @@
 use instant::Duration;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::accessibility::AccessibilityContent;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::elements::{
@@ -22,13 +24,11 @@ use warpui::{
 };
 
 use super::render_util::non_hoverable_participant_avatar;
-use crate::appearance::Appearance;
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
 use crate::pane_group::PaneHeaderAction;
 use crate::terminal::shared_session::protocol::{ParticipantId, ParticipantInfo, Role};
 use crate::terminal::view::TerminalAction;
 use crate::ui_components::buttons::icon_button;
-use crate::ui_components::icons::Icon;
 
 #[derive(Debug, Clone)]
 pub enum HoveredElement {

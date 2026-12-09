@@ -20,19 +20,20 @@ use std::{
     time::Duration,
 };
 
+use ::remote_server::manager::RemoteServerManager;
 use ai::diff_validation::DiffType;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-use remote_server::manager::RemoteServerManager;
 use vim::vim::{MotionType, VimMode};
 use warp_core::r#async::debounce;
-use warp_core::features::FeatureFlag;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
 use warp_editor::content::buffer::InitialBufferState;
 use warp_editor::render::model::LineCount;
+use warp_features::FeatureFlag;
 use warp_util::content_version::ContentVersion;
 use warp_util::file::{FileId, FileLoadError, FileSaveError};
+use warp_util::local_or_remote_path::LocalOrRemotePath as BufferFileLocation;
 use warp_util::path::to_relative_path;
 use warp_util::sync::Condition;
 use warpui::elements::{
@@ -53,7 +54,6 @@ use warpui::{
 };
 
 use crate::code::SaveOutcome;
-use crate::code::buffer_location::LocalOrRemotePath as BufferFileLocation;
 use crate::code::editor::EditorReviewComment;
 use crate::code::footer::{CodeFooterView, CodeFooterViewEvent};
 use crate::code::global_buffer_model::{BufferState, GlobalBufferModel, GlobalBufferModelEvent};
@@ -574,7 +574,7 @@ impl LocalCodeEditorView {
         let language_path = std::path::PathBuf::from(remote_path.path.as_str());
         let buffer_state = GlobalBufferModel::handle(ctx).update(ctx, |model, ctx| {
             model.open(
-                crate::code::buffer_location::LocalOrRemotePath::Remote(remote_path.clone()),
+                warp_util::local_or_remote_path::LocalOrRemotePath::Remote(remote_path.clone()),
                 ctx,
             )
         });

@@ -1,5 +1,5 @@
 use instant::Instant;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 
 use super::telemetry::{LifecycleRecoveryRecord, LifecycleTelemetryLimiter};
 use super::transition::{

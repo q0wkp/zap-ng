@@ -20,6 +20,7 @@ use string_offset::CharOffset;
 use vec1::{Vec1, vec1};
 use vim::vim::{Direction, InsertPosition, VimMode, VimModel, VimState, VimSubscriber};
 use warp_core::platform::SessionPlatform;
+use warp_core::ui::appearance::Appearance;
 use warp_editor::content::buffer::{
     Buffer, BufferEditAction, EditOrigin, InitialBufferState, ToBufferCharOffset as _,
     ToBufferPoint,
@@ -37,6 +38,7 @@ use warp_editor::render::model::{
     ExpansionType, LineCount, ParagraphStyles, RichTextStyles,
 };
 use warp_editor::search::{MATCH_FILL, SELECTED_MATCH_FILL, SearchEvent, Searcher};
+use warp_features::FeatureFlag;
 use warp_util::content_version::ContentVersion;
 use warp_util::standardized_path::StandardizedPath;
 use warpui::elements::new_scrollable::{
@@ -58,7 +60,6 @@ use warpui::{
     SingletonEntity, View, ViewContext, ViewHandle, WeakViewHandle, WindowId,
 };
 
-use crate::appearance::Appearance;
 use crate::code::editor::EditorReviewComment;
 use crate::code::editor::comment_editor::{CommentEditor, CommentEditorEvent};
 use crate::code::editor::comments::PendingComment;
@@ -78,7 +79,6 @@ use crate::code::editor::scroll::{ScrollPosition, ScrollTrigger, ScrollWheelBeha
 use crate::code::{NoopCommentEditorProvider, ShowCommentEditorProvider};
 use crate::code_review::comments::{CommentId, CommentOrigin};
 use crate::editor::InteractionState;
-use crate::features::FeatureFlag;
 use crate::notebooks::editor::rich_text_styles;
 use crate::settings::{AppEditorSettings, CodeEditorLineNumberMode, FontSettings};
 use crate::view_components::find::FindDirection;

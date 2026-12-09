@@ -11,18 +11,22 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use ai::skills::SkillPathOrigin;
+use ai_types::{AIAgentActionId, AIConversationId, AmbientAgentTaskId, TaskId};
 use anyhow::anyhow;
 use chrono::{DateTime, Local, NaiveDateTime};
 #[cfg(feature = "local_fs")]
 use diesel::SqliteConnection;
 use itertools::Itertools as _;
+use persistence::model::{AgentConversation, AgentConversationData};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use warp_core::ui::icons::Icon;
 use warp_multi_agent_api::client_action::{Action, StartNewConversation};
 use warp_multi_agent_api::message::tool_call::Tool;
 use warp_multi_agent_api::response_event::stream_finished::{
     ConversationUsageMetadata, TokenUsage,
 };
+use warp_terminal::model::BlockId;
 use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::RequestInput;
@@ -30,17 +34,13 @@ use super::controller::response_stream::ResponseStreamId;
 use super::persistence::{PersistedAIInput, PersistedAIInputType};
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::{
-    AIConversation, AIConversationId, ConversationDriver, ConversationStatus,
-    UpdateConversationError,
+    AIConversation, ConversationDriver, ConversationStatus, UpdateConversationError,
 };
-use crate::ai::agent::task::TaskId;
 use crate::ai::agent::task::helper::{MessageExt, ToolCallExt};
 use crate::ai::agent::{
-    AIAgentActionId, AIAgentExchange, AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus,
-    CancellationReason, FinishedAIAgentOutput, MessageId, RenderableAIError, RequestCost,
-    Suggestions,
+    AIAgentExchange, AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus, CancellationReason,
+    FinishedAIAgentOutput, MessageId, RenderableAIError, RequestCost, Suggestions,
 };
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::artifacts::Artifact;
 use crate::ai::byop_readiness::{
     RepairRecord, RepairSource, RepairState, RepairStateStatus, ToolCallKey,
@@ -48,12 +48,9 @@ use crate::ai::byop_readiness::{
 use crate::ai::document::ai_document_model::AIDocumentModel;
 use crate::input_suggestions::HistoryOrder;
 use crate::persistence::ModelEvent;
-use crate::persistence::model::{AgentConversation, AgentConversationData};
 #[cfg(feature = "local_fs")]
 use crate::persistence::{database_file_path, establish_ro_connection};
-use crate::terminal::model::block::BlockId;
 use crate::terminal::view::blocklist_filter;
-use crate::ui_components::icons::Icon;
 use crate::{GlobalResourceHandlesProvider, report_error};
 
 mod conversation_loader;
@@ -1026,7 +1023,7 @@ impl BlocklistAIHistoryModel {
         &mut self,
         conversation_id: AIConversationId,
         run_id: String,
-        task_id: Option<crate::ai::ambient_agents::AmbientAgentTaskId>,
+        task_id: Option<ai_types::AmbientAgentTaskId>,
         terminal_surface_id: EntityId,
         ctx: &mut ModelContext<Self>,
     ) {

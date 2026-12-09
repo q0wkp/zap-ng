@@ -7,23 +7,22 @@
 use std::ops::Deref;
 
 use serde::{Serialize, Serializer};
+use warp_terminal::model::grid::grid_handler::Link;
+use warp_terminal::model::index::Point;
+use warp_terminal::model::secrets::RespectObfuscatedSecrets;
 use warpui::ViewContext;
 use warpui::platform::Cursor;
 
 use crate::terminal::TerminalModel;
-use crate::terminal::model::RespectObfuscatedSecrets;
-use crate::terminal::model::grid::grid_handler::Link;
-use crate::terminal::model::index::Point;
 use crate::terminal::model::terminal_model::{WithinBlock, WithinModel};
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
-        use crate::{
-            terminal::model::grid::grid_handler,
-            terminal::ShellLaunchData,
-            util::file::{FileLink, absolute_path_if_valid, ShellPathType},
-            util::openable_file_type::FileTarget,
-        };
+
+        use warp_terminal::model::grid::grid_handler;
+        use warp_terminal::shell::ShellLaunchData;
+        use crate::util::file::{FileLink, absolute_path_if_valid, ShellPathType};
+        use crate::util::openable_file_type::FileTarget;
         use std::path::PathBuf;
         use unicode_general_category::{get_general_category, GeneralCategory};
         use unicode_width::UnicodeWidthChar;
@@ -581,15 +580,14 @@ impl super::TerminalView {
     /// 一律返回 `false`,即保持本地行为完全不变。
     fn session_is_remote(
         &self,
-        session_id: Option<crate::terminal::model::session::SessionId>,
+        session_id: Option<warp_core::SessionId>,
         ctx: &warpui::AppContext,
     ) -> bool {
         #[cfg(all(feature = "local_tty", not(target_family = "wasm")))]
         {
+            use ::remote_server::manager::RemoteServerManager;
+            use warp_features::FeatureFlag;
             use warpui::SingletonEntity as _;
-
-            use crate::features::FeatureFlag;
-            use crate::remote_server::manager::RemoteServerManager;
 
             if FeatureFlag::SshRemoteServer.is_enabled()
                 && let Some(session_id) = session_id
@@ -619,16 +617,16 @@ impl super::TerminalView {
     ))]
     fn remote_dir_listing_context(
         &mut self,
-        session_id: crate::terminal::model::session::SessionId,
+        session_id: warp_core::SessionId,
         cwd: &str,
         ctx: &mut ViewContext<Self>,
     ) -> crate::util::file::LinkValidationContext {
         use std::path::PathBuf;
         use std::sync::Arc;
 
+        use ::remote_server::manager::RemoteServerManager;
         use warpui::SingletonEntity as _;
 
-        use crate::remote_server::manager::RemoteServerManager;
         use crate::util::file::{LinkValidationContext, RemoteDirListing};
 
         let cwd_path = PathBuf::from(cwd);
@@ -666,7 +664,7 @@ impl super::TerminalView {
         ctx.spawn(
             async move { client.list_directory(cwd_for_request).await },
             move |me, result, ctx| {
-                use crate::remote_server::proto::list_directory_response;
+                use ::remote_server::proto::list_directory_response;
 
                 // 拉取期间用户可能已经切换 cwd / 清空缓存,只有占位还在才写入。
                 if !me.remote_dir_listing_cache.contains_key(&key_for_store) {

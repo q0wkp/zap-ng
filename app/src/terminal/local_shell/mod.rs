@@ -13,13 +13,13 @@ use anyhow::{Result, anyhow};
 use command::r#async::Command;
 #[cfg(feature = "local_tty")]
 use futures::future::{BoxFuture, FutureExt};
+use warp_terminal::local_tty::shell::ShellStarter;
+use warp_terminal::shell::ShellType;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use super::local_tty::shell::ShellStarter;
-#[cfg(feature = "local_tty")]
-use super::model::session::LocalCommandExecutor;
-use super::shell::ShellType;
 use crate::terminal::available_shells::AvailableShells;
+#[cfg(feature = "local_tty")]
+use crate::terminal::model::session::LocalCommandExecutor;
 
 #[derive(Debug)]
 pub enum LocalShellState {

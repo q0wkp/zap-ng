@@ -14,22 +14,26 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use ai::llm_id::LLMId;
 use ai::skills::{parse_skills_dirs_env, read_skills_for_skills_dirs, resolve_skills_dirs};
+use ai_types::{AIConversationId, AmbientAgentTaskId};
 use anyhow::Context as _;
+use cloud_objects::ids::{ServerId, SyncId};
 use futures::FutureExt as _;
 use futures::channel::oneshot;
 use futures::future::FusedFuture;
 use oneshot::{Canceled, Receiver};
 use warp_cli::agent::{Harness, HarnessTransport, OutputFormat};
 use warp_cli::mcp::MCPSpec;
-use warp_core::features::FeatureFlag;
 use warp_core::{safe_debug, safe_error, safe_info};
 use warp_errors::{report_error, report_if_error};
+use warp_features::FeatureFlag;
 use warp_managed_secrets::ManagedSecretValue;
+use warp_terminal::model::BlockId;
 use warpui::r#async::{FutureExt, TimeoutError};
-use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
-use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
+use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::agent::{
     AIAgentExchange, AIAgentInput, AIAgentOutput, AIAgentOutputStatus, CancellationReason,
     FinishedAIAgentOutput, RenderableAIError, TransientNetworkErrorKind,
@@ -43,7 +47,7 @@ use crate::ai::agent_sdk::driver::harness::{
     task_env_vars,
 };
 use crate::ai::ambient_agents::{
-    AmbientAgentTaskId, AmbientConversationStatus, conversation_output_status_from_conversation,
+    AmbientConversationStatus, conversation_output_status_from_conversation,
 };
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::hooks::turn::ended_turn_stops_settled;
@@ -52,19 +56,18 @@ use crate::ai::blocklist::{
     QueuedQueryModel,
 };
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::ai::llms::{LLMId, LLMPreferences};
+use crate::ai::llms::LLMPreferences;
 use crate::ai::skills::SkillManager;
 use crate::auth::AuthStateProvider;
-use crate::server::ids::{ServerId, SyncId};
 use crate::terminal::cli_agent_sessions::plugin_manager::{
     CliAgentPluginManager, PluginInstallError, plugin_manager_for,
 };
 use crate::terminal::cli_agent_sessions::{
     CLIAgentSessionStatus, CLIAgentSessionsModel, CLIAgentSessionsModelEvent,
 };
-use crate::terminal::model::BlockId;
 
 pub(crate) mod harness;
+mod harness_outcome;
 mod harness_output_monitor;
 pub(crate) mod hooks;
 pub(crate) mod mcp_startup;
@@ -434,6 +437,8 @@ pub enum AgentDriverError {
         exit_code: i32,
         output: Option<String>,
     },
+    #[error("Harness '{harness}' conversation could not be saved. Follow-ups may be unavailable.")]
+    HarnessConversationSaveFailed { harness: String, detail: String },
     #[error("Harness '{harness}' setup failed: {reason}")]
     HarnessSetupFailed { harness: String, reason: String },
     #[error("Harness '{harness}' config setup failed")]
@@ -633,6 +638,17 @@ impl AgentDriver {
         {
             log::info!("Ending the external harness run because the conversation left it");
         }
+    }
+
+    /// Releases the native conversation bound to the driver's terminal, tolerating a window
+    /// that has already closed: a run can finish after the person closes its pane.
+    fn release_native_prompt_conversation(me: &Self, ctx: &mut AppContext) {
+        let terminal = me.terminal_driver.as_ref(ctx).terminal_view().clone();
+        let _ = terminal.try_update(ctx, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.unbind_native_prompt_conversation(ctx);
+            });
+        });
     }
 
     /// How long this run stays alive after a completed turn, for tests that assert how the
@@ -905,17 +921,7 @@ impl AgentDriver {
                 // The run is over: release the native conversation and drop any prompt that
                 // never made it out, so a later local queue against it is not blocked.
                 foreground
-                    .spawn(|me, ctx| {
-                        me.terminal_driver
-                            .as_ref(ctx)
-                            .terminal_view()
-                            .as_ref(ctx)
-                            .ai_controller()
-                            .clone()
-                            .update(ctx, |controller, ctx| {
-                                controller.unbind_native_prompt_conversation(ctx)
-                            });
-                    })
+                    .spawn(|me, ctx| Self::release_native_prompt_conversation(me, ctx))
                     .await?;
 
                 // Pause before returning to make sure that all conversation events are transmitted before the session is closed.
@@ -1454,12 +1460,15 @@ impl AgentDriver {
         };
         // Final save after the command finishes.
         log::debug!("Triggering final save of harness conversation data");
-        report_if_error!(
-            runner
-                .save_conversation(SavePoint::Final, foreground)
-                .await
-                .context("Failed to save harness conversation (final)")
-        );
+        let final_save_result = runner
+            .save_conversation(SavePoint::Final, foreground)
+            .await
+            .context("Failed to save harness conversation (final)")
+            .map_err(|error| {
+                let error = harness_outcome::final_save_error(&harness_name, error);
+                log::warn!("Harness final conversation save failed: {error:?}");
+                error
+            });
         report_if_error!(
             runner
                 .cleanup(foreground)
@@ -1467,27 +1476,13 @@ impl AgentDriver {
                 .context("Failed to clean up harness runtime state")
         );
 
-        // A runtime failure detected mid-run takes precedence over the
-        // harness's own exit code: surface the actionable detail rather
-        // than a generic "exit code N".
-        if let Some(error) = detected_runtime_failure {
-            return Err(AgentDriverError::HarnessRuntimeFailureDetected {
-                harness: harness_name,
-                pattern: error.pattern,
-                excerpt: error.excerpt,
-            });
-        }
-
-        let exit_code = command_result?;
-        log::debug!("Agent harness exited with status {exit_code}");
-        if exit_code.was_successful() {
-            Ok(())
-        } else {
-            Err(AgentDriverError::HarnessCommandFailed {
-                exit_code: exit_code.value(),
-                output: failure_output,
-            })
-        }
+        harness_outcome::finish_harness_run(
+            harness_name,
+            command_result,
+            failure_output,
+            detected_runtime_failure,
+            final_save_result,
+        )
     }
 
     async fn fetch_harness_failure_output(

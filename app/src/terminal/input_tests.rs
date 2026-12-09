@@ -11,7 +11,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use ai::llm_id::LLMId;
+use ai_types::{AIAgentActionId, TaskId};
 use chrono::Local;
+use cloud_object_models::{
+    AIFact, AIMemory, Argument, ArgumentType, CloudAIFact, CloudAIFactModel, CloudNotebook,
+    CloudNotebookModel, CloudWorkflow, CloudWorkflowModel, Workflow,
+};
+use cloud_objects::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType, Owner};
+use cloud_objects::ids::ClientId;
 use fuzzy_match::FuzzyMatchResult;
 use repo_metadata::RepoMetadataModel;
 use repo_metadata::repositories::DetectedRepositories;
@@ -25,30 +33,36 @@ use warp_completer::completer::{
     SuggestionResults, SuggestionType,
 };
 use warp_completer::meta::Span;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_terminal::local_tty::shell::ShellStarter;
+use warp_terminal::model::ansi::{
+    CommandFinishedValue, CompletionMetadata, Handler, PrecmdValue, PromptMetadata,
+};
+use warp_terminal::model::grid::Dimensions as _;
+use warp_terminal::model::index::Side;
+use warp_terminal::model::{BlockId, BlockIndex};
+use warp_terminal::shell::{Shell, ShellType};
 use warp_util::standardized_path::StandardizedPath;
 use warp_util::user_input::UserInput;
 use warpui::platform::WindowStyle;
 use warpui::text::SelectionType;
+use warpui::text::point::Point;
 use warpui::{App, ReadModel, SingletonEntity, UpdateView, WindowId};
 use watcher::HomeDirectoryWatcher;
-use workflows::workflow::{Argument, ArgumentType, Workflow};
-use workflows::{CloudWorkflow, CloudWorkflowModel};
 
 use super::*;
 use crate::ai::AIRequestUsageModel;
 use crate::ai::agent::conversation::ConversationStatus;
-use crate::ai::agent::task::TaskId;
 use crate::ai::agent::{
-    AIAgentActionId, AIAgentExchange, AIAgentInput, AIAgentOutputStatus, DriveObjectPayload,
-    ImageContext, UserQueryMode,
+    AIAgentExchange, AIAgentInput, AIAgentOutputStatus, DriveObjectPayload, ImageContext,
+    UserQueryMode,
 };
 use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::blocklist::{
     AIQueryHistory, BlocklistAIPermissions, PendingAttachment, ResponseStreamId,
 };
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::ai::facts::{AIFact, AIMemory, CloudAIFact, CloudAIFactModel};
-use crate::ai::llms::{LLMId, LLMPreferences};
+use crate::ai::llms::LLMPreferences;
 use crate::ai::mcp::gallery::MCPGalleryManager;
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManager;
 use crate::ai::restored_conversations::RestoredAgentConversations;
@@ -56,17 +70,14 @@ use crate::ai::skills::SkillManager;
 use crate::auth::{AuthManager, AuthStateProvider};
 use crate::changelog_model::ChangelogModel;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType, Owner};
 use crate::context_chips::prompt::Prompt;
-use crate::editor::{DisplayPoint, EditorAction, Point, TextStyleOperation};
+use crate::editor::{DisplayPoint, EditorAction, TextStyleOperation};
 use crate::input_suggestions::{HistoryOrder, Item};
 use crate::network::NetworkStatus;
-use crate::notebooks::{CloudNotebook, CloudNotebookModel};
 use crate::pricing::PricingInfoModel;
 use crate::search::files::model::FileSearchModel;
 use crate::search::slash_command_menu::static_commands::commands;
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::ClientId;
 use crate::settings::import::model::ImportedConfigModel;
 use crate::settings::{
     AliasExpansionSettings, AppEditorSettings, InputBoxType, LongRunningCommandSubmissionMode,
@@ -89,28 +100,19 @@ use crate::terminal::general_settings::UserDefaultShellUnsupportedBannerState;
 use crate::terminal::input::slash_commands::SlashCommandsEvent;
 use crate::terminal::keys::TerminalKeybindings;
 use crate::terminal::local_shell::LocalShellState;
-use crate::terminal::local_tty::shell::ShellStarter;
-use crate::terminal::model::ansi::{
-    CommandFinishedValue, CompletionMetadata, Handler, PrecmdValue, PromptMetadata,
-};
-use crate::terminal::model::block::{BlockId, SerializedBlock};
+use crate::terminal::model::block::SerializedBlock;
 use crate::terminal::model::blocks::{BlockListPoint, insert_block};
-use crate::terminal::model::grid::Dimensions as _;
-use crate::terminal::model::index::Side;
 use crate::terminal::model::session::command_executor::CommandExecutor;
 use crate::terminal::model::session::{BootstrapSessionType, SessionInfo};
-use crate::terminal::model::terminal_model::BlockIndex;
 use crate::terminal::model_events::ModelEvent;
 use crate::terminal::resizable_data::ResizableData;
 use crate::terminal::shared_session::protocol::Role;
-use crate::terminal::shell::{Shell, ShellType};
 use crate::terminal::universal_developer_input::UniversalDeveloperInputButtonBarEvent;
 use crate::terminal::view::Event as TerminalViewEvent;
 use crate::terminal::view::inline_banner::ByoLlmAuthBannerSessionState;
 use crate::terminal::writeable_pty::command_history::update_command_history;
 use crate::test_util::assert_eventually;
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::themes::theme::AnsiColorIdentifier;
 use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
 use crate::workspace::{
     ActiveSession, OneTimeModalModel, ToastStack, ToastStackEvent, WorkspaceRegistry,
@@ -428,7 +430,7 @@ pub fn initialize_app(app: &mut App) {
     app.add_singleton_model(DirectoryWatcher::new);
     app.add_singleton_model(|_| DetectedRepositories::default());
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
-    app.add_singleton_model(crate::remote_server::manager::RemoteServerManager::new);
+    app.add_singleton_model(::remote_server::manager::RemoteServerManager::new);
     app.add_singleton_model(|_| crate::code_review::git_repo_model::GitRepoModels::new());
     app.add_singleton_model(RepoMetadataModel::new);
     app.add_singleton_model(FileSearchModel::new);
@@ -9321,7 +9323,7 @@ fn open_rich_input_for_terminal(terminal: &ViewHandle<TerminalView>, app: &mut A
                 view_id,
                 CLIAgentInputEntrypoint::CtrlG,
                 crate::ai::blocklist::InputConfig {
-                    input_type: crate::ai::blocklist::InputType::AI,
+                    input_type: input_classifier::InputType::AI,
                     is_locked: true,
                 },
                 false,

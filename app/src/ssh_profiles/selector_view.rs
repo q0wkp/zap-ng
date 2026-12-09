@@ -12,6 +12,7 @@ use instant::Instant;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
 use warp_editor::editor::NavigationKey;
 use warpui::elements::{
@@ -39,7 +40,6 @@ use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpEscapeKey, PropagateAndNoOpNavigationKeys,
     SingleLineEditorOptions, TextOptions,
 };
-use crate::ui_components::icons::Icon;
 
 /// The size and place of the command palette, which this modal sits in the place of.
 const WIDTH: f32 = 640.;

@@ -4,13 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: rejoined subshells bootstrapped before, and dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
 
+use cloud_object_models::EnvVar;
 use itertools::Itertools;
 use warp_core::session_id::SessionId;
-use warp_terminal::bootstrap::SESSION_ID_PLACEHOLDER;
-pub use warp_terminal::bootstrap::{
-    generate_session_id, init_shell_script_for_shell, load_and_escape_script,
-    rejoin_subshell_script_for_shell, script_for_shell,
-};
+pub use warp_terminal::bootstrap::rejoin_subshell_script_for_shell;
+use warp_terminal::bootstrap::{SESSION_ID_PLACEHOLDER, load_and_escape_script};
+use warp_terminal::shell::ShellType;
 use warpui::{AppContext, AssetProvider, SingletonEntity};
 
 #[cfg(feature = "local_fs")]
@@ -18,9 +17,8 @@ use super::{
     model::session::{BootstrapSessionType, SessionInfo},
     warpify::settings::{PIPENV_SUBSHELL_COMMAND_REGEX, POETRY_SUBSHELL_COMMAND_REGEX},
 };
-use crate::env_vars::{EnvVar, EnvVarExt};
+use crate::env_vars::EnvVarExt;
 use crate::terminal::session_settings::SessionSettings;
-use crate::terminal::shell::ShellType;
 
 #[cfg(feature = "local_fs")]
 pub fn is_container_subshell(session_info: &SessionInfo) -> bool {

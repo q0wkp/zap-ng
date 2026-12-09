@@ -6,6 +6,7 @@
 
 use enum_iterator::{Sequence, all};
 use itertools::{Either, Itertools};
+use warp_core::ui::appearance::Appearance;
 use warpui::elements::{
     Align, Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
     CornerRadius, CrossAxisAlignment, Element, Fill, Flex, MainAxisSize, MouseStateHandle,
@@ -28,7 +29,6 @@ use super::utils::{
     BLOCKS_KEYBINDINGS, FUNDAMENTALS_KEYBINDINGS, INPUT_EDITOR_KEYBINDINGS, TERMINAL_KEYBINDINGS,
     get_additional_keybindings,
 };
-use crate::appearance::Appearance;
 use crate::command_palette::PRIORITIZED_KEYBINDINGS;
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,

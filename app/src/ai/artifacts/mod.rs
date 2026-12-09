@@ -7,10 +7,9 @@
 use std::path::Path;
 
 use anyhow::anyhow;
+use cloud_object_models::NotebookId;
 use warp_errors::report_error;
 use warp_multi_agent_api as api;
-
-use crate::notebooks::NotebookId;
 
 pub mod buttons;
 pub use buttons::{ArtifactButtonsRow, ArtifactButtonsRowEvent};

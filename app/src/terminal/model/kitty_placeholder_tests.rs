@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use warp_terminal::model::ansi::NamedColor;
+use warp_terminal::model::kitty::VirtualPlacement;
 use warpui::color::ColorU;
 
 use super::*;
-use crate::terminal::model::ansi::NamedColor;
-use crate::terminal::model::kitty::VirtualPlacement;
 
 /// The diacritics for 0, 1 and 2.
 const D0: char = '\u{0305}';

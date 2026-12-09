@@ -8,7 +8,8 @@ use std::{fmt, iter, mem};
 
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
-use warp_core::features::FeatureFlag;
+use warp_core::ui::theme::WarpTheme;
+use warp_features::FeatureFlag;
 use warpui::elements::{
     ChildAnchor, ConstrainedBox, Container, DispatchEventResult, Element, Empty, EventHandler,
     Flex, Hoverable, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
@@ -20,7 +21,6 @@ use warpui::{AppContext, EntityId, ViewContext};
 
 use super::{ActivationReason, PaneGroup, PaneId};
 use crate::pane_group::{DraggedBorder, PaneGroupAction, get_minimum_pane_size};
-use crate::themes::theme::WarpTheme;
 use crate::{app_state, report_error};
 
 #[cfg(test)]

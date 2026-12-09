@@ -1,13 +1,13 @@
 use std::cmp::Ordering;
 
+use cloud_objects::ids::ServerId;
 use serde::{Deserialize, Serialize};
 
 use super::workspace::{
     BillingMetadata, EmailInvite, InviteLinkDomainRestriction, WorkspaceInviteCode,
     WorkspaceSettings,
 };
-use crate::auth::UserUid;
-use crate::server::ids::ServerId;
+use crate::auth::user_uid::UserUid;
 
 #[derive(Clone, Copy, Eq, PartialEq, Debug, Serialize, Deserialize)]
 pub enum MembershipRole {

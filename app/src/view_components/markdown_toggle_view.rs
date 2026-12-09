@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warp_core::ui::appearance::Appearance;
 use warpui::elements::{CornerRadius, Fill as UiFill, Radius};
 use warpui::presenter::ChildView;
 use warpui::ui_components::components::UiComponentStyles;
@@ -14,7 +15,6 @@ use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use crate::appearance::Appearance;
 use crate::notebooks::file::MarkdownDisplayMode;
 
 #[derive(Debug, Clone)]

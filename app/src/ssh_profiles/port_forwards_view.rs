@@ -10,6 +10,8 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, CornerRadius,
@@ -35,9 +37,7 @@ use super::session_toolbar::{
     PORT_FIELDS, PortField, field_text, forward_route, kind_label, set_field_text, text_options,
 };
 use super::{SshProfiles, widgets};
-use crate::appearance::Appearance;
 use crate::editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions};
-use crate::ui_components::icons::Icon;
 use crate::workspace::WorkspaceAction;
 
 const PANEL_PADDING: f32 = 8.;

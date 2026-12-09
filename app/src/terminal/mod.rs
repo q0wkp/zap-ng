@@ -14,8 +14,7 @@ pub use history::{
     History, HistoryEntry, HistoryEvent, LinkedWorkflowData, ShellHost, UpArrowHistoryConfig,
 };
 pub use view::{Event, TerminalView};
-pub use warp_terminal::shell::{self, ShellLaunchData};
-pub use warp_terminal::{CellSizeAndWindowPadding, ClipboardType, SizeInfo};
+use warp_terminal::SizeInfo;
 use warpui::geometry::vector::Vector2F;
 use warpui::units::Lines;
 use warpui::{AppContext, SingletonEntity, WindowId};
@@ -40,7 +39,6 @@ mod command_corrections_denylist;
 pub mod conversation_restoration;
 pub mod dynamic_enum_suggestions;
 pub mod event;
-pub mod event_listener;
 pub mod find;
 pub mod general_settings;
 pub mod grid_renderer;

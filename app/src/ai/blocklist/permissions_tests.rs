@@ -6,14 +6,17 @@
 
 use std::path::PathBuf;
 
+use ::settings::Setting as _;
+use ai_types::AIConversationId;
+use cloud_object_models::{
+    ActionPermission, AgentModeCommandExecutionPredicate, WriteToPtyPermission,
+};
 use uuid::Uuid;
 use warp_core::execution_mode::ExecutionMode;
-use warp_core::settings::Setting as _;
 use warp_util::path::EscapeChar;
 use warpui::{App, EntityId, ModelHandle, SingletonEntity};
 
 use super::{BlocklistAIHistoryModel, BlocklistAIPermissions};
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::CommandExecutionPermissionAllowedReason;
 use crate::ai::blocklist::permissions::{
     CommandExecutionPermission, CommandExecutionPermissionDeniedReason, FileReadPermission,
@@ -21,13 +24,12 @@ use crate::ai::blocklist::permissions::{
     FileWritePermissionDeniedReason,
 };
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::ai::execution_profiles::{ActionPermission, WriteToPtyPermission};
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManager;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::settings::{AISettings, AgentModeCommandExecutionPredicate, PrivacySettings};
+use crate::settings::{AISettings, PrivacySettings};
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::test_util::settings::initialize_settings_for_tests_with_mode;
 use crate::workspaces::user_workspaces::UserWorkspaces;

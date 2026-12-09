@@ -11,7 +11,7 @@ use warpui::platform::WindowStyle;
 use warpui::{App, ViewHandle};
 
 use crate::GlobalResourceHandles;
-use crate::auth::UserUid;
+use crate::auth::user_uid::UserUid;
 use crate::editor::ReplicaId;
 use crate::pane_group::{NewTerminalOptions, PaneGroup, PanesLayout};
 use crate::terminal::TerminalView;

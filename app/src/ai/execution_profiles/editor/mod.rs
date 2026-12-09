@@ -7,8 +7,15 @@
 use std::path::{Path, PathBuf};
 
 use ai::api_keys::{ApiKeyManager, ApiKeyManagerEvent};
+use ai::llm_id::LLMId;
+use ai::paths::host_native_absolute_path;
+use cloud_object_models::{
+    AIExecutionProfile, ActionPermission, AgentModeCommandExecutionPredicate, WriteToPtyPermission,
+};
 use itertools::Itertools;
 use regex::Regex;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::elements::{
     Align, ChildView, ClippedScrollStateHandle, ClippedScrollable, Container, Flex,
     MouseStateHandle, ParentElement, ScrollbarWidth,
@@ -22,6 +29,7 @@ use warpui::{
 use crate::ai::agent_providers::custom_prompts;
 use crate::ai::agent_providers::prompt_renderer::BUILTIN_SYSTEM_TEMPLATES;
 use crate::ai::blocklist::BlocklistAIPermissions;
+use crate::ai::execution_profiles::ExecutionProfileId;
 use crate::ai::execution_profiles::model_menu_items::available_model_menu_items;
 use crate::ai::execution_profiles::profiles::{
     AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
@@ -29,17 +37,12 @@ use crate::ai::execution_profiles::profiles::{
 use crate::ai::execution_profiles::prompt_overrides::{
     PromptChoice, PromptOverrides, PromptSlot, menu_choices,
 };
-use crate::ai::execution_profiles::{
-    AIExecutionProfile, ActionPermission, ExecutionProfileId, WriteToPtyPermission,
-};
-use crate::ai::llms::{LLMId, LLMInfo, LLMPreferences, LLMPreferencesEvent};
-use crate::ai::paths::host_native_absolute_path;
+use crate::ai::llms::{LLMInfo, LLMPreferences, LLMPreferencesEvent};
 use crate::editor::{EditorView, Event as EditorEvent, InteractionState, SingleLineEditorOptions};
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view;
 use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
-use crate::settings::{AISettings, AgentModeCommandExecutionPredicate};
-use crate::ui_components::icons::Icon;
+use crate::settings::AISettings;
 use crate::view_components::action_button::{
     ActionButton, ButtonSize, DangerSecondaryTheme, SecondaryTheme,
 };
@@ -49,7 +52,7 @@ use crate::view_components::{
     SubmittableTextInputEvent,
 };
 use crate::workspaces::user_workspaces::UserWorkspacesEvent;
-use crate::{Appearance, TemplatableMCPServerManager, UserWorkspaces};
+use crate::{TemplatableMCPServerManager, UserWorkspaces};
 
 static MCP_DROPDOWN_HEADER: std::sync::LazyLock<&'static str> =
     std::sync::LazyLock::new(|| crate::t_static!("settings-ai-mcp-dropdown-header"));

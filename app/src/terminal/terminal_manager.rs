@@ -10,10 +10,10 @@ use std::sync::Arc;
 use parking_lot::FairMutex;
 use pathfinder_geometry::vector::Vector2F;
 use settings::Setting as _;
+use warp_core::ui::appearance::Appearance;
+use warp_terminal::event_listener::ChannelEventListener;
 use warpui::{AppContext, SingletonEntity};
 
-use super::event_listener::ChannelEventListener;
-use super::model::block::BlockSize;
 use super::safe_mode_settings::get_secret_obfuscation_mode;
 use super::session_settings::SessionSettings;
 use super::settings::TerminalSettings;
@@ -22,9 +22,9 @@ use super::{ShellLaunchState, SizeInfo, TerminalModel, color};
 use crate::PrivacySettings;
 use crate::ai::blocklist::SerializedBlockListItem;
 use crate::ai::blocklist::telemetry_banner::should_collect_ai_ugc_telemetry;
-use crate::appearance::Appearance;
 use crate::pane_group::pane::DetachType;
 use crate::settings::{BlockVisibilitySettings, DebugSettings, InputModeSettings};
+use crate::terminal::model::block::BlockSize;
 
 pub trait TerminalManager: Any {
     /// Returns the backing terminal model.

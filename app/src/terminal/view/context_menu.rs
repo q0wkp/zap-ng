@@ -3,16 +3,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: marked the zmx chip's menu closed when another menu opens.
 
+use ai_types::AIConversationId;
 use warpui::{SingletonEntity, UpdateView};
 
 use super::{
-    AIAgentExchangeId, AIConversationId, AgentModeRewindEntrypoint, AppContext,
-    BlocklistAIHistoryModel, CONTEXT_MENU_WIDTH, ChannelState, ClipboardContent, ContextMenuAction,
-    ContextMenuState, ContextMenuType, EntityId, FeatureFlag, ForkAIConversationParams,
-    ForkFromExchange, ForkedConversationDestination, MenuItem, MenuItemFields,
-    ONEKEY_CONTEXT_MENU_WIDTH, RichContentLink, TerminalAction, TerminalModel, TerminalView, Tip,
-    TipHint, Vector2F, ViewContext, fork_label_for_query,
-    mark_feature_used_and_write_to_user_defaults,
+    AIAgentExchangeId, AgentModeRewindEntrypoint, AppContext, BlocklistAIHistoryModel,
+    CONTEXT_MENU_WIDTH, ChannelState, ClipboardContent, ContextMenuAction, ContextMenuState,
+    ContextMenuType, EntityId, FeatureFlag, ForkAIConversationParams, ForkFromExchange,
+    ForkedConversationDestination, MenuItem, MenuItemFields, ONEKEY_CONTEXT_MENU_WIDTH,
+    RichContentLink, TerminalAction, TerminalModel, TerminalView, Tip, TipHint, Vector2F,
+    ViewContext, fork_label_for_query, mark_feature_used_and_write_to_user_defaults,
 };
 
 impl TerminalView {

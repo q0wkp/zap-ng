@@ -3,21 +3,22 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added per-profile prompt overrides for BYOP models, defaulting to automatic; renamed the Warp and Zap names to ZapNG.
-pub use cloud_object_models::{
+
+use cloud_object_models::{
     AIExecutionProfile, ActionPermission, AskUserQuestionPermission, CloudAIExecutionProfile,
-    CloudAIExecutionProfileModel, ComputerUsePermission, DEFAULT_COMMAND_EXECUTION_ALLOWLIST,
-    RunAgentsPermission, WriteToPtyPermission, prompt_overrides,
+    CloudAIExecutionProfileModel, ComputerUsePermission, RunAgentsPermission, WriteToPtyPermission,
+};
+pub use cloud_object_models::{DEFAULT_COMMAND_EXECUTION_ALLOWLIST, prompt_overrides};
+use cloud_objects::cloud_object::{
+    GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType, Revision, UniquePer,
 };
 use markdown_parser::{FormattedTextFragment, FormattedTextInline};
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
 use super::llms::{LLMContextWindow, LLMInfo, LLMPreferences, LLMProvider};
 use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::cloud_object::model::json_model::JsonModel;
-use crate::cloud_object::{
-    GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType, Revision, UniquePer,
-};
 use crate::server::sync_queue::QueueItem;
 use crate::settings::AISettings;
 

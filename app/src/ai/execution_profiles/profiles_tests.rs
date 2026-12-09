@@ -4,23 +4,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cloud_object_models::{
+    AIExecutionProfile, ActionPermission, CloudAIExecutionProfile, CloudAIExecutionProfileModel,
+};
+use cloud_objects::cloud_object::{CloudObjectMetadata, CloudObjectPermissions};
+use cloud_objects::ids::{ClientId, ServerId, SyncId};
 use settings::Setting as _;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::{App, SingletonEntity};
 
 use crate::LaunchMode;
+use crate::ai::execution_profiles::ExecutionProfileId;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::ai::execution_profiles::{
-    AIExecutionProfile, ActionPermission, CloudAIExecutionProfile, CloudAIExecutionProfileModel,
-    ExecutionProfileId,
-};
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
-use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions};
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::{ClientId, ServerId, SyncId};
 use crate::settings::{AISettings, PrivacySettings};
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -208,7 +208,7 @@ fn migration_imports_local_legacy_profiles_with_deterministic_keys() {
             assert_eq!(
                 CloudModel::as_ref(ctx)
                     .get_all_objects_of_type::<
-                        crate::cloud_object::model::generic_string_model::GenericStringObjectId,
+                        cloud_objects::ids::GenericStringObjectId,
                         CloudAIExecutionProfileModel,
                     >()
                     .count(),

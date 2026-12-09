@@ -6,6 +6,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use ai_types::AIConversationId;
+use warp_core::ui::appearance::Appearance;
 use warpui::elements::{Element, Empty, Flex, MouseStateHandle, ParentElement};
 use warpui::platform::Cursor;
 use warpui::prelude::Container;
@@ -16,11 +18,10 @@ use warpui::{
 
 use crate::BlocklistAIHistoryModel;
 use crate::ai::agent::AIAgentOutputMessageType;
-use crate::ai::agent::conversation::{AIConversation, AIConversationId, ConversationStatus};
+use crate::ai::agent::conversation::{AIConversation, ConversationStatus};
 use crate::ai::blocklist::BlocklistAIHistoryEvent;
 use crate::ai::blocklist::agent_view::conversation_navigation_links::conversation_navigation_card_with_icon;
 use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewControllerEvent};
-use crate::appearance::Appearance;
 use crate::terminal::view::TerminalAction;
 use crate::ui_components::buttons::close_button;
 

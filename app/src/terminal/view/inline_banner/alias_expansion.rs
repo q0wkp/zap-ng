@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warp_core::ui::appearance::Appearance;
 use warpui::Element;
 use warpui::elements::{MouseStateHandle, Text};
 
@@ -11,7 +12,6 @@ use super::{
     InlineBannerButtonState, InlineBannerCloseButton, InlineBannerContent, InlineBannerStyle,
     InlineBannerTextButton, InlineBannerTextButtonVariant, render_inline_block_list_banner,
 };
-use crate::appearance::Appearance;
 use crate::terminal::alias::AliasedCommand;
 use crate::terminal::view::TerminalAction;
 

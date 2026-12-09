@@ -7,17 +7,17 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use warp_core::features::FeatureFlag;
+use ai_types::{AIConversationId, EntrypointType};
+use warp_features::FeatureFlag;
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use super::{
     BlocklistAIController, BlocklistAIControllerEvent, RecoveryBudget, RequestInput,
     add_pending_file_attachments, input_context_for_request, parse_context_attachments,
 };
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
-    AIAgentAttachment, AIAgentContext, AIAgentInput, CloneRepositoryURL, EntrypointType,
-    InvokeSkillUserQuery, RequestMetadata, UserQueryMode,
+    AIAgentAttachment, AIAgentContext, AIAgentInput, CloneRepositoryURL, InvokeSkillUserQuery,
+    RequestMetadata, UserQueryMode,
 };
 use crate::ai::agent_harness::AgentHarnessChoice;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;

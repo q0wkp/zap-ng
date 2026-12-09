@@ -5,21 +5,22 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::builder;
+use warp_core::ui::color::ContrastingColor;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warp_core::ui::icons::Icon as UIIcon;
+use warp_features::FeatureFlag;
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::item::SearchItem;
+use warp_search_core::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
+use warp_search_core::result_renderer::ItemHighlightState;
 use warpui::elements::{ConstrainedBox, Container, Text};
 use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::ai_assistant::AI_ASSISTANT_LOGO_COLOR;
-use crate::appearance::Appearance;
-use crate::features::FeatureFlag;
 use crate::search::command_search::searcher::CommandSearchItemAction;
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::item::SearchItem;
-use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
-use crate::search::result_renderer::ItemHighlightState;
-use crate::themes::theme::Blend;
-use crate::ui_components::icons::Icon as UIIcon;
-use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
 
 #[derive(Clone, Debug)]
 pub enum WarpAISearchItem {
@@ -157,7 +158,8 @@ impl SyncDataSource for WarpAIDataSource {
 }
 
 mod styles {
-    use crate::appearance::Appearance;
+
+    use warp_core::ui::appearance::Appearance;
 
     /// Returns the icon size to be used for the 'sparkle' icon in the AI command search result.
     /// The icon appeaars smaller than its size would indicate, so make a bit larger than icons

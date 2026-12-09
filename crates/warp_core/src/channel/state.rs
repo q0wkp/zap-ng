@@ -10,13 +10,13 @@ use std::collections::HashSet;
 use lazy_static::lazy_static;
 use parking_lot::Mutex;
 use url::{Origin, Url};
+use warp_features::FeatureFlag;
 
 use super::Channel;
 use crate::AppId;
 #[cfg(not(feature = "test-util"))]
 use crate::channel::config::DISABLED_HTTP_SENTINEL;
 use crate::channel::config::{ChannelConfig, McpOAuthProviderConfig};
-use crate::features::FeatureFlag;
 
 lazy_static! {
     static ref CHANNEL_STATE: Mutex<ChannelState> = Mutex::new(ChannelState::init());

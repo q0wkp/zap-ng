@@ -11,9 +11,9 @@ use std::sync::Arc;
 use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
 use warp_core::command::ExitCode;
+use warp_terminal::model::BlockIndex;
 
 use crate::server::telemetry::OpenedWarpAISource;
-use crate::terminal::model::terminal_model::BlockIndex;
 
 pub mod execution_context;
 pub mod panel;

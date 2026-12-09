@@ -9,6 +9,9 @@
 use std::path::PathBuf;
 
 use pathfinder_geometry::vector::vec2f;
+use warp_core::SessionId;
+use warp_core::ui::appearance::Appearance;
+use warp_terminal::model::secrets::{ObfuscateSecrets, Secret};
 use warpui::assets::asset_cache::{AssetCache, AssetSource, LocalFileContentVersion};
 use warpui::elements::{
     Border, CacheOption, ChildAnchor, ConstrainedBox, Container, CornerRadius, Dismiss, Flex,
@@ -19,11 +22,8 @@ use warpui::image_cache::ImageType;
 use warpui::{AppContext, Element, EventContext, SingletonEntity, ViewContext};
 
 use super::{GridHighlightedLink, TerminalAction, TerminalView};
-use crate::appearance::Appearance;
 use crate::terminal::TerminalModel;
 use crate::terminal::links::directly_open_link_keybinding_string;
-use crate::terminal::model::session::SessionId;
-use crate::terminal::model::{ObfuscateSecrets, Secret};
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::terminal::view::SecretTooltip;
 use crate::util::tooltips::{TooltipLink, TooltipRedaction};

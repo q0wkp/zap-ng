@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: enabled the theme colour test on every non-wasm platform, as Windows is no longer special-cased.
 
+use warp_core::ui::color::OPAQUE;
+
 use super::*;
-use crate::util::color::OPAQUE;
 
 #[test]
 #[cfg(not(target_family = "wasm"))]

@@ -7,7 +7,15 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use ::settings::Setting as _;
 use async_compat::CompatExt as _;
+use cloud_object_models::{
+    CloudMCPServer, CloudTemplatableMCPServer, GalleryData, JsonTemplate, MCPServer, StaticEnvVar,
+    TemplatableMCPServer, TransportType,
+};
+use cloud_objects::cloud_object::{GenericStringObjectFormat, JsonObjectType};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ClientId, ServerId, SyncId};
 use itertools::Itertools;
 use mcp::oauth::{
     self, AuthContext, CallbackResult, FILE_BASED_MCP_CREDENTIALS_KEY,
@@ -20,9 +28,8 @@ use simple_logger::manager::LogManager;
 use url::Url;
 use uuid::Uuid;
 use warp_core::execution_mode::AppExecutionMode;
-use warp_core::features::FeatureFlag;
-use warp_core::safe_error;
-use warp_core::settings::Setting as _;
+use warp_core::{safe_error, send_telemetry_from_ctx};
+use warp_features::FeatureFlag;
 use warpui::windowing::WindowManager;
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
@@ -32,24 +39,20 @@ use super::{
 };
 use crate::ai::mcp::file_based_manager::FileBasedMCPManagerEvent;
 use crate::ai::mcp::parsing::resolve_json;
-use crate::ai::mcp::templatable::{CloudTemplatableMCPServer, GalleryData};
 use crate::ai::mcp::templatable_installation::VariableValue;
 use crate::ai::mcp::templatable_manager::FigmaMcpStatus;
 use crate::ai::mcp::{
-    Author, CloudMCPServer, FileBasedMCPManager, JsonTemplate, MCPGalleryManager, MCPServer,
-    MCPServerExt, MCPServerUpdate, ParsedTemplatableMCPServerResult, StaticEnvVar,
-    TemplatableMCPServer, TemplatableMCPServerInstallation, TransportType, logs,
+    Author, FileBasedMCPManager, MCPGalleryManager, MCPServerExt, MCPServerUpdate,
+    ParsedTemplatableMCPServerResult, TemplatableMCPServerInstallation, logs,
 };
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::{
     CloudObject, CloudObjectLocation, CloudObjectLookup, CloudObjectMetadataExt,
-    CloudObjectUuidLookup, GenericStringObjectFormat, JsonObjectType, Space,
+    CloudObjectUuidLookup, Space,
 };
-use crate::drive::CloudObjectTypeAndId;
 use crate::persistence::ModelEvent;
 use crate::server::cloud_objects::update_manager::{InitiatedBy, UpdateManager};
-use crate::server::ids::{ClientId, ServerId, SyncId};
 use crate::server::telemetry::{
     MCPServerModel, MCPServerTelemetryError, MCPServerTelemetryTransportType,
     MCPTemplateCreationSource, TelemetryEvent,
@@ -58,7 +61,7 @@ use crate::settings::AISettings;
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::{GlobalResourceHandlesProvider, report_error, send_telemetry_from_ctx};
+use crate::{GlobalResourceHandlesProvider, report_error};
 
 /// Controls the behavior of `spawn_server_impl`.
 enum SpawnMode {
@@ -1543,7 +1546,8 @@ impl TemplatableMCPServerManager {
         ctx: &mut ModelContext<Self>,
     ) {
         // Import inline because of circular dependencies
-        use crate::ai::mcp::CloudMCPServer;
+
+        use cloud_object_models::CloudMCPServer;
         let legacy_servers = CloudMCPServer::get_all(ctx);
         log::info!(
             "Converting {} legacy MCP servers into templatable MCP servers",

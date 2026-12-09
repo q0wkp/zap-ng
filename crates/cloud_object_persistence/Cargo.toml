@@ -16,6 +16,7 @@ log.workspace = true
 persistence.workspace = true
 serde.workspace = true
 zap_ng_core.workspace = true
+zap_ng_features.workspace = true
 
 [dev-dependencies]
 cloud_objects = { workspace = true, features = ["test-util"] }

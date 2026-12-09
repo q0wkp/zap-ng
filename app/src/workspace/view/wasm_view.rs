@@ -6,6 +6,7 @@
 
 //! WASM-only view functions for the Workspace.
 
+use warp_core::ui::icons;
 use warpui::elements::{ChildView, Element};
 use warpui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
 
@@ -16,7 +17,6 @@ use crate::ai::conversation_details_panel::{
     ConversationDetailsData, ConversationDetailsPanel, ConversationDetailsPanelEvent,
 };
 use crate::terminal::TerminalView;
-use crate::ui_components::icons;
 use crate::uri::browser_url_handler::parse_current_url;
 use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme, PrimaryTheme};
 use crate::wasm_nux_dialog::{WasmNUXDialog, WasmNUXDialogEvent};

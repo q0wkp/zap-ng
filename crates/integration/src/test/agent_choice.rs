@@ -20,7 +20,6 @@ use std::time::Duration;
 use mockito::Matcher;
 use serde_json::{Value, json};
 use settings::Setting;
-use warp::features::FeatureFlag;
 use warp::integration_testing::agent_mode::enter_agent_view;
 use warp::integration_testing::harness::{
     self, TestHarness, conversation_text, exchange_count, last_exchange_text, state,
@@ -29,13 +28,13 @@ use warp::integration_testing::settings::{
     assert_settings_section, assert_settings_widget_rendered, open_settings_page,
     type_settings_search,
 };
-use warp::integration_testing::view_getters::settings_view;
-use warp::integration_testing::view_getters::single_terminal_view_for_tab;
+use warp::integration_testing::view_getters::{settings_view, single_terminal_view_for_tab};
 use warp::settings::{
     AISettings, AgentHarnessDefault, AgentProvider, AgentProviderApiType, AgentProviderKind,
     AgentProviderModel, PromptSubmissionMode,
 };
 use warp::settings_view::{AISettingsPageAction, SettingsSection, agent_harness_default_widget_id};
+use warp_features::FeatureFlag;
 use warpui_core::integration::{AssertionOutcome, TestStep};
 use warpui_core::{SingletonEntity, async_assert};
 

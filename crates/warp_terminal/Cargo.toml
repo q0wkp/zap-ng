@@ -74,6 +74,7 @@ zap_ng_cli.workspace = true
 zap_ng_completer.workspace = true
 zap_ng_core.workspace = true
 zap_ng_errors.workspace = true
+zap_ng_features.workspace = true
 zap_ng_isolation_platform.workspace = true
 zap_ng_ui_core.workspace = true
 zap_ng_util.workspace = true

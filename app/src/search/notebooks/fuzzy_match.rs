@@ -4,18 +4,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cloud_object_models::CloudNotebook;
+use cloud_objects::ids::SyncId;
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
+use warp_search_core::result_renderer::ItemHighlightState;
 use warpui::elements::{Highlight, Text};
 use warpui::{AppContext, SingletonEntity};
 
-use crate::appearance::Appearance;
 use crate::cloud_object::CloudObject;
-use crate::notebooks::CloudNotebook;
 use crate::notebooks::manager::NotebookManager;
 use crate::report_error;
-use crate::search::result_renderer::ItemHighlightState;
-use crate::server::ids::SyncId;
 
 #[derive(Clone, Debug)]
 /// Result of fuzzy matching a [`Notebook`].

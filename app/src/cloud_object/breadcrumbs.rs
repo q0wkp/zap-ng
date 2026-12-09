@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cloud_object_models::CloudFolder;
+use cloud_objects::drive::CloudObjectTypeAndId;
 use warpui::AppContext;
 
 use super::{CloudObject, Space};
-use crate::drive::CloudObjectTypeAndId;
-use crate::drive::folders::CloudFolder;
 use crate::drive::items::WarpDriveItemId;
 use crate::ui_components::breadcrumb::Breadcrumb;
 

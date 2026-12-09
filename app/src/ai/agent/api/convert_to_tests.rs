@@ -3,15 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ai::agent::action_result::{AIAgentActionResultType, TransferShellCommandControlToUserResult};
+use ai_types::TaskId;
 use warp_core::command::ExitCode;
 use warp_multi_agent_api as api;
+use warp_terminal::model::BlockId;
 
-use crate::ai::agent::task::TaskId;
-use crate::ai::agent::{
-    AIAgentActionResult, AIAgentActionResultType, AIAgentContext,
-    TransferShellCommandControlToUserResult,
-};
-use crate::terminal::model::block::BlockId;
+use crate::ai::agent::{AIAgentActionResult, AIAgentContext};
 
 #[test]
 fn git_context_converts_repository_and_pull_request_metadata() {

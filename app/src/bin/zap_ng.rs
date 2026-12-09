@@ -7,7 +7,7 @@
 use anyhow::Result;
 use warp_core::AppId;
 use warp_core::channel::{Channel, ChannelConfig, ChannelState};
-use warp_core::features::DEBUG_FLAGS;
+use warp_features::DEBUG_FLAGS;
 
 // ZapNG OSS 构建的入口,简单包一层 zap_ng::run()。
 fn main() -> Result<()> {
@@ -27,7 +27,7 @@ fn main() -> Result<()> {
     // 整体丢弃,只剩 OS 的候选窗可见。
     #[cfg(target_os = "macos")]
     {
-        use warp_core::features::FeatureFlag;
+        use warp_features::FeatureFlag;
         state = state.with_additional_features(&[FeatureFlag::ImeMarkedText]);
     }
     ChannelState::set(state);

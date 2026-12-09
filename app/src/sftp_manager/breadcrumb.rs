@@ -12,6 +12,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::Element;
 use warpui::elements::{
     ConstrainedBox, Container, Hoverable, MouseStateHandle, SavePosition, Text,
@@ -19,7 +20,6 @@ use warpui::elements::{
 use warpui::platform::Cursor;
 
 use crate::sftp_manager::browser::SftpBrowserAction;
-use crate::ui_components::icons::Icon;
 
 /// 渲染路径面包屑导航
 ///

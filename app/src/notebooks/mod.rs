@@ -19,21 +19,22 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use async_trait::async_trait;
-pub use cloud_object_models::{CloudNotebook, CloudNotebookModel, NotebookId, SerializedNotebook};
+use cloud_object_models::{CloudNotebook, CloudNotebookModel, NotebookId, SerializedNotebook};
+use cloud_objects::cloud_object::{
+    CreateCloudObjectResult, CreateObjectRequest, GenericServerObject, ObjectType, Owner, Revision,
+    SerializedModel, UpdateCloudObjectResult,
+};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ServerId, SyncId};
 use serde::{Deserialize, Serialize};
+use warp_core::ui::appearance::Appearance;
 use warpui::AppContext;
 
-use crate::appearance::Appearance;
-use crate::cloud_object::{
-    CloudModelType, CreateCloudObjectResult, CreateObjectRequest, GenericServerObject, ObjectType,
-    Owner, Revision, SerializedModel, UpdateCloudObjectResult,
-};
-use crate::drive::CloudObjectTypeAndId;
+use crate::cloud_object::CloudModelType;
 use crate::drive::items::WarpDriveItem;
 use crate::drive::items::notebook::WarpDriveNotebook;
 use crate::persistence::ModelEvent;
 use crate::server::cloud_objects::update_manager::InitiatedBy;
-use crate::server::ids::{ServerId, SyncId};
 use crate::server::sync_queue::QueueItem;
 
 /// `CloudNotebook` is an object-store backed notebook.
@@ -81,7 +82,7 @@ impl CloudModelType for CloudNotebookModel {
     fn create_object_queue_item(
         &self,
         notebook: &CloudNotebook,
-        entrypoint: crate::cloud_object::CloudObjectEventEntrypoint,
+        entrypoint: cloud_objects::cloud_object::CloudObjectEventEntrypoint,
         initiated_by: InitiatedBy,
     ) -> Option<QueueItem> {
         if let SyncId::ClientId(client_id) = notebook.id {

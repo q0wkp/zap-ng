@@ -9,13 +9,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
-use warp_core::features::FeatureFlag;
-use warp_core::ui::icons::ICON_DIMENSIONS;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::{ICON_DIMENSIONS, Icon};
+use warp_core::{safe_warn, send_telemetry_from_ctx};
 use warp_editor::model::CoreEditorModel;
+use warp_features::FeatureFlag;
 #[cfg(feature = "local_fs")]
 use warp_files::{FileModel, FileModelEvent};
 #[cfg(feature = "local_fs")]
 use warp_util::file::FileId;
+use warp_util::file_type::{is_jupyter_notebook_file, is_markdown_file};
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warp_util::path::user_friendly_path;
 use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
 #[cfg(feature = "local_fs")]
@@ -39,8 +43,8 @@ use super::editor::view::{EditorViewEvent, RichTextEditorConfig, RichTextEditorV
 use super::link::{NotebookLinks, SessionSource};
 use super::telemetry::NotebookTelemetryAction;
 use super::{NotebookLocation, styles};
-use crate::appearance::Appearance;
-use crate::code::buffer_location::{LocalOrRemotePath, RemotePath};
+use crate::cmd_or_ctrl_shift;
+use crate::code::buffer_location::RemotePath;
 #[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
 use crate::editor::InteractionState;
@@ -57,7 +61,6 @@ use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
 use crate::server::telemetry::{NotebookActionEvent, NotebookTelemetryMetadata, TelemetryEvent};
 use crate::settings::FontSettings;
 use crate::terminal::model::session::Session;
-use crate::ui_components::icons::Icon;
 #[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::FileTarget;
 // `renders_in_warp_notebook_viewer` is only consumed by non-wasm views
@@ -66,11 +69,9 @@ use crate::util::openable_file_type::FileTarget;
 // is flagged as an unused import on the wasm build where those consumers are absent.
 #[cfg(not(target_family = "wasm"))]
 pub use crate::util::openable_file_type::renders_in_warp_notebook_viewer;
-pub use crate::util::openable_file_type::{is_jupyter_notebook_file, is_markdown_file};
 use crate::view_components::{MarkdownToggleEvent, MarkdownToggleView};
 use crate::workflows::{WorkflowSource, WorkflowType};
 use crate::workspace::ActiveSession;
-use crate::{cmd_or_ctrl_shift, safe_warn, send_telemetry_from_ctx};
 
 /// Display mode for markdown files shown via the header segmented control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -695,13 +696,13 @@ impl FileNotebookView {
         });
 
         let host_id = remote_path.host_id.clone();
-        let manager = remote_server::manager::RemoteServerManager::handle(ctx);
+        let manager = ::remote_server::manager::RemoteServerManager::handle(ctx);
 
         // Subscribe to host connect/disconnect events so the disconnection
         // banner appears/disappears when the remote session state changes.
         let watched_host_id = host_id.clone();
         ctx.subscribe_to_model(&manager, move |_me, _handle, event, ctx| {
-            use remote_server::manager::RemoteServerManagerEvent;
+            use ::remote_server::manager::RemoteServerManagerEvent;
             match event {
                 RemoteServerManagerEvent::HostDisconnected { host_id }
                 | RemoteServerManagerEvent::HostConnected { host_id }
@@ -712,8 +713,8 @@ impl FileNotebookView {
                 _ => {}
             }
         });
-        let request = remote_server::proto::ReadFileContextRequest {
-            files: vec![remote_server::proto::ReadFileContextFile {
+        let request = ::remote_server::proto::ReadFileContextRequest {
+            files: vec![::remote_server::proto::ReadFileContextFile {
                 path: path_str,
                 line_ranges: vec![],
             }],
@@ -729,7 +730,7 @@ impl FileNotebookView {
                     if let Some(file_ctx) = response.file_contexts.first() {
                         let text = match &file_ctx.content {
                             Some(
-                                remote_server::proto::file_context_proto::Content::TextContent(
+                                ::remote_server::proto::file_context_proto::Content::TextContent(
                                     text,
                                 ),
                             ) => text.as_str(),

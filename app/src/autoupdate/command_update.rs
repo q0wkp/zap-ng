@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use anyhow::{Context as _, Result};
+use warp_terminal::shell::ShellType;
 
 use super::github;
-use crate::terminal::shell::ShellType;
 
 /// The command line the update tab runs: the upgrade, then, only if it succeeded, the shell
 /// integration's `warp_finish_update`, which tells ZapNG through a hook that the upgrade is done.

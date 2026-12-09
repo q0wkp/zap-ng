@@ -12,14 +12,13 @@ use ai::hooks::{
     HookMessenger, HookNotice, HookNoticeKind, HookSourceId, HookSourceKind, HookSourceLocation,
     HookSourcePolicy, LogOnlyMessenger, RunMetadata, SourceLoadFailure,
 };
+use ai_types::{AIAgentActionId, AIConversationId};
 use anyhow::Context as _;
 use warp_cli::agent::OutputFormat;
 use warp_errors::report_if_error;
 use warpui::{AppContext, ModelContext, SingletonEntity as _};
 
 use super::{AgentDriver, AgentDriverError, output};
-use crate::ai::agent::AIAgentActionId;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::blocklist::hooks::{HookRuntime, HookRuntimeEvent, RunIdentity, RunSurface};
 

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ai::document::{AIDocumentId, AIDocumentVersion};
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon as CoreIcon;
 use warp_core::ui::theme::color::internal_colors::neutral_2;
@@ -18,7 +19,7 @@ use crate::ai::blocklist::inline_action::inline_action_header::{
     self, INLINE_ACTION_HORIZONTAL_PADDING, INLINE_ACTION_VERTICAL_PADDING,
 };
 use crate::ai::blocklist::inline_action::inline_action_icons::icon_size;
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel, AIDocumentVersion};
+use crate::ai::document::ai_document_model::AIDocumentModel;
 
 pub struct CreateOrEditDocumentAction {
     document_id: AIDocumentId,

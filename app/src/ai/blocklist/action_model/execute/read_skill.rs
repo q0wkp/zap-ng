@@ -6,23 +6,23 @@
 
 use std::path::Path;
 
-use ai::agent::action_result::{AnyFileContent, FileContext};
+use ai::agent::action::{AIAgentActionType, ReadSkillRequest};
+#[cfg(feature = "local_fs")]
+use ai::agent::action_result::AIAgentActionResultType;
+use ai::agent::action_result::{AnyFileContent, FileContext, ReadSkillResult};
 use ai::skills::SkillReference;
 #[cfg(feature = "local_fs")]
 use ai::skills::parse_skill;
 use futures::future::{BoxFuture, FutureExt};
+use warp_core::send_telemetry_from_ctx;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
-#[cfg(feature = "local_fs")]
-use crate::ai::agent::AIAgentActionResultType;
-use crate::ai::agent::{AIAgentActionType, ReadSkillRequest, ReadSkillResult};
-use crate::ai::blocklist::SessionContext;
+use crate::ai::blocklist::controller::SessionContext;
 #[cfg(feature = "local_fs")]
 use crate::ai::skills::extract_skill_parent_directory;
 use crate::ai::skills::{ActiveSkillLookupError, SkillManager, SkillTelemetryEvent};
-use crate::send_telemetry_from_ctx;
 use crate::terminal::model::session::active_session::ActiveSession;
 
 pub struct ReadSkillExecutor {

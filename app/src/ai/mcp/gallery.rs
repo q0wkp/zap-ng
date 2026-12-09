@@ -6,10 +6,9 @@
 
 use std::collections::HashMap;
 
+use cloud_object_models::{GalleryData, JsonTemplate, TemplatableMCPServer};
 use uuid::Uuid;
 use warpui::{Entity, ModelContext, SingletonEntity};
-
-use crate::ai::mcp::templatable::{GalleryData, JsonTemplate, TemplatableMCPServer};
 
 #[derive(Clone, Debug)]
 pub struct GalleryMCPServer {

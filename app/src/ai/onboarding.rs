@@ -6,7 +6,7 @@
 
 //! Onboarding-specific AI types and conversions.
 
-use ai::LLMId;
+use ai::llm_id::LLMId;
 use onboarding::slides::OnboardingModelInfo;
 use warp_core::ui::icons::Icon;
 use warpui::AppContext;

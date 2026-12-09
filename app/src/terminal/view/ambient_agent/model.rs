@@ -6,24 +6,24 @@
 
 use std::time::Duration;
 
+use ai::llm_id::LLMId;
+use ai_types::{AIConversationId, AmbientAgentTaskId};
 use instant::Instant;
 use warp_cli::agent::Harness;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::AmbientAgentProgressUIState;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::ambient_agents::spawn::{AmbientAgentEvent, spawn_task};
-use crate::ai::ambient_agents::task::HarnessConfig;
 use crate::ai::ambient_agents::{
-    AgentConfigSnapshot, AmbientAgentTaskId, AmbientAgentTaskState, AttachmentInput,
-    SpawnAgentRequest, out_of_credits_task_failure_message, server_overloaded_task_failure_message,
+    AgentConfigSnapshot, AmbientAgentTaskState, AttachmentInput, HarnessConfig, SpawnAgentRequest,
+    out_of_credits_task_failure_message, server_overloaded_task_failure_message,
 };
 use crate::ai::api_error::AIApiError;
 use crate::ai::blocklist::{BlocklistAIHistoryModel, BlocklistAIPermissions};
-use crate::ai::llms::{LLMId, LLMPreferences};
+use crate::ai::llms::LLMPreferences;
 use crate::terminal::CLIAgent;
 
 /// Tracks progress timestamps for each step during ambient agent spawning.

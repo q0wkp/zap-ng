@@ -7,13 +7,13 @@
 
 use std::path::PathBuf;
 
+use ai_types::AIConversationId;
 use diesel::SqliteConnection;
 use diesel::prelude::*;
 use diesel::result::Error;
+use persistence::schema::harness_sessions;
 use warp_cli::agent::Harness;
 
-use crate::ai::agent::conversation::AIConversationId;
-use crate::persistence::schema::harness_sessions;
 use crate::persistence::{HarnessSessionRecord, database_file_path, establish_ro_connection};
 
 #[derive(Debug, Insertable, AsChangeset)]

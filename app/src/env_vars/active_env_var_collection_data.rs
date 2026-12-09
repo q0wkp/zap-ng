@@ -4,16 +4,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cloud_object_models::CloudEnvVarCollection;
+use cloud_objects::cloud_object::{Owner, Revision};
+use cloud_objects::drive::sharing::SharingAccessLevel;
+use cloud_objects::ids::{ClientId, SyncId};
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 use super::CloudEnvVarCollectionModel;
 use crate::cloud_object::breadcrumbs::ContainingObject;
 use crate::cloud_object::model::persistence::CloudModelEvent;
 use crate::cloud_object::model::view::CloudViewModel;
-use crate::cloud_object::{CloudObject, Owner, Revision, Space};
-use crate::drive::sharing::{ContentEditability, SharingAccessLevel};
-use crate::env_vars::CloudEnvVarCollection;
-use crate::server::ids::{ClientId, SyncId};
+use crate::cloud_object::{CloudObject, Space};
+use crate::drive::sharing::ContentEditability;
 use crate::{AppContext, CloudModel};
 
 #[derive(Default, Clone)]

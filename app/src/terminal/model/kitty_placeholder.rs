@@ -11,10 +11,9 @@
 
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
-
-use super::ansi::Color;
-use super::cell::Cell;
-use super::char_or_str::CharOrStr;
+use warp_terminal::model::ansi::Color;
+use warp_terminal::model::cell::Cell;
+use warp_terminal::model::char_or_str::CharOrStr;
 
 /// The character a placeholder cell holds.
 pub const PLACEHOLDER: char = '\u{10EEEE}';

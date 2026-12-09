@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use ai_types::{WarpAiExecutionContext, WarpAiOsContext};
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 
 use super::*;
 use crate::ai::agent::AIAgentContext;
-use crate::ai_assistant::execution_context::{WarpAiExecutionContext, WarpAiOsContext};
 
 fn runtime(
     ctx: &[AIAgentContext],
@@ -186,9 +186,7 @@ fn render_omits_skills_block_when_empty() {
 /// 而非仅 name/description,否则模型无法正确调用 read_skill 工具。
 #[test]
 fn runtime_context_includes_skill_path_for_read_skill_tool() {
-    use ai::skills::{SkillProvider, SkillReference, SkillScope};
-
-    use crate::ai::skills::SkillDescriptor;
+    use ai::skills::{SkillDescriptor, SkillProvider, SkillReference, SkillScope};
 
     let skill_path = "/home/user/.agents/skills/open-browser-use/SKILL.md";
     let skill = SkillDescriptor {
@@ -214,10 +212,8 @@ fn runtime_context_includes_skill_path_for_read_skill_tool() {
 /// 以避免模型使用必然失败的 @warp-skill:{id} 值。
 #[test]
 fn runtime_context_omits_skill_path_for_bundled_skill() {
-    use ai::skills::{SkillProvider, SkillReference, SkillScope};
+    use ai::skills::{SkillDescriptor, SkillProvider, SkillReference, SkillScope};
     use warp_core::ui::icons::Icon;
-
-    use crate::ai::skills::SkillDescriptor;
 
     let skill = SkillDescriptor {
         reference: SkillReference::BundledSkillId("find-skills".into()),

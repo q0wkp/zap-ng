@@ -27,7 +27,9 @@
 //!
 //! Dismissing the block (on click of either option, or when the session is
 //! deregistered) is the parent's responsibility.
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
+use warp_core::{SessionId, send_telemetry_from_ctx};
 use warpui::elements::{
     Border, ChildView, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
@@ -47,9 +49,6 @@ use crate::ai::blocklist::inline_action::inline_action_header::{
 };
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{SshExtensionChoice, SshSettings};
-use crate::terminal::model::session::SessionId;
-use crate::ui_components::blended_colors;
-use crate::{Appearance, send_telemetry_from_ctx};
 
 const PROMPT_BORDER_RADIUS: f32 = 8.;
 
@@ -195,7 +194,7 @@ impl SshRemoteServerChoiceView {
             appearance.monospace_font_size(),
         )
         .soft_wrap(true)
-        .with_color(blended_colors::text_main(
+        .with_color(internal_colors::text_main(
             appearance.theme(),
             appearance.theme().background(),
         ))
@@ -284,7 +283,7 @@ impl SshRemoteServerChoiceView {
             .with_child(manage_settings_link)
             .finish();
 
-        let border_color = blended_colors::neutral_2(theme);
+        let border_color = internal_colors::neutral_2(theme);
         Container::new(row)
             .with_padding_top(8.)
             .with_padding_bottom(8.)
@@ -328,7 +327,7 @@ impl View for SshRemoteServerChoiceView {
             .with_child(self.render_footer(appearance))
             .finish();
 
-        let border_color = blended_colors::neutral_2(theme);
+        let border_color = internal_colors::neutral_2(theme);
         let card = Container::new(content)
             .with_corner_radius(CornerRadius::with_all(Radius::Pixels(PROMPT_BORDER_RADIUS)))
             .with_background_color(theme.background().into_solid())

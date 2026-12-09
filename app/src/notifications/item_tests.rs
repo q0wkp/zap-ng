@@ -4,10 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ai_types::AIConversationId;
 use warpui::EntityId;
 
 use super::*;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::terminal::CLIAgent;
 
 fn make_conversation_notification(

@@ -244,6 +244,16 @@ impl FakeAgent {
         }))
         .await;
     }
+
+    /// Answers `prompt` with the JSON-RPC `error`.
+    async fn fail(&mut self, prompt: &Value, error: Value) {
+        self.send(json!({
+            "jsonrpc": "2.0",
+            "id": prompt["id"],
+            "error": error,
+        }))
+        .await;
+    }
 }
 
 /// The text of a prompt request, as the agent would concatenate its text blocks.
@@ -433,7 +443,7 @@ impl TurnHost for RecordingHost {
         Ok(ExternalHarnessTurn {
             stream_id,
             request_id,
-            conversation_id: crate::ai::agent::conversation::AIConversationId::new(),
+            conversation_id: ai_types::AIConversationId::new(),
             root_task_id: "root-task".to_owned(),
             needs_create_task: false,
         })
@@ -586,6 +596,7 @@ fn start(
         cancels: Some(cancel_rx),
         host: host.clone(),
         state: state.clone(),
+        harness: Harness::Unknown,
         turn,
         session_id: SESSION.to_owned(),
         suppressed_startup_message: None,
@@ -1874,6 +1885,151 @@ fn follow_ups_held_through_a_failed_turn_go_out_as_the_next_turn() {
             settling: true,
         }),
         "the failed turn ends with the follow-up still to send: {events:?}"
+    );
+    assert_eq!(host.texts_on(&streams[1]), vec!["kept"]);
+    assert!(!state.is_settling());
+}
+
+/// The error the Claude adapter rejects a prompt with when the API left a server tool call
+/// unanswered, as observed on a production run.
+fn unanswered_server_tool_error() -> Value {
+    json!({
+        "code": -32603,
+        "message": "Internal error: Claude ended the turn without returning results for tool \
+                    calls: srvtoolu_018jms7VSGbY5G5N2SagnC2M",
+        "data": { "errorKind": "incomplete_tool_call" },
+    })
+}
+
+/// Runs one turn the agent answers with `error` and returns what the host saw.
+fn run_failed_turn(harness: Harness, error: Value) -> Arc<RecordingHost> {
+    let (mut driver, mut mapper, mut fixture) = start_default();
+    driver.harness = harness;
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.agent.fail(&first, error).await;
+        fixture.host.wait_for_finished(1).await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+    assert_eq!(host.streams().len(), 1, "{:?}", host.events());
+    assert!(!state.is_settling());
+    assert!(!state.is_in_turn());
+    host
+}
+
+/// How the only turn's stream was finished.
+fn finish_reason(host: &RecordingHost) -> &'static str {
+    host.events()
+        .into_iter()
+        .find_map(|event| match event {
+            HostEvent::Finished { reason, .. } => Some(reason),
+            _ => None,
+        })
+        .expect("the turn's stream was finished")
+}
+
+#[test]
+fn an_agent_error_fails_the_turn_for_every_harness() {
+    let overloaded = json!({ "code": -32603, "message": "model overloaded" });
+    for harness in [Harness::Claude, Harness::Codex, Harness::Pi] {
+        let host = run_failed_turn(harness, overloaded.clone());
+        assert_eq!(finish_reason(&host), "internal_error", "{harness}");
+    }
+}
+
+#[test]
+fn claude_rejecting_a_prompt_for_an_unanswered_server_tool_call_ends_the_turn_normally() {
+    let host = run_failed_turn(Harness::Claude, unanswered_server_tool_error());
+    assert_eq!(finish_reason(&host), "done");
+}
+
+#[test]
+fn the_unanswered_server_tool_reading_is_claudes_alone() {
+    for harness in [Harness::Codex, Harness::Pi, Harness::Unknown] {
+        let host = run_failed_turn(harness, unanswered_server_tool_error());
+        assert_eq!(finish_reason(&host), "internal_error", "{harness}");
+    }
+
+    let client_tool_unanswered = json!({
+        "code": -32603,
+        "message": "Internal error: Claude ended the turn without returning results for tool \
+                    calls: toolu_01ClientToolCall",
+        "data": { "errorKind": "incomplete_tool_call" },
+    });
+    let host = run_failed_turn(Harness::Claude, client_tool_unanswered);
+    assert_eq!(
+        finish_reason(&host),
+        "internal_error",
+        "a client tool call left without a result is a real failure"
+    );
+}
+
+#[test]
+fn an_unanswered_server_tool_error_while_a_cancel_is_pending_is_still_the_cancellation() {
+    let (mut driver, mut mapper, mut fixture) = start_default();
+    driver.harness = Harness::Claude;
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_interrupt().await;
+        fixture.agent.expect_cancel().await;
+        fixture
+            .agent
+            .fail(&first, unanswered_server_tool_error())
+            .await;
+        fixture
+            .host
+            .wait_for(|events| matches!(events.last(), Some(HostEvent::Cancelled { .. })))
+            .await;
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    assert!(
+        host.events().iter().any(|event| matches!(
+            event,
+            HostEvent::Cancelled {
+                by: TurnCancellation::Interrupt,
+                ..
+            }
+        )),
+        "{:?}",
+        host.events()
+    );
+}
+
+#[test]
+fn a_follow_up_held_through_a_completed_turn_the_agent_rejected_goes_out_as_the_next_turn() {
+    let (mut driver, mut mapper, mut fixture) = start_steering();
+    driver.harness = Harness::Claude;
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("kept").await;
+        let steer = fixture.agent.next_steer().await;
+        fixture
+            .agent
+            .fail(&first, unanswered_server_tool_error())
+            .await;
+        fixture.agent.answer_steer(&steer, "promptRequired").await;
+
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(prompt_text(&second), "kept");
+        fixture.agent.respond(&second, "end_turn").await;
+        fixture.host.wait_for_finished(2).await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let streams = host.streams();
+    assert_eq!(streams.len(), 2, "{:?}", host.events());
+    let events = host.events();
+    assert!(
+        events.contains(&HostEvent::Finished {
+            stream: streams[0].clone(),
+            reason: "done",
+            settling: true,
+        }),
+        "the rejected turn ends as done with the follow-up still to send: {events:?}"
     );
     assert_eq!(host.texts_on(&streams[1]), vec!["kept"]);
     assert!(!state.is_settling());

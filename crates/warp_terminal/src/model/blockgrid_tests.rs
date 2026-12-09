@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use pathfinder_geometry::vector::Vector2F;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 
 use crate::SizeInfo;
 use crate::event_listener::ChannelEventListener;

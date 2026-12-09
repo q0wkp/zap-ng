@@ -9,8 +9,7 @@ use std::fs::read_to_string;
 
 use anyhow::{Context as _, Result};
 use channel_versions::{ChannelChangelogs, ChannelVersion, ChannelVersions, VersionInfo};
-
-use crate::channel::ChannelState;
+use warp_core::channel::ChannelState;
 
 // 只从本地状态加载通道版本。ZapNG 不再向 ZapNG 或 GCP 请求 release-channel 元数据。
 pub async fn fetch_channel_versions(

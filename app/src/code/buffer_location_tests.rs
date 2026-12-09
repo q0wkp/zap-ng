@@ -11,13 +11,13 @@
 //! `*_tests.rs` 命名约定将测试模块落在本文件,并由 `global_buffer_model.rs` 挂载
 //! —— 被测对象本来就是 `GlobalBufferModel`,挂在这里更贴合。
 
-use remote_server::proto::TextEdit;
+use ::remote_server::proto::TextEdit;
 use repo_metadata::RepoMetadataModel;
 use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::watcher::DirectoryWatcher;
-use warp_core::HostId;
 use warp_files::FileModel;
 use warp_util::content_version::ContentVersion;
+use warp_util::host_id::HostId;
 use warp_util::standardized_path::StandardizedPath;
 use warpui::{App, ModelHandle, SingletonEntity};
 

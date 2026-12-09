@@ -13,15 +13,15 @@ use std::fs::File;
 use std::io::Write;
 use std::sync::Mutex;
 
+use ai::agent::action::AIAgentActionType;
 pub use assertions::*;
 pub use step::*;
 pub use user_defaults::*;
 pub use util::*;
 use warpui::integration::PersistedDataMap;
-pub use warpui::integration::RUNTIME_TAG_FAILURE_REASON;
 use warpui::{App, SingletonEntity as _, WindowId};
 
-use crate::ai::agent::{AIAgentActionType, AIAgentOutputStatus, FinishedAIAgentOutput};
+use crate::ai::agent::{AIAgentOutputStatus, FinishedAIAgentOutput};
 use crate::integration_testing::view_getters::terminal_view;
 use crate::{BlocklistAIHistoryModel, report_error};
 

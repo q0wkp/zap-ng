@@ -13,10 +13,10 @@
 //! 切换在重启后完全生效(已渲染 UI 文本不会自动重排,需要 view 重建)。
 //! 设置页 dropdown 应附"重启 ZapNG 后完全生效"提示。
 
+use ::settings::macros::define_settings_group;
+use ::settings::{SupportedPlatforms, SyncToCloud};
 use enum_iterator::Sequence;
 use serde::{Deserialize, Serialize};
-use warp_core::settings::macros::define_settings_group;
-use warp_core::settings::{SupportedPlatforms, SyncToCloud};
 
 #[derive(
     Default,

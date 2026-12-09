@@ -10,16 +10,19 @@
 
 use std::sync::Arc;
 
+use ai_types::AIConversationId;
+use input_classifier::InputType;
 use parking_lot::FairMutex;
 #[cfg(feature = "local_fs")]
 use repo_metadata::DirectoryWatcher;
+use warp_terminal::event_listener::ChannelEventListener;
+use warp_terminal::model::BlockId;
 #[cfg(feature = "local_fs")]
 use warp_util::standardized_path::StandardizedPath;
 use warpui::r#async::executor::Background;
 use warpui::{App, EntityId, ModelHandle, SingletonEntity};
 
 use super::{BlocklistAIContextModel, PendingAttachment, PendingFile};
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{AIAgentAttachment, AIAgentContext, ImageContext};
 use crate::ai::agent_conversations_model::{
     AgentConversationEntry, AgentConversationListEntryState, AgentConversationListPolicy,
@@ -29,8 +32,8 @@ use crate::ai::blocklist::conversation_selection::{
     ConversationSelection, ConversationSelectionEvent,
 };
 use crate::ai::blocklist::{
-    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, InputConfig, InputType, QueuedQuery,
-    QueuedQueryModel, QueuedQueryOrigin,
+    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, InputConfig, QueuedQuery, QueuedQueryModel,
+    QueuedQueryOrigin,
 };
 use crate::cloud_object::model::persistence::CloudModel;
 #[cfg(feature = "local_fs")]
@@ -46,9 +49,8 @@ use crate::terminal::cli_agent_sessions::{
     CLIAgentSessionStatus, CLIAgentSessionsModel,
 };
 use crate::terminal::color::{self, Colors};
-use crate::terminal::event_listener::ChannelEventListener;
+use crate::terminal::model::TerminalModel;
 use crate::terminal::model::test_utils::block_size;
-use crate::terminal::model::{BlockId, TerminalModel};
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::util::git::{PrInfo, RepositoryInfo};
 

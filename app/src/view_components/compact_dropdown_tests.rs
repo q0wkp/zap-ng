@@ -4,12 +4,12 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::platform::WindowStyle;
 use warpui::{App, View};
 
 use super::{CompactDropdown, CompactDropdownItem};
 use crate::menu::MenuVariant;
-use crate::ui_components::icons::Icon;
 
 #[derive(Debug, Clone, PartialEq)]
 struct TestAction;

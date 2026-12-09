@@ -5,13 +5,10 @@
 
 use warpui::{AppContext, ViewContext};
 
-use crate::ai::{
-    agent::{
-        conversation::AIConversationId, AIAgentInput, AIAgentOutput, RenderableAIError,
-        ServerOutputId, Shared,
-    },
-    llms::LLMId,
-};
+
+use ai_types::AIConversationId;
+use crate::ai::agent::{AIAgentInput, AIAgentOutput, RenderableAIError, ServerOutputId, Shared};
+use ai::llm_id::LLMId;
 
 use super::{super::AIBlock, AIBlockModel, AIBlockOutputStatus, OutputStatusUpdateCallback};
 

@@ -5,6 +5,7 @@
 //! a toast with a clickable "Open PR" link.
 
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::elements::{
     ClippedScrollStateHandle, Container, Element, Flex, MouseStateHandle, ParentElement, Text,
 };
@@ -15,7 +16,6 @@ use crate::code_review::git_dialog::{
     render_file_changes_box, show_toast, user_facing_git_error,
 };
 use crate::report_error;
-use crate::ui_components::icons::Icon;
 use crate::util::git::{FileChangeEntry, PrInfo};
 use crate::view_components::{DismissibleToast, ToastLink};
 use crate::workspace::ToastStack;

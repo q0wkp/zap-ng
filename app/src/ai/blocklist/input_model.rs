@@ -15,15 +15,17 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Local};
 use futures::stream::AbortHandle;
-pub use input_classifier::InputType;
+use input_classifier::InputType;
 use input_classifier::util::{is_agent_follow_up_input, is_one_off_natural_language_word};
 use instant::Instant;
 use parking_lot::FairMutex;
 use serde::{Deserialize, Serialize};
 use settings::Setting as _;
+use warp_completer::ParsedTokensSnapshot;
 use warp_completer::completer::CompletionContext;
-use warp_core::features::FeatureFlag;
+use warp_core::{SessionId, send_telemetry_from_ctx};
 use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::ConversationSelectionHandle;
@@ -36,11 +38,9 @@ use crate::settings::{AISettings, AISettingsChangedEvent, InputBoxType, InputSet
 use crate::terminal::cli_agent_sessions::{
     CLIAgentInputState, CLIAgentSessionsModel, CLIAgentSessionsModelEvent,
 };
-use crate::terminal::input::decorations::ParsedTokensSnapshot;
 use crate::terminal::model::rich_content::RichContentType;
-use crate::terminal::model::session::SessionId;
 use crate::terminal::{History, TerminalModel};
-use crate::{PrivacySettings, TelemetryEvent, send_telemetry_from_ctx};
+use crate::{PrivacySettings, TelemetryEvent};
 
 /// Cutoff score for deciding an user input matches a history command entry.
 const HISTORY_ENTRY_MATCH_CUTOFF: f32 = 0.9;

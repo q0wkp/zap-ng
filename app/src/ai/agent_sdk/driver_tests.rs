@@ -1,16 +1,19 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 
+use ai_types::AmbientAgentTaskId;
+use tempfile::TempDir;
 use warp_cli::agent::Harness;
 use warp_managed_secrets::ManagedSecretValue;
+use warpui::App;
 
 use super::{
-    LEGACY_OZ_PARENT_LISTENER_MANAGED_EXTERNALLY_ENV, LEGACY_OZ_PARENT_STATE_ROOT_ENV,
+    AgentDriver, LEGACY_OZ_PARENT_LISTENER_MANAGED_EXTERNALLY_ENV, LEGACY_OZ_PARENT_STATE_ROOT_ENV,
     OZ_MESSAGE_LISTENER_STATE_ROOT_ENV, WARP_MESSAGE_LISTENER_STATE_ROOT_ENV,
     build_secret_env_vars,
 };
 use crate::ai::agent_sdk::task_env_vars;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
+use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 
 // ── build_secret_env_vars tests ──────────────────────────────────────────────
 
@@ -311,4 +314,25 @@ fn task_env_vars_mirror_every_oz_var_to_a_warp_name() {
         paired > 0,
         "no OZ_ variables were injected, so the assertions above would prove nothing"
     );
+}
+
+#[test]
+fn releasing_the_native_conversation_tolerates_closed_terminal_window() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal_view = add_window_with_terminal(&mut app, None);
+        let window_id = terminal_view.read(&app, |_, ctx| terminal_view.window_id(ctx));
+        let temp = TempDir::new().unwrap();
+        let driver = app.add_model(|ctx| {
+            let terminal_driver =
+                super::terminal::TerminalDriver::create_from_existing_view(terminal_view, ctx);
+            AgentDriver::new_for_test(temp.path().to_path_buf(), terminal_driver, ctx)
+        });
+
+        app.update(|ctx| ctx.simulate_window_closed(window_id));
+
+        driver.update(&mut app, |driver, ctx| {
+            AgentDriver::release_native_prompt_conversation(driver, ctx);
+        });
+    });
 }

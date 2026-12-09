@@ -1,7 +1,7 @@
+use ai_types::AIConversationId;
 use warpui::{ModelContext, SingletonEntity};
 
 use super::BlocklistAIController;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::{
     AutofireAction, BlocklistAIHistoryModel, QueuedPromptDeliveryMode, QueuedQueryId,
     QueuedQueryModel,

@@ -28,6 +28,7 @@ thiserror.workspace = true
 tink-core = "0.3"
 tink-proto = "0.3"
 tink-hybrid = "0.3"
+zap_ng_features.workspace = true
 zeroize = "1.8"
 zap_ng_ui_core.workspace = true
 vec1.workspace = true

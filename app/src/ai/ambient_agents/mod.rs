@@ -17,7 +17,7 @@ pub mod task;
 
 pub use task::{
     AgentConfigSnapshot, AgentSource, AmbientAgentTask, AmbientAgentTaskState, AttachmentInput,
-    TaskStatusMessage,
+    HarnessConfig, TaskStatusMessage,
 };
 pub fn out_of_credits_task_failure_message() -> String {
     crate::t!("ai-ambient-failure-out-of-credits")
@@ -54,8 +54,6 @@ pub struct SpawnAgentRequest {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub referenced_attachments: Vec<String>,
 }
-
-pub use ai_types::AmbientAgentTaskId;
 
 /// High-level outcome of an ambient agent conversation.
 #[derive(Clone, Debug)]

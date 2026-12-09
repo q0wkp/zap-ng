@@ -33,7 +33,7 @@ fn empty_blockgrid(
 #[test]
 fn test_secret_redacted_after_byte_processing() {
     let _secret_regexes = crate::model::secrets::lock_secret_regexes_for_test();
-    crate::model::secrets::set_user_and_enterprise_secret_regexes(
+    secret_redaction::set_user_and_enterprise_secret_regexes(
         [&Regex::new("ABCD").expect("Should be able to construct regex")],
         std::iter::empty(), // No enterprise secrets
     );
@@ -69,7 +69,7 @@ fn test_secret_redacted_after_byte_processing() {
 fn test_secret_redacted_after_multibyte_prefix() {
     let _secret_regexes = crate::model::secrets::lock_secret_regexes_for_test();
     let secret = "AAAAC3NzaC1lZDI1NTE5AAAAIThisIsNotARealKeyItIsJustForTestingWarpRedact";
-    crate::model::secrets::set_user_and_enterprise_secret_regexes(
+    secret_redaction::set_user_and_enterprise_secret_regexes(
         [&Regex::new("AAAAC3NzaC1lZDI1NTE5[A-Za-z0-9+/=]{20,}")
             .expect("Should be able to construct regex")],
         std::iter::empty(), // No enterprise secrets
@@ -104,7 +104,7 @@ fn test_secret_redacted_after_multibyte_prefix() {
 #[test]
 fn test_secret_with_word_boundaries_redacted_after_multibyte_prefix() {
     let _secret_regexes = crate::model::secrets::lock_secret_regexes_for_test();
-    crate::model::secrets::set_user_and_enterprise_secret_regexes(
+    secret_redaction::set_user_and_enterprise_secret_regexes(
         [&Regex::new(r"\bTOKEN123\b").expect("Should be able to construct regex")],
         std::iter::empty(), // No enterprise secrets
     );
@@ -137,7 +137,7 @@ fn test_secret_with_word_boundaries_redacted_after_multibyte_prefix() {
 #[test]
 fn test_secret_redacted_after_multiple_byte_processing() {
     let _secret_regexes = crate::model::secrets::lock_secret_regexes_for_test();
-    crate::model::secrets::set_user_and_enterprise_secret_regexes(
+    secret_redaction::set_user_and_enterprise_secret_regexes(
         [&Regex::new("ABCD").expect("Should be able to construct regex")],
         std::iter::empty(), // No enterprise secrets
     );
@@ -178,7 +178,7 @@ fn test_secret_redacted_after_multiple_byte_processing() {
 #[test]
 fn test_secret_redaction_unobfuscated_secret_remains_after_byte_processing() -> anyhow::Result<()> {
     let _secret_regexes = crate::model::secrets::lock_secret_regexes_for_test();
-    crate::model::secrets::set_user_and_enterprise_secret_regexes(
+    secret_redaction::set_user_and_enterprise_secret_regexes(
         [&Regex::new("ABCD").expect("Should be able to construct regex")],
         std::iter::empty(), // No enterprise secrets
     );
@@ -237,7 +237,7 @@ fn test_secret_redaction_unobfuscated_secret_remains_after_byte_processing() -> 
 #[test]
 fn test_secret_redaction_secret_remains_after_resize() {
     let _secret_regexes = crate::model::secrets::lock_secret_regexes_for_test();
-    crate::model::secrets::set_user_and_enterprise_secret_regexes(
+    secret_redaction::set_user_and_enterprise_secret_regexes(
         [&Regex::new("ABCD").expect("Should be able to construct regex")],
         std::iter::empty(), // No enterprise secrets
     );
@@ -275,7 +275,7 @@ fn test_secret_redaction_secret_remains_after_resize() {
 #[test]
 fn test_bytes_processed_for_secrets_after_turning_redaction() {
     let _secret_regexes = crate::model::secrets::lock_secret_regexes_for_test();
-    crate::model::secrets::set_user_and_enterprise_secret_regexes(
+    secret_redaction::set_user_and_enterprise_secret_regexes(
         [&Regex::new("abcd").expect("Should be able to construct regex")],
         std::iter::empty(), // No enterprise secrets
     );
@@ -307,7 +307,7 @@ fn test_bytes_processed_for_secrets_after_turning_redaction() {
 #[test]
 fn test_bytes_processed_for_secrets_after_turning_redaction_on() {
     let _secret_regexes = crate::model::secrets::lock_secret_regexes_for_test();
-    crate::model::secrets::set_user_and_enterprise_secret_regexes(
+    secret_redaction::set_user_and_enterprise_secret_regexes(
         [&Regex::new("abcd").expect("Should be able to construct regex")],
         std::iter::empty(), // No enterprise secrets
     );
@@ -334,7 +334,7 @@ fn test_bytes_processed_for_secrets_after_turning_redaction_on() {
 #[test]
 fn test_bytes_processed_for_secrets_after_turning_redaction_off_then_on() {
     let _secret_regexes = crate::model::secrets::lock_secret_regexes_for_test();
-    crate::model::secrets::set_user_and_enterprise_secret_regexes(
+    secret_redaction::set_user_and_enterprise_secret_regexes(
         [&Regex::new("abcd").expect("Should be able to construct regex")],
         std::iter::empty(), // No enterprise secrets
     );
@@ -370,7 +370,7 @@ fn test_bytes_processed_for_secrets_after_turning_redaction_off_then_on() {
 #[test]
 fn test_bytes_processed_for_secrets_after_turning_redaction_on_then_off() {
     let _secret_regexes = crate::model::secrets::lock_secret_regexes_for_test();
-    crate::model::secrets::set_user_and_enterprise_secret_regexes(
+    secret_redaction::set_user_and_enterprise_secret_regexes(
         [&Regex::new("abcd").expect("Should be able to construct regex")],
         std::iter::empty(), // No enterprise secrets
     );

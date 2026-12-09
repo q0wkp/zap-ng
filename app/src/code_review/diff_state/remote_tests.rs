@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
-use remote_server::manager::RemoteServerManagerEvent;
+use ::remote_server::manager::RemoteServerManagerEvent;
+use warp_util::host_id::HostId;
 use warp_util::remote_path::RemotePath;
 
 use super::InternalRemoteDiffState;
@@ -20,7 +21,7 @@ impl RemoteDiffStateModel {
     ) -> Self {
         Self {
             remote_path: RemotePath::new(
-                remote_server::HostId::new("test-host".to_string()),
+                HostId::new("test-host".to_string()),
                 warp_util::standardized_path::StandardizedPath::try_new("/test/repo")
                     .expect("test repo path should be valid and absolute"),
             ),
@@ -179,7 +180,7 @@ fn get_committed_branch_files_response_emits_domain_files() {
         }
 
         // Success: proto entries are converted to domain entries and emitted.
-        let proto_files = vec![remote_server::proto::FileChangeEntry {
+        let proto_files = vec![::remote_server::proto::FileChangeEntry {
             path: "src/main.rs".to_string(),
             additions: 3,
             deletions: 1,
@@ -835,7 +836,7 @@ fn host_disconnected_for_matching_host_transitions_to_disconnected() {
         }
 
         let event = RemoteServerManagerEvent::HostDisconnected {
-            host_id: remote_server::HostId::new("test-host".to_string()),
+            host_id: HostId::new("test-host".to_string()),
         };
         handle.update(&mut app, |m, ctx| m.handle_manager_event(&event, ctx));
 
@@ -862,7 +863,7 @@ fn host_disconnected_for_other_host_is_ignored() {
             )
         });
         let event = RemoteServerManagerEvent::HostDisconnected {
-            host_id: remote_server::HostId::new("other-host".to_string()),
+            host_id: HostId::new("other-host".to_string()),
         };
         handle.update(&mut app, |m, ctx| m.handle_manager_event(&event, ctx));
 
@@ -887,7 +888,7 @@ fn session_disconnected_is_ignored_by_session_agnostic_model() {
         });
         let event = RemoteServerManagerEvent::SessionDisconnected {
             session_id: warp_core::SessionId::default(),
-            host_id: remote_server::HostId::new("test-host".to_string()),
+            host_id: HostId::new("test-host".to_string()),
             exit_status: None,
             was_reconnect_attempt: false,
         };

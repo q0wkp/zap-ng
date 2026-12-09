@@ -8,23 +8,23 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai::agent::action::AIAgentActionType;
+use ai::agent::action_result::{AIAgentActionResultType, RequestCommandOutputResult};
+use ai_types::{AIConversationId, TaskId};
 use async_channel::unbounded;
 use futures::channel::oneshot;
 use parking_lot::FairMutex;
+use warp_terminal::model::{BlockId, BlockIndex};
 use warpui::{App, EntityId};
 
 use super::super::{AnyActionExecution, ExecuteActionInput};
 use super::{BlockSelector, ShellCommandExecutor, ShellCommandExecutorEvent, *};
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::task::TaskId;
-use crate::ai::agent::{
-    AIAgentAction, AIAgentActionResultType, AIAgentActionType, RequestCommandOutputResult,
-};
+use crate::ai::agent::AIAgentAction;
 use crate::terminal::event::{BlockMetadataReceivedEvent, BlockWorkingDirectoryUpdatedEvent};
-use crate::terminal::model::block::{BlockId, BlockMetadata, BlockState, CURSOR_MARKER};
+use crate::terminal::model::block::{BlockMetadata, BlockState, CURSOR_MARKER};
 use crate::terminal::model::session::Sessions;
 use crate::terminal::model::session::active_session::ActiveSession;
-use crate::terminal::model::terminal_model::{BlockIndex, TerminalModel};
+use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::test_util::terminal::initialize_app_for_terminal_view;
 

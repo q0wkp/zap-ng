@@ -8,14 +8,15 @@
 
 use std::future::Future;
 
+use ai::llm_id::LLMId;
+use cloud_objects::cloud_object::Owner;
 use futures::TryFutureExt;
 use warpui::r#async::FutureExt;
 use warpui::{AppContext, SingletonEntity as _};
 
 use crate::ai::agent_sdk::driver::WARP_DRIVE_SYNC_TIMEOUT;
-use crate::ai::llms::{LLMId, LLMPreferences};
+use crate::ai::llms::LLMPreferences;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::Owner;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 

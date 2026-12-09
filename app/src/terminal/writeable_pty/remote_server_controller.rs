@@ -7,20 +7,21 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use instant::Instant;
-use remote_server::auth::RemoteServerAuthContext;
-use remote_server::setup::{
+use ::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
+use ::remote_server::setup::{
     PreinstallCheckResult, PreinstallStatus, RemoteLibc, RemotePlatform, UnsupportedReason,
 };
+use instant::Instant;
+use remote_server::auth::RemoteServerAuthContext;
 use remote_server::transport::Error;
 use settings::Setting;
-use warp_core::SessionId;
+use warp_core::{SessionId, send_telemetry_from_ctx};
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 
 use super::pty_controller::{EventLoopSender, PtyController};
+use crate::TelemetryEvent;
 use crate::auth::AuthStateProvider;
 use crate::remote_server::auth_context::server_api_auth_context;
-use crate::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
 use crate::remote_server::ssh_transport::{ServerChoice, SshTransport};
 use crate::settings::{PrivacySettings, SshExtensionChoice, SshSettings, ssh_extension_host_key};
 // ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用 — `auth_client`
@@ -28,7 +29,6 @@ use crate::settings::{PrivacySettings, SshExtensionChoice, SshSettings, ssh_exte
 use crate::terminal::model::session::{IsSSHWrapperSession, SessionInfo};
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::warpify::settings::{SshExtensionInstallMode, WarpifySettings};
-use crate::{TelemetryEvent, send_telemetry_from_ctx};
 
 /// Per-SSH-init state machine. Encoding the state as an enum makes invalid
 /// transitions unrepresentable and ensures the `SessionInfo` stash cannot be

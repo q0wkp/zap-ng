@@ -5,6 +5,8 @@
 //! the program's forwards: the dot and the words that say where it stands, the error that
 //! stopped it, the buttons that start, stop, restart and remove it, and what its ssh printed.
 
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::EntityId;
 use warpui::color::ColorU;
@@ -20,9 +22,7 @@ use warpui::units::IntoPixels;
 use zap_ng_ssh_manager::profiles::{ForwardStatus, ForwardType};
 
 use super::port_forwards::Entry;
-use crate::appearance::Appearance;
 use crate::ui_components::buttons::icon_button;
-use crate::ui_components::icons::Icon;
 
 /// What the panel and the blocks of the program's forwards do.
 #[derive(Clone, Debug, PartialEq)]

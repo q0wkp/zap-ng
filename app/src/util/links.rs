@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: pointed the documentation links at ZapNG's own docs and removed the Slack and privacy policy links; renamed the Warp and Zap names to ZapNG.
 
-use crate::channel::ChannelState;
+use warp_core::channel::ChannelState;
 
 /// Where ZapNG's documentation is read: the `docs/` directory of its repository.
 const DOCS_ROOT_URL: &str = "https://github.com/q0wkp/zap-ng/blob/main/docs";

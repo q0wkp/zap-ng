@@ -10,8 +10,10 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ai_types::{AIConversationId, AmbientAgentTaskId};
 use anyhow::{Context as _, Result};
 use async_trait::async_trait;
+use cloud_object_models::JSONTransportType;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -19,6 +21,7 @@ use tempfile::NamedTempFile;
 use uuid::Uuid;
 use warp_cli::agent::Harness;
 use warp_managed_secrets::ManagedSecretValue;
+use warp_terminal::model::BlockId;
 use warpui::{ModelHandle, ModelSpawner};
 
 use super::super::terminal::{CommandHandle, TerminalDriver};
@@ -28,12 +31,8 @@ use super::{
     HarnessRunner, JSONMCPServer, ResolvedMCPServers, SavePoint, ThirdPartyHarness,
     install_docs_url, write_temp_file,
 };
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_events::AgentEventStreamClient;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::mcp::JSONTransportType;
 use crate::terminal::CLIAgent;
-use crate::terminal::model::block::BlockId;
 mod parent_bridge;
 
 use parent_bridge::MessageBridge;
@@ -104,7 +103,7 @@ impl ThirdPartyHarness for ClaudeHarness {
         working_dir: &Path,
         _resume_record: Option<&crate::persistence::HarnessSessionRecord>,
         _resume_requested: bool,
-        _conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
+        _conversation_id: Option<ai_types::AIConversationId>,
         task_id: Option<AmbientAgentTaskId>,
         agent_event_stream_client: Arc<dyn AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,
@@ -341,12 +340,15 @@ impl HarnessRunner for ClaudeHarnessRunner {
     ) -> Result<CommandHandle, AgentDriverError> {
         let conversation_id = AIConversationId::new();
         log::info!("Created local Claude conversation {conversation_id}");
+        log::info!("Claude harness startup: stage=message_bridge event=started");
         self.start_parent_bridge(foreground)
             .await
             .map_err(AgentDriverError::ConfigBuildFailed)?;
+        log::info!("Claude harness startup: stage=message_bridge event=completed");
 
         let command = self.command.clone();
         let terminal_driver = self.terminal_driver.clone();
+        log::info!("Claude harness startup: stage=command_start event=started");
         let command_handle = match foreground
             .spawn(move |_, ctx| {
                 terminal_driver.update(ctx, |driver, ctx| driver.execute_command(&command, ctx))
@@ -361,6 +363,7 @@ impl HarnessRunner for ClaudeHarnessRunner {
                 return Err(err);
             }
         };
+        log::info!("Claude harness startup: stage=command_start event=completed");
 
         // Only store conversation info once the CLI command has started.
         *self.state.lock() = ClaudeRunnerState::Running {

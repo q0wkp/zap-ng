@@ -15,7 +15,9 @@ use std::sync::Arc;
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::color::blend::Blend;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
 use warpui::elements::{
     ChildAnchor, ChildView, ConstrainedBox, OffsetPositioning, ParentAnchor, ParentElement,
@@ -29,13 +31,11 @@ use warpui::{
 use super::AgentInputButtonTheme;
 use crate::ai::agent_providers::reasoning::model_reasoning_variants;
 use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
-use crate::appearance::Appearance;
 use crate::context_chips::display_menu::{
     ChipMenuType, DisplayChipMenu, GenericMenuItem, PromptDisplayMenuEvent,
 };
 use crate::settings::{AgentProviderApiType, ReasoningEffortSetting};
 use crate::terminal::input::{MenuPositioning, MenuPositioningProvider};
-use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ActionButtonTheme, ButtonSize};
 
 /// 输入框 toolbar 的"Reasoning Depth"选择器。

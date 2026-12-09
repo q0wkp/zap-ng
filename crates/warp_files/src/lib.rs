@@ -17,19 +17,19 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use ::remote_server::manager::RemoteServerManager;
 use async_channel::Sender;
 use futures::channel::oneshot;
 use futures::future::BoxFuture;
 use futures::io::{AsyncBufReadExt, BufReader};
 use futures::{FutureExt, StreamExt};
 use notify_debouncer_full::notify::{RecursiveMode, WatchFilter};
-use remote_server::manager::RemoteServerManager;
 use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::repository::{RepositorySubscriber, SubscriberId};
 use repo_metadata::{CanonicalizedPath, Repository, RepositoryUpdate, RepositoryWatchMode};
-use warp_core::HostId;
 use warp_util::content_version::ContentVersion;
 use warp_util::file::{FileId, FileLoadError, FileSaveError};
+use warp_util::host_id::HostId;
 use warp_util::standardized_path::StandardizedPath;
 use warpui_core::r#async::SpawnedFutureHandle;
 use warpui_core::{Entity, ModelContext, ModelHandle, SingletonEntity};
@@ -1045,7 +1045,7 @@ impl FileModel {
     fn resolve_remote_client(
         host_id: &HostId,
         ctx: &warpui_core::AppContext,
-    ) -> Result<std::sync::Arc<remote_server::client::RemoteServerClient>, FileSaveError> {
+    ) -> Result<std::sync::Arc<::remote_server::client::RemoteServerClient>, FileSaveError> {
         RemoteServerManager::as_ref(ctx)
             .client_for_host(host_id)
             .cloned()

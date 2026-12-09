@@ -8,7 +8,7 @@
 
 use std::borrow::Cow;
 
-use ai::LLMId;
+use ai::llm_id::LLMId;
 use anyhow::Result;
 use onboarding::slides::OnboardingModelInfo;
 use onboarding::{AgentOnboardingEvent, AgentOnboardingView, SelectedSettings};

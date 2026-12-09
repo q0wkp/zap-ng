@@ -6,15 +6,15 @@
 
 use std::borrow::Cow;
 
+use cloud_objects::ids::ServerId;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::color::ColorU;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{AppContext, SingletonEntity};
 
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::server::ids::ServerId;
 use crate::ui_components::avatar::{Avatar, AvatarContent};
-use crate::ui_components::icons::Icon;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
@@ -23,9 +23,7 @@ use crate::workspaces::user_workspaces::UserWorkspaces;
 // UserKind avatar helpers in this module still depend on it.
 mod style;
 
-pub use cloud_objects::drive::sharing::{
-    LinkSharingSubjectType, SharingAccessLevel, Subject, TeamKind, UserKind,
-};
+use cloud_objects::drive::sharing::{LinkSharingSubjectType, Subject, TeamKind, UserKind};
 
 /// Identifier for an object that's shareable via the Warp Drive ACL model. Not all sharing in Warp
 /// is _currently_ tied into this model (e.g. block sharing).

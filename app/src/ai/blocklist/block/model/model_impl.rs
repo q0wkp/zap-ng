@@ -6,20 +6,20 @@
 
 use std::marker::PhantomData;
 
+use ai::llm_id::LLMId;
+use ai_types::AIConversationId;
 use anyhow::{Result, anyhow};
 use chrono::{DateTime, Local, TimeDelta};
 use history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use warpui::{AppContext, SingletonEntity, View, ViewContext};
 
 use super::{AIBlockModel, AIBlockOutputStatus, OutputStatusUpdateCallback};
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
     AIAgentExchange, AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus, FinishedAIAgentOutput,
     ServerOutputId, Shared,
 };
 use crate::ai::blocklist::history_model;
 use crate::ai::blocklist::model::{AIRequestType, PassiveRequestType};
-use crate::ai::llms::LLMId;
 use crate::report_error;
 use crate::terminal::shared_session::ParticipantId;
 use crate::util::time_format::is_trustworthy_message_timestamp;

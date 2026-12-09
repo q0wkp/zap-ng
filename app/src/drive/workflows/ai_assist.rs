@@ -4,16 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cloud_object_models::{Argument, Workflow};
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
+use warp_core::send_telemetry_from_ctx;
 use warpui::ViewContext;
 
 use super::arguments::ArgumentsState;
 use super::modal::{AiAssistState, WorkflowModal, WorkflowModalEvent};
 use crate::ai::agent_providers::active_ai::workflow_metadata;
-use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::TelemetryEvent;
-use crate::workflows::workflow::{Argument, Workflow};
 
 #[derive(Copy, Clone, Debug, Serialize, Deserialize)]
 pub enum GeneratedCommandMetadataError {

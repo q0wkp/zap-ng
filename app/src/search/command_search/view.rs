@@ -9,12 +9,18 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai_types::WarpAiExecutionContext;
 use async_channel::Sender;
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::{SessionId, send_telemetry_from_ctx};
+use warp_features::FeatureFlag;
+use warp_search_core::data_source::QueryFilter;
+use warp_search_core::mixer::AddAsyncSourceOptions;
+use warp_search_core::result_renderer::{QueryResultRenderer, QueryResultRendererStyles};
 use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
 use warpui::elements::{
     Align, AnchorPair, Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
@@ -36,23 +42,17 @@ use super::history::history_data_source_for_session;
 use super::warp_ai::WarpAIDataSource;
 use super::workflows::{WorkflowsDataSource, stored_workflows_data_source};
 use super::zero_state::{CommandSearchZeroStateEvent, CommandSearchZeroStateView};
-use crate::ai_assistant::execution_context::WarpAiExecutionContext;
-use crate::appearance::Appearance;
 use crate::auth::{AuthState, AuthStateProvider};
 use crate::completer::SessionContext;
 use crate::drive::settings::WarpDriveSettings;
-use crate::search::QueryFilter;
+use crate::report_error;
 use crate::search::command_search::searcher::{CommandSearchItemAction, CommandSearchMixer};
-use crate::search::mixer::AddAsyncSourceOptions;
-use crate::search::result_renderer::{QueryResultRenderer, QueryResultRendererStyles};
 use crate::search::search_bar::{SearchBar, SearchBarEvent, SearchBarState, SearchResultOrdering};
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::AISettings;
 use crate::terminal::input::MenuPositioning;
-use crate::terminal::model::session::SessionId;
 use crate::terminal::resizable_data::{DEFAULT_UNIVERSAL_SEARCH_WIDTH, ModalType, ResizableData};
 use crate::terminal::{History, HistoryEvent};
-use crate::{report_error, send_telemetry_from_ctx};
 
 const PANEL_POSITION_ID: &str = "CommandSearchViewPanel";
 const DETAILS_PANEL_MARGIN: f32 = 4.;
@@ -933,10 +933,9 @@ impl CommandSearchView {
 pub mod styles {
     use lazy_static::lazy_static;
     use pathfinder_color::ColorU;
+    use warp_core::ui::appearance::Appearance;
+    use warp_core::ui::theme::Fill;
     use warpui::elements::{Border, DropShadow, ScrollbarWidth};
-
-    use crate::appearance::Appearance;
-    use crate::themes::theme::Fill;
 
     pub const CORNER_RADIUS: f32 = 8.;
     pub const VIEW_WIDTH: f32 = 700.;

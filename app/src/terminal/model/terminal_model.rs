@@ -10,86 +10,85 @@ use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ai_types::AmbientAgentTaskId;
 use async_channel::Sender;
 use base64::Engine;
 use itertools::Either;
 use serde::Serialize;
 use warp_completer::meta::Span;
+use warp_core::SessionId;
 use warp_core::command::ExitCode;
-use warp_core::features::FeatureFlag;
 use warp_core::semantic_selection::SemanticSelection;
 use warp_errors::report_error;
-pub use warp_terminal::event::ExitReason;
-use warp_terminal::event::validate_and_decode_in_band_command_output_to_bytes;
-pub use warp_terminal::model::{BlockIndex, RangeInModel};
-use warp_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
+use warp_features::FeatureFlag;
+use warp_terminal::event::{
+    ExecutedExecutorCommandEvent, ExitReason, validate_and_decode_in_band_command_output_to_bytes,
+};
+use warp_terminal::event_listener::ChannelEventListener;
+use warp_terminal::model::ansi::{
+    BootstrappedValue, ClearValue, CommandFinishedValue, CompletionMetadata, ExitShellValue,
+    ExternalShellWidgetSelectionValue, FinishUpdateValue, Handler, HookSessionId, InitShellValue,
+    InitSubshellValue, InputBufferValue, Mode, PendingHook, PreInteractiveSSHSessionValue,
+    PrecmdValue, PreexecValue, PromptMetadata, SSHValue, SourcedRcFileForWarpValue,
+};
+use warp_terminal::model::block_filter::BlockFilterQuery;
+use warp_terminal::model::blockgrid::BlockGrid;
+use warp_terminal::model::completions::{ShellCompletion, ShellCompletionUpdate};
+use warp_terminal::model::escape_sequences::ModeProvider;
+use warp_terminal::model::grid::IndexRegion;
+use warp_terminal::model::grid::grid_handler::{
+    ContainsPoint, FragmentBoundary, GridHandler, Link, PossiblePath, TermMode,
+};
+use warp_terminal::model::image_map::StoredImageMetadata;
+use warp_terminal::model::index::{Point, VisibleRow};
+use warp_terminal::model::iterm_image::{ITermImage, ITermImageMetadata};
+use warp_terminal::model::kitty::{
+    DeletionType, InvalidControlData, KittyAction, KittyChunk, KittyMessage, KittyPlacementAction,
+    KittyReplyIds, KittyResponse, PendingKittyMessage, VirtualPlacement, create_kitty_error_reply,
+    create_kitty_ok_reply,
+};
+use warp_terminal::model::secrets::{
+    ObfuscateSecrets, RespectObfuscatedSecrets, Secret, SecretAndHandle, SecretHandle,
+};
+use warp_terminal::model::selection::ScrollDelta;
+use warp_terminal::model::{
+    BlockId, BlockIndex, KeyboardModes, KeyboardModesApplyBehavior, RangeInModel, ansi,
+};
+use warp_terminal::shell::{ShellLaunchData, ShellName, ShellType};
 use warpui::AppContext;
 use warpui::assets::asset_cache::Asset;
 use warpui::r#async::executor::Background;
 use warpui::image_cache::ImageType;
 
 use super::super::{AltScreen, BlockList};
-use super::ansi::{BootstrappedValue, FinishUpdateValue, InputBufferValue, Mode, PendingHook};
 use super::block::{
-    AgentInteractionMetadata, Block, BlockId, BlockMetadata, BlockSize, BlockState,
-    BlocklistEnvVarMetadata, SerializedBlock,
+    AgentInteractionMetadata, Block, BlockMetadata, BlockSize, BlockState, BlocklistEnvVarMetadata,
+    SerializedBlock,
 };
-use super::blockgrid::BlockGrid;
 use super::blocks::ActiveBlockCompletion;
-use super::grid::grid_handler::{
-    ContainsPoint, FragmentBoundary, GridHandler, Link, PossiblePath, TermMode,
-};
-use super::image_map::StoredImageMetadata;
-use super::index::Point;
-use super::kitty::{
-    DeletionType, InvalidControlData, KittyAction, KittyChunk, KittyMessage, KittyPlacementAction,
-    KittyReplyIds, KittyResponse, PendingKittyMessage, VirtualPlacement, create_kitty_error_reply,
-    create_kitty_ok_reply,
-};
 use super::lifecycle::{
     BlockLifecycleCoordinator, CommandStartKind, IgnoreReason, LifecycleAction, LifecycleInput,
     LifecycleSnapshot, LifecycleTransition, PreexecObservation, StartCommandOutcome,
 };
-use super::secrets::{RespectObfuscatedSecrets, SecretAndHandle};
-use super::selection::ScrollDelta;
-use super::session::{BootstrapSessionType, InBandCommandOutputReceiver, SessionId};
-use super::{Secret, SecretHandle};
-use crate::ai::ambient_agents::AmbientAgentTaskId;
+use super::session::{BootstrapSessionType, InBandCommandOutputReceiver};
 use crate::ai::blocklist::SerializedBlockListItem;
 use crate::terminal::available_shells::AvailableShell;
-use crate::terminal::block_filter::BlockFilterQuery;
 use crate::terminal::block_list_element::GridType;
 use crate::terminal::event::{
-    BootstrappedEvent, Event, ExecutedExecutorCommandEvent, InitSubshellEvent,
-    SourcedRcFileInSubshellEvent, SshLoginStatus, TerminalMode,
+    BootstrappedEvent, Event, InitSubshellEvent, SourcedRcFileInSubshellEvent, SshLoginStatus,
+    TerminalMode,
 };
-use crate::terminal::event_listener::ChannelEventListener;
 pub use crate::terminal::history::HistoryEntry;
-use crate::terminal::model::ansi;
-use crate::terminal::model::ansi::{
-    ClearValue, CommandFinishedValue, CompletionMetadata, ExitShellValue,
-    ExternalShellWidgetSelectionValue, Handler, HookSessionId, InitShellValue, InitSubshellValue,
-    PreInteractiveSSHSessionValue, PrecmdValue, PreexecValue, PromptMetadata, SSHValue,
-    SourcedRcFileForWarpValue,
-};
 use crate::terminal::model::bootstrap::BootstrapStage;
-use crate::terminal::model::completions::{ShellCompletion, ShellCompletionUpdate};
-use crate::terminal::model::escape_sequences::ModeProvider;
-use crate::terminal::model::grid::IndexRegion;
-use crate::terminal::model::index::VisibleRow;
-use crate::terminal::model::iterm_image::{ITermImage, ITermImageMetadata};
-use crate::terminal::model::secrets::ObfuscateSecrets;
 use crate::terminal::model::session::SessionInfo;
 use crate::terminal::shared_session::SharedSessionStatus;
 use crate::terminal::shared_session::ai_agent::encode_agent_response_event;
 use crate::terminal::shared_session::protocol::{
     AICommandMetadata, OrderedTerminalEventType, ParticipantId, SessionSourceType,
 };
-use crate::terminal::shell::{ShellName, ShellType};
 use crate::terminal::ssh::util::{InteractiveSshCommand, SshLoginState};
 use crate::terminal::{
-    BlockPadding, ShellHost, ShellLaunchData, ShellLaunchState, SizeUpdate, SizeUpdateReason,
-    color, ssh, zmx,
+    BlockPadding, ShellHost, ShellLaunchState, SizeUpdate, SizeUpdateReason, color, ssh, zmx,
 };
 
 /// Max size of the window title stack.
@@ -1013,7 +1012,7 @@ impl TerminalModel {
         is_inverted: bool,
         session_startup_path: Option<PathBuf>,
     ) -> Self {
-        use super::session::get_local_hostname;
+        use warp_terminal::model::session::get_local_hostname;
 
         let mut terminal_model = Self::new(
             restored_blocks,

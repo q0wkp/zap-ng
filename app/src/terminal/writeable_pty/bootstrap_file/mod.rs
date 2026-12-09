@@ -7,8 +7,7 @@
 mod imp;
 
 pub use imp::TempBootstrapFile;
-
-use crate::terminal::shell::ShellType;
+use warp_terminal::shell::ShellType;
 
 /// Creates a `NamedTempFile` with the given bootstrap contents
 ///

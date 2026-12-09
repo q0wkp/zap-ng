@@ -6,13 +6,13 @@
 
 use std::path::PathBuf;
 
-use ai::skills::{ParsedSkill, SkillPathOrigin, SkillProvider, SkillReference, SkillScope};
+use ai::skills::{
+    ParsedSkill, SkillDescriptor, SkillPathOrigin, SkillProvider, SkillReference, SkillScope,
+};
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
-use crate::ai::skills::{
-    ActiveSkillLookupError, SkillDescriptor, SkillManagerEvent, SkillPathQuery,
-};
+use crate::ai::skills::{ActiveSkillLookupError, SkillManagerEvent, SkillPathQuery};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SkillManagerEvent {

@@ -315,7 +315,8 @@ fn multi_key_object_all_entries_preserved() {
 
 #[test]
 fn mcp_result_success_with_structured_content_returns_tree() {
-    use crate::ai::agent::CallMCPToolResult;
+    use ai::agent::action_result::CallMCPToolResult;
+
     use crate::ai::blocklist::inline_action::requested_command::{
         McpRenderable, mcp_result_to_renderable,
     };
@@ -332,7 +333,8 @@ fn mcp_result_success_with_structured_content_returns_tree() {
 
 #[test]
 fn mcp_result_success_with_json_text_content_returns_parsed_tree() {
-    use crate::ai::agent::CallMCPToolResult;
+    use ai::agent::action_result::CallMCPToolResult;
+
     use crate::ai::blocklist::inline_action::requested_command::{
         McpRenderable, mcp_result_to_renderable,
     };
@@ -351,7 +353,8 @@ fn mcp_result_success_with_json_text_content_returns_parsed_tree() {
 
 #[test]
 fn mcp_result_success_with_non_json_text_returns_string_tree() {
-    use crate::ai::agent::CallMCPToolResult;
+    use ai::agent::action_result::CallMCPToolResult;
+
     use crate::ai::blocklist::inline_action::requested_command::{
         McpRenderable, mcp_result_to_renderable,
     };
@@ -371,7 +374,8 @@ fn mcp_result_success_with_non_json_text_returns_string_tree() {
 
 #[test]
 fn mcp_result_error_returns_error_variant() {
-    use crate::ai::agent::CallMCPToolResult;
+    use ai::agent::action_result::CallMCPToolResult;
+
     use crate::ai::blocklist::inline_action::requested_command::{
         McpRenderable, mcp_result_to_renderable,
     };
@@ -387,7 +391,8 @@ fn mcp_result_error_returns_error_variant() {
 
 #[test]
 fn mcp_result_cancelled_returns_cancelled_variant() {
-    use crate::ai::agent::CallMCPToolResult;
+    use ai::agent::action_result::CallMCPToolResult;
+
     use crate::ai::blocklist::inline_action::requested_command::{
         McpRenderable, mcp_result_to_renderable,
     };

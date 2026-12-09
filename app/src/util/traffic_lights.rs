@@ -16,7 +16,7 @@ mod linux_only {
 
     pub(super) use pathfinder_color::ColorU;
     pub(super) use pathfinder_geometry::vector::vec2f;
-    pub(super) use warpui::elements::{
+    use warpui::elements::{
         Align, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, Flex, Hoverable, Icon,
         OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Rect, Stack,
     };
@@ -26,11 +26,10 @@ mod linux_only {
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use linux_only::*;
+use warp_core::ui::theme::WarpTheme;
 use warpui::elements::{Empty, MouseStateHandle};
 use warpui::platform::FullscreenState;
 use warpui::{AppContext, Element, WindowId};
-
-use crate::themes::theme::WarpTheme;
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 const BUTTON_ICON_SIZE: f32 = 22.;

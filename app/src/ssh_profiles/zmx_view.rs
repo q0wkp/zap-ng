@@ -8,6 +8,7 @@
 
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::elements::{
     ChildAnchor, CrossAxisAlignment, Element, Flex, Hoverable, MouseStateHandle, OffsetPositioning,
     ParentAnchor, ParentElement, ParentOffsetBounds, Stack, Text, Wrap,
@@ -17,7 +18,6 @@ use warpui::ui_components::components::UiComponent;
 
 use super::widgets;
 use crate::terminal::zmx::{self, Age, SessionInfo};
-use crate::ui_components::icons::Icon;
 
 /// What a detail tells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

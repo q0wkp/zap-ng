@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use ai::hooks::test_util::{test_binding_id, test_source_id};
 use ai::hooks::{FollowUpChainId, PromptProvenance};
+use ai_types::AIConversationId;
 use warpui::{App, SingletonEntity};
 
 use super::{
@@ -14,7 +15,6 @@ use super::{
     QueuedQueryModel, QueuedQueryOrigin, RequestRow,
 };
 use crate::ai::agent::ImageContext;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::{BlocklistAIHistoryModel, PendingAttachment};
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider};
