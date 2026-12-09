@@ -11,12 +11,13 @@ use std::time::Duration;
 
 use chrono::{DateTime, Local};
 use markdown_parser::FormattedTextFragment;
+use warp_core::ui::icons::Icon;
 use warpui::elements::MouseStateHandle;
 use warpui::{AppContext, Element, ModelHandle, ViewContext, ViewHandle};
 
 use super::sharer::Sharer;
 use super::viewer::Viewer;
-use crate::auth::UserUid;
+use crate::auth::user_uid::UserUid;
 use crate::banner::{Banner, BannerTextContent};
 use crate::terminal::shared_session::participant_avatar_view::ParticipantAvatarView;
 use crate::terminal::shared_session::presence_manager::PresenceManager;
@@ -27,7 +28,6 @@ use crate::terminal::shared_session::render_util::{
     ParticipantAvatarParams, participant_avatar_for_selected_block,
 };
 use crate::terminal::view::{TerminalAction, TerminalView, throttle};
-use crate::ui_components::icons::Icon;
 
 /// The kind of shared session this is.
 pub enum Kind {

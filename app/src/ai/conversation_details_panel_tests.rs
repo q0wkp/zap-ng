@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use ai_types::AIConversationId;
 use chrono::{Local, Utc};
 use persistence::model::AgentConversationData;
 use warp_cli::agent::Harness;
@@ -7,9 +8,11 @@ use warp_multi_agent_api as api;
 use warpui::{App, EntityId, SingletonEntity};
 
 use super::{ConversationDetailsData, CreditsInfo, PanelMode};
-use crate::ai::agent::conversation::{AIConversation, AIConversationId};
-use crate::ai::ambient_agents::task::{AgentConfigSnapshot, HarnessConfig, TaskCreatorInfo};
-use crate::ai::ambient_agents::{AmbientAgentTask, AmbientAgentTaskState};
+use crate::ai::agent::conversation::AIConversation;
+use crate::ai::ambient_agents::task::TaskCreatorInfo;
+use crate::ai::ambient_agents::{
+    AgentConfigSnapshot, AmbientAgentTask, AmbientAgentTaskState, HarnessConfig,
+};
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
 
 fn create_test_task(task_id: &str) -> AmbientAgentTask {

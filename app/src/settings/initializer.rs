@@ -6,9 +6,9 @@
 
 use std::sync::Arc;
 
-use warp_core::features::FeatureFlag;
-use warp_core::settings::Setting;
+use ::settings::Setting;
 use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 use crate::auth::AuthState;

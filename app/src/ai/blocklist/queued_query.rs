@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
 use ai::hooks::PromptProvenance;
+use ai_types::AIConversationId;
 use uuid::Uuid;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel, PendingAttachment};
-use crate::features::FeatureFlag;
 use crate::settings::{
     AISettings, AISettingsChangedEvent, LongRunningCommandSubmissionMode, PromptSubmissionMode,
 };

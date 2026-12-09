@@ -13,21 +13,20 @@ use futures_util::future::join_all;
 use itertools::{Either, Itertools};
 use pathfinder_color::ColorU;
 use rand::Rng;
+use warp_core::ui::color::coloru_with_opacity;
+use warp_terminal::model::{BlockId, BlockIndex};
 use warpui::assets::asset_cache::{AssetCache, AssetState};
 use warpui::r#async::SpawnedFutureHandle;
 use warpui::image_cache::ImageType;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
-use crate::auth::UserUid;
+use crate::auth::user_uid::UserUid;
 use crate::editor::{CursorColors, PeerSelectionData};
-use crate::terminal::model::block::BlockId;
 use crate::terminal::model::blocks::BlockList;
-use crate::terminal::model::terminal_model::BlockIndex;
 use crate::terminal::shared_session::protocol::{
     InputReplicaId, ParticipantId, ParticipantInfo, ParticipantList, ParticipantPresenceUpdate,
     PresenceUpdate, Role, RoleRequestId, Selection,
 };
-use crate::util::color::coloru_with_opacity;
 
 /// Selections have 25% opacity.
 pub fn text_selection_color(participant_color: ColorU) -> ColorU {

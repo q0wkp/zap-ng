@@ -27,6 +27,7 @@ url = { workspace = true, features = ["serde"] }
 uuid = { workspace = true }
 zap_ng_core = { path = "../warp_core" }
 color-print = "0.3"
+zap_ng_features.workspace = true
 zap_ng_util = { path = "../warp_util" }
 clap_complete = "4.5.58"
 anyhow.workspace = true

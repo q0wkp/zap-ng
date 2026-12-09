@@ -4,6 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ai::document::AIDocumentId;
+use cloud_object_models::{CloudAIFactModel, CloudEnvVarCollection, CloudNotebook, CloudWorkflow};
+use cloud_objects::cloud_object::{
+    CloudObjectEventEntrypoint, GenericStringObjectFormat, JsonObjectType, Owner,
+};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ClientId, ServerId, SyncId};
 use futures::Future;
 use warpui::elements::{
     Align, Flex, Hoverable, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
@@ -15,6 +22,7 @@ use warpui::{
     ViewHandle,
 };
 
+use super::DriveObjectType;
 use super::drive_helpers::{
     has_feature_gated_anonymous_user_reached_env_var_limit,
     has_feature_gated_anonymous_user_reached_notebook_limit,
@@ -22,23 +30,15 @@ use super::drive_helpers::{
 };
 use super::index::{DriveIndex, DriveIndexAction, DriveIndexEvent};
 use super::items::WarpDriveItemId;
-use super::{CloudObjectTypeAndId, DriveObjectType};
-use crate::ai::document::ai_document_model::AIDocumentId;
-use crate::ai::facts::CloudAIFactModel;
+use crate::cloud_object::Space;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::CloudViewModel;
-use crate::cloud_object::{
-    CloudObjectEventEntrypoint, GenericStringObjectFormat, JsonObjectType, Owner, Space,
-};
-use crate::env_vars::CloudEnvVarCollection;
 use crate::env_vars::manager::EnvVarCollectionSource;
-use crate::notebooks::CloudNotebook;
 use crate::notebooks::manager::NotebookSource;
 use crate::report_error;
 use crate::server::cloud_objects::update_manager::{InitiatedBy, UpdateManager};
-use crate::server::ids::{ClientId, ServerId, SyncId};
+use crate::workflows::WorkflowViewMode;
 use crate::workflows::manager::WorkflowOpenSource;
-use crate::workflows::{CloudWorkflow, WorkflowViewMode};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub const MIN_SIDEBAR_WIDTH: f32 = 250.;

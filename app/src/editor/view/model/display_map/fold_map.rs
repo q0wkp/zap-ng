@@ -10,12 +10,13 @@ use std::ops::Range;
 use anyhow::{Result, anyhow};
 use string_offset::CharOffset;
 use sum_tree::{self, Cursor, Dimension, SeekBias, SumTree};
+use warpui::text::point::Point;
 use warpui::text_layout::TextStyle;
 use warpui::{AppContext, ModelHandle};
 
 use super::super::buffer::{AnchorRangeExt, TextSummary};
 use super::buffer::StylizedChar;
-use super::{Anchor, Buffer, DisplayPoint, Edit, Point, ToCharOffset, buffer};
+use super::{Anchor, Buffer, DisplayPoint, Edit, ToCharOffset, buffer};
 use crate::util::extensions::SliceExt as _;
 
 pub struct FoldMap {

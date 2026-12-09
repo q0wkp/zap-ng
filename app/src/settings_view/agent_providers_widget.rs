@@ -32,6 +32,7 @@ use std::collections::{HashMap, HashSet};
 
 use settings::Setting;
 use strum::IntoEnumIterator;
+use warp_core::ui::appearance::{Appearance, AppearanceEvent};
 use warpui::elements::{
     ChildView, Container, CornerRadius, CrossAxisAlignment, Expanded, Flex, MainAxisAlignment,
     MouseStateHandle, ParentElement, Radius, Text, Wrap,
@@ -43,7 +44,6 @@ use warpui::{AppContext, Element, SingletonEntity, ViewContext, ViewHandle};
 use super::ai_page::{AISettingsPageAction, AISettingsPageView, ModelCapabilityKind};
 use super::settings_page::{HEADER_PADDING, SettingsWidget, build_sub_header};
 use crate::ai::agent_providers::AgentProviderSecrets;
-use crate::appearance::{Appearance, AppearanceEvent};
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
 };

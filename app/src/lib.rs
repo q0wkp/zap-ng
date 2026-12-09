@@ -47,7 +47,6 @@ mod global_resource_handles;
 mod gpu_state;
 pub mod i18n;
 mod input_classifier;
-mod interval_timer;
 mod linear;
 #[cfg(feature = "local_fs")]
 mod local_control;
@@ -124,7 +123,6 @@ mod workspaces;
 // simpler API for integration tests to consume.
 pub mod ai_assistant;
 pub mod appearance;
-pub mod channel;
 pub mod editor;
 pub mod features;
 pub mod input_suggestions;
@@ -144,7 +142,6 @@ pub mod themes;
 use ::ai::hooks::{HookRegistry, LogOnlyMessenger, UnavailableRunner};
 use ::ai::project_context::model::ProjectContextModel;
 pub use ai::agent::todos::AIAgentTodoList;
-pub use ai::agent::{AIAgentActionResultType, FileEdit, TodoOperation};
 use ai::agent_conversations_model::AgentConversationsModel;
 use ai::blocklist::hooks::HookRuntime;
 use ai::blocklist::{BlocklistAIHistoryModel, BlocklistAIPermissions};
@@ -179,6 +176,7 @@ use watcher::HomeDirectoryWatcher;
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::aws_credentials::AwsCredentialRefresher as _;
 use crate::ai::mcp::{FileBasedMCPManager, FileMCPWatcher};
+use crate::search::files::model::FileSearchModel;
 use crate::uri::web_intent_parser::maybe_rewrite_web_url_to_intent;
 pub mod workflows;
 pub mod workspace;
@@ -188,13 +186,14 @@ use std::borrow::Cow;
 use std::ops::Deref;
 use std::sync::Arc;
 
+use ::settings::manager::SettingsManager;
 use ::settings::{Setting, ToggleableSetting};
 #[cfg(feature = "local_tty")]
 use anyhow::Context;
 use anyhow::{Result, anyhow};
-use appearance::{Appearance, AppearanceManager};
-use channel::ChannelState;
-use interval_timer::IntervalTimer;
+use appearance::AppearanceManager;
+use cloud_object_models::CloudNotebook;
+use cloud_objects::drive::CloudObjectTypeAndId;
 use itertools::Itertools;
 #[cfg(feature = "integration_tests")]
 pub use persistence::testing as sqlite_testing;
@@ -202,18 +201,18 @@ use settings::{ExtraMetaKeys, PrivacySettings};
 use terminal::input;
 use terminal::session_settings::SessionSettings;
 use url::Url;
+use warp_core::channel::ChannelState;
 // Re-export the debounce function to simplify imports.
-pub use warp_core::r#async::debounce;
 use warp_core::execution_mode::{AppExecutionMode, ExecutionMode};
+use warp_core::interval_timer::IntervalTimer;
 // Re-export the send_telemetry_from_ctx macro at the crate root level
-pub use warp_core::send_telemetry_from_app_ctx;
+use warp_core::send_telemetry_from_app_ctx;
 // Re-export the safe logging macros at the crate root level for backwards compatibility
-pub use warp_core::{safe_debug, safe_error, safe_info, safe_warn};
 pub use warp_core::{
-    send_telemetry_from_ctx, send_telemetry_on_executor, send_telemetry_sync_from_app_ctx,
-    send_telemetry_sync_from_ctx,
+    send_telemetry_on_executor, send_telemetry_sync_from_app_ctx, send_telemetry_sync_from_ctx,
 };
 use warp_errors::{report_error, report_if_error};
+use warp_features::FeatureFlag;
 #[cfg(feature = "local_fs")]
 use warp_files::FileModel;
 use warp_logging::LogDestination;
@@ -228,7 +227,6 @@ use window_settings::WindowSettings;
 use workflows::manager::WorkflowManager;
 use workspace::sync_inputs::SyncedInputState;
 
-use self::features::FeatureFlag;
 use crate::ai::AIRequestUsageModel;
 use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
 use crate::ai::document::ai_document_model::AIDocumentModel;
@@ -246,14 +244,12 @@ use crate::cloud_object::model::view::CloudViewModel;
 use crate::code::global_buffer_model::GlobalBufferModel;
 use crate::context_chips::prompt::Prompt;
 use crate::default_terminal::DefaultTerminal;
-use crate::drive::CloudObjectTypeAndId;
 use crate::drive::export::ExportManager;
 use crate::env_vars::manager::EnvVarCollectionManager;
 use crate::experiments::ImprovedPaletteSearch;
 pub use crate::global_resource_handles::{GlobalResourceHandles, GlobalResourceHandlesProvider};
 use crate::gpu_state::GPUState;
 use crate::network::NetworkStatus;
-use crate::notebooks::CloudNotebook;
 use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::notebooks::manager::NotebookManager;
 use crate::notification::NotificationContext;
@@ -272,7 +268,6 @@ pub use crate::server::telemetry::{
 };
 use crate::server::telemetry::{AppStartupInfo, CloseTarget, PaletteSource};
 use crate::session_management::{RunningSessionSummary, SessionNavigationData};
-use crate::settings::manager::SettingsManager;
 use crate::settings::{AISettings, AccessibilitySettings, ScrollSettings, SelectionSettings};
 use crate::settings_view::DisplayCount;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
@@ -911,8 +906,8 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
     // files, modified signal handlers, etc.) to avoid unexpected effects on
     // spawned ptys.
     #[cfg(feature = "local_tty")]
-    let pty_spawner =
-        terminal::local_tty::spawner::PtySpawner::new().context("Failed to create pty spawner")?;
+    let pty_spawner = warp_terminal::local_tty::spawner::PtySpawner::new()
+        .context("Failed to create pty spawner")?;
 
     let mut app_builder = if launch_mode.is_gui() {
         warpui::platform::AppBuilder::new(
@@ -1326,7 +1321,7 @@ pub(crate) fn initialize_app(
 
     ctx.add_singleton_model(|_ctx| SyncedInputState::new());
 
-    ctx.add_singleton_model(remote_server::manager::RemoteServerManager::new);
+    ctx.add_singleton_model(::remote_server::manager::RemoteServerManager::new);
     // ZapNG Wave 6-1:`remote_server::wire_auth_token_rotation(ctx)` 调用随
     // server API token rotation 事件 + `wire_auth_token_rotation` 函数本体一同物理删。
     #[cfg(not(target_family = "wasm"))]
@@ -1484,7 +1479,7 @@ pub(crate) fn initialize_app(
             // metadata snapshots and incremental updates populate the remote
             // sub-model and trigger RepoMetadataEvent emissions.
             {
-                use remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
+                use ::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
                 let mgr = RemoteServerManager::handle(ctx);
                 ctx.subscribe_to_model(&mgr, |me, _, event, ctx| match event {
                     RemoteServerManagerEvent::RepoMetadataSnapshot { host_id, update } => {
@@ -1583,7 +1578,7 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(crate::ssh_profiles::ZmxSessions::new);
     ctx.add_singleton_model(|_| TabShortcutModifierState::new());
     ctx.add_singleton_model(|_| search::command_palette::SelectedItems::new());
-    ctx.add_singleton_model(search::files::model::FileSearchModel::new);
+    ctx.add_singleton_model(FileSearchModel::new);
     ctx.add_singleton_model(|_| VimRegisters::new());
     ctx.add_singleton_model(UndoCloseStack::new);
     ctx.add_singleton_model(|_| ToastStack);
@@ -1947,9 +1942,12 @@ pub(crate) fn app_callbacks(is_integration_test: bool) -> warpui::platform::AppC
             // after terminating the persistence writer, so we don't keep track
             // of the fact that the shell sessions terminated.
             #[cfg(feature = "local_tty")]
-            terminal::local_tty::spawner::PtySpawner::handle(ctx).update(ctx, |pty_spawner, _| {
-                pty_spawner.prepare_for_app_termination();
-            });
+            warp_terminal::local_tty::spawner::PtySpawner::handle(ctx).update(
+                ctx,
+                |pty_spawner, _| {
+                    pty_spawner.prepare_for_app_termination();
+                },
+            );
 
             // Tear down app services before spawning the new process, to
             // ensure that the new process doesn't find the old process while

@@ -4,6 +4,8 @@
 //! The picker is only shown for a new conversation whose setting is "Ask every time". The warning
 //! is only shown while a switch is pending and until it is dismissed or the new agent starts.
 
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     ChildView, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisSize, ParentElement,
     Radius, Text,
@@ -15,8 +17,6 @@ use warpui::{
 
 use crate::ai::agent_harness::{AgentHarnessChoice, AgentHarnessModel};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
-use crate::appearance::Appearance;
-use crate::ui_components::blended_colors;
 use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,10 +79,7 @@ impl HarnessPromptView {
         }
     }
 
-    fn active_conversation_id(
-        &self,
-        app: &AppContext,
-    ) -> Option<crate::ai::agent::conversation::AIConversationId> {
+    fn active_conversation_id(&self, app: &AppContext) -> Option<ai_types::AIConversationId> {
         BlocklistAIHistoryModel::as_ref(app).active_conversation_id(self.terminal_view_id)
     }
 }
@@ -140,7 +137,7 @@ impl View for HarnessPromptView {
                         appearance.ui_font_family(),
                         appearance.ui_font_size(),
                     )
-                    .with_color(blended_colors::text_main(
+                    .with_color(internal_colors::text_main(
                         appearance.theme(),
                         appearance.theme().background(),
                     ))
@@ -175,7 +172,7 @@ impl View for HarnessPromptView {
                         appearance.ui_font_family(),
                         appearance.ui_font_size(),
                     )
-                    .with_color(blended_colors::text_main(
+                    .with_color(internal_colors::text_main(
                         appearance.theme(),
                         appearance.theme().background(),
                     ))

@@ -9,7 +9,9 @@ use std::sync::Arc;
 use pathfinder_geometry::vector::vec2f;
 use vim::vim::{VimMode, VimState};
 use warp_completer::completer::Description;
-use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
 use warpui::elements::{
     AnchorPair, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     DispatchEventResult, Element, EventHandler, Flex, OffsetPositioning, OffsetType, ParentAnchor,
@@ -21,12 +23,10 @@ use warpui::presenter::ChildView;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{AppContext, SingletonEntity, ViewHandle};
 
-use crate::appearance::Appearance;
 use crate::settings::{AISettings, InputSettings};
 use crate::terminal::input::{Input, InputAction, InputSuggestionsMode, MenuPositioning};
 use crate::terminal::model::TerminalModel;
 use crate::terminal::view::{PADDING_LEFT, TerminalAction};
-use crate::ui_components::icons::Icon;
 
 /// Whether the terminal input message bar should be shown.
 ///
@@ -51,7 +51,7 @@ pub(super) fn render_vim_status(vim_state: &VimState, appearance: &Appearance) -
     let icon = match vim_state.mode {
         VimMode::Normal => Icon::VimNormalMode.to_warpui_icon(ansi_colors.green.into()),
         VimMode::Insert => {
-            use crate::themes::theme::Blend;
+            use warp_core::ui::color::blend::Blend;
             Icon::VimInsertMode.to_warpui_icon(
                 theme
                     .background()

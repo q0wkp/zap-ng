@@ -8,12 +8,12 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use warp_search_core::data_source::{Query, QueryFilter};
+use warp_search_core::mixer::{AddAsyncSourceOptions, SearchMixer};
 use warpui::elements::ChildView;
 use warpui::{Element, Entity, ModelHandle, View, ViewContext, ViewHandle};
 
 use crate::ai::blocklist::agent_view::AgentViewController;
-use crate::search::data_source::{Query, QueryFilter};
-use crate::search::mixer::{AddAsyncSourceOptions, SearchMixer};
 use crate::terminal::input::buffer_model::{InputBufferModel, InputBufferUpdateEvent};
 use crate::terminal::input::inline_menu::{InlineMenuEvent, InlineMenuPositioner, InlineMenuView};
 use crate::terminal::input::repos::AcceptRepo;

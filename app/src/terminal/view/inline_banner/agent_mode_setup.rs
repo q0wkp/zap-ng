@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use warp_core::ui::appearance::Appearance;
 use warpui::Element;
 use warpui::elements::{MouseStateHandle, Text};
 
@@ -14,7 +15,6 @@ use super::{
     InlineBannerTextButton, InlineBannerTextButtonFont, InlineBannerTextButtonVariant,
     render_inline_block_list_banner,
 };
-use crate::appearance::Appearance;
 use crate::terminal::view::inline_banner::InlineBannerIcon;
 use crate::terminal::view::{InlineBannerId, TerminalAction};
 

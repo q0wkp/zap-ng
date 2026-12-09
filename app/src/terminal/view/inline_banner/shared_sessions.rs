@@ -5,14 +5,13 @@
 
 //! The rendering logic for shared session banners.
 use chrono::{DateTime, Datelike, Local};
+use warp_core::ui::appearance::Appearance;
 use warpui::Element;
 use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisSize,
     ParentElement, Radius, Rect, Shrinkable, Text,
 };
 use warpui::fonts::{Properties, Weight};
-
-use crate::appearance::Appearance;
 
 fn render_inline_shared_session_banner(
     is_active: bool,

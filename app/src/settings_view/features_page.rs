@@ -17,7 +17,10 @@ use warp_core::channel::ChannelState;
 use warp_core::semantic_selection::{
     SemanticSelection, SemanticSelectionChangedEvent, SmartSelectEnabled,
 };
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
 use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
 use warpui::elements::{
     Align, Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss,
     DispatchEventResult, Element, Empty, EventHandler, Fill, Flex, Hoverable, MainAxisAlignment,
@@ -53,13 +56,11 @@ use super::{
     DisplayCount, SettingsAction, SettingsSection, ToggleSettingActionPair, features, flags,
     render_beta_chip,
 };
-use crate::appearance::Appearance;
 use crate::default_terminal::DefaultTerminal;
 use crate::editor::{
     ACCEPT_AUTOSUGGESTION_KEYBINDING_NAME, EditorView, Event as EditorEvent,
     SingleLineEditorOptions, TextOptions,
 };
-use crate::features::FeatureFlag;
 use crate::gpu_state::{GPUState, GPUStateEvent};
 use crate::root_view::QuakeModePinPosition;
 use crate::search::command_search::settings::{
@@ -117,7 +118,7 @@ use crate::util::bindings::{
 use crate::view_components::{Dropdown, DropdownItem, FilterableDropdown};
 use crate::workspace::WorkspaceAction;
 use crate::workspace::tab_settings::{NewTabPlacement, TabSettings, TabSettingsChangedEvent};
-use crate::{GlobalResourceHandles, report_error, send_telemetry_from_ctx, themes};
+use crate::{GlobalResourceHandles, report_error};
 
 fn extra_meta_keys_left_text() -> String {
     #[cfg(target_os = "macos")]
@@ -5130,7 +5131,7 @@ impl SettingsWidget for MouseScrollMultiplierWidget {
         app: &AppContext,
     ) -> Box<dyn Element> {
         let border_color = match view.valid_mouse_scroll_multiplier {
-            false => Some(themes::theme::Fill::error().into()),
+            false => Some(warp_core::ui::theme::Fill::error().into()),
             true => None,
         };
         let input_field = appearance
@@ -5160,7 +5161,7 @@ impl SettingsWidget for MouseScrollMultiplierWidget {
                         .ui_builder()
                         .wrappable_text(crate::t!("settings-features-allowed-values-1-20"), true)
                         .with_style(UiComponentStyles {
-                            font_color: Some(themes::theme::Fill::error().into_solid()),
+                            font_color: Some(warp_core::ui::theme::Fill::error().into_solid()),
                             ..Default::default()
                         })
                         .build()
@@ -5262,7 +5263,7 @@ impl SettingsWidget for BlockLimitWidget {
         app: &AppContext,
     ) -> Box<dyn Element> {
         let border_color: Option<Fill> = match view.valid_max_block_size {
-            false => Some(themes::theme::Fill::error().into()),
+            false => Some(warp_core::ui::theme::Fill::error().into()),
             true => Default::default(),
         };
         let input_field = appearance

@@ -5,6 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
 use warpui::elements::{
     Align, ChildAnchor, Container, MouseStateHandle, OffsetPositioning, ParentAnchor,
@@ -19,7 +20,6 @@ use warpui::{
     AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::appearance::Appearance;
 use crate::pane_group::PaneId;
 use crate::report_error;
 use crate::ui_components::dialog::{Dialog, dialog_styles};

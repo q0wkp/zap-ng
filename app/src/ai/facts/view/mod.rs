@@ -9,6 +9,7 @@
 // 整体移除并精简 imports。Pane 容器视图本身保留,负责在 Rules / RuleEditor 两页之间切换。
 use std::path::PathBuf;
 
+use cloud_objects::ids::SyncId;
 use warp_core::ui::appearance::Appearance;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::elements::{
@@ -23,7 +24,6 @@ use warpui::{
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view;
 use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
-use crate::server::ids::SyncId;
 
 pub mod rule;
 pub mod rule_editor;

@@ -8,12 +8,14 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai_types::AIConversationId;
 use instant::Instant;
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
-use warp_core::features::FeatureFlag;
+use warp_core::send_telemetry_from_app_ctx;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
+use warp_features::FeatureFlag;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::elements::shimmering_text::ShimmeringTextStateHandle;
 use warpui::elements::{Border, Container, Empty, Flex, MouseStateHandle, ParentElement, Text};
@@ -31,8 +33,8 @@ use super::view_impl::common::{
     load_output_message, render_switch_control_to_user_button, render_warping_indicator,
     render_warping_indicator_base, status_message_naming_model, waiting_for_user_input_message,
 };
+use crate::BlocklistAIHistoryModel;
 use crate::ai::AgentTip;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
     AIAgentExchangeId, AIAgentOutput, AIAgentOutputMessageType, CancellationReason,
     OutputModelInfo, SummarizationType, icons,
@@ -69,7 +71,6 @@ use crate::terminal::{
     TOGGLE_HIDE_CLI_RESPONSES_KEYBINDING, TOGGLE_QUEUE_NEXT_PROMPT_KEYBINDING, TerminalModel,
 };
 use crate::util::bindings::keybinding_name_to_keystroke;
-use crate::{BlocklistAIHistoryModel, send_telemetry_from_app_ctx};
 
 pub fn init(app: &mut AppContext) {
     summarization_cancel_dialog::init(app);
@@ -1305,7 +1306,7 @@ pub enum BlocklistAIStatusBarAction {
     /// immediately with a fresh snapshot, bypassing its agent-set timer. Dispatched
     /// by the inline `Check now` affordance in the warping indicator.
     ForceRefreshAgentView {
-        block_id: crate::terminal::model::block::BlockId,
+        block_id: warp_terminal::model::BlockId,
     },
 }
 

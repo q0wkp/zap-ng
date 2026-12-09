@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
 use warp_editor::editor::NavigationKey;
 use warpui::elements::{
@@ -45,7 +46,6 @@ use crate::editor::{
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, SubMenu};
 use crate::terminal::zmx::{self, SessionInfo};
 use crate::ui_components::buttons::icon_button_with_color;
-use crate::ui_components::icons::Icon;
 use crate::workspace::WorkspaceAction;
 
 const PANEL_PADDING: f32 = 8.0;

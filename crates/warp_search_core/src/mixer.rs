@@ -27,7 +27,7 @@ use super::data_source::{Query, QueryFilter, QueryResult};
 /// if an async source is slow.
 const INITIAL_RESULTS_TIMEOUT: Duration = Duration::from_millis(500);
 
-pub use warpui_core::r#async::BoxFuture;
+use warpui_core::r#async::BoxFuture;
 
 /// A structure that combines results from various data sources to produce a
 /// single, ordered, heterogeneous list of search results.

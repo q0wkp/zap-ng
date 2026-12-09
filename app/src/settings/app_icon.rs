@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ::settings::macros::define_settings_group;
+use ::settings::{SupportedPlatforms, SyncToCloud};
 use enum_iterator::Sequence;
 use serde::{Deserialize, Serialize};
 use warp_core::channel::{Channel, ChannelState};
-use warp_core::settings::macros::define_settings_group;
-use warp_core::settings::{SupportedPlatforms, SyncToCloud};
 
 /// The app icon to use (mac-only).
 ///

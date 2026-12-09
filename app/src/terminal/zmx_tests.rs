@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use warp_terminal::shell::ShellType;
+
 use super::{
     Age, SessionInfo, age, attach_command, detach_session_command, is_valid_session_name,
     kill_session_command, list_details_command, list_sessions_command, parse_session_list,
     parse_session_names, runs_attach, short_path, switch_client_command, warpifiable_shell,
 };
-use crate::terminal::shell::ShellType;
 
 #[test]
 fn finds_the_program_given_to_attach() {

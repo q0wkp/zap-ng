@@ -10,6 +10,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill as ThemeFill;
 use warpui::elements::{
     ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
@@ -35,7 +37,6 @@ use super::settings_page::{
     render_body_item, render_page_title,
 };
 use super::{LocalOnlyIconState, SettingsSection, ToggleState};
-use crate::appearance::Appearance;
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextOptions, ValidInputType,
 };
@@ -45,7 +46,6 @@ use crate::ssh_profiles::icons::{group_icon, icon_by_name, profile_icon, tint};
 use crate::ssh_profiles::{SshEditTarget, SshProfiles, SshProfilesEvent, widgets};
 use crate::ui_components::buttons::icon_button_with_color;
 use crate::ui_components::dialog::{Dialog, dialog_styles};
-use crate::ui_components::icons::Icon;
 use crate::ui_components::tab_selector::{SettingsTab, render_tab_selector};
 use crate::workspace::WorkspaceAction;
 

@@ -15,7 +15,10 @@ use parking_lot::Mutex;
 use repo_metadata::DirectoryWatcher;
 use settings::Setting as _;
 use warp_completer::completer::{CommandExitStatus, CommandOutput};
+use warp_core::SessionId;
 use warp_core::command::ExitCode;
+use warp_features::FeatureFlag;
+use warp_terminal::shell::Shell;
 use warpui::{App, SingletonEntity};
 use warpui_extras::user_preferences;
 
@@ -34,18 +37,16 @@ use crate::context_chips::context_chip::{Environment, PromptGenerator};
 use crate::context_chips::display_chip::GitBranchTrackingStatus;
 use crate::context_chips::prompt::Prompt;
 use crate::context_chips::{ChipAvailability, ChipDisabledReason, ContextChipKind};
-use crate::features::FeatureFlag;
 use crate::menu::MenuItem;
 use crate::settings::WarpPromptSeparator;
 use crate::terminal::cli_agent_sessions::{
     CLIAgentInputState, CLIAgentSession, CLIAgentSessionContext, CLIAgentSessionStatus,
 };
 use crate::terminal::model::block::BlockMetadata;
-use crate::terminal::model::session::{CommandExecutor, SessionId, SessionInfo, Sessions};
+use crate::terminal::model::session::{CommandExecutor, SessionInfo, Sessions};
 use crate::terminal::session_settings::{
     AgentToolbarChipSelection, CLIAgentToolbarChipSelection, SessionSettings, ToolbarChipSelection,
 };
-use crate::terminal::shell::Shell;
 use crate::terminal::view::PromptPosition;
 use crate::terminal::{CLIAgent, History};
 #[cfg(feature = "local_fs")]
@@ -264,7 +265,7 @@ fn test_shell_chip_is_disabled_when_required_executable_is_missing() {
         });
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(AuthManager::new_for_test);
-        app.add_singleton_model(|_| crate::settings::manager::SettingsManager::default());
+        app.add_singleton_model(|_| settings::manager::SettingsManager::default());
         crate::settings::InputSettings::register(&mut app);
         app.update(crate::settings::AISettings::register_and_subscribe_to_events);
         app.add_singleton_model(crate::workspaces::user_workspaces::UserWorkspaces::default_mock);
@@ -411,7 +412,7 @@ fn test_disabling_chips() {
         app.add_singleton_model(AuthManager::new_for_test);
 
         // Register required singleton models to fix the singleton model error
-        app.add_singleton_model(|_| crate::settings::manager::SettingsManager::default());
+        app.add_singleton_model(|_| settings::manager::SettingsManager::default());
         crate::settings::InputSettings::register(&mut app);
         app.update(crate::settings::AISettings::register_and_subscribe_to_events);
         app.add_singleton_model(crate::workspaces::user_workspaces::UserWorkspaces::default_mock);
@@ -608,7 +609,7 @@ fn test_cli_agent_footer_chips_require_a_visible_supported_footer() {
         });
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(AuthManager::new_for_test);
-        app.add_singleton_model(|_| crate::settings::manager::SettingsManager::default());
+        app.add_singleton_model(|_| settings::manager::SettingsManager::default());
         crate::settings::InputSettings::register(&mut app);
         app.update(crate::settings::AISettings::register_and_subscribe_to_events);
         app.add_singleton_model(crate::workspaces::user_workspaces::UserWorkspaces::default_mock);
@@ -689,7 +690,7 @@ fn test_ps1_without_active_agent_surface_runs_no_footer_generators() {
         });
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(AuthManager::new_for_test);
-        app.add_singleton_model(|_| crate::settings::manager::SettingsManager::default());
+        app.add_singleton_model(|_| settings::manager::SettingsManager::default());
         crate::settings::InputSettings::register(&mut app);
         app.update(crate::settings::AISettings::register_and_subscribe_to_events);
         app.add_singleton_model(crate::workspaces::user_workspaces::UserWorkspaces::default_mock);

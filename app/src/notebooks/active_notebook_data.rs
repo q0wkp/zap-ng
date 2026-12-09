@@ -4,17 +4,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ai::document::AIDocumentId;
+use cloud_object_models::CloudNotebook;
+use cloud_objects::cloud_object::Owner;
+use cloud_objects::drive::sharing::SharingAccessLevel;
+use cloud_objects::ids::{ClientId, SyncId};
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use super::CloudNotebookModel;
-use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::cloud_object::breadcrumbs::ContainingObject;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::model::view::{CloudViewModel, Editor, EditorState};
-use crate::cloud_object::{CloudObject, Owner, Space};
-use crate::drive::sharing::{ContentEditability, SharingAccessLevel};
-use crate::notebooks::CloudNotebook;
-use crate::server::ids::{ClientId, SyncId};
+use crate::cloud_object::{CloudObject, Space};
+use crate::drive::sharing::ContentEditability;
 
 #[derive(Default, Clone)]
 pub enum ActiveNotebook {

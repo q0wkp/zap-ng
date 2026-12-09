@@ -6,7 +6,7 @@ use super::harness_output_monitor::DetectedHarnessError;
 
 pub(super) fn final_save_error(harness: &str, error: anyhow::Error) -> AgentDriverError {
     let mut detail = prepare_harness_failure_output(&format!("{error:#}"));
-    crate::ai::agent::redaction::redact_secrets(&mut detail);
+    secret_redaction::redact_secrets(&mut detail);
     AgentDriverError::HarnessConversationSaveFailed {
         harness: harness.to_owned(),
         detail,

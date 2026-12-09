@@ -5,24 +5,25 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use chrono::Utc;
+use cloud_object_models::{
+    CloudNotebook, CloudNotebookModel, CloudWorkflow, CloudWorkflowModel, NotebookId, Workflow,
+    WorkflowId,
+};
+use cloud_objects::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Owner, Revision};
+use cloud_objects::ids::SyncId;
 use settings::manager::SettingsManager;
+use warp_search_core::data_source::Query;
 use warpui::{App, SingletonEntity};
 
 use super::*;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::CloudViewModel;
-use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Owner, Revision};
 use crate::network::NetworkStatus;
 use crate::notebooks::manager::NotebookManager;
-use crate::notebooks::{CloudNotebook, CloudNotebookModel, NotebookId};
-use crate::search::data_source::Query;
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::SyncId::{self};
 use crate::settings::AISettings;
 use crate::system::SystemStats;
-use crate::workflows::workflow::Workflow;
-use crate::workflows::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 

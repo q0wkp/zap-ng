@@ -1,5 +1,6 @@
+use warp_terminal::model::index::Point;
+
 use crate::terminal::model::blocks::BlockList;
-use crate::terminal::model::index::Point;
 use crate::terminal::model::terminal_model::WithinBlock;
 use crate::terminal::shared_session::protocol::{BlockPoint, Point as SessionSharingPoint};
 

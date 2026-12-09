@@ -17,9 +17,26 @@ use itertools::Itertools;
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
 use vec1::Vec1;
+use warp_core::SessionId;
 use warp_core::semantic_selection::SemanticSelection;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::builder::UiBuilder;
-use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_core::ui::color::Opacity;
+use warp_core::ui::icons as UIIcon;
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill, WarpTheme};
+use warp_features::FeatureFlag;
+use warp_terminal::SizeInfo;
+use warp_terminal::model::ansi::CursorShape;
+use warp_terminal::model::escape_sequences::{
+    KeystrokeWithDetails, ToEscapeSequence, maybe_kitty_keyboard_escape_sequence,
+};
+use warp_terminal::model::grid::grid_handler::Link;
+use warp_terminal::model::image_map::StoredImageMetadata;
+use warp_terminal::model::index::Point as IndexPoint;
+use warp_terminal::model::mouse::{MouseAction, MouseButton, MouseState};
+use warp_terminal::model::secrets::SecretHandle;
+use warp_terminal::model::selection::{SelectAction, SelectionPoint};
+use warp_terminal::model::{BlockId, BlockIndex};
 use warp_util::user_input::UserInput;
 use warpui::elements::new_scrollable::{NewScrollableElement, ScrollableAxis};
 use warpui::elements::{
@@ -44,18 +61,8 @@ use warpui::{
 
 use super::block_list_viewport::{ClampingMode, InputMode, ScrollPosition, ViewportState};
 use super::blockgrid_renderer::{BlockGridRenderer, GridRenderParams};
-use super::find::{BlockFindRenderData, TerminalFindModel};
 use super::grid_renderer::CellGlyphCache;
 use super::meta_shortcuts::handle_keystroke_despite_composing;
-use super::model::SecretHandle;
-use super::model::ansi::CursorShape;
-use super::model::block::BlockId;
-use super::model::blocks::{RichContentItem, SelectionRange};
-use super::model::grid::grid_handler::Link;
-use super::model::image_map::StoredImageMetadata;
-use super::model::mouse::{MouseAction, MouseButton, MouseState};
-use super::model::session::SessionId;
-use super::model::terminal_model::{SelectedBlocks, WithinBlock, WithinModel};
 use super::shared_session::presence_manager::{
     MUTED_PARTICIPANT_COLOR, PresenceManager, text_selection_color,
 };
@@ -69,9 +76,7 @@ use super::{HEIGHT_FUDGE_FACTOR_LINES, TerminalModel, heights_approx_eq};
 use crate::ai::blocklist::block::cli::CLI_SUBAGENT_MIN_RESIZABLE_WIDTH;
 use crate::ai::blocklist::{ATTACH_AS_AGENT_MODE_CONTEXT_TEXT, ai_brand_color};
 use crate::ai_assistant::{AI_ASSISTANT_SVG_PATH, ask_ai_assistant_text};
-use crate::appearance::Appearance;
 use crate::drive::settings::WarpDriveSettings;
-use crate::features::FeatureFlag;
 use crate::pane_group::SplitPaneState;
 use crate::settings::{
     AISettings, DebugSettings, EnforceMinimumContrast, PrivacySettings, TerminalSpacing,
@@ -79,25 +84,19 @@ use crate::settings::{
 use crate::terminal::alt_screen::{should_intercept_mouse, should_intercept_scroll};
 use crate::terminal::block_list_viewport::AutoscrollBehavior;
 use crate::terminal::blockgrid_renderer::BlockGridParams;
+use crate::terminal::find::model::{BlockFindRenderData, TerminalFindModel};
 use crate::terminal::input::inline_menu::InlineMenuPositioner;
 use crate::terminal::model::block::{Block, BlockSection, TranscriptScope};
 use crate::terminal::model::blocks::{
-    BlockHeight, BlockHeightItem, BlockHeightSummary, BlockList, BlockListPoint, TotalIndex,
+    BlockHeight, BlockHeightItem, BlockHeightSummary, BlockList, BlockListPoint, RichContentItem,
+    SelectionRange, TotalIndex,
 };
-use crate::terminal::model::escape_sequences::{
-    KeystrokeWithDetails, ToEscapeSequence, maybe_kitty_keyboard_escape_sequence,
-};
-use crate::terminal::model::index::Point as IndexPoint;
-use crate::terminal::model::selection::{SelectAction, SelectionPoint};
-use crate::terminal::model::terminal_model::BlockIndex;
+use crate::terminal::model::terminal_model::{SelectedBlocks, WithinBlock, WithinModel};
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::terminal::shared_session::protocol::{ParticipantId, Selection};
 use crate::terminal::view::TerminalAction;
 use crate::terminal::warpify::SubshellSource;
-use crate::terminal::{SizeInfo, grid_renderer, should_right_click_paste};
-use crate::themes::theme::{Fill, WarpTheme};
-use crate::ui_components::{self, icons as UIIcon};
-use crate::util::color::Opacity;
+use crate::terminal::{grid_renderer, should_right_click_paste};
 
 /// The number of pixels at the bottom of padding where selection scrolling is performed.
 const BOTTOM_VERTICAL_MARGIN: f32 = 10.0;
@@ -1263,7 +1262,7 @@ impl BlockListElement {
         if WarpDriveSettings::is_warp_drive_enabled(app) {
             let icon = Container::new(
                 ConstrainedBox::new(
-                    ui_components::icons::Icon::Save
+                    UIIcon::Icon::Save
                         .to_warpui_icon(icon_color.into())
                         .finish(),
                 )
@@ -2182,7 +2181,7 @@ impl BlockListElement {
         match selection_cursor_render_location {
             SelectionCursorRenderLocation::Start => {
                 let mut cursor_color = color;
-                cursor_color.a = crate::util::color::OPAQUE;
+                cursor_color.a = warp_core::ui::color::OPAQUE;
                 grid_renderer::render_selection_cursor(
                     &start,
                     &self.size_info,
@@ -2195,7 +2194,7 @@ impl BlockListElement {
             }
             SelectionCursorRenderLocation::End => {
                 let mut cursor_color = color;
-                cursor_color.a = crate::util::color::OPAQUE;
+                cursor_color.a = warp_core::ui::color::OPAQUE;
                 grid_renderer::render_selection_cursor(
                     &end,
                     &self.size_info,

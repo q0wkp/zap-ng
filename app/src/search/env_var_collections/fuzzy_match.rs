@@ -1,7 +1,7 @@
+use cloud_object_models::EnvVarCollection;
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
 
-use crate::env_vars::EnvVarCollection;
 use crate::report_error;
 
 #[derive(Clone, Debug)]

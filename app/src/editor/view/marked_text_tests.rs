@@ -4,7 +4,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use vim::vim::VimMode;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::App;
 use warpui::keymap::Keystroke;
 use warpui::platform::WindowStyle;

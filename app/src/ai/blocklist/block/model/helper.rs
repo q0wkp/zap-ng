@@ -3,14 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added lookup of the collapsed marker that stands for a BYOP compaction summary message; renamed the Warp and Zap names to ZapNG.
 
+use ai::agent::action::AIAgentActionType;
+use ai_types::AIAgentActionId;
 use warpui::{AppContext, EntityId, ModelHandle, SingletonEntity};
 
 use super::AIBlockModel;
 use crate::BlocklistAIHistoryModel;
 use crate::ai::agent::conversation::AIConversation;
 use crate::ai::agent::{
-    AIAgentAction, AIAgentActionId, AIAgentActionType, AIAgentInput, AIAgentOutputMessageType,
-    MessageId, SummarizationType,
+    AIAgentAction, AIAgentInput, AIAgentOutputMessageType, MessageId, SummarizationType,
 };
 use crate::ai::blocklist::BlocklistAIActionModel;
 use crate::ai::byop_compaction::summary_marker::SummaryMarker;

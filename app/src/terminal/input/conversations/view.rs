@@ -9,15 +9,15 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
+use warp_features::FeatureFlag;
+use warp_search_core::data_source::{Query, QueryFilter};
+use warp_search_core::mixer::SearchMixer;
 use warpui::elements::ChildView;
 use warpui::{Element, Entity, ModelHandle, View, ViewContext, ViewHandle};
 
 use crate::ai::agent_conversations_model::AgentConversationEntryId;
 use crate::ai::blocklist::agent_view::AgentViewController;
 use crate::ai::blocklist::conversation_selection::ConversationSelectionHandle;
-use crate::features::FeatureFlag;
-use crate::search::data_source::{Query, QueryFilter};
-use crate::search::mixer::SearchMixer;
 use crate::terminal::input::buffer_model::{InputBufferModel, InputBufferUpdateEvent};
 use crate::terminal::input::conversations::data_source::ConversationMenuDataSource;
 use crate::terminal::input::conversations::{AcceptConversation, InlineConversationMenuTab};

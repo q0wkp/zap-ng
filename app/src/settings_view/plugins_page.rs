@@ -5,6 +5,8 @@
 //! off, a switch for every setting of its manifest and a button for whatever the manifest
 //! offers to start from here; and restoring the factory settings.
 
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     Container, CrossAxisAlignment, Element, Flex, MouseStateHandle, ParentElement, Shrinkable,
 };
@@ -18,9 +20,7 @@ use super::settings_page::{
     render_body_item, render_page_title,
 };
 use super::{LocalOnlyIconState, SettingsSection, ToggleState};
-use crate::appearance::Appearance;
 use crate::plugins::{self, Origin, PluginInfo, SkipReason, UnusablePlugin};
-use crate::ui_components::blended_colors;
 use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
 use crate::workspace::WorkspaceAction;
 
@@ -183,7 +183,7 @@ fn render_note(text: String, appearance: &Appearance) -> Box<dyn Element> {
         .ui_builder()
         .paragraph(text)
         .with_style(UiComponentStyles {
-            font_color: Some(blended_colors::text_sub(
+            font_color: Some(internal_colors::text_sub(
                 appearance.theme(),
                 appearance.theme().surface_1(),
             )),

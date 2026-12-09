@@ -8,19 +8,19 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use ai_types::AmbientAgentTaskId;
 use shell_words::quote as shell_quote;
 use uuid::Uuid;
 use warp_cli::agent::Harness;
+use warp_terminal::shell::ShellType;
 
 use crate::ai::agent_sdk::driver::AgentDriverError;
 use crate::ai::agent_sdk::driver::harness::claude_code::prepare_claude_environment_config;
 use crate::ai::agent_sdk::{
     ClaudeHarness, ThirdPartyHarness, task_env_vars, validate_cli_installed,
 };
-use crate::ai::ambient_agents::task::HarnessConfig;
-use crate::ai::ambient_agents::{AgentConfigSnapshot, AmbientAgentTaskId};
+use crate::ai::ambient_agents::{AgentConfigSnapshot, HarnessConfig};
 use crate::terminal::cli_agent_sessions::plugin_manager::plugin_manager_for;
-use crate::terminal::shell::ShellType;
 
 #[derive(Clone)]
 pub(super) struct PreparedLocalHarnessLaunch {

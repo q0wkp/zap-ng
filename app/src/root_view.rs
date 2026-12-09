@@ -11,6 +11,9 @@ use std::sync::mpsc::SyncSender;
 
 use anyhow::Result;
 use cfg_if::cfg_if;
+use cloud_objects::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
 use lazy_static::lazy_static;
 use onboarding::{AgentOnboardingEvent, AgentOnboardingView, OnboardingIntention};
 use parking_lot::Mutex;
@@ -18,9 +21,17 @@ use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::{Vector2F, vec2f};
 use serde::{Deserialize, Serialize};
 use settings::Setting as _;
+use warp_core::channel::ChannelState;
 use warp_core::context_flag::ContextFlag;
+use warp_core::interval_timer::IntervalTimer;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill};
 use warp_core::user_preferences::GetUserPreferences as _;
+use warp_core::{send_telemetry_from_app_ctx, send_telemetry_from_ctx};
 use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
+use warp_terminal::shell::ShellType;
 use warpui::elements::{
     Border, ChildAnchor, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
 };
@@ -40,7 +51,6 @@ use crate::ai::blocklist::SerializedBlockListItem;
 use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
 use crate::ai::onboarding::build_onboarding_models;
 use crate::app_state::{AppState, PaneUuid, WindowSnapshot};
-use crate::appearance::Appearance;
 use crate::auth::{
     AuthManager, AuthManagerEvent, AuthOverrideWarningModal, AuthOverrideWarningModalEvent,
     AuthOverrideWarningModalVariant, AuthState, AuthStateProvider, AuthView, AuthViewVariant,
@@ -51,19 +61,15 @@ use crate::auth::{WebHandoffEvent, WebHandoffView};
 use crate::autoupdate::{AutoupdateState, AutoupdateStateEvent, RequestType, UpdateReady};
 use crate::changelog_model::ChangelogRequestType;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType};
 use crate::drive::export::ExportManager;
 use crate::drive::items::WarpDriveItemId;
-use crate::drive::{CloudObjectTypeAndId, OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
+use crate::drive::{OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
 use crate::experiments::{BlockOnboarding, Experiment};
-use crate::features::FeatureFlag;
-use crate::interval_timer::IntervalTimer;
 use crate::launch_configs::launch_config;
 use crate::linear::LinearIssueWork;
 use crate::notebooks::manager::NotebookSource;
 use crate::pane_group::{NewTerminalOptions, PanesLayout};
 use crate::persistence::ModelEvent;
-use crate::server::ids::SyncId;
 use crate::server::telemetry::{LaunchConfigUiLocation, TelemetryEvent};
 use crate::server_time::ServerTime;
 use crate::settings::{AISettings, QuakeModeSettings, ThemeSettings, apply_onboarding_settings};
@@ -72,10 +78,9 @@ use crate::settings_view::{SettingsSection, flags};
 use crate::terminal::available_shells::AvailableShell;
 use crate::terminal::general_settings::GeneralSettings;
 use crate::terminal::keys_settings::KeysSettings;
-use crate::terminal::shell::ShellType;
 use crate::terminal::view::cell_size_and_padding;
 use crate::themes::onboarding_theme_picker_themes;
-use crate::themes::theme::{AnsiColorIdentifier, Blend, Fill, ThemeKind, WarpThemeConfig};
+use crate::themes::theme::{ThemeKind, WarpThemeConfig};
 use crate::uri::{OpenMCPSettingsArgs, OpenSettingsArgs};
 use crate::util::bindings::{self, is_binding_pty_compliant};
 use crate::util::traffic_lights::{TrafficLightData, TrafficLightMouseStates, traffic_light_data};
@@ -86,8 +91,7 @@ use crate::workspace::view::OnboardingTutorial;
 use crate::workspace::{PaneViewLocator, Workspace, WorkspaceAction, WorkspaceRegistry};
 use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 use crate::{
-    ChannelState, GlobalResourceHandles, GlobalResourceHandlesProvider, UpdateQuakeModeEventArg,
-    report_error, send_telemetry_from_app_ctx, send_telemetry_from_ctx,
+    GlobalResourceHandles, GlobalResourceHandlesProvider, UpdateQuakeModeEventArg, report_error,
 };
 
 /// 返回当前 channel 的产品名,作为窗口标题初始值与 quake/transferred 窗口标题。

@@ -61,8 +61,8 @@ fn other_payloads_are_not_invalid_tool_calls() {
 }
 
 fn file_edits_result(notes: Vec<String>) -> AIAgentActionResult {
-    use crate::ai::agent::task::TaskId;
-    use crate::ai::agent::{AIAgentActionResultType, RequestFileEditsResult};
+    use ai::agent::action_result::{AIAgentActionResultType, RequestFileEditsResult};
+    use ai_types::TaskId;
 
     AIAgentActionResult {
         id: "tool_call".to_string().into(),
@@ -103,8 +103,8 @@ fn edit_result_without_notes_has_no_notes_field() {
 
 #[test]
 fn a_busy_terminal_is_reported_to_the_model_as_busy() {
-    use crate::ai::agent::task::TaskId;
-    use crate::ai::agent::{AIAgentActionResultType, RequestCommandOutputResult};
+    use ai::agent::action_result::{AIAgentActionResultType, RequestCommandOutputResult};
+    use ai_types::TaskId;
 
     let result = AIAgentActionResult {
         id: "tool_call".to_string().into(),

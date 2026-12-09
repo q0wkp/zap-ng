@@ -2,14 +2,14 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use ai_types::AIConversationId;
 use settings::Setting as _;
-use warp_core::features::FeatureFlag;
 use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
 use warpui::{App, EntityId, ModelHandle, SingletonEntity};
 
 use super::NotificationsModel;
 use crate::BlocklistAIHistoryModel;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::notifications::item::{
     NotificationCategory, NotificationFilter, NotificationOrigin, NotificationSourceAgent,
 };

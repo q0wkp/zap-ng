@@ -35,9 +35,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai_types::AmbientAgentTaskId;
 use anyhow::{Context as _, Result, anyhow};
 use async_trait::async_trait;
 pub(crate) use bridge::run_bridge;
+use cloud_object_models::JSONTransportType;
 use futures::stream::FuturesUnordered;
 use futures::{FutureExt, future, pin_mut, select};
 use parking_lot::Mutex;
@@ -90,12 +92,10 @@ use super::{
     install_docs_url, pi, validate_cli_installed,
 };
 use crate::ai::agent::CancellationReason;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::{
     BlocklistAIController, ExternalHarnessCancel, ExternalHarnessPrompt, ExternalHarnessTurn,
     ResponseStreamId,
 };
-use crate::ai::mcp::JSONTransportType;
 use crate::terminal::CLIAgent;
 
 /// Bound on each phase of the handshake: the agent connecting back through the bridge and
@@ -116,9 +116,10 @@ impl AcpHarness {
         let Some(adapter) = &self.manifest.default else {
             return AcpAdapter::Available;
         };
-        if adapter.programs().any(|program| {
-            crate::util::path::resolve_executable_in_path(program, path_env).is_some()
-        }) {
+        if adapter
+            .programs()
+            .any(|program| warp_util::path::resolve_executable_in_path(program, path_env).is_some())
+        {
             AcpAdapter::Available
         } else {
             AcpAdapter::Missing
@@ -251,7 +252,7 @@ impl ThirdPartyHarness for AcpHarness {
         // picks the name again on the session shell's `PATH`, which is the one that counts.
         if adapter
             .programs()
-            .any(|program| crate::util::path::resolve_executable(program).is_some())
+            .any(|program| warp_util::path::resolve_executable(program).is_some())
         {
             return Ok(());
         }
@@ -278,7 +279,7 @@ impl ThirdPartyHarness for AcpHarness {
         harness_working_dir: &Path,
         resume_record: Option<&crate::persistence::HarnessSessionRecord>,
         resume_requested: bool,
-        conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
+        conversation_id: Option<ai_types::AIConversationId>,
         task_id: Option<AmbientAgentTaskId>,
         _agent_event_stream_client: Arc<dyn crate::ai::agent_events::AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,
@@ -374,7 +375,7 @@ pub(crate) struct AcpHarnessRunner {
     resume_requested: bool,
     /// The conversation the run renders into. A run with no recorded session still binds to it
     /// rather than starting a new one.
-    conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
+    conversation_id: Option<ai_types::AIConversationId>,
     model_config: Option<String>,
     task_id: Option<AmbientAgentTaskId>,
     terminal_driver: ModelHandle<TerminalDriver>,
@@ -922,7 +923,7 @@ struct DriverTurnHost {
     terminal_driver: ModelHandle<TerminalDriver>,
     run_id: Option<String>,
     /// The conversation a continued run renders into and reopens.
-    resume_conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
+    resume_conversation_id: Option<ai_types::AIConversationId>,
 }
 
 #[async_trait]

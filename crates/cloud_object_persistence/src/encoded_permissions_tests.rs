@@ -1,3 +1,4 @@
+use cloud_objects::auth::user_uid::UserUid;
 use cloud_objects::cloud_object::{CloudObjectGuest, ServerObjectContainer};
 use cloud_objects::drive::sharing::{
     LinkSharingSubjectType, SharingAccessLevel, Subject, TeamKind, UserKind,
@@ -10,9 +11,7 @@ use super::{decode_guests, encode_guests};
 fn test_roundtrip_guests() {
     let guests = vec![
         CloudObjectGuest {
-            subject: Subject::User(UserKind::Account(cloud_objects::UserUid::new(
-                "firebase_uid",
-            ))),
+            subject: Subject::User(UserKind::Account(UserUid::new("firebase_uid"))),
             access_level: SharingAccessLevel::Edit,
             source: None,
         },

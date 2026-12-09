@@ -5,6 +5,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: added settings actions for disabling providers, filtering and hiding models, Ollama context windows and the models.dev download toggle, and dropped the Windows path argument; pointed the MCP links at ZapNG's docs and the detection feedback link at ZapNG's issue form, and removed the rules link; renamed the Warp and Zap names to ZapNG.
 
 use ::ai::api_keys::{ApiKeyManager, ApiKeys};
+use ai::llm_id::LLMId;
+use ai::paths::host_native_absolute_path;
+use cloud_object_models::{
+    AIExecutionProfile, ActionPermission, AgentModeCommandExecutionPredicate, WriteToPtyPermission,
+};
+use cloud_objects::cloud_object::GenericStringObjectFormat::Json;
+use cloud_objects::cloud_object::{JsonObjectType, ObjectType};
 use enum_iterator::all;
 use itertools::Itertools;
 use regex::Regex;
@@ -12,9 +19,9 @@ use settings::{Setting, ToggleableSetting};
 use strum::IntoEnumIterator;
 use thousands::Separable;
 use warp_core::context_flag::ContextFlag;
-use warp_core::features::FeatureFlag;
 use warp_core::ui::theme::color::internal_colors;
 use warp_errors::{report_error, report_if_error};
+use warp_features::FeatureFlag;
 use warpui::elements::{
     Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Empty,
     Expanded, Fill, Flex, FormattedTextElement, HighlightedHyperlink, Hoverable, HyperlinkLens,
@@ -59,32 +66,27 @@ use crate::ai::execution_profiles::profiles::{
     AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
 };
 use crate::ai::execution_profiles::{
-    AIExecutionProfile, AIExecutionProfileAppExt, ActionPermission, ExecutionProfileId,
-    WriteToPtyPermission, long_context_pricing_warning_title,
+    AIExecutionProfileAppExt, ExecutionProfileId, long_context_pricing_warning_title,
 };
 use crate::ai::llms::{
-    LLMContextWindow, LLMId, LLMPreferences, LLMPreferencesEvent, LLMProvider,
+    LLMContextWindow, LLMPreferences, LLMPreferencesEvent, LLMProvider,
     is_using_api_key_for_provider,
 };
 use crate::ai::mcp::TemplatableMCPServerManager;
-use crate::ai::paths::host_native_absolute_path;
-use crate::cloud_object::GenericStringObjectFormat::Json;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
-use crate::cloud_object::{JsonObjectType, ObjectType};
 use crate::editor::{EditorOptions, InteractionState, SingleLineEditorOptions, TextColors};
 use crate::modal::{Modal, ModalEvent, ModalViewState};
 use crate::settings::{
     AIAutoDetectionEnabled, AICommandDenylist, AISettingsChangedEvent, AgentHarnessDefault,
     AgentModeCodingPermissionsType, AgentModeCommandExecutionDenylist,
-    AgentModeCommandExecutionPredicate, AgentModeQuerySuggestionsEnabled,
-    AutoApproveBypassesCommandDenylist, AwsBedrockAutoLogin, AwsBedrockCredentialsEnabled,
-    EnableAiCommandSearchHashTrigger, FileBasedMcpEnabled, GitOperationsAutogenEnabled,
-    IncludeAgentCommandsInHistory, InputSettings, IntelligentAutosuggestionsEnabled,
-    LongRunningCommandSubmissionMode, MemoryEnabled, NLDInTerminalEnabled,
-    NaturalLanguageAutosuggestionsEnabled, PromptSubmissionMode, RuleSuggestionsEnabled,
-    ShouldRenderCLIAgentToolbar, ShouldRenderUseAgentToolbarForUserCommands, ShowAgentTips,
-    ShowAgentZeroStateHints, ShowConversationHistory, ShowHintText, ThinkingDisplayMode,
-    VoiceInputEnabled,
+    AgentModeQuerySuggestionsEnabled, AutoApproveBypassesCommandDenylist, AwsBedrockAutoLogin,
+    AwsBedrockCredentialsEnabled, EnableAiCommandSearchHashTrigger, FileBasedMcpEnabled,
+    GitOperationsAutogenEnabled, IncludeAgentCommandsInHistory, InputSettings,
+    IntelligentAutosuggestionsEnabled, LongRunningCommandSubmissionMode, MemoryEnabled,
+    NLDInTerminalEnabled, NaturalLanguageAutosuggestionsEnabled, PromptSubmissionMode,
+    RuleSuggestionsEnabled, ShouldRenderCLIAgentToolbar,
+    ShouldRenderUseAgentToolbarForUserCommands, ShowAgentTips, ShowAgentZeroStateHints,
+    ShowConversationHistory, ShowHintText, ThinkingDisplayMode, VoiceInputEnabled,
 };
 use crate::terminal::CLIAgent;
 use crate::terminal::cli_agent::{CLIAgentInstallEvent, CLIAgentInstallModel};
@@ -132,9 +134,11 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 
 use crate::ai::{AIRequestUsageModel, AIRequestUsageModelEvent};
-use crate::appearance::Appearance;
 use crate::editor::{EditorView, Event as EditorEvent, TextOptions};
 use crate::menu::{MenuItem, MenuItemFields};
 use crate::server::telemetry::{
@@ -142,12 +146,10 @@ use crate::server::telemetry::{
     ToggleCodeSuggestionsSettingSource,
 };
 use crate::settings::{AISettings, VoiceInputToggleKey};
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
 use crate::util::bindings;
 use crate::view_components::dropdown::DropdownAction;
 use crate::view_components::{Dropdown, DropdownItem};
-use crate::{TelemetryEvent, UserWorkspaces, send_telemetry_from_ctx};
+use crate::{TelemetryEvent, UserWorkspaces};
 
 const AI_SETTINGS_DROPDOWN_WIDTH: f32 = 250.;
 const AI_SETTINGS_DROPDOWN_MAX_HEIGHT: f32 = 250.;
@@ -4704,7 +4706,7 @@ impl UsageWidget {
                         if used >= limit {
                             Some(appearance.theme().ui_error_color())
                         } else {
-                            Some(blended_colors::text_sub(
+                            Some(internal_colors::text_sub(
                                 appearance.theme(),
                                 appearance.theme().surface_1(),
                             ))
@@ -4753,7 +4755,7 @@ impl UsageWidget {
             appearance.ui_font_family(),
             appearance.ui_font_size(),
         )
-        .with_color(blended_colors::text_sub(
+        .with_color(internal_colors::text_sub(
             appearance.theme(),
             appearance.theme().surface_1(),
         ));
@@ -4769,7 +4771,7 @@ impl UsageWidget {
                                     .ui_builder()
                                     .paragraph(header)
                                     .with_style(UiComponentStyles {
-                                        font_color: Some(blended_colors::text_main(
+                                        font_color: Some(internal_colors::text_main(
                                             appearance.theme(),
                                             appearance.theme().surface_1(),
                                         )),
@@ -4847,7 +4849,7 @@ impl SettingsWidget for UsageWidget {
                         .ui_builder()
                         .paragraph(format!("Resets {formatted_next_refresh_time}"))
                         .with_style(UiComponentStyles {
-                            font_color: Some(blended_colors::text_sub(
+                            font_color: Some(internal_colors::text_sub(
                                 appearance.theme(),
                                 appearance.theme().surface_1(),
                             )),
@@ -7556,7 +7558,7 @@ impl CLIAgentWidget {
         for agent in installed_agents {
             let icon = agent
                 .icon()
-                .unwrap_or(crate::ui_components::icons::Icon::LayoutAlt01);
+                .unwrap_or(warp_core::ui::icons::Icon::LayoutAlt01);
             let agent_name_text = appearance
                 .ui_builder()
                 .wrappable_text(agent.display_name().to_string(), true)

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use ai::skills::{ParsedSkill, SkillPathOrigin, SkillProvider, SkillReference, provider_rank};
 pub use file_watchers::{SkillWatcher, SkillWatcherEvent, extract_skill_parent_directory};
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warp_util::host_id::HostId;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};

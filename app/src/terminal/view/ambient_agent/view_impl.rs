@@ -6,6 +6,7 @@
 
 //! [`TerminalView`]-specific implementation for ambient agent functionality.
 
+use ai_types::AIConversationId;
 use warp_cli::agent::Harness;
 use warp_core::ui::appearance::Appearance;
 use warpui::elements::Align;
@@ -19,7 +20,7 @@ use super::loading_screen::{
 };
 use crate::ai::AIRequestUsageModel;
 use crate::ai::agent::RenderableAIError;
-use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
+use crate::ai::agent::conversation::ConversationStatus;
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::agent_sdk::driver::harness::auth_check_command_for;
 use crate::ai::blocklist::BlocklistAIHistoryModel;

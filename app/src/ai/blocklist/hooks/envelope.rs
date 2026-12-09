@@ -1,11 +1,14 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ai::agent::action_result::AIAgentActionResultType;
 use ai::hooks::{
     ENVELOPE_SCHEMA_VERSION, HOOK_PROTOCOL_VERSION, HookEnvelope, HookExecutionHost, HookPayload,
     HookSurface, PermissionFacts, PromptAttachment, PromptProvenance, SubagentLaunch,
     TurnStopStatus,
 };
+use ai::llm_id::LLMId;
+use ai_types::{AIAgentActionId, AIConversationId};
 use repo_metadata::repositories::DetectedRepositories;
 use uuid::Uuid;
 use warp_core::channel::ChannelState;
@@ -14,12 +17,8 @@ use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{AppContext, ModelHandle, SingletonEntity};
 
 use super::{HasSingletonModelExt, HookRuntime, RunSurface};
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::{
-    AIAgentAction, AIAgentActionId, AIAgentActionResultType, CancellationReason,
-};
+use crate::ai::agent::{AIAgentAction, CancellationReason};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
-use crate::ai::llms::LLMId;
 use crate::auth::AuthStateProvider;
 use crate::terminal::model::session::active_session::ActiveSession;
 

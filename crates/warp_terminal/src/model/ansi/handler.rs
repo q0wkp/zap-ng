@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::io;
 
+use warp_core::SessionId;
 use warpui_core::color::ColorU;
 
 use super::ProcessorInput;
@@ -18,7 +19,6 @@ use crate::model::index::VisibleRow;
 use crate::model::iterm_image::{ITermImage, ITermImageMetadata};
 use crate::model::kitty::{KittyAction, KittyChunk, KittyResponse};
 use crate::model::selection::ScrollDelta;
-use crate::model::session::SessionId;
 use crate::model::{KeyboardModes, KeyboardModesApplyBehavior};
 
 /// Trait to be implemented by model objects that handle pty output. The

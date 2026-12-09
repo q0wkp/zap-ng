@@ -12,30 +12,30 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use ai_types::AmbientAgentTaskId;
 use futures::channel::oneshot;
 use instant::Instant;
+use regex_dfas::RegexDFAs;
+use secret_redaction::redact_secrets;
 use uuid::Uuid;
 use warp_completer::completer::CommandOutput;
 use warp_core::command::ExitCode;
-use warp_terminal::model::grid::Dimensions;
+use warp_terminal::model::BlockId;
+use warp_terminal::model::grid::{Dimensions, RespectDisplayedOutput};
+use warp_terminal::model::index::Point;
+use warp_terminal::model::secrets::RespectObfuscatedSecrets;
+use warp_terminal::shell::ShellType;
 use warp_util::path::ShellFamily;
 use warpui::r#async::FutureExt;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, ViewHandle};
 
 use super::AgentDriverError;
-use crate::ai::agent::redaction::redact_secrets;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::attachment_utils::attachments_download_dir;
 use crate::pane_group::NewTerminalOptions;
 use crate::root_view::{NewWorkspaceSource, open_new_with_workspace_source};
 use crate::terminal::TerminalView;
-use crate::terminal::model::RespectObfuscatedSecrets;
-use crate::terminal::model::block::{BlockId, BlockState, SerializedBlock};
-use crate::terminal::model::find::RegexDFAs;
-use crate::terminal::model::grid::RespectDisplayedOutput;
-use crate::terminal::model::index::Point;
+use crate::terminal::model::block::{BlockState, SerializedBlock};
 use crate::terminal::shared_session::IsSharedSessionCreator;
-use crate::terminal::shell::ShellType;
 
 /// Describes why a terminal session bootstrap failed.
 #[derive(Debug)]

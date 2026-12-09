@@ -45,6 +45,7 @@ log.workspace = true
 shellexpand.workspace = true
 strum.workspace = true
 strum_macros.workspace = true
+zap_ng_features.workspace = true
 zap_ng_ui_core.workspace = true
 zap_ng_ui_extras = { workspace = true, features = ["default"] }
 warp_multi_agent_api.workspace = true

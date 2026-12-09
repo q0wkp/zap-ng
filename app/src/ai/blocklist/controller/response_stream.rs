@@ -9,24 +9,24 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai::agent::convert::ConvertToAPITypeError;
+use ai_types::AIConversationId;
 use anyhow::anyhow;
 use chrono::{DateTime, Local, TimeDelta};
 use futures::channel::oneshot;
 use futures_util::StreamExt;
 use uuid::Uuid;
+use warp_core::send_telemetry_from_ctx;
 use warp_errors::report_error;
 use warp_multi_agent_api::response_event;
 use warpui::r#async::Timer;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use crate::ai::agent::api::{self, ConvertToAPITypeError};
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::{AIAgentInput, AIIdentifiers, CancellationReason};
+use crate::ai::agent::{AIAgentInput, AIIdentifiers, CancellationReason, api};
 use crate::ai::api_error::AIApiError;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::byop_readiness::BlockedByopReadinessError;
 use crate::network::NetworkStatus;
-use crate::send_telemetry_from_ctx;
 use crate::server::retry_strategies::backoff_after_attempts;
 
 /// BYOP 路径的请求分流参数。从 LLMId、settings、conversation 中提取后

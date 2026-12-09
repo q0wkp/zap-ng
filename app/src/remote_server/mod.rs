@@ -6,7 +6,6 @@
 
 // Re-export everything from the `remote_server` crate so existing
 // `crate::remote_server::*` imports in `app` continue to work.
-pub use remote_server::*;
 
 #[cfg(not(target_family = "wasm"))]
 pub mod auth_context;
@@ -57,9 +56,9 @@ pub fn run_daemon(_identity_key: String) -> anyhow::Result<()> {
 /// daemon, so that each follows the user's current choice.
 #[cfg(not(target_family = "wasm"))]
 pub fn wire_preference_forwarding(ctx: &mut warpui::AppContext) {
+    use ::remote_server::manager::RemoteServerManager;
     use warpui::SingletonEntity;
 
-    use crate::remote_server::manager::RemoteServerManager;
     use crate::settings::{PrivacySettings, PrivacySettingsChangedEvent};
 
     let privacy_settings = PrivacySettings::handle(ctx);

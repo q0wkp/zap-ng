@@ -13,9 +13,12 @@ use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, Once, OnceLock};
 use std::{fs, thread};
 
+use ::persistence::schema;
 use ai::project_context::model::ProjectRulePath;
+use ai_types::{AIConversationId, AmbientAgentTaskId};
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::Utc;
+use cloud_object_client::{ObjectAction, ObjectActionSubtype};
 use cloud_object_models::folder::persistence as folder_persistence;
 use cloud_object_models::folder::persistence::upsert_folders;
 use cloud_object_models::json_model::persistence::{
@@ -25,6 +28,7 @@ use cloud_object_models::notebook::persistence as notebook_persistence;
 use cloud_object_models::notebook::persistence::upsert_notebooks;
 use cloud_object_models::workflow::persistence as workflow_persistence;
 use cloud_object_models::workflow::persistence::upsert_workflows;
+use cloud_object_models::{NotebookId, TemplatableMCPServer, UserProfileWithUID, WorkflowId};
 use cloud_object_persistence::{
     GenericStringObjectPersistenceData, delete_cloud_object, delete_generic_string_object,
     increment_retry_count, load_cloud_object_read_context, mark_object_as_synced,
@@ -32,6 +36,8 @@ use cloud_object_persistence::{
     update_object_after_server_creation, update_object_metadata,
     upsert_generic_string_objects as upsert_generic_string_object_rows,
 };
+use cloud_objects::cloud_object::ObjectIdType;
+use cloud_objects::ids::{ClientId, GenericStringObjectId, HashableId, ServerId, SyncId};
 use diesel::connection::{DefaultLoadingMode, SimpleConnection};
 use diesel::result::Error;
 use diesel::sqlite::SqliteConnection;
@@ -46,10 +52,22 @@ use libsqlite3_sys as sqlite3;
 use num_traits::FromPrimitive;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
-use persistence::model::AMBIENT_AGENT_PANE_KIND;
+use persistence::model;
+use persistence::model::{
+    AI_DOCUMENT_PANE_KIND, AI_FACT_PANE_KIND, AMBIENT_AGENT_PANE_KIND, ActiveMCPServer,
+    CODE_PANE_KIND, CODE_REVIEW_PANE_KIND, CurrentUserInformation, ENV_VAR_COLLECTION_PANE_KIND,
+    EXECUTION_PROFILE_EDITOR_PANE_KIND, GET_STARTED_PANE_KIND, MCP_SERVER_PANE_KIND,
+    MCPEnvironmentVariables, NOTEBOOK_PANE_KIND, NewActiveMCPServer, NewApp, NewCommand,
+    NewPersistedObjectAction, NewServerExperiment, NewTab, NewTabGroup, NewTeam, NewTeamSettings,
+    NewWindow, NewWorkspace, NewWorkspaceTeam, Project, ProjectRules, SETTINGS_PANE_KIND,
+    TERMINAL_PANE_KIND, Tab, TabGroup, UserProfile, WORKFLOW_PANE_KIND, Window,
+};
 use uuid::Uuid;
-use warp_core::features::FeatureFlag;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_core::{safe_info, send_telemetry_from_app_ctx};
 use warp_errors::{report_error, report_if_error};
+use warp_features::FeatureFlag;
+use warp_terminal::shell::ShellLaunchData;
 use warpui::platform::FullscreenState;
 use warpui::windowing::{MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
 use warpui::{AppContext, SingletonEntity};
@@ -63,22 +81,12 @@ use super::block_list::{
     upsert_ai_query,
 };
 use super::harness_sessions::{delete_harness_session, upsert_harness_session};
-use super::model::{
-    self, AI_DOCUMENT_PANE_KIND, AI_FACT_PANE_KIND, ActiveMCPServer, CODE_PANE_KIND,
-    CurrentUserInformation, ENV_VAR_COLLECTION_PANE_KIND, EXECUTION_PROFILE_EDITOR_PANE_KIND,
-    MCP_SERVER_PANE_KIND, MCPEnvironmentVariables, NOTEBOOK_PANE_KIND, NewActiveMCPServer, NewApp,
-    NewCommand, NewServerExperiment, NewTab, NewTabGroup, NewTeam, NewWindow, NewWorkspace,
-    NewWorkspaceTeam, Project, SETTINGS_PANE_KIND, TERMINAL_PANE_KIND, Tab, TabGroup,
-    WORKFLOW_PANE_KIND, Window,
-};
 use super::{
     BlockCompleted, FinishedCommandMetadata, ModelEvent, PersistedData, PersistedDataScope,
-    StartedCommandMetadata, WriterHandles, schema,
+    StartedCommandMetadata, WriterHandles,
 };
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
+use crate::ai::mcp::TemplatableMCPServerInstallation;
 use crate::ai::mcp::templatable_installation::VariableValue;
-use crate::ai::mcp::{TemplatableMCPServer, TemplatableMCPServerInstallation};
 use crate::app_state::{
     AIFactPaneSnapshot, AmbientAgentPaneSnapshot, AppState, BranchSnapshot, CodePaneSnapShot,
     CodePaneTabSnapshot, CodeReviewPaneSnapshot, EnvVarCollectionPaneSnapshot, LeafContents,
@@ -86,38 +94,27 @@ use crate::app_state::{
     RightPanelSnapshot, SettingsPaneSnapshot, SplitDirection, TabGroupSnapshot, TabSnapshot,
     TerminalPaneSnapshot, WindowSnapshot, WorkflowPaneSnapshot,
 };
-use crate::auth::{AuthStateProvider, PersistedCurrentUserInformation, UserUid};
-use crate::cloud_object::model::actions::{
-    ObjectAction, ObjectActionSubtype, object_action_from_persisted,
-};
-use crate::cloud_object::model::generic_string_model::{CloudStringObject, GenericStringObjectId};
-use crate::cloud_object::{CloudObject, ObjectIdType};
+use crate::auth::user_uid::UserUid;
+use crate::auth::{AuthStateProvider, PersistedCurrentUserInformation};
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::model::actions::object_action_from_persisted;
+use crate::cloud_object::model::generic_string_model::CloudStringObject;
 use crate::code::editor_management::CodeSource;
 use crate::drive::OpenWarpDriveObjectSettings;
-use crate::notebooks::NotebookId;
 use crate::persistence::block_list::{
     get_all_restored_blocks, process_ai_queries_for_nld_history_match,
     process_ai_queries_for_uparrow_prompt, read_recent_ai_queries,
 };
-use crate::persistence::model::{
-    CODE_REVIEW_PANE_KIND, GET_STARTED_PANE_KIND, NewPersistedObjectAction, NewTeamSettings,
-    ProjectRules, UserProfile,
-};
 use crate::server::experiments::ServerExperiment;
-use crate::server::ids::{ClientId, HashableId, ServerId, SyncId};
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings_view::SettingsSection;
 use crate::suggestions::ignored_suggestions_model::SuggestionType;
 use crate::tab::SelectedTabColor;
-use crate::terminal::ShellLaunchData;
 use crate::terminal::history::PersistedCommand;
-use crate::themes::theme::AnsiColorIdentifier;
-use crate::workflows::WorkflowId;
 use crate::workspace::tab_group::TabGroupId;
 use crate::workspaces::team::Team as TeamMetadata;
-use crate::workspaces::user_profiles::{UserProfileWithUID, user_profile_from_persistence};
+use crate::workspaces::user_profiles::user_profile_from_persistence;
 use crate::workspaces::workspace::{Workspace as WorkspaceMetadata, WorkspaceUid};
-use crate::{safe_info, send_telemetry_from_app_ctx};
 
 diesel::define_sql_function! {
     fn json_extract(target: diesel::sql_types::Text, path: diesel::sql_types::Text) -> diesel::sql_types::Text;

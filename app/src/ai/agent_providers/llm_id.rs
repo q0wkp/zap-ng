@@ -12,7 +12,7 @@
 //! `provider_id` 是 UUID 不含冒号,`model_id` 可能含冒号(部分上游存在 `vendor:model` 风格的命名),
 //! 因此 split 时只在第一个冒号处拆。
 
-use ai::LLMId;
+use ai::llm_id::LLMId;
 
 pub const BYOP_PREFIX: &str = "byop:";
 

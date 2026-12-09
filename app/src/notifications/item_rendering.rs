@@ -7,7 +7,8 @@
 use std::sync::Arc;
 
 use pathfinder_color::ColorU;
-use warp_core::ui::appearance::Appearance as CoreAppearance;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::{Appearance as CoreAppearance, Appearance};
 use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::{Fill, WarpTheme};
@@ -23,11 +24,9 @@ use warpui::{SingletonEntity, View, ViewContext, ViewHandle};
 
 use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
-use crate::appearance::Appearance;
 use crate::notifications::item::NotificationSourceAgent;
 use crate::notifications::telemetry::{ArtifactType, NotificationsTelemetryEvent};
 use crate::notifications::{NotificationCategory, NotificationItem};
-use crate::send_telemetry_from_ctx;
 use crate::ui_components::icon_with_status::{IconWithStatusVariant, render_icon_with_status};
 use crate::util::time_format::format_elapsed_since;
 use crate::view_components::action_button::ActionButtonTheme;

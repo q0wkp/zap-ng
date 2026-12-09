@@ -1,12 +1,13 @@
 use std::collections::HashSet;
 
+use ai_types::TaskId;
 use hashbrown::HashMap;
 use indexmap::IndexMap;
 use warp_multi_agent_api as api;
 use warp_util::hashed::Hashed;
 
+use super::task::Task;
 use super::task::helper::{MessageExt, ToolCallExt};
-use super::task::{Task, TaskId};
 use super::{AIAgentExchange, AIAgentExchangeId, AIAgentOutputMessageType, MessageId};
 
 #[derive(Debug, Clone)]
@@ -422,8 +423,9 @@ impl TaskStore {
 
 #[cfg(test)]
 mod testing {
+    use ai_types::TaskId;
+
     use super::TaskStore;
-    use crate::ai::agent::task::TaskId;
 
     impl TaskStore {
         pub fn contains(&self, task_id: &TaskId) -> bool {

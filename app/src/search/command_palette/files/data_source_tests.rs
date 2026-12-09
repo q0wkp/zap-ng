@@ -8,11 +8,11 @@ use std::collections::HashSet;
 
 use repo_metadata::RepoMetadataModel;
 use repo_metadata::repositories::DetectedRepositories;
+use warp_search_core::data_source::{Query, QueryFilter};
 use warpui::App;
 
 use super::*;
 use crate::code::opened_files::OpenedFilesModel;
-use crate::search::data_source::{Query, QueryFilter};
 use crate::search::files::model::FileSearchModel;
 use crate::search::files::search_item::FileSearchResult;
 

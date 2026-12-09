@@ -4,16 +4,17 @@ use std::sync::atomic::AtomicBool;
 use futures::FutureExt as _;
 use futures::channel::oneshot;
 use regex::Regex;
+use secret_redaction::set_user_and_enterprise_secret_regexes;
 use serial_test::serial;
+use warp_terminal::model::BlockId;
+use warp_terminal::model::ansi::{Handler, PreexecValue};
 use warpui::App;
 
 use super::{PendingCommandStart, TerminalDriver, WaitingCommand};
 use crate::ai::agent_sdk::driver::AgentDriverError;
 use crate::terminal::event::BlockType;
 use crate::terminal::input::CommandExecutionSource;
-use crate::terminal::model::ansi::{Handler, PreexecValue};
-use crate::terminal::model::block::{BlockId, BlockState, SerializedBlock};
-use crate::terminal::model::secrets::set_user_and_enterprise_secret_regexes;
+use crate::terminal::model::block::{BlockState, SerializedBlock};
 use crate::terminal::view::{Event, ExecuteCommandEvent};
 use crate::test_util::add_window_with_terminal;
 use crate::test_util::terminal::{

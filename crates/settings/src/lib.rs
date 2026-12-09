@@ -26,7 +26,7 @@ use persistence::StorageLocation;
 pub use schemars as _schemars;
 #[doc(hidden)]
 pub use settings_value as _settings_value;
-pub use settings_value::SettingsValue;
+use settings_value::SettingsValue;
 
 /// Extracts the storage key (last segment after the final `.`) from a toml_path.
 ///

@@ -4,6 +4,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::vector::{Vector2F, vec2f};
+use warp_core::ui::appearance::Appearance;
+use warp_terminal::SizeInfo;
+use warp_terminal::model::blockgrid::BlockGrid;
+use warp_terminal::model::grid::Dimensions;
+use warp_terminal::model::secrets::ObfuscateSecrets;
 use warpui::elements::{
     AfterLayoutContext, AppContext, Element, EventContext, LayoutContext, PaintContext, Point,
     SizeConstraint,
@@ -12,13 +17,9 @@ use warpui::event::DispatchedEvent;
 use warpui::geometry::rect::RectF;
 
 use super::blockgrid_renderer::{BlockGridRenderer, GridRenderParams};
-use crate::appearance::Appearance;
 use crate::settings::EnforceMinimumContrast;
 use crate::terminal::blockgrid_renderer::BlockGridParams;
-use crate::terminal::model::ObfuscateSecrets;
-use crate::terminal::model::blockgrid::BlockGrid;
-use crate::terminal::model::grid::Dimensions;
-use crate::terminal::{SizeInfo, color};
+use crate::terminal::color;
 
 pub struct BlockGridElement {
     block_grid: BlockGrid,

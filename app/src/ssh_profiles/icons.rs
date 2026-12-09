@@ -5,10 +5,9 @@
 //! given here, so the names stay as they are once released.
 
 use pathfinder_color::ColorU;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
 use zap_ng_ssh_manager::profiles::color_rgb;
-
-use crate::ui_components::icons::Icon;
 
 /// The icons offered, each with the name it is stored under, in the order the picker shows
 /// them.

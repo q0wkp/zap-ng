@@ -4,13 +4,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; listed the SSH profiles.
 
 use fuzzy_match::{FuzzyMatchResult, match_indices_case_insensitive};
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use warpui::{AppContext, Entity, SingletonEntity};
 use zap_ng_ssh_manager::profiles::{Profile, SelectorAction, selector_options};
 
 use super::SshProfileSearchItem;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use crate::ssh_profiles::SshProfiles;
 
 /// How much a match on a profile counts beside the palette's other sources.

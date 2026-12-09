@@ -22,7 +22,9 @@ cfg_if::cfg_if! {
         use crate::terminal::model::session::Sessions;
         use crate::terminal::model_events::ModelEventDispatcher;
         use crate::terminal::view::WARP_PROMPT_HEIGHT_LINES;
-        use crate::terminal::{SizeInfo, TerminalModel};
+
+        use warp_terminal::SizeInfo;
+        use crate::terminal::TerminalModel;
 
         use crate::context_chips::prompt_type::PromptType;
         use crate::terminal::color::List;
@@ -39,10 +41,10 @@ impl TerminalView {
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         use pathfinder_geometry::vector::vec2f;
+        use warp_terminal::event_listener::ChannelEventListener;
         use warpui::units::{IntoPixels as _, Pixels};
 
         use crate::terminal::BlockPadding;
-        use crate::terminal::event_listener::ChannelEventListener;
         use crate::terminal::model::block::BlockSize;
         use crate::themes::default_themes::dark_theme;
         let size_info = SizeInfo::new(

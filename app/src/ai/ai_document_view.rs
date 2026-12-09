@@ -7,9 +7,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ai::document::{AIDocumentId, AIDocumentVersion};
+use ai_types::AIConversationId;
 use pathfinder_geometry::vector::vec2f;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons;
-use warp_core::ui::icons::ICON_DIMENSIONS;
+use warp_core::ui::icons::{ICON_DIMENSIONS, Icon};
 use warp_core::ui::theme::Fill as ThemeFill;
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::{
@@ -25,13 +29,12 @@ use warpui::{
     ViewContext, ViewHandle, id,
 };
 
-use crate::ai::agent::conversation::AIConversationId;
+use crate::BlocklistAIHistoryModel;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::document::ai_document_model::{
-    AIDocumentId, AIDocumentInstance, AIDocumentModel, AIDocumentModelEvent, AIDocumentSaveStatus,
-    AIDocumentUpdateSource, AIDocumentUserEditStatus, AIDocumentVersion,
+    AIDocumentInstance, AIDocumentModel, AIDocumentModelEvent, AIDocumentSaveStatus,
+    AIDocumentUpdateSource, AIDocumentUserEditStatus,
 };
-use crate::appearance::Appearance;
 use crate::drive::items::WarpDriveItemId;
 use crate::editor::InteractionState;
 use crate::menu::{Menu, MenuItem, MenuItemFields};
@@ -53,14 +56,12 @@ use crate::server::telemetry::TelemetryEvent;
 use crate::settings::FontSettings;
 use crate::terminal::input::MenuPositioning;
 use crate::terminal::view::TerminalView;
-use crate::ui_components::icons::Icon;
 use crate::util::bindings::keybinding_name_to_keystroke;
 use crate::view_components::DismissibleToast;
 use crate::view_components::action_button::{
     ActionButton, ButtonSize, NakedTheme, PrimaryTheme, SecondaryTheme, TooltipAlignment,
 };
 use crate::workspace::ToastStack;
-use crate::{BlocklistAIHistoryModel, send_telemetry_from_ctx};
 
 pub fn init(app: &mut AppContext) {
     app.register_editable_bindings([EditableBinding::new(

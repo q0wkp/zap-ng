@@ -1,3 +1,4 @@
+use ai_types::{AIConversationId, AmbientAgentTaskId};
 use chrono::{DateTime, Utc};
 use warp_cli::agent::Harness;
 use warpui::{AppContext, SingletonEntity};
@@ -8,12 +9,12 @@ use super::{
     SourceFilter, StatusFilter, artifacts_match_filter,
 };
 use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::ambient_agents::{AgentSource, AmbientAgentTask, AmbientAgentTaskId};
+use crate::ai::ambient_agents::{AgentSource, AmbientAgentTask};
 use crate::ai::artifacts::Artifact;
 use crate::ai::blocklist::history_model::{AIConversationMetadata, BlocklistAIHistoryModel};
 use crate::ai::conversation_navigation::ConversationNavigationData;
-use crate::auth::{AuthStateProvider, UserUid};
+use crate::auth::AuthStateProvider;
+use crate::auth::user_uid::UserUid;
 use crate::workspace::RestoreConversationLayout;
 use crate::workspaces::user_profiles::UserProfiles;
 

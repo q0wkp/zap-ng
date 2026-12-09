@@ -6,10 +6,10 @@
 
 use anyhow::{Result, anyhow};
 use url::Url;
+use warp_core::channel::ChannelState;
 #[cfg(target_family = "wasm")]
 use warp_core::context_flag::ContextFlag;
 
-use crate::ChannelState;
 #[cfg(target_family = "wasm")]
 use crate::uri::browser_url_handler::parse_current_url;
 
@@ -143,9 +143,7 @@ pub fn open_url_on_desktop(url: &Url) {
         Ok(WebIntent::ConversationView(intent))
         | Ok(WebIntent::DriveObject(intent))
         | Ok(WebIntent::Action(intent)) => {
-            crate::platform::wasm::emit_event(crate::platform::wasm::WarpEvent::OpenOnNative {
-                url: intent.into(),
-            });
+            crate::platform::wasm::emit_event(WarpEvent::OpenOnNative { url: intent.into() });
         }
         _ => {
             log::warn!("Attempting to open invalid url on desktop app:{url}");

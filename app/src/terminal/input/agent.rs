@@ -4,7 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use warp_core::settings::Setting;
+use ::settings::Setting;
+use input_classifier::InputType;
+use warp_core::ui::appearance::Appearance;
+use warp_features::FeatureFlag;
 use warpui::elements::{
     Border, Container, DropTarget, Element, Flex, Hoverable, ParentElement, SavePosition, Stack,
 };
@@ -17,14 +20,11 @@ use super::common::{
 };
 use super::{Input, InputAction, InputDropTargetData};
 use crate::BlocklistAIHistoryModel;
-use crate::ai::blocklist::InputType;
 use crate::ai::blocklist::agent_view::AgentViewState;
 use crate::ai::blocklist::agent_view::shortcuts::{
     AgentShortcutsViewContext, render_agent_shortcuts_view,
 };
-use crate::appearance::Appearance;
 use crate::context_chips::spacing::{self};
-use crate::features::FeatureFlag;
 use crate::settings::InputModeSettings;
 use crate::terminal::settings::TerminalSettings;
 use crate::terminal::view::TerminalAction;
@@ -256,10 +256,9 @@ impl Input {
 pub mod styles {
     use pathfinder_color::ColorU;
     use warp_core::ui::theme::WarpTheme;
-
-    use crate::ui_components::blended_colors;
+    use warp_core::ui::theme::color::internal_colors;
 
     pub fn default_border_color(theme: &WarpTheme) -> ColorU {
-        blended_colors::neutral_2(theme)
+        internal_colors::neutral_2(theme)
     }
 }

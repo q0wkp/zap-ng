@@ -9,12 +9,12 @@ use std::iter;
 
 use itertools::Itertools;
 use warp_core::command::ExitCode;
-use warpui::App;
-
-use crate::auth::UserUid;
-use crate::terminal::model::ansi::{
+use warp_terminal::model::ansi::{
     CommandFinishedValue, CompletionMetadata, Handler, PrecmdValue, PromptMetadata,
 };
+use warpui::App;
+
+use crate::auth::user_uid::UserUid;
 use crate::terminal::model::blocks::BlockList;
 use crate::terminal::model::test_utils::TestBlockListBuilder;
 use crate::terminal::shared_session::presence_manager::{PRESET_COLORS, PresenceManager};

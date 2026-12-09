@@ -16,7 +16,13 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use anyhow::{Result, anyhow, ensure};
+use cloud_objects::cloud_object::ObjectType;
+use cloud_objects::ids::ServerId;
 use url::Url;
+use warp_core::channel::ChannelState;
+use warp_core::{safe_info, send_telemetry_from_app_ctx};
+use warp_features::FeatureFlag;
+use warp_util::file_type::is_markdown_file;
 use warp_util::path::LineAndColumnArg;
 use warpui::notification::UserNotification;
 use warpui::platform::TerminationMode;
@@ -25,32 +31,26 @@ use warpui::{AppContext, EntityId, SingletonEntity as _, TypedActionView, ViewHa
 use self::docker::open_docker_container;
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
-use crate::cloud_object::ObjectType;
 use crate::drive::{OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
-use crate::features::FeatureFlag;
 use crate::launch_configs::launch_config::LaunchConfig;
 use crate::linear::{LinearAction, LinearIssueWork};
 #[cfg(not(target_family = "wasm"))]
 use crate::report_error;
 use crate::root_view::{OpenLaunchConfigArg, open_new_window_get_handles};
-use crate::server::ids::ServerId;
 use crate::server::telemetry::{LaunchConfigUiLocation, TelemetryEvent};
 use crate::settings_view::{SettingsSection, settings_widget_deeplink_target};
 use crate::tab_configs::TabConfig;
 use crate::user_config::{load_launch_configs, load_tab_configs, tab_configs_dir};
 use crate::util::openable_file_type::{
-    is_file_openable_in_warp, is_markdown_file, is_runnable_shell_script,
-    renders_in_warp_notebook_viewer, starts_with_shebang,
+    is_file_openable_in_warp, is_runnable_shell_script, renders_in_warp_notebook_viewer,
+    starts_with_shebang,
 };
 use crate::view_components::DismissibleToast;
 use crate::workspace::{
     PaneViewLocator, ToastStack, Workspace, WorkspaceAction, WorkspaceRegistry,
     active_terminal_in_window,
 };
-use crate::{
-    ChannelState, OpenPath, quake_mode_window_id, quake_mode_window_is_open, safe_info,
-    send_telemetry_from_app_ctx,
-};
+use crate::{OpenPath, quake_mode_window_id, quake_mode_window_is_open};
 
 const DESKTOP_REDIRECT_URI_PATH: &str = "/desktop_redirect";
 
@@ -1116,7 +1116,7 @@ fn open_file(window_id: Option<WindowId>, path: PathBuf, ctx: &mut AppContext) {
                 workspace.update(ctx, |workspace, ctx| {
                     let source = CodeSource::Finder { path: path.clone() };
                     workspace.open_file_with_target(
-                        crate::code::buffer_location::LocalOrRemotePath::Local(path),
+                        warp_util::local_or_remote_path::LocalOrRemotePath::Local(path),
                         target,
                         None,
                         source,
@@ -1220,7 +1220,7 @@ fn open_file_editor(
                     range_end: None,
                 };
                 workspace.open_file_with_target(
-                    crate::code::buffer_location::LocalOrRemotePath::Local(path),
+                    warp_util::local_or_remote_path::LocalOrRemotePath::Local(path),
                     target,
                     line_col,
                     source,

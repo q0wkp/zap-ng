@@ -12,6 +12,7 @@ use std::collections::VecDeque;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
 use warpui::elements::{
     Align, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
@@ -37,7 +38,6 @@ use super::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent, widgets};
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
 };
-use crate::ui_components::icons::Icon;
 
 const DIALOG_WIDTH: f32 = 460.;
 const DIALOG_PADDING: f32 = 24.;

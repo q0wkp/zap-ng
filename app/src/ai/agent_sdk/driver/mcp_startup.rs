@@ -11,6 +11,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use cloud_object_models::{JSONMCPServer, MCPServerState};
 use futures::channel::oneshot;
 use futures::future::{self, Either};
 use oneshot::Canceled;
@@ -25,8 +26,8 @@ use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::mcp::parsing::{ParsedTemplatableMCPServerResult, normalize_mcp_json, resolve_json};
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
 use crate::ai::mcp::{
-    FileBasedMCPManager, FileBasedMCPManagerEvent, JSONMCPServer, MCPServerState,
-    TemplatableMCPServerInstallation, TemplatableMCPServerManager,
+    FileBasedMCPManager, FileBasedMCPManagerEvent, TemplatableMCPServerInstallation,
+    TemplatableMCPServerManager,
 };
 
 /// Default readiness timeout when driver options do not supply an override.

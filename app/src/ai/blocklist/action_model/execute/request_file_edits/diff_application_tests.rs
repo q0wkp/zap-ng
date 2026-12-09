@@ -7,6 +7,7 @@
 use std::io::Write as _;
 use std::sync::Arc;
 
+use ai::agent::action::FileEdit;
 use ai::diff_validation::{DiffDelta, ParsedDiff, V4AHunk};
 use async_io::block_on;
 use tempfile::NamedTempFile;
@@ -14,8 +15,8 @@ use vec1::vec1;
 use warpui::App;
 
 use super::*;
-use crate::ai::agent::{AIIdentifiers, FileEdit};
-use crate::ai::blocklist::SessionContext;
+use crate::ai::agent::AIIdentifiers;
+use crate::ai::blocklist::controller::SessionContext;
 use crate::auth::AuthState;
 
 fn update_deltas(diff: &AIRequestedCodeDiff) -> &[DiffDelta] {

@@ -4,9 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ::settings::{ChangeEventReason, Setting};
+use cloud_objects::cloud_object::{CloudObjectEventEntrypoint, ObjectType, Owner};
+use cloud_objects::ids::ServerId;
 use regex::Regex;
-use warp_core::features::FeatureFlag;
-use warp_core::settings::{ChangeEventReason, Setting};
+use warp_core::channel::ChannelState;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, Tracked};
 
 use super::team::{MembershipRole, Team};
@@ -17,11 +20,10 @@ use super::workspace::{
     UgcCollectionEnablementSetting, Workspace, WorkspaceUid,
 };
 use crate::ai::llms::LLMModelHost;
-use crate::auth::{TEST_USER_UID, UserUid};
-use crate::channel::ChannelState;
+use crate::auth::TEST_USER_UID;
+use crate::auth::user_uid::UserUid;
+use crate::cloud_object::Space;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::{CloudObjectEventEntrypoint, ObjectType, Owner, Space};
-use crate::server::ids::ServerId;
 use crate::settings::{AISettings, PrivacySettings};
 #[cfg(test)]
 use crate::workspaces::workspace::{

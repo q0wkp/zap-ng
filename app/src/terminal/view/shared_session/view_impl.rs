@@ -10,6 +10,7 @@ use chrono::{DateTime, Local};
 use itertools::Itertools;
 use settings::Setting as _;
 use warp_core::semantic_selection::SemanticSelection;
+use warp_terminal::model::index::Point;
 use warpui::r#async::Timer;
 use warpui::units::IntoLines;
 use warpui::{AppContext, ModelHandle, SingletonEntity, ViewContext};
@@ -27,7 +28,6 @@ use crate::settings::InputModeSettings;
 use crate::terminal::TerminalModel;
 use crate::terminal::block_list_viewport::ScrollPositionUpdate;
 use crate::terminal::model::blocks::BlockListPoint;
-use crate::terminal::model::index::Point;
 use crate::terminal::model::terminal_model::WithinBlock;
 use crate::terminal::shared_session::participant_avatar_view::{
     ParticipantAvatarEvent, ParticipantAvatarView,
@@ -1190,4 +1190,5 @@ impl TerminalView {
 #[cfg(test)]
 #[path = "view_impl_tests.rs"]
 mod tests;
-use crate::auth::UserUid;
+
+use crate::auth::user_uid::UserUid;

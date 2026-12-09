@@ -6,17 +6,17 @@
 
 //! Ambient agent task types and utilities.
 
+use ai_types::AmbientAgentTaskId;
 use anyhow::anyhow;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use warp_cli::agent::Harness;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::WarpTheme;
 use warp_errors::report_error;
 use warpui::color::ColorU;
 
-use super::AmbientAgentTaskId;
 use crate::ai::artifacts::{Artifact, deserialize_artifacts};
-use crate::ui_components::icons::Icon;
 
 /// Runtime configuration snapshot for agent execution.
 ///

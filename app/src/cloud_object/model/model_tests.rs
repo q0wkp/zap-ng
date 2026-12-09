@@ -5,26 +5,26 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use chrono::Utc;
+use cloud_object_models::{CloudFolderModel, CloudNotebookModel, Preference};
+use cloud_objects::cloud_object::{
+    CloudObjectMetadata, CloudObjectPermissions, CloudObjectStatuses, CloudObjectSyncStatus,
+    GenericStringModel, Owner,
+};
+use cloud_objects::ids::{ClientId, ServerId};
 use lazy_static::lazy_static;
 use settings::{RespectUserSyncSetting, SyncToCloud};
+use warp_features::FeatureFlag;
 use warpui::{App, ModelHandle};
 
 use super::*;
-use crate::auth::{AuthManager, AuthStateProvider, TEST_USER_UID, UserUid};
+use crate::auth::user_uid::UserUid;
+use crate::auth::{AuthManager, AuthStateProvider, TEST_USER_UID};
 use crate::cloud_object::model::actions::ObjectActions;
-use crate::cloud_object::model::generic_string_model::GenericStringModel;
 use crate::cloud_object::model::view::{
     CloudViewModel, EDITOR_TIMEOUT_DURATION_MINUTES, EditorState, UpdateTimestamp,
 };
-use crate::cloud_object::{
-    CloudObjectMetadata, CloudObjectPermissions, CloudObjectStatuses, CloudObjectSyncStatus, Owner,
-};
 use crate::drive::DriveIndexVariant;
-use crate::drive::folders::CloudFolderModel;
-use crate::features::FeatureFlag;
-use crate::notebooks::CloudNotebookModel;
-use crate::server::ids::{ClientId, ServerId};
-use crate::settings::{Preference, init_and_register_user_preferences};
+use crate::settings::init_and_register_user_preferences;
 use crate::system::SystemStats;
 use crate::workspaces::team::Team;
 use crate::workspaces::user_profiles::UserProfiles;

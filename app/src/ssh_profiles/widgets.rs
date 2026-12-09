@@ -6,13 +6,12 @@
 
 use pathfinder_color::ColorU;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::{Fill, WarpTheme};
 use warpui::elements::{ConstrainedBox, Container, CornerRadius, Element, Radius, Text};
 use warpui::text_layout::ClipConfig;
 use warpui::ui_components::components::{Coords, UiComponentStyles};
-
-use crate::ui_components::icons::Icon;
 
 /// An icon in a square of `size`.
 pub fn icon(icon: Icon, color: Fill, size: f32) -> Box<dyn Element> {

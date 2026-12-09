@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warp_core::ui::appearance::Appearance;
 use warpui::Element;
 use warpui::elements::MouseStateHandle;
 
@@ -12,7 +13,6 @@ use super::{
     InlineBannerStyle, InlineBannerTextButton, InlineBannerTextButtonVariant,
     render_inline_block_list_banner,
 };
-use crate::appearance::Appearance;
 use crate::terminal::view::TerminalAction;
 
 pub struct AwsBedrockLoginBannerState {
@@ -86,7 +86,7 @@ pub fn render_aws_bedrock_login_banner(
             buttons,
             close_button: Some(close_button),
             header_icon: Some(InlineBannerIcon {
-                asset_path: crate::ui_components::icons::Icon::Cloud.into(),
+                asset_path: warp_core::ui::icons::Icon::Cloud.into(),
                 aspect_ratio: 1.0,
                 color_override: None,
             }),

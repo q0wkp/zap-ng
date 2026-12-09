@@ -4,11 +4,26 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use cloud_object_client::{
-    GetCloudObjectResponse, MockObjectClient, ObjectDeleteResult, ObjectMetadataUpdateResult,
+    GetCloudObjectResponse, MockObjectClient, ObjectAction, ObjectActionHistory,
+    ObjectActionSubtype, ObjectActionType, ObjectDeleteResult, ObjectMetadataUpdateResult,
+    ObjectUpdateMessage,
 };
 use cloud_object_models::{
-    JsonSerializer, ServerCloudObject, ServerFolder, ServerNotebook, ServerPreference,
-    ServerWorkflow, ServerWorkflowEnum,
+    Argument, ArgumentType, CloudFolder, CloudFolderModel, CloudNotebook, CloudNotebookModel,
+    CloudPreferenceModel, CloudWorkflow, CloudWorkflowEnumModel, CloudWorkflowModel, EnumVariants,
+    JsonSerializer, NotebookId, Preference, ServerCloudObject, ServerFolder, ServerNotebook,
+    ServerPreference, ServerWorkflow, ServerWorkflowEnum, Workflow, WorkflowEnum, WorkflowId,
+};
+use cloud_objects::cloud_object::{
+    BulkCreateCloudObjectResult, CloudObjectEventEntrypoint, ConflictStatus,
+    CreateCloudObjectResult, CreatedCloudObject, GenericCloudObject, GenericStringObjectFormat,
+    JsonObjectType, ObjectIdType, ObjectType, Owner, Revision, RevisionAndLastEditor,
+    ServerMetadata, ServerObject, ServerPermissions, UpdateCloudObjectResult,
+};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{
+    ClientId, FolderId, GenericStringObjectId, HashableId, ObjectUid, ServerId, ServerIdAndType,
+    SyncId, ToServerId,
 };
 use futures_lite::future;
 use settings::{RespectUserSyncSetting, SyncToCloud};
@@ -17,38 +32,18 @@ use warpui::{App, ModelHandle, SingletonEntity};
 use super::{InitialLoadResponse, UpdateManager};
 use crate::ASSETS;
 use crate::auth::TEST_USER_UID;
-use crate::cloud_object::model::actions::{
-    ObjectAction, ObjectActionHistory, ObjectActionSubtype, ObjectActionType, ObjectActions,
-};
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
+use crate::cloud_object::model::actions::ObjectActions;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent, UpdateSource};
-use crate::cloud_object::{
-    BulkCreateCloudObjectResult, CloudModelType, CloudObjectEventEntrypoint, CloudObjectLocation,
-    ConflictStatus, CreateCloudObjectResult, CreatedCloudObject, GenericCloudObject,
-    GenericStringObjectFormat, JsonObjectType, ObjectIdType, ObjectType, Owner, Revision,
-    RevisionAndLastEditor, ServerMetadata, ServerObject, ServerPermissions, Space,
-    UpdateCloudObjectResult,
-};
-use crate::drive::CloudObjectTypeAndId;
-use crate::drive::folders::{CloudFolder, CloudFolderModel, FolderId};
-use crate::notebooks::{CloudNotebook, CloudNotebookModel, NotebookId};
+use crate::cloud_object::{CloudModelType, CloudObjectLocation, Space};
 use crate::persistence::ModelEvent;
-use crate::server::cloud_objects::listener::ObjectUpdateMessage;
 use crate::server::cloud_objects::test_utils::{
     UpdateManagerStruct, create_update_manager_struct, initialize_app, mock_server_api,
 };
 use crate::server::cloud_objects::update_manager::{
     FetchSingleObjectOption, GenericStringObjectInput, InitiatedBy, get_duplicate_object_name,
 };
-use crate::server::ids::{
-    ClientId, HashableId, ObjectUid, ServerId, ServerIdAndType, SyncId, ToServerId,
-};
 use crate::server::sync_queue::SyncQueue;
 use crate::server_time::ServerTimestamp;
-use crate::settings::{CloudPreferenceModel, Preference};
-use crate::workflows::workflow::{Argument, ArgumentType, Workflow};
-use crate::workflows::workflow_enum::{CloudWorkflowEnumModel, EnumVariants, WorkflowEnum};
-use crate::workflows::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 
 fn create_object<K, M>(
     app: &mut App,
@@ -6441,7 +6436,10 @@ fn test_move_object_from_root_to_folder_over_rtc() {
 mod two_devices {
     use std::sync::Arc;
 
-    use cloud_object_client::{ObjectClient, UpdatedObjectInput};
+    use cloud_object_client::ObjectClient;
+    use cloud_object_models::{CloudPreferenceModel, Preference, Workflow};
+    use cloud_objects::cloud_object::{GenericServerObject, UpdatedObjectInput};
+    use cloud_objects::ids::{ClientId, GenericStringObjectId, SyncId};
     use settings::{RespectUserSyncSetting, SyncToCloud};
     use zap_ng_drive_client::DriveObjectClient;
     use zap_ng_sync::store::memory::MemoryStore;
@@ -6449,17 +6447,13 @@ mod two_devices {
 
     use super::*;
     use crate::auth::{AuthManager, AuthStateProvider, TEST_USER_UID};
+    use crate::cloud_object::CloudObject;
     use crate::cloud_object::model::actions::ObjectActions;
-    use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
     use crate::cloud_object::model::persistence::CloudModel;
-    use crate::cloud_object::{CloudObject, GenericServerObject};
     use crate::network::NetworkStatus;
     use crate::server::cloud_objects::listener::Listener;
-    use crate::server::ids::{ClientId, SyncId};
     use crate::server::sync_queue::SyncQueue;
-    use crate::settings::{CloudPreferenceModel, Preference};
     use crate::system::SystemStats;
-    use crate::workflows::workflow::Workflow;
     use crate::workspaces::user_profiles::UserProfiles;
     use crate::workspaces::user_workspaces::UserWorkspaces;
     use crate::zap_ng_drive_sync::enable_drive_sync;
@@ -6786,7 +6780,7 @@ mod two_devices {
                 .fetch_changed_objects(Default::default(), true)
                 .await
                 .expect("device B reads the store");
-            let mut known = crate::cloud_object::ObjectsToUpdate::default();
+            let mut known = cloud_objects::cloud_object::ObjectsToUpdate::default();
             for workflow in &initial.updated_workflows {
                 let uid = match workflow.id {
                     SyncId::ServerId(server_id) => server_id,
@@ -6880,9 +6874,7 @@ mod two_devices {
                 .expect("device B reads the store");
             let preferences = response
                 .updated_generic_string_objects
-                .get(&crate::cloud_object::GenericStringObjectFormat::Json(
-                    JsonObjectType::Preference,
-                ))
+                .get(&GenericStringObjectFormat::Json(JsonObjectType::Preference))
                 .expect("the store holds the preference");
             assert_eq!(preferences.len(), 1);
             let preference = <GenericServerObject<

@@ -7,6 +7,7 @@
 //! The explanation is a one-shot request to a BYOP model, separate from the conversation: the
 //! agent never sees the question or the answer, and nothing is approved or run by it.
 
+use ai::llm_id::LLMId;
 use anyhow::anyhow;
 use warpui::{AppContext, SingletonEntity as _};
 
@@ -14,7 +15,7 @@ use super::oneshot::{
     OneshotConfig, OneshotOptions, byop_oneshot_completion, resolve_active_ai_oneshot,
 };
 use super::request_inspector::CallKind;
-use crate::ai::llms::{LLMId, LLMPreferences};
+use crate::ai::llms::LLMPreferences;
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 
 /// The most characters of a command that are sent to the model.

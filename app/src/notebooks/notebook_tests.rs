@@ -7,6 +7,9 @@
 use std::sync::Arc;
 
 use chrono::{Duration, Utc};
+use cloud_object_models::{CloudNotebook, CloudNotebookModel, UserProfileWithUID, Workflow};
+use cloud_objects::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Owner};
+use cloud_objects::ids::{ClientId, ServerId, SyncId};
 use futures_util::future::BoxFuture;
 use warp_core::ui::appearance::Appearance;
 use warp_editor::editor::EditorView;
@@ -18,32 +21,30 @@ use warpui::{
 };
 
 use super::{NotebookEvent, NotebookView};
-use crate::auth::{AuthManager, AuthStateProvider, TEST_USER_EMAIL, TEST_USER_UID, UserUid};
+use crate::auth::user_uid::UserUid;
+use crate::auth::{AuthManager, AuthStateProvider, TEST_USER_EMAIL, TEST_USER_UID};
 use crate::cloud_object::model::actions::ObjectActions;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::{CloudViewModel, Editor, EditorState};
-use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Owner};
 use crate::drive::OpenWarpDriveObjectSettings;
 use crate::editor::{DisplayPoint, EditorAction, SelectAction};
 use crate::network::NetworkStatus;
+use crate::notebooks::NotebookLocation;
 use crate::notebooks::active_notebook_data::Mode;
 use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::notebooks::editor::notebook_command::NotebookCommand;
 use crate::notebooks::editor::view::EditorViewAction;
 use crate::notebooks::notebook::FocusedComponent;
-use crate::notebooks::{CloudNotebook, CloudNotebookModel, NotebookLocation};
 use crate::pane_group::PaneEvent;
 use crate::search::files::model::FileSearchModel;
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::{ClientId, ServerId, SyncId};
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::terminal::keys::TerminalKeybindings;
 use crate::test_util::assert_eventually;
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::workflows::workflow::Workflow;
 use crate::workflows::{WorkflowSource, WorkflowType};
 use crate::workspace::ActiveSession;
-use crate::workspaces::user_profiles::{UserProfileWithUID, UserProfiles};
+use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider, PrivacySettings};
 
@@ -133,7 +134,7 @@ fn cloud_notebook(title: impl Into<String>, data: impl Into<String>) -> CloudNot
 }
 
 fn local_notebook_with_id(
-    id: crate::server::ids::SyncId,
+    id: cloud_objects::ids::SyncId,
     title: impl Into<String>,
     data: impl Into<String>,
 ) -> CloudNotebook {

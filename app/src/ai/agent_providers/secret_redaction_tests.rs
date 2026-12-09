@@ -31,19 +31,16 @@ pub(in crate::ai::agent_providers) struct SecretPattern(
 
 impl SecretPattern {
     pub(in crate::ai::agent_providers) fn set() -> Self {
-        let guard = crate::terminal::model::secrets::lock_secret_regexes_for_test();
+        let guard = warp_terminal::model::secrets::lock_secret_regexes_for_test();
         let regex = regex::Regex::new(r"zap-ng-test-secret-[0-9]{6}").expect("valid regex");
-        crate::terminal::model::set_user_and_enterprise_secret_regexes(
-            [&regex],
-            std::iter::empty(),
-        );
+        secret_redaction::set_user_and_enterprise_secret_regexes([&regex], std::iter::empty());
         SecretPattern(guard)
     }
 }
 
 impl Drop for SecretPattern {
     fn drop(&mut self) {
-        crate::terminal::model::set_user_and_enterprise_secret_regexes(
+        secret_redaction::set_user_and_enterprise_secret_regexes(
             std::iter::empty(),
             std::iter::empty(),
         );

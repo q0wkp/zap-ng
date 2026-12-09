@@ -21,9 +21,9 @@ use warp::integration_testing::view_getters::{
     single_input_view_for_tab, single_terminal_view_for_tab,
 };
 use warp::root_view::SubshellCommandArg;
-use warp::terminal::shell::ShellType;
 use warp::terminal::view::TerminalAction;
 use warp::terminal::warpify::settings::AddedSubshellCommands;
+use warp_terminal::shell::ShellType;
 use warpui_core::integration::{AssertionOutcome, TestStep};
 use warpui_core::windowing::WindowManager;
 use warpui_core::windowing::state::ApplicationStage;

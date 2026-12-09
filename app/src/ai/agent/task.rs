@@ -9,8 +9,9 @@ pub mod transaction;
 
 use std::collections::{HashMap, HashSet};
 
+use ai::document::{AIDocumentId, AIDocumentVersion};
 use ai::skills::SkillPathOrigin;
-pub use ai_types::TaskId;
+use ai_types::TaskId;
 use anyhow::Context as _;
 use field_mask::{FieldMaskError, FieldMaskOperation};
 use helper::{MessageExt, SubagentExt, ToolCallExt};
@@ -20,6 +21,7 @@ use uuid::Uuid;
 use warp_multi_agent_api::message::Message;
 use warp_multi_agent_api::message::tool_call::subagent::Metadata;
 use warp_multi_agent_api::{self as api};
+use warp_terminal::model::BlockId;
 
 use super::api::convert_conversation::convert_tool_call_result_to_input;
 use super::api::{
@@ -32,8 +34,6 @@ use super::{
     AIAgentOutputStatus, MaybeAIAgentOutputMessage, MessageId, MessageToAIAgentOutputMessageError,
     Shared,
 };
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
-use crate::terminal::model::block::BlockId;
 use crate::{AIAgentTodoList, report_error};
 
 #[derive(Debug, thiserror::Error)]
@@ -95,7 +95,8 @@ struct ServerTask {
 }
 
 mod optimistic {
-    use crate::terminal::model::block::BlockId;
+
+    use warp_terminal::model::BlockId;
 
     #[derive(Debug, Clone)]
     pub(super) struct CLIAgentSubtask {

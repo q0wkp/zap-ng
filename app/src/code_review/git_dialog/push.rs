@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::ViewContext;
 use warpui::elements::{
     Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, CornerRadius,
@@ -29,7 +30,6 @@ use crate::code_review::git_dialog::{
     render_chevron_icon, render_file_list, show_toast, user_facing_git_error,
 };
 use crate::report_error;
-use crate::ui_components::icons::Icon;
 use crate::util::git::Commit;
 
 /// Push-specific sub-actions, dispatched wrapped in `GitDialogAction::Push`.

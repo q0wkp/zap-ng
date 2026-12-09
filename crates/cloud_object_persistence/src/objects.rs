@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use cloud_objects::UserUid;
+use cloud_objects::auth::user_uid::UserUid;
 use cloud_objects::cloud_object::{
     CloudObjectMetadata, CloudObjectPermissions, CloudObjectStatuses, CloudObjectSyncStatus,
     GENERIC_STRING_OBJECT_PREFIX, GenericStringObjectFormat, NumInFlightRequests, ObjectIdType,
@@ -15,7 +15,7 @@ use persistence::model::{
     NewObjectPermissions, ObjectMetadata, ObjectPermissions,
 };
 use persistence::schema;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 
 use crate::{decode_guests, decode_link_sharing, encode_guests, encode_link_sharing};
 

@@ -27,11 +27,11 @@ use dashmap::DashMap;
 pub use improved_palette_search_layer::{IMPROVED_PALETTE_SEARCH_LAYER, ImprovedPaletteSearch};
 use lazy_static::lazy_static;
 pub use login_layer::LOGIN_LAYER;
+use warp_core::channel::{Channel, ChannelState};
 use warp_core::user_preferences::GetUserPreferences as _;
 use warpui::{AppContext, SingletonEntity};
 
 use crate::auth::AuthStateProvider;
-use crate::channel::{Channel, ChannelState};
 use crate::{report_error, send_telemetry_sync_from_app_ctx};
 
 /// Number of buckets we are using to partition user traffic. The largest valid

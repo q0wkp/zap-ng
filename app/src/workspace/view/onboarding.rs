@@ -4,14 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use onboarding::SelectedSettings;
+use onboarding::{OnboardingIntention, SelectedSettings};
 use warp_core::execution_mode::AppExecutionMode;
 use warpui::{SingletonEntity as _, ViewContext};
 
 use crate::settings::AISettings;
-use crate::terminal::view::{
-    AgentOnboardingVersion, OnboardingIntention, OnboardingVersion, TerminalAction,
-};
+use crate::terminal::view::{AgentOnboardingVersion, OnboardingVersion, TerminalAction};
 use crate::workspace::Workspace;
 use crate::{FeatureFlag, terminal};
 

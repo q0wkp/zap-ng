@@ -4,10 +4,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cloud_object_models::{AIFact, AIMemory, CloudAIFactModel, SuggestedLoggingId};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ClientId, GenericStringObjectId, SyncId};
 use pathfinder_color::ColorU;
 use warp_core::send_telemetry_from_ctx;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{Align, ChildView, Container, ParentElement, SavePosition, Stack};
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
@@ -16,17 +21,11 @@ use warpui::{
 use super::suggested_agent_mode_workflow_modal::SuggestedAgentModeWorkflowAndId;
 use super::suggested_rule_modal::SuggestedRuleAndId;
 use crate::TelemetryEvent;
-use crate::ai::agent::{SuggestedAgentModeWorkflow, SuggestedLoggingId, SuggestedRule};
-use crate::ai::facts::{AIFact, AIMemory, CloudAIFactModel};
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
+use crate::ai::agent::{SuggestedAgentModeWorkflow, SuggestedRule};
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
-use crate::drive::CloudObjectTypeAndId;
 use crate::server::cloud_objects::update_manager::{
     ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
 };
-use crate::server::ids::{ClientId, SyncId};
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ActionButtonTheme, SecondaryTheme};
 
 const MAX_CHIP_WIDTH: f32 = 316.;
@@ -61,7 +60,7 @@ struct SuggestionButtonTheme;
 impl ActionButtonTheme for SuggestionButtonTheme {
     fn background(&self, hovered: bool, appearance: &Appearance) -> Option<Fill> {
         if hovered {
-            Some(blended_colors::fg_overlay_2(appearance.theme()))
+            Some(internal_colors::fg_overlay_2(appearance.theme()))
         } else {
             None
         }
@@ -80,7 +79,7 @@ impl ActionButtonTheme for SuggestionButtonTheme {
     }
 
     fn border(&self, appearance: &Appearance) -> Option<ColorU> {
-        Some(blended_colors::neutral_4(appearance.theme()))
+        Some(internal_colors::neutral_4(appearance.theme()))
     }
 }
 
@@ -90,7 +89,7 @@ pub struct SuggestionDismissButtonTheme;
 impl ActionButtonTheme for SuggestionDismissButtonTheme {
     fn background(&self, hovered: bool, appearance: &Appearance) -> Option<Fill> {
         if hovered {
-            Some(blended_colors::fg_overlay_2(appearance.theme()))
+            Some(internal_colors::fg_overlay_2(appearance.theme()))
         } else {
             None
         }

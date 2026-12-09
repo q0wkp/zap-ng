@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
 use warp_core::ui::theme::color::internal_colors;
 use warp_editor::editor::NavigationKey;
@@ -28,7 +29,6 @@ use crate::editor::{
 };
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant};
 use crate::terminal::input::{MenuPositioning, MenuPositioningProvider};
-use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ButtonSize};
 
 const MENU_HORIZONTAL_PADDING: f32 = 16.;
@@ -53,7 +53,7 @@ const SEARCH_FOOTER_TOP_MARGIN: f32 = 4.;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModelSelectorAction {
     ToggleMenu,
-    SelectModel(crate::ai::llms::LLMId),
+    SelectModel(ai::llm_id::LLMId),
 }
 
 pub enum ModelSelectorEvent {

@@ -16,7 +16,6 @@ use std::ops::Range;
 /// details of the editor (e.g. the [`Buffer`]).
 pub use view::*;
 use warpui::AppContext;
-pub use warpui::text::point::Point;
 
 pub fn init(app: &mut AppContext) {
     warp_editor::localization::set_localizer(rich_text_editor_text);

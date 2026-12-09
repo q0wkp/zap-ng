@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use warp_search_core::item::SearchItem;
 use zap_ng_ssh_manager::profiles::ProfilesDocument;
 
 use super::*;
-use crate::search::item::SearchItem;
 
 fn stored(document: &mut ProfilesDocument, name: &str, host: &str) -> Profile {
     let mut profile = Profile {

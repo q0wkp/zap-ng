@@ -7,18 +7,18 @@
 mod helper;
 mod model_impl;
 
+use ai::llm_id::LLMId;
+use ai_types::{AIConversationId, PassiveSuggestionTriggerType};
 use chrono::{DateTime, Local, TimeDelta};
 pub use helper::AIBlockModelHelper;
 pub use model_impl::*;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, ViewContext};
 
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
     AIAgentExchangeId, AIAgentInput, AIAgentOutput, CancellationReason, PassiveSuggestionTrigger,
-    PassiveSuggestionTriggerType, RenderableAIError, ServerOutputId, Shared,
+    RenderableAIError, ServerOutputId, Shared,
 };
-use crate::ai::llms::LLMId;
 use crate::terminal::shared_session::ParticipantId;
 
 #[derive(Debug, Clone, Copy)]
@@ -227,16 +227,16 @@ pub trait AIBlockModel {
 
 #[cfg(any(test, feature = "integration_tests"))]
 pub mod testing {
+    use ai::llm_id::LLMId;
+    use ai_types::AIConversationId;
     use warpui::{AppContext, ViewContext};
 
     use super::{AIBlockModel, AIBlockOutputStatus, OutputStatusUpdateCallback};
-    use crate::ai::agent::conversation::AIConversationId;
     use crate::ai::agent::{AIAgentInput, AIAgentOutput, ServerOutputId, Shared};
     use crate::ai::blocklist::AIBlock;
     use crate::ai::blocklist::model::{
         AIRequestType, PassiveRequestType, PassiveSuggestionTriggerType,
     };
-    use crate::ai::llms::LLMId;
 
     pub struct FakeAIBlockModel {
         input: Vec<AIAgentInput>,

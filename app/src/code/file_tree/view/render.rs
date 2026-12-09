@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::elements::{DraggableState, MouseStateHandle};
 
 use super::FileTreeItem;
-use crate::appearance::Appearance;
 use crate::code::icon_from_file_path;
-use crate::ui_components::icons::Icon;
 use crate::ui_components::item_highlight::ImageOrIcon;
 
 impl FileTreeItem {

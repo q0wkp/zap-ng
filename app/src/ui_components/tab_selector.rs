@@ -4,14 +4,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     Border, Container, CrossAxisAlignment, Element, Empty, Fill, Flex, MouseStateHandle,
     ParentElement,
 };
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-
-use crate::ui_components::blended_colors;
 
 pub struct SettingsTab {
     pub label: String,
@@ -50,7 +49,7 @@ where
             font_color: Some(if is_selected {
                 appearance.theme().active_ui_text_color().into()
             } else {
-                blended_colors::text_sub(appearance.theme(), appearance.theme().surface_1())
+                internal_colors::text_sub(appearance.theme(), appearance.theme().surface_1())
             }),
             font_size: Some(16.),
             padding: Some(Coords {

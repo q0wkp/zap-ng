@@ -26,4 +26,5 @@ settings_value.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
 zap_ng_core.workspace = true
+zap_ng_features.workspace = true
 zap_ng_ui.workspace = true

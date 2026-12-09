@@ -443,7 +443,7 @@ impl TurnHost for RecordingHost {
         Ok(ExternalHarnessTurn {
             stream_id,
             request_id,
-            conversation_id: crate::ai::agent::conversation::AIConversationId::new(),
+            conversation_id: ai_types::AIConversationId::new(),
             root_task_id: "root-task".to_owned(),
             needs_create_task: false,
         })

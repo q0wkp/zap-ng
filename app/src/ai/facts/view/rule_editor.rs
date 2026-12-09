@@ -4,7 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cloud_object_models::{AIFact, AIMemory, CloudAIFact, CloudAIFactModel};
+use cloud_objects::cloud_object::Revision;
+use cloud_objects::ids::{GenericStringObjectId, SyncId};
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warp_editor::editor::NavigationKey;
 use warpui::elements::{
@@ -20,17 +24,13 @@ use warpui::{
 };
 
 use super::style;
-use crate::ai::facts::{AIFact, AIMemory, CloudAIFact, CloudAIFactModel};
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
+use crate::cloud_object::CloudObject;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::{CloudObject, Revision};
 use crate::editor::{
     EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent,
     PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
 };
-use crate::server::ids::SyncId;
 use crate::ui_components::buttons::icon_button;
-use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, DangerSecondaryTheme, PrimaryTheme};
 
 #[derive(Debug, Clone, Copy)]

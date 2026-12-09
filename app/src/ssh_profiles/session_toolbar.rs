@@ -15,6 +15,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::r#async::Timer;
 use warpui::color::ColorU;
@@ -43,13 +45,11 @@ use super::zmx_sessions::{
     ZmxHost, ZmxListing, ZmxOperation, ZmxRoute, ZmxSessions, ZmxSessionsEvent,
 };
 use super::{widgets, zmx_view};
-use crate::appearance::Appearance;
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
 };
 use crate::terminal::zmx::{self, SessionInfo};
 use crate::ui_components::buttons::icon_button;
-use crate::ui_components::icons::Icon;
 use crate::workspace::WorkspaceAction;
 
 /// The height of the strip at the top of the terminal that brings the toolbar forward.

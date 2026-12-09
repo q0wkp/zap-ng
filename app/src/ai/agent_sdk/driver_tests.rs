@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 
+use ai_types::AmbientAgentTaskId;
 use tempfile::TempDir;
 use warp_cli::agent::Harness;
 use warp_managed_secrets::ManagedSecretValue;
@@ -12,7 +13,6 @@ use super::{
     build_secret_env_vars,
 };
 use crate::ai::agent_sdk::task_env_vars;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 
 // ── build_secret_env_vars tests ──────────────────────────────────────────────

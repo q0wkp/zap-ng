@@ -10,7 +10,10 @@ use std::sync::MutexGuard;
 use pathfinder_geometry::vector::Vector2F;
 use serde::{Deserialize, Serialize};
 use sum_tree::{Cursor, SeekBias};
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
+use warp_terminal::model::BlockIndex;
+use warp_terminal::model::index::Point as IndexPoint;
+use warp_terminal::model::selection::SelectionPoint;
 use warpui::elements::ClippedScrollStateHandle;
 use warpui::units::{IntoLines, IntoPixels, Lines, Pixels};
 use warpui::{AppContext, ModelHandle};
@@ -18,21 +21,18 @@ use warpui::{AppContext, ModelHandle};
 use super::block_list_element::{
     GridType, SnackbarHeader, SnackbarHeaderState, SnackbarPoint, VisibleItem,
 };
-use super::model::block::{Block, BlockSection, TranscriptScope};
-use super::model::blocks::{
-    BlockHeight, BlockHeightItem, BlockHeightSummary, BlockList, BlockListPoint, SelectionRange,
-    TotalIndex,
-};
-use super::model::selection::SelectionPoint;
-use super::model::terminal_model::{BlockIndex, BlockSortDirection, WithinBlock};
 use super::view::BlockVisibilityMode;
 use super::{
     HEIGHT_FUDGE_FACTOR_LINES, SizeInfo, height_in_range_approx, heights_approx_gt,
     heights_approx_gte, heights_approx_lt, heights_approx_lte,
 };
 use crate::terminal::input::inline_menu::InlineMenuPositioner;
-use crate::terminal::model::blocks::RichContentItem;
-use crate::terminal::model::index::Point as IndexPoint;
+use crate::terminal::model::block::{Block, BlockSection, TranscriptScope};
+use crate::terminal::model::blocks::{
+    BlockHeight, BlockHeightItem, BlockHeightSummary, BlockList, BlockListPoint, RichContentItem,
+    SelectionRange, TotalIndex,
+};
+use crate::terminal::model::terminal_model::{BlockSortDirection, WithinBlock};
 
 /// Wraps a scroll position for the purposes of centralizing update logic.
 pub struct ScrollState {

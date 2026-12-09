@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ai_types::AIConversationId;
 use futures::executor::block_on;
 use futures::{FutureExt, join, pin_mut, select};
 use serde_json::{Value, json};
@@ -12,7 +13,6 @@ use warpui::r#async::Timer;
 use super::super::connection::tests::{FakeAgent, connect, rejecting_handler};
 use super::super::protocol::{AgentCapabilities, InitializeResponse};
 use super::*;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::persistence::HarnessSessionRecord;
 
 fn capabilities(resume: bool, load: bool) -> AgentCapabilities {
@@ -436,7 +436,7 @@ impl Drop for FakeAgentProcess {
 
 #[test]
 fn a_second_process_reopens_the_session_the_first_one_created() {
-    if crate::util::path::resolve_executable("node").is_none() {
+    if warp_util::path::resolve_executable("node").is_none() {
         eprintln!("skipping the fake-agent subprocess test: node is not on PATH");
         return;
     }

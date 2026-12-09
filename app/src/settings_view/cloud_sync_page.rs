@@ -10,6 +10,7 @@
 
 use pathfinder_geometry::vector::vec2f;
 use settings::Setting;
+use warp_core::ui::appearance::Appearance;
 use warpui::elements::{
     ChildAnchor, Container, CrossAxisAlignment, Dismiss, Element, Flex, MainAxisSize,
     MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
@@ -30,7 +31,6 @@ use super::settings_page::{
     AdditionalInfo, LocalOnlyIconState, MatchData, PageType, SettingsPageEvent, SettingsPageMeta,
     SettingsWidget, ToggleState, render_body_item,
 };
-use crate::appearance::Appearance;
 use crate::editor::{EditorView, SingleLineEditorOptions, TextOptions};
 use crate::settings::{
     CloudSyncSettings, CloudSyncTokenStore, DRIVE_GIST_TOKEN_KEY, DRIVE_PASSPHRASE_KEY,

@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+use warp_core::ui::appearance::Appearance;
 use warpui::elements::{
     Container, CrossAxisAlignment, Flex, MouseStateHandle, ParentElement, Text,
 };
@@ -12,7 +13,6 @@ use warpui::fonts::{Properties, Weight};
 use warpui::geometry::vector::Vector2F;
 use warpui::{Element, EventContext};
 
-use crate::appearance::Appearance;
 use crate::tab_configs::session_config::SessionType;
 use crate::tab_configs::session_config_rendering;
 use crate::view_components::callout_bubble::{

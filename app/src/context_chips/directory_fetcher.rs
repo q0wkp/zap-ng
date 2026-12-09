@@ -6,6 +6,7 @@
 use std::cmp::Ordering;
 
 use warp_completer::completer::{EngineDirEntry, EngineFileType};
+use warp_core::ui::icons::Icon;
 use warp_util::file_type::is_binary_file;
 use warp_util::path::expand_session_home;
 use warpui::r#async::SpawnedFutureHandle;
@@ -13,7 +14,6 @@ use warpui::{AppContext, Entity, ModelContext};
 
 use super::display_menu::GenericMenuItem;
 use crate::completer::SessionContext;
-use crate::ui_components::icons::Icon;
 
 /// DirectoryFetcher model that caches directory state and provides an explicit refetch API
 pub struct DirectoryFetcher {

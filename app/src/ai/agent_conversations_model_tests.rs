@@ -7,11 +7,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use ai_types::{AIConversationId, AmbientAgentTaskId};
 use chrono::{DateTime, Duration, Utc};
 use parking_lot::Mutex;
 use persistence::model::AgentConversationData;
 use warp_cli::agent::Harness;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::{App, EntityId, ModelHandle, SingletonEntity};
 
 use super::entry::{
@@ -24,10 +25,10 @@ use super::{
     EnvironmentFilter, HarnessFilter, OwnerFilter, StatusFilter, query_conversation_entries,
 };
 use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::agent::conversation::{AIConversation, AIConversationId, ConversationStatus};
-use crate::ai::ambient_agents::task::{HarnessConfig, TaskCreatorInfo, TaskStatusMessage};
+use crate::ai::agent::conversation::{AIConversation, ConversationStatus};
+use crate::ai::ambient_agents::task::{TaskCreatorInfo, TaskStatusMessage};
 use crate::ai::ambient_agents::{
-    AgentConfigSnapshot, AmbientAgentTask, AmbientAgentTaskId, AmbientAgentTaskState,
+    AgentConfigSnapshot, AmbientAgentTask, AmbientAgentTaskState, HarnessConfig,
 };
 use crate::ai::artifacts::Artifact;
 use crate::ai::blocklist::history_model::{

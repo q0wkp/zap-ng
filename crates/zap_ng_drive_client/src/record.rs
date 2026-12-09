@@ -7,7 +7,8 @@
 
 use anyhow::{Context, Result, anyhow};
 use chrono::{DateTime, Utc};
-use cloud_object_client::*;
+use cloud_object_models::*;
+use cloud_objects::cloud_object::*;
 use cloud_objects::ids::{FolderId, GenericStringObjectId, ServerId, SyncId};
 use serde::{Deserialize, Serialize};
 

@@ -5,10 +5,11 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use settings_value::SettingsValue as _;
+use warp_core::ui::color::OPAQUE;
+use warp_core::ui::theme::{AnsiColor, Details, Image};
 
 use super::*;
 use crate::user_config;
-use crate::util::color::OPAQUE;
 
 fn custom_theme_json(path: &str) -> serde_json::Value {
     serde_json::json!({

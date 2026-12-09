@@ -4,21 +4,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use chrono::{Duration, Utc};
+use cloud_object_models::{CloudNotebook, CloudNotebookModel};
+use cloud_objects::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Revision};
+use cloud_objects::ids::SyncId;
 use settings::manager::SettingsManager;
+use warp_search_core::data_source::Query;
+use warp_search_core::mixer::SyncDataSource;
 use warpui::{App, SingletonEntity};
 
 use crate::NetworkStatus;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::CloudViewModel;
-use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Revision};
 use crate::notebooks::manager::NotebookManager;
-use crate::notebooks::{CloudNotebook, CloudNotebookModel};
 use crate::search::ai_context_menu::notebooks::data_source::NotebookDataSource;
-use crate::search::data_source::Query;
-use crate::search::mixer::SyncDataSource;
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::SyncId;
 use crate::settings::AISettings;
 use crate::system::SystemStats;
 use crate::workspaces::user_profiles::UserProfiles;

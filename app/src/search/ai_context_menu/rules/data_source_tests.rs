@@ -5,21 +5,21 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use chrono::{Duration, Utc};
+use cloud_object_models::{AIFact, AIMemory, CloudAIFact, CloudAIFactModel};
+use cloud_objects::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Revision};
+use cloud_objects::ids::SyncId;
 use settings::manager::SettingsManager;
+use warp_search_core::data_source::Query;
+use warp_search_core::mixer::SyncDataSource;
 use warpui::{App, SingletonEntity};
 
 use crate::NetworkStatus;
-use crate::ai::facts::{AIFact, AIMemory, CloudAIFact, CloudAIFactModel};
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::CloudViewModel;
-use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Revision};
 use crate::notebooks::manager::NotebookManager;
 use crate::search::ai_context_menu::rules::data_source::RulesDataSource;
-use crate::search::data_source::Query;
-use crate::search::mixer::SyncDataSource;
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::SyncId;
 use crate::settings::AISettings;
 use crate::system::SystemStats;
 use crate::workspaces::user_profiles::UserProfiles;

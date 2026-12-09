@@ -4,9 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: added the labels and controls for choosing each prompt slot's built-in or custom template in a profile; renamed the Warp and Zap names to ZapNG.
 
+use cloud_object_models::{AIExecutionProfile, ActionPermission};
 use pathfinder_geometry::vector::vec2f;
 use uuid::Uuid;
-use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
 use warpui::elements::{
     ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
@@ -17,17 +20,15 @@ use warpui::ui_components::components::UiComponent;
 use warpui::{AppContext, Element, SingletonEntity, ViewHandle};
 
 use super::{ExecutionProfileEditorView, ExecutionProfileEditorViewAction};
+use crate::TemplatableMCPServerManager;
 use crate::ai::agent_providers::custom_prompts;
 use crate::ai::execution_profiles::prompt_overrides::PromptSlot;
-use crate::ai::execution_profiles::{AIExecutionProfile, ActionPermission};
 use crate::editor::EditorView;
 use crate::settings::AISettings;
 use crate::settings_view::{InputListItem, render_input_list, render_separator};
-use crate::ui_components::icons::Icon;
 use crate::view_components::{
     Dropdown, DropdownItemAction, FilterableDropdown, SubmittableTextInput,
 };
-use crate::{Appearance, TemplatableMCPServerManager};
 
 pub fn workspace_override_tooltip_message() -> String {
     crate::t!("settings-exec-profile-editor-workspace-override-tooltip")

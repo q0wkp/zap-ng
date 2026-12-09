@@ -6,12 +6,12 @@
 
 use repo_metadata::RepoMetadataModel;
 use repo_metadata::repositories::DetectedRepositories;
+use warp_core::ui::appearance::Appearance;
 use warpui::platform::WindowStyle;
 use warpui::presenter::ChildView;
 use warpui::{App, Element, Entity, TypedActionView, View, ViewHandle, WindowId};
 
 use super::{create_editable_comment_markdown_editor, create_readonly_comment_markdown_editor};
-use crate::appearance::Appearance;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::notebooks::editor::keys::NotebookKeybindings;

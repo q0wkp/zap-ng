@@ -2,8 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_channel::Sender;
-use cloud_object_client::ObjectClient;
-pub use cloud_object_client::ObjectUpdateMessage;
+use cloud_object_client::{ObjectClient, ObjectUpdateMessage};
 use futures_util::stream::AbortHandle;
 use instant::Instant;
 use warpui::r#async::Timer;

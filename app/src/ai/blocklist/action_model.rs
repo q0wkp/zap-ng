@@ -25,7 +25,12 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ai::agent::action::{AIAgentActionType, AIAgentActionTypeDiscriminants};
+use ai::agent::action_result::{
+    AIAgentActionResultType, CreateDocumentsResult, EditDocumentsResult, RequestCommandOutputResult,
+};
 use ai::document::DEFAULT_PLANNING_DOCUMENT_TITLE;
+use ai_types::{AIAgentActionId, AIConversationId};
 use chrono::Local;
 pub use execute::{
     EditAcceptAndContinueClickedEvent, EditAcceptClickedEvent, EditResolvedEvent, EditStats,
@@ -49,12 +54,10 @@ use self::execute::{
     RunningActionPhase, TryExecuteResult,
 };
 use super::BlocklistAIHistoryModel;
-use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
+use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::agent::{
-    AIAgentAction, AIAgentActionId, AIAgentActionResult, AIAgentActionResultType,
-    AIAgentActionType, AIAgentActionTypeDiscriminants, AIAgentExchange, AIAgentInput,
-    CancellationOutcome, CancellationReason, CreateDocumentsResult, EditDocumentsResult,
-    RequestCommandOutputResult,
+    AIAgentAction, AIAgentActionResult, AIAgentExchange, AIAgentInput, CancellationOutcome,
+    CancellationReason,
 };
 use crate::ai::blocklist::action_model::execute::suggest_new_conversation::SuggestNewConversationExecutor;
 use crate::ai::blocklist::hooks::{pre_tool, tool_result};
@@ -242,7 +245,7 @@ pub struct BlocklistAIActionModel {
     is_view_only: bool,
 
     /// The ID of the ambient agent task which owns this action model, if any.
-    ambient_agent_task_id: Option<crate::ai::ambient_agents::AmbientAgentTaskId>,
+    ambient_agent_task_id: Option<ai_types::AmbientAgentTaskId>,
 }
 
 impl BlocklistAIActionModel {
@@ -393,7 +396,7 @@ impl BlocklistAIActionModel {
 
     pub fn set_ambient_agent_task_id(
         &mut self,
-        id: Option<crate::ai::ambient_agents::AmbientAgentTaskId>,
+        id: Option<ai_types::AmbientAgentTaskId>,
         ctx: &mut ModelContext<Self>,
     ) {
         self.ambient_agent_task_id = id;
@@ -594,7 +597,7 @@ impl BlocklistAIActionModel {
     ) -> bool {
         // 在 action model 里 `AIAgentActionId` 即 tool_call_id,这里只是把入参显式重命名,
         // 让调用点(controller 的 byop preflight)读起来更直观。
-        let action_id = crate::ai::agent::AIAgentActionId::from(tool_call_id.to_owned());
+        let action_id = ai_types::AIAgentActionId::from(tool_call_id.to_owned());
         let has_pending = self
             .pending_actions
             .get(&conversation_id)

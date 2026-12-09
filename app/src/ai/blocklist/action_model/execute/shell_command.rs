@@ -8,8 +8,16 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai::agent::action::{AIAgentActionType, AIAgentPtyWriteMode, ShellCommandDelay};
+use ai::agent::action_result::{
+    AIAgentActionResultType, LrcActivity, ReadShellCommandOutputResult, RequestCommandOutputResult,
+    ShellCommandError, TransferShellCommandControlToUserResult,
+    WriteToLongRunningShellCommandResult,
+};
+use ai_types::AIAgentActionId;
 use bytes::Bytes;
 use chrono::{DateTime, Local};
+use cloud_object_models::WriteToPtyPermission;
 use futures::channel::oneshot;
 use futures::future::BoxFuture;
 use futures::{FutureExt, select};
@@ -18,32 +26,28 @@ use itertools::Itertools;
 use parking_lot::FairMutex;
 use warp_core::command::ExitCode;
 use warp_core::execution_mode::AppExecutionMode;
-use warp_core::features::FeatureFlag;
+use warp_core::send_telemetry_from_ctx;
+use warp_features::FeatureFlag;
+use warp_terminal::model::BlockId;
+use warp_terminal::shell::ShellType;
 use warp_util::path::ShellFamily;
 use warpui::r#async::{Spawnable, Timer};
 use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::lrc_activity::{LrcActivityMonitor, SAMPLE_INTERVAL};
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
-use crate::ai::agent::{
-    AIAgentActionId, AIAgentActionResultType, AIAgentActionType, AIAgentPtyWriteMode, LrcActivity,
-    ReadShellCommandOutputResult, RequestCommandOutputResult, ShellCommandDelay, ShellCommandError,
-    TransferShellCommandControlToUserResult, WriteToLongRunningShellCommandResult,
-};
+use crate::TelemetryEvent;
 use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::blocklist::permissions::CommandExecutionPermission;
-use crate::ai::execution_profiles::WriteToPtyPermission;
 use crate::terminal::TerminalModel;
 use crate::terminal::event::BlockMetadataReceivedEvent;
 use crate::terminal::model::block::{
-    Block, BlockId, BlockState, CURSOR_MARKER, formatted_terminal_contents_for_input,
+    Block, BlockState, CURSOR_MARKER, formatted_terminal_contents_for_input,
 };
 use crate::terminal::model::session::SessionType;
 use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
-use crate::terminal::shell::ShellType;
 use crate::terminal::ssh::util::parse_interactive_ssh_command;
-use crate::{TelemetryEvent, send_telemetry_from_ctx};
 
 /// Text returned to the agent for `run_shell_command` / related tools.
 ///

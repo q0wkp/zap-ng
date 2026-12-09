@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use warp_terminal::model::ansi::Color;
 use warpui::color::ColorU;
 
 use super::*;
-use crate::terminal::model::ansi::Color;
 use crate::terminal::model::kitty_placeholder::PLACEHOLDER;
 
 /// The diacritics for 0 and 1.

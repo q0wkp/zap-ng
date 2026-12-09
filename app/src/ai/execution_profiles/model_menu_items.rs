@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use ai::llm_id::LLMId;
 use itertools::Itertools;
 use warp_core::ui::Icon;
 use warpui::elements::{
@@ -15,8 +16,8 @@ use warpui::fonts::{Properties, Style};
 use warpui::{Action, AppContext, Element};
 
 use crate::ai::llms::{
-    DisableReason, LLMId, LLMInfo, ModelIconFlags, is_using_api_key_for_provider,
-    model_leading_icon, should_show_bedrock_icon_for_model,
+    DisableReason, LLMInfo, ModelIconFlags, is_using_api_key_for_provider, model_leading_icon,
+    should_show_bedrock_icon_for_model,
 };
 use crate::menu::{MenuItem, MenuItemFields, MenuTooltipPosition};
 

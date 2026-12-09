@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use itertools::Itertools;
 use typed_path::TypedPathBuf;
+use virtual_fs::{Stub, VirtualFS};
 use warp_completer::completer::{CompletionContext, EngineDirEntry, PathCompletionContext};
 use warp_completer::signatures::CommandRegistry;
 use warpui::App;
@@ -16,7 +17,6 @@ use warpui::App;
 use crate::completer::SessionContext;
 use crate::terminal::model::session::command_executor::testing::TestCommandExecutor;
 use crate::terminal::model::session::{Session, SessionInfo};
-use crate::test_util::{Stub, VirtualFS};
 
 fn test_session_context(session: Session, cwd: TypedPathBuf, app: &App) -> SessionContext {
     app.read(|ctx| SessionContext::new(session, CommandRegistry::default().into(), cwd, ctx))

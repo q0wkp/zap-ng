@@ -13,7 +13,7 @@ use remote_server::transport::{Error, InstallOutcome, InstallSource};
 pub(super) async fn install_binary(socket_path: &Path) -> InstallOutcome {
     log::info!(
         "Installing remote server binary to {}",
-        remote_server::setup::remote_server_binary()
+        ::remote_server::setup::remote_server_binary()
     );
 
     // ZapNG fork:DEBUG 源码构建(无 release tag)走开发模式,
@@ -129,7 +129,7 @@ async fn install_on_server(
         release_tag,
         None,
         expected_sha256,
-        remote_server::setup::INSTALL_TIMEOUT,
+        ::remote_server::setup::INSTALL_TIMEOUT,
     )
     .await
 }
@@ -142,7 +142,7 @@ pub(super) async fn run_install_script(
     timeout: Duration,
 ) -> Result<(), Error> {
     let script =
-        remote_server::setup::install_script(release_tag, staging_tarball_path, expected_sha256);
+        ::remote_server::setup::install_script(release_tag, staging_tarball_path, expected_sha256);
     match remote_server::ssh::run_ssh_script(socket_path, &script, timeout).await {
         Ok(output) if output.status.success() => Ok(()),
         Ok(output) => {
@@ -157,8 +157,8 @@ pub(super) async fn run_install_script(
 pub(super) async fn verify_installed_binary(socket_path: &Path) -> Result<(), Error> {
     let output = remote_server::ssh::run_ssh_command(
         socket_path,
-        &remote_server::setup::binary_check_command(),
-        remote_server::setup::CHECK_TIMEOUT,
+        &::remote_server::setup::binary_check_command(),
+        ::remote_server::setup::CHECK_TIMEOUT,
     )
     .await?;
 
@@ -178,7 +178,7 @@ pub(super) async fn verify_installed_binary(socket_path: &Path) -> Result<(), Er
 /// for the install script there to check its download against.
 async fn signed_release_sha256(socket_path: &Path, tag: &str) -> Result<String, Error> {
     let platform = super::detect_remote_platform(socket_path).await?;
-    let download_url = remote_server::setup::download_tarball_url(tag, &platform);
+    let download_url = ::remote_server::setup::download_tarball_url(tag, &platform);
     let tempdir = tempfile::tempdir().map_err(anyhow::Error::from)?;
     Ok(scp_fallback::release_sha256(&download_url, tempdir.path(), true).await?)
 }

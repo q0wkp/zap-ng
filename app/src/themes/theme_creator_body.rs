@@ -12,6 +12,9 @@ use std::{fs::copy, io::Write};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 #[cfg(feature = "local_fs")]
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+#[cfg(feature = "local_fs")]
 use warp_core::ui::theme::WarpTheme;
 use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult,
@@ -27,14 +30,11 @@ use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use crate::appearance::{Appearance, AppearanceManager};
+use crate::appearance::AppearanceManager;
 use crate::editor::{EditorView, Event as EditorEvent};
-use crate::themes::theme::{InMemoryThemeOptions, ThemeKind};
+use crate::server::telemetry::TelemetryEvent;
+use crate::themes::theme::{CustomTheme, InMemoryThemeOptions, ThemeKind};
 use crate::user_config;
-#[cfg(feature = "local_fs")]
-use crate::{
-    send_telemetry_from_ctx, server::telemetry::TelemetryEvent, themes::theme::CustomTheme,
-};
 
 const BUTTON_PADDING: f32 = 12.;
 const BUTTON_BORDER_RADIUS: f32 = 4.;

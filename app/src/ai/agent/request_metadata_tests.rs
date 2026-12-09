@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
+use ai::agent::action_result::AIAgentActionResultType;
+use ai::llm_id::LLMId;
 use ai::skills::SkillPathOrigin;
+use ai_types::{AIAgentActionId, AIConversationId, TaskId};
 use chrono::Local;
 use warp_multi_agent_api as api;
 use warp_multi_agent_api::client_action::{
@@ -10,16 +13,11 @@ use warp_multi_agent_api::message::request_metadata;
 use warpui::{App, EntityId};
 
 use super::*;
-use crate::ai::agent::conversation::{AIConversation, AIConversationId};
+use crate::ai::agent::conversation::AIConversation;
 use crate::ai::agent::request_metadata::summarize_turn;
-use crate::ai::agent::task::TaskId;
-use crate::ai::agent::{
-    AIAgentActionId, AIAgentActionResult, AIAgentActionResultType, AIAgentInput,
-    CancellationReason, UserQueryMode,
-};
+use crate::ai::agent::{AIAgentActionResult, AIAgentInput, CancellationReason, UserQueryMode};
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
 use crate::ai::blocklist::{RequestInput, ResponseStreamId};
-use crate::ai::llms::LLMId;
 use crate::test_util::ai_agent_tasks::create_api_task;
 
 fn initialize_history_persistence_for_tests(app: &mut warpui::App) {
@@ -680,7 +678,8 @@ fn records_resolve_after_a_summarization_move() {
 /// cross-task lookup must still resolve the record.
 #[test]
 fn records_resolve_in_restored_summarized_history() {
-    use crate::ai::agent::task::TaskId;
+    use ai_types::TaskId;
+
     use crate::test_util::ai_agent_tasks::create_subagent_tool_call_message;
 
     // The persisted shape after a summarization move: the root keeps the summarization

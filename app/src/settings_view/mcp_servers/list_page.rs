@@ -8,14 +8,18 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use cloud_object_models::{GalleryData, TemplatableMCPServer};
+use cloud_objects::cloud_object::{GenericStringObjectFormat, JsonObjectType};
+use cloud_objects::drive::CloudObjectTypeAndId;
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use settings::ToggleableSetting as _;
 use strum::IntoEnumIterator;
 use uuid::Uuid;
-use warp_core::features::FeatureFlag;
 use warp_core::send_telemetry_from_ctx;
 use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
+use warp_features::FeatureFlag;
 use warpui::elements::{
     Align, Border, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Expanded, Fill, Flex,
     FormattedTextElement, HighlightedHyperlink, MainAxisAlignment, MainAxisSize, ParentElement,
@@ -28,7 +32,6 @@ use warpui::{
 };
 
 use crate::ai::mcp::gallery::MCPGalleryManagerEvent;
-use crate::ai::mcp::templatable::{GalleryData, TemplatableMCPServer};
 use crate::ai::mcp::templatable_manager::{
     TemplatableMCPServerManager, TemplatableMCPServerManagerEvent,
 };
@@ -44,10 +47,7 @@ use crate::ai::mcp::{
     // since their WASM variants don't export events.
     file_based_manager::FileBasedMCPManagerEvent,
 };
-use crate::appearance::Appearance;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
-use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType};
-use crate::drive::CloudObjectTypeAndId;
 use crate::editor::{
     EditorView, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
 };
@@ -65,7 +65,6 @@ use crate::settings_view::mcp_servers_page::InstallOrigin;
 use crate::settings_view::settings_page::{
     LocalOnlyIconState, ToggleState, build_toggle_element, render_body_item_label,
 };
-use crate::ui_components::blended_colors;
 use crate::util::truncation::truncate_from_end;
 use crate::view_components::DismissibleToast;
 use crate::view_components::action_button::{ActionButton, NakedTheme};
@@ -1076,7 +1075,7 @@ impl MCPServersListPageView {
             appearance.ui_font_body(),
             appearance.ui_font_family(),
             appearance.ui_font_family(),
-            blended_colors::text_sub(appearance.theme(), appearance.theme().surface_1()),
+            internal_colors::text_sub(appearance.theme(), appearance.theme().surface_1()),
             HighlightedHyperlink::default(),
         )
         .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
@@ -1115,7 +1114,7 @@ impl MCPServersListPageView {
             appearance.ui_font_body(),
             appearance.ui_font_family(),
             appearance.ui_font_family(),
-            blended_colors::text_sub(appearance.theme(), appearance.theme().surface_1()),
+            internal_colors::text_sub(appearance.theme(), appearance.theme().surface_1()),
             HighlightedHyperlink::default(),
         )
         .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
@@ -1377,7 +1376,7 @@ impl MCPServersListPageView {
             appearance.overline_font_family(),
             appearance.overline_font_size(),
         )
-        .with_color(blended_colors::text_sub(
+        .with_color(internal_colors::text_sub(
             appearance.theme(),
             appearance.theme().surface_2(),
         ))

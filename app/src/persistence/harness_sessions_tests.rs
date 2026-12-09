@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use ai_types::AIConversationId;
 use diesel::connection::SimpleConnection;
 use diesel::prelude::*;
 use diesel::sqlite::SqliteConnection;
@@ -14,7 +15,6 @@ use super::{
     delete_harness_session, read_harness_session_for_harness_with_connection,
     read_harness_session_with_connection, upsert_harness_session,
 };
-use crate::ai::agent::conversation::AIConversationId;
 use crate::persistence::{HarnessSessionRecord, establish_ro_connection};
 
 fn migrated_connection(path: &std::path::Path) -> SqliteConnection {
@@ -86,7 +86,7 @@ fn each_agent_keeps_its_own_session_record() {
 }
 
 fn subquery_count(conn: &mut SqliteConnection) -> i64 {
-    use crate::persistence::schema::harness_sessions;
+    use persistence::schema::harness_sessions;
     harness_sessions::table
         .count()
         .get_result(conn)

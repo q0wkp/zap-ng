@@ -7,26 +7,26 @@
 use std::sync::Arc;
 
 use ai::agent::action::{AIAgentActionType, FileEdit};
+use ai::agent::action_result::FileContext;
 use ai::diff_validation::ParsedDiff;
+use ai::paths::host_native_absolute_path;
+use ai_types::AIConversationId;
 use chrono::{DateTime, Utc};
 use parking_lot::FairMutex;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::r#async::SpawnedFutureHandle;
 use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::super::controller::{BlocklistAIController, BlocklistAIControllerEvent};
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{
-    AIIdentifiers, FileContext, PassiveCodeDiffEntry, PassiveSuggestionTrigger,
-    ShellCommandCompletedTrigger,
+    AIIdentifiers, PassiveCodeDiffEntry, PassiveSuggestionTrigger, ShellCommandCompletedTrigger,
 };
 use crate::ai::block_context::BlockContext;
+use crate::ai::blocklist::controller::SessionContext;
 use crate::ai::blocklist::diff_types::FileDiff;
 use crate::ai::blocklist::{
-    BlocklistAIHistoryModel, FileReadResult, RequestFileEditsFormatKind, SessionContext,
-    apply_edits,
+    BlocklistAIHistoryModel, FileReadResult, RequestFileEditsFormatKind, apply_edits,
 };
-use crate::ai::paths::host_native_absolute_path;
 use crate::auth::AuthStateProvider;
 use crate::settings::AISettings;
 use crate::terminal::event::{BlockType, UserBlockCompleted};
@@ -42,7 +42,8 @@ cfg_if::cfg_if! {
         use crate::ai::blocklist::{read_local_file_context, BlocklistAIPermissions};
         use warp_terminal::shell::ShellLaunchData;
         use crate::util::link_detection::{detect_file_paths, DetectedLinkType};
-        use crate::util::openable_file_type::is_binary_file;
+
+        use warp_util::file_type::is_binary_file;
         use ai::agent::FileLocations;
         use warpui::AppContext;
         use warpui::r#async::FutureExt as AsyncFutureExt;

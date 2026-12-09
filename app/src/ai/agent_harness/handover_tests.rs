@@ -1,3 +1,4 @@
+use ai_types::AIConversationId;
 use warp_multi_agent_api as api;
 use warp_multi_agent_api::message::tool_call::{RunShellCommand, Tool};
 use warp_multi_agent_api::message::tool_call_result::Result as ToolResult;
@@ -6,7 +7,6 @@ use warp_multi_agent_api::message::{
 };
 
 use super::*;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::byop_compaction::state::CompletedCompaction;
 
 fn timestamp(seconds: i64) -> prost_types::Timestamp {

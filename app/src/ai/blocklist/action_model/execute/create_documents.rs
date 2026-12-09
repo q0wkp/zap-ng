@@ -4,19 +4,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ai::agent::action::{AIAgentActionType, CreateDocumentsRequest};
+use ai::agent::action_result::{CreateDocumentsResult, DocumentContext};
+use ai::document::AIDocumentVersion;
+use ai_types::AIConversationId;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::{
-    AIAgentAction, AIAgentActionType, CreateDocumentsRequest, CreateDocumentsResult,
-    DocumentContext,
-};
+use crate::ai::agent::AIAgentAction;
 use crate::ai::artifacts::Artifact;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
-use crate::ai::document::ai_document_model::{AIDocumentModel, AIDocumentVersion};
+use crate::ai::document::ai_document_model::AIDocumentModel;
 use crate::notebooks::editor::model::FileLinkResolutionContext;
 use crate::terminal::model::session::active_session::ActiveSession;
 

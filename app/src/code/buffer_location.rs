@@ -5,7 +5,6 @@
 
 // Re-export from warp_util so existing app-level imports continue to work.
 use warp_util::content_version::ContentVersion;
-pub use warp_util::local_or_remote_path::LocalOrRemotePath;
 pub use warp_util::remote_path::RemotePath;
 
 /// Tracks sync state between client and server for a single remote buffer.

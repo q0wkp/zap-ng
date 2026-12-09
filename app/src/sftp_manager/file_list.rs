@@ -12,6 +12,7 @@
 use std::collections::HashSet;
 
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::Element;
 use warpui::elements::{
@@ -22,7 +23,6 @@ use warpui::platform::Cursor;
 
 use crate::sftp_manager::browser::SftpBrowserAction;
 use crate::sftp_manager::types::{FileEntry, FileEntryType, format_size};
-use crate::ui_components::icons::Icon;
 
 /// 文件大小列宽度
 const FILE_SIZE_WIDTH: f32 = 80.0;

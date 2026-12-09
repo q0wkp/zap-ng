@@ -18,12 +18,8 @@ pub mod slash_command_menu;
 mod workflows;
 
 // Re-export core search types.
-pub use data_source::QueryFilter;
 use filter_chip_renderer::FilterChipRenderer;
-pub use item::SearchItem;
-pub use mixer::SyncDataSource;
-pub use result_renderer::ItemHighlightState;
-pub use warp_search_core::*;
+use warp_search_core::data_source::QueryFilter;
 pub use workflows::fuzzy_match::FuzzyMatchWorkflowResult;
 
 /// The texts of a [`QueryFilter`] the user sees, in the user's language. The filter itself lives in

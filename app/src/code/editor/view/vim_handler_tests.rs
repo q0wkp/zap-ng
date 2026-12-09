@@ -7,16 +7,16 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use ::settings::Setting;
 use pathfinder_geometry::vector::{Vector2F, vec2f};
 use unindent::Unindent;
 use vim::vim::{MotionType, VimMode};
-use warp_core::features::FeatureFlag;
-use warp_core::settings::Setting;
 use warp_core::ui::appearance::Appearance;
 use warp_editor::content::buffer::{InitialBufferState, ToBufferCharOffset, ToBufferPoint};
 use warp_editor::model::CoreEditorModel;
 use warp_editor::render::element::VerticalExpansionBehavior;
 use warp_editor::render::model::viewport::SizeInfo;
+use warp_features::FeatureFlag;
 use warp_util::user_input::UserInput;
 use warpui::keymap::Keystroke;
 use warpui::platform::WindowStyle;

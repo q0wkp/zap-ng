@@ -9,15 +9,15 @@ use std::sync::Arc;
 
 use parking_lot::FairMutex;
 use pathfinder_geometry::vector::Vector2F;
+use warp_terminal::event_listener::ChannelEventListener;
 use warpui::{AppContext, ModelHandle, ViewHandle, WindowId};
 
-use super::event_listener::ChannelEventListener;
-use super::model::session::Sessions;
 use super::model_events::ModelEventDispatcher;
 use super::{ShellLaunchState, TerminalManager, TerminalModel, TerminalView};
 use crate::ai::blocklist::SerializedBlockListItem;
 use crate::context_chips::prompt_type::PromptType;
 use crate::pane_group::TerminalViewResources;
+use crate::terminal::model::session::Sessions;
 use crate::terminal::view::ConversationRestorationInNewPaneType;
 
 pub struct MockTerminalManager {
@@ -134,12 +134,12 @@ impl TerminalManager for MockTerminalManager {
 
 #[cfg(test)]
 mod testing {
+    use warp_terminal::shell::{ShellName, ShellType};
     use warpui::platform::WindowStyle;
     use warpui::{App, Element};
 
     use super::*;
     use crate::terminal::ShellLaunchState;
-    use crate::terminal::shell::{ShellName, ShellType};
 
     struct TerminalRootView {
         terminal_view: ViewHandle<TerminalView>,

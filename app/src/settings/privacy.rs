@@ -9,12 +9,12 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use regex::Regex;
+use secret_redaction::RegexDisplayInfo;
 use serde::{Deserialize, Serialize};
 use settings::macros::{define_settings_group, maybe_define_setting, register_settings_events};
 use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
-use warp_core::features::FeatureFlag;
 use warp_errors::{report_error, report_if_error};
-pub use warp_terminal::model::secrets::RegexDisplayInfo;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel};
 
 use crate::ai::blocklist::telemetry_banner::should_collect_ai_ugc_telemetry;
@@ -524,7 +524,7 @@ impl PrivacySettings {
         let num_existing_regexes = new_user_secret_regex_list.len();
 
         // Add all the default regexes if they don't already exist
-        for default_regex in crate::terminal::model::secrets::regexes::DEFAULT_REGEXES_WITH_NAMES {
+        for default_regex in secret_redaction::regexes::DEFAULT_REGEXES_WITH_NAMES {
             match Regex::new(default_regex.pattern) {
                 Ok(regex) => {
                     let custom_regex = CustomSecretRegex {

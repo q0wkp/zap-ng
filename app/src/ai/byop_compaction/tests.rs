@@ -7,6 +7,7 @@
 //! Unit tests for the dsh-shaped compaction: pressure arithmetic, retention, trimming,
 //! instruction text, checkpoint framing, summary commit and runtime-context snapshots.
 
+use ai_types::AIConversationId;
 use warp_multi_agent_api as api;
 
 use super::algorithm::{MessageRef, Role, ToolOutputRef, select, trim_decisions, trim_text, turns};
@@ -20,7 +21,7 @@ use super::overflow::{
 use super::prompt::{CHECKPOINT_PREAMBLE, COMPACTION_INSTRUCTION, build_prompt, frame_checkpoint};
 use super::state::{CompactionState, CompletedCompaction, RuntimeContextSnapshot};
 use super::token::estimate;
-use crate::ai::agent::conversation::{AIConversation, AIConversationId};
+use crate::ai::agent::conversation::AIConversation;
 
 // -- token ---------------------------------------------------------------
 

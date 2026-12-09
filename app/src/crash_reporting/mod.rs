@@ -18,16 +18,16 @@ use lazy_static::lazy_static;
 pub use local_minidump::run_server as run_minidump_server;
 use parking_lot::RwLock;
 use regex::Regex;
-use warp_core::channel::Channel;
+use warp_core::channel::{Channel, ChannelState};
+use warp_features::FeatureFlag;
 use warpui::r#async::block_on;
 use warpui::rendering::GPUDeviceInfo;
 use warpui::windowing::state::ApplicationStage;
 use warpui::windowing::{self, StateEvent, WindowManager};
 use warpui::{AppContext, SingletonEntity};
 
-use crate::auth::{AuthStateProvider, UserUid};
-use crate::channel::ChannelState;
-use crate::features::FeatureFlag;
+use crate::auth::AuthStateProvider;
+use crate::auth::user_uid::UserUid;
 use crate::settings::{PrivacySettings, PrivacySettingsChangedEvent};
 
 lazy_static! {

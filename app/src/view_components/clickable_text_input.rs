@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warp_core::ui::appearance::Appearance;
 use warpui::elements::{Container, CornerRadius, Dismiss, MouseStateHandle, Radius};
 use warpui::fonts::Weight;
 use warpui::platform::Cursor;
@@ -13,7 +14,6 @@ use warpui::{
     ViewHandle,
 };
 
-use crate::appearance::Appearance;
 use crate::editor::{EditorOptions, EditorView, Event as EditorEvent, TextOptions};
 
 /// This View is a text that can be hovered over. Upon clicking,

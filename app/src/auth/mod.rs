@@ -32,8 +32,7 @@ pub const TEST_USER_EMAIL: &str = "test_user@warp.dev";
 pub const TEST_USER_UID: &str = "test_user_uid";
 
 pub mod user_uid;
-
-pub use user_uid::UserUid;
+use user_uid::UserUid;
 
 #[derive(Clone, Copy, Debug)]
 pub enum OwnerType {
@@ -347,7 +346,7 @@ impl AuthState {
     /// ZapNG 本地用户永不会撞 Free Tier 限额。
     pub fn is_anonymous_user_past_object_limit(
         &self,
-        _object_type: crate::cloud_object::ObjectType,
+        _object_type: cloud_objects::cloud_object::ObjectType,
         _num_objects: usize,
     ) -> Option<bool> {
         Some(false)

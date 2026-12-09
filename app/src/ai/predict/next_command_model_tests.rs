@@ -4,17 +4,17 @@
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use typed_path::TypedPathBuf;
+use virtual_fs::{Stub, VirtualFS};
 use warp_completer::meta::SpannedItem;
 use warp_completer::parsers::ParsedToken;
 use warp_completer::signatures::CommandRegistry;
+use warp_terminal::shell::ShellType;
 use warpui::App;
 
 use super::*;
 use crate::completer::SessionContext;
 use crate::terminal::model::session::command_executor::testing::TestCommandExecutor;
 use crate::terminal::model::session::{BootstrapSessionType, Session, SessionInfo};
-use crate::terminal::shell::ShellType;
-use crate::test_util::{Stub, VirtualFS};
 
 #[test]
 fn test_find_autosuggestion_from_history_same_directory() {

@@ -24,6 +24,7 @@ log.workspace = true
 zap_ng_core.workspace = true
 zap_ng_errors.workspace = true
 
+zap_ng_features.workspace = true
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 dirs.workspace = true
 log-panics = { version = "2.1.0", features = ["with-backtrace"] }

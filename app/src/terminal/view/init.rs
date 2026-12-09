@@ -4,6 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only paste binding and its platform-specific text; renamed the Warp and Zap names to ZapNG.
 
+use onboarding::OnboardingIntention;
+use warp_core::channel::{Channel, ChannelState};
+use warp_features::FeatureFlag;
+use warp_terminal::model::escape_sequences::{self, EscCodes};
+use warp_terminal::model::selection::SelectionDirection;
 use warpui::AppContext;
 use warpui::keymap::{
     BindingDescription, ContextPredicate, EditableBinding, FixedBinding, PerPlatformKeystroke,
@@ -12,23 +17,18 @@ use warpui::platform::OperatingSystem;
 use warpui::units::IntoLines;
 
 use super::{
-    AgentOnboardingVersion, AskAISource, ContextMenuAction, OnboardingIntention, OnboardingVersion,
-    TerminalAction,
+    AgentOnboardingVersion, AskAISource, ContextMenuAction, OnboardingVersion, TerminalAction,
 };
 use crate::ai::blocklist::agent_view::{
     AgentViewEntryOrigin, ENTER_AGENT_VIEW_NEW_CONVERSATION_KEYSTROKE,
 };
 use crate::ai::predict::prompt_suggestions::ACCEPT_PROMPT_SUGGESTION_KEYBINDING;
-use crate::channel::{Channel, ChannelState};
-use crate::features::FeatureFlag;
 use crate::server::telemetry::{InteractionSource, ToggleBlockFilterSource};
 use crate::settings_view::flags;
 use crate::terminal::TerminalView;
 use crate::terminal::input::{
     SET_INPUT_MODE_AGENT_ACTION_NAME, SET_INPUT_MODE_TERMINAL_ACTION_NAME,
 };
-use crate::terminal::model::escape_sequences::{self, EscCodes};
-use crate::terminal::model::selection::SelectionDirection;
 use crate::terminal::shared_session::SharedSessionStatus;
 use crate::terminal::view::passive_suggestions::PromptSuggestionResolution;
 use crate::terminal::view::{

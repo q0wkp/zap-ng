@@ -8,10 +8,11 @@ use std::iter::Peekable;
 
 use itertools::Either;
 use warpui::text::TextBuffer;
+use warpui::text::point::Point;
 use warpui::text::word_boundaries::WordBoundariesApproach;
 use warpui::text::words::is_subword_boundary_char;
 
-use super::{CharOffset, Point};
+use super::CharOffset;
 
 pub struct SubwordBoundaries<'a, T: TextBuffer + ?Sized> {
     offset: CharOffset,

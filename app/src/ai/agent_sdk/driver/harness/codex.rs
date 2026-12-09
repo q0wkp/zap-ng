@@ -4,14 +4,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ai_types::{AIConversationId, AmbientAgentTaskId};
 use anyhow::{Context, Result};
 use async_trait::async_trait;
+use cloud_object_models::JSONTransportType;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tempfile::NamedTempFile;
 use warp_cli::agent::Harness;
 use warp_managed_secrets::ManagedSecretValue;
+use warp_terminal::model::BlockId;
 use warpui::{ModelHandle, ModelSpawner};
 
 use super::super::terminal::{CommandHandle, TerminalDriver};
@@ -21,12 +24,8 @@ use super::{
     HarnessRunner, JSONMCPServer, ResolvedMCPServers, SavePoint, ThirdPartyHarness,
     install_docs_url, write_temp_file,
 };
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_events::AgentEventStreamClient;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::mcp::JSONTransportType;
 use crate::terminal::CLIAgent;
-use crate::terminal::model::block::BlockId;
 
 pub(crate) struct CodexHarness;
 
@@ -83,7 +82,7 @@ impl ThirdPartyHarness for CodexHarness {
         working_dir: &Path,
         _resume_record: Option<&crate::persistence::HarnessSessionRecord>,
         _resume_requested: bool,
-        _conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
+        _conversation_id: Option<ai_types::AIConversationId>,
         _task_id: Option<AmbientAgentTaskId>,
         _agent_event_stream_client: Arc<dyn AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,

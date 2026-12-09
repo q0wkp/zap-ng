@@ -21,6 +21,8 @@ use async_channel::Sender;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use cloud_object_client::*;
+use cloud_object_models::*;
+use cloud_objects::cloud_object::*;
 use cloud_objects::drive::sharing::SharingAccessLevel;
 use cloud_objects::ids::{
     ClientId, FolderId, GenericStringObjectId, ServerId, ServerIdAndType, SyncId,

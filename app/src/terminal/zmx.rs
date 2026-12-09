@@ -9,7 +9,7 @@
 
 use std::borrow::Cow;
 
-use crate::terminal::shell::ShellType;
+use warp_terminal::shell::ShellType;
 
 /// The user variable that zmx sets to the session's foreground process on attach.
 pub const FOREGROUND_USER_VAR: &str = "zmx_foreground";

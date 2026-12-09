@@ -3,11 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use secret_redaction::{find_secrets_in_text, redact_secrets};
 use warpui::async_assert_eq;
 use warpui::integration::{AssertionCallback, AssertionOutcome};
 
-use crate::ai::agent::redaction::redact_secrets;
-use crate::ai::blocklist::block::secret_redaction::find_secrets_in_text;
 use crate::integration_testing::view_getters::single_terminal_view;
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 

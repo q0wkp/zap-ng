@@ -14,5 +14,3 @@ pub mod cloud_object;
 pub mod drive;
 pub mod ids;
 pub mod server_time;
-
-pub use auth::UserUid;

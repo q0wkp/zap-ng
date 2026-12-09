@@ -1,5 +1,6 @@
 use std::time::SystemTime;
 
+use ai_types::AIAgentActionId;
 use uuid::Uuid;
 use warp_multi_agent_api::client_action::{AddMessagesToTask, CreateTask};
 use warp_multi_agent_api::message::tool_call::{RunShellCommand, Tool};
@@ -15,8 +16,8 @@ use warp_multi_agent_api::{
 use warpui::{App, AppContext};
 
 use super::*;
+use crate::ai::agent::AIAgentInput;
 use crate::ai::agent::conversation::{ConversationDriver, ConversationStatus};
-use crate::ai::agent::{AIAgentActionId, AIAgentInput};
 use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 
 /// The terminal view's test setup, plus the global resource handles that the persistence paths

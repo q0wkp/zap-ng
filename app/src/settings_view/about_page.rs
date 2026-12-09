@@ -4,9 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: showed an install action for package-manager updates, pointed the release link at this repository, removed the Windows install hint, and added installing an update from a file or an address; renamed the Warp and Zap names to ZapNG.
 
+use ::settings::ToggleableSetting as _;
 use settings::Setting as _;
+use warp_core::channel::ChannelState;
 use warp_core::execution_mode::AppExecutionMode;
-use warp_core::settings::ToggleableSetting as _;
+use warp_core::ui::appearance::Appearance;
 use warp_errors::report_if_error;
 use warpui::assets::asset_cache::AssetSource;
 use warpui::elements::{
@@ -23,9 +25,7 @@ use super::settings_page::{
     SettingsWidget, render_body_item,
 };
 use super::{LocalOnlyIconState, SettingsSection, ToggleState};
-use crate::appearance::Appearance;
 use crate::autoupdate::{self, AutoupdateStage, AutoupdateState, github};
-use crate::channel::ChannelState;
 use crate::editor::{EditorView, SingleLineEditorOptions, TextOptions};
 use crate::settings::AutoupdateSettings;
 use crate::workspace::WorkspaceAction;

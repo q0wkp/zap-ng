@@ -9,11 +9,13 @@ use std::cmp::Reverse;
 use std::path::Path;
 use std::sync::Arc;
 
+use ai_types::AIConversationId;
 use itertools::Itertools as _;
 use markdown_parser::parse_markdown;
 use parking_lot::FairMutex;
 use settings::Setting as _;
 use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
 use warp_errors::report_if_error;
 use warpui::elements::{
     Container, CornerRadius, CrossAxisAlignment, Expanded, Flex, FormattedTextElement,
@@ -27,13 +29,11 @@ use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::agent_view::{
     AgentViewController, AgentViewEntryOrigin, ENTER_AGENT_VIEW_NEW_CONVERSATION_KEYSTROKE,
 };
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::conversation_navigation::ConversationNavigationData;
-use crate::appearance::Appearance;
 use crate::settings::{InputSettings, InputSettingsChangedEvent};
 use crate::terminal::event::BlockType;
 use crate::terminal::input::message_bar::common::render_standard_message;

@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warp_core::ui::appearance::Appearance;
 use warp_editor::editor::NavigationKey;
 use warp_editor::model::RichTextEditorModel;
 use warp_editor::render::model::RenderState;
@@ -20,7 +21,6 @@ use warpui::{
 };
 
 use super::model::NotebooksEditorModel;
-use crate::appearance::Appearance;
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
     TextOptions,

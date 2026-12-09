@@ -14,16 +14,17 @@ use std::time::Duration;
 use bimap::BiMap;
 use futures_util::stream::AbortHandle;
 use string_offset::{ByteOffset, CharOffset};
-use warp_core::features::FeatureFlag;
 use warp_core::safe_error;
 use warp_editor::content::buffer::{Buffer, ToBufferCharOffset};
 use warp_editor::content::diff::{TextDiff, text_diff};
+use warp_features::FeatureFlag;
 use warp_util::content_version::ContentVersion;
 use warp_util::file::{FileId, FileLoadError, FileSaveError};
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::r#async::Timer;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 
-use super::buffer_location::{LocalOrRemotePath, SyncClock};
+use super::buffer_location::SyncClock;
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
@@ -63,7 +64,7 @@ struct PendingEditBatch {
     expected_server_version: u64,
     /// Accumulated `TextEdit`s — each edit's offsets reference the buffer state
     /// AFTER all previous edits in this batch have been applied.
-    edits: Vec<remote_server::proto::TextEdit>,
+    edits: Vec<::remote_server::proto::TextEdit>,
     /// The client version to send (updated on each append).
     latest_client_version: ContentVersion,
     /// Handle to cancel the debounce timer when a new edit arrives or the
@@ -80,7 +81,7 @@ impl PendingEditBatch {
     /// case the subsequent `save_buffer` would also fail).
     fn flush(
         self,
-        client: &remote_server::client::RemoteServerClient,
+        client: &::remote_server::client::RemoteServerClient,
         path: &str,
     ) -> Result<(), remote_server::client::ClientError> {
         if let Some(timer) = &self.debounce_timer {
@@ -300,7 +301,7 @@ impl GlobalBufferModel {
     /// 导致 daemon 一启动就崩。
     #[cfg(feature = "local_tty")]
     pub fn subscribe_to_remote_server_manager(ctx: &mut ModelContext<Self>) {
-        use remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
+        use ::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
         let mgr = RemoteServerManager::handle(ctx);
         ctx.subscribe_to_model(&mgr, |me, _, event, ctx| {
             if let RemoteServerManagerEvent::BufferUpdated {
@@ -414,7 +415,7 @@ impl GlobalBufferModel {
         {
             let host_id = remote_path.host_id.clone();
             let path_str = remote_path.path.as_str().to_string();
-            let manager = remote_server::manager::RemoteServerManager::handle(ctx);
+            let manager = ::remote_server::manager::RemoteServerManager::handle(ctx);
             if let Some(client) = manager.as_ref(ctx).client_for_host(&host_id) {
                 client.close_buffer(path_str);
             }
@@ -1174,7 +1175,7 @@ impl GlobalBufferModel {
 
             // Subscribe to buffer content changes so edits are sent back to the daemon.
             let client_for_sub = {
-                let manager = remote_server::manager::RemoteServerManager::handle(ctx);
+                let manager = ::remote_server::manager::RemoteServerManager::handle(ctx);
                 manager.as_ref(ctx).client_for_host(&host_id).cloned()
             };
             if let Some(client) = client_for_sub {
@@ -1198,7 +1199,7 @@ impl GlobalBufferModel {
                         let Some(buffer) = state.buffer.upgrade(ctx) else {
                             return;
                         };
-                        let edits: Vec<remote_server::proto::TextEdit> = delta
+                        let edits: Vec<::remote_server::proto::TextEdit> = delta
                             .precise_deltas
                             .iter()
                             .map(|d| {
@@ -1207,7 +1208,7 @@ impl GlobalBufferModel {
                                     .as_ref(ctx)
                                     .text_in_range(d.resolved_range.clone())
                                     .into_string();
-                                remote_server::proto::TextEdit {
+                                ::remote_server::proto::TextEdit {
                                     start_offset: d.replaced_range.start.as_usize() as u64,
                                     end_offset: d.replaced_range.end.as_usize() as u64,
                                     text,
@@ -1257,7 +1258,7 @@ impl GlobalBufferModel {
             }
 
             // Send OpenBuffer through the manager so the daemon can fail over.
-            let manager = remote_server::manager::RemoteServerManager::handle(ctx);
+            let manager = ::remote_server::manager::RemoteServerManager::handle(ctx);
             let handle = manager.as_ref(ctx).host_request_handle(&host_id);
 
             ctx.spawn(
@@ -1288,7 +1289,7 @@ impl GlobalBufferModel {
     #[cfg_attr(not(feature = "local_tty"), allow(dead_code))]
     pub fn handle_buffer_updated_push(
         &mut self,
-        host_id: &warp_core::HostId,
+        host_id: &warp_util::host_id::HostId,
         path: &str,
         new_server_version: u64,
         expected_client_version: u64,
@@ -1390,7 +1391,11 @@ impl GlobalBufferModel {
     /// is created directly with a `ServerLocal` source and `SyncClock`.
     #[cfg(feature = "local_fs")]
     /// Look up a remote buffer's `FileId` by host and path string.
-    fn find_remote_file_id(&self, host_id: &warp_core::HostId, path: &str) -> Option<FileId> {
+    fn find_remote_file_id(
+        &self,
+        host_id: &warp_util::host_id::HostId,
+        path: &str,
+    ) -> Option<FileId> {
         let std_path = warp_util::standardized_path::StandardizedPath::try_new(path).ok()?;
         let location = LocalOrRemotePath::Remote(super::buffer_location::RemotePath::new(
             host_id.clone(),
@@ -1440,7 +1445,7 @@ impl GlobalBufferModel {
     pub fn apply_client_edit(
         &mut self,
         file_id: FileId,
-        edits: &[remote_server::proto::TextEdit],
+        edits: &[::remote_server::proto::TextEdit],
         expected_server_version: ContentVersion,
         new_client_version: ContentVersion,
         ctx: &mut ModelContext<Self>,
@@ -1635,7 +1640,7 @@ impl GlobalBufferModel {
         let host_id = remote_path.host_id.clone();
         let path_str = remote_path.path.as_str().to_string();
 
-        let manager = remote_server::manager::RemoteServerManager::handle(ctx);
+        let manager = ::remote_server::manager::RemoteServerManager::handle(ctx);
         let Some(client) = manager.as_ref(ctx).client_for_host(&host_id).cloned() else {
             log::warn!("save_remote_buffer: host {host_id:?} 无 remote server client");
             // 通知编辑器保存失败,避免停留在虚假的“已保存”状态。
@@ -1705,7 +1710,7 @@ impl GlobalBufferModel {
     fn apply_open_buffer_response(
         &mut self,
         file_id: FileId,
-        result: Result<remote_server::proto::OpenBufferResponse, String>,
+        result: Result<::remote_server::proto::OpenBufferResponse, String>,
         ctx: &mut ModelContext<Self>,
     ) {
         let res = result.and_then(|res| {
@@ -1713,8 +1718,8 @@ impl GlobalBufferModel {
                 .ok_or("No result in OpenBuffer response".to_string())
         });
         match res {
-            Ok(remote_server::proto::open_buffer_response::Result::Success(
-                remote_server::proto::OpenBufferSuccess {
+            Ok(::remote_server::proto::open_buffer_response::Result::Success(
+                ::remote_server::proto::OpenBufferSuccess {
                     content,
                     server_version,
                 },
@@ -1755,8 +1760,8 @@ impl GlobalBufferModel {
                     content_version: version,
                 });
             }
-            Ok(remote_server::proto::open_buffer_response::Result::Error(
-                remote_server::proto::FileOperationError { message: error },
+            Ok(::remote_server::proto::open_buffer_response::Result::Error(
+                ::remote_server::proto::FileOperationError { message: error },
             ))
             | Err(error) => {
                 log::warn!("[remote-buffer] Failed to open remote buffer: {error}");
@@ -1907,8 +1912,8 @@ impl GlobalBufferModel {
         let host_id = remote_path.host_id.clone();
 
         log::debug!("[remote-buffer] Re-opening buffer with force_reload: path={path_str}");
-        let handle =
-            remote_server::manager::RemoteServerManager::as_ref(ctx).host_request_handle(&host_id);
+        let handle = ::remote_server::manager::RemoteServerManager::as_ref(ctx)
+            .host_request_handle(&host_id);
         ctx.spawn(
             async move { handle.open_buffer(path_str, true).await },
             move |me, result, ctx| {
@@ -1926,7 +1931,7 @@ impl GlobalBufferModel {
     #[cfg_attr(not(feature = "local_tty"), allow(dead_code))]
     pub(crate) fn handle_buffer_conflict_detected(
         &mut self,
-        host_id: &warp_core::HostId,
+        host_id: &warp_util::host_id::HostId,
         path: &str,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -1960,7 +1965,7 @@ impl GlobalBufferModel {
     fn push_edit_to_pending_batch(
         &mut self,
         file_id: FileId,
-        edits: Vec<remote_server::proto::TextEdit>,
+        edits: Vec<::remote_server::proto::TextEdit>,
         _ctx: &mut ModelContext<Self>,
     ) {
         let Some(state) = self.buffers.get_mut(&file_id) else {
@@ -2015,7 +2020,7 @@ impl GlobalBufferModel {
     /// `global_buffer_model_tests`.
     pub(crate) fn seed_remote_buffer_for_test(
         &mut self,
-        host_id: warp_core::HostId,
+        host_id: warp_util::host_id::HostId,
         path: warp_util::standardized_path::StandardizedPath,
         content: &str,
         server_version: u64,

@@ -7,14 +7,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use warp_core::features::FeatureFlag;
+use ai_types::AIConversationId;
+use warp_features::FeatureFlag;
 use warpui::{App, SingletonEntity, TypedActionView, ViewHandle};
 
 use super::queued_prompts_panel::{
     QueuedPromptsPanelAction, QueuedPromptsPanelEvent, QueuedPromptsPanelView,
 };
 use crate::ai::agent::ImageContext;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::block::FinishReason;
 use crate::ai::blocklist::{

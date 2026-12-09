@@ -1,11 +1,14 @@
 use std::sync::Arc;
 
-pub(crate) use secret_redaction::redact_secrets;
+use ai::agent::action_result::{
+    AIAgentActionResultType, AnyFileContent, AskUserQuestionAnswerItem, AskUserQuestionResult,
+    RequestCommandOutputResult, TransferShellCommandControlToUserResult,
+};
+use secret_redaction::redact_secrets;
 
 use crate::ai::agent::{
-    AIAgentActionResultType, AIAgentAttachment, AIAgentContext, AIAgentInput, AnyFileContent,
-    AskUserQuestionAnswerItem, AskUserQuestionResult, BlockContext, PassiveSuggestionResultType,
-    PassiveSuggestionTrigger, RequestCommandOutputResult, TransferShellCommandControlToUserResult,
+    AIAgentAttachment, AIAgentContext, AIAgentInput, BlockContext, PassiveSuggestionResultType,
+    PassiveSuggestionTrigger,
 };
 
 /// Redact secrets in-place for all user-provided text fields inside the inputs that will be
@@ -118,7 +121,7 @@ pub(crate) fn redact_inputs(inputs: &mut [AIAgentInput]) {
                         }
                     }
                     AIAgentActionResultType::ReadFiles(read_files_result) => {
-                        if let crate::ai::agent::ReadFilesResult::Success {
+                        if let ai::agent::action_result::ReadFilesResult::Success {
                             files,
                             failed_files,
                         } = read_files_result
@@ -135,7 +138,7 @@ pub(crate) fn redact_inputs(inputs: &mut [AIAgentInput]) {
                         }
                     }
                     AIAgentActionResultType::RequestFileEdits(request_file_edits_result) => {
-                        if let crate::ai::agent::RequestFileEditsResult::Success {
+                        if let ai::agent::action_result::RequestFileEditsResult::Success {
                             diff,
                             updated_files,
                             deleted_files,

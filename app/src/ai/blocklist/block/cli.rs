@@ -11,19 +11,25 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai::agent::action::{AIAgentActionType, AIAgentPtyWriteMode};
+use ai_types::{AIConversationId, TaskId};
 use lazy_static::lazy_static;
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use parking_lot::{FairMutex, RwLock};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use settings::Setting as _;
-use warp_core::features::FeatureFlag;
 use warp_core::semantic_selection::SemanticSelection;
+use warp_core::send_telemetry_from_ctx;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warp_editor::content::buffer::InitialBufferState;
 use warp_editor::render::element::VerticalExpansionBehavior;
 use warp_errors::report_error;
+use warp_features::FeatureFlag;
+use warp_terminal::model::BlockId;
+use warp_terminal::shell::ShellLaunchData;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::new_scrollable::SingleAxisConfig;
@@ -55,13 +61,10 @@ use super::view_impl::common::{
 };
 use super::view_impl::output::are_all_text_sections_empty;
 use super::{EmbeddedCodeEditorView, SecretRedactionState, TableSectionHandles};
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::icons::yellow_stop_icon;
-use crate::ai::agent::task::TaskId;
 use crate::ai::agent::{
-    AIAgentActionType, AIAgentExchangeId, AIAgentInput, AIAgentOutput, AIAgentOutputMessageType,
-    AIAgentPtyWriteMode, AIAgentText, AIAgentTextSection, CancellationReason, ProgrammingLanguage,
-    WebSearchStatus,
+    AIAgentExchangeId, AIAgentInput, AIAgentOutput, AIAgentOutputMessageType, AIAgentText,
+    AIAgentTextSection, CancellationReason, ProgrammingLanguage, WebSearchStatus,
 };
 use crate::ai::blocklist::block::TextLocation;
 use crate::ai::blocklist::block::view_impl::common::{
@@ -88,13 +91,11 @@ use crate::menu::{Event as MenuEvent, Menu, MenuItemFields, MenuVariant};
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{AISettings, SelectionSettings};
 use crate::settings_view::SettingsSection;
+use crate::terminal::TerminalModel;
 use crate::terminal::input::SET_INPUT_MODE_TERMINAL_ACTION_NAME;
-use crate::terminal::model::block::{AgentInteractionMetadata, BlockId};
+use crate::terminal::model::block::AgentInteractionMetadata;
 use crate::terminal::resizable_data::{ModalType, ResizableData};
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
-use crate::terminal::{ShellLaunchData, TerminalModel};
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
 use crate::util::link_detection::{DetectedLinksState, detect_links};
 use crate::view_components::DismissibleToast;
 use crate::view_components::action_button::{
@@ -105,7 +106,7 @@ use crate::view_components::compactible_action_button::{
 };
 use crate::view_components::compactible_split_action_button::CompactibleSplitActionButton;
 use crate::workspace::WorkspaceAction;
-use crate::{BlocklistAIHistoryModel, ToastStack, send_telemetry_from_ctx};
+use crate::{BlocklistAIHistoryModel, ToastStack};
 const MENU_WIDTH: f32 = 200.0;
 const MAX_HEIGHT: f32 = 320.0;
 // CLI agent 浮窗的最小宽度，避免内容被拖到不可读；外层布局也复用该值保持约束一致。
@@ -1623,7 +1624,7 @@ impl View for CLISubagentView {
                         AIAgentOutputMessageType::Text(AIAgentText { sections })
                             if !are_all_text_sections_empty(sections) =>
                         {
-                            let text_color = blended_colors::text_main(theme, theme.surface_1());
+                            let text_color = internal_colors::text_main(theme, theme.surface_1());
                             output_items.add_child(render_text_sections(
                                 TextSectionsProps {
                                     model: model.as_ref(),
@@ -2282,7 +2283,7 @@ fn render_action(action: AIAgentActionType, app: &AppContext) -> Option<Box<dyn 
             appearance.monospace_font_family(),
             appearance.monospace_font_size(),
         )
-        .with_color(blended_colors::text_main(theme, theme.surface_1()))
+        .with_color(internal_colors::text_main(theme, theme.surface_1()))
         .finish(),
     )
     .finish();
@@ -2325,7 +2326,7 @@ fn render_web_search(query: Option<String>, app: &AppContext) -> Box<dyn Element
             appearance.monospace_font_family(),
             appearance.monospace_font_size(),
         )
-        .with_color(blended_colors::text_main(theme, theme.surface_1()))
+        .with_color(internal_colors::text_main(theme, theme.surface_1()))
         .finish(),
     )
     .finish();
@@ -2366,7 +2367,7 @@ fn render_dismissable_container(
                 ui_builder
                     .close_button(16., dismiss_mouse_state.clone())
                     .with_style(UiComponentStyles {
-                        font_color: Some(blended_colors::text_main(theme, theme.surface_1())),
+                        font_color: Some(internal_colors::text_main(theme, theme.surface_1())),
                         background: Some(internal_colors::accent_bg(theme).into()),
                         border_radius: Some(CornerRadius::with_all(Radius::Percentage(50.))),
                         border_width: Some(1.),
@@ -2522,7 +2523,7 @@ fn render_permissions_speedbump(
         props.ai_settings_link.clone(),
     )
     .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
-    .with_hyperlink_font_color(blended_colors::accent_fg_strong(theme).into())
+    .with_hyperlink_font_color(internal_colors::accent_fg_strong(theme).into())
     .register_default_click_handlers(|_, ctx, _| {
         ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPage(
             SettingsSection::WarpAgent,
@@ -2563,7 +2564,7 @@ fn render_transfer_control_reason(reason: &str, app: &AppContext) -> Box<dyn Ele
         appearance.ai_font_family(),
         appearance.monospace_font_size(),
     )
-    .with_color(blended_colors::text_main(
+    .with_color(internal_colors::text_main(
         appearance.theme(),
         appearance.theme().surface_1(),
     ))
@@ -2712,7 +2713,7 @@ fn render_search_action_input(
         appearance.monospace_font_family(),
         appearance.monospace_font_size(),
     )
-    .with_color(blended_colors::text_main(theme, theme.surface_1()))
+    .with_color(internal_colors::text_main(theme, theme.surface_1()))
     .finish();
 
     Some(

@@ -16,13 +16,13 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::{Result, anyhow};
-use remote_server::auth::RemoteServerAuthContext;
-use remote_server::client::RemoteServerClient;
-use remote_server::manager::RemoteServerExitStatus;
-use remote_server::setup::{
+use ::remote_server::client::RemoteServerClient;
+use ::remote_server::manager::RemoteServerExitStatus;
+use ::remote_server::setup::{
     PreinstallCheckResult, RemotePlatform, parse_uname_output, remote_server_daemon_dir,
 };
+use anyhow::{Result, anyhow};
+use remote_server::auth::RemoteServerAuthContext;
 use remote_server::ssh::ssh_args;
 use remote_server::transport::{Connection, ControlPath, Error, InstallOutcome, RemoteTransport};
 use warpui::r#async::{FutureExt as _, executor};
@@ -175,7 +175,7 @@ impl SshTransport {
         format!(
             "{}/{}",
             remote_server_daemon_dir(&self.auth_context.remote_server_identity_key()),
-            remote_server::setup::daemon_socket_name(),
+            ::remote_server::setup::daemon_socket_name(),
         )
     }
 
@@ -183,14 +183,14 @@ impl SshTransport {
         format!(
             "{}/{}",
             remote_server_daemon_dir(&self.auth_context.remote_server_identity_key()),
-            remote_server::setup::daemon_pid_name(),
+            ::remote_server::setup::daemon_pid_name(),
         )
     }
 
     fn remote_proxy_command(&self) -> String {
         // Warp's official server is started as ZapNG's own is: the two take the same command.
         let binary = match self.chosen_server() {
-            ChosenServer::Own => remote_server::setup::remote_server_binary(),
+            ChosenServer::Own => ::remote_server::setup::remote_server_binary(),
             ChosenServer::Official(binary) | ChosenServer::Installed(binary) => binary,
         };
         let identity_key = self.auth_context.remote_server_identity_key();
@@ -207,7 +207,7 @@ async fn find_official_server(socket_path: &Path) -> Option<String> {
     let output = remote_server::ssh::run_ssh_command(
         socket_path,
         &remote_server::setup::official_server_find_command(),
-        remote_server::setup::CHECK_TIMEOUT,
+        ::remote_server::setup::CHECK_TIMEOUT,
     )
     .await
     .ok()?;
@@ -223,7 +223,7 @@ async fn find_installed_server(socket_path: &Path) -> Option<String> {
     let output = remote_server::ssh::run_ssh_command(
         socket_path,
         &remote_server::setup::installed_server_find_command(),
-        remote_server::setup::CHECK_TIMEOUT,
+        ::remote_server::setup::CHECK_TIMEOUT,
     )
     .await
     .ok()?;
@@ -239,7 +239,7 @@ async fn find_legacy_zap_server(socket_path: &Path) -> bool {
     remote_server::ssh::run_ssh_command(
         socket_path,
         &remote_server::setup::legacy_zap_server_check_command(),
-        remote_server::setup::CHECK_TIMEOUT,
+        ::remote_server::setup::CHECK_TIMEOUT,
     )
     .await
     .is_ok_and(|output| output.status.success())
@@ -250,7 +250,7 @@ async fn uninstall_legacy_zap_server(socket_path: &Path) -> Result<(), Error> {
     let output = remote_server::ssh::run_ssh_script(
         socket_path,
         &remote_server::setup::legacy_zap_server_uninstall_script(),
-        remote_server::setup::CHECK_TIMEOUT,
+        ::remote_server::setup::CHECK_TIMEOUT,
     )
     .await?;
     if output.status.success() {
@@ -266,7 +266,7 @@ async fn detect_remote_platform(socket_path: &Path) -> Result<RemotePlatform, Er
     let output = remote_server::ssh::run_ssh_command(
         socket_path,
         "uname -sm",
-        remote_server::setup::CHECK_TIMEOUT,
+        ::remote_server::setup::CHECK_TIMEOUT,
     )
     .await?;
 
@@ -295,7 +295,7 @@ async fn detect_remote_platform(socket_path: &Path) -> Result<RemotePlatform, Er
 //   1. 本地把 `warp` 二进制交叉编译到 x86_64 musl(profile/features 与
 //      `script/deploy_remote_server` 完全一致);
 //   2. 通过已有的 SSH ControlMaster socket,用 `scp_upload` 把产物上传到
-//      `remote_server::setup::remote_server_binary()` 解析出的远端路径;
+//      `::remote_server::setup::remote_server_binary()` 解析出的远端路径;
 //   3. 完全跳过 GitHub 下载安装脚本。
 //
 // 如果交叉编译前置条件缺失(没装 musl target、没有 musl 链接器),不会
@@ -547,12 +547,12 @@ async fn dev_install_local_binary(socket_path: &Path) -> Result<()> {
     let local_binary = cross_compile_remote_server(&backend).await?;
 
     // 上传到 `remote_server_binary()` 解析出的精确路径,先建好父目录。
-    let remote_binary = remote_server::setup::remote_server_binary();
-    let remote_dir = remote_server::setup::remote_server_dir();
+    let remote_binary = ::remote_server::setup::remote_server_binary();
+    let remote_dir = ::remote_server::setup::remote_server_dir();
     let mkdir_output = remote_server::ssh::run_ssh_command(
         socket_path,
         &format!("mkdir -p {remote_dir}"),
-        remote_server::setup::CHECK_TIMEOUT,
+        ::remote_server::setup::CHECK_TIMEOUT,
     )
     .await?;
     if !mkdir_output.status.success() {
@@ -580,7 +580,7 @@ async fn dev_install_local_binary(socket_path: &Path) -> Result<()> {
     let chmod_output = remote_server::ssh::run_ssh_command(
         socket_path,
         &format!("chmod 755 {remote_binary}"),
-        remote_server::setup::CHECK_TIMEOUT,
+        ::remote_server::setup::CHECK_TIMEOUT,
     )
     .await?;
     if !chmod_output.status.success() {
@@ -608,8 +608,8 @@ impl RemoteTransport for SshTransport {
         Box::pin(async move {
             match remote_server::ssh::run_ssh_script(
                 &socket_path,
-                remote_server::setup::PREINSTALL_CHECK_SCRIPT,
-                remote_server::setup::CHECK_TIMEOUT,
+                ::remote_server::setup::PREINSTALL_CHECK_SCRIPT,
+                ::remote_server::setup::CHECK_TIMEOUT,
             )
             .await
             {
@@ -633,11 +633,11 @@ impl RemoteTransport for SshTransport {
         let official_server_candidate = self.official_server_candidate.clone();
         let legacy_zap_server = self.legacy_zap_server.clone();
         Box::pin(async move {
-            let cmd = remote_server::setup::binary_check_command();
+            let cmd = ::remote_server::setup::binary_check_command();
             let output = remote_server::ssh::run_ssh_command(
                 &socket_path,
                 &cmd,
-                remote_server::setup::CHECK_TIMEOUT,
+                ::remote_server::setup::CHECK_TIMEOUT,
             )
             .await?;
             // `--version` exits 0 when the binary runs. The shell returns
@@ -697,7 +697,7 @@ impl RemoteTransport for SshTransport {
             let output = remote_server::ssh::run_ssh_command(
                 &socket_path,
                 &cmd,
-                remote_server::setup::CHECK_TIMEOUT,
+                ::remote_server::setup::CHECK_TIMEOUT,
             )
             .await?;
             // The check exits 0 when a prior install is found, 1 when not.
@@ -847,12 +847,12 @@ impl RemoteTransport for SshTransport {
             if !is_own_server {
                 return Ok(());
             }
-            let cmd = remote_server::setup::remote_server_removal_command();
+            let cmd = ::remote_server::setup::remote_server_removal_command();
             log::info!("Removing stale remote server binary: {cmd}");
             let output = remote_server::ssh::run_ssh_command(
                 &socket_path,
                 &cmd,
-                remote_server::setup::CHECK_TIMEOUT,
+                ::remote_server::setup::CHECK_TIMEOUT,
             )
             .await?;
             if output.status.success() {

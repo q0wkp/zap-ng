@@ -7,7 +7,12 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
+use persistence::model::{
+    FULL_TERMINAL_USE_CATEGORY, ModelTokenUsage, PRIMARY_AGENT_CATEGORY,
+    token_usage_category_display_name,
+};
 use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, MainAxisSize,
@@ -17,12 +22,6 @@ use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View
 
 use crate::ai::blocklist::usage::render_context_window_usage_icon;
 use crate::ai::blocklist::view_util::format_credits;
-use crate::appearance::Appearance;
-use crate::persistence::model::{
-    FULL_TERMINAL_USE_CATEGORY, ModelTokenUsage, PRIMARY_AGENT_CATEGORY,
-    token_usage_category_display_name,
-};
-use crate::ui_components::blended_colors;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisplayMode {
@@ -132,7 +131,7 @@ impl ConversationUsageView {
     fn render_unified_layout(&self, appearance: &Appearance) -> Box<dyn Element> {
         let theme = appearance.theme();
         let font_size = appearance.ui_font_subheading();
-        let text_color = blended_colors::text_main(theme, theme.surface_2());
+        let text_color = internal_colors::text_main(theme, theme.surface_2());
 
         let mut labels: Vec<Box<dyn Element>> = vec![];
         let mut values: Vec<Box<dyn Element>> = vec![];
@@ -528,7 +527,7 @@ fn render_section_header(header_label: String, appearance: &Appearance) -> Box<d
             appearance.overline_font_family(),
             appearance.overline_font_size(),
         )
-        .with_color(blended_colors::text_disabled(theme, background))
+        .with_color(internal_colors::text_disabled(theme, background))
         .finish(),
     )
     .with_margin_bottom(4.)
@@ -557,7 +556,7 @@ fn render_label_text(text: &str, appearance: &Appearance) -> Box<dyn Element> {
     let font_size = appearance.ui_font_subheading();
 
     Text::new(text.to_string(), appearance.ui_font_family(), font_size)
-        .with_color(blended_colors::text_sub(theme, theme.surface_2()))
+        .with_color(internal_colors::text_sub(theme, theme.surface_2()))
         .finish()
 }
 
@@ -565,7 +564,7 @@ fn render_label_text(text: &str, appearance: &Appearance) -> Box<dyn Element> {
 fn render_value_text(text: String, appearance: &Appearance) -> Box<dyn Element> {
     let theme = appearance.theme();
     let font_size = appearance.ui_font_subheading();
-    let text_color = blended_colors::text_main(theme, theme.surface_2());
+    let text_color = internal_colors::text_main(theme, theme.surface_2());
 
     Text::new(text, appearance.ui_font_family(), font_size)
         .with_color(text_color)

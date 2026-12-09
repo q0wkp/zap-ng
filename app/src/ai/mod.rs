@@ -63,8 +63,6 @@ pub mod facts;
 pub(crate) mod loading;
 pub mod mcp;
 
-pub(crate) use ai::paths;
-
 pub fn init(app: &mut AppContext) {
     blocklist::keyboard_navigable_buttons::init(app);
     blocklist::block::number_shortcut_buttons::init(app);

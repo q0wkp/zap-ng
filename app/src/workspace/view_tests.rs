@@ -18,6 +18,7 @@ use tempfile::TempDir;
 use terminal::view::ActiveSessionState;
 #[cfg(feature = "local_fs")]
 use warp_files::FileModel;
+use warp_terminal::local_tty::spawner::PtySpawner;
 use warpui::platform::WindowStyle;
 use warpui::{AddSingletonModel, App, ViewHandle};
 use watcher::HomeDirectoryWatcher;
@@ -49,6 +50,7 @@ use crate::notebooks::notebook::NotebookView;
 use crate::pane_group::{Direction, PaneGroupAction, PaneId};
 use crate::pricing::PricingInfoModel;
 use crate::resource_center::Tip;
+use crate::search::files::model::FileSearchModel;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::experiments::ServerExperiments;
 use crate::settings::PrivacySettings;
@@ -60,7 +62,6 @@ use crate::tab_configs::tab_config::{TabConfigPaneNode, TabConfigPaneType};
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::history::History;
 use crate::terminal::keys::TerminalKeybindings;
-use crate::terminal::local_tty::spawner::PtySpawner;
 use crate::terminal::shared_session::SharedSessionScrollbackType;
 // ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。
 use crate::terminal::shared_session::protocol::SessionSourceType;
@@ -165,11 +166,11 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(DefaultTerminal::new);
     app.add_singleton_model(|_| IgnoredSuggestionsModel::new(vec![]));
     app.add_singleton_model(|_| crate::code_review::git_repo_model::GitRepoModels::new());
-    app.add_singleton_model(remote_server::manager::RemoteServerManager::new);
+    app.add_singleton_model(::remote_server::manager::RemoteServerManager::new);
 
     #[cfg(feature = "local_fs")]
     app.add_singleton_model(RepoMetadataModel::new);
-    app.add_singleton_model(search::files::model::FileSearchModel::new);
+    app.add_singleton_model(FileSearchModel::new);
 
     #[cfg(feature = "local_tty")]
     terminal::available_shells::register(app);

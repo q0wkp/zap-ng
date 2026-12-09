@@ -74,7 +74,7 @@ pub(crate) use history_model::{
 #[allow(unused_imports)]
 pub use input_mode_policy::{InputModePolicy, InputModePolicyHandle, PolicyConfigUpdate};
 pub(crate) use input_model::BlocklistAIInputEvent;
-pub use input_model::{BlocklistAIInputModel, InputConfig, InputType};
+pub use input_model::{BlocklistAIInputModel, InputConfig};
 pub(crate) use passive_suggestions::{
     LegacyPassiveSuggestionsEvent, LegacyPassiveSuggestionsModel, MaaPassiveSuggestionsEvent,
     MaaPassiveSuggestionsModel, PassiveSuggestionsModels,

@@ -13,6 +13,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use warp_core::ui::appearance::Appearance;
 use warpui::elements::{ClippedScrollStateHandle, MouseStateHandle};
 use warpui::keymap::FixedBinding;
 use warpui::platform::FilePickerConfiguration;
@@ -30,7 +31,6 @@ use zap_ng_ssh_manager::{KeychainSecretStore, SecretKind, SshSecretStore};
 
 use super::editor_form::{AlgorithmKind, BoolField, EditorForm, FormKind, SettingKey, TextField};
 use super::{SshEditTarget, SshProfiles};
-use crate::appearance::Appearance;
 use crate::editor::{
     EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent,
     SingleLineEditorOptions, TextColors, TextOptions,

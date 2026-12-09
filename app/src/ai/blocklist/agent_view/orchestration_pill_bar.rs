@@ -36,9 +36,10 @@ use warpui::{
     ViewHandle,
 };
 
-use crate::ai::agent::conversation::{
-    AIConversation, AIConversationId, ConversationStatus, StatusColorStyle,
-};
+
+use crate::ai::agent::conversation::AIConversation;
+use ai_types::AIConversationId;
+use crate::ai::agent::conversation::{ConversationStatus, StatusColorStyle};
 use crate::ai::artifacts::Artifact;
 use crate::ai::blocklist::agent_view::orchestration_conversation_links::{
     is_conversation_open_in_other_visible_view, pane_group_id_containing_terminal_view,
@@ -58,7 +59,8 @@ use crate::ai::blocklist::telemetry::{
 };
 use crate::ai::blocklist::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::harness_display;
-use crate::features::FeatureFlag;
+
+use warp_features::FeatureFlag;
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
 use crate::pane_group::pane::view::PaneHeaderAction;
 use crate::terminal::view::TerminalAction;
@@ -66,7 +68,8 @@ use crate::ui_components::icon_with_status::{
     self, render_icon_with_status_with_badge_style, BadgeInnerShape, IconWithStatusVariant,
     StatusBadgeStyle,
 };
-use crate::ui_components::icons::Icon;
+
+use warp_core::ui::icons::Icon;
 use crate::workspace::WorkspaceAction;
 
 const PILL_HEIGHT: f32 = 22.;

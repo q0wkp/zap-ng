@@ -9,19 +9,19 @@
 //! 验证收集逻辑(过滤 trashed / 排序 / no-name 等)。harness 初始化复用
 //! `data_source_tests.rs` 的样板。
 
+use cloud_object_models::{AIFact, AIMemory, CloudAIFact, CloudAIFactModel};
+use cloud_objects::cloud_object::{CloudObjectMetadata, CloudObjectPermissions};
+use cloud_objects::ids::SyncId;
 use settings::manager::SettingsManager;
 use warpui::{App, SingletonEntity};
 
 use super::collect_user_rules;
 use crate::NetworkStatus;
-use crate::ai::facts::{AIFact, AIMemory, CloudAIFact, CloudAIFactModel};
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::CloudViewModel;
-use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions};
 use crate::notebooks::manager::NotebookManager;
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::SyncId;
 use crate::server_time::ServerTimestamp;
 use crate::settings::AISettings;
 use crate::system::SystemStats;

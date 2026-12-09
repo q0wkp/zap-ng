@@ -10,6 +10,7 @@ use std::time::Duration;
 // ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用,`debug_create_anonymous_user`
 // debug action 随 AuthClient 一同物理删。
 use ::settings::ToggleableSetting;
+use ai_types::AIConversationId;
 use futures::stream::AbortHandle;
 use warp_core::execution_mode::AppExecutionMode;
 use warpui::r#async::Timer;
@@ -17,7 +18,6 @@ use warpui::windowing::WindowManager;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, TypedActionView};
 
 use crate::ai::agent::AIAgentExchangeId;
-use crate::ai::agent::conversation::AIConversationId;
 // ZapNG Wave 3-1:`AuthClient` trait 与 `workspace:debug_create_anonymous_user`
 // debug action 随 auth 子系统下线一同物理删。
 use crate::app_state::get_app_state;

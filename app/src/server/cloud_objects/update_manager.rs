@@ -6,12 +6,31 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use cloud_object_client::{
-    InitialLoadResponse, MCPGalleryTemplate, ObjectClient, ObjectDeleteResult,
-    ObjectMetadataUpdateResult, ObjectPermissionsUpdateData,
+    InitialLoadResponse, MCPGalleryTemplate, ObjectAction, ObjectActionHistory, ObjectActionType,
+    ObjectClient, ObjectDeleteResult, ObjectMetadataUpdateResult, ObjectPermissionsUpdateData,
+    ObjectUpdateMessage,
 };
 use cloud_object_models::{
+    AIExecutionProfile, AIFact, CloudAIExecutionProfileModel, CloudAIFactModel,
+    CloudEnvVarCollectionModel, CloudFolderModel, CloudNotebookModel, CloudWorkflowEnum,
+    CloudWorkflowEnumModel, CloudWorkflowModel, EnvVarCollection, NotebookId, Preference,
     ServerAIExecutionProfile, ServerAIFact, ServerCloudObject, ServerEnvVarCollection,
     ServerMCPServer, ServerPreference, ServerTemplatableMCPServer, ServerWorkflowEnum,
+    UserProfileWithUID, Workflow, WorkflowEnum, WorkflowId,
+};
+#[cfg(not(target_family = "wasm"))]
+use cloud_object_models::{CloudTemplatableMCPServerModel, TemplatableMCPServer};
+use cloud_objects::cloud_object::{
+    CloudObjectEventEntrypoint, CloudObjectSyncStatus, CreateCloudObjectResult,
+    CreateObjectRequest, GenericCloudObject, GenericServerObject, GenericStringModel,
+    GenericStringObjectFormat, JsonObjectType, NumInFlightRequests, ObjectIdType, ObjectType,
+    Owner, Revision, RevisionAndLastEditor, Serializer, ServerMetadata, ServerPermissions,
+    UpdateCloudObjectResult,
+};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{
+    ClientId, FolderId, GenericStringObjectId, HashableId, HashedSqliteId, ObjectUid, ServerId,
+    SyncId, ToServerId, parse_sqlite_id_to_uid,
 };
 use futures::channel::oneshot::{self, Receiver};
 use futures::stream::AbortHandle;
@@ -25,38 +44,15 @@ use warpui::{
     duration_with_jitter,
 };
 
-use super::listener::ObjectUpdateMessage;
-use crate::ai::execution_profiles::{AIExecutionProfile, CloudAIExecutionProfileModel};
-use crate::ai::facts::{AIFact, CloudAIFactModel};
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::mcp::templatable::{CloudTemplatableMCPServerModel, TemplatableMCPServer};
 use crate::auth::{AuthManager, AuthStateProvider};
-use crate::cloud_object::model::actions::{
-    ObjectAction, ObjectActionHistory, ObjectActionType, ObjectActions,
-};
-use crate::cloud_object::model::generic_string_model::{
-    GenericStringModel, GenericStringObjectId, Serializer, StringModel,
-};
+use crate::cloud_object::model::actions::ObjectActions;
+use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent, UpdateSource};
 use crate::cloud_object::model::view::{CloudViewModel, Editor, EditorState};
-use crate::cloud_object::{
-    CloudModelType, CloudObject, CloudObjectEventEntrypoint, CloudObjectLocation,
-    CloudObjectSyncStatus, CreateCloudObjectResult, CreateObjectRequest, GenericCloudObject,
-    GenericServerObject, GenericStringObjectFormat, JsonObjectType, NumInFlightRequests,
-    ObjectIdType, ObjectType, Owner, Revision, RevisionAndLastEditor, ServerMetadata,
-    ServerPermissions, Space, UpdateCloudObjectResult,
-};
-use crate::drive::CloudObjectTypeAndId;
-use crate::drive::folders::{CloudFolderModel, FolderId};
-use crate::env_vars::{CloudEnvVarCollectionModel, EnvVarCollection};
+use crate::cloud_object::{CloudModelType, CloudObject, CloudObjectLocation, Space};
 use crate::network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind};
-use crate::notebooks::{CloudNotebookModel, NotebookId};
 use crate::persistence::ModelEvent;
 use crate::report_error;
-use crate::server::ids::{
-    ClientId, HashableId, HashedSqliteId, ObjectUid, ServerId, SyncId, ToServerId,
-    parse_sqlite_id_to_uid,
-};
 use crate::server::retry_strategies::{
     OUT_OF_BAND_REQUEST_RETRY_STRATEGY, PERIODIC_POLL, PERIODIC_POLL_RETRY_STRATEGY,
 };
@@ -64,11 +60,7 @@ use crate::server::sync_queue::{
     CreationFailureReason, GenericStringObjectToCreate, QueueItem, SyncQueue, SyncQueueEvent,
 };
 use crate::server_time::ServerTimestamp;
-use crate::settings::cloud_preferences::Preference;
-use crate::workflows::workflow::Workflow;
-use crate::workflows::workflow_enum::{CloudWorkflowEnum, CloudWorkflowEnumModel, WorkflowEnum};
-use crate::workflows::{CloudWorkflowModel, WorkflowId};
-use crate::workspaces::user_profiles::{UserProfileWithUID, UserProfiles};
+use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 lazy_static! {

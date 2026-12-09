@@ -61,6 +61,10 @@ pub(super) fn prepare_harness_failure_output(output: &str) -> String {
     let output = output.trim().to_owned();
     truncate_harness_failure_output(&output)
 }
+use ai_types::AmbientAgentTaskId;
+use cloud_object_models::JSONMCPServer;
+use warp_util::path::resolve_executable;
+
 use super::{
     AgentDriver, AgentDriverError, LEGACY_OZ_PARENT_LISTENER_MANAGED_EXTERNALLY_ENV,
     LEGACY_OZ_PARENT_STATE_ROOT_ENV, OZ_MESSAGE_LISTENER_MANAGED_EXTERNALLY_ENV,
@@ -68,11 +72,8 @@ use super::{
     WARP_MESSAGE_LISTENER_STATE_ROOT_ENV,
 };
 use crate::ai::agent_events::AgentEventStreamClient;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::mcp::JSONMCPServer;
 use crate::terminal::CLIAgent;
 use crate::terminal::cli_agent_sessions::{CLIAgentSessionStatus, CLIAgentSessionsModel};
-use crate::util::path::resolve_executable;
 
 pub(crate) mod acp;
 pub(crate) mod claude_code;
@@ -178,7 +179,7 @@ pub(crate) trait ThirdPartyHarness: Send + Sync {
         working_dir: &Path,
         resume_record: Option<&crate::persistence::HarnessSessionRecord>,
         resume_requested: bool,
-        conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
+        conversation_id: Option<ai_types::AIConversationId>,
         task_id: Option<AmbientAgentTaskId>,
         agent_event_stream_client: Arc<dyn AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,

@@ -649,7 +649,7 @@ impl SshSessions {
         let owns_socket = wrapper_socket.is_none();
         let control_path = wrapper_socket.unwrap_or_else(|| {
             own_control_path(
-                &crate::terminal::local_tty::shell::ssh_socket_dir(),
+                &warp_terminal::local_tty::shell::ssh_socket_dir(),
                 &uuid::Uuid::new_v4().to_string(),
             )
         });

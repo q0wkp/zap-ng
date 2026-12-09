@@ -30,7 +30,7 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use ai::LLMId;
+use ai::llm_id::LLMId;
 use chrono::Local;
 use minijinja::{Environment, Value};
 use serde::Serialize;

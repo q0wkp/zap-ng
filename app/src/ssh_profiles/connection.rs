@@ -31,7 +31,7 @@ pub fn command_options(
     CommandOptions {
         control_path: profile.settings.reuse_session.then(|| {
             control_path(
-                &crate::terminal::local_tty::shell::ssh_socket_dir(),
+                &warp_terminal::local_tty::shell::ssh_socket_dir(),
                 profile,
                 user,
             )
@@ -60,7 +60,7 @@ pub fn session_command_options(
     let socket = match &options.control_path {
         Some(shared) => shared.clone(),
         None => {
-            let own = own_control_path(&crate::terminal::local_tty::shell::ssh_socket_dir(), nonce);
+            let own = own_control_path(&warp_terminal::local_tty::shell::ssh_socket_dir(), nonce);
             options.own_control_path = Some(own.clone());
             own
         }

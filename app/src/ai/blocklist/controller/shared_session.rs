@@ -5,6 +5,7 @@
 // Modified by Tianyu (Sky) Lu in 2026: passed no model limit for compaction from a shared session's stream; renamed the Warp and Zap names to ZapNG.
 
 // BlocklistAIController 的共享会话本地展示逻辑。
+use ai_types::{AIAgentActionId, AIConversationId};
 use itertools::Itertools;
 use warp_multi_agent_api::client_action::Action;
 use warp_multi_agent_api::message::Message;
@@ -13,8 +14,7 @@ use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use super::response_stream::ResponseStreamId;
 use super::{BlocklistAIController, RequestInput, SessionContext};
-use crate::ai::agent::AIAgentActionId;
-use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
+use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
 use crate::report_error;

@@ -14,13 +14,14 @@
 //! 给上游模型提供一个聚合的 `apply_file_diffs(operations)` 工具,通过
 //! `op` 字段区分子类型 — 比让模型一次回 4 个并列数组更直观、错误率低。
 
+use ai::agent::action_result::{AIAgentActionResultType, RequestFileEditsResult};
 use anyhow::Result;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use warp_multi_agent_api as api;
 
 use super::OpenAiTool;
-use crate::ai::agent::{AIAgentActionResult, AIAgentActionResultType, RequestFileEditsResult};
+use crate::ai::agent::AIAgentActionResult;
 
 #[derive(Debug, Deserialize)]
 struct Args {

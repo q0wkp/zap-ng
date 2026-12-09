@@ -102,7 +102,6 @@ pub use settings_file_migration::*;
 pub use settings_navigation::*;
 pub use settings_private::*;
 pub use sftp_browser::*;
-use shell::ShellType;
 pub use ssh::*;
 pub use ssh_profiles_ui::*;
 pub use subshell::*;
@@ -113,8 +112,6 @@ pub use typeahead::*;
 pub use typed_ssh::*;
 use version_compare::Cmp;
 pub use video_recording::*;
-use warp::appearance::Appearance;
-use warp::features::FeatureFlag;
 use warp::integration_testing::assertions::{
     assert_binding_display_string, go_offline, go_online, join_a_workspace,
 };
@@ -185,26 +182,30 @@ use warp::settings::{
 };
 use warp::settings_view::keybindings::KeybindingsView;
 use warp::settings_view::{FeaturesPageAction, SettingsAction, SettingsSection, SettingsView};
+use warp::terminal::TerminalView;
 use warp::terminal::alt_screen_reporting::MouseReportingEnabled;
 use warp::terminal::block_list_viewport::{InputMode, ScrollLines, ScrollPosition};
 use warp::terminal::find::TerminalFindModel;
 use warp::terminal::input::{Input, InputSuggestionsMode};
 use warp::terminal::keys_settings::KeysSettings;
 use warp::terminal::local_tty::TerminalManager as LocalTtyTerminalManager;
-use warp::terminal::model::ansi::{Handler, InitShellValue};
 use warp::terminal::model::blocks::{BlockHeightItem, BlockHeightSummary, TotalIndex};
-use warp::terminal::model::grid::Dimensions;
-use warp::terminal::model::grid::grid_handler::TermMode;
-use warp::terminal::model::terminal_model::BlockIndex;
 use warp::terminal::session_settings::{HonorPS1, SessionSettings, StartupShellOverride};
 use warp::terminal::view::{
     ALIAS_EXPANSION_BANNER_SEEN_KEY, BlockVisibilityMode, TerminalAction, TerminalViewState,
 };
-use warp::terminal::{TerminalView, shell};
 use warp::util::bindings::CustomAction;
 use warp::workflows::categories::CategoriesView;
 use warp::workspace::{NEW_TAB_BUTTON_POSITION_ID, Workspace, WorkspaceAction};
 use warp::{AgentModeEntrypoint, cmd_or_ctrl_shift};
+use warp_core::ui::appearance::Appearance;
+use warp_features::FeatureFlag;
+use warp_terminal::model::BlockIndex;
+use warp_terminal::model::ansi::{Handler, InitShellValue};
+use warp_terminal::model::grid::Dimensions;
+use warp_terminal::model::grid::grid_handler::TermMode;
+use warp_terminal::shell;
+use warp_terminal::shell::ShellType;
 use warpui_core::event::KeyState;
 use warpui_core::integration::{AssertionOutcome, StepData, TestStep};
 use warpui_core::keymap::{Keystroke, PerPlatformKeystroke, Trigger};

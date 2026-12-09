@@ -3,13 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use warp_search_core::data_source::QueryFilter;
 use warpui::integration::{AssertionCallback, AssertionOutcome};
 use warpui::{App, ViewHandle, WindowId, async_assert};
 
 use crate::integration_testing::view_getters::{command_palette_view, workspace_view};
 use crate::palette::PaletteMode;
 use crate::pane_group::{PaneId, PaneView};
-use crate::search::QueryFilter;
 use crate::search::command_palette::ItemSummary;
 use crate::terminal::TerminalView;
 

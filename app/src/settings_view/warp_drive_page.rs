@@ -4,7 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: pointed the info link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
-use warp_core::settings::ToggleableSetting as _;
+use ::settings::ToggleableSetting as _;
+use warp_core::ui::appearance::Appearance;
 use warp_errors::report_if_error;
 use warpui::elements::{Element, MouseStateHandle};
 use warpui::ui_components::components::UiComponent;
@@ -16,7 +17,6 @@ use super::settings_page::{
     render_body_item,
 };
 use super::{LocalOnlyIconState, SettingsSection, ToggleState};
-use crate::appearance::Appearance;
 use crate::drive::settings::WarpDriveSettings;
 
 #[derive(Debug, Clone)]

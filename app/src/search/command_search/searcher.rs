@@ -4,9 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::env_vars::CloudEnvVarCollection;
-use crate::search::mixer::SearchMixer;
-use crate::server::ids::SyncId;
+use cloud_object_models::CloudEnvVarCollection;
+use cloud_objects::ids::SyncId;
+use warp_search_core::mixer::SearchMixer;
+
 use crate::terminal::history::LinkedWorkflowData;
 use crate::workflows::{WorkflowSource, WorkflowType};
 

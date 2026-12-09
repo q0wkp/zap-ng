@@ -15,10 +15,10 @@ use crate::editor::{InteractionState, ReplicaId};
 pub mod protocol;
 pub use protocol::ParticipantId;
 use protocol::{Role, Scrollback, ScrollbackBlock, SessionSourceType};
+use warp_terminal::model::BlockIndex;
 
-use super::model::block::SerializedBlock;
-use super::model::terminal_model::BlockIndex;
 use super::{GridType, TerminalModel};
+use crate::terminal::model::block::SerializedBlock;
 
 pub mod ai_agent;
 pub mod participant_avatar_view;

@@ -12,10 +12,11 @@
 //! 唤出但永远没有候选项。这样可以避免大改上层 view / suggestions mode
 //! 的接线,等未来若要接入「当前 pane group 实时 cwd」再补回数据来源。
 
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::mixer::{AsyncDataSource, DataSourceRunErrorWrapper};
 use warpui::{AppContext, Entity};
+use warpui_core::r#async::BoxFuture;
 
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::{AsyncDataSource, BoxFuture, DataSourceRunErrorWrapper};
 use crate::terminal::input::repos::AcceptRepo;
 
 pub struct RepoMenuDataSource;

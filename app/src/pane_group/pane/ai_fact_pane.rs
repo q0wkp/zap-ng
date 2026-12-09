@@ -10,7 +10,8 @@ use super::{
     DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
     ShareableLinkError,
 };
-use crate::ai::facts::{AIFactManager, AIFactView, AIFactViewEvent};
+use crate::ai::facts::view::AIFactView;
+use crate::ai::facts::{AIFactManager, AIFactViewEvent};
 use crate::app_state::{AIFactPaneSnapshot, LeafContents};
 
 pub struct AIFactPane {

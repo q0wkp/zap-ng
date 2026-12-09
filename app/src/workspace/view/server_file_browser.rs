@@ -9,10 +9,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use ::remote_server::client::RemoteServerClient;
+use ::remote_server::manager::RemoteServerManager;
 use chrono::{Local, TimeZone};
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::{Vector2F, vec2f};
-use remote_server::client::RemoteServerClient;
 use remote_server::proto::{
     FileSystemEntryKind, create_directory_response, list_directory_response,
     read_file_chunk_response, resolve_path_response, run_command_response,
@@ -21,8 +22,11 @@ use remote_server::proto::{
 use uuid::Uuid;
 use walkdir::WalkDir;
 use warp_completer::completer::CommandExitStatus;
+use warp_core::SessionId;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
-use warp_core::{HostId, SessionId};
+use warp_util::host_id::HostId;
 use warp_util::standardized_path::StandardizedPath;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::clipboard::ClipboardContent;
@@ -41,7 +45,6 @@ use warpui::{
     ViewContext, ViewHandle, WeakViewHandle,
 };
 
-use crate::appearance::Appearance;
 use crate::code::buffer_location::RemotePath;
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
@@ -51,9 +54,7 @@ use crate::menu::{
     DEFAULT_WIDTH as MENU_DEFAULT_WIDTH, Event as MenuEvent, MENU_ITEM_VERTICAL_PADDING, Menu,
     MenuItem, MenuItemFields, SUBMENU_OVERLAP, SubMenu,
 };
-use crate::remote_server::manager::RemoteServerManager;
 use crate::terminal::model::session::Session;
-use crate::ui_components::icons::Icon;
 
 const ITEM_FONT_SIZE: f32 = 14.0;
 const TOOLBAR_BUTTON_SIZE: f32 = 26.0;
@@ -279,7 +280,7 @@ impl ServerFileBrowserView {
         });
 
         let path_editor = ctx.add_typed_action_view(|ctx| {
-            let appearance = crate::appearance::Appearance::as_ref(ctx);
+            let appearance = warp_core::ui::appearance::Appearance::as_ref(ctx);
             let mut editor = EditorView::single_line(
                 SingleLineEditorOptions {
                     text: TextOptions::ui_text(Some(ITEM_FONT_SIZE), appearance),
@@ -303,7 +304,7 @@ impl ServerFileBrowserView {
         });
 
         let rename_editor = ctx.add_typed_action_view(|ctx| {
-            let appearance = crate::appearance::Appearance::as_ref(ctx);
+            let appearance = warp_core::ui::appearance::Appearance::as_ref(ctx);
             let mut editor = EditorView::single_line(
                 SingleLineEditorOptions {
                     text: TextOptions::ui_text(Some(ITEM_FONT_SIZE), appearance),
@@ -2827,7 +2828,7 @@ impl ServerFileBrowserView {
 
     fn render_upload_progress_button(
         &self,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let has_active_transfer = self.has_active_upload() || self.has_active_download();
@@ -2860,7 +2861,7 @@ impl ServerFileBrowserView {
 
     fn render_upload_progress_panel(
         &self,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let sub_text = theme.sub_text_color(theme.background());
@@ -3013,7 +3014,10 @@ impl ServerFileBrowserView {
             .finish()
     }
 
-    fn render_toolbar(&self, appearance: &crate::appearance::Appearance) -> Box<dyn Element> {
+    fn render_toolbar(
+        &self,
+        appearance: &warp_core::ui::appearance::Appearance,
+    ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let icon_color = theme.sub_text_color(theme.background());
         let make_btn = |icon: Icon,
@@ -3089,7 +3093,7 @@ impl ServerFileBrowserView {
     fn render_entries(
         &self,
         app: &AppContext,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         if self.host_id.is_none() {
@@ -3119,7 +3123,7 @@ impl ServerFileBrowserView {
         let rename_editor = self.rename_editor.clone();
         let uniform_list =
             UniformList::new(self.list_state.clone(), entries.len(), move |range, app| {
-                let appearance = crate::appearance::Appearance::as_ref(app);
+                let appearance = warp_core::ui::appearance::Appearance::as_ref(app);
                 range
                     .filter_map(|index| {
                         let entry = entries.get(index)?;
@@ -3184,7 +3188,7 @@ impl ServerFileBrowserView {
     fn render_status_text(
         &self,
         text: String,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         Container::new(
@@ -3209,7 +3213,7 @@ fn render_entry_row(
     is_renaming: bool,
     rename_editor: &ViewHandle<EditorView>,
     state: MouseStateHandle,
-    appearance: &crate::appearance::Appearance,
+    appearance: &warp_core::ui::appearance::Appearance,
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
     let icon_color = theme.sub_text_color(theme.background());
@@ -3429,7 +3433,7 @@ impl View for ServerFileBrowserView {
     }
 
     fn render(&self, app: &AppContext) -> Box<dyn Element> {
-        let appearance = crate::appearance::Appearance::as_ref(app);
+        let appearance = warp_core::ui::appearance::Appearance::as_ref(app);
         let toolbar = Container::new(self.render_toolbar(appearance))
             .with_uniform_padding(8.0)
             .finish();
@@ -4105,7 +4109,7 @@ fn render_transfer_task_row(
     file_name: String,
     status_label: String,
     progress: f32,
-    appearance: &crate::appearance::Appearance,
+    appearance: &warp_core::ui::appearance::Appearance,
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
     let sub_text = theme.sub_text_color(theme.background());

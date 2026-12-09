@@ -4,17 +4,18 @@
 //! tests reach them through these small wrappers. Everything here only reads or invokes the same
 //! model updates the interface uses; the tests still drive the window's input and settings.
 
+use ai::llm_id::LLMId;
+use ai_types::AIConversationId;
+use cloud_object_models::ActionPermission;
 use settings::Setting;
 use warp_cli::agent::Harness;
 use warpui::{App, EntityId, SingletonEntity};
 
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_harness::{AgentHarnessChoice, AgentHarnessModel};
 use crate::ai::agent_providers::llm_id;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
-use crate::ai::execution_profiles::ActionPermission;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::ai::llms::{LLMId, LLMPreferences};
+use crate::ai::llms::LLMPreferences;
 use crate::settings::{AISettings, AgentProvider, PromptSubmissionMode};
 
 /// The agents the interface can run, mirrored here so the integration crate does not need the

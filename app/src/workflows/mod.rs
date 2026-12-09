@@ -4,14 +4,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-pub use cloud_object_models::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
+use cloud_object_models::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 use serde::{Deserialize, Serialize};
 use warp_core::context_flag::ContextFlag;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
 pub mod categories;
-use workflow::Workflow;
+
+use cloud_object_models::Workflow;
 
 pub mod aliases;
 pub mod command_parser;
@@ -19,7 +20,6 @@ pub mod export_workflow;
 pub mod info_box;
 pub mod local_workflows;
 pub mod manager;
-pub mod workflow;
 pub mod workflow_enum;
 pub mod workflow_view;
 
@@ -28,20 +28,22 @@ use std::sync::Arc;
 use anyhow::Result;
 use async_trait::async_trait;
 pub use categories::{CategoriesView, CategoriesViewEvent, WorkflowsViewAction};
-
-use crate::appearance::Appearance;
-use crate::cloud_object::model::view::CloudViewModel;
-use crate::cloud_object::{
-    CloudModelType, CloudObjectEventEntrypoint, CreateCloudObjectResult, CreateObjectRequest,
-    GenericServerObject, ObjectType, Revision, SerializedModel, UpdateCloudObjectResult,
+use cloud_object_models::NotebookId;
+use cloud_objects::cloud_object::{
+    CloudObjectEventEntrypoint, CreateCloudObjectResult, CreateObjectRequest, GenericServerObject,
+    ObjectType, Revision, SerializedModel, UpdateCloudObjectResult,
 };
-use crate::drive::CloudObjectTypeAndId;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ServerId, SyncId};
+use warp_core::ui::appearance::Appearance;
+
+use crate::cloud_object::CloudModelType;
+use crate::cloud_object::model::view::CloudViewModel;
 use crate::drive::items::WarpDriveItem;
 use crate::drive::items::workflow::WarpDriveWorkflow;
-use crate::notebooks::{NotebookId, NotebookLocation};
+use crate::notebooks::NotebookLocation;
 use crate::persistence::ModelEvent;
 use crate::server::cloud_objects::update_manager::InitiatedBy;
-use crate::server::ids::{ServerId, SyncId};
 use crate::server::sync_queue::QueueItem;
 
 pub fn init(app: &mut AppContext) {

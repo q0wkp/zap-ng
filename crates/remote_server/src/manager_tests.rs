@@ -88,6 +88,7 @@ fn enforce_version_check_kept_on_official_channels() {
 
 use futures::channel::oneshot;
 use warp_core::SessionId;
+use warp_util::host_id::HostId;
 use warp_util::standardized_path::StandardizedPath;
 use warpui_core::App;
 
@@ -95,7 +96,6 @@ use super::{
     HostRequestError, PendingHostRequest, RemoteServerManager, RemoteServerManagerEvent,
     RipgrepSearchParams,
 };
-use crate::HostId;
 use crate::proto::{ClientMessage, RemoteAgentContextSnapshot, WriteFile, host_scoped_request};
 use crate::protocol::RequestId;
 

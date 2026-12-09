@@ -9,6 +9,7 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
 
+use ai_types::{AIConversationId, AmbientAgentTaskId};
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use parking_lot::Mutex;
@@ -17,6 +18,7 @@ use serde_json::{Map, Value};
 use tempfile::NamedTempFile;
 use warp_cli::agent::Harness;
 use warp_managed_secrets::ManagedSecretValue;
+use warp_terminal::model::BlockId;
 use warpui::{ModelHandle, ModelSpawner};
 
 use super::super::terminal::{CommandHandle, TerminalDriver};
@@ -26,11 +28,8 @@ use super::{
     HarnessRunner, ResolvedMCPServers, SavePoint, ThirdPartyHarness, install_docs_url,
     write_temp_file,
 };
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_events::AgentEventStreamClient;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::terminal::CLIAgent;
-use crate::terminal::model::block::BlockId;
 
 pub(crate) struct GeminiHarness;
 
@@ -60,7 +59,7 @@ impl ThirdPartyHarness for GeminiHarness {
         working_dir: &Path,
         _resume_record: Option<&crate::persistence::HarnessSessionRecord>,
         _resume_requested: bool,
-        _conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
+        _conversation_id: Option<ai_types::AIConversationId>,
         _task_id: Option<AmbientAgentTaskId>,
         _agent_event_stream_client: Arc<dyn AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,

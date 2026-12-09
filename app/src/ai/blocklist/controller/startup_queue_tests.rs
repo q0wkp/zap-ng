@@ -1,3 +1,4 @@
+use warp_features::FeatureFlag;
 use warpui::{App, AppContext};
 
 use super::super::FollowUpTrigger;
@@ -9,7 +10,6 @@ use crate::ai::blocklist::block::FinishReason;
 use crate::ai::blocklist::{
     BlocklistAIHistoryModel, QueuedQuery, QueuedQueryModel, QueuedQueryOrigin,
 };
-use crate::features::FeatureFlag;
 use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider};
 
@@ -252,11 +252,11 @@ fn initial_prompt_uses_the_bound_conversation_without_agent_view() {
 
 #[test]
 fn local_steering_uses_one_row_per_natural_tool_request() {
-    use crate::ai::agent::{
-        AIAgentActionResult, AIAgentActionResultType, RequestCommandOutputResult,
-    };
+    use ai::agent::action_result::{AIAgentActionResultType, RequestCommandOutputResult};
+    use warp_terminal::model::BlockId;
+
+    use crate::ai::agent::AIAgentActionResult;
     use crate::ai::blocklist::PendingAttachment;
-    use crate::terminal::model::block::BlockId;
 
     App::test((), |mut app| async move {
         initialize_app(&mut app);

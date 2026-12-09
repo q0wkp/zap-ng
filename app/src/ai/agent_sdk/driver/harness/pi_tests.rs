@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::PathBuf;
 
+use cloud_object_models::JSONMCPServer;
 use serde_json::{Value, json};
 use warp_cli::agent::{Harness, HarnessTransport};
 
@@ -10,7 +11,6 @@ use super::super::harness_env_vars;
 use super::{
     PI_CODING_AGENT_DIR_ENV, pi_mcp_config, prepare_pi_settings, prepare_pi_system_prompt,
 };
-use crate::ai::mcp::JSONMCPServer;
 
 #[test]
 fn environment_allocates_isolated_session_directories() {

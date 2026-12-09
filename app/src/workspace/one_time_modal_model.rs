@@ -5,13 +5,13 @@
 // Modified by Tianyu (Sky) Lu in 2026: removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
-use warp_core::features::FeatureFlag;
+use warp_core::channel::{Channel, ChannelState};
+use warp_features::FeatureFlag;
 use warpui::{Entity, ModelContext, SingletonEntity, WindowId};
 
 use super::hoa_onboarding;
 use super::view::feature_intro_modal::{FEATURE_INTROS, FeatureIntroId};
 use crate::auth::{AuthManager, AuthManagerEvent};
-use crate::channel::{Channel, ChannelState};
 // ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。
 use crate::settings::{AISettings, CodeSettings};
 

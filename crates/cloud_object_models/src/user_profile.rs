@@ -1,4 +1,4 @@
-use cloud_objects::UserUid;
+use cloud_objects::auth::user_uid::UserUid;
 use cloud_objects::ids::ServerId;
 
 /// Public struct for storing all the UserProfile data that's fed in from either sqlite or the server.

@@ -6,8 +6,8 @@
 
 use std::collections::HashSet;
 
+use ::settings::Setting;
 use chrono::{Duration, Utc};
-use warp_core::settings::Setting;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 use crate::ai::request_usage_model::{

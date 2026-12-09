@@ -9,11 +9,17 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use cloud_object_models::{CloudNotebook, CloudNotebookModel};
 use cloud_object_persistence::to_cloud_object_permissions;
+use cloud_objects::cloud_object::{CloudObjectPermissions, Owner};
+use cloud_objects::ids::ClientId;
 use diesel::connection::SimpleConnection;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
-use warp_core::features::FeatureFlag;
+use persistence::model::ObjectPermissions;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_features::FeatureFlag;
+use warp_terminal::shell::ShellLaunchData;
 
 use super::{
     PrewarmState, decode_path, deduplicate_events, encode_path, read_sqlite_data, save_app_state,
@@ -23,17 +29,11 @@ use crate::app_state::{
     AppState, CodePaneSnapShot, CodePaneTabSnapshot, LeafContents, LeafSnapshot, PaneNodeSnapshot,
     TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
 };
-use crate::cloud_object::{CloudObjectPermissions, Owner};
 use crate::code::editor_management::CodeSource;
-use crate::notebooks::{CloudNotebook, CloudNotebookModel};
-use crate::persistence::model::ObjectPermissions;
 use crate::persistence::{BlockCompleted, ModelEvent, PersistedDataScope};
-use crate::server::ids::ClientId;
 use crate::server_time::ServerTimestamp;
 use crate::tab::SelectedTabColor;
-use crate::terminal::ShellLaunchData;
 use crate::terminal::model::block::SerializedBlock;
-use crate::themes::theme::AnsiColorIdentifier;
 use crate::workspace::tab_group::TabGroupId;
 
 #[test]
@@ -138,7 +138,7 @@ fn test_terminal_window_snapshot(vertical_tabs_panel_open: bool) -> WindowSnapsh
                     cwd: Some("/tmp".to_string()),
                     shell_launch_data: Some(ShellLaunchData::Executable {
                         executable_path: PathBuf::from("/bin/zsh"),
-                        shell_type: crate::terminal::shell::ShellType::Zsh,
+                        shell_type: warp_terminal::shell::ShellType::Zsh,
                     }),
                     is_active: true,
                     is_read_only: false,
@@ -229,7 +229,7 @@ fn test_sqlite_round_trips_custom_vertical_tabs_title() {
                         cwd: Some("/tmp".to_string()),
                         shell_launch_data: Some(ShellLaunchData::Executable {
                             executable_path: PathBuf::from("/bin/zsh"),
-                            shell_type: crate::terminal::shell::ShellType::Zsh,
+                            shell_type: warp_terminal::shell::ShellType::Zsh,
                         }),
                         is_active: true,
                         is_read_only: false,
@@ -316,7 +316,7 @@ fn test_sqlite_round_trips_code_pane_with_multiple_tabs() {
                         ],
                         active_tab_index: 1,
                         source: Some(CodeSource::FileTree {
-                            location: crate::code::buffer_location::LocalOrRemotePath::Local(
+                            location: warp_util::local_or_remote_path::LocalOrRemotePath::Local(
                                 PathBuf::from("/tmp/main.rs"),
                             ),
                         }),
@@ -400,7 +400,7 @@ fn test_sqlite_round_trips_tab_groups() {
                 cwd: Some("/tmp/grouped".to_string()),
                 shell_launch_data: Some(ShellLaunchData::Executable {
                     executable_path: PathBuf::from("/bin/zsh"),
-                    shell_type: crate::terminal::shell::ShellType::Zsh,
+                    shell_type: warp_terminal::shell::ShellType::Zsh,
                 }),
                 is_active: true,
                 is_read_only: false,
@@ -429,7 +429,7 @@ fn test_sqlite_round_trips_tab_groups() {
                 cwd: Some("/tmp/ungrouped".to_string()),
                 shell_launch_data: Some(ShellLaunchData::Executable {
                     executable_path: PathBuf::from("/bin/zsh"),
-                    shell_type: crate::terminal::shell::ShellType::Zsh,
+                    shell_type: warp_terminal::shell::ShellType::Zsh,
                 }),
                 is_active: false,
                 is_read_only: false,
@@ -528,7 +528,7 @@ fn test_sqlite_round_trips_pinned_state() {
                 cwd: Some("/tmp/pinned".to_string()),
                 shell_launch_data: Some(ShellLaunchData::Executable {
                     executable_path: PathBuf::from("/bin/zsh"),
-                    shell_type: crate::terminal::shell::ShellType::Zsh,
+                    shell_type: warp_terminal::shell::ShellType::Zsh,
                 }),
                 is_active: true,
                 is_read_only: false,
@@ -557,7 +557,7 @@ fn test_sqlite_round_trips_pinned_state() {
                 cwd: Some("/tmp/unpinned".to_string()),
                 shell_launch_data: Some(ShellLaunchData::Executable {
                     executable_path: PathBuf::from("/bin/zsh"),
-                    shell_type: crate::terminal::shell::ShellType::Zsh,
+                    shell_type: warp_terminal::shell::ShellType::Zsh,
                 }),
                 is_active: false,
                 is_read_only: false,
@@ -586,7 +586,7 @@ fn test_sqlite_round_trips_pinned_state() {
                 cwd: Some("/tmp/pinned-group".to_string()),
                 shell_launch_data: Some(ShellLaunchData::Executable {
                     executable_path: PathBuf::from("/bin/zsh"),
-                    shell_type: crate::terminal::shell::ShellType::Zsh,
+                    shell_type: warp_terminal::shell::ShellType::Zsh,
                 }),
                 is_active: false,
                 is_read_only: false,
@@ -837,7 +837,7 @@ fn test_deserialize_corrupted_guests() {
         cloud_permissions,
         Some(CloudObjectPermissions {
             owner: Owner::Team {
-                team_uid: crate::server::ids::ServerId::from_string_lossy("team_uid12345678912345"),
+                team_uid: cloud_objects::ids::ServerId::from_string_lossy("team_uid12345678912345"),
             },
             permissions_last_updated_ts: Some(permissions_ts),
             anyone_with_link: None,
@@ -893,8 +893,7 @@ fn prewarm_falls_back_without_a_worker_result() {
 #[test]
 fn test_sqlite_drops_too_small_bounds_on_save() {
     use diesel::prelude::*;
-
-    use crate::persistence::schema::windows;
+    use persistence::schema::windows;
 
     let tempdir = tempfile::tempdir().expect("tempdir should be created");
     let database_path = tempdir.path().join("warp.sqlite");

@@ -9,9 +9,10 @@
 
 use std::time::Duration;
 
+use ai_types::AmbientAgentTaskId;
 use futures::Stream;
 
-use super::{AmbientAgentTask, AmbientAgentTaskId, AmbientAgentTaskState};
+use super::{AmbientAgentTask, AmbientAgentTaskState};
 use crate::ai::ambient_agents::{SpawnAgentRequest, TaskStatusMessage};
 
 /// How long to poll for the agent to be ready.

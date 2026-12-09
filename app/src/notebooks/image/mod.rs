@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use warp_core::ui::appearance::Appearance;
 use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
 use warpui::assets::asset_cache::{AssetCache, AssetSource};
 use warpui::elements::{Align, CacheOption, DispatchEventResult, Empty, EventHandler, Image, Text};
@@ -18,7 +19,6 @@ use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::appearance::Appearance;
 use crate::code::buffer_location::RemotePath;
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view;

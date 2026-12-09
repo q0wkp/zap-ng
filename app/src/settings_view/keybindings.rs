@@ -7,6 +7,8 @@
 use std::collections::HashMap;
 
 use itertools::Itertools;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::color::blend::Blend;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
@@ -29,7 +31,6 @@ use super::settings_page::{
     LocalOnlyIconState, MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle,
     SettingsWidget, render_sub_header,
 };
-use crate::appearance::Appearance;
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
     TextOptions,
@@ -41,7 +42,7 @@ use crate::util::bindings::{
     CommandBinding, filter_bindings_including_keystroke, reset_keybinding_to_default,
     set_custom_keybinding,
 };
-use crate::{TelemetryEvent, report_error, send_telemetry_from_ctx, themes};
+use crate::{TelemetryEvent, report_error};
 
 const FONT_DELTA: f32 = 2.;
 const CANCEL_SAVE_BUTTONS_SPACING: f32 = 4.0;
@@ -288,7 +289,7 @@ impl KeybindingRow {
                 if has_conflicting_binding {
                     keyshortcut = keyshortcut.with_style(UiComponentStyles {
                         border_width: Some(2.),
-                        border_color: Some(themes::theme::Fill::warn().into()),
+                        border_color: Some(warp_core::ui::theme::Fill::warn().into()),
                         ..Default::default()
                     });
                 }
@@ -333,7 +334,7 @@ impl KeybindingRow {
     ) -> Box<dyn Element> {
         // The edit row background is accent @ 40% opacity blended onto the page background.
         // Compute the actual rendered color so WCAG contrast selection is accurate.
-        let edit_bg: themes::theme::Fill = appearance
+        let edit_bg: warp_core::ui::theme::Fill = appearance
             .theme()
             .background()
             .blend(&appearance.theme().accent().with_opacity(40));
@@ -415,9 +416,9 @@ impl KeybindingRow {
         &self,
         appearance: &Appearance,
         state: &MouseState,
-    ) -> themes::theme::Fill {
+    ) -> warp_core::ui::theme::Fill {
         // Compute contrast against the actual blended edit-row background (accent @ 40%).
-        let edit_bg: themes::theme::Fill = appearance
+        let edit_bg: warp_core::ui::theme::Fill = appearance
             .theme()
             .background()
             .blend(&appearance.theme().accent().with_opacity(40));
@@ -940,7 +941,7 @@ fn render_columns(
 fn render_button(
     text: String,
     appearance: &Appearance,
-    line_color: themes::theme::Fill,
+    line_color: warp_core::ui::theme::Fill,
 ) -> Box<dyn Element> {
     Container::new(
         Text::new_inline(text, appearance.ui_font_family(), appearance.ui_font_size())

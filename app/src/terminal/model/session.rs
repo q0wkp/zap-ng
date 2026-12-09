@@ -14,6 +14,8 @@ use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+#[cfg(feature = "local_tty")]
+use ::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
 use anyhow::Result;
 use async_channel::Sender;
 #[cfg(feature = "local_tty")]
@@ -24,27 +26,27 @@ use futures::future::{BoxFuture, Shared};
 use instant::Instant;
 use once_cell::sync::OnceCell;
 use parking_lot::{Mutex, RwLock};
+use remote_server::setup::RemoteServerSetupState;
 use smol_str::SmolStr;
 use typed_path::{TypedPath, TypedPathBuf};
 use version_compare::Version;
 use warp_completer::completer::{
     CommandExitStatus, CommandOutput, PathSeparators, TopLevelCommandCaseSensitivity,
 };
+use warp_core::SessionId;
+#[cfg(feature = "local_tty")]
+use warp_features::FeatureFlag;
+use warp_terminal::event::ExecutedExecutorCommandEvent;
+use warp_terminal::model::ansi::{BootstrappedValue, InitShellValue, SSHValue};
+use warp_terminal::shell::{Shell, ShellLaunchData, ShellType, shell_escape_single_quotes};
 use warp_util::path::ShellFamily;
 use warpui::platform::OperatingSystem;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use super::ansi::{BootstrappedValue, InitShellValue, SSHValue};
 use super::terminal_model::{HistoryEntry, SubshellInitializationInfo};
-#[cfg(feature = "local_tty")]
-use crate::features::FeatureFlag;
-#[cfg(feature = "local_tty")]
-use crate::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
 use crate::server::telemetry::{BootstrappingInfo, TelemetryEvent};
-use crate::terminal::event::{ExecutedExecutorCommandEvent, RemoteServerSetupState};
-use crate::terminal::shell::{Shell, ShellType};
 use crate::terminal::warpify::SubshellSource;
-use crate::terminal::{History, ShellHost, ShellLaunchData};
+use crate::terminal::{History, ShellHost};
 
 #[derive(thiserror::Error, Debug)]
 pub enum ReadHistoryContentsError {
@@ -54,7 +56,7 @@ pub enum ReadHistoryContentsError {
 
 // SessionId is defined in warp_core and re-exported here for backward compatibility.
 use warp_errors::report_error;
-pub use warp_terminal::model::session::{SessionId, get_local_hostname};
+use warp_terminal::model::session::get_local_hostname;
 
 /// Information about the sessions within a given terminal pane/top-level
 /// shell.
@@ -375,7 +377,7 @@ impl Sessions {
             .map(|info| info.was_triggered_by_rc_file_snippet)
             .unwrap_or(false);
 
-        crate::send_telemetry_from_ctx!(
+        warp_core::send_telemetry_from_ctx!(
             TelemetryEvent::BootstrappingSucceeded(BootstrappingInfo {
                 shell: session.shell().shell_type().name(),
                 shell_version: session.shell().version().clone(),
@@ -852,7 +854,9 @@ pub enum SessionType {
     /// `RemoteServerManager` has completed the connection handshake. It is
     /// `None` when the feature flag is off or the connection hasn't been
     /// established yet.
-    WarpifiedRemote { host_id: Option<warp_core::HostId> },
+    WarpifiedRemote {
+        host_id: Option<warp_util::host_id::HostId>,
+    },
 }
 
 impl From<BootstrapSessionType> for SessionType {
@@ -928,7 +932,7 @@ impl Session {
 
     /// Updates the `host_id` on a `WarpifiedRemote` session type after the
     /// remote server handshake completes (or clears it on disconnect).
-    pub fn set_remote_host_id(&self, host_id: Option<warp_core::HostId>) {
+    pub fn set_remote_host_id(&self, host_id: Option<warp_util::host_id::HostId>) {
         let mut st = self.session_type.lock();
         if let SessionType::WarpifiedRemote { host_id: ref mut h } = *st {
             *h = host_id;

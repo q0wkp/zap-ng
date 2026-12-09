@@ -22,9 +22,12 @@ use warpui::elements::{
 use warpui::ui_components::components::UiComponent;
 use warpui::Element;
 
-use crate::auth::UserUid;
-use crate::drive::sharing::{SharingAccessLevel, Subject};
-use crate::server::ids::{ServerId, SyncId};
+
+use crate::auth::user_uid::UserUid;
+
+use cloud_objects::drive::sharing::{SharingAccessLevel, Subject};
+
+use cloud_objects::ids::{ServerId, SyncId};
 use crate::server_time::ServerTimestamp;
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]

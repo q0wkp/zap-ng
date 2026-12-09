@@ -4,11 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cloud_object_models::UserProfileWithUID;
 use warpui::{App, SingletonEntity};
 
 use super::editor_display_name;
-use crate::auth::UserUid;
-use crate::workspaces::user_profiles::{UserProfileWithUID, UserProfiles};
+use crate::auth::user_uid::UserUid;
+use crate::workspaces::user_profiles::UserProfiles;
 
 fn initialize_app(app: &mut App) {
     app.update(crate::settings::init_and_register_user_preferences);

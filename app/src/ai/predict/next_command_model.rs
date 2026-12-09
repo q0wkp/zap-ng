@@ -9,6 +9,7 @@ use std::sync::Arc;
 #[cfg(feature = "local_fs")]
 use std::time::Duration;
 
+use ai_types::WarpAiExecutionContext;
 use chrono::Utc;
 use futures::stream::AbortHandle;
 use itertools::Itertools;
@@ -23,7 +24,7 @@ use warp_completer::parsers::ParsedExpression;
 use warp_completer::parsers::hir::{Command, Expression, FlagType};
 #[cfg(feature = "local_fs")]
 use warp_core::command::ExitCode;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 #[cfg(feature = "local_fs")]
 use warpui::r#async::FutureExt;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
@@ -36,7 +37,6 @@ use crate::ai::agent::api::collect_user_rules;
 use crate::ai::agent_providers::active_ai::next_command as byop_next_command;
 use crate::ai::api_error::AIApiError;
 use crate::ai::block_context::BlockContext;
-use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::completer::SessionContext;
 use crate::settings::AISettings;
