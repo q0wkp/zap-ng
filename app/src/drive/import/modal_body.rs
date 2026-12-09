@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: pointed the file support link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
 use std::path::PathBuf;
 
@@ -40,7 +40,6 @@ pub(super) const IMPORT_FONT_SIZE: f32 = 14.;
 pub(super) const INDENT_MARGIN: f32 = 22.;
 pub(super) const BASE_INDENT: f32 = 30.;
 
-const FILE_TYPE_DOCS_URL: &str = "";
 const SUPPORTED_FILE_TYPE_TEXT: &str = "md, yaml, yml";
 
 #[cfg(test)]
@@ -431,7 +430,7 @@ impl ImportModalBody {
             .ui_builder()
             .link(
                 crate::t!("drive-import-learn-file-support"),
-                Some(FILE_TYPE_DOCS_URL.to_string()),
+                Some(crate::util::links::DocsLink::DRIVE_IMPORT.url()),
                 None,
                 self.link_mouse_state.clone(),
             )

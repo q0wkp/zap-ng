@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: pointed the learn-more link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -511,7 +511,10 @@ impl TitleWidget {
     fn render_top_of_page(&self, appearance: &Appearance, _app: &AppContext) -> Box<dyn Element> {
         let warpify_description = vec![
             FormattedTextFragment::plain_text(crate::t!("settings-warpify-description-prefix")),
-            FormattedTextFragment::hyperlink(crate::t!("settings-warpify-learn-more"), ""),
+            FormattedTextFragment::hyperlink(
+                crate::t!("settings-warpify-learn-more"),
+                crate::util::links::DocsLink::WARPIFY.url(),
+            ),
         ];
 
         let warpify_description = FormattedTextElement::new(

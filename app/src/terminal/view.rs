@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod agent_view;
@@ -624,13 +624,6 @@ const ENV_VAR_BOOTSTRAP_FAILED_DURATION: Duration = Duration::from_secs(60);
 /// dismissal keeps the warning informational without turning it into a
 /// permanent fixture.
 const SLOW_BOOTSTRAP_BANNER_AUTO_DISMISS_DURATION: Duration = Duration::from_secs(30);
-const KNOWN_ISSUES_URL: &str = "";
-
-/// Link to supported custom prompts.
-const PROMPT_COMPATIBILITY_URL: &str = "";
-
-/// Link to troubleshooting steps for ControlMaster errors.
-const CONTROLMASTER_ISSUES_URL: &str = "";
 
 /// Link to instructions on how to update p10k.
 const P10K_UPDATE_INSTRUCTIONS_URL: &str =
@@ -653,11 +646,6 @@ const ONEKEY_MENU_MAX_HEIGHT: f32 = 360.;
 /// be a text-selection as opposed to mouse-drag noise.
 /// Roughly determined by trial-and-error.
 const MIN_DELTA_FOR_TEXT_SELECTION: f32 = 0.5;
-
-/// Notifications-specific info
-/// TODO (suraj): add documentation for notifications in gitbook
-const NOTIFICATIONS_LEARN_MORE_URL: &str = "";
-pub const NOTIFICATIONS_TROUBLESHOOT_URL: &str = "";
 
 const DEBOUNCE_PERIOD: Duration = Duration::from_millis(40);
 
@@ -3799,7 +3787,7 @@ impl TerminalView {
                     )),
                     FormattedTextFragment::hyperlink(
                         crate::t!("terminal-more-info"),
-                        KNOWN_ISSUES_URL,
+                        crate::util::links::DocsLink::SLOW_SHELL_STARTUP.url(),
                     ),
                 ]),
                 vec![BannerTextButton::new(
@@ -3828,7 +3816,7 @@ impl TerminalView {
                 )),
                 FormattedTextFragment::hyperlink(
                     crate::t!("terminal-banner-more-info-lower"),
-                    CONTROLMASTER_ISSUES_URL,
+                    crate::util::links::DocsLink::SSH_COMPLETIONS.url(),
                 ),
                 FormattedTextFragment::plain_text(crate::t!(
                     "terminal-banner-completions-not-working-middle"
@@ -3854,7 +3842,7 @@ impl TerminalView {
                 )),
                 FormattedTextFragment::hyperlink(
                     crate::t!("terminal-banner-more-info"),
-                    KNOWN_ISSUES_URL,
+                    crate::util::links::DocsLink::SLOW_SHELL_STARTUP.url(),
                 ),
             ]))
         });
@@ -13369,7 +13357,6 @@ impl TerminalView {
         let should_show_onboarding = FeatureFlag::AgentOnboarding.is_enabled()
             && !is_onboarded
             && !is_anonymous_or_logged_out;
-        let is_launch_modal_open = OneTimeModalModel::as_ref(ctx).is_openwarp_launch_modal_open();
 
         let has_plugin_instructions_block = self.rich_content_views.iter().any(|rc| {
             matches!(
@@ -13383,7 +13370,6 @@ impl TerminalView {
             && !self.model.lock().block_list().is_restored_session()
             && !should_show_onboarding
             && self.onboarding_callout_view.is_none()
-            && !is_launch_modal_open
             && !is_subshell_or_ssh
             && !has_plugin_instructions_block
         {
@@ -22247,10 +22233,6 @@ impl TerminalView {
                     FormattedTextFragment::plain_text(crate::t!(
                         "terminal-banner-pure-unsupported"
                     )),
-                    FormattedTextFragment::hyperlink(
-                        crate::t!("common-learn-more"),
-                        PROMPT_COMPATIBILITY_URL,
-                    ),
                 ]))
             } else {
                 None
@@ -25134,7 +25116,7 @@ impl TerminalView {
 
         match action {
             Troubleshoot => {
-                ctx.open_url(NOTIFICATIONS_TROUBLESHOOT_URL);
+                ctx.open_url(&crate::util::links::DocsLink::NOTIFICATIONS_TROUBLESHOOTING.url());
             }
             Close => self.close_notification_error_banner(ctx),
             SetPermissions => {
@@ -25177,10 +25159,10 @@ impl TerminalView {
 
         match action {
             LearnMore => {
-                ctx.open_url(NOTIFICATIONS_LEARN_MORE_URL);
+                ctx.open_url(&crate::util::links::DocsLink::NOTIFICATIONS.url());
             }
             Troubleshoot => {
-                ctx.open_url(NOTIFICATIONS_TROUBLESHOOT_URL);
+                ctx.open_url(&crate::util::links::DocsLink::NOTIFICATIONS_TROUBLESHOOTING.url());
             }
             TurnOn(trigger) => {
                 let current_settings = SessionSettings::as_ref(ctx).notifications.value().clone();

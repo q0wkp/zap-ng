@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: registered the multi-line command confirmation dialog and added the action and keybinding that open the BYOP request inspector; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: registered the multi-line command confirmation dialog and added the action and keybinding that open the BYOP request inspector; removed the Slack and privacy policy bindings; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod active_session;
@@ -95,7 +95,6 @@ pub fn init(app: &mut AppContext) {
     crate::tab_configs::remove_confirmation_dialog::init(app);
     hoa_onboarding::init(app);
     tab_configs::session_config_modal::init(app);
-    view::openwarp_launch_modal::init(app);
     view::feature_intro_modal::init(app);
     view::codex_modal::init(app);
     crate::ssh_profiles::prompt_view::init(app);
@@ -180,18 +179,6 @@ pub fn init(app: &mut AppContext) {
                     "workspace:debug_reset_aws_bedrock_login_banner_dismissed",
                     crate::t!("keybinding-desc-workspace-undismiss-aws-login-banner"),
                     WorkspaceAction::DebugResetAwsBedrockLoginBannerDismissed,
-                )
-                .with_context_predicate(id!("Workspace")),
-                EditableBinding::new(
-                    "workspace:open_zap_ng_launch_modal",
-                    crate::t!("keybinding-desc-workspace-open-zap-ng-launch-modal"),
-                    WorkspaceAction::OpenWarpLaunchModal,
-                )
-                .with_context_predicate(id!("Workspace")),
-                EditableBinding::new(
-                    "workspace:reset_zap_ng_launch_modal_state",
-                    crate::t!("keybinding-desc-workspace-reset-zap-ng-launch-modal-state"),
-                    WorkspaceAction::ResetOpenWarpLaunchModalState,
                 )
                 .with_context_predicate(id!("Workspace")),
                 EditableBinding::new(
@@ -1586,12 +1573,6 @@ fn add_overflow_menu_items_as_editable_binding(app: &mut AppContext) {
     // 去中心化分支:"Invite People..." 命令对应 ShowReferralSettingsPage,已删除。
     app.register_editable_bindings([
         EditableBinding::new(
-            "workspace:link_to_slack",
-            crate::t!("keybinding-desc-workspace-link-to-slack"),
-            WorkspaceAction::JoinSlack,
-        )
-        .with_context_predicate(id!("Workspace")),
-        EditableBinding::new(
             "workspace:link_to_user_docs",
             crate::t!("keybinding-desc-workspace-link-to-user-docs"),
             WorkspaceAction::ViewUserDocs,
@@ -1614,12 +1595,6 @@ fn add_overflow_menu_items_as_editable_binding(app: &mut AppContext) {
             "workspace:open_byop_request_inspector",
             crate::t!("keybinding-desc-workspace-open-byop-request-inspector"),
             WorkspaceAction::OpenByopRequestInspector,
-        )
-        .with_context_predicate(id!("Workspace")),
-        EditableBinding::new(
-            "workspace:link_to_privacy_policy",
-            crate::t!("keybinding-desc-workspace-link-to-privacy-policy"),
-            WorkspaceAction::ViewPrivacyPolicy,
         )
         .with_context_predicate(id!("Workspace")),
     ]);

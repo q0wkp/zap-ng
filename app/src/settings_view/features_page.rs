@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added toggles for splitting on the same SSH host and SSH keepalives, made alias expansion a choice of three that includes the alias preview, set the default session mode through its new setter, and fixed Tab key detection; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added toggles for splitting on the same SSH host and SSH keepalives, made alias expansion a choice of three that includes the alias preview, set the default session mode through its new setter, and fixed Tab key detection; pointed the notifications info link at ZapNG's docs and removed the info links to Warp's documentation; renamed the Warp and Zap names to ZapNG.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -935,8 +935,6 @@ lazy_static! {
 const NOTIFICATION_CHECKBOX_MARGIN_RIGHT: f32 = 5.;
 const NOTIFICATION_EDITOR_MARGIN: f32 = 5.;
 
-const NOTIFICATIONS_DOCS_URL: &str = "";
-
 /// WARNING: this constant was computed manually by determining the pixel width
 /// of the quake mode dropdowns based on the number of expanded items in the flex row.
 /// This should be adjusted if the flex row is changed in any way!
@@ -1484,7 +1482,6 @@ struct MouseStateHandles {
     #[cfg(target_os = "macos")]
     notification_sound_checkbox: MouseStateHandle,
     change_keybinding: MouseStateHandle,
-    global_hotkey_link: MouseStateHandle,
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -4806,8 +4803,6 @@ impl SettingsWidget for NativeRedirectWidget {
 #[derive(Default)]
 struct SessionRestorationWidget {
     switch_state: SwitchStateHandle,
-    additional_info_link: MouseStateHandle,
-    docs_link: MouseStateHandle,
 }
 
 impl SettingsWidget for SessionRestorationWidget {
@@ -4836,12 +4831,7 @@ impl SettingsWidget for SessionRestorationWidget {
 
         let labeled_switch = render_body_item::<FeaturesPageAction>(
             crate::t!("settings-features-restore-session"),
-            Some(AdditionalInfo {
-                mouse_state: self.additional_info_link.clone(),
-                on_click_action: Some(FeaturesPageAction::OpenUrl("".into())),
-                secondary_text: None,
-                tooltip_override_text: None,
-            }),
+            None,
             LocalOnlyIconState::for_setting(
                 RestoreSession::storage_key(),
                 RestoreSession::sync_to_cloud(),
@@ -4866,23 +4856,12 @@ impl SettingsWidget for SessionRestorationWidget {
             .with_color(appearance.theme().disabled_ui_text_color().into())
             .finish();
 
-            let link = ui_builder
-                .link(
-                    crate::t!("settings-features-see-docs"),
-                    Some("".to_owned()),
-                    None,
-                    self.docs_link.clone(),
-                )
-                .soft_wrap(false)
-                .build()
-                .finish();
-
             Flex::column()
                 .with_children([
                     labeled_switch,
                     Container::new(
                         Flex::row()
-                            .with_children([message, link])
+                            .with_child(message)
                             .with_main_axis_alignment(MainAxisAlignment::End)
                             .finish(),
                     )
@@ -4949,7 +4928,6 @@ impl SettingsWidget for ConversationPersistenceWidget {
 #[derive(Default)]
 struct SnackbarHeaderWidget {
     switch_state: SwitchStateHandle,
-    additional_info_link: MouseStateHandle,
 }
 
 impl SettingsWidget for SnackbarHeaderWidget {
@@ -4968,12 +4946,7 @@ impl SettingsWidget for SnackbarHeaderWidget {
         let ui_builder = appearance.ui_builder();
         render_body_item::<FeaturesPageAction>(
             crate::t!("settings-features-show-sticky-command-header"),
-            Some(AdditionalInfo {
-                mouse_state: self.additional_info_link.clone(),
-                on_click_action: Some(FeaturesPageAction::OpenUrl("".into())),
-                secondary_text: None,
-                tooltip_override_text: None,
-            }),
+            None,
             LocalOnlyIconState::for_setting(
                 SnackbarEnabled::storage_key(),
                 SnackbarEnabled::sync_to_cloud(),
@@ -5593,7 +5566,9 @@ impl SettingsWidget for DesktopNotificationsWidget {
             crate::t!("settings-features-receive-desktop-notifications"),
             Some(AdditionalInfo {
                 mouse_state: self.additional_info_link.clone(),
-                on_click_action: Some(FeaturesPageAction::OpenUrl(NOTIFICATIONS_DOCS_URL.into())),
+                on_click_action: Some(FeaturesPageAction::OpenUrl(
+                    crate::util::links::DocsLink::NOTIFICATIONS.url(),
+                )),
                 secondary_text: None,
                 tooltip_override_text: None,
             }),
@@ -5960,25 +5935,11 @@ impl SettingsWidget for GlobalHotkeyWidget {
                 LocalOnlyIconState::Hidden,
                 ToggleState::Disabled,
                 appearance,
-                Flex::row()
-                    .with_children([
-                        ui_builder
-                            .span(crate::t!(
-                                "settings-features-global-hotkey-not-supported-on-wayland"
-                            ))
-                            .build()
-                            .finish(),
-                        ui_builder
-                            .link(
-                                crate::t!("settings-features-see-docs"),
-                                Some("".to_owned()),
-                                None,
-                                view.button_mouse_states.global_hotkey_link.clone(),
-                            )
-                            .soft_wrap(false)
-                            .build()
-                            .finish(),
-                    ])
+                ui_builder
+                    .span(crate::t!(
+                        "settings-features-global-hotkey-not-supported-on-wayland"
+                    ))
+                    .build()
                     .finish(),
                 None,
             ))
@@ -7196,7 +7157,6 @@ impl SettingsWidget for CtrlTabBehaviorWidget {
 
 #[derive(Default)]
 struct MouseReportingWidget {
-    additional_info_link: MouseStateHandle,
     switch_state: SwitchStateHandle,
 }
 
@@ -7217,12 +7177,7 @@ impl SettingsWidget for MouseReportingWidget {
         let ui_builder = appearance.ui_builder();
         render_body_item::<FeaturesPageAction>(
             crate::t!("settings-features-enable-mouse-reporting"),
-            Some(AdditionalInfo {
-                mouse_state: self.additional_info_link.clone(),
-                on_click_action: Some(FeaturesPageAction::OpenUrl("".into())),
-                secondary_text: None,
-                tooltip_override_text: None,
-            }),
+            None,
             LocalOnlyIconState::for_setting(
                 MouseReportingEnabled::storage_key(),
                 MouseReportingEnabled::sync_to_cloud(),
@@ -7401,7 +7356,6 @@ impl SettingsWidget for AudibleBellWidget {
 
 #[derive(Default)]
 struct SmartSelectWidget {
-    additional_info_link: MouseStateHandle,
     switch_state: SwitchStateHandle,
     word_char_allowlist_reset_state: MouseStateHandle,
 }
@@ -7479,12 +7433,7 @@ impl SettingsWidget for SmartSelectWidget {
         let mut column = Flex::column();
         column.add_child(render_body_item::<FeaturesPageAction>(
             crate::t!("settings-features-double-click-smart-selection"),
-            Some(AdditionalInfo {
-                mouse_state: self.additional_info_link.clone(),
-                on_click_action: Some(FeaturesPageAction::OpenUrl("".into())),
-                secondary_text: None,
-                tooltip_override_text: None,
-            }),
+            None,
             LocalOnlyIconState::for_setting(
                 SmartSelectEnabled::storage_key(),
                 SmartSelectEnabled::sync_to_cloud(),
@@ -7745,7 +7694,6 @@ impl SettingsWidget for DefaultSessionModeWidget {
 
 #[derive(Default)]
 struct WorkflowsInCommandSearch {
-    additional_info_link: MouseStateHandle,
     switch_state: SwitchStateHandle,
 }
 
@@ -7766,12 +7714,7 @@ impl SettingsWidget for WorkflowsInCommandSearch {
         let workflow_settings = CommandSearchSettings::as_ref(app);
         render_body_item::<FeaturesPageAction>(
             crate::t!("settings-features-show-global-workflows-in-command-search"),
-            Some(AdditionalInfo {
-                mouse_state: self.additional_info_link.clone(),
-                on_click_action: Some(FeaturesPageAction::OpenUrl("".into())),
-                secondary_text: None,
-                tooltip_override_text: None,
-            }),
+            None,
             LocalOnlyIconState::for_setting(
                 ShowGlobalWorkflowsInUniversalSearch::storage_key(),
                 ShowGlobalWorkflowsInUniversalSearch::sync_to_cloud(),

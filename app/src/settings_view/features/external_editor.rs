@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the info link to Warp's documentation; renamed the Warp and Zap names to ZapNG.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -19,7 +19,7 @@ use crate::appearance::Appearance;
 use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings_view::settings_page::{
-    AdditionalInfo, LocalOnlyIconState, ToggleState, render_body_item, render_dropdown_item,
+    LocalOnlyIconState, ToggleState, render_body_item, render_dropdown_item,
 };
 use crate::util::file::external_editor::settings::{
     EditorChoice, EditorLayout, OpenCodePanelsFileEditor, OpenFileEditor, OpenFileLayout,
@@ -47,7 +47,6 @@ pub struct ExternalEditorView {
     layout_dropdown: ViewHandle<Dropdown<ExternalEditorAction>>,
     tabbed_editor_view_mouse_state: SwitchStateHandle,
     prefer_markdown_viewer_switch: SwitchStateHandle,
-    markdown_viewer_mouse_state: MouseStateHandle,
     local_only_icon_states: RefCell<HashMap<String, MouseStateHandle>>,
 }
 
@@ -114,7 +113,6 @@ impl ExternalEditorView {
             layout_dropdown,
             tabbed_editor_view_mouse_state: Default::default(),
             prefer_markdown_viewer_switch: Default::default(),
-            markdown_viewer_mouse_state: Default::default(),
             local_only_icon_states: Default::default(),
         }
     }
@@ -365,12 +363,7 @@ impl View for ExternalEditorView {
 
         column.add_child(render_body_item::<ExternalEditorAction>(
             crate::t!("settings-external-editor-prefer-markdown"),
-            Some(AdditionalInfo {
-                mouse_state: self.markdown_viewer_mouse_state.clone(),
-                on_click_action: Some(ExternalEditorAction::OpenUrl("".to_string())),
-                secondary_text: None,
-                tooltip_override_text: None,
-            }),
+            None,
             LocalOnlyIconState::for_setting(
                 PreferMarkdownViewer::storage_key(),
                 PreferMarkdownViewer::sync_to_cloud(),

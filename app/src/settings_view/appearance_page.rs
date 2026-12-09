@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the window blur texture toggle and its settings widget, added the switch for confirming a tab close that may have been accidental; renamed the Warp and Zap names to ZapNG; shows the font weights and the mark of the default font in the user's language.
+// Modified by Tianyu (Sky) Lu in 2026: removed the window blur texture toggle and its settings widget, added the switch for confirming a tab close that may have been accidental; renamed the Warp and Zap names to ZapNG; shows the font weights and the mark of the default font in the user's language; pointed the custom theme link at ZapNG's docs and removed two info links to Warp's documentation.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -3375,7 +3375,7 @@ impl SettingsWidget for CreateCustomThemeWidget {
                 .ui_builder()
                 .link(
                     crate::t!("settings-appearance-theme-create-custom"),
-                    Some("".to_string()),
+                    Some(crate::util::links::DocsLink::CUSTOM_THEMES.url()),
                     None,
                     self.mouse_state.clone(),
                 )
@@ -3942,7 +3942,6 @@ impl SettingsWidget for WindowOpacityWidget {
 #[derive(Default)]
 struct WindowBlurWidget {
     slider_state: SliderStateHandle,
-    info_button: MouseStateHandle,
 }
 
 impl SettingsWidget for WindowBlurWidget {
@@ -3960,20 +3959,13 @@ impl SettingsWidget for WindowBlurWidget {
     ) -> Box<dyn Element> {
         let window_settings = WindowSettings::as_ref(app);
         let blur_value = *window_settings.background_blur_radius;
-        let label_info = AdditionalInfo {
-            mouse_state: self.info_button.clone(),
-            on_click_action: Some(AppearancePageAction::OpenUrl("".into())),
-            secondary_text: None,
-            tooltip_override_text: None,
-        };
-
         Flex::column()
             .with_child(render_body_item::<AppearancePageAction>(
                 crate::t!(
                     "settings-appearance-window-blur-radius",
                     value = blur_value.to_string()
                 ),
-                Some(label_info),
+                None,
                 LocalOnlyIconState::for_setting(
                     BackgroundBlurRadius::storage_key(),
                     BackgroundBlurRadius::sync_to_cloud(),
@@ -6249,7 +6241,6 @@ impl SettingsWidget for ZenModeWidget {
 #[derive(Default)]
 struct AltScreenPaddingWidget {
     switch_state: SwitchStateHandle,
-    additional_info_mouse_state: MouseStateHandle,
 }
 
 impl SettingsWidget for AltScreenPaddingWidget {
@@ -6269,12 +6260,7 @@ impl SettingsWidget for AltScreenPaddingWidget {
         let theme = appearance.theme();
         let mut column = Flex::column().with_child(render_body_item::<AppearancePageAction>(
             crate::t!("settings-appearance-alt-screen-padding-label"),
-            Some(AdditionalInfo {
-                mouse_state: self.additional_info_mouse_state.clone(),
-                on_click_action: Some(AppearancePageAction::OpenUrl("".into())),
-                secondary_text: None,
-                tooltip_override_text: None,
-            }),
+            None,
             LocalOnlyIconState::for_setting(
                 AltScreenPadding::storage_key(),
                 AltScreenPadding::sync_to_cloud(),

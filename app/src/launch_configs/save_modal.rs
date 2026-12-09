@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: pointed the documentation link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
 use markdown_parser::{
     FormattedText, FormattedTextFragment, FormattedTextInline, FormattedTextLine,
@@ -533,7 +533,7 @@ impl LaunchConfigSaveModal {
                     .ui_builder()
                     .link(
                         crate::t!("launch-config-link-to-documentation"),
-                        Some("".to_string()),
+                        Some(crate::util::links::DocsLink::LAUNCH_CONFIGURATIONS.url()),
                         None,
                         self.mouse_states.documentation_link_state.clone(),
                     )

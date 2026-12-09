@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added the action that shows the port forwarding panel and actions for the multi-line command confirmation dialog, the request inspector and the confirmation of a tab close that may have been accidental, and passed the default CLI agent to new sessions; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added the action that shows the port forwarding panel and actions for the multi-line command confirmation dialog, the request inspector and the confirmation of a tab close that may have been accidental, and passed the default CLI agent to new sessions; removed the Slack and privacy policy actions; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -338,10 +338,8 @@ pub enum WorkspaceAction {
         source: PaletteSource,
     },
     // 去中心化分支:`ShowUpgrade` / `ShowReferralSettingsPage` 已删除。
-    JoinSlack,
     ViewUserDocs,
     ViewLatestChangelog,
-    ViewPrivacyPolicy,
     SendFeedback,
     /// Open the log directory in the system file explorer with the current log file selected.
     #[cfg(not(target_family = "wasm"))]
@@ -691,12 +689,6 @@ pub enum WorkspaceAction {
     /// Reset the AWS Bedrock login banner dismissed state (for debugging).
     #[cfg(debug_assertions)]
     DebugResetAwsBedrockLoginBannerDismissed,
-    /// Open the ZapNG Launch Modal (for debugging)
-    #[cfg(debug_assertions)]
-    OpenWarpLaunchModal,
-    /// Reset the ZapNG launch modal dismissed state (for debugging)
-    #[cfg(debug_assertions)]
-    ResetOpenWarpLaunchModalState,
     /// Open the Feature Intro Modal (for debugging)
     #[cfg(debug_assertions)]
     OpenFeatureIntroModal,
@@ -944,10 +936,8 @@ impl WorkspaceAction {
             | ResetZoom
             | OpenPalette { .. }
             | TogglePalette { mode: _, source: _ }
-            | JoinSlack
             | ViewUserDocs
             | ViewLatestChangelog
-            | ViewPrivacyPolicy
             | SendFeedback
             | ChangeCursor(_)
             | ToggleBlockSnackbar
@@ -1104,8 +1094,6 @@ impl WorkspaceAction {
             ToggleConversationTranscriptDetailsPanel => false,
             #[cfg(debug_assertions)]
             DebugResetAwsBedrockLoginBannerDismissed
-            | OpenWarpLaunchModal
-            | ResetOpenWarpLaunchModalState
             | OpenFeatureIntroModal
             | ResetFeatureIntroModalState
             | InstallOpenCodeWarpPlugin

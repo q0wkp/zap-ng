@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: passed the new length cap of the rendered answer, and dropped the Windows Ctrl-C handling; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: passed the new length cap of the rendered answer, and dropped the Windows Ctrl-C handling; opened ZapNG's issue form from a failed response; renamed the Warp and Zap names to ZapNG.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -2214,7 +2214,7 @@ impl TypedActionView for CLISubagentView {
                     .write(ClipboardContent::plain_text(debug_id.clone()));
             }
             CLISubagentAction::OpenFeedbackDocs => {
-                ctx.open_url("");
+                ctx.open_url(&crate::util::links::feedback_form_url());
             }
             CLISubagentAction::ConversationScrollWheel { vertical_delta } => {
                 let did_change = cli_subagent_update_conversation_scroll_pin_after_wheel(

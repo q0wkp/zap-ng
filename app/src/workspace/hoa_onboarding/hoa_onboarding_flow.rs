@@ -2,13 +2,11 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the link to Warp's documentation; renamed the Warp and Zap names to ZapNG.
 
 use std::path::PathBuf;
 
-use markdown_parser::{
-    FormattedText, FormattedTextFragment, FormattedTextLine, FormattedTextStyles, Hyperlink,
-};
+use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use pathfinder_color::ColorU;
 use settings::Setting;
 use warp_core::ui::theme::Fill;
@@ -469,19 +467,8 @@ impl HoaOnboardingFlow {
         .with_style(Properties::default().weight(Weight::Bold))
         .finish();
 
-        // Build the description with an inline "Learn more" hyperlink.
-        let learn_more_fragment = FormattedTextFragment {
-            text: crate::t!("common-learn-more"),
-            styles: FormattedTextStyles {
-                underline: true,
-                hyperlink: Some(Hyperlink::Url("".into())),
-                ..Default::default()
-            },
-        };
-
         let formatted = FormattedText::new([FormattedTextLine::Line(vec![
             FormattedTextFragment::plain_text(crate::t!("workspace-hoa-agent-inbox-description")),
-            learn_more_fragment,
         ])]);
 
         let description = FormattedTextElement::new(

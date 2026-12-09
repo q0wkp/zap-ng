@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the tips' links to Warp's documentation; renamed the Warp and Zap names to ZapNG.
 
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -88,28 +88,28 @@ static DEFAULT_TIPS: LazyLock<Vec<AgentTip>> = LazyLock::new(|| {
     vec![
         AgentTip {
             description: crate::t!("agent-tip-slash-menu"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::SlashCommands,
         },
         AgentTip {
             description: crate::t!("agent-tip-toggle-input-mode"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: Some(SET_INPUT_MODE_AGENT_ACTION_NAME),
             action: None,
             kind: AgentTipKind::General,
         },
         AgentTip {
             description: crate::t!("agent-tip-plan"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::SlashCommands,
         },
         AgentTip {
             description: crate::t!("agent-tip-command-palette"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: Some(TOGGLE_COMMAND_PALETTE_KEYBINDING_NAME),
             action: Some(WorkspaceAction::OpenPalette {
                 mode: PaletteMode::Command,
@@ -120,7 +120,7 @@ static DEFAULT_TIPS: LazyLock<Vec<AgentTip>> = LazyLock::new(|| {
         },
         AgentTip {
             description: crate::t!("agent-tip-warp-drive"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: Some(WorkspaceAction::WarpDrive),
             kind: AgentTipKind::WarpDrive,
@@ -134,63 +134,63 @@ static DEFAULT_TIPS: LazyLock<Vec<AgentTip>> = LazyLock::new(|| {
         },
         AgentTip {
             description: crate::t!("agent-tip-add-context"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::Context,
         },
         AgentTip {
             description: crate::t!("agent-tip-attach-prior-output"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: Some(SELECT_PREVIOUS_BLOCK_ACTION_NAME),
             action: None,
             kind: AgentTipKind::Context,
         },
         AgentTip {
             description: crate::t!("agent-tip-agent-profiles"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::General,
         },
         AgentTip {
             description: crate::t!("agent-tip-fork-block"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::General,
         },
         AgentTip {
             description: crate::t!("agent-tip-copy-output"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::General,
         },
         AgentTip {
             description: crate::t!("agent-tip-drag-image"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::Context,
         },
         AgentTip {
             description: crate::t!("agent-tip-interactive-tools"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::General,
         },
         AgentTip {
             description: crate::t!("agent-tip-code-review-panel"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: Some(TOGGLE_RIGHT_PANEL_BINDING_NAME),
             action: None,
             kind: AgentTipKind::Code,
         },
         AgentTip {
             description: crate::t!("agent-tip-add-mcp"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::Mcp,
@@ -211,14 +211,14 @@ static DEFAULT_TIPS: LazyLock<Vec<AgentTip>> = LazyLock::new(|| {
         },
         AgentTip {
             description: crate::t!("agent-tip-add-rule"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::Context,
         },
         AgentTip {
             description: crate::t!("agent-tip-fork"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::SlashCommands,
@@ -232,7 +232,7 @@ static DEFAULT_TIPS: LazyLock<Vec<AgentTip>> = LazyLock::new(|| {
         },
         AgentTip {
             description: crate::t!("agent-tip-new-conversation"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::SlashCommands,
@@ -253,56 +253,56 @@ static DEFAULT_TIPS: LazyLock<Vec<AgentTip>> = LazyLock::new(|| {
         },
         AgentTip {
             description: crate::t!("agent-tip-oz-headless"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::General,
         },
         AgentTip {
             description: crate::t!("agent-tip-selected-text-context"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::Context,
         },
         AgentTip {
             description: crate::t!("agent-tip-project-rules"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::Context,
         },
         AgentTip {
             description: crate::t!("agent-tip-url-context"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::Context,
         },
         AgentTip {
             description: crate::t!("agent-tip-warpify-ssh"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::General,
         },
         AgentTip {
             description: crate::t!("agent-tip-switch-profiles"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::General,
         },
         AgentTip {
             description: crate::t!("agent-tip-init-rules"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: None,
             action: None,
             kind: AgentTipKind::SlashCommands,
         },
         AgentTip {
             description: crate::t!("agent-tip-auto-approve"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: Some(TOGGLE_AUTOEXECUTE_MODE_KEYBINDING),
             action: None,
             kind: AgentTipKind::General,
@@ -422,7 +422,7 @@ pub fn get_agent_tips(ctx: &AppContext) -> Vec<AgentTip> {
     {
         tips.push(AgentTip {
             description: crate::t!("agent-tip-voice-input"),
-            link: Some("".to_string()),
+            link: None,
             binding_name: Some("FN"),
             action: None,
             kind: AgentTipKind::General,

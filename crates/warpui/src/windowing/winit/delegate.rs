@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; ignored an empty URL in open_url_in_system; renamed the Warp and Zap names to ZapNG.
 
 #![allow(unused)]
 
@@ -60,8 +60,13 @@ impl GlobalHotKeyHandler {
 /// to determine if a given thread is the main thread or not.
 static MAIN_THREAD_ID: OnceLock<thread::ThreadId> = OnceLock::new();
 
-/// Open a URL using the platform's default handler.
+/// Open a URL using the platform's default handler. An empty URL is not passed on.
 pub fn open_url_in_system(url: &str) {
+    if url.trim().is_empty() {
+        log::warn!("Not opening an empty URL");
+        return;
+    }
+
     #[cfg(target_family = "wasm")]
     if let Some(window) = web_sys::window() {
         if let Some(safe_url) = crate::browser::safe_browser_open_url(url) {

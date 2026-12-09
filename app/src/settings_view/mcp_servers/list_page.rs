@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: pointed the MCP links at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -1065,7 +1065,7 @@ impl MCPServersListPageView {
             )),
             FormattedTextFragment::hyperlink(
                 crate::t!("settings-mcp-list-file-based-supported-providers"),
-                "",
+                crate::util::links::DocsLink::MCP_SERVERS_FROM_OTHER_AGENTS.url(),
             ),
         ];
 
@@ -1104,7 +1104,10 @@ impl MCPServersListPageView {
                 "{} ",
                 crate::t!("settings-mcp-list-description")
             )),
-            FormattedTextFragment::hyperlink(crate::t!("settings-mcp-list-learn-more"), ""),
+            FormattedTextFragment::hyperlink(
+                crate::t!("settings-mcp-list-learn-more"),
+                crate::util::links::DocsLink::MCP_SERVERS.url(),
+            ),
         ];
 
         let description = FormattedTextElement::new(

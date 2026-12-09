@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: pointed the changelog link at ZapNG's releases; renamed the Warp and Zap names to ZapNG.
 
 use instant::Instant;
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
@@ -371,7 +371,7 @@ impl SectionView for ChangelogSectionView {
                 .ui_builder()
                 .link(
                     crate::t!("resource-center-read-all-changelogs"),
-                    Some("".into()),
+                    Some(crate::util::links::RELEASES_URL.into()),
                     None,
                     self.changelog_button_mouse_states
                         .view_changelogs_mouse_state

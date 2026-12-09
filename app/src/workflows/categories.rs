@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the link to Warp's documentation from the empty list; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::ops::Deref;
@@ -744,32 +744,8 @@ impl CategoriesView {
         let no_workflows_text =
             CategoriesView::text_label(crate::t!("workflow-categories-no-match"), appearance);
 
-        let mut workflow_documentation_link_text = Flex::row().with_child(
-            CategoriesView::text_label(crate::t!("workflow-categories-try-prefix"), appearance),
-        );
-
-        workflow_documentation_link_text.add_child(
-            appearance
-                .ui_builder()
-                .link(
-                    crate::t!("workflow-categories-try-link"),
-                    Some("".into()),
-                    None,
-                    self.link_mouse_state_handles
-                        .documentation_link_handle
-                        .clone(),
-                )
-                .soft_wrap(false)
-                .with_style(UiComponentStyles {
-                    font_size: Some(WORKFLOW_SUBTEXT_FONT_SIZE),
-                    ..Default::default()
-                })
-                .build()
-                .finish(),
-        );
-
         let flex_column = Flex::column()
-            .with_children([no_workflows_text, workflow_documentation_link_text.finish()])
+            .with_child(no_workflows_text)
             .with_cross_axis_alignment(CrossAxisAlignment::Center);
 
         Align::new(flex_column.finish()).finish()

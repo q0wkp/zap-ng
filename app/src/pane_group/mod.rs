@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: opened splits of an SSH pane on the same host, added the request inspector pane, launched the default CLI agent in new sessions, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: opened splits of an SSH pane on the same host, added the request inspector pane, launched the default CLI agent in new sessions, and removed the Windows-only code paths; pointed the unsupported shell banner at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
 use std::any::Any;
 use std::cell::RefCell;
@@ -231,7 +231,6 @@ fn resolve_tab_config_shell(name: &str, ctx: &AppContext) -> Option<AvailableShe
 
     AvailableShell::try_from(name).ok()
 }
-const WARP_SHELL_COMPATIBILITY_DOCS: &str = "";
 // Default minimum width for a newly created Agent Mode pane so that it is legible. Called "default"
 // because this value may be too large for small windows. In that case, we fall back to 50% of the
 // window width.
@@ -2533,7 +2532,7 @@ impl PaneGroup {
                     )),
                     FormattedTextFragment::hyperlink(
                         crate::t!("common-learn-more"),
-                        WARP_SHELL_COMPATIBILITY_DOCS,
+                        crate::util::links::DocsLink::SHELLS.url(),
                     ),
                 ]),
             )

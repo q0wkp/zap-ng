@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: left out the auto-Warpify snippet for the shell ZapNG warpifies inside a zmx session; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: left out the auto-Warpify snippet for the shell ZapNG warpifies inside a zmx session; pointed the learn-more link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -18,7 +18,7 @@ use warpui::elements::{
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
-use super::render::{HORIZONTAL_TEXT_MARGIN, SSH_DOCS_URL, SUBSHELL_DOCS_URL};
+use super::render::HORIZONTAL_TEXT_MARGIN;
 use super::settings::WarpifySettings;
 use super::{WarpificationSource, render, subshell_bootstrap_success_block_bytes};
 use crate::ai::agent::ProgrammingLanguage;
@@ -187,9 +187,10 @@ impl WarpifySuccessBlock {
 
     fn render_learn_more_link(&self, appearance: &Appearance) -> Box<dyn Element> {
         let url = match self.source {
-            WarpificationSource::Ssh => SSH_DOCS_URL,
-            WarpificationSource::Subshell => SUBSHELL_DOCS_URL,
-        };
+            WarpificationSource::Ssh => crate::util::links::DocsLink::WARPIFY_SSH,
+            WarpificationSource::Subshell => crate::util::links::DocsLink::WARPIFY_SUBSHELLS,
+        }
+        .url();
 
         let font_family_id = appearance.monospace_font_family();
         let font_size = appearance.monospace_font_size();
@@ -200,9 +201,7 @@ impl WarpifySuccessBlock {
                 None,
                 Some(Box::new({
                     move |ctx| {
-                        ctx.dispatch_typed_action(WarpifySuccessBlockAction::OpenUrl(
-                            url.to_owned(),
-                        ));
+                        ctx.dispatch_typed_action(WarpifySuccessBlockAction::OpenUrl(url.clone()));
                     }
                 })),
                 self.learn_more_link_mouse_states.clone(),

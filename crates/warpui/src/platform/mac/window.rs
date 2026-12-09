@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only background blur texture method; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only background blur texture method; ignored an empty URL in open_url; renamed the Warp and Zap names to ZapNG.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -741,6 +741,11 @@ impl Window {
     }
 
     pub fn open_url(url: &str) {
+        // macOS answers an empty URL with an error dialog (-50).
+        if url.trim().is_empty() {
+            log::warn!("Not opening an empty URL");
+            return;
+        }
         // SAFETY: `open_url` reads the string for the duration of the call.
         unsafe {
             open_url(&NSString::from_str(url));

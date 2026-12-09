@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the link to Warp's documentation; renamed the Warp and Zap names to ZapNG.
 
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use settings::Setting as _;
@@ -68,8 +68,6 @@ impl OnboardingPromptBlock {
         let font_color = current_theme.main_text_color(current_theme.background());
 
         // Copy - https://docs.google.com/document/d/1zttBLI5Mw07kUupvrMQoC5aTwTXSHIUOIFFnxZ8GQEU/edit
-        const LINK_DESTINATION: &str = "";
-
         Flex::column()
             .with_children([
                 Container::new(
@@ -89,10 +87,6 @@ impl OnboardingPromptBlock {
                             FormattedTextFragment::plain_text(crate::t!(
                                 "terminal-onboarding-prompt-compat"
                             )),
-                            FormattedTextFragment::hyperlink(
-                                crate::t!("common-learn-more"),
-                                LINK_DESTINATION,
-                            ),
                         ])]),
                         font_size,
                         font_family,

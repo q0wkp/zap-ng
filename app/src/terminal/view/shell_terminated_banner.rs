@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: pointed the more-info button at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -231,7 +231,9 @@ impl TerminationType {
                         .with_text_label(crate::t!("terminal-more-info"))
                         .build()
                         .on_click(|ctx, _, _| {
-                            ctx.dispatch_typed_action(Action::OpenUrl("".to_string()));
+                            ctx.dispatch_typed_action(Action::OpenUrl(
+                                crate::util::links::DocsLink::SHELL_EXITED.url(),
+                            ));
                         })
                         .finish(),
                 ]
@@ -267,7 +269,9 @@ impl TerminationType {
                         .with_text_label(crate::t!("terminal-more-info"))
                         .build()
                         .on_click(|ctx, _, _| {
-                            ctx.dispatch_typed_action(Action::OpenUrl("".to_string()));
+                            ctx.dispatch_typed_action(Action::OpenUrl(
+                                crate::util::links::DocsLink::SHELL_EXITED.url(),
+                            ));
                         })
                         .finish(),
                 ]

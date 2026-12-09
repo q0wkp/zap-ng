@@ -556,14 +556,7 @@ fn one_time_modal_steps(tour: &mut Tour) {
         WorkspaceAction::OpenFeatureIntroModal,
     )
     .shot("feature-intro")
-    .workspace("Dismiss it", WorkspaceAction::DismissFeatureIntroModal)
-    .workspace_after(
-        "Show the launch dialog",
-        WorkspaceAction::OpenWarpLaunchModal,
-        SETTLE_LONG,
-    )
-    .shot("launch-modal")
-    .press(&["escape"]);
+    .workspace("Dismiss it", WorkspaceAction::DismissFeatureIntroModal);
 }
 
 /// The whole walk, in the order the pictures are numbered.

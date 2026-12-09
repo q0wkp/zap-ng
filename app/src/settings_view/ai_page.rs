@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added settings actions for disabling providers, filtering and hiding models, Ollama context windows and the models.dev download toggle, and dropped the Windows path argument; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: added settings actions for disabling providers, filtering and hiding models, Ollama context windows and the models.dev download toggle, and dropped the Windows path argument; pointed the MCP links at ZapNG's docs and the detection feedback link at ZapNG's issue form, and removed the rules link; renamed the Warp and Zap names to ZapNG.
 
 use ::ai::api_keys::{ApiKeyManager, ApiKeys};
 use enum_iterator::all;
@@ -5899,7 +5899,10 @@ impl AgentsWidget {
                     AISettingsPageAction::OpenMCPServerCollection,
                 ),
                 FormattedTextFragment::plain_text(crate::t!("settings-ai-mcp-empty-or")),
-                FormattedTextFragment::hyperlink(crate::t!("settings-ai-mcp-empty-learn-more"), ""),
+                FormattedTextFragment::hyperlink(
+                    crate::t!("settings-ai-mcp-empty-learn-more"),
+                    crate::util::links::DocsLink::MCP_SERVERS.url(),
+                ),
             ];
 
             Container::new(
@@ -6283,7 +6286,7 @@ impl AIInputWidget {
                 FormattedTextFragment::plain_text(crate::t!("settings-ai-incorrect-detection")),
                 FormattedTextFragment::hyperlink(
                     crate::t!("settings-ai-let-us-know"),
-                    "https://warpdotdev.typeform.com/to/offrTIpq",
+                    crate::util::links::feedback_form_url(),
                 ),
             ];
 
@@ -6342,7 +6345,7 @@ impl AIInputWidget {
                     )),
                     FormattedTextFragment::hyperlink(
                         crate::t!("settings-ai-let-us-know"),
-                        "https://warpdotdev.typeform.com/to/offrTIpq",
+                        crate::util::links::feedback_form_url(),
                     ),
                 ]
             });
@@ -6452,7 +6455,10 @@ impl SettingsWidget for MCPServersWidget {
                 "Add MCP servers to extend the ZapNG Agent's capabilities. \
             MCP servers expose data sources or tools to agents through a standardized interface, essentially acting like plugins. ",
             ),
-            FormattedTextFragment::hyperlink(crate::t!("common-learn-more"), ""),
+            FormattedTextFragment::hyperlink(
+                crate::t!("common-learn-more"),
+                crate::util::links::DocsLink::MCP_SERVERS.url(),
+            ),
         ];
 
         let description = Container::new(
@@ -6500,7 +6506,8 @@ impl SettingsWidget for MCPServersWidget {
                                 )),
                                 FormattedTextFragment::hyperlink(
                                     crate::t!("settings-ai-file-based-mcp-supported-providers"),
-                                    "",
+                                    crate::util::links::DocsLink::MCP_SERVERS_FROM_OTHER_AGENTS
+                                        .url(),
                                 ),
                             ]
                         });
@@ -6591,13 +6598,9 @@ impl SettingsWidget for RulesWidget {
             app,
         );
 
-        let rules_description = vec![
-            FormattedTextFragment::plain_text(format!(
-                "{} ",
-                crate::t!("settings-ai-rules-description")
-            )),
-            FormattedTextFragment::hyperlink(crate::t!("settings-ai-learn-more"), ""),
-        ];
+        let rules_description = vec![FormattedTextFragment::plain_text(crate::t!(
+            "settings-ai-rules-description"
+        ))];
         let description = Container::new(
             FormattedTextElement::new(
                 FormattedText::new([FormattedTextLine::Line(rules_description)]),

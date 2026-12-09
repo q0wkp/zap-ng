@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: pointed the learn-more button at ZapNG's docs.
+
 //! One-time inline banner shown to users who had previously opted into the now-deprecated
 //! tmux-based SSH warpification flow. It explains that tmux SSH warpification has been turned
 //! off in favor of Warp's SSH extension (remote server) and links to the docs.
@@ -17,7 +22,6 @@ use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View
 
 use crate::Appearance;
 use crate::terminal::model::session::SessionId;
-use crate::terminal::warpify::render::SSH_DOCS_URL;
 use crate::ui_components::icons::Icon;
 
 #[derive(Clone, Debug)]
@@ -189,7 +193,7 @@ impl TypedActionView for SshTmuxDeprecationBanner {
                 ctx.emit(SshTmuxDeprecationBannerEvent::Dismissed);
             }
             SshTmuxDeprecationBannerAction::LearnMore => {
-                ctx.open_url(SSH_DOCS_URL);
+                ctx.open_url(&crate::util::links::DocsLink::WARPIFY_SSH.url());
                 ctx.emit(SshTmuxDeprecationBannerEvent::Dismissed);
             }
         }

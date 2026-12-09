@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the Windows modal handling and the background blur texture parameter; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows modal handling and the background blur texture parameter; ignored an empty URL in open_url; renamed the Warp and Zap names to ZapNG.
 
 use std::any::{Any, TypeId};
 use std::cell::{RefCell, RefMut};
@@ -4782,8 +4782,15 @@ impl AppContext {
     }
 
     /// Opens the given URL in the default application configured to handle the URL.
+    ///
+    /// An empty URL is not passed on: the system has nothing to open for it, and macOS answers
+    /// with an error dialog (-50).
     pub fn open_url(&self, url: &str) {
         let effective_url = (self.before_open_url_callback)(url, self);
+        if effective_url.trim().is_empty() {
+            log::warn!("Not opening an empty URL");
+            return;
+        }
         self.platform_delegate.open_url(&effective_url);
     }
 

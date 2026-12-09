@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: left the new-tab menu binding to the default CLI agent when one is set; renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: left the new-tab menu binding to the default CLI agent when one is set; pointed the documentation menu item at ZapNG's docs and removed the Slack and privacy policy items; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Cow;
 use std::fs::File;
@@ -202,12 +202,6 @@ fn make_new_app_menu(ctx: &AppContext) -> Menu {
     {
         menu_items.push(MenuItem::Services);
     }
-
-    menu_items.push(MenuItem::Separator);
-    menu_items.push(link_menu_item(
-        crate::t!("app-menu-privacy-policy"),
-        links::PRIVACY_POLICY_URL.into(),
-    ));
 
     let debug_menu_items = debug_menu_items();
     if !debug_menu_items.is_empty() {
@@ -893,15 +887,11 @@ fn make_new_help_menu() -> Menu {
             feedback_menu_item(),
             link_menu_item(
                 crate::t!("app-menu-warp-documentation"),
-                links::USER_DOCS_URL.into(),
+                links::DocsLink::INDEX.url().into(),
             ),
             link_menu_item(
                 crate::t!("app-menu-github-issues"),
                 links::GITHUB_ISSUES_URL.into(),
-            ),
-            link_menu_item(
-                crate::t!("app-menu-warp-slack-community"),
-                links::SLACK_URL.into(),
             ),
         ],
     )

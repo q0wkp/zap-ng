@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the learn-more button; renamed the Warp and Zap names to ZapNG.
 
 use std::sync::Arc;
 
@@ -24,7 +24,6 @@ use crate::util::openable_file_type::OpenableFileType;
 #[derive(Clone, Copy, Debug)]
 pub enum OpenInWarpBannerAction {
     OpenFile,
-    LearnMore,
     Close,
 }
 
@@ -33,7 +32,6 @@ pub struct OpenInWarpBannerState {
     pub target: OpenablePath,
     pub session: Arc<Session>,
     open_button_mouse_state: MouseStateHandle,
-    learn_more_button_mouse_state: MouseStateHandle,
     close_button_mouse_state: MouseStateHandle,
 }
 
@@ -44,7 +42,6 @@ impl OpenInWarpBannerState {
             target: openable_path,
             session,
             open_button_mouse_state: Default::default(),
-            learn_more_button_mouse_state: Default::default(),
             close_button_mouse_state: Default::default(),
         }
     }
@@ -103,18 +100,6 @@ pub fn render_open_in_warp_banner(
         variant: InlineBannerTextButtonVariant::Primary,
     };
 
-    let learn_more_button = InlineBannerTextButton {
-        text: crate::t!("common-learn-more"),
-        text_color: appearance.theme().active_ui_text_color().into_solid(),
-        button_state: InlineBannerButtonState {
-            on_click_event: TerminalAction::OpenInWarpBanner(OpenInWarpBannerAction::LearnMore),
-            mouse_state_handle: state.learn_more_button_mouse_state.clone(),
-        },
-        font: Default::default(),
-        position_id: None,
-        variant: InlineBannerTextButtonVariant::Secondary,
-    };
-
     let close_button = InlineBannerCloseButton(InlineBannerButtonState {
         on_click_event: TerminalAction::OpenInWarpBanner(OpenInWarpBannerAction::Close),
         mouse_state_handle: state.close_button_mouse_state.clone(),
@@ -127,7 +112,7 @@ pub fn render_open_in_warp_banner(
         appearance,
         InlineBannerContent {
             title,
-            buttons: vec![open_button, learn_more_button],
+            buttons: vec![open_button],
             close_button: Some(close_button),
             ..Default::default()
         },

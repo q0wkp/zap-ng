@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: removed the learn-more action; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -35,9 +35,6 @@ use crate::util::openable_file_type::{
 #[cfg(test)]
 #[path = "open_in_warp_tests.rs"]
 mod tests;
-
-const LEARN_MORE_MARKDOWN_URL: &str = "";
-const LEARN_MORE_CODE_URL: &str = "";
 
 /// A path to a file that can be opened in Warp, along with its type.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,16 +185,6 @@ impl TerminalView {
                     ctx.notify();
                 }
             }
-            OpenInWarpBannerAction::LearnMore => {
-                if let Some(banner_state) = &self.inline_banners_state.open_in_warp_banner {
-                    let url = if renders_in_warp_notebook_viewer(&banner_state.target.path) {
-                        LEARN_MORE_MARKDOWN_URL
-                    } else {
-                        LEARN_MORE_CODE_URL
-                    };
-                    ctx.open_url(url);
-                }
-            }
             OpenInWarpBannerAction::Close => {
                 if let Some(banner_state) = self.inline_banners_state.open_in_warp_banner.take() {
                     self.close_open_in_warp_banner(banner_state.id);
@@ -246,13 +233,6 @@ impl TerminalView {
             OpenInWarpBannerAction::Close => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
                     crate::t!("terminal-open-in-zapng-a11y-close"),
-                    WarpA11yRole::UserAction,
-                ))
-            }
-            OpenInWarpBannerAction::LearnMore => {
-                ActionAccessibilityContent::Custom(AccessibilityContent::new(
-                    crate::t!("common-learn-more"),
-                    crate::t!("terminal-open-in-zapng-a11y-learn-more"),
                     WarpA11yRole::UserAction,
                 ))
             }
