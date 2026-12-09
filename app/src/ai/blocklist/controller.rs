@@ -475,11 +475,18 @@ struct PendingHarnessStart {
     working_dir: std::path::PathBuf,
     is_queued_prompt: bool,
     /// The summary stream this start waits for; `None` only between inserting the entry and
-    /// sending the summary request.
+    /// sending the summary request, or for a start deferred until its pane is back.
     summary_stream_id: Option<ResponseStreamId>,
     /// Completed compactions when the summary was requested, so success can be told apart
     /// from a failed or cancelled summary.
     completed_compactions_before: usize,
+    /// The handover already computed for a start deferred until the pane's update returns.
+    /// Compaction starts leave this `None` and compute it when the summary commits.
+    handover: Option<String>,
+    /// Whether this start waits for its terminal pane to come back from being updated. A
+    /// prompt fired from inside the pane's update (a steered or queued prompt does) cannot
+    /// resolve the pane then; the start runs on the next turn of the event loop.
+    waiting_for_pane: bool,
 }
 
 /// Who cancels a conversation's turn.
@@ -940,6 +947,8 @@ impl BlocklistAIController {
                         is_queued_prompt,
                         summary_stream_id: None,
                         completed_compactions_before: completed_before,
+                        handover: None,
+                        waiting_for_pane: false,
                     },
                 );
                 match self.send_byop_compaction(conversation_id, ctx) {
@@ -1062,6 +1071,49 @@ impl BlocklistAIController {
         is_queued_prompt: bool,
         ctx: &mut ModelContext<Self>,
     ) -> bool {
+        if self.resolve_terminal_view(ctx).is_none() {
+            // A prompt fired from inside the pane's update (a steered or queued prompt does)
+            // cannot resolve the pane: the framework takes the view out of its window while it
+            // is being updated. Wait for that update to return and start the run then, instead
+            // of reporting the live pane as gone and dropping the prompt.
+            self.defer_harness_start_until_the_pane_returns(
+                conversation_id,
+                target,
+                previous,
+                prompt,
+                handover,
+                working_dir,
+                is_queued_prompt,
+                ctx,
+            );
+            return true;
+        }
+        self.start_external_harness_now(
+            conversation_id,
+            target,
+            previous,
+            prompt,
+            handover,
+            working_dir,
+            is_queued_prompt,
+            ctx,
+        );
+        true
+    }
+
+    /// Runs a harness start whose pane was resolvable, reporting a failure synchronously.
+    #[allow(clippy::too_many_arguments)]
+    fn start_external_harness_now(
+        &mut self,
+        conversation_id: AIConversationId,
+        target: Harness,
+        previous: Option<Harness>,
+        prompt: String,
+        handover: Option<String>,
+        working_dir: std::path::PathBuf,
+        is_queued_prompt: bool,
+        ctx: &mut ModelContext<Self>,
+    ) {
         let Some(terminal_view) = self.resolve_terminal_view(ctx) else {
             let error = crate::t!("agent-harness-pane-gone");
             self.handle_harness_start_failure(
@@ -1072,7 +1124,7 @@ impl BlocklistAIController {
                 &error,
                 ctx,
             );
-            return true;
+            return;
         };
 
         let start = AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
@@ -1102,7 +1154,60 @@ impl BlocklistAIController {
                 );
             }
         }
-        true
+    }
+
+    /// Holds a harness start until the pane's current update returns, then starts it.
+    ///
+    /// Prompt delivery can run from inside the terminal view's update. The framework takes a
+    /// view out of its window while it is being updated, so the pane cannot be resolved then
+    /// even though it is alive. The pending entry also makes a prompt that arrives in the same
+    /// interval join this start rather than starting a second run.
+    #[allow(clippy::too_many_arguments)]
+    fn defer_harness_start_until_the_pane_returns(
+        &mut self,
+        conversation_id: AIConversationId,
+        target: Harness,
+        previous: Option<Harness>,
+        prompt: String,
+        handover: Option<String>,
+        working_dir: std::path::PathBuf,
+        is_queued_prompt: bool,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        self.pending_harness_starts.insert(
+            conversation_id,
+            PendingHarnessStart {
+                harness: target,
+                previous,
+                prompt,
+                working_dir,
+                is_queued_prompt,
+                summary_stream_id: None,
+                completed_compactions_before: 0,
+                handover,
+                waiting_for_pane: true,
+            },
+        );
+        ctx.spawn(async {}, move |me, (), ctx| {
+            let Some(pending) = me.pending_harness_starts.remove(&conversation_id) else {
+                return;
+            };
+            if !pending.waiting_for_pane {
+                // A compaction took the entry over while the callback was queued.
+                me.pending_harness_starts.insert(conversation_id, pending);
+                return;
+            }
+            me.start_external_harness_now(
+                conversation_id,
+                pending.harness,
+                pending.previous,
+                pending.prompt,
+                pending.handover,
+                pending.working_dir,
+                pending.is_queued_prompt,
+                ctx,
+            );
+        });
     }
 
     /// Shows a failed external start in the conversation, leaves the conversation on its previous

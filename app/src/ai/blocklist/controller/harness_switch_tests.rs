@@ -20,6 +20,57 @@ fn conversation_output(ctx: &AppContext, conversation_id: AIConversationId) -> S
 }
 
 #[test]
+fn a_start_fired_inside_the_pane_update_waits_for_the_pane() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let conversation_id = terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.bind_native_prompt_conversation(None, ctx)
+            })
+        });
+
+        // A steered or queued prompt is dispatched from inside the terminal view's update. The
+        // framework takes the view out of its window for the update, so the pane cannot be
+        // resolved then even though it is alive.
+        terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                assert!(
+                    controller.resolve_terminal_view(ctx).is_none(),
+                    "the pane should not resolve while it is being updated"
+                );
+                controller.start_external_harness(
+                    conversation_id,
+                    Harness::Claude,
+                    Some(Harness::Oz),
+                    "a prompt fired from the pane update".to_owned(),
+                    None,
+                    std::path::PathBuf::from("/repo"),
+                    true,
+                    ctx,
+                );
+            });
+        });
+
+        terminal.read(&app, |terminal, ctx| {
+            terminal.ai_controller().read(ctx, |controller, _| {
+                let pending = controller
+                    .pending_harness_starts
+                    .get(&conversation_id)
+                    .expect("the start should wait for the pane update to return");
+                assert!(pending.waiting_for_pane);
+                assert_eq!(pending.prompt, "a prompt fired from the pane update");
+            });
+        });
+        assert!(
+            !app.read(|ctx| conversation_output(ctx, conversation_id))
+                .contains("Could not start Claude Code"),
+            "the live pane must not be reported as gone"
+        );
+    });
+}
+
+#[test]
 fn a_failed_start_is_shown_and_leaves_the_conversation_on_its_agent() {
     App::test((), |mut app| async move {
         initialize_app(&mut app);
@@ -253,6 +304,8 @@ fn a_prompt_waits_until_its_compaction_stream_ends() {
                         is_queued_prompt: false,
                         summary_stream_id: Some(summary_stream.clone()),
                         completed_compactions_before: 0,
+                        handover: None,
+                        waiting_for_pane: false,
                     },
                 );
                 // A stream that is not the summary must not release the start.
