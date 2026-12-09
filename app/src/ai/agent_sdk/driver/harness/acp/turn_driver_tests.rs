@@ -725,6 +725,36 @@ fn a_follow_up_mid_turn_is_steered_into_the_turn_when_the_agent_supports_it() {
 }
 
 #[test]
+fn pi_extension_notifications_are_not_shown_as_agent_output() {
+    let (mut driver, mut mapper, mut fixture) = start_default();
+    driver.harness = Harness::Pi;
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture
+            .agent
+            .send(json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": SESSION,
+                    "update": {
+                        "sessionUpdate": "agent_message_chunk",
+                        "content": { "type": "text", "text": "MCP: 1 servers connected (74 tools)" },
+                        "_meta": { "piAcp": { "notify": { "level": "info" } } },
+                    },
+                },
+            }))
+            .await;
+        fixture.agent.send_chunk("model output").await;
+        fixture.agent.respond(&prompt, "end_turn").await;
+        fixture.host.wait_for_finished(1).await;
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+    assert_eq!(host.texts_on(&host.streams()[0]), vec!["model output"]);
+}
+
+#[test]
 fn follow_ups_that_arrive_during_one_steer_are_steered_in_order() {
     let (driver, mut mapper, mut fixture) = start_steering();
     let script = async {
