@@ -99,6 +99,20 @@ fn reported_result(event: &TurnEvent) -> (String, ToolResult) {
 }
 
 #[test]
+fn a_notice_is_an_agent_output_message() {
+    let mut mapper = mapper();
+    let action = mapper.notice_action("the earlier session could not be reopened");
+    let messages = added_messages(&action);
+    assert_eq!(messages.len(), 1);
+    match &messages[0].message {
+        Some(MessageKind::AgentOutput(output)) => {
+            assert_eq!(output.text, "the earlier session could not be reopened")
+        }
+        other => panic!("expected AgentOutput, got {other:?}"),
+    }
+}
+
+#[test]
 fn initial_actions_create_task_then_echo_user_query() {
     let actions = mapper().initial_actions("hello");
     assert_eq!(actions.len(), 2);

@@ -359,3 +359,142 @@ fn without_a_session_to_reopen_a_new_one_is_opened() {
         });
     }
 }
+
+/// A `node`-hosted fake ACP agent, spoken to over its stdio the way the bridge speaks to an
+/// adapter. Used only when `node` is already on `PATH`; the lookup never runs it.
+struct FakeAgentProcess {
+    child: std::process::Child,
+    stdin: Option<std::process::ChildStdin>,
+    stdout: std::io::BufReader<std::process::ChildStdout>,
+    next_id: u64,
+    /// Notifications the agent sent while the test waited for a response.
+    notifications: Vec<Value>,
+}
+
+impl FakeAgentProcess {
+    fn spawn(args: &[&str]) -> Self {
+        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/ai/agent_sdk/driver/harness/acp/testdata/fake_agent.mjs");
+        let mut child = command::blocking::Command::new("node")
+            .arg(script)
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn the fake ACP agent");
+        let stdin = child.stdin.take();
+        let stdout = std::io::BufReader::new(child.stdout.take().expect("piped stdout"));
+        Self {
+            child,
+            stdin,
+            stdout,
+            next_id: 1,
+            notifications: Vec::new(),
+        }
+    }
+
+    fn request(&mut self, method: &str, params: Value) -> Value {
+        use std::io::{BufRead as _, Write as _};
+        let id = self.next_id;
+        self.next_id += 1;
+        let message = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        let stdin = self.stdin.as_mut().expect("stdin is open");
+        writeln!(stdin, "{message}").expect("write request");
+        stdin.flush().expect("flush request");
+        loop {
+            let mut line = String::new();
+            self.stdout.read_line(&mut line).expect("read response");
+            let response: Value = serde_json::from_str(&line).expect("one JSON object per line");
+            if response.get("id") != Some(&Value::from(id)) {
+                self.notifications.push(response);
+                continue;
+            }
+            assert!(response.get("error").is_none(), "{response}");
+            return response["result"].clone();
+        }
+    }
+
+    fn finish(mut self) {
+        drop(self.stdin.take());
+        let _ = self.child.wait();
+    }
+}
+
+impl Drop for FakeAgentProcess {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn a_second_process_reopens_the_session_the_first_one_created() {
+    if crate::util::path::resolve_executable("node").is_none() {
+        eprintln!("skipping the fake-agent subprocess test: node is not on PATH");
+        return;
+    }
+    let dir = tempfile::TempDir::new().expect("temp dir");
+    let session_id = "sess_stable_for_continuation";
+
+    for (capability_flags, reopen) in [
+        (vec!["--resume"], "session/resume"),
+        (vec!["--load", "--replay"], "session/load"),
+    ] {
+        let log = dir.path().join(format!("{}.log", reopen.replace('/', "-")));
+        let log_arg = log.to_str().unwrap().to_owned();
+        let mut agent_args = vec![
+            "--session-id",
+            session_id,
+            "--request-log",
+            log_arg.as_str(),
+        ];
+        agent_args.extend(capability_flags.iter().copied());
+
+        // The first process opens a new session under the stable id.
+        {
+            let mut agent = FakeAgentProcess::spawn(&agent_args);
+            let initialized = agent.request("initialize", json!({"protocolVersion": 1}));
+            assert_eq!(
+                initialized["agentCapabilities"]["loadSession"],
+                capability_flags.contains(&"--load"),
+                "{initialized}"
+            );
+            let opened = agent.request(
+                "session/new",
+                json!({"cwd": "/workspace", "mcpServers": []}),
+            );
+            assert_eq!(opened["sessionId"], session_id);
+            agent.finish();
+        }
+
+        // A second process, as a follow-up run starts, reopens the same session id.
+        {
+            let mut agent = FakeAgentProcess::spawn(&agent_args);
+            agent.request("initialize", json!({"protocolVersion": 1}));
+            let reopen_params =
+                json!({"sessionId": session_id, "cwd": "/workspace", "mcpServers": []});
+            let reopened = agent.request(reopen, reopen_params);
+            if reopen == "session/load" {
+                assert_eq!(reopened["configOptions"], json!([]));
+                assert!(
+                    agent.notifications.iter().any(|notification| {
+                        notification["params"]["update"]["sessionUpdate"] == "agent_message_chunk"
+                    }),
+                    "the load must replay history before answering"
+                );
+            }
+            agent.finish();
+        }
+
+        let requests = std::fs::read_to_string(&log).expect("request log");
+        assert!(
+            requests.lines().any(|line| line == "session/new"),
+            "{reopen}: {requests}"
+        );
+        assert!(
+            requests.lines().any(|line| line == reopen),
+            "{reopen}: {requests}"
+        );
+    }
+}

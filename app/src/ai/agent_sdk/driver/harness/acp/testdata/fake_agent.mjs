@@ -5,18 +5,43 @@
 // client fs write + read round trip -> think tool call -> edit tool call with a diff -> final
 // message -> `end_turn`.
 //
-// Usage: node fake_agent.mjs [--delay-ms N] [--fail]
+// Usage: node fake_agent.mjs [--delay-ms N] [--fail] [--session-id ID] [--resume] [--load]
+//                           [--replay] [--request-log PATH] [--steering]
+//
+// The resume flags make the agent announce `sessionCapabilities.resume` / `loadSession` and
+// answer `session/resume` / `session/load`; `--replay` sends the loaded history as
+// `session/update` notifications before answering `session/load`. With `--request-log`, each
+// method the agent is asked to run is appended to that file, so a test can tell which method a
+// second process used to reopen the session. The session id is stable when one is passed in,
+// which is what lets a second process prove it reopened the same session.
+import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
-const delayMs = Number(args[args.indexOf("--delay-ms") + 1]) || 150;
+function flagValue(name) {
+  const index = args.indexOf(name);
+  return index === -1 ? undefined : args[index + 1];
+}
+const delayMs = Number(flagValue("--delay-ms")) || 150;
 const shouldFail = args.includes("--fail");
+const resumeSupported = args.includes("--resume");
+const loadSupported = args.includes("--load");
+const replayOnLoad = args.includes("--replay");
+const steeringSupported = args.includes("--steering");
+const requestLog = flagValue("--request-log") ?? process.env.FAKE_ACP_REQUEST_LOG;
+const stableSessionId =
+  flagValue("--session-id") ?? process.env.FAKE_ACP_SESSION_ID ?? `sess_${Date.now()}`;
 
 let nextId = 1;
 const pending = new Map();
 let sessionId = null;
+
+function logRequest(method) {
+  if (!requestLog) return;
+  appendFileSync(requestLog, `${method}\n`);
+}
 
 function send(message) {
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
@@ -171,17 +196,61 @@ async function runTurn(prompt) {
 }
 
 async function handleRequest(message) {
+  logRequest(message.method);
   switch (message.method) {
     case "initialize":
       return {
         protocolVersion: 1,
-        agentCapabilities: { loadSession: false, promptCapabilities: { image: false } },
+        agentCapabilities: {
+          loadSession: loadSupported,
+          promptCapabilities: { image: false },
+          sessionCapabilities: resumeSupported ? { resume: {} } : {},
+        },
+        _meta: { steering: { supported: steeringSupported } },
         agentInfo: { name: "fake-acp-agent", title: "Fake ACP Agent", version: "0.1.0" },
         authMethods: [],
       };
     case "session/new":
-      sessionId = `sess_${Date.now()}`;
+      sessionId = stableSessionId;
       return { sessionId };
+    case "session/resume": {
+      if (!resumeSupported) {
+        throw { code: -32601, message: "Method session/resume not supported" };
+      }
+      if (message.params?.sessionId !== stableSessionId) {
+        throw { code: -32002, message: `Unknown session ${message.params?.sessionId}` };
+      }
+      sessionId = stableSessionId;
+      return { configOptions: [] };
+    }
+    case "session/load": {
+      if (!loadSupported) {
+        throw { code: -32601, message: "Method session/load not supported" };
+      }
+      if (message.params?.sessionId !== stableSessionId) {
+        throw { code: -32002, message: `Unknown session ${message.params?.sessionId}` };
+      }
+      sessionId = stableSessionId;
+      if (replayOnLoad) {
+        // A real adapter replays the whole history as notifications before it answers.
+        notify("session/update", {
+          sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            messageId: "replayed-1",
+            content: { type: "text", text: "an earlier answer from the replayed history" },
+          },
+        });
+        notify("session/update", {
+          sessionId,
+          update: {
+            sessionUpdate: "agent_thought_chunk",
+            content: { type: "text", text: "an earlier thought from the replayed history" },
+          },
+        });
+      }
+      return { configOptions: [] };
+    }
     case "session/prompt":
       return runTurn(message.params.prompt ?? []);
     case "session/cancel":
