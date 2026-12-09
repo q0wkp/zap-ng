@@ -39,6 +39,7 @@ use warp_multi_agent_api::{ClientAction, Task, ToolType, message};
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{
     AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity, WeakViewHandle,
+    WindowId,
 };
 
 use self::response_stream::{
@@ -387,6 +388,8 @@ pub struct BlocklistAIController {
 
     /// The ID of the terminal surface this controller is associated with.
     terminal_surface_id: EntityId,
+    /// The window the terminal surface belongs to.
+    terminal_window_id: WindowId,
     /// The pane's terminal view, used to host an external agent run in that pane.
     terminal_view: WeakViewHandle<TerminalView>,
 
@@ -564,6 +567,7 @@ impl BlocklistAIController {
         active_session: ModelHandle<ActiveSession>,
         terminal_model: Arc<FairMutex<TerminalModel>>,
         terminal_surface_id: EntityId,
+        terminal_window_id: WindowId,
         terminal_view: WeakViewHandle<TerminalView>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
@@ -800,6 +804,7 @@ impl BlocklistAIController {
             terminal_model,
             in_flight_response_streams: PendingResponseStreams::new(),
             terminal_surface_id,
+            terminal_window_id,
             terminal_view,
             should_refresh_available_llms_on_stream_finish: false,
             shared_session_state: shared_session::SharedSessionState::default(),
@@ -1009,7 +1014,13 @@ impl BlocklistAIController {
         is_queued_prompt: bool,
         ctx: &mut ModelContext<Self>,
     ) -> bool {
-        let Some(terminal_view) = self.terminal_view.upgrade(ctx) else {
+        // The weak handle can be marked dropped while the view is still in its window (a view
+        // that was temporarily moved, for example), so fall back to looking the surface up by id
+        // before reporting its pane gone.
+        let terminal_view = self.terminal_view.upgrade(ctx).or_else(|| {
+            ctx.view_with_id::<TerminalView>(self.terminal_window_id, self.terminal_surface_id)
+        });
+        let Some(terminal_view) = terminal_view else {
             let error = crate::t!("agent-harness-pane-gone");
             self.handle_harness_start_failure(
                 conversation_id,
