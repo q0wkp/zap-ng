@@ -1118,11 +1118,11 @@ pub fn test_agent_choice_default_agent_setting() -> Builder {
         .with_step(
             warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab(0),
         )
-        // The default-agent dropdown is part of the Agents widget, which lives on the Agents
-        // settings page (Profiles), not on the ZapNG Agent page.
-        .with_step(open_settings_page(SettingsSection::AgentProfiles))
+        // The default-agent dropdown is the first row of the ZapNG Agent page, so searching from
+        // that page must find it there (it is no longer part of the Agent Profiles page).
+        .with_step(open_settings_page(SettingsSection::WarpAgent))
         .with_step(type_settings_search("default agent"))
-        .with_step(assert_settings_section(SettingsSection::AgentProfiles))
+        .with_step(assert_settings_section(SettingsSection::WarpAgent))
         .with_step(assert_settings_widget_rendered(
             agent_harness_default_widget_id(),
             true,

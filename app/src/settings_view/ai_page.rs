@@ -797,7 +797,7 @@ impl AISettingsPageView {
             });
         }
 
-        let default_agent_dropdown = AgentsWidget::create_default_agent_dropdown(ctx);
+        let default_agent_dropdown = DefaultAgentWidget::create_default_agent_dropdown(ctx);
         {
             let current = *AISettings::as_ref(ctx).agent_harness_default.value();
             default_agent_dropdown.update(ctx, |dropdown, ctx| {
@@ -1965,6 +1965,7 @@ impl AISettingsPageView {
             None => {
                 // Full page: all widgets (legacy behavior)
                 widgets.push(Box::new(ZapNGAgentHeaderWidget));
+                widgets.push(Box::new(DefaultAgentWidget));
                 if should_show_usage_widget {
                     widgets.push(Box::new(UsageWidget::default()));
                 }
@@ -2006,7 +2007,8 @@ impl AISettingsPageView {
                 widgets.push(Box::new(OtherAIWidget::default()));
             }
             Some(AISubpage::WarpAgent) => {
-                // Oz page: header + Active AI + Input + Other
+                // Oz page: default agent + header + Active AI + Input + Other
+                widgets.push(Box::new(DefaultAgentWidget));
                 widgets.push(Box::new(ZapNGAgentHeaderWidget));
                 if ai_settings
                     .intelligent_autosuggestions_enabled_internal
@@ -5143,6 +5145,69 @@ impl SettingsWidget for ActiveAIWidget {
     }
 }
 
+/// The Default agent setting: which agent a new conversation starts on. It is the first row of
+/// the ZapNG Agent page. Its storage stays the `AgentHarnessDefault` setting in the AI settings
+/// (`zap-ng.toml`); only where the control is rendered changed.
+#[derive(Default)]
+struct DefaultAgentWidget;
+
+impl SettingsWidget for DefaultAgentWidget {
+    type View = AISettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "default agent agent harness claude codex oz ask every time"
+    }
+
+    fn render(
+        &self,
+        view: &Self::View,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        let ai_settings = AISettings::as_ref(app);
+        let is_any_ai_enabled = ai_settings.is_any_ai_enabled(app);
+        Container::new(render_dropdown_item(
+            appearance,
+            &crate::t!("settings-ai-default-agent"),
+            Some(&crate::t!("settings-ai-default-agent-description")),
+            None,
+            LocalOnlyIconState::for_setting(
+                AgentHarnessDefault::storage_key(),
+                AgentHarnessDefault::sync_to_cloud(),
+                &mut view.local_only_icon_tooltip_states.borrow_mut(),
+                app,
+            ),
+            (!is_any_ai_enabled).then(|| appearance.theme().disabled_ui_text_color()),
+            &view.default_agent_dropdown,
+        ))
+        .with_margin_bottom(8.)
+        .finish()
+    }
+}
+
+impl DefaultAgentWidget {
+    fn create_default_agent_dropdown(
+        ctx: &mut ViewContext<AISettingsPageView>,
+    ) -> ViewHandle<Dropdown<AISettingsPageAction>> {
+        let items: Vec<DropdownItem<AISettingsPageAction>> = AgentHarnessDefault::iter()
+            .map(|agent| {
+                DropdownItem::new(
+                    agent.display_name(),
+                    AISettingsPageAction::SetDefaultAgent(agent),
+                )
+            })
+            .collect();
+        ctx.add_typed_action_view(|ctx| {
+            let mut dropdown = Dropdown::new(ctx);
+            dropdown.set_top_bar_max_width(AI_SETTINGS_DROPDOWN_WIDTH);
+            dropdown.set_menu_width(AI_SETTINGS_DROPDOWN_WIDTH, ctx);
+            dropdown.set_menu_max_height(AI_SETTINGS_DROPDOWN_MAX_HEIGHT, ctx);
+            dropdown.add_items(items, ctx);
+            dropdown
+        })
+    }
+}
+
 #[derive(Default)]
 struct AgentsWidget {
     show_in_prompt_checkbox: MouseStateHandle,
@@ -5153,9 +5218,9 @@ impl SettingsWidget for AgentsWidget {
 
     fn search_terms(&self) -> &str {
         if MCPServersWidget::should_show_mcp() {
-            "ai a.i. agent autonomy profiles allowlist denylist autoexecute permissions models llms planning mcp server claude code codex default agent harness ask every time"
+            "ai a.i. agent autonomy profiles allowlist denylist autoexecute permissions models llms planning mcp server claude code codex"
         } else {
-            "ai a.i. agent autonomy profiles allowlist denylist autoexecute permissions models llms planning claude code codex default agent harness ask every time"
+            "ai a.i. agent autonomy profiles allowlist denylist autoexecute permissions models llms planning claude code codex"
         }
     }
 
@@ -5169,25 +5234,6 @@ impl SettingsWidget for AgentsWidget {
         let is_any_ai_enabled = ai_settings.is_any_ai_enabled(app);
 
         let mut column = Flex::column();
-
-        column.add_child(
-            Container::new(render_dropdown_item(
-                appearance,
-                &crate::t!("settings-ai-default-agent"),
-                Some(&crate::t!("settings-ai-default-agent-description")),
-                None,
-                LocalOnlyIconState::for_setting(
-                    AgentHarnessDefault::storage_key(),
-                    AgentHarnessDefault::sync_to_cloud(),
-                    &mut view.local_only_icon_tooltip_states.borrow_mut(),
-                    app,
-                ),
-                (!is_any_ai_enabled).then(|| appearance.theme().disabled_ui_text_color()),
-                &view.default_agent_dropdown,
-            ))
-            .with_margin_bottom(8.)
-            .finish(),
-        );
 
         if FeatureFlag::ProfilesDesignRevamp.is_enabled() {
             column.add_child(
@@ -5234,27 +5280,6 @@ impl SettingsWidget for AgentsWidget {
 }
 
 impl AgentsWidget {
-    fn create_default_agent_dropdown(
-        ctx: &mut ViewContext<AISettingsPageView>,
-    ) -> ViewHandle<Dropdown<AISettingsPageAction>> {
-        let items: Vec<DropdownItem<AISettingsPageAction>> = AgentHarnessDefault::iter()
-            .map(|agent| {
-                DropdownItem::new(
-                    agent.display_name(),
-                    AISettingsPageAction::SetDefaultAgent(agent),
-                )
-            })
-            .collect();
-        ctx.add_typed_action_view(|ctx| {
-            let mut dropdown = Dropdown::new(ctx);
-            dropdown.set_top_bar_max_width(AI_SETTINGS_DROPDOWN_WIDTH);
-            dropdown.set_menu_width(AI_SETTINGS_DROPDOWN_WIDTH, ctx);
-            dropdown.set_menu_max_height(AI_SETTINGS_DROPDOWN_MAX_HEIGHT, ctx);
-            dropdown.add_items(items, ctx);
-            dropdown
-        })
-    }
-
     fn render_profiles_section(
         &self,
         view: &AISettingsPageView,
@@ -7011,7 +7036,7 @@ pub fn cli_agent_settings_widget_id() -> &'static str {
 /// The widget that holds the default-agent setting, for integration tests that check it rendered.
 #[cfg(not(target_family = "wasm"))]
 pub fn agent_harness_default_widget_id() -> &'static str {
-    AgentsWidget::static_widget_id()
+    DefaultAgentWidget::static_widget_id()
 }
 fn cli_agent_widgets() -> Vec<Box<dyn SettingsWidget<View = AISettingsPageView>>> {
     vec![
