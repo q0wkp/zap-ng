@@ -351,7 +351,7 @@ impl TestDriver {
         self.finalize_recording(&mut step_data_map).await;
         false
     }
-    fn configure_capture_recording(&self, app: &mut App, step_data_map: &mut StepDataMap) {
+    fn configure_capture_recording(&mut self, app: &mut App, step_data_map: &mut StepDataMap) {
         #[cfg(not(feature = "integration_tests"))]
         let _ = app;
         let test_artifacts = TestArtifacts::new(&self.test_name);
@@ -359,6 +359,8 @@ impl TestDriver {
             "Test artifacts directory: {}",
             test_artifacts.dir().display()
         );
+        self.test_setup
+            .set_artifacts_dir(test_artifacts.dir().to_path_buf());
         step_data_map.insert(ARTIFACTS_KEY, test_artifacts);
         step_data_map.insert(VIDEO_RECORDER_KEY, VideoRecorder::new());
         step_data_map.insert(ACTION_LOG_KEY, ActionLog::new());
@@ -504,9 +506,11 @@ impl TestDriver {
     }
 
     pub(crate) fn cleanup(&mut self) {
+        // The test's own cleanup runs first: its HOME and test directory still exist, so it can
+        // save the app's log and any file the test wrote there into the artifacts directory.
+        (self.cleanup)(&mut self.test_setup);
         self.test_setup.cleanup_env();
         self.test_setup.cleanup_dir();
-        (self.cleanup)(&mut self.test_setup);
     }
 
     fn export_runtime_tags(&self) {

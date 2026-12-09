@@ -582,7 +582,9 @@ impl LongRunningCommandSubmissionMode {
 pub enum AgentHarnessDefault {
     /// ZapNG's own agent.
     #[default]
-    Oz,
+    #[serde(rename = "zapng")]
+    #[schemars(rename = "zapng")]
+    ZapNG,
     /// Claude Code over the Agent Client Protocol.
     Claude,
     /// Codex over the Agent Client Protocol.
@@ -606,7 +608,7 @@ impl AgentHarnessDefault {
     /// Display name for the settings dropdown.
     pub fn display_name(self) -> String {
         match self {
-            AgentHarnessDefault::Oz => crate::t!("settings-ai-default-agent-oz"),
+            AgentHarnessDefault::ZapNG => crate::t!("settings-ai-default-agent-oz"),
             AgentHarnessDefault::Claude => crate::t!("settings-ai-default-agent-claude"),
             AgentHarnessDefault::Codex => crate::t!("settings-ai-default-agent-codex"),
             AgentHarnessDefault::AskEveryTime => crate::t!("settings-ai-default-agent-ask"),

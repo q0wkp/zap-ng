@@ -5,7 +5,8 @@
 //! is only shown while a switch is pending and until it is dismissed or the new agent starts.
 
 use warpui::elements::{
-    ChildView, Container, CrossAxisAlignment, Flex, MainAxisSize, ParentElement, Text,
+    ChildView, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisSize, ParentElement,
+    Radius, Text,
 };
 use warpui::{
     AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
@@ -151,6 +152,7 @@ impl View for HarnessPromptView {
             return Container::new(row.finish())
                 .with_background(appearance.theme().surface_2())
                 .with_uniform_padding(8.)
+                .with_corner_radius(CornerRadius::with_all(Radius::Pixels(8.)))
                 .finish();
         }
 
@@ -187,6 +189,7 @@ impl View for HarnessPromptView {
         Container::new(row)
             .with_background(appearance.theme().surface_2())
             .with_uniform_padding(8.)
+            .with_corner_radius(CornerRadius::with_all(Radius::Pixels(8.)))
             .finish()
     }
 }

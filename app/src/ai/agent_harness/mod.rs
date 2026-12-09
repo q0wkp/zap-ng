@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use settings::Setting;
 
@@ -40,12 +41,17 @@ use self::handover::conversation_handover;
 /// prompt and the agent's own reply have room.
 pub const HANDOVER_TOKEN_LIMIT: usize = 100_000;
 
+/// How long an interface-hosted external run stays alive after its turn. The run's ACP session
+/// must remain open to take the conversation's next prompt, and switching away ends it explicitly
+/// by closing its prompt sink; this window only reclaims a run the person left unattended.
+const INTERFACE_RUN_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+
 /// The agents a conversation can run with from the interface. Gemini and Pi stay CLI-only because
 /// the interface's setting and selector offer exactly the agents the ACP transport serves here:
 /// ZapNG's own agent, Claude Code, and Codex.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AgentHarnessChoice {
-    Oz,
+    ZapNG,
     Claude,
     Codex,
 }
@@ -62,14 +68,14 @@ pub fn should_ask_for_new_conversation(
 
 impl AgentHarnessChoice {
     pub const ALL: [AgentHarnessChoice; 3] = [
-        AgentHarnessChoice::Oz,
+        AgentHarnessChoice::ZapNG,
         AgentHarnessChoice::Claude,
         AgentHarnessChoice::Codex,
     ];
 
     pub fn harness(self) -> Harness {
         match self {
-            AgentHarnessChoice::Oz => Harness::Oz,
+            AgentHarnessChoice::ZapNG => Harness::Oz,
             AgentHarnessChoice::Claude => Harness::Claude,
             AgentHarnessChoice::Codex => Harness::Codex,
         }
@@ -77,7 +83,7 @@ impl AgentHarnessChoice {
 
     pub fn from_harness(harness: Harness) -> Option<Self> {
         match harness {
-            Harness::Oz => Some(Self::Oz),
+            Harness::Oz => Some(Self::ZapNG),
             Harness::Claude => Some(Self::Claude),
             Harness::Codex => Some(Self::Codex),
             Harness::OpenCode | Harness::Gemini | Harness::Pi | Harness::Unknown => None,
@@ -87,7 +93,7 @@ impl AgentHarnessChoice {
     /// Parses the name accepted by `/harness <agent>`.
     pub fn parse(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
-            "oz" | "zapng" | "zap-ng" => Some(Self::Oz),
+            "zapng" | "zap-ng" => Some(Self::ZapNG),
             "claude" | "claude-code" => Some(Self::Claude),
             "codex" => Some(Self::Codex),
             _ => None,
@@ -95,17 +101,21 @@ impl AgentHarnessChoice {
     }
 
     pub fn config_name(self) -> &'static str {
-        self.harness().config_name()
+        match self {
+            AgentHarnessChoice::ZapNG => "zapng",
+            AgentHarnessChoice::Claude => Harness::Claude.config_name(),
+            AgentHarnessChoice::Codex => Harness::Codex.config_name(),
+        }
     }
 
     /// The names `/harness` completes to.
     pub fn completion_names() -> [&'static str; 3] {
-        ["oz", "claude", "codex"]
+        ["zapng", "claude", "codex"]
     }
 
     pub fn from_setting(setting: AgentHarnessDefault) -> Option<Self> {
         match setting {
-            AgentHarnessDefault::Oz => Some(Self::Oz),
+            AgentHarnessDefault::ZapNG => Some(Self::ZapNG),
             AgentHarnessDefault::Claude => Some(Self::Claude),
             AgentHarnessDefault::Codex => Some(Self::Codex),
             AgentHarnessDefault::AskEveryTime => None,
@@ -391,13 +401,20 @@ impl AgentHarnessModel {
     }
 
     /// Records that the external run the conversation was on has ended because the switch to
-    /// another agent has taken effect. The CLI session stays recorded for a later resume.
+    /// another agent has taken effect, and tells its driver to shut down now. The CLI session
+    /// stays recorded for a later resume.
+    ///
+    /// The driver would otherwise keep its bridge process in the pane until the interface run's
+    /// idle window elapsed, and the next agent's preflight command would queue behind it.
     pub(crate) fn note_run_ended(
         &mut self,
         conversation_id: AIConversationId,
         harness: Harness,
         ctx: &mut ModelContext<Self>,
     ) {
+        if let Some(run) = self.runs.get(&conversation_id).cloned() {
+            run.update(ctx, |driver, _| driver.end_harness_run());
+        }
         self.note_run_finished(conversation_id, harness, ctx);
     }
 
@@ -432,6 +449,22 @@ impl AgentHarnessModel {
         self.state(conversation_id, app).running()
     }
 
+    /// Whether `driver` is still the run host of `conversation_id` and that run is the one the
+    /// conversation is on. A run that was replaced by a newer one, or ended by a switch, must not
+    /// report its result against the newer run.
+    fn is_current_run(
+        &self,
+        conversation_id: AIConversationId,
+        harness: Harness,
+        driver: &ModelHandle<AgentDriver>,
+    ) -> bool {
+        self.runs.get(&conversation_id) == Some(driver)
+            && self
+                .states
+                .get(&conversation_id)
+                .is_some_and(|state| state.running() == Some(harness))
+    }
+
     /// Builds the handover for `harness` in `conversation_id`.
     ///
     /// A harness with a recorded session here gets only the turns after the ones it saw; one with
@@ -460,6 +493,7 @@ impl AgentHarnessModel {
         &mut self,
         conversation_id: AIConversationId,
         harness: Harness,
+        previous: Option<Harness>,
         prompt: String,
         handover: Option<String>,
         working_dir: PathBuf,
@@ -492,7 +526,7 @@ impl AgentHarnessModel {
             task_id: None,
             parent_run_id: None,
             should_share: false,
-            idle_on_complete: None,
+            idle_on_complete: Some(INTERFACE_RUN_IDLE_TIMEOUT),
             secrets: Default::default(),
             selected_harness: harness,
             harness_transport: transport,
@@ -505,6 +539,7 @@ impl AgentHarnessModel {
             mcp_startup_timeout: None,
             hooks: Default::default(),
         };
+        let failure_view = terminal_view.clone();
         let terminal_driver = TerminalDriver::create_from_existing_view(terminal_view, ctx);
         let driver_handle = ctx.add_model(|ctx| {
             AgentDriver::new_with_terminal_driver(options, terminal_driver, ctx)
@@ -513,23 +548,69 @@ impl AgentHarnessModel {
         self.runs.insert(conversation_id, driver_handle.clone());
         self.note_run_started(conversation_id, harness, ctx);
 
+        let exchanges_before = BlocklistAIHistoryModel::as_ref(ctx)
+            .conversation(&conversation_id)
+            .map_or(0, |conversation| conversation.exchange_count());
         let task = Task {
-            prompt: AgentRunPrompt::Local(prompt),
+            prompt: AgentRunPrompt::Local(prompt.clone()),
             model: None,
             profile: None,
             mcp_specs: Vec::new(),
             harness: kind,
         };
+        let run_handle = driver_handle.clone();
         driver_handle.update(ctx, |driver, ctx| {
             let run = driver.run(task, ctx);
             ctx.spawn(run, move |_, result, ctx| {
-                if let Err(error) = &result {
-                    log::warn!(
-                        "External harness {harness} run in conversation {conversation_id} ended with an error: {error}"
+                // A run that a switch already ended, or a newer run replaced, no longer owns the
+                // conversation: its result must not clear the new run or report a failure on it.
+                let is_current = AgentHarnessModel::handle(ctx).update(ctx, |model, _| {
+                    model.is_current_run(conversation_id, harness, &run_handle)
+                });
+                if !is_current {
+                    log::info!(
+                        "External harness {harness} run in conversation {conversation_id} finished after it was replaced; ignoring its result"
                     );
+                    return;
                 }
+                let Err(error) = &result else {
+                    AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+                        model.note_run_finished(conversation_id, harness, ctx);
+                    });
+                    return;
+                };
+                log::warn!(
+                    "External harness {harness} run in conversation {conversation_id} ended with an error: {error}"
+                );
+                let exchanges_after = BlocklistAIHistoryModel::as_ref(ctx)
+                    .conversation(&conversation_id)
+                    .map_or(0, |conversation| conversation.exchange_count());
+                if exchanges_after > exchanges_before {
+                    // The run had already opened a turn, so this is not a failed start: do not
+                    // hand the prompt back as if nothing had been sent.
+                    AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+                        model.note_run_finished(conversation_id, harness, ctx);
+                    });
+                    return;
+                }
+                // The adapter can fail after `start_run` returned: the bridge started and the
+                // handshake then failed. Surface it the same way as a synchronous start failure,
+                // so the conversation stays on its previous agent and the prompt is not lost.
                 AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.note_run_finished(conversation_id, harness, ctx);
+                    model.note_switch_failed(conversation_id, previous, ctx);
+                });
+                let error = error.to_string();
+                let _ = failure_view.try_update(ctx, |view, ctx| {
+                    view.ai_controller().update(ctx, |controller, ctx| {
+                        controller.show_harness_start_failure(
+                            conversation_id,
+                            harness,
+                            previous,
+                            &prompt,
+                            &error,
+                            ctx,
+                        );
+                    });
                 });
             });
         });

@@ -363,18 +363,23 @@ impl AcpTurnMapper {
         self.open_message = None;
     }
 
-    /// Actions that open the conversation: create the root task and echo the user's prompt,
-    /// mirroring what the MAA server streams first.
-    pub(super) fn initial_actions(&self, prompt: &str) -> Vec<ClientAction> {
-        vec![
-            action(client_action::Action::CreateTask(CreateTask {
+    /// Actions that open the conversation: create the root task when it is still optimistic,
+    /// then echo the user's prompt, mirroring what the MAA server streams first. A conversation
+    /// ZapNG's own agent already ran in has a server-created root task: the harness joins it
+    /// instead of creating another one, which would replace the existing task and lose its
+    /// history.
+    pub(super) fn initial_actions(&self, prompt: &str, create_task: bool) -> Vec<ClientAction> {
+        let mut actions = Vec::with_capacity(2);
+        if create_task {
+            actions.push(action(client_action::Action::CreateTask(CreateTask {
                 task: Some(Task {
                     id: self.task_id.clone(),
                     ..Default::default()
                 }),
-            })),
-            self.user_query_action(prompt),
-        ]
+            })));
+        }
+        actions.push(self.user_query_action(prompt));
+        actions
     }
 
     /// Adds a short agent-authored notice to the conversation, e.g. why the earlier session

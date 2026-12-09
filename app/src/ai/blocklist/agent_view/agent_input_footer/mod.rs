@@ -53,7 +53,7 @@ use warpui::{
 
 // ZapNG Wave 7-3:`EnvironmentSelector` / `EnvironmentSelectorEvent` re-export was removed
 // with the hosted-mode footer.
-use self::harness_selector::HarnessSelector;
+use self::harness_selector::{HarnessSelector, HarnessSelectorEvent};
 pub(crate) use self::reasoning_depth_selector::{
     ReasoningDepthSelector, ReasoningDepthSelectorEvent,
 };
@@ -576,6 +576,10 @@ impl AgentInputFooter {
 
         let harness_selector = ctx.add_typed_action_view(|ctx| {
             HarnessSelector::new(menu_positioning_provider.clone(), terminal_view_id, ctx)
+        });
+        ctx.subscribe_to_view(&harness_selector, |_, _, event, ctx| {
+            let HarnessSelectorEvent::MenuVisibilityChanged { open } = event;
+            ctx.emit(AgentInputFooterEvent::HarnessSelectorMenuVisibilityChanged { open: *open });
         });
 
         // ZapNG Wave 7-3:`EnvironmentSelector` 初始化 + 订阅 + ambient_agent
@@ -2121,6 +2125,10 @@ pub enum AgentInputFooterEvent {
     TryExecuteChipCommand(PromptChipShellCommand),
     ModelSelectorOpened,
     ModelSelectorClosed,
+    /// The footer's agent selector opened or closed its menu.
+    HarnessSelectorMenuVisibilityChanged {
+        open: bool,
+    },
     ToggleInlineModelSelector {
         initial_tab: InlineModelSelectorTab,
     },
@@ -2263,6 +2271,40 @@ impl ActionButtonTheme for InstallPluginButtonTheme {
 
     fn should_opt_out_of_contrast_adjustment(&self) -> bool {
         true
+    }
+}
+
+#[cfg(any(test, feature = "integration_tests"))]
+impl AgentInputFooter {
+    /// Opens the footer's agent menu, as clicking the selector does.
+    pub fn test_open_harness_menu(&mut self, ctx: &mut ViewContext<Self>) {
+        self.harness_selector
+            .update(ctx, |selector, ctx| selector.open(ctx));
+    }
+
+    /// Picks an agent from the footer's menu, as selecting a row does.
+    pub fn test_choose_harness(
+        &mut self,
+        choice: crate::ai::agent_harness::AgentHarnessChoice,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.harness_selector.update(ctx, |selector, ctx| {
+            selector.handle_action(
+                &self::harness_selector::HarnessSelectorAction::SelectHarness(choice),
+                ctx,
+            );
+        });
+    }
+
+    pub fn test_harness_menu_open(&self, app: &warpui::AppContext) -> bool {
+        self.harness_selector
+            .read(app, |selector, _| selector.is_menu_open())
+    }
+
+    /// The label the footer's agent selector shows.
+    pub fn test_harness_label(&self, app: &warpui::AppContext) -> String {
+        self.harness_selector
+            .read(app, |selector, app| selector.test_label(app))
     }
 }
 

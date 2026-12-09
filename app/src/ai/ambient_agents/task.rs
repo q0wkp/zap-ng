@@ -177,7 +177,7 @@ impl AgentSource {
             AgentSource::Cli => "CLI".to_string(),
             AgentSource::ScheduledAgent => crate::t!("ai-ambient-source-scheduled"),
             AgentSource::Interactive => crate::t!("ai-ambient-source-local-agent"),
-            AgentSource::WebApp => "Oz".to_string(),
+            AgentSource::WebApp => "Web App".to_string(),
             AgentSource::GitHubAction => "GitHub Action".to_string(),
         }
     }

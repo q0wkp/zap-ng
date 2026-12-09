@@ -100,6 +100,15 @@ struct WaitingCommand {
     started_block_id: Option<BlockId>,
 }
 
+/// A command submitted to the session whose block has not started yet.
+struct PendingCommandStart {
+    command: String,
+    /// Whether the started block hosts an agent-view conversation's external harness. Such a
+    /// block is marked when it starts so the conversation's input keeps the keyboard.
+    hosts_conversation: bool,
+    start_tx: oneshot::Sender<Result<BlockId, AgentDriverError>>,
+}
+
 /// Manages the terminal session lifecycle for the agent driver.
 ///
 /// Responsibilities:
@@ -121,10 +130,7 @@ pub(crate) struct TerminalDriver {
     waiting_command: Option<WaitingCommand>,
 
     /// State for the pending command we're expecting to start executing.
-    /// The `String` is the expected command text, and the sender is used
-    /// to send the block ID to the waiting caller (or a shell-exit error if
-    /// the shell dies before the command starts).
-    pending_command_start: Option<(String, oneshot::Sender<Result<BlockId, AgentDriverError>>)>,
+    pending_command_start: Option<PendingCommandStart>,
 
     /// True once the shell process backing this session has exited
     /// post-bootstrap. No further commands can execute, so
@@ -300,6 +306,84 @@ impl TerminalDriver {
         });
     }
 
+    /// SIGKILLs the process group currently in the PTY's foreground, which is the command this
+    /// driver started when it is still running. Best effort: returns whether a signal was sent.
+    ///
+    /// `block_id` is the harness command the exit ladder is evicting. It is not signalled unless
+    /// that exact block is still the running one: by the time the last rung fires the old command
+    /// may have just left, and the next agent's command may already own the pane.
+    ///
+    /// Used as the last rung of the harness-exit ladder for an agent that neither leaves when its
+    /// ACP connection closes nor on the interrupt. The process group is read from the PTY rather
+    /// than guessed, and is never the shell's own group: killing that would end the user's
+    /// session. When no command block is running, the shell owns the foreground and nothing is
+    /// killed.
+    pub(super) fn force_kill_foreground_process_group(
+        &self,
+        block_id: &BlockId,
+        ctx: &mut ModelContext<Self>,
+    ) -> bool {
+        #[cfg(unix)]
+        {
+            let shell = {
+                let terminal = self.terminal_view.as_ref(ctx);
+                let model = terminal.model.lock();
+                model.shell_process_info().copied()
+            };
+            let Some(shell) = shell else {
+                return false;
+            };
+            let Some(fd) = shell.pty_leader_fd else {
+                return false;
+            };
+            let command_is_running = {
+                let terminal = self.terminal_view.as_ref(ctx);
+                let model = terminal.model.lock();
+                let block = model.block_list().active_block();
+                block.id() == block_id
+                    && (block.is_executing() || block.is_active_and_long_running())
+            };
+            let Some(foreground) = foreground_process_group(fd) else {
+                return false;
+            };
+            // The shell's own group, not just its pid: a shell that did not become a group leader
+            // shares its parent's group, and signalling that could take the app down with it.
+            // SAFETY: `getpgid` only reads scheduling metadata for `pid`; a pid that has exited
+            // returns -1, which is handled below.
+            let shell_group = unsafe { libc::getpgid(shell.pid as libc::pid_t) };
+            let shell_group = if shell_group > 0 {
+                shell_group as u32
+            } else {
+                shell.pid
+            };
+            let Some(process_group) =
+                process_group_to_force_kill(foreground, shell_group, command_is_running)
+            else {
+                return false;
+            };
+            // SAFETY: a negative pid names the process group, so this signals exactly the
+            // command in the foreground, not an unrelated process.
+            let result = unsafe { libc::kill(-(process_group as i32), libc::SIGKILL) };
+            if result == 0 {
+                log::info!(
+                    "Sent SIGKILL to the session's foreground process group {process_group}"
+                );
+                true
+            } else {
+                log::warn!(
+                    "Failed to kill the session's foreground process group {process_group}: {}",
+                    std::io::Error::last_os_error()
+                );
+                false
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = ctx;
+            false
+        }
+    }
+
     /// Return a snapshot of the block with the given ID.
     pub fn block_snapshot(&self, block_id: &BlockId, ctx: &AppContext) -> Option<SerializedBlock> {
         let terminal = self.terminal_view.as_ref(ctx);
@@ -398,6 +482,34 @@ impl TerminalDriver {
         impl Future<Output = Result<CommandHandle, AgentDriverError>> + use<>,
         AgentDriverError,
     > {
+        self.execute_command_with_role(command, false, ctx)
+    }
+
+    /// Execute the command that hosts an agent-view conversation's external harness.
+    ///
+    /// The command still runs in the session's shell, but its block is marked as the
+    /// conversation's host rather than as a user command, so the conversation's input stays
+    /// visible and keeps the keyboard while the harness runs.
+    pub(crate) fn execute_agent_view_host_command(
+        &mut self,
+        command: &str,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<
+        impl Future<Output = Result<CommandHandle, AgentDriverError>> + use<>,
+        AgentDriverError,
+    > {
+        self.execute_command_with_role(command, true, ctx)
+    }
+
+    pub(crate) fn execute_command_with_role(
+        &mut self,
+        command: &str,
+        hosts_conversation: bool,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<
+        impl Future<Output = Result<CommandHandle, AgentDriverError>> + use<>,
+        AgentDriverError,
+    > {
         // The shell process has exited, so no further commands can run in
         // this session. Fail fast with the shell-exit error so callers
         // (e.g. environment setup) report the failure instead of waiting
@@ -430,8 +542,16 @@ impl TerminalDriver {
                 exit_tx,
                 started_block_id: None,
             });
-            self.pending_command_start = Some((command_string, start_tx));
-            terminal.execute_command_or_set_pending(command, ctx);
+            self.pending_command_start = Some(PendingCommandStart {
+                command: command_string,
+                hosts_conversation,
+                start_tx,
+            });
+            if hosts_conversation {
+                terminal.execute_host_command_or_set_pending(command, ctx);
+            } else {
+                terminal.execute_agent_view_command_or_set_pending(command, ctx);
+            }
         });
 
         Ok(async move {
@@ -448,6 +568,25 @@ impl TerminalDriver {
                 command_id,
                 submitted_at,
             })
+        })
+    }
+
+    /// Runs a session notice command and waits for its block to finish, so the command slot is
+    /// free for the run's next command. Best effort: a command that does not finish within
+    /// `timeout` is logged and left to the terminal.
+    pub(crate) fn execute_notice(
+        &mut self,
+        command: &str,
+        timeout: Duration,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<impl Future<Output = Result<(), AgentDriverError>> + use<>, AgentDriverError> {
+        let start_future = self.execute_command(command, ctx)?;
+        Ok(async move {
+            let command_handle = start_future.await?;
+            if command_handle.with_timeout(timeout).await.is_err() {
+                log::warn!("A session notice did not finish in time");
+            }
+            Ok(())
         })
     }
 
@@ -666,8 +805,8 @@ impl TerminalDriver {
                 // command) with the shell-exit error so the run reports the
                 // failure instead of hanging until the sandbox is killed.
                 self.shell_exited = true;
-                if let Some((_, sender)) = self.pending_command_start.take() {
-                    let _ = sender.send(Err(self.shell_exited_error()));
+                if let Some(pending) = self.pending_command_start.take() {
+                    let _ = pending.start_tx.send(Err(self.shell_exited_error()));
                 }
                 if let Some(command) = self.waiting_command.take() {
                     let _ = command.exit_tx.send(Err(self.shell_exited_error()));
@@ -677,9 +816,9 @@ impl TerminalDriver {
                 ctx.emit(TerminalDriverEvent::SlowBootstrap);
             }
             crate::terminal::view::Event::ExecuteCommand(event) => {
-                if let Some((_expected_command, sender)) = self
+                if let Some(pending) = self
                     .pending_command_start
-                    .take_if(|(cmd, _)| *cmd == event.command)
+                    .take_if(|pending| pending.command == event.command)
                 {
                     let block_id = self.terminal_view.read(ctx, |terminal, _| {
                         terminal.model.lock().block_list().active_block_id().clone()
@@ -687,7 +826,13 @@ impl TerminalDriver {
                     if let Some(command) = self.waiting_command.as_mut() {
                         command.started_block_id = Some(block_id.clone());
                     }
-                    let _ = sender.send(Ok(block_id));
+                    self.terminal_view.update(ctx, |terminal, ctx| {
+                        terminal.mark_agent_view_command_started(ctx);
+                        if pending.hosts_conversation {
+                            terminal.hand_keyboard_to_conversation_input(ctx);
+                        }
+                    });
+                    let _ = pending.start_tx.send(Ok(block_id));
                 }
             }
             crate::terminal::view::Event::BlockCompleted { block, .. } => {
@@ -708,6 +853,54 @@ impl TerminalDriver {
             _ => (),
         }
     }
+}
+
+/// The process group in the PTY's foreground.
+///
+/// The master end answers this on the platforms this code runs on; where it does not, the slave
+/// end of the same PTY is asked instead. Any failure is "unknown" rather than a guess.
+#[cfg(unix)]
+fn foreground_process_group(fd: std::os::fd::RawFd) -> Option<libc::pid_t> {
+    // SAFETY: `tcgetpgrp` only reads terminal state for `fd`. The descriptor belongs to the live
+    // pty (the model clears it when the shell exits); a stale one makes the call fail, which is
+    // treated as "unknown".
+    let foreground = unsafe { libc::tcgetpgrp(fd) };
+    if foreground > 0 {
+        return Some(foreground);
+    }
+    // `ptsname` returns a pointer to a static buffer owned by libc; the value is copied into a
+    // path immediately and only used for this one call.
+    let name = unsafe { libc::ptsname(fd) };
+    if name.is_null() {
+        return None;
+    }
+    // SAFETY: `name` is a valid NUL-terminated string owned by libc until the next libc call that
+    // reuses its buffer. `open` only reads it.
+    let slave = unsafe { libc::open(name, libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC) };
+    if slave < 0 {
+        return None;
+    }
+    let foreground = unsafe { libc::tcgetpgrp(slave) };
+    unsafe { libc::close(slave) };
+    (foreground > 0).then_some(foreground)
+}
+
+/// The process group [`TerminalDriver::force_kill_foreground_process_group`] may signal.
+///
+/// `foreground` is the PTY's foreground process group (`tcgetpgrp`) and `shell_group` the
+/// process group the shell itself runs in. A group is killed only while a command block is
+/// running and only when it is not the shell's, so the user's session cannot be the target.
+#[cfg(unix)]
+fn process_group_to_force_kill(
+    foreground: libc::pid_t,
+    shell_group: u32,
+    command_is_running: bool,
+) -> Option<u32> {
+    if !command_is_running || foreground <= 1 {
+        return None;
+    }
+    let process_group = foreground as u32;
+    (process_group != shell_group).then_some(process_group)
 }
 
 #[cfg(test)]

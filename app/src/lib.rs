@@ -727,6 +727,13 @@ pub fn run_integration_test(driver: TestDriver) -> Result<()> {
     run_internal(launch)
 }
 
+/// Runs the ACP bridge worker. The agent driver launches it as a subcommand of the running
+/// executable, so the integration test binary (which does not run the normal app entry point)
+/// must be able to dispatch it too.
+pub fn run_acp_bridge_worker(launch_file: &std::path::Path) -> Result<()> {
+    crate::ai::agent_sdk::driver::harness::acp::run_bridge(launch_file)
+}
+
 /// The logging configuration, with the size limits `zap-ng.toml` gives.
 fn log_config(is_cli: bool, log_destination: Option<LogDestination>) -> warp_logging::LogConfig {
     let limits = settings::zap_ng_file::LogLimits::read();

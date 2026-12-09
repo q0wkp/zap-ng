@@ -5842,6 +5842,55 @@ fn exiting_agent_view_removes_empty_conversations() {
 }
 
 #[test]
+fn exiting_a_new_agent_view_unlocks_the_input_from_ai_mode() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let _agent_view = FeatureFlag::AgentView.override_enabled(true);
+
+        let terminal = add_window_with_terminal(&mut app, None);
+
+        terminal.update(&mut app, |view, ctx| {
+            view.enter_agent_view_for_new_conversation(
+                None,
+                AgentViewEntryOrigin::Input {
+                    was_prompt_autodetected: false,
+                },
+                ctx,
+            );
+        });
+        terminal.read(&app, |view, ctx| {
+            assert!(
+                view.input.as_ref(ctx).input_type(ctx).is_ai(),
+                "agent view should start in AI input mode"
+            );
+        });
+
+        terminal.update(&mut app, |view, ctx| {
+            view.handle_input_event(&InputEvent::Escape, ctx);
+        });
+
+        terminal.read(&app, |view, ctx| {
+            assert!(
+                !view.agent_view_controller().as_ref(ctx).is_active(),
+                "escape should exit the new agent view"
+            );
+            let (is_ai, is_locked) = {
+                let input = view.input.as_ref(ctx);
+                let is_ai = input.input_type(ctx).is_ai();
+                let is_locked = input
+                    .ai_input_model()
+                    .read(ctx, |model, _| model.is_input_type_locked());
+                (is_ai, is_locked)
+            };
+            assert!(
+                !is_ai || !is_locked,
+                "exiting agent view should not leave the input locked to AI"
+            );
+        });
+    })
+}
+
+#[test]
 fn ctrl_c_exit_agent_view_requires_confirmation() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);

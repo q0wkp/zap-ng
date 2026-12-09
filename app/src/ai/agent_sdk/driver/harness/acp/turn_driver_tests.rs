@@ -434,6 +434,8 @@ impl TurnHost for RecordingHost {
             stream_id,
             request_id,
             conversation_id: crate::ai::agent::conversation::AIConversationId::new(),
+            root_task_id: "root-task".to_owned(),
+            needs_create_task: false,
         })
     }
 
@@ -2219,5 +2221,39 @@ fn follow_ups_a_prompt_could_not_carry_are_steered_into_its_turn() {
         event,
         HostEvent::Cancelled { .. } | HostEvent::MarkedCancelled { .. }
     )));
+    assert!(!state.is_settling());
+}
+
+#[test]
+fn unbinding_during_a_turn_ends_the_driver_once_the_turn_finishes() {
+    let (driver, mut mapper, mut fixture) = start_default();
+    let script = async {
+        // Hold the opening turn on its first stream update, then close the controller's
+        // follow-up channel: the close lands while the turn is open, not between turns.
+        let release_apply = fixture.host.gate_next_apply();
+        fixture.follow_ups.close();
+        release_apply.send(()).unwrap();
+
+        let opening = fixture.agent.next_prompt().await;
+        fixture.agent.respond(&opening, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| {
+                events
+                    .iter()
+                    .any(|event| matches!(event, HostEvent::Stopped))
+            })
+            .await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    assert!(
+        host.events()
+            .iter()
+            .any(|event| matches!(event, HostEvent::Stopped)),
+        "the turn driver should stop once the conversation is unbound: {:?}",
+        host.events()
+    );
     assert!(!state.is_settling());
 }

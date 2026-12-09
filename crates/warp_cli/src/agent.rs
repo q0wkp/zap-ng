@@ -129,9 +129,9 @@ impl HiddenComputerUseArgs {
 /// The execution harness for an agent run.
 #[derive(Debug, Copy, Clone, ValueEnum, Eq, PartialEq, Default)]
 pub enum Harness {
-    /// Use Warp's built-in MAA infrastructure (default).
+    /// Use ZapNG's built-in agent (default).
     #[default]
-    #[value(name = "oz")]
+    #[value(name = "zapng")]
     Oz,
     /// Delegate to the `claude` CLI.
     #[value(name = "claude", alias = "claude-code")]
@@ -250,7 +250,7 @@ pub enum AgentProfileCommand {
 /// Agent-related subcommands.
 #[derive(Debug, Clone, Subcommand)]
 pub enum AgentCommand {
-    /// Run a new Oz agent.
+    /// Run a new ZapNG Agent.
     Run(Box<RunAgentArgs>),
     /// Manage agent profiles.
     #[command(subcommand)]
@@ -289,7 +289,7 @@ pub struct RunAgentArgs {
     ///
     /// When used with --prompt, the skill provides the base context and the prompt is the task.
     ///
-    /// To automate a skill on a schedule, use `oz schedule create --skill <SPEC>`.
+    /// To automate a skill on a schedule, use `zap-ng schedule create --skill <SPEC>`.
     #[arg(long = "skill", value_name = "SPEC")]
     pub skill: Option<SkillSpec>,
 
@@ -356,14 +356,19 @@ pub struct RunAgentArgs {
 
     /// Execution harness for the agent run.
     ///
-    /// "oz" (default) uses ZapNG Agent.
+    /// "zapng" (default) uses ZapNG Agent.
     /// "claude" delegates to the `claude` CLI.
-    #[arg(long = "harness", value_name = "HARNESS", default_value_t = Harness::Oz, hide = true)]
+    #[arg(
+        long = "harness",
+        value_name = "HARNESS",
+        default_value = "zapng",
+        hide = true
+    )]
     pub harness: Harness,
 
     /// How to drive a third-party harness. Unset means the harness's interactive CLI runs in the
     /// terminal session; `acp` drives the harness over the Agent Client Protocol instead. Has no
-    /// effect on the `oz` harness.
+    /// effect on the `zapng` harness.
     ///
     /// Cloud workers set this through `WARP_HARNESS_TRANSPORT` rather than the flag, so a pinned
     /// CLI predating this option ignores it instead of rejecting an unknown argument.

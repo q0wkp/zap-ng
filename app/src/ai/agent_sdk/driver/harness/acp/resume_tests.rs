@@ -488,14 +488,28 @@ fn a_second_process_reopens_the_session_the_first_one_created() {
             agent.finish();
         }
 
-        let requests = std::fs::read_to_string(&log).expect("request log");
+        let requests: Vec<Value> = std::fs::read_to_string(&log)
+            .expect("request log")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("one JSON object per line"))
+            .collect();
         assert!(
-            requests.lines().any(|line| line == "session/new"),
-            "{reopen}: {requests}"
+            requests.iter().all(|request| {
+                request["id"].as_u64().is_some()
+                    && request["method"].is_string()
+                    && request.get("params").is_some()
+            }),
+            "{reopen}: {requests:?}"
         );
         assert!(
-            requests.lines().any(|line| line == reopen),
-            "{reopen}: {requests}"
+            requests
+                .iter()
+                .any(|request| request["method"] == "session/new"),
+            "{reopen}: {requests:?}"
+        );
+        assert!(
+            requests.iter().any(|request| request["method"] == *reopen),
+            "{reopen}: {requests:?}"
         );
     }
 }

@@ -469,9 +469,16 @@ impl HarnessRunner for AcpHarnessRunner {
         let command = bridge_command(listener.launch_file(), shell_family)
             .map_err(|error| self.setup_failed(format!("{error:#}")))?;
         let terminal_driver = self.terminal_driver.clone();
+        // A runner bound to a conversation is hosted by that conversation's pane. Its bridge
+        // command must not be treated as a user command in the terminal: the conversation's
+        // input keeps the keyboard while the session runs. A CLI-only run has no conversation
+        // and keeps the ordinary terminal-command behaviour.
+        let hosts_conversation = self.conversation_id.is_some();
         let command_handle = foreground
             .spawn(move |_, ctx| {
-                terminal_driver.update(ctx, |driver, ctx| driver.execute_command(&command, ctx))
+                terminal_driver.update(ctx, |driver, ctx| {
+                    driver.execute_command_with_role(&command, hosts_conversation, ctx)
+                })
             })
             .await??
             .await?;
@@ -689,8 +696,17 @@ impl HarnessRunner for AcpHarnessRunner {
         })
         .await?;
 
+        let needs_create_task = turn.needs_create_task;
+        let mapper_task_id = if needs_create_task {
+            // A fresh conversation's optimistic root task takes this id when upgraded.
+            Uuid::new_v4().to_string()
+        } else {
+            // ZapNG's own agent already upgraded the root task; the harness's messages belong
+            // to that task and a `CreateTask` for it would replace the conversation.
+            turn.root_task_id.clone()
+        };
         let mut mapper = AcpTurnMapper::new(
-            Uuid::new_v4().to_string(),
+            mapper_task_id,
             turn.request_id.clone(),
             self.known_mcp_servers.clone(),
         );
@@ -698,7 +714,7 @@ impl HarnessRunner for AcpHarnessRunner {
         if let SessionOrigin::ResumeMissed(miss) = &origin {
             initial_actions.push(mapper.notice_action(&resume_missed_notice(miss)));
         }
-        initial_actions.extend(mapper.initial_actions(&self.user_prompt));
+        initial_actions.extend(mapper.initial_actions(&self.user_prompt, needs_create_task));
         apply_actions(
             foreground,
             &self.terminal_driver,

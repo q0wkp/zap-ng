@@ -8,6 +8,7 @@
 //! src/integration.rs and src/bin/integration.rs in order to register them
 //! to be run.
 
+mod agent_choice;
 mod agent_mode;
 mod ai_assistant;
 mod ai_document;
@@ -59,6 +60,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+pub use agent_choice::*;
 pub use agent_mode::*;
 pub use ai_assistant::*;
 pub use ai_document::*;

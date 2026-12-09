@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use futures::FutureExt as _;
 use futures::channel::oneshot;
@@ -6,15 +7,118 @@ use regex::Regex;
 use serial_test::serial;
 use warpui::App;
 
-use super::{TerminalDriver, WaitingCommand};
+use super::{PendingCommandStart, TerminalDriver, WaitingCommand};
 use crate::ai::agent_sdk::driver::AgentDriverError;
+use crate::terminal::event::BlockType;
 use crate::terminal::input::CommandExecutionSource;
 use crate::terminal::model::ansi::{Handler, PreexecValue};
 use crate::terminal::model::block::{BlockId, BlockState, SerializedBlock};
 use crate::terminal::model::secrets::set_user_and_enterprise_secret_regexes;
 use crate::terminal::view::{Event, ExecuteCommandEvent};
 use crate::test_util::add_window_with_terminal;
+use crate::test_util::terminal::add_window_with_id_and_terminal;
 use crate::test_util::terminal::initialize_app_for_terminal_view;
+
+#[test]
+fn an_agent_view_host_command_leaves_the_input_visible_and_focused() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let (window_id, terminal_view) = add_window_with_id_and_terminal(&mut app, None);
+        let input = terminal_view.read(&app, |terminal, _| terminal.input().clone());
+        let editor_id = input.read(&app, |input, _| input.editor().id());
+        let driver =
+            app.update(|ctx| TerminalDriver::create_from_existing_view(terminal_view.clone(), ctx));
+
+        terminal_view.update(&mut app, |view, _| {
+            let mut model = view.model.lock();
+            let block = model.block_list_mut().active_block_mut();
+            block.start();
+            block.set_was_long_running(AtomicBool::new(true));
+        });
+
+        let command = "integration acp-bridge --launch-file launch.json";
+        let _command = driver
+            .update(&mut app, |driver, ctx| {
+                driver.execute_agent_view_host_command(command, ctx)
+            })
+            .expect("the host command should be accepted");
+        terminal_view.update(&mut app, |_, ctx| {
+            ctx.emit(command_started_event(command));
+        });
+
+        assert!(
+            terminal_view.read(&app, |view, _| {
+                view.model
+                    .lock()
+                    .block_list()
+                    .active_block()
+                    .is_agent_view_command()
+            }),
+            "the running bridge should be marked as the conversation's host"
+        );
+        assert!(
+            terminal_view.read(&app, |view, app| {
+                view.is_input_box_visible(&view.model.lock(), app)
+            }),
+            "the conversation's input must stay visible while the harness runs"
+        );
+        assert!(
+            !terminal_view.read(&app, |view, _| view.is_long_running()),
+            "the harness must not be treated as a user long-running command"
+        );
+        assert_eq!(
+            app.focused_view_id(window_id),
+            Some(editor_id),
+            "the conversation input must keep the keyboard while the harness runs"
+        );
+    });
+}
+
+/// Every command the harness driver runs is marked as the conversation's, not as a command the
+/// person ran, so its block is not auto-attached to the agent's next request (and is not offered
+/// as history or a command suggestion). Before this, only the bridge that hosts the harness was
+/// marked; the auth preflight and the notices looked like commands the person had just run.
+#[test]
+fn a_harness_driver_command_is_not_a_user_command() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let (_, terminal_view) = add_window_with_id_and_terminal(&mut app, None);
+        let driver =
+            app.update(|ctx| TerminalDriver::create_from_existing_view(terminal_view.clone(), ctx));
+
+        terminal_view.update(&mut app, |view, _| {
+            view.model
+                .lock()
+                .block_list_mut()
+                .active_block_mut()
+                .start();
+        });
+
+        let command = "claude auth status --json";
+        let _command = driver
+            .update(&mut app, |driver, ctx| driver.execute_command(command, ctx))
+            .expect("the preflight command should be accepted");
+        terminal_view.update(&mut app, |_, ctx| {
+            ctx.emit(command_started_event(command));
+        });
+
+        terminal_view.update(&mut app, |view, _| {
+            let model = view.model.lock();
+            let block = model.block_list().active_block();
+            assert!(
+                block.is_agent_view_command(),
+                "the preflight must be marked as the harness's command"
+            );
+            match BlockType::from(block) {
+                BlockType::User(completed) => assert!(
+                    completed.was_part_of_agent_interaction,
+                    "the preflight must not be treated as a user command by context or suggestions"
+                ),
+                _ => panic!("the started block should be a user block"),
+            }
+        });
+    });
+}
 
 #[test]
 fn block_plaintext_exposes_continuation_prompt_until_preexec() {
@@ -271,7 +375,11 @@ fn shell_exit_fails_both_command_waiters() {
         let (start_tx, start_rx) = oneshot::channel();
         let (exit_tx, exit_rx) = oneshot::channel();
         driver.update(&mut app, |driver, _| {
-            driver.pending_command_start = Some(("echo ready".to_owned(), start_tx));
+            driver.pending_command_start = Some(PendingCommandStart {
+                command: "echo ready".to_owned(),
+                hosts_conversation: false,
+                start_tx,
+            });
             driver.waiting_command = Some(WaitingCommand {
                 exit_tx,
                 started_block_id: None,
@@ -290,4 +398,71 @@ fn shell_exit_fails_both_command_waiters() {
             Err(AgentDriverError::SetupCommandExitedShell { command }) if command == "echo ready"
         ));
     });
+}
+
+#[test]
+fn a_notice_command_finishes_before_the_next_command_starts() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal_view = add_window_with_terminal(&mut app, None);
+        let driver =
+            app.update(|ctx| TerminalDriver::create_from_existing_view(terminal_view.clone(), ctx));
+        let active_block_id =
+            terminal_view.read(&app, |view, _| view.model.lock().active_block_id().clone());
+
+        let notice = driver
+            .update(&mut app, |driver, ctx| {
+                driver.execute_notice(
+                    "echo 'a session notice'",
+                    std::time::Duration::from_secs(10),
+                    ctx,
+                )
+            })
+            .expect("the notice command should be accepted");
+        terminal_view.update(&mut app, |_, ctx| {
+            ctx.emit(command_started_event("echo 'a session notice'"));
+        });
+
+        let mut notice = Box::pin(notice);
+        assert!(
+            (&mut notice).now_or_never().is_none(),
+            "the notice must wait for its block to finish"
+        );
+        assert!(
+            driver
+                .update(&mut app, |driver, ctx| driver
+                    .execute_command("echo next", ctx))
+                .is_err(),
+            "the next command must not start while the notice runs"
+        );
+
+        terminal_view.update(&mut app, |_, ctx| {
+            ctx.emit(block_completed_event(active_block_id, 0));
+        });
+        notice.await.expect("the notice should finish");
+        assert!(
+            driver
+                .update(&mut app, |driver, ctx| driver
+                    .execute_command("echo next", ctx))
+                .is_ok(),
+            "the notice should release the command slot"
+        );
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_stuck_command_is_force_killed_without_touching_the_shell() {
+    use super::process_group_to_force_kill;
+
+    // The command's own process group is in the foreground: that is what the exit ladder kills.
+    assert_eq!(process_group_to_force_kill(4242, 4000, true), Some(4242));
+    // The shell itself is in the foreground, so there is no command left to kill.
+    assert_eq!(process_group_to_force_kill(4000, 4000, true), None);
+    // No command is running (the bridge already left); the shell must not be signalled.
+    assert_eq!(process_group_to_force_kill(4242, 4000, false), None);
+    // Defensive: never signal an invalid or the process-group-less id.
+    assert_eq!(process_group_to_force_kill(0, 4000, true), None);
+    assert_eq!(process_group_to_force_kill(1, 4000, true), None);
+    assert_eq!(process_group_to_force_kill(-1, 4000, true), None);
 }

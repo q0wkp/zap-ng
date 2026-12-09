@@ -363,6 +363,15 @@ pub struct Block {
     /// model because they may be shown for debugging purposes.
     pub(super) is_for_in_band_command: bool,
 
+    /// `true` if this command was run by the conversation's harness driver (its auth
+    /// preflight, a session notice, the plugin install, or the bridge that hosts the harness),
+    /// rather than by the person.
+    ///
+    /// Such a command belongs to the conversation, not to the terminal: its block must not
+    /// hide the conversation's input or take focus from it, and its text is not one of the
+    /// person's commands for history, suggestions or auto-attached context.
+    is_agent_view_command: bool,
+
     /// `true` if this command block corresponds to a startup command in an oz environment executed
     /// in ambient-agent mode.
     is_oz_environment_startup_command: bool,
@@ -593,7 +602,8 @@ impl From<&Block> for BlockType {
                             id,
                             Block::compute_output_truncated_with_obfuscated_secrets
                         ),
-                        block.agent_interaction_metadata().is_some(),
+                        block.agent_interaction_metadata().is_some()
+                            || block.is_agent_view_command(),
                         block.command_start_time(),
                         block.output_grid().len() as u64,
                         block.output_grid().grid_handler().num_lines_truncated(),
@@ -996,6 +1006,7 @@ impl Block {
             block_index,
             shell_host: None,
             is_for_in_band_command: false,
+            is_agent_view_command: false,
             env_var_metadata: None,
             interaction_mode: InteractionMode::default(),
             block_banner: None,
@@ -2803,6 +2814,22 @@ impl Block {
 
     pub fn is_in_band_command_block(&self) -> bool {
         self.is_for_in_band_command
+    }
+
+    /// Marks this command as one the conversation's harness driver ran rather than one the
+    /// person ran.
+    ///
+    /// See [`Self::is_agent_view_command`].
+    pub fn mark_as_agent_view_command(&mut self) {
+        self.is_agent_view_command = true;
+    }
+
+    /// Whether this command was run by the conversation's harness driver rather than by the
+    /// person. Such a command belongs to the conversation: the conversation's input stays
+    /// visible and keeps the keyboard, and the command is not one of the person's commands for
+    /// history, suggestions or auto-attached context.
+    pub fn is_agent_view_command(&self) -> bool {
+        self.is_agent_view_command
     }
 
     /// Re-filters the output of a block if there is an active filter query present

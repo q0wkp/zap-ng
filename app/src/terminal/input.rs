@@ -1611,6 +1611,11 @@ impl CanExecuteCommand {
 enum PendingCommand {
     InputBuffer,
     Exact(String),
+    /// A command run by an agent-view conversation's harness driver (the auth preflight, a
+    /// session notice, the plugin install, or the bridge that hosts the harness). It is not a
+    /// command the person ran: it is not recorded in history, and its text is cleared from the
+    /// input as soon as it starts so it never becomes the draft a prompt is typed into.
+    AgentView(String),
 }
 
 pub struct Input {
@@ -2430,6 +2435,12 @@ impl Input {
                 AgentInputFooterEvent::ModelSelectorClosed => {
                     // When the model selector menu closes (model was selected), focus the input field
                     me.focus_input_box(ctx);
+                }
+                AgentInputFooterEvent::HarnessSelectorMenuVisibilityChanged { open } => {
+                    // An open selector menu keeps the keyboard until it closes; closing it (by
+                    // picking an agent or dismissing it) hands focus back to the input, so the
+                    // next prompt is typed into the conversation rather than the hidden menu.
+                    me.handle_prompt_event(&PromptDisplayEvent::ToggleMenu { open: *open }, ctx);
                 }
                 AgentInputFooterEvent::ToggleInlineModelSelector { initial_tab } => {
                     me.toggle_inline_model_selector_from_chip(*initial_tab, ctx);
@@ -6213,21 +6224,34 @@ impl Input {
             return;
         }
 
-        let command = match self.pending_command.as_ref() {
-            Some(PendingCommand::Exact(command)) => {
+        let (command, is_agent_view) = match self.pending_command.as_ref() {
+            Some(PendingCommand::Exact(command) | PendingCommand::AgentView(command)) => {
                 let command = command.clone();
+                let is_agent_view =
+                    matches!(self.pending_command, Some(PendingCommand::AgentView(_)));
                 self.editor.update(ctx, |editor, ctx| {
                     editor.set_buffer_text(&command, ctx);
                 });
-                command
+                (command, is_agent_view)
             }
-            Some(PendingCommand::InputBuffer) => self.get_command(ctx),
+            Some(PendingCommand::InputBuffer) => (self.get_command(ctx), false),
             None => return,
         };
-        if !self.try_execute_command(&command, ctx) {
+        let started = if is_agent_view {
+            self.try_execute_agent_view_command(&command, ctx)
+        } else {
+            self.try_execute_command(&command, ctx)
+        };
+        if !started {
             return;
         }
         self.pending_command = None;
+
+        // A command run by the harness driver is not a draft: leave it out of the input once it
+        // starts so a prompt typed while the harness runs is parsed as the person typed it.
+        if is_agent_view {
+            self.clear_buffer_and_reset_undo_stack(ctx);
+        }
 
         self.editor.update(ctx, |editor, ctx| {
             editor.set_interaction_state(InteractionState::Editable, ctx);
@@ -6301,6 +6325,24 @@ impl Input {
 
     pub fn try_execute_command(&mut self, command: &str, ctx: &mut ViewContext<Self>) -> bool {
         self.try_execute_command_with_options(command, false, ctx)
+    }
+
+    /// Executes a command run by an agent-view conversation's harness driver.
+    ///
+    /// It executes like a user command (the terminal session is still the one running it) but it
+    /// is not one of the person's commands, so it is not added to command history; its block is
+    /// marked by the terminal driver when it starts.
+    fn try_execute_agent_view_command(
+        &mut self,
+        command: &str,
+        ctx: &mut ViewContext<Self>,
+    ) -> bool {
+        self.try_execute_command_from_source(
+            command,
+            CommandExecutionSource::User,
+            false, /* should_add_command_to_history */
+            ctx,
+        )
     }
 
     /// Applies `selection` only if `session_id` matches the in-flight handoff.
@@ -12271,6 +12313,16 @@ impl Input {
         });
     }
 
+    /// Queues a command run by an agent-view conversation's harness driver. Its text is shown
+    /// while it starts and cleared once it does, so it never becomes the draft a prompt is
+    /// typed into; it is also not recorded in history. See [`Self::try_execute_agent_view_command`].
+    pub fn set_agent_view_pending_command(&mut self, command: &str, ctx: &mut ViewContext<Self>) {
+        self.pending_command = Some(PendingCommand::AgentView(command.to_owned()));
+        self.editor.update(ctx, |editor, ctx| {
+            editor.set_buffer_text(command, ctx);
+        });
+    }
+
     fn should_enter_accept_completion_suggestion(&self, app: &AppContext) -> bool {
         let InputSuggestionsMode::CompletionSuggestions {
             replacement_start, ..
@@ -14406,6 +14458,9 @@ impl Input {
             banners.add_child(
                 Container::new(ChildView::new(&self.harness_prompt_view).finish())
                     .with_margin_bottom(spacing::UDI_CHIP_MARGIN)
+                    // The input column has the terminal view's left padding; keep the banner's
+                    // background off the window's right edge by the same amount.
+                    .with_margin_right(*TERMINAL_VIEW_PADDING_LEFT)
                     .finish(),
             );
             has_banner = true;
@@ -15352,7 +15407,58 @@ fn maybe_render_ai_input_indicators(
 }
 
 #[cfg(feature = "integration_tests")]
-impl Input {}
+impl Input {
+    /// Picks an agent from the footer selector, exactly as clicking its menu row does.
+    pub fn test_choose_agent_from_footer(
+        &mut self,
+        choice: crate::ai::agent_harness::AgentHarnessChoice,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.agent_input_footer
+            .update(ctx, |footer, ctx| footer.test_choose_harness(choice, ctx));
+    }
+
+    /// Opens the footer selector's menu, exactly as clicking its button does.
+    pub fn test_open_agent_footer_menu(&mut self, ctx: &mut ViewContext<Self>) {
+        self.agent_input_footer
+            .update(ctx, |footer, ctx| footer.test_open_harness_menu(ctx));
+    }
+
+    pub fn test_agent_footer_menu_is_open(&self, app: &warpui::AppContext) -> bool {
+        self.agent_input_footer
+            .read(app, |footer, app| footer.test_harness_menu_open(app))
+    }
+
+    /// The label the footer's agent selector shows.
+    pub fn test_agent_footer_label(&self, app: &warpui::AppContext) -> String {
+        self.agent_input_footer
+            .read(app, |footer, app| footer.test_harness_label(app))
+    }
+
+    /// Dismisses the switch banner through the banner's own action.
+    pub fn test_dismiss_harness_banner(&mut self, ctx: &mut ViewContext<Self>) {
+        self.harness_prompt_view.update(ctx, |view, ctx| {
+            view.handle_action(
+                &crate::ai::blocklist::agent_view::HarnessPromptAction::Dismiss,
+                ctx,
+            );
+        });
+    }
+
+    /// Answers the "Ask every time" picker through its buttons.
+    pub fn test_answer_agent_picker(
+        &mut self,
+        choice: crate::ai::agent_harness::AgentHarnessChoice,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.harness_prompt_view.update(ctx, |view, ctx| {
+            view.handle_action(
+                &crate::ai::blocklist::agent_view::HarnessPromptAction::Choose(choice),
+                ctx,
+            );
+        });
+    }
+}
 
 #[cfg(test)]
 impl Input {

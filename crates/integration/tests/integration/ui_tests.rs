@@ -286,6 +286,22 @@ integration_tests! {
     test_settings_error_banner_on_reload_with_invalid_toml,
     test_settings_error_banner_on_reload_with_invalid_value,
 
+    // Choosing and switching the agent.
+    test_agent_choice_default_agent_setting,
+    test_agent_choice_ask_every_time_picker_new_conversation,
+    test_agent_choice_other_defaults_never_ask,
+    test_agent_choice_switch_from_footer_and_harness,
+    test_agent_choice_queued_prompt_carries_switch,
+    test_agent_choice_handover_after_tool_call,
+    test_agent_choice_handover_after_compaction,
+    test_agent_choice_switch_back_resumes_session,
+    test_agent_choice_over_budget_handover_compacts_first,
+    test_agent_choice_switch_back_keeps_native_prefix,
+    test_agent_choice_switch_ends_previous_run,
+    test_agent_choice_failed_start_restores_prompt,
+    test_agent_choice_no_adapter_names_npm_package,
+    test_agent_choice_real_codex,
+
     // Settings sidebar navigation and search.
     test_settings_mouse_navigation_through_umbrella,
     test_settings_keyboard_navigation_up_into_collapsed_umbrella,

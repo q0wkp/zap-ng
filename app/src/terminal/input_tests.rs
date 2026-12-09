@@ -29,7 +29,7 @@ use warp_util::standardized_path::StandardizedPath;
 use warp_util::user_input::UserInput;
 use warpui::platform::WindowStyle;
 use warpui::text::SelectionType;
-use warpui::{App, ReadModel, UpdateView, WindowId};
+use warpui::{App, ReadModel, SingletonEntity, UpdateView, WindowId};
 use watcher::HomeDirectoryWatcher;
 use workflows::workflow::{Argument, ArgumentType, Workflow};
 use workflows::{CloudWorkflow, CloudWorkflowModel};
@@ -112,7 +112,9 @@ use crate::test_util::assert_eventually;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
-use crate::workspace::{ActiveSession, OneTimeModalModel, ToastStack, WorkspaceRegistry};
+use crate::workspace::{
+    ActiveSession, OneTimeModalModel, ToastStack, ToastStackEvent, WorkspaceRegistry,
+};
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider, experiments};
@@ -196,6 +198,61 @@ fn pending_command_waits_for_final_bootstrap_precmd() {
         assert!(!input.read(&app, |input, _| input.has_pending_command()));
         assert_eq!(events.borrow().len(), 1);
         assert_eq!(events.borrow()[0].0, "echo ready");
+    });
+}
+
+/// The command that hosts an agent-view conversation's external harness is not a draft: once it
+/// starts, it must leave the input, or a prompt typed while the harness is alive is appended to
+/// it and is no longer parsed as the person typed it (for example, `/harness zapng` stops being a
+/// slash command). Ordinary commands keep their text until the block completes, as before.
+#[test]
+fn a_host_command_leaves_the_input_when_it_starts() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_bootstrapped_terminal(&mut app, None, None).await;
+        let events = subscribe_to_execute_command_events(&mut app, &terminal);
+        let input = terminal.read(&app, |terminal, _| terminal.input().clone());
+        terminal.update(&mut app, |terminal, ctx| {
+            terminal.execute_host_command_or_set_pending("echo host", ctx);
+        });
+        assert!(input.read(&app, |input, _| input.has_pending_command()));
+        assert_eq!(
+            input.read(&app, |input, ctx| input.buffer_text(ctx)),
+            "echo host",
+            "the command is shown while the terminal is not ready to start it"
+        );
+        assert!(events.borrow().is_empty());
+
+        terminal.update(&mut app, |terminal, ctx| {
+            {
+                let mut model = terminal.model.lock();
+                let session_id = model.block_list().active_block().session_id().unwrap();
+                let completion_metadata = CompletionMetadata::default();
+                model.command_finished(CommandFinishedValue {
+                    completion_metadata: completion_metadata.clone(),
+                    session_id: Some(session_id.as_u64()),
+                });
+                model.precmd_with_completion_metadata(PrecmdValue {
+                    completion_metadata,
+                    prompt_metadata: PromptMetadata {
+                        session_id: Some(session_id.as_u64()),
+                        ..Default::default()
+                    },
+                });
+            }
+            terminal.model_event_dispatcher().update(ctx, |_, ctx| {
+                ctx.emit(ModelEvent::BootstrapPrecmdDone);
+            });
+        });
+
+        assert!(!input.read(&app, |input, _| input.has_pending_command()));
+        assert_eq!(events.borrow().len(), 1);
+        assert_eq!(events.borrow()[0].0, "echo host");
+        assert_eq!(
+            input.read(&app, |input, ctx| input.buffer_text(ctx)),
+            "",
+            "the host command must not stay in the conversation's input"
+        );
     });
 }
 
@@ -5071,6 +5128,52 @@ fn test_new_conversation_input_trigger_remains_single_step_in_non_empty_agent_vi
                 .expect("agent view should still be active");
             assert_ne!(active_conversation_id, conversation_id);
         });
+    });
+}
+
+#[test]
+fn harness_command_rejects_oz_with_the_invalid_agent_text() {
+    App::test((), |mut app| async move {
+        let _agent_view = FeatureFlag::AgentView.override_enabled(true);
+        initialize_app(&mut app);
+        let terminal = add_window_with_bootstrapped_terminal(&mut app, None, None).await;
+        let conversation_id = seed_in_progress_conversation(&mut app, &terminal);
+        select_conversation(&mut app, &terminal, conversation_id);
+        let input = terminal.read(&app, |view, _| view.input().clone());
+
+        let toast_text = Rc::new(RefCell::new(None));
+        let toast_text_for_subscription = toast_text.clone();
+        app.update(|ctx| {
+            ctx.subscribe_to_model(&ToastStack::handle(ctx), move |_, event, _| {
+                if let ToastStackEvent::AddEphemeralToast {
+                    toast: added_toast, ..
+                } = event
+                {
+                    *toast_text_for_subscription.borrow_mut() =
+                        Some(added_toast.test_main_text().to_owned());
+                }
+            });
+        });
+
+        input.update(&mut app, |input, ctx| {
+            let handled = input.execute_slash_command(
+                &commands::HARNESS,
+                Some(&"oz".to_owned()),
+                SlashCommandTrigger::input(),
+                /*is_queued_prompt*/ false,
+                None,
+                None,
+                ctx,
+            );
+            assert!(handled);
+        });
+
+        let expected = crate::t!("agent-harness-command-invalid");
+        assert!(
+            expected.contains("/harness zapng"),
+            "the invalid-agent text should name the accepted command, got {expected:?}"
+        );
+        assert_eq!(toast_text.borrow().as_deref(), Some(expected.as_str()));
     });
 }
 
@@ -10312,6 +10415,57 @@ fn ctrl_t_apply_mode_forks_between_splice_and_replace_for_the_same_draft() {
         assert_eq!(
             replace_cursor,
             ByteOffset::from("vim src/nested.rs  END".len())
+        );
+    });
+}
+
+#[test]
+fn choosing_an_agent_in_the_footer_menu_returns_focus_to_the_input() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let (window_id, terminal) =
+            add_window_with_bootstrapped_terminal_and_window_id(&mut app, None, None).await;
+        let input = terminal.read(&app, |terminal, _| terminal.input().clone());
+        let editor_id = input.read(&app, |input, _| input.editor().id());
+
+        input.update(&mut app, |input, ctx| {
+            input
+                .agent_input_footer
+                .update(ctx, |footer, ctx| footer.test_open_harness_menu(ctx));
+        });
+        assert!(
+            input.read(&app, |input, ctx| {
+                input
+                    .agent_input_footer
+                    .read(ctx, |footer, ctx| footer.test_harness_menu_open(ctx))
+            }),
+            "the footer agent menu should open"
+        );
+        assert_ne!(
+            app.focused_view_id(window_id),
+            Some(editor_id),
+            "an open footer menu should keep the keyboard focus"
+        );
+
+        input.update(&mut app, |input, ctx| {
+            input.agent_input_footer.update(ctx, |footer, ctx| {
+                footer
+                    .test_choose_harness(crate::ai::agent_harness::AgentHarnessChoice::ZapNG, ctx);
+            });
+        });
+
+        assert!(
+            !input.read(&app, |input, ctx| {
+                input
+                    .agent_input_footer
+                    .read(ctx, |footer, ctx| footer.test_harness_menu_open(ctx))
+            }),
+            "picking an agent should close the footer menu"
+        );
+        assert_eq!(
+            app.focused_view_id(window_id),
+            Some(editor_id),
+            "picking an agent should hand focus back to the input"
         );
     });
 }

@@ -144,7 +144,7 @@ pub fn classify_driver_error(error: &AgentDriverError) -> (AgentTaskState, TaskS
             AgentTaskState::Failed,
             TaskStatusUpdate::with_error_code(
                 format!(
-                    "This run's agent has hooks, but its harness ({harness}) does not run ZapNG agent hooks. Use the Oz harness or remove the hooks."
+                    "This run's agent has hooks, but its harness ({harness}) does not run ZapNG agent hooks. Use the ZapNG Agent harness or remove the hooks."
                 ),
                 PlatformErrorCode::EnvironmentSetupFailed,
             ),

@@ -12,6 +12,7 @@ use super::{BlocklistAIController, RequestInput};
 use crate::ai::agent::conversation::{AIConversationId, ConversationDriver, ConversationStatus};
 use crate::ai::agent::{AIAgentAttachment, CancellationReason};
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryModel, UpdateHistoryError};
+use crate::ai::blocklist::queued_query::QueuedQueryModel;
 
 /// Identifiers for one harness-driven turn.
 #[derive(Clone, Debug)]
@@ -20,6 +21,13 @@ pub(crate) struct ExternalHarnessTurn {
     pub request_id: String,
     /// The native conversation the turn renders into.
     pub conversation_id: AIConversationId,
+    /// The conversation's root task, which the harness's messages belong to unless they create
+    /// a new task.
+    pub root_task_id: String,
+    /// Whether that root task is still optimistic, so the harness must upgrade it with a
+    /// `CreateTask` action. A conversation ZapNG's own agent already ran in has a server-created
+    /// root task, and creating another one there would replace it.
+    pub needs_create_task: bool,
 }
 
 /// A prompt relayed to the external harness driving a native conversation.
@@ -76,7 +84,12 @@ impl BlocklistAIController {
             && BlocklistAIHistoryModel::as_ref(ctx)
                 .conversation(&conversation_id)
                 .is_some_and(|conversation| {
+                    // Only a turn that is actually open needs its harness's interrupt. A run
+                    // that is idle between turns has nothing to cancel, and routing the cancel
+                    // to it would interrupt the next prompt submission for no reason.
                     conversation.driver() == ConversationDriver::ExternalHarness
+                        && (conversation.status().is_in_progress()
+                            || conversation.status().is_blocked())
                 })
     }
 
@@ -166,17 +179,22 @@ impl BlocklistAIController {
         ctx: &mut ModelContext<Self>,
     ) -> Result<ExternalHarnessTurn, UpdateHistoryError> {
         let history = BlocklistAIHistoryModel::handle(ctx);
-        let (conversation_token, root_task_id) = {
+        let (conversation_token, root_task_id, needs_create_task) = {
             let conversation = history
                 .as_ref(ctx)
                 .conversation(&conversation_id)
                 .ok_or(UpdateHistoryError::ConversationNotFound(conversation_id))?;
+            let root_task_id = conversation.get_root_task_id().clone();
+            let needs_create_task = conversation
+                .get_task(&root_task_id)
+                .is_none_or(|task| task.source().is_none());
             (
                 conversation
                     .server_conversation_token()
                     .map(|token| token.as_str().to_string())
                     .unwrap_or_else(|| Uuid::new_v4().to_string()),
-                conversation.get_root_task_id().clone(),
+                root_task_id,
+                needs_create_task,
             )
         };
         let request_id = Uuid::new_v4().to_string();
@@ -189,7 +207,7 @@ impl BlocklistAIController {
 
         let request_input = RequestInput::for_task(
             vec![],
-            root_task_id,
+            root_task_id.clone(),
             &self.active_session,
             self.get_current_response_initiator(),
             conversation_id,
@@ -227,10 +245,21 @@ impl BlocklistAIController {
             ctx,
         );
 
+        // An external run binds the conversation while it starts up, which also begins the
+        // native startup barrier: the barrier is released by the first native request, and a
+        // harness never sends one. Holding it here would queue the user's next prompt forever,
+        // including the prompt that switches the conversation back to ZapNG's own agent, so
+        // release it once the harness has opened its own turn.
+        QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
+            queue.finish_native_setup(conversation_id, ctx);
+        });
+
         Ok(ExternalHarnessTurn {
             stream_id,
             request_id,
             conversation_id,
+            root_task_id: root_task_id.to_string(),
+            needs_create_task,
         })
     }
 

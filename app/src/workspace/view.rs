@@ -13139,7 +13139,7 @@ impl Workspace {
         ctx.spawn(future, move |workspace, source_conversation, ctx| {
             let Some(LoadedConversationData::Oz(source_conversation)) = source_conversation else {
                 report_error!(
-                    "Failed to load Oz conversation for forking.",
+                    "Failed to load the ZapNG Agent conversation for forking.",
                     extra: { "conversation_id" => %conversation_id }
                 );
                 WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {

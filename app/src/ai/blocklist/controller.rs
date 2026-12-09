@@ -39,6 +39,7 @@ use warp_multi_agent_api::{ClientAction, Task, ToolType, message};
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{
     AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity, WeakViewHandle,
+    WindowId,
 };
 
 use self::response_stream::{
@@ -387,6 +388,8 @@ pub struct BlocklistAIController {
 
     /// The ID of the terminal surface this controller is associated with.
     terminal_surface_id: EntityId,
+    /// The window the terminal surface belongs to.
+    terminal_window_id: WindowId,
     /// The pane's terminal view, used to host an external agent run in that pane.
     terminal_view: WeakViewHandle<TerminalView>,
 
@@ -472,11 +475,18 @@ struct PendingHarnessStart {
     working_dir: std::path::PathBuf,
     is_queued_prompt: bool,
     /// The summary stream this start waits for; `None` only between inserting the entry and
-    /// sending the summary request.
+    /// sending the summary request, or for a start deferred until its pane is back.
     summary_stream_id: Option<ResponseStreamId>,
     /// Completed compactions when the summary was requested, so success can be told apart
     /// from a failed or cancelled summary.
     completed_compactions_before: usize,
+    /// The handover already computed for a start deferred until the pane's update returns.
+    /// Compaction starts leave this `None` and compute it when the summary commits.
+    handover: Option<String>,
+    /// Whether this start waits for its terminal pane to come back from being updated. A
+    /// prompt fired from inside the pane's update (a steered or queued prompt does) cannot
+    /// resolve the pane then; the start runs on the next turn of the event loop.
+    waiting_for_pane: bool,
 }
 
 /// Who cancels a conversation's turn.
@@ -564,6 +574,7 @@ impl BlocklistAIController {
         active_session: ModelHandle<ActiveSession>,
         terminal_model: Arc<FairMutex<TerminalModel>>,
         terminal_surface_id: EntityId,
+        terminal_window_id: WindowId,
         terminal_view: WeakViewHandle<TerminalView>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
@@ -800,6 +811,7 @@ impl BlocklistAIController {
             terminal_model,
             in_flight_response_streams: PendingResponseStreams::new(),
             terminal_surface_id,
+            terminal_window_id,
             terminal_view,
             should_refresh_available_llms_on_stream_finish: false,
             shared_session_state: shared_session::SharedSessionState::default(),
@@ -935,6 +947,8 @@ impl BlocklistAIController {
                         is_queued_prompt,
                         summary_stream_id: None,
                         completed_compactions_before: completed_before,
+                        handover: None,
+                        waiting_for_pane: false,
                     },
                 );
                 match self.send_byop_compaction(conversation_id, ctx) {
@@ -995,6 +1009,54 @@ impl BlocklistAIController {
         );
     }
 
+    /// The pane's live terminal view, found from the controller's own terminal model.
+    ///
+    /// The weak handle is minted while the view is being built and can go stale: a view handle
+    /// the controller never owned can be dropped while the view is still in its window, and a
+    /// view moved to another window keeps its id but not the window it was created in. The
+    /// terminal model is the pane's identity and outlives both, so fall back to the view that
+    /// wraps this controller's model (preferring the surface id where one matches).
+    fn resolve_terminal_view(&self, ctx: &AppContext) -> Option<warpui::ViewHandle<TerminalView>> {
+        if let Some(terminal_view) = self.terminal_view.upgrade(ctx) {
+            return Some(terminal_view);
+        }
+        if let Some(terminal_view) =
+            ctx.view_with_id::<TerminalView>(self.terminal_window_id, self.terminal_surface_id)
+        {
+            return Some(terminal_view);
+        }
+
+        Self::find_terminal_view_by_model(ctx, self.terminal_surface_id, &self.terminal_model)
+    }
+
+    /// Finds the live view that wraps `terminal_model`, preferring `surface_id` where a view
+    /// with that id still exists. Scans every window because a view can be transferred.
+    fn find_terminal_view_by_model(
+        ctx: &AppContext,
+        surface_id: EntityId,
+        terminal_model: &Arc<FairMutex<TerminalModel>>,
+    ) -> Option<warpui::ViewHandle<TerminalView>> {
+        let mut same_model = None;
+        for window_id in ctx.window_ids() {
+            let Some(terminal_views) = ctx.views_of_type::<TerminalView>(window_id) else {
+                continue;
+            };
+            for terminal_view in terminal_views {
+                if terminal_view.id() == surface_id {
+                    return Some(terminal_view);
+                }
+                if same_model.is_none()
+                    && terminal_view
+                        .try_as_ref(ctx)
+                        .is_some_and(|view| Arc::ptr_eq(&view.model, terminal_model))
+                {
+                    same_model = Some(terminal_view);
+                }
+            }
+        }
+        same_model
+    }
+
     /// Starts the external run now, or reports why it could not start without sending the prompt
     /// to another agent.
     #[allow(clippy::too_many_arguments)]
@@ -1009,7 +1071,50 @@ impl BlocklistAIController {
         is_queued_prompt: bool,
         ctx: &mut ModelContext<Self>,
     ) -> bool {
-        let Some(terminal_view) = self.terminal_view.upgrade(ctx) else {
+        if self.resolve_terminal_view(ctx).is_none() {
+            // A prompt fired from inside the pane's update (a steered or queued prompt does)
+            // cannot resolve the pane: the framework takes the view out of its window while it
+            // is being updated. Wait for that update to return and start the run then, instead
+            // of reporting the live pane as gone and dropping the prompt.
+            self.defer_harness_start_until_the_pane_returns(
+                conversation_id,
+                target,
+                previous,
+                prompt,
+                handover,
+                working_dir,
+                is_queued_prompt,
+                ctx,
+            );
+            return true;
+        }
+        self.start_external_harness_now(
+            conversation_id,
+            target,
+            previous,
+            prompt,
+            handover,
+            working_dir,
+            is_queued_prompt,
+            ctx,
+        );
+        true
+    }
+
+    /// Runs a harness start whose pane was resolvable, reporting a failure synchronously.
+    #[allow(clippy::too_many_arguments)]
+    fn start_external_harness_now(
+        &mut self,
+        conversation_id: AIConversationId,
+        target: Harness,
+        previous: Option<Harness>,
+        prompt: String,
+        handover: Option<String>,
+        working_dir: std::path::PathBuf,
+        is_queued_prompt: bool,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(terminal_view) = self.resolve_terminal_view(ctx) else {
             let error = crate::t!("agent-harness-pane-gone");
             self.handle_harness_start_failure(
                 conversation_id,
@@ -1019,13 +1124,14 @@ impl BlocklistAIController {
                 &error,
                 ctx,
             );
-            return true;
+            return;
         };
 
         let start = AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
             model.start_run(
                 conversation_id,
                 target,
+                previous,
                 prompt.clone(),
                 handover,
                 working_dir,
@@ -1048,7 +1154,60 @@ impl BlocklistAIController {
                 );
             }
         }
-        true
+    }
+
+    /// Holds a harness start until the pane's current update returns, then starts it.
+    ///
+    /// Prompt delivery can run from inside the terminal view's update. The framework takes a
+    /// view out of its window while it is being updated, so the pane cannot be resolved then
+    /// even though it is alive. The pending entry also makes a prompt that arrives in the same
+    /// interval join this start rather than starting a second run.
+    #[allow(clippy::too_many_arguments)]
+    fn defer_harness_start_until_the_pane_returns(
+        &mut self,
+        conversation_id: AIConversationId,
+        target: Harness,
+        previous: Option<Harness>,
+        prompt: String,
+        handover: Option<String>,
+        working_dir: std::path::PathBuf,
+        is_queued_prompt: bool,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        self.pending_harness_starts.insert(
+            conversation_id,
+            PendingHarnessStart {
+                harness: target,
+                previous,
+                prompt,
+                working_dir,
+                is_queued_prompt,
+                summary_stream_id: None,
+                completed_compactions_before: 0,
+                handover,
+                waiting_for_pane: true,
+            },
+        );
+        ctx.spawn(async {}, move |me, (), ctx| {
+            let Some(pending) = me.pending_harness_starts.remove(&conversation_id) else {
+                return;
+            };
+            if !pending.waiting_for_pane {
+                // A compaction took the entry over while the callback was queued.
+                me.pending_harness_starts.insert(conversation_id, pending);
+                return;
+            }
+            me.start_external_harness_now(
+                conversation_id,
+                pending.harness,
+                pending.previous,
+                pending.prompt,
+                pending.handover,
+                pending.working_dir,
+                pending.is_queued_prompt,
+                ctx,
+            );
+        });
     }
 
     /// Shows a failed external start in the conversation, leaves the conversation on its previous
@@ -1066,6 +1225,21 @@ impl BlocklistAIController {
         AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
             model.note_switch_failed(conversation_id, previous, ctx);
         });
+        self.show_harness_start_failure(conversation_id, target, previous, prompt, error, ctx);
+    }
+
+    /// The user-visible part of a failed external start: the notice and the restored prompt. The
+    /// run's failure is reported after `start_run` returns when the adapter starts and then fails
+    /// during the handshake, so this is also called from the run's completion callback.
+    pub(crate) fn show_harness_start_failure(
+        &mut self,
+        conversation_id: AIConversationId,
+        target: Harness,
+        previous: Option<Harness>,
+        prompt: &str,
+        error: &str,
+        ctx: &mut ModelContext<Self>,
+    ) {
         let previous = previous.unwrap_or(Harness::Oz);
         let text = crate::t!(
             "agent-harness-start-failed",
@@ -6008,7 +6182,14 @@ fn validate_tool_call_results<'a>(
 
 fn get_running_command(terminal_model: &TerminalModel) -> Option<RunningCommand> {
     let active_block = terminal_model.block_list().active_block();
-    if !active_block.is_active_and_long_running() || active_block.is_agent_monitoring() {
+    // A command that hosts a conversation's external harness is not a user long-running
+    // command: a prompt typed while it runs belongs to the conversation, not to that command.
+    // Treating it as one would send the next native prompt as a CLI-subagent query against the
+    // harness's own process (and hold it there after the conversation switched back).
+    if !active_block.is_active_and_long_running()
+        || active_block.is_agent_monitoring()
+        || active_block.is_agent_view_command()
+    {
         return None;
     }
     let is_alt_screen_active = terminal_model.is_alt_screen_active();
@@ -6052,7 +6233,7 @@ fn get_running_command(terminal_model: &TerminalModel) -> Option<RunningCommand>
 /// 会得到空字符串导致 `<attached_running_command>` 块为空,模型抱怨"看不到 command_id")。
 fn byop_get_running_command_for_lrc(terminal_model: &TerminalModel) -> Option<RunningCommand> {
     let active_block = terminal_model.block_list().active_block();
-    if !active_block.is_active_and_long_running() {
+    if !active_block.is_active_and_long_running() || active_block.is_agent_view_command() {
         return None;
     }
     if !active_block.is_agent_in_control_or_tagged_in() {

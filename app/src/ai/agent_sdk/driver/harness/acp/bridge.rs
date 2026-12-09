@@ -138,7 +138,7 @@ pub(crate) fn run_bridge(launch_file: &Path) -> Result<()> {
     let path_env = std::env::var_os("PATH").unwrap_or_default();
     let program = select_agent_program(preferred, &launch.alternates, &path_env)?;
     if program != *preferred {
-        eprintln!("oz: `{preferred}` is not on PATH, launching the ACP agent as `{program}`");
+        eprintln!("zapng: `{preferred}` is not on PATH, launching the ACP agent as `{program}`");
     }
     let program = program.as_str();
     #[cfg(unix)]

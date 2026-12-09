@@ -12,6 +12,7 @@ use std::time::Duration;
 use command::blocking::Command;
 use prost::Message;
 use warpui::integration::{AssertionOutcome, TestStep};
+use warpui::platform::OperatingSystem;
 use warpui::{SingletonEntity, async_assert};
 
 use crate::BlocklistAIHistoryModel;
@@ -39,8 +40,15 @@ use super::hydrate_ai_conversation_assertion;
 
 /// Assumes that the terminal input is currently not in AI input mode.
 pub fn enter_agent_view() -> TestStep {
+    // The editor's CmdEnter action is a fixed binding, bound per platform: cmd-enter on macOS
+    // and ctrl-shift-enter elsewhere. Sending the Linux keystroke on macOS is a no-op.
+    let keystroke = if OperatingSystem::get().is_mac() {
+        "cmd-enter"
+    } else {
+        "ctrl-shift-enter"
+    };
     new_step_with_default_assertions("Enter Agent View")
-        .with_keystrokes(&["ctrl-shift-enter"])
+        .with_keystrokes(&[keystroke])
         .add_named_assertion(
             "Assert that we are in Agent View and AI input mode",
             move |app, window_id| {
@@ -63,24 +71,36 @@ pub fn enter_agent_view() -> TestStep {
 }
 
 /// Assumes that the terminal input is currently in AI input mode.
+///
+/// Escape leaves Agent View. The input then goes back to shell mode with autodetection enabled;
+/// on an empty buffer autodetection presents the underlying type as AI so the conversation block
+/// context can render, so the input is not required to report shell mode — only to be unlocked
+/// from AI, which is what keeps the user from being stuck in Agent View's input.
 pub fn exit_agent_view() -> TestStep {
     new_step_with_default_assertions("Exit Agent View")
         .with_keystrokes(&["escape"])
         .add_named_assertion(
-            "Assert that we exited Agent View and are not in AI input mode",
+            "Assert that we exited Agent View and the input is not locked to AI",
             move |app, window_id| {
                 let terminal_view = terminal_view(app, window_id, 0, 0);
                 terminal_view.read(app, |terminal_view, app| {
-                    let is_ai_input_mode = terminal_view
+                    let (is_ai_input_mode, is_input_type_locked) = terminal_view
                         .input()
-                        .read(app, |input, app| input.input_type(app).is_ai());
+                        .read(app, |input, app| {
+                            let is_ai = input.input_type(app).is_ai();
+                            let is_locked = input
+                                .ai_input_model()
+                                .read(app, |model, _| model.is_input_type_locked());
+                            (is_ai, is_locked)
+                        });
                     let transcript_scope = {
                         let model = terminal_view.model.lock();
                         *model.block_list().transcript_scope()
                     };
                     async_assert!(
-                        !is_ai_input_mode && !transcript_scope.is_conversation(),
-                        "Expected inactive Agent View + non-AI input mode, got transcript_scope={transcript_scope:?}, is_ai_input_mode={is_ai_input_mode}"
+                        !transcript_scope.is_conversation()
+                            && (!is_ai_input_mode || !is_input_type_locked),
+                        "Expected inactive Agent View + input not locked to AI, got transcript_scope={transcript_scope:?}, is_ai_input_mode={is_ai_input_mode}, is_input_type_locked={is_input_type_locked}"
                     )
                 })
             },

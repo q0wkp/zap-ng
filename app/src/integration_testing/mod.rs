@@ -21,6 +21,7 @@ pub mod command_search;
 pub mod context_chips;
 pub mod find;
 pub mod goto_line;
+pub mod harness;
 pub mod input;
 pub mod keybindings;
 pub mod launch_configs;

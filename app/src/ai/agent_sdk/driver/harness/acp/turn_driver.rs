@@ -310,6 +310,13 @@ impl TurnDriver {
 
         log::info!("ACP turn finished; accepting follow-ups until the driver ends the run");
         loop {
+            // The controller unbound the conversation while the turn was running. The close
+            // arrived inside the turn (where it only cleared the receiver), so no follow-up can
+            // reach this run any more: end it now instead of waiting for a connection close that
+            // an agent which ignores EOF on stdin may never produce.
+            if self.follow_ups.is_none() {
+                break;
+            }
             if !self.pending_follow_ups().is_empty() {
                 let interrupted = matches!(turn_result, Ok(TurnOutcome::Cancelled));
                 turn_result = self.run_follow_ups(mapper, interrupted).await;

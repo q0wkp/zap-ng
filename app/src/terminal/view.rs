@@ -3419,6 +3419,7 @@ impl TerminalView {
             )
         });
         let terminal_view_handle = ctx.handle();
+        let terminal_window_id = ctx.window_id();
         let ai_controller = ctx.add_model(|ctx| {
             BlocklistAIController::new(
                 ai_input_model.clone(),
@@ -3428,6 +3429,7 @@ impl TerminalView {
                 active_session.clone(),
                 model.clone(),
                 terminal_view_id,
+                terminal_window_id,
                 terminal_view_handle,
                 ctx,
             )
@@ -8067,8 +8069,9 @@ impl TerminalView {
         let is_running_in_band_command =
             model.block_list().is_writing_or_executing_in_band_command();
 
-        let has_active_long_running_agent_interaction =
-            active_command_block.is_agent_monitoring() || active_command_block.is_agent_tagged_in();
+        let has_active_long_running_agent_interaction = active_command_block.is_agent_monitoring()
+            || active_command_block.is_agent_tagged_in()
+            || active_command_block.is_agent_view_command();
 
         if (active_ai_block.is_none() || has_active_long_running_agent_interaction)
             && is_active_and_long_running
@@ -8080,7 +8083,8 @@ impl TerminalView {
             // * OR the user has 'tagged in' the agent.
             return (active_command_block.is_agent_in_control()
                 && !active_command_block.is_agent_blocked())
-                || active_command_block.is_agent_tagged_in();
+                || active_command_block.is_agent_tagged_in()
+                || active_command_block.is_agent_view_command();
         }
 
         true
@@ -8613,12 +8617,41 @@ impl TerminalView {
         }
     }
 
+    /// Marks the active block as a command the conversation's harness driver ran rather than
+    /// one the person ran.
+    ///
+    /// This covers every command the driver runs in the session: the auth preflight, session
+    /// notices, the plugin install, and the bridge that hosts the harness. They stay visible as
+    /// blocks, but they belong to the conversation: they are not the person's commands for
+    /// history, suggestions or auto-attached context, and typing must reach the conversation's
+    /// input rather than their PTY.
+    pub(crate) fn mark_agent_view_command_started(&mut self, ctx: &mut ViewContext<Self>) {
+        self.model
+            .lock()
+            .block_list_mut()
+            .active_block_mut()
+            .mark_as_agent_view_command();
+        ctx.notify();
+    }
+
+    /// Gives the conversation's input the keyboard for a block that hosts its external harness.
+    ///
+    /// The harness is the session's foreground command, but it is not a command the person ran:
+    /// the input stays visible and typing must reach the agent rather than the harness's PTY.
+    pub(crate) fn hand_keyboard_to_conversation_input(&mut self, ctx: &mut ViewContext<Self>) {
+        // The input is visible now that the block is a conversation host; hand it the keyboard
+        // if this pane still has it.
+        self.redetermine_terminal_focus(ctx);
+        ctx.notify();
+    }
+
     pub fn is_long_running(&self) -> bool {
         let model = self.model.lock();
-        model
-            .block_list()
-            .active_block()
-            .is_active_and_long_running()
+        let active_block = model.block_list().active_block();
+        active_block.is_active_and_long_running()
+            // A conversation-host command is not a user command: the conversation's input keeps
+            // the keyboard, so the terminal must not treat typed characters and keys as PTY input.
+            && !active_block.is_agent_view_command()
             && !model.is_read_only()
     }
 
@@ -8756,6 +8789,7 @@ impl TerminalView {
         let active_block = model.block_list().active_block();
         active_block.is_active_and_long_running()
             && !active_block.is_agent_driving_command()
+            && !active_block.is_agent_view_command()
             && !model.is_read_only()
     }
 
@@ -8876,6 +8910,13 @@ impl TerminalView {
     fn should_write_typed_chars_to_pty(&self, ctx: &mut ViewContext<Self>) -> bool {
         // Lock the model once and hold it throughout the function
         let model = self.model.lock();
+
+        // A command hosting an agent-view conversation's harness belongs to the conversation,
+        // not to the terminal: typed characters go to the conversation's input, where they are
+        // queued or steered for the running agent instead of being written to the harness PTY.
+        if model.block_list().active_block().is_agent_view_command() {
+            return false;
+        }
 
         // If the active block hasn't started yet, we don't want to write to the pty.
         // Note that we check block started and NOT block.is_long_running(), because
@@ -15215,6 +15256,33 @@ impl TerminalView {
         self.execute_pending_command((), ctx);
     }
 
+    /// Runs a command on behalf of an agent-view conversation's harness driver, or queues it
+    /// until the terminal can start it.
+    ///
+    /// The command is not one the person ran: it is not recorded in history, its text leaves
+    /// the input once it starts (so it never becomes the draft a prompt is typed into), and its
+    /// block is marked as the conversation's; see [`Input::set_agent_view_pending_command`].
+    pub fn execute_agent_view_command_or_set_pending(
+        &mut self,
+        command: &str,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.input.update(ctx, |input, ctx| {
+            input.set_agent_view_pending_command(command, ctx);
+        });
+        self.execute_pending_command((), ctx);
+    }
+
+    /// Runs the command that hosts an agent-view conversation's external harness, or queues it
+    /// until the terminal can start it.
+    pub fn execute_host_command_or_set_pending(
+        &mut self,
+        command: &str,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.execute_agent_view_command_or_set_pending(command, ctx);
+    }
+
     fn hide_slow_bootstrap_banner(&mut self, ctx: &mut ViewContext<Self>) {
         if let Some(handle) = self.slow_bootstrap_banner_auto_dismiss_handle.take() {
             handle.abort();
@@ -20971,6 +21039,7 @@ impl TerminalView {
 
             let has_active_user_terminal_command = block_list.active_block().is_active_and_long_running()
                 && !block_list.active_block().is_agent_in_control()
+                && !block_list.active_block().is_agent_view_command()
                 // The only case where terminal can take focus _while_ input is visible is
                 // pre-bootstrap, for example when oh-my-zsh prompts you to update -- at this point
                 // the input is visible but you should still be able to click into the block for the
