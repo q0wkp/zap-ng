@@ -306,6 +306,84 @@ impl TerminalDriver {
         });
     }
 
+    /// SIGKILLs the process group currently in the PTY's foreground, which is the command this
+    /// driver started when it is still running. Best effort: returns whether a signal was sent.
+    ///
+    /// `block_id` is the harness command the exit ladder is evicting. It is not signalled unless
+    /// that exact block is still the running one: by the time the last rung fires the old command
+    /// may have just left, and the next agent's command may already own the pane.
+    ///
+    /// Used as the last rung of the harness-exit ladder for an agent that neither leaves when its
+    /// ACP connection closes nor on the interrupt. The process group is read from the PTY rather
+    /// than guessed, and is never the shell's own group: killing that would end the user's
+    /// session. When no command block is running, the shell owns the foreground and nothing is
+    /// killed.
+    pub(super) fn force_kill_foreground_process_group(
+        &self,
+        block_id: &BlockId,
+        ctx: &mut ModelContext<Self>,
+    ) -> bool {
+        #[cfg(unix)]
+        {
+            let shell = {
+                let terminal = self.terminal_view.as_ref(ctx);
+                let model = terminal.model.lock();
+                model.shell_process_info().copied()
+            };
+            let Some(shell) = shell else {
+                return false;
+            };
+            let Some(fd) = shell.pty_leader_fd else {
+                return false;
+            };
+            let command_is_running = {
+                let terminal = self.terminal_view.as_ref(ctx);
+                let model = terminal.model.lock();
+                let block = model.block_list().active_block();
+                block.id() == block_id
+                    && (block.is_executing() || block.is_active_and_long_running())
+            };
+            let Some(foreground) = foreground_process_group(fd) else {
+                return false;
+            };
+            // The shell's own group, not just its pid: a shell that did not become a group leader
+            // shares its parent's group, and signalling that could take the app down with it.
+            // SAFETY: `getpgid` only reads scheduling metadata for `pid`; a pid that has exited
+            // returns -1, which is handled below.
+            let shell_group = unsafe { libc::getpgid(shell.pid as libc::pid_t) };
+            let shell_group = if shell_group > 0 {
+                shell_group as u32
+            } else {
+                shell.pid
+            };
+            let Some(process_group) =
+                process_group_to_force_kill(foreground, shell_group, command_is_running)
+            else {
+                return false;
+            };
+            // SAFETY: a negative pid names the process group, so this signals exactly the
+            // command in the foreground, not an unrelated process.
+            let result = unsafe { libc::kill(-(process_group as i32), libc::SIGKILL) };
+            if result == 0 {
+                log::info!(
+                    "Sent SIGKILL to the session's foreground process group {process_group}"
+                );
+                true
+            } else {
+                log::warn!(
+                    "Failed to kill the session's foreground process group {process_group}: {}",
+                    std::io::Error::last_os_error()
+                );
+                false
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = ctx;
+            false
+        }
+    }
+
     /// Return a snapshot of the block with the given ID.
     pub fn block_snapshot(&self, block_id: &BlockId, ctx: &AppContext) -> Option<SerializedBlock> {
         let terminal = self.terminal_view.as_ref(ctx);
@@ -775,6 +853,54 @@ impl TerminalDriver {
             _ => (),
         }
     }
+}
+
+/// The process group in the PTY's foreground.
+///
+/// The master end answers this on the platforms this code runs on; where it does not, the slave
+/// end of the same PTY is asked instead. Any failure is "unknown" rather than a guess.
+#[cfg(unix)]
+fn foreground_process_group(fd: std::os::fd::RawFd) -> Option<libc::pid_t> {
+    // SAFETY: `tcgetpgrp` only reads terminal state for `fd`. The descriptor belongs to the live
+    // pty (the model clears it when the shell exits); a stale one makes the call fail, which is
+    // treated as "unknown".
+    let foreground = unsafe { libc::tcgetpgrp(fd) };
+    if foreground > 0 {
+        return Some(foreground);
+    }
+    // `ptsname` returns a pointer to a static buffer owned by libc; the value is copied into a
+    // path immediately and only used for this one call.
+    let name = unsafe { libc::ptsname(fd) };
+    if name.is_null() {
+        return None;
+    }
+    // SAFETY: `name` is a valid NUL-terminated string owned by libc until the next libc call that
+    // reuses its buffer. `open` only reads it.
+    let slave = unsafe { libc::open(name, libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC) };
+    if slave < 0 {
+        return None;
+    }
+    let foreground = unsafe { libc::tcgetpgrp(slave) };
+    unsafe { libc::close(slave) };
+    (foreground > 0).then_some(foreground)
+}
+
+/// The process group [`TerminalDriver::force_kill_foreground_process_group`] may signal.
+///
+/// `foreground` is the PTY's foreground process group (`tcgetpgrp`) and `shell_group` the
+/// process group the shell itself runs in. A group is killed only while a command block is
+/// running and only when it is not the shell's, so the user's session cannot be the target.
+#[cfg(unix)]
+fn process_group_to_force_kill(
+    foreground: libc::pid_t,
+    shell_group: u32,
+    command_is_running: bool,
+) -> Option<u32> {
+    if !command_is_running || foreground <= 1 {
+        return None;
+    }
+    let process_group = foreground as u32;
+    (process_group != shell_group).then_some(process_group)
 }
 
 #[cfg(test)]

@@ -449,3 +449,20 @@ fn a_notice_command_finishes_before_the_next_command_starts() {
         );
     });
 }
+
+#[cfg(unix)]
+#[test]
+fn a_stuck_command_is_force_killed_without_touching_the_shell() {
+    use super::process_group_to_force_kill;
+
+    // The command's own process group is in the foreground: that is what the exit ladder kills.
+    assert_eq!(process_group_to_force_kill(4242, 4000, true), Some(4242));
+    // The shell itself is in the foreground, so there is no command left to kill.
+    assert_eq!(process_group_to_force_kill(4000, 4000, true), None);
+    // No command is running (the bridge already left); the shell must not be signalled.
+    assert_eq!(process_group_to_force_kill(4242, 4000, false), None);
+    // Defensive: never signal an invalid or the process-group-less id.
+    assert_eq!(process_group_to_force_kill(0, 4000, true), None);
+    assert_eq!(process_group_to_force_kill(1, 4000, true), None);
+    assert_eq!(process_group_to_force_kill(-1, 4000, true), None);
+}

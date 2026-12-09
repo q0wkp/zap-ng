@@ -401,13 +401,20 @@ impl AgentHarnessModel {
     }
 
     /// Records that the external run the conversation was on has ended because the switch to
-    /// another agent has taken effect. The CLI session stays recorded for a later resume.
+    /// another agent has taken effect, and tells its driver to shut down now. The CLI session
+    /// stays recorded for a later resume.
+    ///
+    /// The driver would otherwise keep its bridge process in the pane until the interface run's
+    /// idle window elapsed, and the next agent's preflight command would queue behind it.
     pub(crate) fn note_run_ended(
         &mut self,
         conversation_id: AIConversationId,
         harness: Harness,
         ctx: &mut ModelContext<Self>,
     ) {
+        if let Some(run) = self.runs.get(&conversation_id).cloned() {
+            run.update(ctx, |driver, _| driver.end_harness_run());
+        }
         self.note_run_finished(conversation_id, harness, ctx);
     }
 

@@ -293,6 +293,10 @@ pub struct AgentDriver {
     mcp_startup_timeout: Duration,
     /// The agent hooks the run's execution configuration selected.
     hooks: hooks::RunHooks,
+    /// Ends the running external harness now, e.g. when a switch away from it takes effect. Set
+    /// when the run starts; the harness-exit ladder then closes the session and, if the process
+    /// does not leave on its own, force-kills it.
+    harness_shutdown: Option<async_channel::Sender<()>>,
 }
 
 pub(crate) enum SDKConversationOutputStatus {
@@ -581,6 +585,7 @@ impl AgentDriver {
             handover_context,
             resume_requested,
             hooks,
+            harness_shutdown: None,
         })
     }
 
@@ -608,11 +613,26 @@ impl AgentDriver {
             strict_mcp_startup: false,
             mcp_startup_timeout: MCP_SERVER_STARTUP_TIMEOUT,
             hooks: hooks::RunHooks::default(),
+            harness_shutdown: None,
         }
     }
 
     pub fn set_output_format(&mut self, output_format: OutputFormat) {
         self.output_format = output_format;
+    }
+
+    /// Ends the running external harness now, rather than after its idle-on-complete window.
+    ///
+    /// A conversation that switches away from its harness must not leave that harness's process
+    /// in the pane: the next agent's preflight command would queue behind it. The harness-exit
+    /// ladder still runs, so the agent gets its cancel and a chance to persist its session
+    /// before the process is forced to leave.
+    pub(crate) fn end_harness_run(&mut self) {
+        if let Some(shutdown) = &self.harness_shutdown
+            && shutdown.try_send(()).is_ok()
+        {
+            log::info!("Ending the external harness run because the conversation left it");
+        }
     }
 
     /// How long this run stays alive after a completed turn, for tests that assert how the
@@ -629,11 +649,16 @@ impl AgentDriver {
     ) -> impl Future<Output = Result<(), AgentDriverError>> + use<> {
         self.subscribe_to_hook_runtime_events(ctx);
         let (tx, rx) = oneshot::channel();
+        // A switch away from a running harness ends this run without waiting for the idle
+        // window. The sender lives on the driver so the conversation's controller can reach it.
+        let (harness_shutdown_tx, harness_shutdown_rx) = async_channel::bounded::<()>(1);
+        self.harness_shutdown = Some(harness_shutdown_tx);
         let foreground = ctx.spawner();
 
         ctx.spawn(
             async move {
-                let result = Self::run_internal(task, foreground.clone()).await;
+                let result =
+                    Self::run_internal(task, foreground.clone(), harness_shutdown_rx).await;
 
                 let result = driver_result_after_harness_run(result);
                 if tx.send(result).is_err() {
@@ -730,6 +755,7 @@ impl AgentDriver {
     async fn run_internal(
         task: Task,
         foreground: ModelSpawner<Self>,
+        harness_shutdown: async_channel::Receiver<()>,
     ) -> Result<(), AgentDriverError> {
         safe_debug!(
             safe: ("Running agent driver"),
@@ -922,6 +948,7 @@ impl AgentDriver {
                     &runtime_error_patterns,
                     &foreground,
                     harness_exit_rx,
+                    harness_shutdown,
                 )
                 .await
             }
@@ -1281,6 +1308,14 @@ impl AgentDriver {
         Ok(runner)
     }
 
+    /// Resolves when the driver is asked to end the running harness, and stays pending when the
+    /// request channel is merely closed (the driver was dropped), which is not a request.
+    async fn harness_shutdown_requested(shutdown: &async_channel::Receiver<()>) {
+        if shutdown.recv().await.is_err() {
+            futures::future::pending::<()>().await;
+        }
+    }
+
     /// Execute a configured external harness in the terminal.
     ///
     /// The `harness_exit_rx` oneshot fires when the subscription determines it's
@@ -1297,6 +1332,7 @@ impl AgentDriver {
         runtime_error_patterns: &[&str],
         foreground: &ModelSpawner<Self>,
         harness_exit_rx: oneshot::Receiver<()>,
+        harness_shutdown: async_channel::Receiver<()>,
     ) -> Result<(), AgentDriverError> {
         let harness_name = runner.harness_name().to_owned();
 
@@ -1338,6 +1374,23 @@ impl AgentDriver {
                     break Self::escalate_harness_exit(
                         runner.as_ref(),
                         &harness_name,
+                        &block_id,
+                        start_event,
+                        &mut command_handle,
+                        foreground,
+                    )
+                    .await;
+                }
+                // The conversation switched away from this harness. End the run now instead of
+                // leaving its bridge in the pane until its idle window elapses.
+                _ = Self::harness_shutdown_requested(&harness_shutdown).fuse() => {
+                    let start_event = ExitEscalationEvent::ShutdownRequested {
+                        awaiting_input: Self::session_blocked_on_needs_input(foreground).await,
+                    };
+                    break Self::escalate_harness_exit(
+                        runner.as_ref(),
+                        &harness_name,
+                        &block_id,
                         start_event,
                         &mut command_handle,
                         foreground,
@@ -1378,6 +1431,7 @@ impl AgentDriver {
                             break Self::escalate_harness_exit(
                                 runner.as_ref(),
                                 &harness_name,
+                                &block_id,
                                 ExitEscalationEvent::ScannerDetected,
                                 &mut command_handle,
                                 foreground,
@@ -1461,6 +1515,7 @@ impl AgentDriver {
     async fn escalate_harness_exit(
         runner: &dyn harness::HarnessRunner,
         harness_name: &str,
+        block_id: &BlockId,
         start_event: ExitEscalationEvent,
         mut command_handle: &mut (
                  impl FusedFuture<Output = Result<warp_core::command::ExitCode, AgentDriverError>>
@@ -1472,7 +1527,8 @@ impl AgentDriver {
         match escalation.on_event(start_event) {
             ExitEscalationAction::SendExit => {}
             ExitEscalationAction::ForceKillAndFinish => {
-                return Self::force_kill_and_report_timeout(harness_name, 1, foreground).await;
+                return Self::force_kill_and_report_timeout(harness_name, 1, foreground, block_id)
+                    .await;
             }
             ExitEscalationAction::SendFollowup
             | ExitEscalationAction::Finish
@@ -1546,20 +1602,40 @@ impl AgentDriver {
             }
         }
 
-        Self::force_kill_and_report_timeout(harness_name, 3, foreground).await
+        Self::force_kill_and_report_timeout(harness_name, 3, foreground, block_id).await
     }
 
     async fn force_kill_and_report_timeout(
         harness_name: &str,
         attempt: u8,
-        _foreground: &ModelSpawner<Self>,
+        foreground: &ModelSpawner<Self>,
+        block_id: &BlockId,
     ) -> Result<warp_core::command::ExitCode, AgentDriverError> {
         log::warn!(
             "Ambient agent CLI lifecycle: event=harness_exit_attempt \
              harness={harness_name} attempt={attempt} method=timeout"
         );
-        // The terminal model does not expose the shell's process group here, so the
-        // ladder ends with the bounded timeout rather than a force-kill.
+        let force_block = block_id.clone();
+        let killed = foreground
+            .spawn(move |me, ctx| {
+                me.terminal_driver.update(ctx, |driver, ctx| {
+                    driver.force_kill_foreground_process_group(&force_block, ctx)
+                })
+            })
+            .await
+            .unwrap_or(false);
+        if killed {
+            log::warn!(
+                "Ambient agent CLI lifecycle: event=harness_exit_attempt \
+                 harness={harness_name} attempt={attempt} method=force_kill sent"
+            );
+        } else {
+            log::warn!(
+                "Ambient agent CLI lifecycle: event=harness_exit_attempt \
+                 harness={harness_name} attempt={attempt} method=force_kill skipped \
+                 reason=no_foreground_command"
+            );
+        }
         Err(AgentDriverError::HarnessExitTimedOut {
             harness: harness_name.to_owned(),
         })
