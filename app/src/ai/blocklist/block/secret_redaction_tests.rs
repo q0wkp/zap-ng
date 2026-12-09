@@ -351,7 +351,15 @@ fn test_merge_ranges_with_same_end() {
 // rather than system default regexes.
 
 #[test]
+#[serial]
 fn test_detect_secrets_no_regexes_configured() {
+    // The regex set is global: hold the same lock the tests that set it use.
+    let _secret_regexes = crate::terminal::model::secrets::lock_secret_regexes_for_test();
+    // The regex set is process-global, so clear what an earlier test left behind.
+    secrets::set_user_and_enterprise_secret_regexes(
+        std::iter::empty::<&Regex>(),
+        std::iter::empty::<&Regex>(),
+    );
     // With no regexes configured, no secrets should be detected
     let text = "foo warp-server-staging.firebaseapp.com bar";
     let detected_secrets = find_secrets_in_text(text);
