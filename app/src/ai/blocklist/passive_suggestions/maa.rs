@@ -509,7 +509,7 @@ impl PassiveSuggestionsModel {
                 .pwd
                 .clone()
         {
-            let block_contents = format!("{}\n{}", &block_context.command, &block_context.output);
+            let block_contents = format!("{}\n{}", block_context.command, block_context.output);
             let shell_for_detection = self.active_session.as_ref(ctx).shell_launch_data(ctx);
             let current_working_directory_for_detection = current_working_directory.clone();
             let terminal_view_id = self.terminal_view_id;

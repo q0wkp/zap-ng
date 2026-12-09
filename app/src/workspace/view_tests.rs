@@ -3197,8 +3197,8 @@ fn test_new_tab_group_from_tab_in_group_anchors_after_group() {
             let group = TabGroup::new();
             let existing_group_id = group.id;
             workspace.tab_groups.insert(existing_group_id, group);
-            for index in 0..3 {
-                workspace.tabs[index].group_id = Some(existing_group_id);
+            for tab in workspace.tabs.iter_mut().take(3) {
+                tab.group_id = Some(existing_group_id);
             }
 
             let id0 = workspace.tabs[0].pane_group.id();
@@ -3254,8 +3254,8 @@ fn test_new_tab_group_from_selected_tabs_in_group_anchors_after_group() {
             let group = TabGroup::new();
             let existing_group_id = group.id;
             workspace.tab_groups.insert(existing_group_id, group);
-            for index in 0..3 {
-                workspace.tabs[index].group_id = Some(existing_group_id);
+            for tab in workspace.tabs.iter_mut().take(3) {
+                tab.group_id = Some(existing_group_id);
             }
 
             let id0 = workspace.tabs[0].pane_group.id();

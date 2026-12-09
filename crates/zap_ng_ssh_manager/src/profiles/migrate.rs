@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#![allow(clippy::redundant_field_names)]
+
 //! Turning the hosts of the earlier SSH manager, a tree of folders and servers in the
 //! database, into profiles and groups.
 

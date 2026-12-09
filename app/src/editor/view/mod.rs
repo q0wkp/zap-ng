@@ -1709,11 +1709,7 @@ impl ImageContextOptions {
                 }
 
                 let total_images = *num_images_attached + *num_images_in_conversation;
-                if total_images >= MAX_IMAGES_PER_CONVERSATION {
-                    return false;
-                }
-
-                true
+                total_images < MAX_IMAGES_PER_CONVERSATION
             }
             ImageContextOptions::Disabled => false,
         }
@@ -4476,7 +4472,7 @@ impl EditorView {
         if (!self.vim_mode_enabled(ctx)
             || self
                 .vim_mode(ctx)
-                .is_some_and(|vim_mode| matches![vim_mode, VimMode::Normal | VimMode::Insert]))
+                .is_some_and(|vim_mode| matches!(vim_mode, VimMode::Normal | VimMode::Insert)))
             && !is_agent_responding
             && !is_pending_passive_ai_block
         {

@@ -12,7 +12,6 @@ license.workspace = true
 
 [dependencies]
 aes-gcm = { workspace = true }
-anyhow = { workspace = true }
 aws-credential-types = "1"
 aws-sigv4 = "1.4"
 base64 = { workspace = true }

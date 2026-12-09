@@ -1642,7 +1642,7 @@ impl AppContext {
         // If there are no handlers registered for the given action, then we can return early
         // without needing to look at the responder chain at all, since no views will handle it
         let Some(mut handlers) = self.typed_actions.remove(&action_type) else {
-            log::warn!("Dispatched action has no handlers: {:?}", &action);
+            log::warn!("Dispatched action has no handlers: {:?}", action);
             return false;
         };
 
@@ -1712,9 +1712,9 @@ impl AppContext {
     ) {
         if let Some((name, mut handlers)) = self.global_actions.remove_entry(name) {
             if name == "workspace:save_app" {
-                log::debug!("dispatching global action for {}", &name);
+                log::debug!("dispatching global action for {}", name);
             } else {
-                log::info!("dispatching global action for {}", &name);
+                log::info!("dispatching global action for {}", name);
             }
             self.pending_flushes += 1;
             for handler in handlers.iter_mut().rev() {
@@ -3711,7 +3711,7 @@ impl AppContext {
         if font_family_bytes.is_empty() {
             log::warn!(
                 "Failed to load any fonts for the family {}",
-                &fallback_family.name
+                fallback_family.name
             );
             return;
         }

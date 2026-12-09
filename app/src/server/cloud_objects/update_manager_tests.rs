@@ -5546,7 +5546,7 @@ fn test_move_object_root_to_folder_success() {
         assert!(
             matches!(&events[0], ModelEvent::UpsertNotebook { notebook } if notebook.id == sync_id),
             "Expected upsert of notebook, got {:?}",
-            &events[0]
+            events[0]
         );
     });
 }
@@ -5738,7 +5738,7 @@ fn test_move_object_folder_to_root_success() {
         assert!(
             matches!(&events[0], ModelEvent::UpsertNotebook { notebook } if notebook.id == sync_id),
             "Expected upsert of notebook, got {:?}",
-            &events[0]
+            events[0]
         );
     });
 }
@@ -5932,7 +5932,7 @@ fn test_move_object_folder_to_folder_success() {
         assert!(
             matches!(&events[0], ModelEvent::UpsertNotebook { notebook } if notebook.id == sync_id),
             "Expected upsert of notebook, got {:?}",
-            &events[0]
+            events[0]
         );
     });
 }

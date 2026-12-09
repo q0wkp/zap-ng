@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use chrono::{Local, TimeZone};
-use settings::{Setting as _, SettingsManager};
+use settings::SettingsManager;
 use warp_core::execution_mode::{AppExecutionMode, ExecutionMode};
 use warpui::{App, ModelHandle, UpdateModel};
 

@@ -842,7 +842,7 @@ impl OpenPgpSignature {
             hashed_end + 2 + usize::from(u16::from_be_bytes([unhashed_high, unhashed_low])) + 2;
         let mut numbers = body.get(numbers_start..).ok_or_else(malformed)?;
         let mut signature = [0; 64];
-        for half in signature.chunks_exact_mut(32) {
+        for half in signature.as_chunks_mut::<32>().0 {
             let [bits_high, bits_low, rest @ ..] = numbers else {
                 return Err(malformed());
             };

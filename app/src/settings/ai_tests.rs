@@ -6,7 +6,7 @@
 
 use chrono::Utc;
 use settings::schema::SettingSchemaEntry;
-use settings::{Setting as _, SettingSurfaces, SettingsMode};
+use settings::{SettingSurfaces, SettingsMode};
 use warpui::{App, SingletonEntity};
 
 use super::*;
