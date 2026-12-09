@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use settings::Setting;
 
@@ -39,6 +40,11 @@ use self::handover::conversation_handover;
 /// compacted to its newest turns. It is deliberately below the usual context windows so the
 /// prompt and the agent's own reply have room.
 pub const HANDOVER_TOKEN_LIMIT: usize = 100_000;
+
+/// How long an interface-hosted external run stays alive after its turn. The run's ACP session
+/// must remain open to take the conversation's next prompt, and switching away ends it explicitly
+/// by closing its prompt sink; this window only reclaims a run the person left unattended.
+const INTERFACE_RUN_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 /// The agents a conversation can run with from the interface. Gemini and Pi stay CLI-only because
 /// the interface's setting and selector offer exactly the agents the ACP transport serves here:
@@ -509,7 +515,7 @@ impl AgentHarnessModel {
             task_id: None,
             parent_run_id: None,
             should_share: false,
-            idle_on_complete: None,
+            idle_on_complete: Some(INTERFACE_RUN_IDLE_TIMEOUT),
             secrets: Default::default(),
             selected_harness: harness,
             harness_transport: transport,

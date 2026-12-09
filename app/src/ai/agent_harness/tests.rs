@@ -6,7 +6,7 @@ use warpui::{App, EntityId, SingletonEntity};
 use super::*;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::settings::AISettings;
-use crate::test_util::terminal::initialize_app_for_terminal_view;
+use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 
 fn new_conversation(app: &mut App) -> AIConversationId {
     app.update(|ctx| {
@@ -285,4 +285,46 @@ fn the_harness_slash_command_parses_its_argument() {
         Some(SlashCommandRequest::Harness { choice: None })
     ));
     assert!(SlashCommandRequest::from_query("/agent").is_none());
+}
+
+#[test]
+fn an_interface_run_stays_alive_between_turns_until_it_is_switched_away() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        set_default(&mut app, AgentHarnessDefault::Oz);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let conversation_id = terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.bind_native_prompt_conversation(None, ctx)
+            })
+        });
+
+        app.update(|ctx| {
+            let terminal = terminal.clone();
+            AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+                model
+                    .start_run(
+                        conversation_id,
+                        Harness::Claude,
+                        Some(Harness::Oz),
+                        "keep the session open".to_owned(),
+                        None,
+                        std::env::temp_dir(),
+                        terminal,
+                        ctx,
+                    )
+                    .expect("the run should be hosted in the conversation's pane");
+                let driver = model
+                    .runs
+                    .get(&conversation_id)
+                    .expect("the run's driver is kept for the next prompt")
+                    .clone();
+                assert_eq!(
+                    driver.as_ref(ctx).idle_on_complete(),
+                    Some(INTERFACE_RUN_IDLE_TIMEOUT),
+                    "a completed turn must not end the run the next prompt is meant to join"
+                );
+            });
+        });
+    });
 }

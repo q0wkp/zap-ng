@@ -615,6 +615,13 @@ impl AgentDriver {
         self.output_format = output_format;
     }
 
+    /// How long this run stays alive after a completed turn, for tests that assert how the
+    /// interface hosts a harness between prompts.
+    #[cfg(test)]
+    pub(crate) fn idle_on_complete(&self) -> Option<Duration> {
+        self.idle_on_complete
+    }
+
     pub fn run(
         &mut self,
         task: Task,
