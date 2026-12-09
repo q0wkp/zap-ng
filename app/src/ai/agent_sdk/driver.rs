@@ -217,6 +217,11 @@ pub struct AgentDriverOptions {
     pub selected_harness: Harness,
     /// How the selected harness is driven. Only used for non-Oz harnesses.
     pub harness_transport: HarnessTransport,
+    /// Conversation whose recorded CLI session this run should reopen. When set, an ACP run asks
+    /// the harness for the session id recorded for that conversation (see
+    /// [`crate::persistence::read_harness_session`]) instead of starting a new one; the record
+    /// also decides which conversation the run's turns render into.
+    pub resume_conversation_id: Option<AIConversationId>,
     /// Model ID for the selected harness. Only used for non-Oz harnesses.
     pub third_party_harness_model_id: Option<String>,
     /// Fail the run when MCP servers fail to start, instead of continuing
@@ -260,6 +265,8 @@ pub struct AgentDriver {
     // Optional idle timeout after completion. If set, the process will stay alive for follow-ups
     // and exit after this period of inactivity.
     idle_on_complete: Option<Duration>,
+    /// Conversation whose recorded CLI session this run reopens, if any.
+    resume_conversation_id: Option<AIConversationId>,
     third_party_harness_model_id: Option<String>,
     /// Whether MCP server startup failures are fatal for the run.
     strict_mcp_startup: bool,
@@ -457,6 +464,7 @@ impl AgentDriver {
             secrets,
             selected_harness,
             harness_transport,
+            resume_conversation_id,
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout,
@@ -521,6 +529,7 @@ impl AgentDriver {
             task_id,
             harness: None,
             idle_on_complete,
+            resume_conversation_id,
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout: mcp_startup_timeout.unwrap_or(MCP_SERVER_STARTUP_TIMEOUT),
@@ -544,6 +553,7 @@ impl AgentDriver {
             task_id: None,
             harness: None,
             idle_on_complete: None,
+            resume_conversation_id: None,
             third_party_harness_model_id: None,
             strict_mcp_startup: false,
             mcp_startup_timeout: MCP_SERVER_STARTUP_TIMEOUT,
@@ -1005,7 +1015,13 @@ impl AgentDriver {
         harness: &dyn ThirdPartyHarness,
         foreground: &ModelSpawner<Self>,
     ) -> Result<Arc<dyn harness::HarnessRunner>, AgentDriverError> {
-        let (working_dir, task_id, agent_event_stream_client, terminal_driver) = foreground
+        let (
+            working_dir,
+            task_id,
+            resume_conversation_id,
+            agent_event_stream_client,
+            terminal_driver,
+        ) = foreground
             .spawn(|me, _| {
                 if me.harness.is_some() {
                     log::error!(
@@ -1017,6 +1033,7 @@ impl AgentDriver {
                 Ok((
                     me.working_dir.clone(),
                     me.task_id,
+                    me.resume_conversation_id,
                     Arc::new(DisabledAgentEventStreamClient),
                     me.terminal_driver.clone(),
                 ))
@@ -1024,6 +1041,21 @@ impl AgentDriver {
             .await
             .map_err(|_| AgentDriverError::InvalidRuntimeState)
             .flatten()?;
+
+        // Resolve the CLI session this run continues before building the runner, so the harness
+        // can decide between reopening it and starting a new one.
+        let resume_requested = resume_conversation_id.is_some();
+        let resume_record = {
+            #[cfg(feature = "local_fs")]
+            {
+                resume_conversation_id.and_then(crate::persistence::read_harness_session)
+            }
+            #[cfg(not(feature = "local_fs"))]
+            {
+                let _ = resume_conversation_id;
+                None
+            }
+        };
 
         let AgentRunPrompt::Local(prompt_text) = prompt;
         let system_prompt: Option<String> = None;
@@ -1072,6 +1104,8 @@ impl AgentDriver {
                 system_prompt.as_deref(),
                 resumption_prompt.as_deref(),
                 &working_dir,
+                resume_record.as_ref(),
+                resume_requested,
                 task_id,
                 agent_event_stream_client,
                 terminal_driver,

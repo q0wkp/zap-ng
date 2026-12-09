@@ -50,7 +50,7 @@ use warp_multi_agent_api::{ClientAction, ResponseEvent, response_event};
 use warp_util::path::{EscapeChar, ShellFamily};
 use warpui::r#async::Timer;
 use warpui::r#async::executor::Background;
-use warpui::{ModelContext, ModelHandle, ModelSpawner};
+use warpui::{ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
 use self::attachments::AttachmentResolver;
 use self::bridge::{BridgeListener, bridge_command};
@@ -200,6 +200,8 @@ impl ThirdPartyHarness for AcpHarness {
         system_prompt: Option<&str>,
         resumption_prompt: Option<&str>,
         harness_working_dir: &Path,
+        resume_record: Option<&crate::persistence::HarnessSessionRecord>,
+        _resume_requested: bool,
         task_id: Option<AmbientAgentTaskId>,
         _agent_event_stream_client: Arc<dyn crate::ai::agent_events::AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,
@@ -241,6 +243,7 @@ impl ThirdPartyHarness for AcpHarness {
             user_prompt: prompt.to_owned(),
             prompt_text,
             harness_working_dir: harness_working_dir.to_path_buf(),
+            resume_record: resume_record.cloned(),
             model_config: third_party_harness_model_id.map(str::to_owned),
             task_id,
             terminal_driver,
@@ -272,6 +275,8 @@ pub(crate) struct AcpHarnessRunner {
     /// The full text sent to the agent, including server-composed context.
     prompt_text: String,
     harness_working_dir: PathBuf,
+    /// The CLI session this run continues, when it is a follow-up to an earlier ACP run.
+    resume_record: Option<crate::persistence::HarnessSessionRecord>,
     model_config: Option<String>,
     task_id: Option<AmbientAgentTaskId>,
     terminal_driver: ModelHandle<TerminalDriver>,
@@ -495,6 +500,10 @@ impl HarnessRunner for AcpHarnessRunner {
             foreground: foreground.clone(),
             terminal_driver: self.terminal_driver.clone(),
             run_id,
+            resume_conversation_id: self
+                .resume_record
+                .as_ref()
+                .map(|record| record.conversation_id),
         });
         let turn = match host.begin_turn().await {
             Ok(turn) => turn,
@@ -507,6 +516,19 @@ impl HarnessRunner for AcpHarnessRunner {
                 });
             }
         };
+        // The CLI session is now bound to the conversation; remember its id so a follow-up after
+        // this process ends can reopen it instead of starting over.
+        record_harness_session(
+            foreground,
+            crate::persistence::HarnessSessionRecord {
+                conversation_id: turn.conversation_id,
+                harness: self.harness,
+                session_id: session_id.clone(),
+                working_directory: self.harness_working_dir.clone(),
+            },
+        )
+        .await;
+
         let (follow_up_tx, follow_up_rx) = async_channel::unbounded::<ExternalHarnessPrompt>();
         let (cancel_tx, cancel_rx) = async_channel::unbounded::<ExternalHarnessCancel>();
         with_ai_controller(foreground, &self.terminal_driver, move |controller, _| {
@@ -616,6 +638,33 @@ impl HarnessRunner for AcpHarnessRunner {
     }
 }
 
+/// Sends the conversation's CLI session id to the persistence writer, which owns the database.
+async fn record_harness_session(
+    foreground: &ModelSpawner<AgentDriver>,
+    record: crate::persistence::HarnessSessionRecord,
+) {
+    use crate::persistence::{ModelEvent, PersistenceWriter};
+
+    let conversation_id = record.conversation_id;
+    let harness = record.harness;
+    let queued = foreground
+        .spawn(move |_, ctx| {
+            let Some(sender) = PersistenceWriter::as_ref(ctx).sender() else {
+                return false;
+            };
+            sender
+                .send(ModelEvent::UpsertHarnessSession { record })
+                .is_ok()
+        })
+        .await;
+    match queued {
+        Ok(true) => log::info!("Recorded the ACP session for conversation {conversation_id}"),
+        _ => log::warn!(
+            "Could not record the ACP session for conversation {conversation_id} ({harness})"
+        ),
+    }
+}
+
 /// Runs `f` against the driver terminal's AI controller on the foreground thread, which owns
 /// every entity involved. The terminal view handle is cloned only for the synchronous callback
 /// (the borrow of `ctx` through the driver must end before the view can be updated) and is
@@ -643,19 +692,25 @@ struct DriverTurnHost {
     foreground: ModelSpawner<AgentDriver>,
     terminal_driver: ModelHandle<TerminalDriver>,
     run_id: Option<String>,
+    /// The conversation a continued run renders into and reopens.
+    resume_conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
 }
 
 #[async_trait]
 impl TurnHost for DriverTurnHost {
     async fn begin_turn(&self) -> Result<ExternalHarnessTurn> {
         let run_id = self.run_id.clone();
+        let resume_conversation_id = self.resume_conversation_id;
         with_ai_controller(
             &self.foreground,
             &self.terminal_driver,
             move |controller, ctx| {
-                let conversation_id = controller
-                    .native_prompt_conversation_id()
-                    .unwrap_or_else(|| controller.bind_native_prompt_conversation(None, ctx));
+                let conversation_id =
+                    controller
+                        .native_prompt_conversation_id()
+                        .unwrap_or_else(|| {
+                            controller.bind_native_prompt_conversation(resume_conversation_id, ctx)
+                        });
                 controller.begin_external_harness_turn(conversation_id, run_id, ctx)
             },
         )

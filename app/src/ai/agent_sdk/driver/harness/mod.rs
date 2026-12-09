@@ -170,6 +170,8 @@ pub(crate) trait ThirdPartyHarness: Send + Sync {
         system_prompt: Option<&str>,
         resumption_prompt: Option<&str>,
         working_dir: &Path,
+        resume_record: Option<&crate::persistence::HarnessSessionRecord>,
+        resume_requested: bool,
         task_id: Option<AmbientAgentTaskId>,
         agent_event_stream_client: Arc<dyn AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,

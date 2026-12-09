@@ -58,6 +58,8 @@ impl ThirdPartyHarness for GeminiHarness {
         system_prompt: Option<&str>,
         _resumption_prompt: Option<&str>,
         working_dir: &Path,
+        _resume_record: Option<&crate::persistence::HarnessSessionRecord>,
+        _resume_requested: bool,
         _task_id: Option<AmbientAgentTaskId>,
         _agent_event_stream_client: Arc<dyn AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,

@@ -424,6 +424,7 @@ impl TurnHost for RecordingHost {
         Ok(ExternalHarnessTurn {
             stream_id,
             request_id,
+            conversation_id: crate::ai::agent::conversation::AIConversationId::new(),
         })
     }
 
