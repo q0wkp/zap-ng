@@ -84,7 +84,12 @@ impl BlocklistAIController {
             && BlocklistAIHistoryModel::as_ref(ctx)
                 .conversation(&conversation_id)
                 .is_some_and(|conversation| {
+                    // Only a turn that is actually open needs its harness's interrupt. A run
+                    // that is idle between turns has nothing to cancel, and routing the cancel
+                    // to it would interrupt the next prompt submission for no reason.
                     conversation.driver() == ConversationDriver::ExternalHarness
+                        && (conversation.status().is_in_progress()
+                            || conversation.status().is_blocked())
                 })
     }
 

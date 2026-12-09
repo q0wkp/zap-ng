@@ -1611,6 +1611,11 @@ impl CanExecuteCommand {
 enum PendingCommand {
     InputBuffer,
     Exact(String),
+    /// A command that hosts an agent-view conversation's external harness. Unlike an ordinary
+    /// command, it is cleared from the input as soon as it starts: the block stays running for
+    /// the harness's whole session, and the command text must not sit in the conversation's
+    /// input while the person types prompts to that harness.
+    ExactHost(String),
 }
 
 pub struct Input {
@@ -6219,21 +6224,30 @@ impl Input {
             return;
         }
 
-        let command = match self.pending_command.as_ref() {
-            Some(PendingCommand::Exact(command)) => {
+        let (command, hosts_conversation) = match self.pending_command.as_ref() {
+            Some(PendingCommand::Exact(command) | PendingCommand::ExactHost(command)) => {
                 let command = command.clone();
+                let hosts_conversation =
+                    matches!(self.pending_command, Some(PendingCommand::ExactHost(_)));
                 self.editor.update(ctx, |editor, ctx| {
                     editor.set_buffer_text(&command, ctx);
                 });
-                command
+                (command, hosts_conversation)
             }
-            Some(PendingCommand::InputBuffer) => self.get_command(ctx),
+            Some(PendingCommand::InputBuffer) => (self.get_command(ctx), false),
             None => return,
         };
         if !self.try_execute_command(&command, ctx) {
             return;
         }
         self.pending_command = None;
+
+        // A host command's block lives for the harness's whole session. Its command text is
+        // not a draft: leave it out of the input so a prompt typed while the harness runs is
+        // parsed as the person typed it.
+        if hosts_conversation {
+            self.clear_buffer_and_reset_undo_stack(ctx);
+        }
 
         self.editor.update(ctx, |editor, ctx| {
             editor.set_interaction_state(InteractionState::Editable, ctx);
@@ -12272,6 +12286,16 @@ impl Input {
     /// Queues the supplied command verbatim, independently of subsequent editor changes.
     pub fn set_pending_command(&mut self, command: &str, ctx: &mut ViewContext<Self>) {
         self.pending_command = Some(PendingCommand::Exact(command.to_owned()));
+        self.editor.update(ctx, |editor, ctx| {
+            editor.set_buffer_text(command, ctx);
+        });
+    }
+
+    /// Queues a command that hosts an agent-view conversation's external harness. Its text is
+    /// shown while it starts and cleared once it does, so it never becomes the draft a prompt is
+    /// typed into.
+    pub fn set_host_pending_command(&mut self, command: &str, ctx: &mut ViewContext<Self>) {
+        self.pending_command = Some(PendingCommand::ExactHost(command.to_owned()));
         self.editor.update(ctx, |editor, ctx| {
             editor.set_buffer_text(command, ctx);
         });

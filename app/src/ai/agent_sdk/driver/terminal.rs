@@ -469,7 +469,11 @@ impl TerminalDriver {
                 hosts_conversation,
                 start_tx,
             });
-            terminal.execute_command_or_set_pending(command, ctx);
+            if hosts_conversation {
+                terminal.execute_host_command_or_set_pending(command, ctx);
+            } else {
+                terminal.execute_command_or_set_pending(command, ctx);
+            }
         });
 
         Ok(async move {

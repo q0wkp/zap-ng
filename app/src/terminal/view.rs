@@ -15249,6 +15249,20 @@ impl TerminalView {
         self.execute_pending_command((), ctx);
     }
 
+    /// Runs the command that hosts an agent-view conversation's external harness, or queues it
+    /// until the terminal can start it. The command stays out of the input once it starts; see
+    /// [`Input::set_host_pending_command`].
+    pub fn execute_host_command_or_set_pending(
+        &mut self,
+        command: &str,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.input.update(ctx, |input, ctx| {
+            input.set_host_pending_command(command, ctx);
+        });
+        self.execute_pending_command((), ctx);
+    }
+
     fn hide_slow_bootstrap_banner(&mut self, ctx: &mut ViewContext<Self>) {
         if let Some(handle) = self.slow_bootstrap_banner_auto_dismiss_handle.take() {
             handle.abort();

@@ -136,6 +136,41 @@ fn status(ctx: &AppContext, id: AIConversationId) -> ConversationStatus {
         .clone()
 }
 
+/// An external run that is alive between turns has nothing to interrupt. A prompt submitted then
+/// used to route a cancel to the harness before opening its own turn, which interrupted the run
+/// (and logged a cancel) for no reason.
+#[test]
+fn a_cancel_between_external_turns_is_not_routed_to_the_harness() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                let id = controller.bind_native_prompt_conversation(None, ctx);
+                let (cancel_tx, cancel_rx) = async_channel::unbounded();
+                controller.set_external_harness_cancel_sink(cancel_tx);
+
+                // A turn that is open takes its interrupt from the harness.
+                let turn = controller
+                    .begin_external_harness_turn(id, None, ctx)
+                    .unwrap();
+                assert!(controller.cancel_via_external_harness(id, ctx));
+                assert_eq!(cancel_rx.try_recv(), Ok(ExternalHarnessCancel));
+
+                controller.apply_external_harness_event(&turn.stream_id, done(), ctx);
+                assert_eq!(status(ctx, id), ConversationStatus::Success);
+
+                // Between turns the cancel stays native: it must not reach the harness.
+                assert!(!controller.cancel_via_external_harness(id, ctx));
+                assert!(
+                    cancel_rx.try_recv().is_err(),
+                    "a cancel between external turns must not be sent to the harness"
+                );
+            });
+        });
+    });
+}
+
 #[test]
 fn a_turn_without_tool_calls_settles_when_its_stream_finishes() {
     App::test((), |mut app| async move {

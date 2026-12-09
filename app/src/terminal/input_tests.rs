@@ -199,6 +199,61 @@ fn pending_command_waits_for_final_bootstrap_precmd() {
     });
 }
 
+/// The command that hosts an agent-view conversation's external harness is not a draft: once it
+/// starts, it must leave the input, or a prompt typed while the harness is alive is appended to
+/// it and is no longer parsed as the person typed it (for example, `/harness oz` stops being a
+/// slash command). Ordinary commands keep their text until the block completes, as before.
+#[test]
+fn a_host_command_leaves_the_input_when_it_starts() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_bootstrapped_terminal(&mut app, None, None).await;
+        let events = subscribe_to_execute_command_events(&mut app, &terminal);
+        let input = terminal.read(&app, |terminal, _| terminal.input().clone());
+        terminal.update(&mut app, |terminal, ctx| {
+            terminal.execute_host_command_or_set_pending("echo host", ctx);
+        });
+        assert!(input.read(&app, |input, _| input.has_pending_command()));
+        assert_eq!(
+            input.read(&app, |input, ctx| input.buffer_text(ctx)),
+            "echo host",
+            "the command is shown while the terminal is not ready to start it"
+        );
+        assert!(events.borrow().is_empty());
+
+        terminal.update(&mut app, |terminal, ctx| {
+            {
+                let mut model = terminal.model.lock();
+                let session_id = model.block_list().active_block().session_id().unwrap();
+                let completion_metadata = CompletionMetadata::default();
+                model.command_finished(CommandFinishedValue {
+                    completion_metadata: completion_metadata.clone(),
+                    session_id: Some(session_id.as_u64()),
+                });
+                model.precmd_with_completion_metadata(PrecmdValue {
+                    completion_metadata,
+                    prompt_metadata: PromptMetadata {
+                        session_id: Some(session_id.as_u64()),
+                        ..Default::default()
+                    },
+                });
+            }
+            terminal.model_event_dispatcher().update(ctx, |_, ctx| {
+                ctx.emit(ModelEvent::BootstrapPrecmdDone);
+            });
+        });
+
+        assert!(!input.read(&app, |input, _| input.has_pending_command()));
+        assert_eq!(events.borrow().len(), 1);
+        assert_eq!(events.borrow()[0].0, "echo host");
+        assert_eq!(
+            input.read(&app, |input, ctx| input.buffer_text(ctx)),
+            "",
+            "the host command must not stay in the conversation's input"
+        );
+    });
+}
+
 #[test]
 fn matching_shell_widget_handoff_selection_is_applied() {
     let mut handoff = pending_ctrl_r_handoff();
