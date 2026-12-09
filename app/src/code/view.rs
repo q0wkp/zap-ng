@@ -51,8 +51,8 @@ use crate::menu::{MenuItem, MenuItemFields};
 use crate::notebooks::editor::view::RichTextEditorView;
 use crate::notebooks::file::{
     MARKDOWN_DISPLAY_MODE_TOGGLE_CONTEXT, MarkdownDisplayMode,
-    TOGGLE_MARKDOWN_DISPLAY_MODE_BINDING_NAME, TOGGLE_MARKDOWN_DISPLAY_MODE_KEY_BINDING,
-    renders_in_warp_notebook_viewer, toggle_markdown_display_mode_binding_description,
+    TOGGLE_MARKDOWN_DISPLAY_MODE_BINDING_NAME, renders_in_warp_notebook_viewer,
+    toggle_markdown_display_mode_binding_description,
 };
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view::header::components::{
@@ -142,8 +142,7 @@ pub fn init(app: &mut AppContext) {
             toggle_markdown_display_mode_binding_description(),
             CodeViewAction::RenderMarkdown,
         )
-        .with_context_predicate(id!("CodeView") & id!(MARKDOWN_DISPLAY_MODE_TOGGLE_CONTEXT))
-        .with_key_binding(TOGGLE_MARKDOWN_DISPLAY_MODE_KEY_BINDING),
+        .with_context_predicate(id!("CodeView") & id!(MARKDOWN_DISPLAY_MODE_TOGGLE_CONTEXT)),
     ]);
 }
 

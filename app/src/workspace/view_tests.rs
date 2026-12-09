@@ -536,11 +536,9 @@ fn test_open_file_with_target_event_preserves_requested_line() {
 #[cfg(feature = "local_fs")]
 #[test]
 fn test_markdown_toggle_shortcut_switches_between_raw_and_rendered_panes() {
-    use warpui::keymap::Keystroke;
-
     use crate::code::editor_management::CodeManager;
     use crate::code::global_buffer_model::GlobalBufferModel;
-    use crate::notebooks::file::TOGGLE_MARKDOWN_DISPLAY_MODE_KEY_BINDING;
+    use crate::notebooks::file::bind_markdown_display_mode_toggle_for_test;
     use crate::terminal::local_shell::LocalShellState;
 
     App::test((), |mut app| async move {
@@ -557,7 +555,7 @@ fn test_markdown_toggle_shortcut_switches_between_raw_and_rendered_panes() {
         std::fs::write(&markdown_path, "# Test\n").expect("failed to write markdown file");
         let code_path = temp_dir.path().join("main.rs");
         std::fs::write(&code_path, "fn main() {}\n").expect("failed to write code file");
-        let keystroke = Keystroke::parse(TOGGLE_MARKDOWN_DISPLAY_MODE_KEY_BINDING).unwrap();
+        let keystroke = app.update(bind_markdown_display_mode_toggle_for_test);
 
         let open_in_code_editor = |app: &mut App, path: &std::path::Path| {
             workspace.update(app, |workspace, ctx| {
@@ -622,9 +620,7 @@ fn test_markdown_toggle_shortcut_switches_between_raw_and_rendered_panes() {
         let (code_views, file_views) = pane_view_ids(&app);
         assert_eq!((code_views.len(), file_views.len()), (1, 0));
 
-        // A code pane showing a file with no rendered view does not switch. The keystroke is
-        // left to the panes around it: on macOS the workspace takes cmd-e for the SSH profile
-        // selector.
+        // A code pane showing a file with no rendered view does not switch.
         open_in_code_editor(&mut app, &code_path);
         let (all_code_views, _) = pane_view_ids(&app);
         let non_markdown_views = all_code_views
@@ -632,8 +628,10 @@ fn test_markdown_toggle_shortcut_switches_between_raw_and_rendered_panes() {
             .filter(|id| !code_views.contains(id))
             .collect_vec();
         assert_eq!(non_markdown_views.len(), 1);
-        let handled = press_shortcut_in_focused_child_of(&mut app, non_markdown_views[0]);
-        assert_eq!(handled, cfg!(target_os = "macos"));
+        assert!(!press_shortcut_in_focused_child_of(
+            &mut app,
+            non_markdown_views[0]
+        ));
         let (code_views, file_views) = pane_view_ids(&app);
         assert_eq!((code_views.len(), file_views.len()), (2, 0));
     });

@@ -18,13 +18,12 @@ use warp_core::ui::appearance::Appearance;
 use warp_editor::render::model::BlockItem;
 #[cfg(feature = "local_fs")]
 use warp_files::FileModel;
-use warpui::keymap::Keystroke;
 use warpui::platform::WindowStyle;
 use warpui::{App, SingletonEntity, View};
 
 use super::{
     FileNotebookAction, FileNotebookView, FileState, MarkdownDisplayMode, SourceFile,
-    TOGGLE_MARKDOWN_DISPLAY_MODE_KEY_BINDING,
+    bind_markdown_display_mode_toggle_for_test,
 };
 use crate::auth::{AuthManager, AuthStateProvider};
 use crate::cloud_object::model::persistence::CloudModel;
@@ -478,7 +477,7 @@ fn test_markdown_toggle_shortcut_only_handled_for_toggleable_files() {
         app.update(super::init);
         let (window_id, handle) = app.add_window(WindowStyle::NotStealFocus, FileNotebookView::new);
         let session = Arc::new(Session::test());
-        let keystroke = Keystroke::parse(TOGGLE_MARKDOWN_DISPLAY_MODE_KEY_BINDING).unwrap();
+        let keystroke = app.update(bind_markdown_display_mode_toggle_for_test);
         let press_shortcut = |app: &App| {
             app.dispatch_keystroke(window_id, &[handle.id()], &keystroke, false)
                 .unwrap()
@@ -531,7 +530,7 @@ fn test_markdown_toggle_shortcut_follows_jupyter_notebook_rendering_flag() {
         handle.update(&mut app, |file_notebook, ctx| {
             file_notebook.open_local(&path, Some(session), ctx);
         });
-        let keystroke = Keystroke::parse(TOGGLE_MARKDOWN_DISPLAY_MODE_KEY_BINDING).unwrap();
+        let keystroke = app.update(bind_markdown_display_mode_toggle_for_test);
         let press_shortcut = |app: &App| {
             app.dispatch_keystroke(window_id, &[handle.id()], &keystroke, false)
                 .unwrap()
