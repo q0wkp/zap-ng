@@ -6,7 +6,7 @@
 // message -> `end_turn`.
 //
 // Usage: node fake_agent.mjs [--delay-ms N] [--fail] [--session-id ID] [--resume] [--load]
-//                           [--replay] [--request-log PATH] [--steering]
+//                           [--replay] [--request-log PATH] [--steering] [--linger-on-close]
 //
 // The resume flags make the agent announce `sessionCapabilities.resume` / `loadSession` and
 // answer `session/resume` / `session/load`; `--replay` sends the loaded history as
@@ -15,7 +15,9 @@
 // `id`, the `method`, and its `params`, prompt text included. A test can therefore read exactly
 // what the client handed over, and which method a second process used to reopen the session.
 // The session id is stable when one is passed in, which is what lets a second process prove it
-// reopened the same session.
+// reopened the same session. `--linger-on-close` makes the agent ignore EOF on stdin and SIGINT
+// and keep running until it is killed, the way some real adapters leave a child process behind; a
+// test uses it to prove the app force-kills a bridge that does not leave on its own.
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
@@ -32,6 +34,11 @@ const resumeSupported = args.includes("--resume");
 const loadSupported = args.includes("--load");
 const replayOnLoad = args.includes("--replay");
 const steeringSupported = args.includes("--steering");
+const lingerOnClose = args.includes("--linger-on-close");
+if (lingerOnClose) {
+  // An adapter that handles Ctrl-C to cancel its turn rather than exiting.
+  process.on("SIGINT", () => process.stderr.write("ignoring SIGINT\n"));
+}
 const requestLog = flagValue("--request-log") ?? process.env.FAKE_ACP_REQUEST_LOG;
 const stableSessionId =
   flagValue("--session-id") ?? process.env.FAKE_ACP_SESSION_ID ?? `sess_${Date.now()}`;
@@ -296,4 +303,17 @@ reader.on("line", async (line) => {
     process.stderr.write("cancel requested\n");
   }
 });
-reader.on("close", () => process.exit(0));
+reader.on("close", () => {
+  if (lingerOnClose) {
+    // Real adapters may leave a child behind and not exit when their protocol stream ends.
+    // Stay alive until the app's exit ladder kills the process. If the app itself goes away,
+    // the shell that is our parent goes too; do not outlive it as an orphan.
+    process.stderr.write("stdin closed; lingering\n");
+    const shellPid = process.ppid;
+    setInterval(() => {
+      if (process.ppid !== shellPid) process.exit(0);
+    }, 1000);
+    return;
+  }
+  process.exit(0);
+});

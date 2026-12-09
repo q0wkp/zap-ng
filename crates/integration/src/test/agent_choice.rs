@@ -267,6 +267,9 @@ struct AcpSandbox {
     tool_file: Arc<Mutex<Option<PathBuf>>>,
     node: Option<PathBuf>,
     install_adapters: bool,
+    /// Have the fake adapters ignore EOF on stdin and stay alive until signalled, like a real
+    /// adapter that leaves a child process behind. The app must still evict it on a switch.
+    linger_on_close: bool,
 }
 
 impl AcpSandbox {
@@ -276,12 +279,22 @@ impl AcpSandbox {
             tool_file: Arc::new(Mutex::new(None)),
             node: find_node_on_path(),
             install_adapters: true,
+            linger_on_close: false,
         }
     }
 
     fn without_adapters() -> Self {
         Self {
             install_adapters: false,
+            ..Self::new()
+        }
+    }
+
+    /// The adapters do not exit when their ACP connection closes; only the exit ladder's
+    /// force-kill ends them.
+    fn stubborn() -> Self {
+        Self {
+            linger_on_close: true,
             ..Self::new()
         }
     }
@@ -326,6 +339,7 @@ impl AcpSandbox {
                     &dir.join(format!("{program}.jsonl")),
                     &dir.join(format!("{program}.pid")),
                     session,
+                    self.linger_on_close,
                 );
             }
         }
@@ -441,6 +455,7 @@ fn shell_quote(value: &Path) -> String {
     format!("'{}'", value.display().to_string().replace('\'', "'\\''"))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_wrapper(
     dir: &Path,
     program: &str,
@@ -449,14 +464,21 @@ fn write_wrapper(
     log: &Path,
     pid_file: &Path,
     session_id: &str,
+    linger_on_close: bool,
 ) {
+    let linger = if linger_on_close {
+        " --linger-on-close"
+    } else {
+        ""
+    };
     let contents = format!(
-        "#!/bin/sh\necho $$ > {}\nexec {} {} --request-log {} --session-id {} --resume --delay-ms 5 \"$@\"\n",
+        "#!/bin/sh\necho $$ > {}\nexec {} {} --request-log {} --session-id {} --resume --delay-ms 5{} \"$@\"\n",
         shell_quote(pid_file),
         shell_quote(node),
         shell_quote(script),
         shell_quote(log),
         session_id,
+        linger,
     );
     write_executable(&dir.join(program), &contents);
 }
@@ -523,8 +545,12 @@ fn submit_prompt(prompt: &'static str) -> TestStep {
 }
 
 fn wait_for_exchange(count: usize) -> TestStep {
+    wait_for_exchange_within(count, Duration::from_secs(60))
+}
+
+fn wait_for_exchange_within(count: usize, timeout: Duration) -> TestStep {
     TestStep::new(&format!("Wait for {count} exchange(s)"))
-        .set_timeout(Duration::from_secs(60))
+        .set_timeout(timeout)
         .add_named_assertion(
             "conversation has the expected exchanges",
             move |app, window_id| {
@@ -1324,7 +1350,7 @@ pub fn test_agent_choice_real_codex() -> Builder {
         .with_step(enter_agent_view())
         // A native turn so the handover has something Codex must remember.
         .with_step(submit_prompt("Remember the word PINEAPPLE."))
-        .with_step(wait_for_exchange(1))
+        .with_step(wait_for_exchange_within(1, Duration::from_secs(180)))
         .with_step(wait_for_conversation_text(
             "Fake answer to: Remember the word PINEAPPLE.",
         ))
@@ -1335,7 +1361,7 @@ pub fn test_agent_choice_real_codex() -> Builder {
         ))
         // Wait for the Codex turn to exist first, or the earlier native answer's PINEAPPLE would
         // satisfy the check.
-        .with_step(wait_for_exchange(2))
+        .with_step(wait_for_exchange_within(2, Duration::from_secs(180)))
         .with_step(wait_for_last_exchange_text(
             "PINEAPPLE",
             Duration::from_secs(180),
@@ -1352,7 +1378,7 @@ pub fn test_agent_choice_real_codex() -> Builder {
         .with_step(submit_prompt(
             "What was the very first thing I asked you in this session? One short sentence.",
         ))
-        .with_step(wait_for_exchange(4))
+        .with_step(wait_for_exchange_within(4, Duration::from_secs(180)))
         .with_step(wait_for_latest_answer(Duration::from_secs(180)))
         .with_step(assert_codex_resumed(baseline))
 }
@@ -1649,7 +1675,9 @@ pub fn test_agent_choice_handover_after_compaction() -> Builder {
 /// Switching away and back to the same external agent resumes its session and hands over only
 /// what it missed.
 pub fn test_agent_choice_switch_back_resumes_session() -> Builder {
-    let sandbox = AcpSandbox::new();
+    // The fake adapter ignores EOF on stdin, as a real adapter can: only ending its run on the
+    // switch and forcing the leftover bridge out makes the second start's preflight run.
+    let sandbox = AcpSandbox::stubborn();
     let claude_log = sandbox.claude_log();
     let fake = start_fake_model(plain_reply);
     harness_builder(sandbox.clone(), &fake)
