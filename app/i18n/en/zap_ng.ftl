@@ -6201,3 +6201,6 @@ acp-harness-resume-missed-refused = the agent refused { $method }: { $error }
 # Third-party agent harnesses: no ACP adapter is installed, so the harness runs in the terminal.
 acp-harness-fallback-adapter-missing = no ACP adapter is on PATH
 acp-harness-fallback-notice = ZapNG: { $cause }, so { $harness } runs in the terminal instead of over ACP. Follow-ups to this run cannot carry file attachments.
+
+# Agent notification plugin: the automatic install failed, and the run continues without it.
+harness-plugin-install-failed = ZapNG could not install the agent notification plugin: { $error }. The run continues, but notifications from this agent may be missing.

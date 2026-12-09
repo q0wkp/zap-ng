@@ -5992,3 +5992,6 @@ acp-harness-resume-missed-refused = 智能体拒绝 { $method }：{ $error }
 # Third-party agent harnesses: no ACP adapter is installed, so the harness runs in the terminal.
 acp-harness-fallback-adapter-missing = PATH 上没有 ACP 适配器
 acp-harness-fallback-notice = ZapNG：{ $cause }，因此 { $harness } 改为在终端中运行，而不通过 ACP。本次运行的后续消息无法附带文件。
+
+# Agent notification plugin: the automatic install failed, and the run continues without it.
+harness-plugin-install-failed = ZapNG 无法安装智能体通知插件：{ $error }。运行将继续，但可能收不到该智能体的通知。

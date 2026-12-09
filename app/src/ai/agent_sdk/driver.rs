@@ -57,7 +57,7 @@ use crate::ai::skills::SkillManager;
 use crate::auth::AuthStateProvider;
 use crate::server::ids::{ServerId, SyncId};
 use crate::terminal::cli_agent_sessions::plugin_manager::{
-    CliAgentPluginManager, plugin_manager_for,
+    CliAgentPluginManager, PluginInstallError, plugin_manager_for,
 };
 use crate::terminal::cli_agent_sessions::{
     CLIAgentSessionStatus, CLIAgentSessionsModel, CLIAgentSessionsModelEvent,
@@ -907,6 +907,43 @@ impl AgentDriver {
         Ok(())
     }
 
+    /// Shows the failed notification-plugin install in the session, so the missing notifications
+    /// are explained where the user sees the run. Best effort, so it never fails the run.
+    async fn show_plugin_install_failure_notice(
+        error: &PluginInstallError,
+        foreground: &ModelSpawner<Self>,
+    ) {
+        let notice = crate::t!(
+            "harness-plugin-install-failed",
+            error = error.message.as_str()
+        );
+        Self::echo_notice(&notice, foreground).await;
+    }
+
+    /// Echoes `notice` as its own block in the session, single quoted so every shell the driver
+    /// runs prints it verbatim. Quotes and line breaks are dropped from the notice first.
+    async fn echo_notice(notice: &str, foreground: &ModelSpawner<Self>) {
+        let notice: String = notice
+            .chars()
+            .filter(|character| *character != '\'' && *character != '\n' && *character != '\r')
+            .collect();
+        let command = format!("echo '{notice}'");
+        let shown: Result<(), AgentDriverError> = async {
+            let start_future = foreground
+                .spawn(move |me, ctx| {
+                    me.terminal_driver
+                        .update(ctx, |driver, ctx| driver.execute_command(&command, ctx))
+                })
+                .await??;
+            start_future.await?;
+            Ok(())
+        }
+        .await;
+        if let Err(error) = shown {
+            log::warn!("Failed to show a session notice: {error}");
+        }
+    }
+
     /// Tells whoever watches the session why a run requested over ACP runs in the terminal, with
     /// a setup block that echoes [`harness::transport_fallback_notice`]. It runs right before the
     /// harness starts, as its own block: prefixing the harness command would stop the viewer from
@@ -1045,13 +1082,23 @@ impl AgentDriver {
             .spawn(move |me, ctx| me.subscribe_to_cli_agent_session_events(harness_exit, ctx))
             .await?;
 
-        // Install plugins before running the harness command.
+        // Install the agent's notification plugin before running the harness command, unless it
+        // is already on disk. A failed install must not drop the run, but it must not be silent
+        // either: the session says so, because the user then loses the agent's notifications.
         let plugin_manager: Option<Box<dyn CliAgentPluginManager>> =
             plugin_manager_for(harness.cli_agent());
-        if let Some(manager) = plugin_manager
-            && let Err(e) = manager.install().await
-        {
-            log::warn!("Plugin installation failed (continuing): {e}");
+        if let Some(manager) = plugin_manager {
+            if manager.is_installed() {
+                log::info!("The agent notification plugin is already installed");
+            } else if manager.can_auto_install() {
+                match manager.install().await {
+                    Ok(()) => log::info!("Installed the agent notification plugin"),
+                    Err(error) => {
+                        log::warn!("Plugin installation failed (continuing): {error}");
+                        Self::show_plugin_install_failure_notice(&error, foreground).await;
+                    }
+                }
+            }
         }
 
         Ok(exit_rx)
