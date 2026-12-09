@@ -5,10 +5,12 @@
 
 //! End-to-end tests of choosing the agent, as the user does it in the real window.
 //!
-//! No model and no agent CLI is real here. ZapNG's own agent talks to an OpenAI-compatible server
-//! inside the test process, and Claude Code and Codex are the scripted ACP adapter from
-//! `app/src/ai/agent_sdk/driver/harness/acp/testdata/fake_agent.mjs`, reached through wrapper
-//! scripts on the test's `PATH`. Both stand-ins record exactly what ZapNG sent them.
+//! No model and no agent CLI is real in the scripted scenarios. ZapNG's own agent talks to an
+//! OpenAI-compatible server inside the test process, and Claude Code and Codex are the scripted
+//! ACP adapter from `app/src/ai/agent_sdk/driver/harness/acp/testdata/fake_agent.mjs`, reached
+//! through wrapper scripts on the test's `PATH`. Both stand-ins record exactly what ZapNG sent
+//! them. The two `test_agent_choice_real_*` tests are opt-in exceptions: they run the real
+//! adapters, the real installed CLIs, and their real logins.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1226,121 +1228,265 @@ fn app_log_session_counts() -> (usize, usize) {
     (count(" created"), count(" resumed"))
 }
 
-fn remember_session_counts(cell: std::sync::Arc<Mutex<Option<(usize, usize)>>>) -> TestStep {
-    TestStep::new("Remember the Codex session log").with_action(move |_, _, _| {
+fn remember_session_counts(
+    cell: std::sync::Arc<Mutex<Option<(usize, usize)>>>,
+    harness: TestHarness,
+) -> TestStep {
+    TestStep::new(&format!("Remember the {harness:?} session log")).with_action(move |_, _, _| {
         *cell.lock().unwrap() = Some(app_log_session_counts());
     })
 }
 
-fn assert_codex_resumed(before: std::sync::Arc<Mutex<Option<(usize, usize)>>>) -> TestStep {
-    TestStep::new("Assert Codex resumed its session instead of starting a new one")
-        .add_named_assertion("the adapter was asked to resume", move |_, _| {
-            let Some(before) = *before.lock().unwrap() else {
-                return AssertionOutcome::immediate_failure(
-                    "the session counts were not recorded".to_owned(),
-                );
-            };
-            let after = app_log_session_counts();
-            async_assert!(
-                after.1 > before.1 && after.0 == before.0,
-                "expected a resumed Codex session and no new one, before={before:?} after={after:?}"
-            )
-        })
+fn assert_harness_resumed(
+    before: std::sync::Arc<Mutex<Option<(usize, usize)>>>,
+    harness: TestHarness,
+) -> TestStep {
+    TestStep::new(&format!(
+        "Assert {harness:?} resumed its session instead of starting a new one"
+    ))
+    .add_named_assertion("the adapter was asked to resume", move |_, _| {
+        let Some(before) = *before.lock().unwrap() else {
+            return AssertionOutcome::immediate_failure(
+                "the session counts were not recorded".to_owned(),
+            );
+        };
+        let after = app_log_session_counts();
+        async_assert!(
+            after.1 > before.1 && after.0 == before.0,
+            "expected a resumed {harness:?} session and no new one, before={before:?} after={after:?}"
+        )
+    })
 }
 
-/// The request that sent "back" to ZapNG's own agent must carry the Codex turn: the question it
+/// The request that sent "back" to ZapNG's own agent must carry the harness turn: the question it
 /// answered and its answer.
-fn assert_provider_saw_codex_turn(fake: &FakeModel) -> TestStep {
+fn assert_provider_saw_harness_turn(fake: &FakeModel, harness: TestHarness) -> TestStep {
     let requests = fake.requests.clone();
-    TestStep::new("Assert the Codex turn is in the next native request").add_named_assertion(
-        "the native history holds the Codex turn",
-        move |_, _| {
-            let requests = requests.lock().unwrap().clone();
-            let Some(body) = requests
-                .iter()
-                .find(|body| last_user_message(body).contains("back"))
-            else {
-                return AssertionOutcome::immediate_failure(
-                    "the fake provider never saw the prompt after the Codex turn".to_owned(),
-                );
-            };
-            let Some(messages) = body["messages"].as_array() else {
-                return AssertionOutcome::immediate_failure(
-                    "the native request has no messages".to_owned(),
-                );
-            };
-            let question = "Which word did I ask you to remember?";
-            let Some(question_index) = messages
-                .iter()
-                .position(|message| message_text(message).contains(question))
-            else {
-                return AssertionOutcome::immediate_failure(format!(
-                    "the Codex question is missing from the next native request: {messages:?}"
-                ));
-            };
-            let answer_holds = messages
-                .iter()
-                .skip(question_index + 1)
-                .any(|message| message_text(message).contains("PINEAPPLE"));
-            async_assert!(
-                answer_holds,
-                "the Codex answer is missing from the next native request: {messages:?}"
-            )
-        },
-    )
+    TestStep::new(&format!(
+        "Assert the {harness:?} turn is in the next native request"
+    ))
+    .add_named_assertion("the native history holds the harness turn", move |_, _| {
+        let requests = requests.lock().unwrap().clone();
+        let Some(body) = requests
+            .iter()
+            .find(|body| last_user_message(body).contains("back"))
+        else {
+            return AssertionOutcome::immediate_failure(format!(
+                "the fake provider never saw the prompt after the {harness:?} turn"
+            ));
+        };
+        let Some(messages) = body["messages"].as_array() else {
+            return AssertionOutcome::immediate_failure(
+                "the native request has no messages".to_owned(),
+            );
+        };
+        let question = "Which word did I ask you to remember?";
+        let Some(question_index) = messages
+            .iter()
+            .position(|message| message_text(message).contains(question))
+        else {
+            return AssertionOutcome::immediate_failure(format!(
+                "the {harness:?} question is missing from the next native request: {messages:?}"
+            ));
+        };
+        let answer_holds = messages
+            .iter()
+            .skip(question_index + 1)
+            .any(|message| message_text(message).contains("PINEAPPLE"));
+        async_assert!(
+            answer_holds,
+            "the {harness:?} answer is missing from the next native request: {messages:?}"
+        )
+    })
 }
 
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
-/// Opt-in end-to-end test against the real Codex ACP adapter and the real Codex login.
-///
-/// Skipped unless `ZAP_NG_E2E_REAL_ACP_BIN` names the directory holding `codex-acp`. Every turn
-/// spends real quota, so the scenario is one native turn, the Codex handover question, the switch
-/// back, and a resumed Codex session that must remember the first prompt.
-pub fn test_agent_choice_real_codex() -> Builder {
-    let adapter_dir = real_acp_bin_dir();
-    if adapter_dir.is_none() {
-        println!("skipping test_agent_choice_real_codex: ZAP_NG_E2E_REAL_ACP_BIN is not set");
+/// The ACP adapter binary each real-harness test needs in `ZAP_NG_E2E_REAL_ACP_BIN`.
+fn real_adapter_program(harness: TestHarness) -> &'static str {
+    match harness {
+        TestHarness::Claude => "claude-agent-acp",
+        TestHarness::Codex => "codex-acp",
+        TestHarness::ZapNG => unreachable!("ZapNG's own agent has no ACP adapter"),
     }
-    let should_run = adapter_dir.is_some();
-    let setup_adapter_dir = adapter_dir.clone();
+}
+
+/// The installed CLI each ACP adapter should drive.
+fn real_cli_program(harness: TestHarness) -> &'static str {
+    match harness {
+        TestHarness::Claude => "claude",
+        TestHarness::Codex => "codex",
+        TestHarness::ZapNG => unreachable!("ZapNG's own agent has no CLI"),
+    }
+}
+
+fn real_test_name(harness: TestHarness) -> &'static str {
+    match harness {
+        TestHarness::Claude => "test_agent_choice_real_claude",
+        TestHarness::Codex => "test_agent_choice_real_codex",
+        TestHarness::ZapNG => unreachable!("ZapNG's own agent has no real-harness test"),
+    }
+}
+
+/// Copies `source` into the test's config directory. `.claude.json` holds the account and
+/// onboarding state; a copy keeps the user's real file untouched.
+fn copy_file(source: &Path, destination: &Path) {
+    fs::copy(source, destination).unwrap_or_else(|error| {
+        panic!(
+            "copy {} to {}: {error}",
+            source.display(),
+            destination.display()
+        )
+    });
+}
+
+/// Links `source` into the test's config directory. Used for the login credentials so the real
+/// login is used without copying a secret into the test tree.
+fn link_file(source: &Path, destination: &Path) {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(source, destination).unwrap_or_else(|error| {
+            panic!(
+                "link {} to {}: {error}",
+                source.display(),
+                destination.display()
+            )
+        });
+    }
+    #[cfg(not(unix))]
+    {
+        copy_file(source, destination);
+    }
+}
+
+/// Gives Claude Code the real login while HOME points at the test's temporary directory.
+///
+/// Claude Code reads its account and onboarding state from `$CLAUDE_CONFIG_DIR/.claude.json`
+/// (or `$HOME/.claude.json` when the variable is unset), its configuration and transcripts from
+/// `$CLAUDE_CONFIG_DIR` (or `$HOME/.claude`), and its OAuth credentials from
+/// `$CLAUDE_CONFIG_DIR/.credentials.json`. The macOS keychain item did not authenticate a process
+/// whose config directory was not the user's; the credentials file did. A temporary config
+/// directory therefore gets a copy of `.claude.json` and a link to the real `.credentials.json`,
+/// so no secret is copied and the test session's own files stay under HOME.
+fn prepare_claude_login(original_home: &Path, test_dir: &Path) -> PathBuf {
+    let config_dir = test_dir.join("claude-config");
+    fs::create_dir_all(&config_dir).expect("create the test's Claude config directory");
+    // Respect a CLAUDE_CONFIG_DIR the test process was started with, as the CLI does. With the
+    // variable set, Claude Code keeps `.claude.json` inside that directory rather than at HOME.
+    let original_config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from);
+    let global_config = original_config_dir.as_ref().map_or_else(
+        || original_home.join(".claude.json"),
+        |dir| dir.join(".claude.json"),
+    );
+    assert!(
+        global_config.is_file(),
+        "Claude Code has no {}; `claude auth status --json` must report a real login first",
+        global_config.display()
+    );
+    copy_file(&global_config, &config_dir.join(".claude.json"));
+    let credentials = original_config_dir
+        .unwrap_or_else(|| original_home.join(".claude"))
+        .join(".credentials.json");
+    assert!(
+        credentials.is_file(),
+        "Claude Code has no {}; the test needs the real subscription login",
+        credentials.display()
+    );
+    link_file(&credentials, &config_dir.join(".credentials.json"));
+    config_dir
+}
+
+/// Points the app and the adapter at the installed CLI and the real login for `harness`.
+fn configure_real_harness(
+    harness: TestHarness,
+    adapter_dir: &Path,
+    utils: &mut warpui_core::integration::TestSetupUtils,
+) {
+    // The test process' PATH is the one the test was started with: it must contain the real CLI
+    // (and its `node`). No fake CLI is installed beside either binary.
+    let cli_name = real_cli_program(harness);
+    let cli = find_program_on_path(cli_name).unwrap_or_else(|| {
+        panic!("ZAP_NG_E2E_REAL_ACP_BIN is set but the real `{cli_name}` CLI is not on PATH")
+    });
+    let cli_dir = cli
+        .parent()
+        .unwrap_or_else(|| panic!("{cli_name} has a parent directory"));
+    // The CLI found on the original PATH wins over any same-named shim the adapter package
+    // ships; the adapter directory comes next so its adapter is the one used.
+    let original_path = std::env::var_os("PATH").unwrap_or_default();
+    let path = format!(
+        "{}:{}:{}",
+        cli_dir.display(),
+        adapter_dir.display(),
+        original_path.to_string_lossy()
+    );
+    utils.set_env("PATH", Some(path));
+
+    // The test framework points HOME at a temporary directory. Keep the real login by pointing
+    // each CLI's own configuration at the one the test process was started with.
+    let original_home = std::env::var_os("ORIGINAL_HOME")
+        .expect("Integration tests set ORIGINAL_HOME before their setup runs");
+    let original_home = PathBuf::from(original_home);
+    match harness {
+        TestHarness::Codex => {
+            let codex_home = original_home.join(".codex");
+            utils.set_env("CODEX_HOME", Some(codex_home.display().to_string()));
+        }
+        TestHarness::Claude => {
+            let config_dir = prepare_claude_login(&original_home, &utils.test_dir());
+            utils.set_env("CLAUDE_CONFIG_DIR", Some(config_dir.display().to_string()));
+            // Without this the adapter runs the CLI it ships, not the installed one.
+            utils.set_env("CLAUDE_CODE_EXECUTABLE", Some(cli.display().to_string()));
+            // The test uses the subscription login, never an API key inherited from the runner.
+            utils.set_env("ANTHROPIC_API_KEY", None::<&str>);
+        }
+        TestHarness::ZapNG => unreachable!("ZapNG's own agent has no ACP adapter"),
+    }
+}
+
+/// The one real-adapter scenario, shared by the Codex and Claude tests.
+///
+/// Skipped unless `ZAP_NG_E2E_REAL_ACP_BIN` names the directory holding this harness's adapter.
+/// Every turn spends real quota, so the scenario is one native turn, the handover question, the
+/// switch back, and a resumed harness session that must remember the first prompt.
+fn real_harness_scenario(harness: TestHarness) -> Builder {
+    let adapter_dir = real_acp_bin_dir();
+    let adapter_program = real_adapter_program(harness);
+    let adapter_present = adapter_dir
+        .as_ref()
+        .is_some_and(|dir| dir.join(adapter_program).is_file());
+    if !adapter_present {
+        match adapter_dir.as_ref() {
+            Some(dir) => println!(
+                "skipping {}: {} does not hold the real {adapter_program}",
+                real_test_name(harness),
+                dir.display()
+            ),
+            None => println!(
+                "skipping {}: ZAP_NG_E2E_REAL_ACP_BIN is not set",
+                real_test_name(harness)
+            ),
+        }
+    }
+    // `with_setup` runs even when the test is skipped, so only configure an adapter that exists.
+    let setup_adapter_dir = if adapter_present {
+        adapter_dir.clone()
+    } else {
+        None
+    };
     let fake = start_fake_model(plain_reply);
     let baseline = Arc::new(Mutex::new(None));
     agent_choice_builder()
-        .set_should_run_test(move || should_run)
+        .set_should_run_test(move || adapter_present)
         .with_setup(move |utils| {
             let Some(adapter_dir) = setup_adapter_dir.as_ref() else {
                 return;
             };
-            let adapter = adapter_dir.join("codex-acp");
-            assert!(
-                adapter.is_file(),
-                "{} does not hold the real codex-acp",
-                adapter_dir.display()
-            );
-            // The test process' PATH is the one the test was started with: it must contain the
-            // real `codex` CLI (and its `node`). No fake CLI is installed beside either binary.
-            let original_path = std::env::var_os("PATH").unwrap_or_default();
-            let codex = find_program_on_path("codex")
-                .expect("ZAP_NG_E2E_REAL_ACP_BIN is set but the real `codex` CLI is not on PATH");
-            let codex_dir = codex.parent().expect("codex has a parent directory");
-            // The `codex` found on the original PATH wins over any same-named shim the adapter
-            // package ships; the adapter directory comes next so its `codex-acp` is the one used.
-            let path = format!(
-                "{}:{}:{}",
-                codex_dir.display(),
-                adapter_dir.display(),
-                original_path.to_string_lossy()
-            );
-            utils.set_env("PATH", Some(path));
-            // The test framework points HOME at a temporary directory. Keep Codex's real login
-            // by pointing its own home at the one the test process was started with.
-            let original_home = std::env::var_os("ORIGINAL_HOME")
-                .expect("Integration tests set ORIGINAL_HOME before their setup runs");
-            let codex_home = PathBuf::from(original_home).join(".codex");
-            utils.set_env("CODEX_HOME", Some(codex_home.display().to_string()));
+            configure_real_harness(harness, adapter_dir, utils);
         })
         .with_step(
             warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab(0),
@@ -1348,39 +1494,50 @@ pub fn test_agent_choice_real_codex() -> Builder {
         .with_step(install_fake_provider(&fake))
         .with_step(assert_provider_has_model(&fake))
         .with_step(enter_agent_view())
-        // A native turn so the handover has something Codex must remember.
+        // A native turn so the handover has something the harness must remember.
         .with_step(submit_prompt("Remember the word PINEAPPLE."))
         .with_step(wait_for_exchange_within(1, Duration::from_secs(180)))
         .with_step(wait_for_conversation_text(
             "Fake answer to: Remember the word PINEAPPLE.",
         ))
-        // Hand the conversation to the real Codex; its answer proves the handover arrived.
-        .with_step(send_harness_command(TestHarness::Codex))
+        // Hand the conversation to the real harness; its answer proves the handover arrived.
+        .with_step(send_harness_command(harness))
         .with_step(submit_prompt(
             "Which word did I ask you to remember? Reply with that word only.",
         ))
-        // Wait for the Codex turn to exist first, or the earlier native answer's PINEAPPLE would
-        // satisfy the check.
+        // Wait for the harness turn to exist first, or the earlier native answer's PINEAPPLE
+        // would satisfy the check.
         .with_step(wait_for_exchange_within(2, Duration::from_secs(180)))
         .with_step(wait_for_last_exchange_text(
             "PINEAPPLE",
             Duration::from_secs(180),
         ))
-        // Back to ZapNG's own agent: its next request must carry the Codex turn.
+        // Back to ZapNG's own agent: its next request must carry the harness turn.
         .with_step(choose_agent_from_footer(TestHarness::ZapNG))
         .with_step(submit_prompt("back"))
         .with_step(wait_for_provider_request(&fake, "back"))
-        .with_step(assert_provider_saw_codex_turn(&fake))
-        // A second Codex run must reopen the recorded session; a new session would not remember
-        // the first native prompt.
-        .with_step(remember_session_counts(baseline.clone()))
-        .with_step(send_harness_command(TestHarness::Codex))
+        .with_step(assert_provider_saw_harness_turn(&fake, harness))
+        // A second run must reopen the recorded session; a new session would not remember the
+        // first native prompt.
+        .with_step(remember_session_counts(baseline.clone(), harness))
+        .with_step(send_harness_command(harness))
         .with_step(submit_prompt(
             "What was the very first thing I asked you in this session? One short sentence.",
         ))
         .with_step(wait_for_exchange_within(4, Duration::from_secs(180)))
         .with_step(wait_for_latest_answer(Duration::from_secs(180)))
-        .with_step(assert_codex_resumed(baseline))
+        .with_step(assert_harness_resumed(baseline, harness))
+}
+
+/// Opt-in end-to-end test against the real Codex ACP adapter and the real Codex login.
+pub fn test_agent_choice_real_codex() -> Builder {
+    real_harness_scenario(TestHarness::Codex)
+}
+
+/// Opt-in end-to-end test against the real Claude Code ACP adapter, the installed Claude Code
+/// CLI, and the real claude.ai subscription login.
+pub fn test_agent_choice_real_claude() -> Builder {
+    real_harness_scenario(TestHarness::Claude)
 }
 
 /// The default-agent setting is on the AI settings page, search finds it, and every value the
