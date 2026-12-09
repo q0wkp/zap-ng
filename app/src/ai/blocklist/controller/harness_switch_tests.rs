@@ -331,3 +331,130 @@ fn a_prompt_waits_until_its_compaction_stream_ends() {
         });
     });
 }
+
+#[test]
+fn switching_back_to_oz_after_an_external_turn_dispatches_the_prompt_natively() {
+    use warp_multi_agent_api::response_event::{StreamFinished, stream_finished};
+
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let conversation_id = terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                // A harness run is started as the conversation's first prompt: the driver binds
+                // the native conversation while it starts up.
+                controller.bind_native_prompt_conversation(None, ctx)
+            })
+        });
+        let (sender, receiver) = async_channel::unbounded();
+
+        terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.set_external_harness_prompt_sink(sender);
+                assert!(
+                    QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(conversation_id),
+                    "the run binds the conversation while it starts, beginning the barrier"
+                );
+                let turn = controller
+                    .begin_external_harness_turn(conversation_id, None, ctx)
+                    .expect("the external turn opens");
+                controller.apply_external_harness_event(
+                    &turn.stream_id,
+                    warp_multi_agent_api::ResponseEvent {
+                        r#type: Some(warp_multi_agent_api::response_event::Type::Finished(
+                            StreamFinished {
+                                reason: Some(stream_finished::Reason::Done(
+                                    stream_finished::Done {},
+                                )),
+                                ..Default::default()
+                            },
+                        )),
+                    },
+                    ctx,
+                );
+                AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+                    model.note_run_started(conversation_id, Harness::Claude, ctx);
+                    model.select(conversation_id, AgentHarnessChoice::Oz, ctx);
+                });
+                assert!(
+                    !QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(conversation_id),
+                    "an external run must not hold the native startup barrier: the input layer \
+                     would queue the switch prompt instead of sending it"
+                );
+                controller.send_user_query_in_conversation(
+                    "back to the native agent".to_owned(),
+                    conversation_id,
+                    None,
+                    ctx,
+                );
+            });
+        });
+
+        assert!(
+            receiver.is_closed(),
+            "the previous external run must not keep taking the prompt"
+        );
+        app.read(|ctx| {
+            let state = AgentHarnessModel::as_ref(ctx)
+                .state_if_initialized(conversation_id)
+                .expect("selection state");
+            assert_eq!(state.current(), Some(Harness::Oz));
+            assert_eq!(state.pending(), None);
+            assert_eq!(state.running(), None);
+            assert!(
+                QueuedQueryModel::as_ref(ctx)
+                    .queue(conversation_id)
+                    .is_empty(),
+                "the prompt must not wait behind an external run"
+            );
+            let conversation = BlocklistAIHistoryModel::as_ref(ctx)
+                .conversation(&conversation_id)
+                .expect("conversation");
+            assert_eq!(conversation.driver(), ConversationDriver::Native);
+        });
+    });
+}
+
+#[test]
+fn a_harness_host_command_is_not_a_user_long_running_command() {
+    use std::sync::atomic::AtomicBool;
+
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        terminal.update(&mut app, |terminal, _| {
+            let mut model = terminal.model.lock();
+            let block = model.block_list_mut().active_block_mut();
+            block.start();
+            block.set_was_long_running(AtomicBool::new(true));
+        });
+
+        let running = {
+            let model = terminal.read(&app, |terminal, _| terminal.model.clone());
+            get_running_command(&model.lock()).map(|command| command.command)
+        };
+        assert_eq!(
+            running.as_deref(),
+            Some(""),
+            "a command the person runs is still a long-running command"
+        );
+
+        terminal.update(&mut app, |terminal, _| {
+            terminal
+                .model
+                .lock()
+                .block_list_mut()
+                .active_block_mut()
+                .mark_as_agent_view_host_command();
+        });
+
+        let running = {
+            let model = terminal.read(&app, |terminal, _| terminal.model.clone());
+            get_running_command(&model.lock()).map(|command| command.command)
+        };
+        assert_eq!(
+            running, None,
+            "the harness host command must not capture the conversation's next prompt"
+        );
+    });
+}

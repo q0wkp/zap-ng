@@ -12,6 +12,7 @@ use super::{BlocklistAIController, RequestInput};
 use crate::ai::agent::conversation::{AIConversationId, ConversationDriver, ConversationStatus};
 use crate::ai::agent::{AIAgentAttachment, CancellationReason};
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryModel, UpdateHistoryError};
+use crate::ai::blocklist::queued_query::QueuedQueryModel;
 
 /// Identifiers for one harness-driven turn.
 #[derive(Clone, Debug)]
@@ -238,6 +239,15 @@ impl BlocklistAIController {
             None,
             ctx,
         );
+
+        // An external run binds the conversation while it starts up, which also begins the
+        // native startup barrier: the barrier is released by the first native request, and a
+        // harness never sends one. Holding it here would queue the user's next prompt forever,
+        // including the prompt that switches the conversation back to ZapNG's own agent, so
+        // release it once the harness has opened its own turn.
+        QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
+            queue.finish_native_setup(conversation_id, ctx);
+        });
 
         Ok(ExternalHarnessTurn {
             stream_id,

@@ -6182,7 +6182,14 @@ fn validate_tool_call_results<'a>(
 
 fn get_running_command(terminal_model: &TerminalModel) -> Option<RunningCommand> {
     let active_block = terminal_model.block_list().active_block();
-    if !active_block.is_active_and_long_running() || active_block.is_agent_monitoring() {
+    // A command that hosts a conversation's external harness is not a user long-running
+    // command: a prompt typed while it runs belongs to the conversation, not to that command.
+    // Treating it as one would send the next native prompt as a CLI-subagent query against the
+    // harness's own process (and hold it there after the conversation switched back).
+    if !active_block.is_active_and_long_running()
+        || active_block.is_agent_monitoring()
+        || active_block.is_agent_view_host_command()
+    {
         return None;
     }
     let is_alt_screen_active = terminal_model.is_alt_screen_active();
@@ -6226,7 +6233,7 @@ fn get_running_command(terminal_model: &TerminalModel) -> Option<RunningCommand>
 /// 会得到空字符串导致 `<attached_running_command>` 块为空,模型抱怨"看不到 command_id")。
 fn byop_get_running_command_for_lrc(terminal_model: &TerminalModel) -> Option<RunningCommand> {
     let active_block = terminal_model.block_list().active_block();
-    if !active_block.is_active_and_long_running() {
+    if !active_block.is_active_and_long_running() || active_block.is_agent_view_host_command() {
         return None;
     }
     if !active_block.is_agent_in_control_or_tagged_in() {
