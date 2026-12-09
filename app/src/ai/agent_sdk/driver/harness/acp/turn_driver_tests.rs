@@ -8,19 +8,15 @@ use futures::executor::block_on;
 use futures::future::join;
 use futures::io::{AsyncBufReadExt as _, AsyncRead, AsyncWrite, AsyncWriteExt as _, BufReader};
 use serde_json::{Value, json};
-use session_sharing_protocol::common::AgentAttachment;
 use warp_multi_agent_api::client_action::Action;
 use warp_multi_agent_api::message::Message as MessageKind;
 use warp_multi_agent_api::response_event::StreamInit;
-use warp_multi_agent_api::{QueryAuthor, WarpUser, query_author};
 use warpui::r#async::executor::Background;
 
 use super::super::connection::AgentRequestHandler;
 use super::super::mcp_projection::KnownMcpServers;
 use super::*;
-use crate::ai::agent::BaseUserQuery;
-use crate::ai::blocklist::{QueuedQuery, QueuedQueryOrigin};
-use crate::server::server_api::ai::MockAIClient;
+use crate::ai::agent::AIAgentAttachment;
 
 const SESSION: &str = "sess_1";
 
@@ -197,6 +193,28 @@ impl FakeAgent {
         assert_eq!(message["params"]["sessionId"], SESSION);
     }
 
+    /// Reads the next `_session/steering` request, failing on anything else.
+    async fn next_steer(&mut self) -> Value {
+        let message = self.next_message().await;
+        assert_eq!(message["method"], "_session/steering", "got {message}");
+        assert!(message.get("id").is_some(), "steering is a request");
+        assert_eq!(message["params"]["sessionId"], SESSION);
+        assert_eq!(
+            message["params"]["_meta"]["steering"]["idleBehavior"], "promptRequired",
+            "the agent is asked not to start a turn of its own"
+        );
+        message
+    }
+
+    async fn answer_steer(&mut self, steer: &Value, outcome: &str) {
+        self.send(json!({
+            "jsonrpc": "2.0",
+            "id": steer["id"],
+            "result": { "outcome": outcome },
+        }))
+        .await;
+    }
+
     async fn send(&mut self, message: Value) {
         let mut encoded = serde_json::to_string(&message).unwrap();
         encoded.push('\n');
@@ -243,7 +261,6 @@ fn prompt_text(prompt: &Value) -> String {
 enum HostEvent {
     BeginTurn {
         stream: ResponseStreamId,
-        initiator: Option<ParticipantId>,
     },
     /// User queries and agent output texts applied to `stream`.
     Texts {
@@ -264,8 +281,6 @@ enum HostEvent {
         settling: bool,
     },
     InterruptedTerminal,
-    ShowQueued(String),
-    HideQueued(QueuedQueryId),
     Stopped,
 }
 
@@ -275,12 +290,11 @@ struct RecordingHost {
     events: Mutex<Vec<HostEvent>>,
     streams_opened: Mutex<usize>,
     state: Arc<TurnState>,
-    queued_rows: Mutex<Vec<(QueuedQueryId, String)>>,
     changed: Event,
     begin_gate: Mutex<Option<oneshot::Receiver<()>>>,
     apply_gate: Mutex<Option<oneshot::Receiver<()>>>,
-    snapshot_gate: Mutex<Option<oneshot::Receiver<()>>>,
-    actions: Mutex<Vec<(ResponseStreamId, Vec<ClientAction>)>>,
+    /// The next `apply_actions` fails, as when the conversation has gone.
+    fail_next_apply: Mutex<bool>,
 }
 
 impl RecordingHost {
@@ -289,12 +303,10 @@ impl RecordingHost {
             events: Mutex::default(),
             streams_opened: Mutex::new(0),
             state,
-            queued_rows: Mutex::default(),
             changed: Event::new(),
             begin_gate: Mutex::default(),
             apply_gate: Mutex::default(),
-            snapshot_gate: Mutex::default(),
-            actions: Mutex::default(),
+            fail_next_apply: Mutex::new(false),
         }
     }
 
@@ -329,10 +341,8 @@ impl RecordingHost {
         tx
     }
 
-    fn gate_next_snapshot(&self) -> oneshot::Sender<()> {
-        let (tx, rx) = oneshot::channel();
-        assert!(self.snapshot_gate.lock().replace(rx).is_none());
-        tx
+    fn fail_next_apply(&self) {
+        *self.fail_next_apply.lock() = true;
     }
 
     async fn wait_for_finished(&self, count: usize) {
@@ -401,7 +411,7 @@ fn message_texts(actions: &[ClientAction]) -> Vec<String> {
 
 #[async_trait]
 impl TurnHost for RecordingHost {
-    async fn begin_turn(&self, initiator: Option<ParticipantId>) -> Result<ExternalHarnessTurn> {
+    async fn begin_turn(&self) -> Result<ExternalHarnessTurn> {
         let n = {
             let mut opened = self.streams_opened.lock();
             *opened += 1;
@@ -415,7 +425,6 @@ impl TurnHost for RecordingHost {
         });
         self.record(HostEvent::BeginTurn {
             stream: stream_id.clone(),
-            initiator,
         });
         let gate = self.begin_gate.lock().take();
         if let Some(gate) = gate {
@@ -433,9 +442,9 @@ impl TurnHost for RecordingHost {
         stream_id: &ResponseStreamId,
         actions: Vec<ClientAction>,
     ) -> Result<()> {
-        self.actions
-            .lock()
-            .push((stream_id.clone(), actions.clone()));
+        if std::mem::take(&mut *self.fail_next_apply.lock()) {
+            return Err(anyhow!("the conversation is gone"));
+        }
         let texts = message_texts(&actions);
         if !texts.is_empty() {
             self.record(HostEvent::Texts {
@@ -482,28 +491,8 @@ impl TurnHost for RecordingHost {
         });
     }
 
-    async fn capture_snapshot(&self) -> Result<Option<Vec<u8>>> {
-        let gate = self.snapshot_gate.lock().take();
-        if let Some(gate) = gate {
-            gate.await.unwrap();
-        }
-        Ok(None)
-    }
-
     async fn interrupt_terminal(&self) {
         self.record(HostEvent::InterruptedTerminal);
-    }
-
-    async fn show_queued_prompt(&self, prompt: &ExternalHarnessPrompt) -> Option<QueuedQueryId> {
-        let row = QueuedQuery::new(prompt.text.clone(), QueuedQueryOrigin::QueueSlashCommand).id();
-        self.queued_rows.lock().push((row, prompt.text.clone()));
-        self.record(HostEvent::ShowQueued(prompt.text.clone()));
-        Some(row)
-    }
-
-    async fn hide_queued_prompt(&self, query_id: QueuedQueryId) {
-        self.queued_rows.lock().retain(|(row, _)| *row != query_id);
-        self.record(HostEvent::HideQueued(query_id));
     }
 
     async fn turn_driver_stopped(&self) {
@@ -522,18 +511,25 @@ struct Fixture {
 }
 
 impl Fixture {
-    async fn send_follow_up(&self, text: &str) -> ParticipantId {
-        let participant_id = ParticipantId::new();
+    /// Delivers a follow-up without waiting for the driver to take it, for tests that hold the
+    /// driver in a gate first.
+    async fn send_follow_up_now(&self, text: &str) {
         self.follow_ups
             .send(ExternalHarnessPrompt {
                 text: text.to_owned(),
                 attachments: Vec::new(),
-                participant_id: participant_id.clone(),
-                base: None,
             })
             .await
             .unwrap();
-        participant_id
+    }
+
+    /// Delivers a follow-up and waits until the driver has taken it off the channel, so a test
+    /// can reason about what the driver did with it.
+    async fn send_follow_up(&self, text: &str) {
+        self.send_follow_up_now(text).await;
+        while !self.follow_ups.is_empty() {
+            futures_lite::future::yield_now().await;
+        }
     }
 
     async fn send_interrupt(&self) {
@@ -575,8 +571,7 @@ fn start(
     let host = Arc::new(RecordingHost::new(state.clone()));
     let (follow_up_tx, follow_up_rx) = async_channel::unbounded();
     let (cancel_tx, cancel_rx) = async_channel::unbounded();
-    let (save_tx, _save_rx) = async_channel::unbounded();
-    let turn = block_on(host.begin_turn(None)).unwrap();
+    let turn = block_on(host.begin_turn()).unwrap();
     let mapper = AcpTurnMapper::new(
         "task-1".to_owned(),
         turn.request_id.clone(),
@@ -593,18 +588,15 @@ fn start(
         session_id: SESSION.to_owned(),
         suppressed_startup_message: None,
         prompt_text: "initial prompt".to_owned(),
-        initial_attachments: Vec::new(),
-        attachments: Arc::new(AttachmentResolver::new(
-            Arc::new(MockAIClient::new()),
-            Arc::new(http_client::Client::new()),
-            None,
-            std::env::temp_dir().join("acp-turn-driver-test"),
-        )),
-        boundary_snapshot: Arc::default(),
-        save_requests: save_tx,
+        attachments: Arc::new(AttachmentResolver::new()),
         queued: VecDeque::new(),
         cancel_deadline,
+        steer_settle_deadline: STEER_SETTLE_DEADLINE,
         timer_factory: Arc::new(|_| no_deadline()),
+        steering_supported: false,
+        steering: None,
+        awaiting_steer: VecDeque::new(),
+        late_steers: Mutex::new(FuturesUnordered::new()),
     };
     let fixture = Fixture {
         agent: FakeAgent {
@@ -633,6 +625,315 @@ fn start_manual() -> (TurnDriver, AcpTurnMapper, Fixture, Arc<ManualTimers>) {
     (driver, mapper, fixture, timers)
 }
 
+/// A driver talking to an agent that advertised `_session/steering`.
+fn start_steering() -> (TurnDriver, AcpTurnMapper, Fixture) {
+    let (mut driver, mapper, fixture) = start_default();
+    driver.steering_supported = true;
+    (driver, mapper, fixture)
+}
+
+/// Turns that have ended, whether their stream finished or they were cancelled.
+fn ended_count(events: &[HostEvent]) -> usize {
+    events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                HostEvent::Finished { .. } | HostEvent::Cancelled { .. }
+            )
+        })
+        .count()
+}
+
+#[test]
+fn a_follow_up_mid_turn_is_steered_into_the_turn_when_the_agent_supports_it() {
+    let (driver, mut mapper, mut fixture) = start_steering();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.agent.send_chunk("working").await;
+
+        fixture.send_follow_up("steer").await;
+        let steer = fixture.agent.next_steer().await;
+        assert_eq!(
+            prompt_text(&steer),
+            "steer",
+            "no interruption note on a steer"
+        );
+        fixture.agent.answer_steer(&steer, "injected").await;
+        fixture
+            .host
+            .wait_for(|events| {
+                events.iter().any(
+                    |event| matches!(event, HostEvent::Texts { texts, .. } if texts.contains(&"steer".to_owned())),
+                )
+            })
+            .await;
+        fixture.agent.send_chunk("changing course").await;
+        fixture.agent.respond(&first, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| matches!(events.last(), Some(HostEvent::Finished { .. })))
+            .await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let streams = host.streams();
+    assert_eq!(
+        streams.len(),
+        1,
+        "the turn keeps running: {:?}",
+        host.events()
+    );
+    assert_eq!(
+        host.texts_on(&streams[0]),
+        vec!["working", "steer", "changing course"],
+        "the steered prompt is echoed where it joined the turn"
+    );
+    let events = host.events();
+    assert!(
+        !events.iter().any(|event| matches!(
+            event,
+            HostEvent::MarkedCancelled { .. } | HostEvent::Cancelled { .. }
+        )),
+        "{events:?}"
+    );
+    assert_eq!(
+        &events[events.len() - 2..],
+        &[
+            HostEvent::Finished {
+                stream: streams[0].clone(),
+                reason: "done",
+                settling: false,
+            },
+            HostEvent::Stopped,
+        ]
+    );
+    assert!(!state.is_settling());
+}
+
+#[test]
+fn follow_ups_that_arrive_during_one_steer_are_steered_in_order() {
+    let (driver, mut mapper, mut fixture) = start_steering();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("a").await;
+        let steer_a = fixture.agent.next_steer().await;
+        assert_eq!(prompt_text(&steer_a), "a");
+        fixture.send_follow_up("b").await;
+        fixture.agent.answer_steer(&steer_a, "injected").await;
+        let steer_b = fixture.agent.next_steer().await;
+        assert_eq!(
+            prompt_text(&steer_b),
+            "b",
+            "the next steer waits for the first's answer"
+        );
+        fixture.agent.answer_steer(&steer_b, "injected").await;
+        fixture
+            .host
+            .wait_for(|events| {
+                events.iter().any(
+                    |event| matches!(event, HostEvent::Texts { texts, .. } if texts.contains(&"b".to_owned())),
+                )
+            })
+            .await;
+        fixture.agent.respond(&first, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| matches!(events.last(), Some(HostEvent::Finished { .. })))
+            .await;
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let streams = host.streams();
+    assert_eq!(streams.len(), 1);
+    assert_eq!(host.texts_on(&streams[0]), vec!["a", "b"]);
+}
+
+#[test]
+fn a_steer_the_agent_does_not_take_falls_back_to_cancelling_the_turn_in_arrival_order() {
+    let (driver, mut mapper, mut fixture) = start_steering();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("a").await;
+        let steer = fixture.agent.next_steer().await;
+        fixture.send_follow_up("b").await;
+        // Arrives while the steer is outstanding, so it is held behind it.
+        fixture.send_follow_up("c").await;
+        fixture.agent.answer_steer(&steer, "failed").await;
+        fixture.agent.expect_cancel().await;
+        fixture.agent.respond(&first, "cancelled").await;
+
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(
+            second["params"]["prompt"],
+            json!([
+                {"type": "text", "text": format!("{STEER_INTERRUPTION_NOTE}\n\na")},
+                {"type": "text", "text": "b"},
+                {"type": "text", "text": "c"},
+            ]),
+            "the turn was cut short, so the agent is told, and nothing jumps the queue"
+        );
+        fixture.agent.respond(&second, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 2)
+            .await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let streams = host.streams();
+    assert_eq!(streams.len(), 2);
+    assert_eq!(host.texts_on(&streams[1]), vec!["a", "b", "c"]);
+    assert!(!state.is_settling());
+}
+
+#[test]
+fn a_steer_answered_after_the_turn_ended_is_sent_as_a_turn_without_an_interruption_note() {
+    let (driver, mut mapper, mut fixture) = start_steering();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("steer").await;
+        let steer = fixture.agent.next_steer().await;
+        // The turn ends on its own before the agent gets to the steer.
+        fixture.agent.respond(&first, "end_turn").await;
+        fixture.agent.answer_steer(&steer, "promptRequired").await;
+
+        // No cancel: there was nothing left to cancel.
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(prompt_text(&second), "steer");
+        fixture.agent.respond(&second, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 2)
+            .await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let events = host.events();
+    let streams = host.streams();
+    assert_eq!(streams.len(), 2, "{events:?}");
+    assert!(
+        events.contains(&HostEvent::Finished {
+            stream: streams[0].clone(),
+            reason: "done",
+            settling: true,
+        }),
+        "the first turn settles with a follow-up pending, so the idle exit is held off: {events:?}"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, HostEvent::MarkedCancelled { .. })),
+        "{events:?}"
+    );
+    assert!(!state.is_settling());
+}
+
+#[test]
+fn a_steer_that_started_a_detached_turn_cancels_it_and_sends_the_prompt_as_a_turn() {
+    let (driver, mut mapper, mut fixture) = start_steering();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("steer").await;
+        let steer = fixture.agent.next_steer().await;
+        fixture.agent.answer_steer(&steer, "startedNewTurn").await;
+        // The detached turn is stopped, and the original turn's response arrives as it
+        // would have anyway.
+        fixture.agent.expect_cancel().await;
+        fixture.agent.respond(&first, "end_turn").await;
+
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(
+            prompt_text(&second),
+            "steer",
+            "the original turn was not cut short, so no interruption note"
+        );
+        fixture.agent.respond(&second, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 2)
+            .await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    assert_eq!(host.streams().len(), 2, "{:?}", host.events());
+    assert!(!state.is_settling());
+}
+
+#[test]
+fn a_steer_the_agent_never_answers_is_sent_as_a_turn_once_the_turn_ends() {
+    let (mut driver, mut mapper, mut fixture, timers) = start_manual();
+    driver.steering_supported = true;
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("steer").await;
+        let _steer = fixture.agent.next_steer().await;
+        fixture.agent.respond(&first, "end_turn").await;
+        timers.take(STEER_SETTLE_DEADLINE).await.send(()).unwrap();
+
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(prompt_text(&second), "steer");
+        fixture.agent.respond(&second, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 2)
+            .await;
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    assert_eq!(host.streams().len(), 2, "{:?}", host.events());
+}
+
+#[test]
+fn an_agent_that_rejects_the_steering_method_is_not_steered_again() {
+    let (driver, mut mapper, mut fixture) = start_steering();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("a").await;
+        let steer = fixture.agent.next_steer().await;
+        fixture
+            .agent
+            .send(json!({
+                "jsonrpc": "2.0",
+                "id": steer["id"],
+                "error": { "code": -32601, "message": "Method not found" },
+            }))
+            .await;
+        fixture.agent.expect_cancel().await;
+        fixture.agent.respond(&first, "cancelled").await;
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(
+            prompt_text(&second),
+            format!("{STEER_INTERRUPTION_NOTE}\n\na")
+        );
+
+        // The next mid-turn follow-up cancels straight away.
+        fixture.send_follow_up("b").await;
+        fixture.agent.expect_cancel().await;
+        fixture.agent.respond(&second, "cancelled").await;
+        let third = fixture.agent.next_prompt().await;
+        assert_eq!(
+            prompt_text(&third),
+            format!("{STEER_INTERRUPTION_NOTE}\n\nb")
+        );
+        fixture.agent.respond(&third, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 3)
+            .await;
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    assert_eq!(host.streams().len(), 3, "{:?}", host.events());
+}
+
 #[test]
 fn a_follow_up_mid_turn_cancels_the_turn_then_prompts_with_an_interruption_note() {
     let (driver, mut mapper, mut fixture) = start_default();
@@ -649,7 +950,7 @@ fn a_follow_up_mid_turn_cancels_the_turn_then_prompts_with_an_interruption_note(
             })
             .await;
 
-        let participant = fixture.send_follow_up("steer").await;
+        fixture.send_follow_up("steer").await;
         fixture.agent.expect_cancel().await;
         // What the agent streams before answering the cancel still belongs to the first turn.
         fixture.agent.send_chunk(" late").await;
@@ -665,9 +966,9 @@ fn a_follow_up_mid_turn_cancels_the_turn_then_prompts_with_an_interruption_note(
             .host
             .wait_for(|events| matches!(events.last(), Some(HostEvent::Finished { .. })))
             .await;
-        (participant, fixture.unbind())
+        fixture.unbind()
     };
-    let ((participant, (host, state)), ()) = block_on(join(script, driver.run(&mut mapper)));
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
 
     let streams = host.streams();
     assert_eq!(streams.len(), 2, "{:?}", host.events());
@@ -719,22 +1020,8 @@ fn a_follow_up_mid_turn_cancels_the_turn_then_prompts_with_an_interruption_note(
         events[second_began],
         HostEvent::BeginTurn {
             stream: second.clone(),
-            initiator: Some(participant),
         }
     );
-    assert!(
-        events
-            .iter()
-            .any(|event| event == &HostEvent::ShowQueued("steer".to_owned())),
-        "the follow-up is shown as queued while the cancel is pending"
-    );
-    assert!(
-        events
-            .iter()
-            .any(|event| matches!(event, HostEvent::HideQueued(_))),
-        "and hidden once it is sent"
-    );
-    assert!(host.queued_rows.lock().is_empty());
     assert_eq!(
         &events[events.len() - 2..],
         &[
@@ -790,9 +1077,7 @@ fn a_follow_up_between_turns_is_sent_without_a_cancel() {
     assert!(
         !host.events().iter().any(|event| matches!(
             event,
-            HostEvent::ShowQueued(_)
-                | HostEvent::Cancelled { .. }
-                | HostEvent::MarkedCancelled { .. }
+            HostEvent::Cancelled { .. } | HostEvent::MarkedCancelled { .. }
         )),
         "{:?}",
         host.events()
@@ -804,13 +1089,9 @@ fn follow_ups_that_arrive_during_one_cancel_go_out_together_in_order() {
     let (driver, mut mapper, mut fixture) = start_default();
     let script = async {
         let first = fixture.agent.next_prompt().await;
-        let author_a = fixture.send_follow_up("a").await;
-        fixture.agent.expect_cancel().await;
+        fixture.send_follow_up("a").await;
         fixture.send_follow_up("b").await;
-        fixture
-            .host
-            .wait_for(|events| events.contains(&HostEvent::ShowQueued("b".to_owned())))
-            .await;
+        fixture.agent.expect_cancel().await;
         fixture.agent.respond(&first, "cancelled").await;
 
         // One cancel, then both prompts in one `session/prompt`, in arrival order.
@@ -828,9 +1109,9 @@ fn follow_ups_that_arrive_during_one_cancel_go_out_together_in_order() {
             .host
             .wait_for(|events| matches!(events.last(), Some(HostEvent::Finished { .. })))
             .await;
-        (author_a, fixture.unbind())
+        fixture.unbind()
     };
-    let ((author_a, (host, state)), ()) = block_on(join(script, driver.run(&mut mapper)));
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
 
     let streams = host.streams();
     assert_eq!(streams.len(), 2);
@@ -848,29 +1129,20 @@ fn follow_ups_that_arrive_during_one_cancel_go_out_together_in_order() {
         vec!["a", "b"],
         "each prompt is echoed"
     );
-    assert!(host.events().contains(&HostEvent::BeginTurn {
-        stream: streams[1].clone(),
-        initiator: Some(author_a),
-    }));
-    assert!(host.queued_rows.lock().is_empty());
     assert!(!state.is_settling());
 }
 
 #[test]
-fn exhausted_soft_cancels_retain_fifo_rows_and_drain_updates_until_a_natural_final() {
+fn exhausted_soft_cancels_retain_follow_ups_and_drain_updates_until_a_natural_final() {
     let (driver, mut mapper, mut fixture, timers) = start_manual();
     let script = async {
         let first = fixture.agent.next_prompt().await;
-        let author = fixture.send_follow_up("B").await;
+        fixture.send_follow_up("B").await;
         fixture.agent.expect_cancel().await;
         let grace = timers.take(STEER_CANCEL_DEADLINE).await;
         timers.take(Duration::from_secs(1)).await.send(()).unwrap();
         fixture.agent.expect_cancel().await;
         fixture.send_follow_up("C").await;
-        fixture
-            .host
-            .wait_for(|events| events.contains(&HostEvent::ShowQueued("C".to_owned())))
-            .await;
         timers.take(Duration::from_secs(3)).await.send(()).unwrap();
         fixture.agent.expect_cancel().await;
         fixture.agent.send_chunk("A after retries").await;
@@ -887,16 +1159,6 @@ fn exhausted_soft_cancels_retain_fifo_rows_and_drain_updates_until_a_natural_fin
         assert_eq!(fixture.host.streams().len(), 1);
         assert!(fixture.state.is_settling());
         assert!(fixture.state.is_in_turn());
-        assert_eq!(
-            fixture
-                .host
-                .queued_rows
-                .lock()
-                .iter()
-                .map(|(_, text)| text.clone())
-                .collect::<Vec<_>>(),
-            vec!["B", "C"]
-        );
         assert!(!fixture.host.events().iter().any(|event| matches!(
             event,
             HostEvent::InterruptedTerminal
@@ -922,12 +1184,11 @@ fn exhausted_soft_cancels_retain_fifo_rows_and_drain_updates_until_a_natural_fin
                 {"type": "text", "text": "B"}, {"type": "text", "text": "C"}
             ])
         );
-        assert!(fixture.host.queued_rows.lock().is_empty());
         fixture.agent.respond(&second, "end_turn").await;
         fixture.host.wait_for_finished(2).await;
-        (author, fixture.unbind())
+        fixture.unbind()
     };
-    let ((author, (host, state)), ()) = block_on(join(script, driver.run(&mut mapper)));
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
     let streams = host.streams();
     assert_eq!(streams.len(), 2, "{:?}", host.events());
     assert_eq!(
@@ -935,10 +1196,6 @@ fn exhausted_soft_cancels_retain_fifo_rows_and_drain_updates_until_a_natural_fin
         vec!["A after retries", "A after grace"]
     );
     assert_eq!(host.texts_on(&streams[1]), vec!["B", "C"]);
-    assert!(host.events().contains(&HostEvent::BeginTurn {
-        stream: streams[1].clone(),
-        initiator: Some(author),
-    }));
     assert!(!host.events().iter().any(|event| matches!(
         event,
         HostEvent::InterruptedTerminal | HostEvent::Cancelled { .. }
@@ -1001,12 +1258,7 @@ fn follow_ups_after_expired_grace_do_not_rearm_cancellation_or_start_an_overlapp
         assert!(retry_one.send(()).is_err());
         assert!(retry_three.send(()).is_err());
         fixture.send_follow_up("C after grace").await;
-        fixture
-            .host
-            .wait_for(|events| events.contains(&HostEvent::ShowQueued("C after grace".to_owned())))
-            .await;
         assert_eq!(fixture.host.streams().len(), 1);
-        assert_eq!(fixture.host.queued_rows.lock().len(), 2);
         assert_eq!(timers.requested().len(), 3);
         assert!(fixture.state.is_in_turn());
         assert!(fixture.state.is_settling());
@@ -1025,7 +1277,6 @@ fn follow_ups_after_expired_grace_do_not_rearm_cancellation_or_start_an_overlapp
     };
     let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
     assert_eq!(host.streams().len(), 2, "{:?}", host.events());
-    assert!(host.queued_rows.lock().is_empty());
 }
 
 #[test]
@@ -1034,28 +1285,14 @@ fn more_than_two_ready_batches_are_submitted_fifo_without_empty_prompts_or_dupli
     let expected = (0..MAX_BATCHED_FOLLOW_UPS * 2 + 3)
         .map(|index| format!("follow-up-{index}"))
         .collect::<Vec<_>>();
-    let authors = block_on(async {
-        let mut authors = Vec::new();
-        for (index, text) in expected.iter().enumerate() {
-            let author = if index < 5 {
-                let participant_id = ParticipantId::new();
-                driver.queued.push_back(QueuedFollowUp {
-                    prompt: ExternalHarnessPrompt {
-                        text: text.clone(),
-                        attachments: Vec::new(),
-                        participant_id: participant_id.clone(),
-                        base: None,
-                    },
-                    row: None,
-                });
-                participant_id
-            } else {
-                fixture.send_follow_up(text).await
-            };
-            authors.push(author);
-        }
-        authors
-    });
+    for text in &expected {
+        driver.queued.push_back(QueuedFollowUp {
+            prompt: ExternalHarnessPrompt {
+                text: text.clone(),
+                attachments: Vec::new(),
+            },
+        });
+    }
     let script = async {
         let mut received = Vec::new();
         let mut prompts = 0;
@@ -1096,13 +1333,6 @@ fn more_than_two_ready_batches_are_submitted_fifo_without_empty_prompts_or_dupli
         .flat_map(|stream| host.texts_on(stream))
         .collect::<Vec<_>>();
     assert_eq!(echoes, expected);
-    for (index, stream) in streams.iter().enumerate().skip(1) {
-        assert!(host.events().contains(&HostEvent::BeginTurn {
-            stream: stream.clone(),
-            initiator: Some(authors[index * MAX_BATCHED_FOLLOW_UPS].clone()),
-        }));
-    }
-    assert!(host.queued_rows.lock().is_empty());
     assert!(!state.is_settling());
 }
 
@@ -1120,9 +1350,8 @@ fn stop_during_unsent_preparation_is_local_and_retains_later_fifo_input() {
                 1
             };
             let release_apply = fixture.host.gate_next_apply();
-            let release_boundary = fixture.host.gate_next_snapshot();
             fixture.send_follow_up("B being prepared").await;
-            fixture.send_follow_up("C not yet prepared").await;
+            fixture.send_follow_up_now("C not yet prepared").await;
             fixture.host.wait_for(|events| events.iter().any(
                 |event| matches!(event, HostEvent::Texts { texts, .. } if texts.contains(&"B being prepared".to_owned()))
             )).await;
@@ -1140,16 +1369,11 @@ fn stop_during_unsent_preparation_is_local_and_retains_later_fifo_input() {
                 "Stop must drop the unsent preparation"
             );
             assert!(
-                fixture.agent.next_message().now_or_never().is_none(),
-                "an unsent prompt must not write either session/prompt or session/cancel"
-            );
-            assert!(
                 !fixture
                     .host
                     .events()
                     .contains(&HostEvent::InterruptedTerminal)
             );
-            release_boundary.send(()).unwrap();
             let next = fixture.agent.next_prompt().await;
             assert_eq!(
                 prompt_text(&next),
@@ -1169,7 +1393,6 @@ fn stop_during_unsent_preparation_is_local_and_retains_later_fifo_input() {
             host.texts_on(&streams[unsent + 1]),
             vec!["C not yet prepared"]
         );
-        assert!(host.queued_rows.lock().is_empty());
         assert!(!state.is_settling());
     }
 }
@@ -1184,9 +1407,10 @@ fn a_follow_up_cannot_begin_cancellation_until_the_prompt_flush_completes() {
         futures::pin_mut!(run);
         assert!(futures::poll!(run.as_mut()).is_pending());
         let first = fixture.agent.next_prompt().await;
-        fixture.send_follow_up("B after write, before flush").await;
+        fixture
+            .send_follow_up_now("B after write, before flush")
+            .await;
         assert!(futures::poll!(run.as_mut()).is_pending());
-        assert!(fixture.host.queued_rows.lock().is_empty());
         assert!(!fixture.state.is_settling());
         release.send(()).unwrap();
 
@@ -1289,7 +1513,6 @@ fn explicit_stop_upgrades_soft_cancellation_before_and_after_grace_expiry() {
                 soft_grace.send(()).unwrap();
                 timers.wait_fired(STEER_CANCEL_DEADLINE).await;
                 assert!(fixture.state.is_settling());
-                assert_eq!(fixture.host.queued_rows.lock().len(), 1);
             }
             fixture.send_interrupt().await;
             fixture.agent.expect_cancel().await;
@@ -1317,7 +1540,6 @@ fn explicit_stop_upgrades_soft_cancellation_before_and_after_grace_expiry() {
             host.events()
         );
         assert_eq!(host.streams().len(), 1);
-        assert!(host.queued_rows.lock().is_empty());
         assert!(!state.is_settling());
     }
 }
@@ -1350,7 +1572,6 @@ fn transport_eof_during_soft_cancellation_remains_an_error_and_cleans_pending_ro
         HostEvent::Cancelled { .. } | HostEvent::InterruptedTerminal
     )));
     assert_eq!(host.streams().len(), 1);
-    assert!(host.queued_rows.lock().is_empty());
     assert!(!state.is_settling());
 }
 
@@ -1468,38 +1689,26 @@ fn turn_state_reports_idle_once_the_prompt_resolves() {
 }
 
 #[test]
-fn opening_batch_preserves_attachments_and_authorship_across_preparation() {
-    let (driver, mut mapper, mut fixture) = start_default();
-    let author_b = ParticipantId::new();
-    let base = BaseUserQuery::from_proto(warp_multi_agent_api::request::input::UserQuery {
-        author: Some(QueryAuthor {
-            principal: Some(query_author::Principal::User(WarpUser {
-                uid: "author-B".to_owned(),
-                ..Default::default()
-            })),
-            ..Default::default()
-        }),
-        ..Default::default()
-    });
-    let expected_author = base.to_proto().author;
-    fixture
-        .follow_ups
-        .try_send(ExternalHarnessPrompt {
+fn opening_batch_preserves_attachments_across_preparation() {
+    let (mut driver, mut mapper, mut fixture) = start_default();
+    driver.queued.push_back(QueuedFollowUp {
+        prompt: ExternalHarnessPrompt {
             text: "B".to_owned(),
-            attachments: vec![AgentAttachment::PlainText {
-                content: "B context".to_owned(),
-            }],
-            participant_id: author_b,
-            base: Some(base),
-        })
-        .unwrap();
-    block_on(fixture.send_follow_up("C"));
+            attachments: vec![AIAgentAttachment::PlainText("B context".to_owned())],
+        },
+    });
+    driver.queued.push_back(QueuedFollowUp {
+        prompt: ExternalHarnessPrompt {
+            text: "C".to_owned(),
+            attachments: Vec::new(),
+        },
+    });
     let release = fixture.host.gate_next_apply();
     let script = async {
         fixture.host.wait_for(|events| events.iter().any(
             |event| matches!(event, HostEvent::Texts { texts, .. } if texts.contains(&"B".to_owned()))
         )).await;
-        fixture.send_follow_up("D during preparation").await;
+        fixture.send_follow_up_now("D during preparation").await;
         release.send(()).unwrap();
         let opening = fixture.agent.next_prompt().await;
         assert_eq!(
@@ -1523,35 +1732,19 @@ fn opening_batch_preserves_attachments_and_authorship_across_preparation() {
         host.texts_on(&host.streams()[0]),
         vec!["B", "C", "D during preparation"]
     );
-    let actions = host.actions.lock();
-    let echoes = actions
-        .iter()
-        .flat_map(|(_, actions)| actions)
-        .filter_map(|action| match &action.action {
-            Some(Action::AddMessagesToTask(add)) => Some(&add.messages),
-            _ => None,
-        })
-        .flatten()
-        .filter_map(|message| match &message.message {
-            Some(MessageKind::UserQuery(query)) => Some(query),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(echoes.len(), 3);
-    assert_eq!(echoes[0].author, expected_author);
     assert!(!state.is_settling());
 }
 
 #[test]
-fn idle_batch_preserves_fifo_and_first_author_across_async_preparation() {
+fn idle_batch_preserves_fifo_across_async_preparation() {
     let (driver, mut mapper, mut fixture) = start_default();
     let script = async {
         let first = fixture.agent.next_prompt().await;
         fixture.agent.respond(&first, "end_turn").await;
         fixture.host.wait_for_finished(1).await;
         let release = fixture.host.gate_next_begin();
-        let author = fixture.send_follow_up("B").await;
-        fixture.send_follow_up("C ready").await;
+        fixture.send_follow_up("B").await;
+        fixture.send_follow_up_now("C ready").await;
         fixture
             .host
             .wait_for(|events| {
@@ -1562,7 +1755,7 @@ fn idle_batch_preserves_fifo_and_first_author_across_async_preparation() {
                     == 2
             })
             .await;
-        fixture.send_follow_up("D during preparation").await;
+        fixture.send_follow_up_now("D during preparation").await;
         release.send(()).unwrap();
         let second = fixture.agent.next_prompt().await;
         assert_eq!(
@@ -1576,19 +1769,15 @@ fn idle_batch_preserves_fifo_and_first_author_across_async_preparation() {
         fixture.agent.read_barrier().await;
         fixture.agent.respond(&second, "end_turn").await;
         fixture.host.wait_for_finished(2).await;
-        (author, fixture.unbind())
+        fixture.unbind()
     };
-    let ((author, (host, _)), ()) = block_on(join(script, driver.run(&mut mapper)));
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
     let streams = host.streams();
     assert_eq!(streams.len(), 2, "{:?}", host.events());
     assert_eq!(
         host.texts_on(&streams[1]),
         vec!["B", "C ready", "D during preparation"]
     );
-    assert!(host.events().contains(&HostEvent::BeginTurn {
-        stream: streams[1].clone(),
-        initiator: Some(author),
-    }));
     assert!(
         !host
             .events()
@@ -1608,12 +1797,12 @@ fn a_ready_final_beats_retry_and_grace_and_drains_ready_input_into_the_held_batc
         let retry_three = timers.take(Duration::from_secs(3)).await;
         let grace = timers.take(STEER_CANCEL_DEADLINE).await;
         let release = fixture.host.gate_next_apply();
-        let release_boundary = fixture.host.gate_next_snapshot();
         fixture.agent.send_chunk("A final chunk").await;
         fixture.host.wait_for(|events| events.iter().any(
             |event| matches!(event, HostEvent::Texts { texts, .. } if texts.contains(&"A final chunk".to_owned()))
         )).await;
-        fixture.send_follow_up("C ready").await;
+        fixture.send_follow_up_now("C ready").await;
+        fixture.send_follow_up_now("D after final").await;
         fixture.agent.respond(&first, "end_turn").await;
         fixture.agent.read_barrier().await;
         retry_one.send(()).unwrap();
@@ -1621,8 +1810,6 @@ fn a_ready_final_beats_retry_and_grace_and_drains_ready_input_into_the_held_batc
         grace.send(()).unwrap();
         release.send(()).unwrap();
         fixture.host.wait_for_finished(1).await;
-        fixture.send_follow_up("D after final").await;
-        release_boundary.send(()).unwrap();
         let second = fixture.agent.next_prompt().await;
         assert_eq!(
             second["params"]["prompt"],
@@ -1648,4 +1835,389 @@ fn a_ready_final_beats_retry_and_grace_and_drains_ready_input_into_the_held_batc
         event,
         HostEvent::InterruptedTerminal | HostEvent::Cancelled { .. }
     )));
+}
+
+#[test]
+fn follow_ups_held_through_a_failed_turn_go_out_as_the_next_turn() {
+    let (driver, mut mapper, mut fixture) = start_steering();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("kept").await;
+        let steer = fixture.agent.next_steer().await;
+        fixture
+            .agent
+            .send(json!({
+                "jsonrpc": "2.0",
+                "id": first["id"],
+                "error": { "code": -32603, "message": "model overloaded" },
+            }))
+            .await;
+        fixture.agent.answer_steer(&steer, "promptRequired").await;
+
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(prompt_text(&second), "kept");
+        fixture.agent.respond(&second, "end_turn").await;
+        fixture.host.wait_for_finished(2).await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let streams = host.streams();
+    assert_eq!(streams.len(), 2, "{:?}", host.events());
+    let events = host.events();
+    assert!(
+        events.contains(&HostEvent::Finished {
+            stream: streams[0].clone(),
+            reason: "internal_error",
+            settling: true,
+        }),
+        "the failed turn ends with the follow-up still to send: {events:?}"
+    );
+    assert_eq!(host.texts_on(&streams[1]), vec!["kept"]);
+    assert!(!state.is_settling());
+}
+
+#[test]
+fn an_interrupt_while_steers_are_outstanding_holds_the_follow_ups_behind_the_steer() {
+    let (driver, mut mapper, mut fixture) = start_steering();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("a").await;
+        let steer_a = fixture.agent.next_steer().await;
+        fixture.send_follow_up("b").await;
+        fixture.send_interrupt().await;
+        fixture.agent.expect_cancel().await;
+        // The agent takes "a" into the turn being cancelled; "b" must not follow it there.
+        fixture.agent.answer_steer(&steer_a, "injected").await;
+        fixture.agent.respond(&first, "cancelled").await;
+
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(
+            prompt_text(&second),
+            format!("{STEER_INTERRUPTION_NOTE}\n\nb"),
+            "no steer for b; it is sent as a turn after the cancel"
+        );
+        fixture.agent.respond(&second, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 2)
+            .await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let streams = host.streams();
+    assert_eq!(streams.len(), 2, "{:?}", host.events());
+    assert_eq!(host.texts_on(&streams[0]), vec!["a"]);
+    assert_eq!(host.texts_on(&streams[1]), vec!["b"]);
+    assert!(!state.is_settling());
+}
+
+#[test]
+fn a_steer_answered_injected_after_the_turn_ended_is_sent_as_a_turn() {
+    let (driver, mut mapper, mut fixture) = start_steering();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("steer").await;
+        let steer = fixture.agent.next_steer().await;
+        // The turn ends before the agent gets to the steer, which it then claims to have taken.
+        fixture.agent.respond(&first, "end_turn").await;
+        fixture.agent.answer_steer(&steer, "injected").await;
+
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(
+            prompt_text(&second),
+            "steer",
+            "no cancel and no interruption note"
+        );
+        fixture.agent.respond(&second, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 2)
+            .await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let streams = host.streams();
+    assert_eq!(streams.len(), 2, "{:?}", host.events());
+    assert!(
+        host.texts_on(&streams[0]).is_empty(),
+        "nothing is echoed after the turn's final output: {:?}",
+        host.events()
+    );
+    assert_eq!(host.texts_on(&streams[1]), vec!["steer"]);
+    assert!(!host.events().iter().any(|event| matches!(
+        event,
+        HostEvent::Cancelled { .. } | HostEvent::MarkedCancelled { .. }
+    )));
+    assert!(!state.is_settling());
+}
+
+#[test]
+fn prompt_required_mid_turn_waits_for_the_turn_instead_of_cancelling_it() {
+    let (mut driver, mut mapper, mut fixture) =
+        start(parking_permission_handler(), STEER_CANCEL_DEADLINE);
+    driver.steering_supported = true;
+    let connection = fixture.connection.clone();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        // The agent is waiting on the client (e.g. for plan approval) when the steer arrives.
+        fixture
+            .agent
+            .send(json!({
+                "jsonrpc": "2.0",
+                "id": "perm-1",
+                "method": "session/request_permission",
+                "params": {
+                    "sessionId": SESSION,
+                    "toolCall": {"toolCallId": "call-1", "title": "Apply plan"},
+                    "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}],
+                },
+            }))
+            .await;
+        fixture.agent.read_barrier().await;
+        assert_eq!(connection.pending_inbound_requests().len(), 1);
+
+        fixture.send_follow_up("later").await;
+        let steer = fixture.agent.next_steer().await;
+        fixture.agent.answer_steer(&steer, "promptRequired").await;
+        // The steer's answer is read before this chunk, so once it has landed the driver has
+        // decided what to do with the follow-up.
+        fixture.agent.send_chunk("still working").await;
+        fixture
+            .host
+            .wait_for(|events| {
+                events.iter().any(|event| {
+                    matches!(event, HostEvent::Texts { texts, .. } if texts.contains(&"still working".to_owned()))
+                })
+            })
+            .await;
+        assert_eq!(
+            connection.pending_inbound_requests().len(),
+            1,
+            "the permission request is left for the agent's turn to finish"
+        );
+        fixture.agent.respond(&first, "end_turn").await;
+
+        // No cancel and no answer to the permission request were written before the prompt.
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(prompt_text(&second), "later", "no interruption note");
+        fixture.agent.respond(&second, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 2)
+            .await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let events = host.events();
+    let streams = host.streams();
+    assert_eq!(streams.len(), 2, "{events:?}");
+    assert!(
+        events.contains(&HostEvent::Finished {
+            stream: streams[0].clone(),
+            reason: "done",
+            settling: true,
+        }),
+        "the first turn ends on its own with the follow-up pending: {events:?}"
+    );
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        HostEvent::Cancelled { .. } | HostEvent::MarkedCancelled { .. }
+    )));
+    assert_eq!(host.texts_on(&streams[1]), vec!["later"]);
+    assert!(!state.is_settling());
+}
+
+#[test]
+fn a_steer_answered_after_the_settle_deadline_is_not_sent_again() {
+    let (mut driver, mut mapper, mut fixture, timers) = start_manual();
+    driver.steering_supported = true;
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("steer").await;
+        let steer = fixture.agent.next_steer().await;
+        fixture.agent.respond(&first, "end_turn").await;
+        timers.take(STEER_SETTLE_DEADLINE).await.send(()).unwrap();
+
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(prompt_text(&second), "steer");
+        // The agent only now gets to the steer, with the re-sent prompt in flight.
+        fixture.agent.answer_steer(&steer, "injected").await;
+        fixture.agent.respond(&second, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 2)
+            .await;
+
+        // The late answer changed nothing: the next thing sent is the next follow-up.
+        fixture.send_follow_up("after").await;
+        let third = fixture.agent.next_prompt().await;
+        assert_eq!(prompt_text(&third), "after");
+        fixture.agent.respond(&third, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 3)
+            .await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let streams = host.streams();
+    assert_eq!(streams.len(), 3, "{:?}", host.events());
+    assert!(host.texts_on(&streams[0]).is_empty());
+    assert_eq!(host.texts_on(&streams[1]), vec!["steer"]);
+    assert_eq!(host.texts_on(&streams[2]), vec!["after"]);
+    assert!(!state.is_settling());
+}
+
+#[test]
+fn a_host_error_after_an_injected_steer_does_not_send_it_again() {
+    let (driver, mut mapper, mut fixture) = start_steering();
+    let script = async {
+        let _first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("taken").await;
+        let steer = fixture.agent.next_steer().await;
+        // The agent has the prompt; echoing it fails on our side and the turn ends in error.
+        fixture.host.fail_next_apply();
+        fixture.agent.answer_steer(&steer, "injected").await;
+        fixture
+            .host
+            .wait_for(|events| {
+                events.iter().any(|event| {
+                    matches!(
+                        event,
+                        HostEvent::Finished {
+                            reason: "internal_error",
+                            ..
+                        }
+                    )
+                })
+            })
+            .await;
+
+        // The agent is still connected, so anything held would go out now; nothing is.
+        fixture.send_follow_up("next").await;
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(
+            prompt_text(&second),
+            "next",
+            "the taken prompt is not sent again"
+        );
+        fixture.agent.respond(&second, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 2)
+            .await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let streams = host.streams();
+    assert_eq!(streams.len(), 2, "{:?}", host.events());
+    assert_eq!(host.texts_on(&streams[1]), vec!["next"]);
+    assert!(!state.is_settling());
+}
+
+#[test]
+fn an_agent_that_rejects_the_steering_request_is_not_steered_again() {
+    let (driver, mut mapper, mut fixture) = start_steering();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        fixture.send_follow_up("a").await;
+        let steer = fixture.agent.next_steer().await;
+        fixture
+            .agent
+            .send(json!({
+                "jsonrpc": "2.0",
+                "id": steer["id"],
+                "error": { "code": -32602, "message": "unsupported steering idleBehavior" },
+            }))
+            .await;
+        fixture.agent.expect_cancel().await;
+        fixture.agent.respond(&first, "cancelled").await;
+        let second = fixture.agent.next_prompt().await;
+        assert_eq!(
+            prompt_text(&second),
+            format!("{STEER_INTERRUPTION_NOTE}\n\na")
+        );
+
+        // The next mid-turn follow-up cancels straight away rather than pay the same rejection.
+        fixture.send_follow_up("b").await;
+        fixture.agent.expect_cancel().await;
+        fixture.agent.respond(&second, "cancelled").await;
+        let third = fixture.agent.next_prompt().await;
+        assert_eq!(
+            prompt_text(&third),
+            format!("{STEER_INTERRUPTION_NOTE}\n\nb")
+        );
+        fixture.agent.respond(&third, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| ended_count(events) == 3)
+            .await;
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    assert_eq!(host.streams().len(), 3, "{:?}", host.events());
+}
+
+#[test]
+fn follow_ups_a_prompt_could_not_carry_are_steered_into_its_turn() {
+    let (mut driver, mut mapper, mut fixture) = start_steering();
+    let expected = (0..MAX_BATCHED_FOLLOW_UPS + 1)
+        .map(|index| format!("follow-up-{index}"))
+        .collect::<Vec<_>>();
+    for text in &expected {
+        driver.queued.push_back(QueuedFollowUp {
+            prompt: ExternalHarnessPrompt {
+                text: text.clone(),
+                attachments: Vec::new(),
+            },
+        });
+    }
+    let overflow = expected[MAX_BATCHED_FOLLOW_UPS].clone();
+    let script = async {
+        let first = fixture.agent.next_prompt().await;
+        let carried = first["params"]["prompt"].as_array().unwrap().len();
+        assert_eq!(carried, 1 + MAX_BATCHED_FOLLOW_UPS, "{first}");
+        // The one the prompt could not carry joins the turn instead of waiting for the next.
+        let steer = fixture.agent.next_steer().await;
+        assert_eq!(prompt_text(&steer), overflow);
+        // A follow-up arriving meanwhile queues behind it rather than cancelling the turn.
+        fixture.send_follow_up("late").await;
+        fixture.agent.answer_steer(&steer, "injected").await;
+        let steer_late = fixture.agent.next_steer().await;
+        assert_eq!(prompt_text(&steer_late), "late");
+        fixture.agent.answer_steer(&steer_late, "injected").await;
+        fixture
+            .host
+            .wait_for(|events| {
+                events.iter().any(
+                    |event| matches!(event, HostEvent::Texts { texts, .. } if texts.contains(&"late".to_owned())),
+                )
+            })
+            .await;
+        fixture.agent.respond(&first, "end_turn").await;
+        fixture
+            .host
+            .wait_for(|events| matches!(events.last(), Some(HostEvent::Finished { .. })))
+            .await;
+        fixture.unbind()
+    };
+    let ((host, state), ()) = block_on(join(script, driver.run(&mut mapper)));
+
+    let streams = host.streams();
+    assert_eq!(streams.len(), 1, "no cancel: {:?}", host.events());
+    let mut echoes = expected.clone();
+    echoes.push("late".to_owned());
+    assert_eq!(host.texts_on(&streams[0]), echoes);
+    assert!(!host.events().iter().any(|event| matches!(
+        event,
+        HostEvent::Cancelled { .. } | HostEvent::MarkedCancelled { .. }
+    )));
+    assert!(!state.is_settling());
 }
