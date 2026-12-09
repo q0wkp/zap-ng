@@ -26,6 +26,9 @@ impl QueuedQueryId {
 /// Where a queued prompt came from. FIFO ordering and firing semantics are uniform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QueuedQueryOrigin {
+    /// Filed by the local input in `Steer` mode while the agent was mid-turn. Fires on the next
+    /// request boundary of the current turn rather than waiting for the turn to finish.
+    LocalSteering,
     /// Filed via the `/queue <prompt>` slash command.
     QueueSlashCommand,
     /// Filed via the auto-queue toggle in the warping indicator.
@@ -116,6 +119,12 @@ impl QueuedQuery {
         self.id
     }
 
+    /// Whether this row fires at the next request boundary of the current turn rather than
+    /// waiting for the turn to finish.
+    pub(crate) fn is_local_steering(&self) -> bool {
+        self.origin == QueuedQueryOrigin::LocalSteering
+    }
+
     pub fn text(&self) -> &str {
         &self.text
     }
@@ -170,6 +179,25 @@ pub enum AutofireAction {
         query_id: QueuedQueryId,
         command: String,
     },
+}
+
+/// A queued row that may be sent with the conversation's next request instead of waiting for
+/// the turn to finish, tagged with the reason it qualifies.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum RequestRow<'a> {
+    /// The head of a queue delivered in [`QueuedPromptDeliveryMode::Steering`].
+    SteeredHead(&'a QueuedQuery),
+    /// A prompt filed in `Steer` mode. It passes plain prompts, which wait for the turn to
+    /// finish, but never a command, locked, or LRC auto-queue row.
+    LocalSteering(&'a QueuedQuery),
+}
+
+impl<'a> RequestRow<'a> {
+    pub(crate) fn row(self) -> &'a QueuedQuery {
+        match self {
+            Self::SteeredHead(row) | Self::LocalSteering(row) => row,
+        }
+    }
 }
 
 /// How queued prompts for a conversation are delivered to the agent. Selected per-conversation;
@@ -302,7 +330,7 @@ impl QueuedQueryModel {
         ctx.emit(QueuedQueryEvent::DispatchStateChanged { conversation_id });
     }
 
-    /// Clears the native setup barrier once the initial prompt has actually been sent.
+    /// Releases startup follow-ups for steering or idle delivery after the initial submission.
     pub(crate) fn finish_native_setup(
         &mut self,
         conversation_id: AIConversationId,
@@ -358,6 +386,39 @@ impl QueuedQueryModel {
         self.delivery_mode(conversation_id) == QueuedPromptDeliveryMode::Steering
     }
 
+    /// Returns the one row, if any, that may ride along with `conversation_id`'s next request
+    /// rather than waiting for the turn to finish. Queued commands never ride along.
+    pub(crate) fn next_row_for_request(
+        &self,
+        conversation_id: AIConversationId,
+    ) -> Option<RequestRow<'_>> {
+        if self.is_dispatch_blocked(conversation_id) {
+            return None;
+        }
+        let head = self.queue(conversation_id).first();
+        if self.is_steering(conversation_id) {
+            let head = head.filter(|row| {
+                !row.is_command()
+                    && !row.is_locked()
+                    && self.editing_row(conversation_id) != Some(row.id)
+            })?;
+            return Some(RequestRow::SteeredHead(head));
+        }
+        if self.has_command_in_flight(conversation_id) {
+            return None;
+        }
+        let row = self.queue(conversation_id).iter().find(|row| {
+            row.is_locked()
+                || row.is_command()
+                || row.origin == QueuedQueryOrigin::LrcAutoQueue
+                || row.is_local_steering()
+        })?;
+        if !row.is_local_steering() || self.editing_row(conversation_id) == Some(row.id) {
+            return None;
+        }
+        Some(RequestRow::LocalSteering(row))
+    }
+
     /// True when `conversation_id` still has native startup work outstanding: either setup
     /// hasn't finished yet or one or more rows are still queued waiting to be dispatched.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
@@ -365,6 +426,29 @@ impl QueuedQueryModel {
         self.queues
             .get(&conversation_id)
             .is_some_and(|state| state.native_setup_pending || !state.queue.is_empty())
+    }
+
+    /// Removes every row queued for `conversation_id`, in FIFO order, emitting a `Removed`
+    /// event for each. Used when the controller unbinds its native conversation so prompts
+    /// that never made it out when the run ended are not left behind.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) fn clear_queue(
+        &mut self,
+        conversation_id: AIConversationId,
+        ctx: &mut ModelContext<Self>,
+    ) -> Vec<QueuedQuery> {
+        let Some(state) = self.queues.get_mut(&conversation_id) else {
+            return Vec::new();
+        };
+        let cleared = std::mem::take(&mut state.queue);
+        state.editing = None;
+        for row in &cleared {
+            ctx.emit(QueuedQueryEvent::Removed {
+                conversation_id,
+                query_id: row.id,
+            });
+        }
+        cleared
     }
 
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
@@ -553,10 +637,25 @@ impl QueuedQueryModel {
         &self,
         conversation_id: AIConversationId,
     ) -> bool {
-        self.queues
+        self.effective_prompt_submission_mode(conversation_id) == PromptSubmissionMode::Queue
+    }
+
+    /// The submission mode in effect for `conversation_id` once its auto-queue toggle is
+    /// applied on top of the default. The toggle is binary, so turning it off on a `Queue`
+    /// default falls back to `Interrupt`; on any other default it restores that default.
+    pub(crate) fn effective_prompt_submission_mode(
+        &self,
+        conversation_id: AIConversationId,
+    ) -> PromptSubmissionMode {
+        let queue_override = self
+            .queues
             .get(&conversation_id)
-            .and_then(|state| state.queue_next_prompt_override)
-            .unwrap_or(self.default_mode == PromptSubmissionMode::Queue)
+            .and_then(|state| state.queue_next_prompt_override);
+        match (queue_override, self.default_mode) {
+            (Some(true), _) => PromptSubmissionMode::Queue,
+            (Some(false), PromptSubmissionMode::Queue) => PromptSubmissionMode::Interrupt,
+            (Some(false), default) | (None, default) => default,
+        }
     }
 
     /// Toggles the per-conversation auto-queue state. Computes the effective
@@ -926,6 +1025,11 @@ impl QueuedQueryModel {
     }
 }
 
+/// Whether local prompts may be steered into the agent's current turn.
+pub(crate) fn is_prompt_steering_enabled() -> bool {
+    FeatureFlag::AgentPromptSteering.is_enabled() && FeatureFlag::QueueSlashCommand.is_enabled()
+}
+
 /// Returns true when queue mode is auto-enabled for `conversation_id`: an agent controls
 /// `active_block`'s agent-requested long-running command, and the user's settings opt into
 /// queueing prompts for the duration of such commands.
@@ -936,7 +1040,7 @@ pub(crate) fn is_lrc_auto_queue_active(
 ) -> bool {
     let ai_settings = AISettings::as_ref(app);
     FeatureFlag::QueueSlashCommand.is_enabled()
-        && ai_settings.default_prompt_submission_mode == PromptSubmissionMode::Interrupt
+        && ai_settings.default_prompt_submission_mode != PromptSubmissionMode::Queue
         && ai_settings.long_running_command_submission_mode
             == LongRunningCommandSubmissionMode::QueueUntilCommandCompletes
         && active_block.is_agent_in_control()

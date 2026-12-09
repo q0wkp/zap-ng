@@ -174,8 +174,8 @@ use crate::ai::blocklist::{
     BlocklistAIInputEvent, BlocklistAIInputModel, DIFF_HUNK_ATTACHMENT_REGEX,
     DRIVE_OBJECT_ATTACHMENT_REGEX, InputConfig, InputType, QueuedQuery, QueuedQueryEvent,
     QueuedQueryId, QueuedQueryModel, QueuedQueryOrigin, SlashCommandRequest, ai_indicator_height,
-    drive_object_attachment_for_reference, plan_attachment_for_reference,
-    render_ai_agent_mode_icon, render_ai_follow_up_icon,
+    drive_object_attachment_for_reference, is_prompt_steering_enabled,
+    plan_attachment_for_reference, render_ai_agent_mode_icon, render_ai_follow_up_icon,
 };
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::conversation_export::export_conversation_markdown;
@@ -249,6 +249,7 @@ use crate::settings::{
     AISettings, AISettingsChangedEvent, AliasExpansionSettings, AliasPreviewSettings,
     AppEditorSettings, AppEditorSettingsChangedEvent, InputModeSettings, InputSettings,
     InputSettingsChangedEvent, MAX_TIMES_TO_SHOW_AUTOSUGGESTION_HINT, PrivacySettings,
+    PromptSubmissionMode,
 };
 use crate::settings_view::{SettingsSection, flags};
 use crate::suggestions::ignored_suggestions_model::{
@@ -12559,6 +12560,7 @@ impl Input {
         } else if self.refuse_ai_submission_during_rewind(ctx)
             || self.maybe_queue_input_for_in_progress_conversation(ctx)
             || self.maybe_handle_enter_for_slash_command(ctx)
+            || self.maybe_steer_input_for_in_progress_conversation(ctx)
         {
             return;
         } else if matches!(
@@ -13221,6 +13223,9 @@ impl Input {
         let queue_for_summarize = is_summarizing;
 
         let queue_model = QueuedQueryModel::as_ref(ctx);
+        // A run that is still setting up has bound its conversation but not sent its first
+        // request yet: a prompt submitted now must wait for that request rather than race it.
+        let setup_blocked = queue_model.is_dispatch_blocked(conversation_id);
         let queue_head_allows_lrc = match queue_model.queue(conversation_id).first() {
             Some(row) => matches!(
                 row.origin(),
@@ -13264,7 +13269,7 @@ impl Input {
             })
         };
 
-        if !queue_enabled && !queue_for_summarize && !queued_for_pending_lrc {
+        if !queue_enabled && !queue_for_summarize && !queued_for_pending_lrc && !setup_blocked {
             return false;
         }
 
@@ -13277,7 +13282,7 @@ impl Input {
         // accepting rows so FIFO order is preserved (PRODUCT §14).
         let command_in_flight =
             QueuedQueryModel::as_ref(ctx).has_command_in_flight(conversation_id);
-        if !conversation_in_progress && !command_in_flight {
+        if !conversation_in_progress && !command_in_flight && !setup_blocked {
             return false;
         }
 
@@ -13346,6 +13351,64 @@ impl Input {
         QueuedQueryModel::handle(ctx)
             .update(ctx, |model, ctx| model.append(conversation_id, query, ctx));
 
+        true
+    }
+
+    /// Files the current input as a steering row when the selected local conversation is
+    /// mid-turn and `Steer` is in effect for it. Runs after the queue capture, so `Queue`
+    /// (including the auto-queue chip and LRC auto-queue) always takes precedence. Returns
+    /// true when the input was captured.
+    fn maybe_steer_input_for_in_progress_conversation(
+        &mut self,
+        ctx: &mut ViewContext<Self>,
+    ) -> bool {
+        if !is_prompt_steering_enabled()
+            || !self.ai_input_model.as_ref(ctx).is_ai_input_enabled()
+            || CLIAgentSessionsModel::as_ref(ctx).is_input_open(self.terminal_view_id)
+            || self.ambient_agent_view_model.as_ref(ctx).is_ambient_agent()
+        {
+            return false;
+        }
+        let Some(conversation_id) = self
+            .ai_context_model
+            .as_ref(ctx)
+            .selected_conversation_id(ctx)
+        else {
+            return false;
+        };
+        let queue = QueuedQueryModel::as_ref(ctx);
+        if queue.effective_prompt_submission_mode(conversation_id) != PromptSubmissionMode::Steer
+            || queue.is_dispatch_blocked(conversation_id)
+            || queue.has_command_in_flight(conversation_id)
+            || !BlocklistAIHistoryModel::as_ref(ctx)
+                .conversation(&conversation_id)
+                .is_some_and(|c| {
+                    c.driver().owns_turn_lifecycle()
+                        && !c.is_empty()
+                        && !c.is_summarizing()
+                        && (c.status().is_in_progress() || c.status().is_blocked())
+                })
+        {
+            return false;
+        }
+        let prompt = self.editor.as_ref(ctx).buffer_text(ctx);
+        if prompt.trim().is_empty() || prompt.trim_start().starts_with('/') {
+            return false;
+        }
+        let attachments = self
+            .ai_context_model
+            .update(ctx, |context, ctx| context.take_pending_attachments(ctx));
+        self.ai_input_model
+            .update(ctx, |model, ctx| model.handle_input_buffer_submitted(ctx));
+        self.editor
+            .update(ctx, |editor, ctx| editor.clear_buffer(ctx));
+        let query = QueuedQuery::new_with_attachments(
+            prompt,
+            QueuedQueryOrigin::LocalSteering,
+            attachments,
+        );
+        QueuedQueryModel::handle(ctx)
+            .update(ctx, |queue, ctx| queue.append(conversation_id, query, ctx));
         true
     }
 

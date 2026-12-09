@@ -10,8 +10,8 @@ use ai::hooks::{FollowUpChainId, PromptProvenance};
 use warpui::{App, SingletonEntity};
 
 use super::{
-    AutofireAction, QueuedQuery, QueuedQueryEvent, QueuedQueryId, QueuedQueryModel,
-    QueuedQueryOrigin,
+    AutofireAction, QueuedPromptDeliveryMode, QueuedQuery, QueuedQueryEvent, QueuedQueryId,
+    QueuedQueryModel, QueuedQueryOrigin, RequestRow,
 };
 use crate::ai::agent::ImageContext;
 use crate::ai::agent::conversation::AIConversationId;
@@ -53,6 +53,202 @@ fn user_query(text: &str) -> QueuedQuery {
 
 fn command_query(text: &str) -> QueuedQuery {
     QueuedQuery::new_command(text.to_owned(), QueuedQueryOrigin::AutoQueueToggle)
+}
+
+fn steering_query(text: &str) -> QueuedQuery {
+    QueuedQuery::new(text.to_owned(), QueuedQueryOrigin::LocalSteering)
+}
+
+fn local_steering_row_id(queue: &QueuedQueryModel, id: AIConversationId) -> Option<QueuedQueryId> {
+    match queue.next_row_for_request(id)? {
+        RequestRow::LocalSteering(row) => Some(row.id()),
+        RequestRow::SteeredHead(_) => None,
+    }
+}
+
+#[test]
+fn steering_row_passes_plain_prompts_but_keeps_its_own_order_and_edit_hold() {
+    with_model(|mut app, model, _| {
+        let id = AIConversationId::new();
+        model.update(&mut app, |queue, ctx| {
+            let response = queue.append(id, user_query("after response"), ctx);
+            let first = queue.append(id, steering_query("first correction"), ctx);
+            let second = queue.append(id, steering_query("second correction"), ctx);
+            assert_eq!(local_steering_row_id(queue, id), Some(first));
+            assert_eq!(queue.queue(id)[0].id(), response);
+            queue.enter_edit_mode(id, first, ctx);
+            assert_eq!(local_steering_row_id(queue, id), None);
+            queue.cancel_edit(id, ctx);
+            queue.reorder(id, second, 1, ctx);
+            assert_eq!(local_steering_row_id(queue, id), Some(second));
+            queue.begin_native_setup(id, ctx);
+            assert_eq!(local_steering_row_id(queue, id), None);
+            queue.finish_native_setup(id, ctx);
+            queue.arm_command_in_flight(id);
+            assert_eq!(local_steering_row_id(queue, id), None);
+            queue.clear_command_in_flight(id);
+            assert_eq!(local_steering_row_id(queue, id), Some(second));
+        });
+    });
+}
+
+#[test]
+fn steering_row_does_not_pass_command_or_locked_rows() {
+    with_model(|mut app, model, _| {
+        for barrier in [
+            command_query("sleep 1"),
+            QueuedQuery::new("pending".into(), QueuedQueryOrigin::PendingLrcAutoQueue),
+            QueuedQuery::new("command finish".into(), QueuedQueryOrigin::LrcAutoQueue),
+        ] {
+            let id = AIConversationId::new();
+            model.update(&mut app, |queue, ctx| {
+                queue.append(id, barrier, ctx);
+                queue.append(id, steering_query("correction"), ctx);
+                assert!(queue.next_row_for_request(id).is_none());
+            });
+        }
+    });
+}
+
+#[test]
+fn next_row_for_request_prefers_steered_heads() {
+    with_model(|mut app, model, _| {
+        let id = AIConversationId::new();
+        model.update(&mut app, |queue, ctx| {
+            let plain = queue.append(id, user_query("plain"), ctx);
+            queue.append(id, steering_query("correction"), ctx);
+            assert!(matches!(
+                queue.next_row_for_request(id),
+                Some(RequestRow::LocalSteering(_))
+            ));
+            queue.set_delivery_mode(id, QueuedPromptDeliveryMode::Steering);
+            assert!(matches!(
+                queue.next_row_for_request(id),
+                Some(RequestRow::SteeredHead(row)) if row.id() == plain
+            ));
+        });
+    });
+}
+
+#[test]
+fn effective_mode_applies_the_binary_toggle_on_top_of_each_default() {
+    use settings::Setting;
+
+    use crate::settings::{AISettings, PromptSubmissionMode};
+    with_model(|mut app, model, _| {
+        let id = AIConversationId::new();
+        for (default, toggled_once, toggled_twice) in [
+            (
+                PromptSubmissionMode::Interrupt,
+                PromptSubmissionMode::Queue,
+                PromptSubmissionMode::Interrupt,
+            ),
+            (
+                PromptSubmissionMode::Steer,
+                PromptSubmissionMode::Queue,
+                PromptSubmissionMode::Steer,
+            ),
+            (
+                PromptSubmissionMode::Queue,
+                PromptSubmissionMode::Interrupt,
+                PromptSubmissionMode::Queue,
+            ),
+        ] {
+            AISettings::handle(&app).update(&mut app, |settings, ctx| {
+                settings
+                    .default_prompt_submission_mode
+                    .set_value(default, ctx)
+                    .unwrap();
+            });
+            model.update(&mut app, |queue, ctx| {
+                queue.queues.remove(&id);
+                assert_eq!(queue.effective_prompt_submission_mode(id), default);
+                queue.toggle_queue_next_prompt(id, ctx);
+                assert_eq!(queue.effective_prompt_submission_mode(id), toggled_once);
+                queue.toggle_queue_next_prompt(id, ctx);
+                assert_eq!(queue.effective_prompt_submission_mode(id), toggled_twice);
+            });
+        }
+    });
+}
+
+#[test]
+fn native_setup_barrier_blocks_dispatch_until_finished() {
+    with_model(|mut app, model, _| {
+        let id = AIConversationId::new();
+        model.update(&mut app, |queue, ctx| {
+            queue.begin_native_setup(id, ctx);
+            assert!(queue.is_dispatch_blocked(id));
+            assert!(queue.has_pending_native_injections(id));
+
+            queue.append(id, user_query("first"), ctx);
+            assert!(queue.has_pending_native_injections(id));
+            assert!(queue.peek_autofire(id).is_none());
+
+            // The barrier -- not `clear_queue` itself -- is what gates when a caller is
+            // allowed to dispatch; the row sits untouched until then.
+            queue.finish_native_setup(id, ctx);
+            assert!(!queue.is_dispatch_blocked(id));
+            assert!(queue.has_pending_native_injections(id));
+
+            let cleared = queue.clear_queue(id, ctx);
+            assert_eq!(cleared.len(), 1);
+            assert_eq!(cleared[0].text(), "first");
+            assert!(!queue.has_pending_native_injections(id));
+
+            // Idempotent once already released.
+            queue.finish_native_setup(id, ctx);
+            assert!(!queue.is_dispatch_blocked(id));
+        });
+    });
+}
+
+#[test]
+fn clear_queue_removes_every_row_in_fifo_order() {
+    with_model(|mut app, model, events| {
+        let id = AIConversationId::new();
+        let (first, second, command) = model.update(&mut app, |queue, ctx| {
+            let first = queue.append(id, user_query("first"), ctx);
+            let second = queue.append(id, user_query("second"), ctx);
+            let command = queue.append(id, command_query("ls"), ctx);
+            (first, second, command)
+        });
+        events.borrow_mut().clear();
+
+        let cleared = model.update(&mut app, |queue, ctx| queue.clear_queue(id, ctx));
+        assert_eq!(
+            cleared.iter().map(QueuedQuery::text).collect::<Vec<_>>(),
+            vec!["first", "second", "ls"],
+            "every row is cleared, in FIFO order"
+        );
+        assert_eq!(cleared[0].id(), first);
+        assert_eq!(cleared[1].id(), second);
+        assert_eq!(cleared[2].id(), command);
+
+        model.read(&app, |queue, _| {
+            assert!(!queue.has_queue(id));
+            assert!(!queue.has_pending_native_injections(id));
+        });
+
+        let evts = events.borrow();
+        assert_eq!(evts.len(), 3);
+        assert!(evts.iter().all(|e| matches!(
+            e,
+            QueuedQueryEvent::Removed { conversation_id, .. } if *conversation_id == id
+        )));
+    });
+}
+
+#[test]
+fn clear_queue_no_ops_when_nothing_queued() {
+    with_model(|mut app, model, events| {
+        let id = AIConversationId::new();
+        events.borrow_mut().clear();
+
+        let cleared = model.update(&mut app, |queue, ctx| queue.clear_queue(id, ctx));
+        assert!(cleared.is_empty());
+        assert!(events.borrow().is_empty());
+    });
 }
 
 fn image_attachment(file_name: &str) -> PendingAttachment {

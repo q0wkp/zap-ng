@@ -17,6 +17,7 @@ mod pending_response_streams;
 pub mod response_stream;
 pub(super) mod shared_session;
 mod slash_command;
+mod startup_queue;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -46,7 +47,7 @@ use super::history_model::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate,
 };
 use super::queued_query::{
-    AutofireAction, QueuedPromptDeliveryMode, QueuedQueryId, QueuedQueryModel, QueuedQueryOrigin,
+    QueuedQueryEvent, QueuedQueryId, QueuedQueryModel, QueuedQueryOrigin, RequestRow,
 };
 use super::{BlocklistAIInputModel, ResponseStreamId, hooks};
 use crate::ai::agent::api::{self, ServerConversationToken};
@@ -724,6 +725,33 @@ impl BlocklistAIController {
             };
             if *terminal_surface_id == me.terminal_surface_id {
                 me.stop_ended_turn(*conversation_id, prev_status, new_status, ctx);
+            }
+        });
+
+        // A local steering row filed while the conversation is already idle has no turn to ride
+        // along with, so start one for it as soon as the queue changes.
+        let queue_handle = QueuedQueryModel::handle(ctx);
+        ctx.subscribe_to_model(&queue_handle, |me, _, event, ctx| {
+            let conversation_id = match event {
+                QueuedQueryEvent::Appended {
+                    conversation_id, ..
+                }
+                | QueuedQueryEvent::Removed {
+                    conversation_id, ..
+                }
+                | QueuedQueryEvent::EditCancelled {
+                    conversation_id, ..
+                }
+                | QueuedQueryEvent::RowUnlocked { conversation_id }
+                | QueuedQueryEvent::DispatchStateChanged { conversation_id }
+                | QueuedQueryEvent::Cleared { conversation_id } => *conversation_id,
+                _ => return,
+            };
+            if let Some(RequestRow::LocalSteering(row)) =
+                QueuedQueryModel::as_ref(ctx).next_row_for_request(conversation_id)
+            {
+                let query_id = row.id();
+                me.maybe_dispatch_idle_local_steering_row(conversation_id, query_id, ctx);
             }
         });
 
@@ -1937,83 +1965,60 @@ impl BlocklistAIController {
             .push((suggestion, trigger));
     }
 
-    /// Binds this controller to a native conversation before follow-ups can be queued against
-    /// it, switching that conversation's queue to [`QueuedPromptDeliveryMode::Steering`] and
-    /// holding dispatch until the initial prompt is sent. Idempotent.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
-    pub(crate) fn bind_native_prompt_conversation(
-        &mut self,
-        restored_conversation_id: Option<AIConversationId>,
-        ctx: &mut ModelContext<Self>,
-    ) -> AIConversationId {
-        if let Some(id) = self.native_prompt_conversation_id {
-            return id;
-        }
-        let id = restored_conversation_id.unwrap_or_else(|| {
-            BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
-                history.start_new_conversation(self.terminal_surface_id, false, false, ctx)
-            })
-        });
-        self.native_prompt_conversation_id = Some(id);
-        QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
-            queue.begin_native_setup(id, ctx);
-            queue.set_delivery_mode(id, QueuedPromptDeliveryMode::Steering);
-        });
-        id
-    }
-
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
-    pub(crate) fn native_prompt_conversation_id(&self) -> Option<AIConversationId> {
-        self.native_prompt_conversation_id
-    }
-
-    /// Unbinds this controller from its native conversation, releasing the native setup barrier
-    /// so a future local queueing against the conversation is not left permanently blocked.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
-    pub(crate) fn unbind_native_prompt_conversation(&mut self, ctx: &mut ModelContext<Self>) {
-        let Some(id) = self.native_prompt_conversation_id.take() else {
-            return;
+    /// Whether `conversation_id` is in a state where a local steering prompt can be appended to
+    /// its current turn. The prompt must land on a turn this client authors, in a conversation
+    /// that is still healthy and whose next request will go to the primary agent: a subagent
+    /// or a summarization request cannot carry a user prompt, and a conversation that is
+    /// exiting, errored, or cancelled has no turn left to steer.
+    fn conversation_accepts_local_steering(
+        &self,
+        conversation_id: AIConversationId,
+        ctx: &AppContext,
+    ) -> bool {
+        let Some(conversation) =
+            BlocklistAIHistoryModel::as_ref(ctx).conversation(&conversation_id)
+        else {
+            return false;
         };
-        QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
-            queue.finish_native_setup(id, ctx);
-        });
+        let is_healthy = !matches!(
+            conversation.status(),
+            ConversationStatus::Error
+                | ConversationStatus::TransientError
+                | ConversationStatus::Cancelled
+        );
+        conversation.driver().owns_turn_lifecycle()
+            && !conversation.has_active_subagent()
+            && !conversation.is_summarizing()
+            && is_healthy
     }
 
-    /// If `conversation_id`'s queue is in `Steering` mode and has an eligible head row queued,
-    /// pops that row and returns it built as a fresh `AIAgentInput::UserQuery`, ready to append
-    /// to whichever request the caller is about to send for this conversation (a tool-result
-    /// follow-up, an orchestration-event injection, or a direct send).
+    /// Takes the queued row that should ride along with the request being built (see
+    /// [`QueuedQueryModel::next_row_for_request`]) and updates its response attribution.
     ///
-    /// Only pops a plain, unlocked, non-edited prompt row (`AutofireAction::Submit`); a shell
-    /// command or a row being edited is left queued for `TerminalView::drain_queued_prompts` to
-    /// handle once the conversation goes idle, since neither can be folded synchronously into an
-    /// already-in-flight request.
+    /// `is_turn_continuation` says whether the request continues the current turn for the
+    /// primary agent (a tool-result follow-up or an event injection), which is the only kind
+    /// of request a local steering row may join.
     fn steer_head_prompt_for_request(
         &mut self,
         conversation_id: AIConversationId,
         task_id: &TaskId,
+        is_turn_continuation: bool,
         ctx: &mut ModelContext<Self>,
     ) -> Option<AIAgentInput> {
-        if !QueuedQueryModel::as_ref(ctx).is_steering(conversation_id)
-            || QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(conversation_id)
+        let request_row = QueuedQueryModel::as_ref(ctx).next_row_for_request(conversation_id)?;
+        if matches!(request_row, RequestRow::LocalSteering(_))
+            && (!is_turn_continuation
+                || !self.conversation_accepts_local_steering(conversation_id, ctx))
         {
             return None;
         }
-        let Some(AutofireAction::Submit { query_id, .. }) =
-            QueuedQueryModel::as_ref(ctx).peek_autofire(conversation_id)
-        else {
-            return None;
-        };
-        let row = QueuedQueryModel::as_ref(ctx)
-            .queue(conversation_id)
-            .iter()
-            .find(|row| row.id() == query_id)?
-            .clone();
+        let row = request_row.row().clone();
         // A prompt an agent hook asked for starts a turn of its own, through `send_query`, so
         // it runs the prompt hooks and gets a turn id; it is never folded into a running turn.
         if row.origin() == QueuedQueryOrigin::HookFollowUp {
             return None;
         }
+        let query_id = row.id();
         let prompt_attachments = QueuedQueryModel::as_ref(ctx)
             .attachments_for(conversation_id, query_id)
             .to_vec();
@@ -2040,6 +2045,23 @@ impl BlocklistAIController {
         );
 
         Some(input)
+    }
+
+    /// A local steering row normally rides along with the turn's next request. When the
+    /// conversation is already idle (e.g. waiting for events) no such request is coming, so
+    /// start one for the row now.
+    fn maybe_dispatch_idle_local_steering_row(
+        &mut self,
+        conversation_id: AIConversationId,
+        query_id: QueuedQueryId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let owns_conversation = BlocklistAIHistoryModel::as_ref(ctx)
+            .all_live_conversations_for_terminal_surface(self.terminal_surface_id)
+            .any(|conversation| conversation.id() == conversation_id);
+        if owns_conversation && self.can_dispatch_queued_warp_agent_prompt(conversation_id, ctx) {
+            self.dispatch_queued_warp_agent_prompt(conversation_id, Some(query_id), ctx);
+        }
     }
 
     fn send_follow_up_for_conversation(
@@ -2077,9 +2099,13 @@ impl BlocklistAIController {
         let root_task_id = BlocklistAIHistoryModel::as_ref(ctx)
             .conversation(&conversation_id)
             .map(|conversation| conversation.get_root_task_id().clone());
-        let steered_input = root_task_id
-            .as_ref()
-            .and_then(|task_id| self.steer_head_prompt_for_request(conversation_id, task_id, ctx));
+        let will_trigger_server_subagent = finished_results
+            .iter()
+            .any(|r| r.result.triggers_server_subagent());
+        let is_turn_continuation = !finished_results.is_empty() && !will_trigger_server_subagent;
+        let steered_input = root_task_id.as_ref().and_then(|task_id| {
+            self.steer_head_prompt_for_request(conversation_id, task_id, is_turn_continuation, ctx)
+        });
         if finished_results.is_empty() && steered_input.is_none() {
             return;
         }
@@ -2406,7 +2432,7 @@ impl BlocklistAIController {
         };
         let root_task_id = Some(task_id.clone());
         let steered_input = root_task_id.as_ref().and_then(|root_task_id| {
-            self.steer_head_prompt_for_request(conversation_id, root_task_id, ctx)
+            self.steer_head_prompt_for_request(conversation_id, root_task_id, true, ctx)
         });
         let is_queued_prompt = steered_input.is_some();
 
@@ -4025,58 +4051,6 @@ impl BlocklistAIController {
                             // finished between a stop hook and the follow-up it asked for.
                             || hooks::turn::is_awaiting_follow_up(conversation_id, ctx))
                 })
-    }
-
-    /// Sends a prepared queued prompt from this surface's queue, preserving FIFO unless an
-    /// explicit row is named. Only prompts are sent here; command rows stay for the terminal
-    /// view's own drain.
-    pub(crate) fn dispatch_queued_warp_agent_prompt(
-        &mut self,
-        conversation_id: AIConversationId,
-        query_id: Option<QueuedQueryId>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if query_id.is_none() && !self.can_dispatch_queued_warp_agent_prompt(conversation_id, ctx) {
-            return;
-        }
-        if BlocklistAIHistoryModel::as_ref(ctx)
-            .conversation(&conversation_id)
-            .is_some_and(|conversation| conversation.has_active_subagent())
-        {
-            return;
-        }
-        let queue = QueuedQueryModel::as_ref(ctx);
-        let query_id = match query_id {
-            Some(query_id) => query_id,
-            None => match queue.peek_autofire(conversation_id) {
-                Some(AutofireAction::Submit { query_id, .. }) => query_id,
-                Some(AutofireAction::ExecuteCommand { .. })
-                | Some(AutofireAction::PopFromEditMode { .. })
-                | None => return,
-            },
-        };
-        let Some(row) = queue
-            .queue(conversation_id)
-            .iter()
-            .find(|row| row.id() == query_id)
-            .cloned()
-        else {
-            return;
-        };
-        if row.is_command() {
-            return;
-        }
-        // The send path resolves the row's attachments by id, so it must still be queued.
-        self.send_queued_user_query_in_conversation(
-            row.text().to_owned(),
-            conversation_id,
-            None,
-            query_id,
-            ctx,
-        );
-        QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
-            queue.remove_fired_row(conversation_id, query_id, ctx);
-        });
     }
 
     #[cfg(test)]
