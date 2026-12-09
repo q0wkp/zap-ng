@@ -10,6 +10,8 @@ cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
         pub mod agent;
         mod block_list;
+        pub mod harness_sessions;
+        pub use harness_sessions::read_harness_session;
         mod sqlite;
         pub mod commands;
     }
@@ -43,6 +45,7 @@ use warp_multi_agent_api as api;
 use warpui::{AppContext, Entity, SingletonEntity};
 
 use self::model::{AgentConversation, AgentConversationData, Project};
+use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::PersistedAIInput;
 use crate::ai::mcp::TemplatableMCPServerInstallation;
 use crate::app_state::AppState;
@@ -304,6 +307,22 @@ pub struct FinishedCommandMetadata {
     pub session_id: SessionId,
 }
 
+/// The CLI session a ZapNG conversation is currently backed by.
+///
+/// The CLI's own history already lives on the local disk; only the id (and where the session was
+/// started) has to survive a restart so a follow-up can reopen the same session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HarnessSessionRecord {
+    /// The conversation shown in ZapNG that the CLI session serves.
+    pub conversation_id: AIConversationId,
+    /// The harness the session belongs to.
+    pub harness: warp_cli::agent::Harness,
+    /// The id the harness CLI or its ACP adapter uses for the session.
+    pub session_id: String,
+    /// The directory the session was started in; a reopened session is only valid there.
+    pub working_directory: PathBuf,
+}
+
 #[derive(Debug)]
 pub enum ModelEvent {
     SaveBlock(BlockCompleted),
@@ -403,6 +422,15 @@ pub enum ModelEvent {
     },
     DeleteMultiAgentConversations {
         conversation_ids: Vec<String>,
+    },
+    /// Writes the CLI session record a harness conversation is backed by, replacing any older
+    /// record for the same conversation.
+    UpsertHarnessSession {
+        record: HarnessSessionRecord,
+    },
+    /// Drops the CLI session record for a conversation.
+    DeleteHarnessSession {
+        conversation_id: String,
     },
 
     UpsertCurrentUserInformation {

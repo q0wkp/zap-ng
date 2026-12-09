@@ -57,7 +57,7 @@ use crate::ai::skills::SkillManager;
 use crate::auth::AuthStateProvider;
 use crate::server::ids::{ServerId, SyncId};
 use crate::terminal::cli_agent_sessions::plugin_manager::{
-    CliAgentPluginManager, plugin_manager_for,
+    CliAgentPluginManager, PluginInstallError, plugin_manager_for,
 };
 use crate::terminal::cli_agent_sessions::{
     CLIAgentSessionStatus, CLIAgentSessionsModel, CLIAgentSessionsModelEvent,
@@ -86,6 +86,8 @@ const HARNESS_EXIT_FOLLOWUP_DELAY: Duration = Duration::from_secs(1);
 const HARNESS_EXIT_FORCE_KILL_DELAY: Duration = Duration::from_secs(14);
 /// Timeout for individual harness auth preflight commands.
 const PREFLIGHT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the echo that shows the transport fallback notice may take before setup moves on.
+const TRANSPORT_FALLBACK_NOTICE_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const WARP_DRIVE_SYNC_TIMEOUT: Duration = Duration::from_secs(60);
 /// Maximum time to wait for an automatic error resume before propagating the error.
 /// If no follow-up status arrives within this window, the driver terminates with the
@@ -217,6 +219,14 @@ pub struct AgentDriverOptions {
     pub selected_harness: Harness,
     /// How the selected harness is driven. Only used for non-Oz harnesses.
     pub harness_transport: HarnessTransport,
+    /// Why the run is driven over a PTY although it was requested over ACP, when no ACP adapter
+    /// is installed. The session shows a notice saying so before the harness starts.
+    pub harness_transport_fallback: Option<harness::TransportFallbackReason>,
+    /// Conversation whose recorded CLI session this run should reopen. When set, an ACP run asks
+    /// the harness for the session id recorded for that conversation (see
+    /// [`crate::persistence::read_harness_session`]) instead of starting a new one; the record
+    /// also decides which conversation the run's turns render into.
+    pub resume_conversation_id: Option<AIConversationId>,
     /// Model ID for the selected harness. Only used for non-Oz harnesses.
     pub third_party_harness_model_id: Option<String>,
     /// Fail the run when MCP servers fail to start, instead of continuing
@@ -260,6 +270,11 @@ pub struct AgentDriver {
     // Optional idle timeout after completion. If set, the process will stay alive for follow-ups
     // and exit after this period of inactivity.
     idle_on_complete: Option<Duration>,
+    /// Conversation whose recorded CLI session this run reopens, if any.
+    resume_conversation_id: Option<AIConversationId>,
+    /// Why a run requested over ACP is driven over a PTY; see
+    /// `AgentDriverOptions::harness_transport_fallback`.
+    harness_transport_fallback: Option<harness::TransportFallbackReason>,
     third_party_harness_model_id: Option<String>,
     /// Whether MCP server startup failures are fatal for the run.
     strict_mcp_startup: bool,
@@ -457,6 +472,8 @@ impl AgentDriver {
             secrets,
             selected_harness,
             harness_transport,
+            harness_transport_fallback,
+            resume_conversation_id,
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout,
@@ -521,6 +538,8 @@ impl AgentDriver {
             task_id,
             harness: None,
             idle_on_complete,
+            resume_conversation_id,
+            harness_transport_fallback,
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout: mcp_startup_timeout.unwrap_or(MCP_SERVER_STARTUP_TIMEOUT),
@@ -544,6 +563,8 @@ impl AgentDriver {
             task_id: None,
             harness: None,
             idle_on_complete: None,
+            resume_conversation_id: None,
+            harness_transport_fallback: None,
             third_party_harness_model_id: None,
             strict_mcp_startup: false,
             mcp_startup_timeout: MCP_SERVER_STARTUP_TIMEOUT,
@@ -845,6 +866,7 @@ impl AgentDriver {
                 )
                 .await?;
                 Self::run_preflight_checks(harness.as_ref(), &foreground).await?;
+                Self::show_transport_fallback_notice(harness.harness(), &foreground).await;
 
                 let runtime_error_patterns = harness.runtime_error_patterns_for_run();
                 let runtime_error_patterns: Vec<&str> =
@@ -883,6 +905,81 @@ impl AgentDriver {
         }
 
         Ok(())
+    }
+
+    /// Shows the failed notification-plugin install in the session, so the missing notifications
+    /// are explained where the user sees the run. Best effort, so it never fails the run.
+    async fn show_plugin_install_failure_notice(
+        error: &PluginInstallError,
+        foreground: &ModelSpawner<Self>,
+    ) {
+        let notice = crate::t!(
+            "harness-plugin-install-failed",
+            error = error.message.as_str()
+        );
+        Self::echo_notice(&notice, foreground).await;
+    }
+
+    /// Echoes `notice` as its own block in the session, single quoted so every shell the driver
+    /// runs prints it verbatim. Quotes and line breaks are dropped from the notice first.
+    async fn echo_notice(notice: &str, foreground: &ModelSpawner<Self>) {
+        let notice: String = notice
+            .chars()
+            .filter(|character| *character != '\'' && *character != '\n' && *character != '\r')
+            .collect();
+        let command = format!("echo '{notice}'");
+        let shown: Result<(), AgentDriverError> = async {
+            let start_future = foreground
+                .spawn(move |me, ctx| {
+                    me.terminal_driver
+                        .update(ctx, |driver, ctx| driver.execute_command(&command, ctx))
+                })
+                .await??;
+            start_future.await?;
+            Ok(())
+        }
+        .await;
+        if let Err(error) = shown {
+            log::warn!("Failed to show a session notice: {error}");
+        }
+    }
+
+    /// Tells whoever watches the session why a run requested over ACP runs in the terminal, with
+    /// a setup block that echoes [`harness::transport_fallback_notice`]. It runs right before the
+    /// harness starts, as its own block: prefixing the harness command would stop the viewer from
+    /// recognising the harness's block. Best effort, so it never fails the run.
+    async fn show_transport_fallback_notice(
+        selected_harness: Harness,
+        foreground: &ModelSpawner<Self>,
+    ) {
+        let Ok(Some(reason)) = foreground
+            .spawn(|me, _| me.harness_transport_fallback)
+            .await
+        else {
+            return;
+        };
+        let command = harness::transport_fallback_notice_command(selected_harness, reason);
+        let shown: Result<(), AgentDriverError> = async {
+            let start_future = foreground
+                .spawn(move |me, ctx| {
+                    me.terminal_driver
+                        .update(ctx, |driver, ctx| driver.execute_command(&command, ctx))
+                })
+                .await??;
+            let command_handle = start_future.await?;
+            if command_handle
+                .with_timeout(TRANSPORT_FALLBACK_NOTICE_TIMEOUT)
+                .await
+                .is_err()
+            {
+                log::warn!("The transport fallback notice did not finish in time");
+            }
+            Ok(())
+        }
+        .await;
+        if let Err(error) = shown {
+            log::warn!("Failed to show the transport fallback notice: {error}");
+        }
     }
 
     /// Run a single preflight check command and return an error if it fails.
@@ -985,13 +1082,23 @@ impl AgentDriver {
             .spawn(move |me, ctx| me.subscribe_to_cli_agent_session_events(harness_exit, ctx))
             .await?;
 
-        // Install plugins before running the harness command.
+        // Install the agent's notification plugin before running the harness command, unless it
+        // is already on disk. A failed install must not drop the run, but it must not be silent
+        // either: the session says so, because the user then loses the agent's notifications.
         let plugin_manager: Option<Box<dyn CliAgentPluginManager>> =
             plugin_manager_for(harness.cli_agent());
-        if let Some(manager) = plugin_manager
-            && let Err(e) = manager.install().await
-        {
-            log::warn!("Plugin installation failed (continuing): {e}");
+        if let Some(manager) = plugin_manager {
+            if manager.is_installed() {
+                log::info!("The agent notification plugin is already installed");
+            } else if manager.can_auto_install() {
+                match manager.install().await {
+                    Ok(()) => log::info!("Installed the agent notification plugin"),
+                    Err(error) => {
+                        log::warn!("Plugin installation failed (continuing): {error}");
+                        Self::show_plugin_install_failure_notice(&error, foreground).await;
+                    }
+                }
+            }
         }
 
         Ok(exit_rx)
@@ -1005,7 +1112,13 @@ impl AgentDriver {
         harness: &dyn ThirdPartyHarness,
         foreground: &ModelSpawner<Self>,
     ) -> Result<Arc<dyn harness::HarnessRunner>, AgentDriverError> {
-        let (working_dir, task_id, agent_event_stream_client, terminal_driver) = foreground
+        let (
+            working_dir,
+            task_id,
+            resume_conversation_id,
+            agent_event_stream_client,
+            terminal_driver,
+        ) = foreground
             .spawn(|me, _| {
                 if me.harness.is_some() {
                     log::error!(
@@ -1017,6 +1130,7 @@ impl AgentDriver {
                 Ok((
                     me.working_dir.clone(),
                     me.task_id,
+                    me.resume_conversation_id,
                     Arc::new(DisabledAgentEventStreamClient),
                     me.terminal_driver.clone(),
                 ))
@@ -1024,6 +1138,21 @@ impl AgentDriver {
             .await
             .map_err(|_| AgentDriverError::InvalidRuntimeState)
             .flatten()?;
+
+        // Resolve the CLI session this run continues before building the runner, so the harness
+        // can decide between reopening it and starting a new one.
+        let resume_requested = resume_conversation_id.is_some();
+        let resume_record = {
+            #[cfg(feature = "local_fs")]
+            {
+                resume_conversation_id.and_then(crate::persistence::read_harness_session)
+            }
+            #[cfg(not(feature = "local_fs"))]
+            {
+                let _ = resume_conversation_id;
+                None
+            }
+        };
 
         let AgentRunPrompt::Local(prompt_text) = prompt;
         let system_prompt: Option<String> = None;
@@ -1072,6 +1201,8 @@ impl AgentDriver {
                 system_prompt.as_deref(),
                 resumption_prompt.as_deref(),
                 &working_dir,
+                resume_record.as_ref(),
+                resume_requested,
                 task_id,
                 agent_event_stream_client,
                 terminal_driver,

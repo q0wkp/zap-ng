@@ -377,12 +377,31 @@ impl AcpTurnMapper {
         ]
     }
 
+    /// Adds a short agent-authored notice to the conversation, e.g. why the earlier session
+    /// could not be reopened. It ends any open message, so the agent's next chunk starts a new
+    /// one.
+    pub(super) fn notice_action(&mut self, text: &str) -> ClientAction {
+        self.open_message = None;
+        self.add_messages(vec![self.new_message(MessageKind::AgentOutput(
+            AgentOutput {
+                text: text.to_owned(),
+            },
+        ))])
+    }
+
     /// Echoes a user prompt into the task, as the MAA server does for each request.
     pub(super) fn user_query_action(&self, prompt: &str) -> ClientAction {
         self.add_messages(vec![self.new_message(MessageKind::UserQuery(UserQuery {
             query: prompt.to_owned(),
             ..Default::default()
         }))])
+    }
+
+    /// Echoes a user prompt that joined the turn in flight. The agent's next chunk is a reply
+    /// to it, so the message open before it must not be extended past it.
+    pub(super) fn steered_user_query_action(&mut self, prompt: &str) -> ClientAction {
+        self.open_message = None;
+        self.user_query_action(prompt)
     }
 
     pub(super) fn map_update(&mut self, update: SessionUpdate) -> Vec<TurnEvent> {

@@ -6190,3 +6190,17 @@ terminal-voice-transcribing = Transcribing...
 # Words of the interface language that no setting's label contains, each with the English search
 # terms it stands for: `word: term term; word: term`. English needs none.
 settings-search-synonyms = {""}
+
+# Third-party agent harnesses: why a followed-up conversation could not reopen its CLI session.
+acp-harness-resume-missed = The earlier agent session could not be reopened ({ $reason }). A new session was started, so the agent does not remember the earlier turns.
+acp-harness-resume-missed-no-record = no session was recorded for this conversation
+acp-harness-resume-missed-stale-record = the recorded session belongs to another harness or working directory
+acp-harness-resume-missed-not-supported = the agent supports neither session/resume nor session/load
+acp-harness-resume-missed-refused = the agent refused { $method }: { $error }
+
+# Third-party agent harnesses: no ACP adapter is installed, so the harness runs in the terminal.
+acp-harness-fallback-adapter-missing = no ACP adapter is on PATH
+acp-harness-fallback-notice = ZapNG: { $cause }, so { $harness } runs in the terminal instead of over ACP. Follow-ups to this run cannot carry file attachments.
+
+# Agent notification plugin: the automatic install failed, and the run continues without it.
+harness-plugin-install-failed = ZapNG could not install the agent notification plugin: { $error }. The run continues, but notifications from this agent may be missing.

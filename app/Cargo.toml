@@ -567,6 +567,8 @@ default = [
     "ime_marked_text",
     "queue_slash_command",
     "agent_prompt_steering",
+    "agent_harness",
+    "acp_harness",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.
@@ -807,6 +809,7 @@ grouped_tabs = []
 pinned_tabs = []
 warp_control_cli = []
 agent_harness = []
+acp_harness = []
 hoa_notifications = []
 open_code_notifications = []
 transfer_control_tool = []

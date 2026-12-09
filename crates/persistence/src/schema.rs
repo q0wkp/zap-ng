@@ -189,6 +189,17 @@ diesel::table! {
 }
 
 diesel::table! {
+    harness_sessions (id) {
+        id -> Integer,
+        conversation_id -> Text,
+        harness -> Text,
+        session_id -> Text,
+        working_directory -> Text,
+        last_modified_at -> Timestamp,
+    }
+}
+
+diesel::table! {
     ignored_suggestions (id) {
         id -> Integer,
         suggestion -> Text,

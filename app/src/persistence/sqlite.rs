@@ -62,6 +62,7 @@ use super::block_list::{
     delete_ai_conversation, delete_blocks, save_block, update_block_agent_view_visibility,
     upsert_ai_query,
 };
+use super::harness_sessions::{delete_harness_session, upsert_harness_session};
 use super::model::{
     self, AI_DOCUMENT_PANE_KIND, AI_FACT_PANE_KIND, ActiveMCPServer, CODE_PANE_KIND,
     CurrentUserInformation, ENV_VAR_COLLECTION_PANE_KIND, EXECUTION_PROFILE_EDITOR_PANE_KIND,
@@ -885,6 +886,14 @@ fn handle_model_event(event: ModelEvent, connection: &mut SqliteConnection) -> a
             delete_agent_conversations(connection, conversation_ids)
                 .map_err(anyhow::Error::from)
                 .context("error deleting multi-agent conversation")
+        }
+        ModelEvent::UpsertHarnessSession { record } => upsert_harness_session(connection, &record)
+            .map_err(anyhow::Error::from)
+            .context("error upserting harness session record"),
+        ModelEvent::DeleteHarnessSession { conversation_id } => {
+            delete_harness_session(connection, &conversation_id)
+                .map_err(anyhow::Error::from)
+                .context("error deleting harness session record")
         }
         ModelEvent::UpsertCurrentUserInformation { user_information } => {
             upsert_current_user_information(connection, user_information)

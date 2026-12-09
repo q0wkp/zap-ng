@@ -8,9 +8,10 @@ use std::ffi::OsStr;
 use warp_cli::agent::{Harness, HarnessTransport};
 
 use super::{
-    HARNESS_FAILURE_OUTPUT_MAX_BYTES, HARNESS_FAILURE_OUTPUT_TRUNCATION_MARKER, HarnessKind,
-    auth_check_command_for, harness_env_vars, harness_kind, prepare_harness_failure_output,
-    truncate_harness_failure_output, validate_cli_installed,
+    AcpAdapter, HARNESS_FAILURE_OUTPUT_MAX_BYTES, HARNESS_FAILURE_OUTPUT_TRUNCATION_MARKER,
+    HarnessKind, TransportFallbackReason, auth_check_command_for, fixed_transport,
+    harness_env_vars, harness_kind, prepare_harness_failure_output, transport_fallback_notice,
+    transport_fallback_reason, truncate_harness_failure_output, validate_cli_installed,
 };
 use crate::ai::agent_sdk::driver::AgentDriverError;
 
@@ -167,4 +168,64 @@ fn prepared_harness_failure_output_is_trimmed() {
     let prepared = prepare_harness_failure_output("  Harness failed\n");
 
     assert_eq!(prepared, "Harness failed");
+}
+
+#[test]
+fn only_claude_and_codex_over_acp_fall_back_without_an_adapter() {
+    let missing = AcpAdapter::Missing;
+    let available = AcpAdapter::Available;
+    let acp = HarnessTransport::Acp;
+    let pty = HarnessTransport::Pty;
+    for harness in [Harness::Claude, Harness::Codex] {
+        assert_eq!(
+            transport_fallback_reason(harness, acp, missing),
+            Some(TransportFallbackReason::AdapterMissing),
+            "{harness} over ACP without an adapter"
+        );
+        assert_eq!(
+            transport_fallback_reason(harness, acp, available),
+            None,
+            "{harness} over ACP with an adapter"
+        );
+        assert_eq!(
+            transport_fallback_reason(harness, pty, missing),
+            None,
+            "{harness} over PTY"
+        );
+    }
+    for harness in [Harness::Gemini, Harness::Pi, Harness::Oz, Harness::Unknown] {
+        assert_eq!(
+            transport_fallback_reason(harness, acp, missing),
+            None,
+            "{harness} has no PTY fallback"
+        );
+    }
+}
+
+#[test]
+fn pi_has_a_fixed_acp_transport() {
+    assert_eq!(fixed_transport(Harness::Pi), Some(HarnessTransport::Acp));
+    for harness in [
+        Harness::Claude,
+        Harness::Codex,
+        Harness::Gemini,
+        Harness::Oz,
+        Harness::Unknown,
+    ] {
+        assert_eq!(fixed_transport(harness), None, "{harness}");
+    }
+}
+
+#[test]
+fn the_transport_fallback_notice_names_zapng_and_the_harness() {
+    crate::i18n::init(Some("en"));
+    let notice =
+        transport_fallback_notice(Harness::Claude, TransportFallbackReason::AdapterMissing);
+    assert!(notice.starts_with("ZapNG:"), "{notice}");
+    assert!(notice.contains("Claude Code"), "{notice}");
+    assert!(!notice.contains("Warp"), "{notice}");
+    assert_eq!(
+        TransportFallbackReason::AdapterMissing.as_str(),
+        "adapter_missing"
+    );
 }

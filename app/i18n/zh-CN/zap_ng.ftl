@@ -5981,3 +5981,17 @@ terminal-voice-transcribing = 正在转写…
 # Words of the interface language that no setting's label contains, each with the English search
 # terms it stands for: `word: term term; word: term`. English needs none.
 settings-search-synonyms = 背景: background; 配色: theme; 皮肤: theme; 暗色: theme; 亮色: theme; 夜间: theme; 提示符: ps1; 提示音: bell; 铃声: bell; 热键: hotkey; 键位: keybindings shortcuts; 放大: zoom; 毛玻璃: blur; 剪切板: clipboard; 自动完成: autocomplete completions
+
+# Third-party agent harnesses: why a followed-up conversation could not reopen its CLI session.
+acp-harness-resume-missed = 无法重新打开之前的智能体会话（{ $reason }）。已开始新会话，智能体不会记得之前的对话。
+acp-harness-resume-missed-no-record = 该对话没有记录会话
+acp-harness-resume-missed-stale-record = 记录的会话属于其他智能体或工作目录
+acp-harness-resume-missed-not-supported = 该智能体既不支持 session/resume 也不支持 session/load
+acp-harness-resume-missed-refused = 智能体拒绝 { $method }：{ $error }
+
+# Third-party agent harnesses: no ACP adapter is installed, so the harness runs in the terminal.
+acp-harness-fallback-adapter-missing = PATH 上没有 ACP 适配器
+acp-harness-fallback-notice = ZapNG：{ $cause }，因此 { $harness } 改为在终端中运行，而不通过 ACP。本次运行的后续消息无法附带文件。
+
+# Agent notification plugin: the automatic install failed, and the run continues without it.
+harness-plugin-install-failed = ZapNG 无法安装智能体通知插件：{ $error }。运行将继续，但可能收不到该智能体的通知。

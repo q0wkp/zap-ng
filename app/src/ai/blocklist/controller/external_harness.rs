@@ -18,6 +18,8 @@ use crate::ai::blocklist::history_model::{BlocklistAIHistoryModel, UpdateHistory
 pub(crate) struct ExternalHarnessTurn {
     pub stream_id: ResponseStreamId,
     pub request_id: String,
+    /// The native conversation the turn renders into.
+    pub conversation_id: AIConversationId,
 }
 
 /// A prompt relayed to the external harness driving a native conversation.
@@ -228,6 +230,7 @@ impl BlocklistAIController {
         Ok(ExternalHarnessTurn {
             stream_id,
             request_id,
+            conversation_id,
         })
     }
 

@@ -152,6 +152,12 @@ pub(crate) trait ThirdPartyHarness: Send + Sync {
         true
     }
 
+    /// Whether the ACP adapter this harness would launch is present on the machine. `None` for
+    /// a harness that is not driven over ACP, which never falls back.
+    fn acp_adapter(&self) -> Option<AcpAdapter> {
+        None
+    }
+
     /// Build a runner for executing this harness with the given prompt.
     ///
     /// Responsible for all harness-specific setup: writing config files (auth,
@@ -170,6 +176,8 @@ pub(crate) trait ThirdPartyHarness: Send + Sync {
         system_prompt: Option<&str>,
         resumption_prompt: Option<&str>,
         working_dir: &Path,
+        resume_record: Option<&crate::persistence::HarnessSessionRecord>,
+        resume_requested: bool,
         task_id: Option<AmbientAgentTaskId>,
         agent_event_stream_client: Arc<dyn AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,
@@ -233,6 +241,22 @@ pub(crate) fn renders_natively(harness: Harness, transport: HarnessTransport) ->
     }
 }
 
+/// The transport a third-party harness is always driven over, regardless of the transport
+/// option a run was dispatched with: Pi has no interactive CLI mode, so it only runs over ACP.
+/// `None` for a harness whose transport the option selects. Oz is ZapNG's own loop and has no
+/// transport at all, so it is `None` too; [`harness_kind`] never consults the option for it.
+pub(crate) fn fixed_transport(harness: Harness) -> Option<HarnessTransport> {
+    match harness {
+        Harness::Pi => Some(HarnessTransport::Acp),
+        Harness::Oz
+        | Harness::Claude
+        | Harness::Codex
+        | Harness::OpenCode
+        | Harness::Gemini
+        | Harness::Unknown => None,
+    }
+}
+
 /// Build a [`HarnessKind`] for the given [`Harness`] and transport.
 ///
 /// We shouldn't ever get a `--harness unknown` here because clap should handle
@@ -241,17 +265,12 @@ pub(crate) fn harness_kind(
     harness: Harness,
     transport: HarnessTransport,
 ) -> Result<HarnessKind, AgentDriverError> {
-    // The transport only selects how a third-party harness is driven; Oz is Warp's own loop
-    // and Pi has no interactive CLI mode, so neither consults it.
-    match harness {
-        Harness::Oz => return Ok(HarnessKind::Oz),
-        Harness::Pi => return acp_harness_kind(harness),
-        Harness::Claude
-        | Harness::Codex
-        | Harness::OpenCode
-        | Harness::Gemini
-        | Harness::Unknown => {}
+    // The transport only selects how a third-party harness is driven; Oz is ZapNG's own loop,
+    // so it does not consult it, and a harness with a fixed transport ignores it.
+    if harness == Harness::Oz {
+        return Ok(HarnessKind::Oz);
     }
+    let transport = fixed_transport(harness).unwrap_or(transport);
     match transport {
         HarnessTransport::Pty => match harness {
             Harness::Claude => Ok(HarnessKind::ThirdParty(Box::new(ClaudeHarness))),
@@ -264,6 +283,107 @@ pub(crate) fn harness_kind(
         },
         HarnessTransport::Acp => acp_harness_kind(harness),
     }
+}
+
+/// Whether the ACP adapter a harness would launch is present.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AcpAdapter {
+    /// The adapter's program is on `PATH`.
+    Available,
+    /// It is not, so an ACP run falls back to the terminal transport.
+    Missing,
+}
+
+/// Why a run requested over ACP is driven over a PTY instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TransportFallbackReason {
+    /// No ACP adapter for the harness is installed on `PATH`.
+    AdapterMissing,
+}
+
+impl TransportFallbackReason {
+    /// A bounded label for logs and reports.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::AdapterMissing => "adapter_missing",
+        }
+    }
+
+    /// What the machine lacks, as the notice in the session puts it.
+    fn cause(self) -> String {
+        match self {
+            Self::AdapterMissing => crate::t!("acp-harness-fallback-adapter-missing"),
+        }
+    }
+}
+
+impl fmt::Display for TransportFallbackReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Decides whether a run of `harness` over `transport` falls back to a PTY given whether the
+/// ACP adapter is present. Only Claude Code and Codex have a PTY to fall back to: Pi has no
+/// interactive CLI, and Gemini over ACP is not driven locally.
+pub(crate) fn transport_fallback_reason(
+    harness: Harness,
+    transport: HarnessTransport,
+    adapter: AcpAdapter,
+) -> Option<TransportFallbackReason> {
+    match (transport, harness, adapter) {
+        (HarnessTransport::Acp, Harness::Claude | Harness::Codex, AcpAdapter::Missing) => {
+            Some(TransportFallbackReason::AdapterMissing)
+        }
+        _ => None,
+    }
+}
+
+/// The line the session shows when a run of `harness` falls back to a PTY, so whoever watches
+/// it knows why the run renders in the terminal and what it cannot do.
+pub(crate) fn transport_fallback_notice(
+    harness: Harness,
+    reason: TransportFallbackReason,
+) -> String {
+    let cause = reason.cause();
+    crate::t!(
+        "acp-harness-fallback-notice",
+        cause = cause.as_str(),
+        harness = harness.display_name()
+    )
+}
+
+/// A command that prints [`transport_fallback_notice`] in the session. The notice is single
+/// quoted, which every shell the driver runs prints verbatim, so any single quote is dropped
+/// from it first.
+pub(crate) fn transport_fallback_notice_command(
+    harness: Harness,
+    reason: TransportFallbackReason,
+) -> String {
+    let notice = transport_fallback_notice(harness, reason).replace('\'', "");
+    format!("echo '{notice}'")
+}
+
+/// Replaces an ACP harness whose adapter is absent with the PTY harness for the same CLI, and
+/// records the PTY transport in `transport` so everything that reads it afterwards (the harness
+/// environment, the terminal launch, the resume path) follows the fallback. Returns the reason
+/// when a fallback happened.
+pub(crate) fn apply_transport_fallback(
+    kind: &mut HarnessKind,
+    transport: &mut HarnessTransport,
+) -> Result<Option<TransportFallbackReason>, AgentDriverError> {
+    let HarnessKind::ThirdParty(harness) = &*kind else {
+        return Ok(None);
+    };
+    let Some(adapter) = harness.acp_adapter() else {
+        return Ok(None);
+    };
+    let reason = transport_fallback_reason(harness.harness(), *transport, adapter);
+    if reason.is_some() {
+        *kind = harness_kind(harness.harness(), HarnessTransport::Pty)?;
+        *transport = HarnessTransport::Pty;
+    }
+    Ok(reason)
 }
 
 fn acp_harness_kind(harness: Harness) -> Result<HarnessKind, AgentDriverError> {

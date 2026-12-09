@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tempfile::tempdir;
 use warp_cli::agent::Harness;
 
-use super::{MANIFEST_FILE, discover, read_manifest, resolve_sidecar_program};
+use super::{MANIFEST_FILE, default_manifest, discover, read_manifest, resolve_sidecar_program};
 
 const PROGRAM: &str = "adapter";
 
@@ -51,14 +51,45 @@ fn discovery_selects_override_then_mount_then_defaults_without_merging() {
         Path::new(&selected.launch.program),
         override_dir.join("usr/local/bin").join(PROGRAM)
     );
-    assert!(selected.is_sidecar);
+    assert!(selected.default.is_none());
+    assert_eq!(
+        selected.program_candidates(),
+        [selected.launch.program.as_str()]
+    );
     let selected = discover(Harness::Pi, None, &mounts).unwrap();
     assert_eq!(selected.launch.args, ["mount"]);
     fs::remove_file(mount_manifest).unwrap();
     let selected = discover(Harness::Pi, None, &mounts).unwrap();
     assert_eq!(selected.launch.program, "pi-acp");
     assert!(selected.launch.args.is_empty());
-    assert!(!selected.is_sidecar);
+    assert!(selected.default.is_some());
+}
+
+#[test]
+fn claude_default_prefers_the_package_launcher_and_keeps_the_npm_bin() {
+    let manifest = default_manifest(Harness::Claude).unwrap();
+    assert_eq!(manifest.launch.program, "claude-code-acp");
+    assert!(manifest.launch.args.is_empty());
+    assert_eq!(
+        manifest.program_candidates(),
+        ["claude-code-acp", "claude-agent-acp"]
+    );
+    // The terminal transport's auth knowledge comes along.
+    assert_eq!(
+        manifest.auth_check_command.as_deref(),
+        Some("claude auth status --json")
+    );
+
+    // The other defaults are single names.
+    for harness in [Harness::Codex, Harness::Gemini, Harness::Pi] {
+        let manifest = default_manifest(harness).unwrap();
+        assert!(manifest.default.unwrap().alternates.is_empty(), "{harness}");
+        assert_eq!(
+            manifest.program_candidates(),
+            [manifest.launch.program.as_str()],
+            "{harness}"
+        );
+    }
 }
 
 #[test]
