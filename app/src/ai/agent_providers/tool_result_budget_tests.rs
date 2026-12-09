@@ -28,6 +28,12 @@ fn a_huge_shell_output_keeps_its_ends_and_its_fields() {
     let content = shell_result(&output);
     let cut = fit(&content, MAX_RESULT_BYTES).expect("cut");
     assert!(wire_len(&cut) <= MAX_RESULT_BYTES, "{}", wire_len(&cut));
+    // Escapes make the wire size larger than the text: the cut still uses most of the cap.
+    assert!(
+        wire_len(&cut) > MAX_RESULT_BYTES * 9 / 10,
+        "{}",
+        wire_len(&cut)
+    );
 
     let value: Value = serde_json::from_str(&cut).expect("still JSON");
     assert_eq!(value["status"], "completed");

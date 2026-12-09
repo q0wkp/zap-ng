@@ -158,26 +158,24 @@ fn fit_json(value: &mut Value, limit: usize) -> Option<String> {
     for pointer in cuttable_fields(value) {
         let original = value.pointer(&pointer)?.as_str()?.to_owned();
         let floor = MIN_CUT_FIELD_BYTES / 2;
-        let mut keep = original.len();
-        for _ in 0..12 {
-            let json = serde_json::to_string(value).ok()?;
-            let size = wire_len(&json);
-            if size <= limit {
-                return Some(json);
-            }
-            if keep <= floor {
-                break;
-            }
-            // Removing a byte of text saves at least a byte on the wire, so this always moves
-            // closer; the note's own size is paid for in the first round.
-            let note_len = if keep == original.len() {
-                omission_note(original.len()).len()
-            } else {
-                0
-            };
-            keep = keep.saturating_sub(size - limit + note_len).max(floor);
-            *value.pointer_mut(&pointer)? = Value::String(cut_middle(&original, keep));
+        // The most text of this field that still fits: escapes make each kept byte cost more
+        // than a byte on the wire, so search for it instead of subtracting the excess.
+        let (mut fits, mut over) = (floor, original.len());
+        *value.pointer_mut(&pointer)? = Value::String(cut_middle(&original, fits));
+        if wire_len(&serde_json::to_string(value).ok()?) > limit {
+            continue;
         }
+        while over - fits > 1 {
+            let keep = fits + (over - fits) / 2;
+            *value.pointer_mut(&pointer)? = Value::String(cut_middle(&original, keep));
+            if wire_len(&serde_json::to_string(value).ok()?) <= limit {
+                fits = keep;
+            } else {
+                over = keep;
+            }
+        }
+        *value.pointer_mut(&pointer)? = Value::String(cut_middle(&original, fits));
+        return serde_json::to_string(value).ok();
     }
     let json = serde_json::to_string(value).ok()?;
     (wire_len(&json) <= limit).then_some(json)
