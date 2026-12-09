@@ -70,6 +70,58 @@ fn a_failed_start_is_shown_and_leaves_the_conversation_on_its_agent() {
 }
 
 #[test]
+fn a_run_that_fails_after_start_is_shown_and_restores_the_prompt() {
+    use crate::test_util::assert_eventually;
+
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let conversation_id = terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.bind_native_prompt_conversation(None, ctx)
+            })
+        });
+        let input = terminal.read(&app, |terminal, _| terminal.input().clone());
+        let terminal_view = terminal.clone();
+
+        app.update(|ctx| {
+            AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+                model.select(conversation_id, AgentHarnessChoice::Claude, ctx);
+                model
+                    .start_run(
+                        conversation_id,
+                        Harness::Claude,
+                        Some(Harness::Oz),
+                        "a prompt that cannot be sent".to_owned(),
+                        None,
+                        std::path::PathBuf::from("/nonexistent-zapng-test-working-dir"),
+                        terminal_view.clone(),
+                        ctx,
+                    )
+                    .expect("the driver should be created before the run fails");
+            });
+        });
+
+        assert_eventually!(
+            app.read(|ctx| conversation_output(ctx, conversation_id))
+                .contains("Could not start Claude Code"),
+            "the asynchronous start failure is not in the conversation"
+        );
+
+        app.read(|ctx| {
+            let state = AgentHarnessModel::as_ref(ctx)
+                .state_if_initialized(conversation_id)
+                .expect("selection state");
+            assert_eq!(state.current(), Some(Harness::Oz));
+            assert_eq!(state.pending(), None);
+            assert_eq!(state.running(), None);
+        });
+        let buffer = input.read(&app, |input, ctx| input.buffer_text(ctx).to_owned());
+        assert_eq!(buffer, "a prompt that cannot be sent");
+    });
+}
+
+#[test]
 fn a_compaction_failure_is_a_notice_in_the_conversation() {
     App::test((), |mut app| async move {
         initialize_app(&mut app);

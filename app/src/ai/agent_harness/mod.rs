@@ -432,6 +432,22 @@ impl AgentHarnessModel {
         self.state(conversation_id, app).running()
     }
 
+    /// Whether `driver` is still the run host of `conversation_id` and that run is the one the
+    /// conversation is on. A run that was replaced by a newer one, or ended by a switch, must not
+    /// report its result against the newer run.
+    fn is_current_run(
+        &self,
+        conversation_id: AIConversationId,
+        harness: Harness,
+        driver: &ModelHandle<AgentDriver>,
+    ) -> bool {
+        self.runs.get(&conversation_id) == Some(driver)
+            && self
+                .states
+                .get(&conversation_id)
+                .is_some_and(|state| state.running() == Some(harness))
+    }
+
     /// Builds the handover for `harness` in `conversation_id`.
     ///
     /// A harness with a recorded session here gets only the turns after the ones it saw; one with
@@ -460,6 +476,7 @@ impl AgentHarnessModel {
         &mut self,
         conversation_id: AIConversationId,
         harness: Harness,
+        previous: Option<Harness>,
         prompt: String,
         handover: Option<String>,
         working_dir: PathBuf,
@@ -505,6 +522,7 @@ impl AgentHarnessModel {
             mcp_startup_timeout: None,
             hooks: Default::default(),
         };
+        let failure_view = terminal_view.clone();
         let terminal_driver = TerminalDriver::create_from_existing_view(terminal_view, ctx);
         let driver_handle = ctx.add_model(|ctx| {
             AgentDriver::new_with_terminal_driver(options, terminal_driver, ctx)
@@ -513,23 +531,69 @@ impl AgentHarnessModel {
         self.runs.insert(conversation_id, driver_handle.clone());
         self.note_run_started(conversation_id, harness, ctx);
 
+        let exchanges_before = BlocklistAIHistoryModel::as_ref(ctx)
+            .conversation(&conversation_id)
+            .map_or(0, |conversation| conversation.exchange_count());
         let task = Task {
-            prompt: AgentRunPrompt::Local(prompt),
+            prompt: AgentRunPrompt::Local(prompt.clone()),
             model: None,
             profile: None,
             mcp_specs: Vec::new(),
             harness: kind,
         };
+        let run_handle = driver_handle.clone();
         driver_handle.update(ctx, |driver, ctx| {
             let run = driver.run(task, ctx);
             ctx.spawn(run, move |_, result, ctx| {
-                if let Err(error) = &result {
-                    log::warn!(
-                        "External harness {harness} run in conversation {conversation_id} ended with an error: {error}"
+                // A run that a switch already ended, or a newer run replaced, no longer owns the
+                // conversation: its result must not clear the new run or report a failure on it.
+                let is_current = AgentHarnessModel::handle(ctx).update(ctx, |model, _| {
+                    model.is_current_run(conversation_id, harness, &run_handle)
+                });
+                if !is_current {
+                    log::info!(
+                        "External harness {harness} run in conversation {conversation_id} finished after it was replaced; ignoring its result"
                     );
+                    return;
                 }
+                let Err(error) = &result else {
+                    AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+                        model.note_run_finished(conversation_id, harness, ctx);
+                    });
+                    return;
+                };
+                log::warn!(
+                    "External harness {harness} run in conversation {conversation_id} ended with an error: {error}"
+                );
+                let exchanges_after = BlocklistAIHistoryModel::as_ref(ctx)
+                    .conversation(&conversation_id)
+                    .map_or(0, |conversation| conversation.exchange_count());
+                if exchanges_after > exchanges_before {
+                    // The run had already opened a turn, so this is not a failed start: do not
+                    // hand the prompt back as if nothing had been sent.
+                    AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+                        model.note_run_finished(conversation_id, harness, ctx);
+                    });
+                    return;
+                }
+                // The adapter can fail after `start_run` returned: the bridge started and the
+                // handshake then failed. Surface it the same way as a synchronous start failure,
+                // so the conversation stays on its previous agent and the prompt is not lost.
                 AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.note_run_finished(conversation_id, harness, ctx);
+                    model.note_switch_failed(conversation_id, previous, ctx);
+                });
+                let error = error.to_string();
+                let _ = failure_view.try_update(ctx, |view, ctx| {
+                    view.ai_controller().update(ctx, |controller, ctx| {
+                        controller.show_harness_start_failure(
+                            conversation_id,
+                            harness,
+                            previous,
+                            &prompt,
+                            &error,
+                            ctx,
+                        );
+                    });
                 });
             });
         });

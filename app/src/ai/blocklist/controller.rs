@@ -1026,6 +1026,7 @@ impl BlocklistAIController {
             model.start_run(
                 conversation_id,
                 target,
+                previous,
                 prompt.clone(),
                 handover,
                 working_dir,
@@ -1066,6 +1067,21 @@ impl BlocklistAIController {
         AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
             model.note_switch_failed(conversation_id, previous, ctx);
         });
+        self.show_harness_start_failure(conversation_id, target, previous, prompt, error, ctx);
+    }
+
+    /// The user-visible part of a failed external start: the notice and the restored prompt. The
+    /// run's failure is reported after `start_run` returns when the adapter starts and then fails
+    /// during the handshake, so this is also called from the run's completion callback.
+    pub(crate) fn show_harness_start_failure(
+        &mut self,
+        conversation_id: AIConversationId,
+        target: Harness,
+        previous: Option<Harness>,
+        prompt: &str,
+        error: &str,
+        ctx: &mut ModelContext<Self>,
+    ) {
         let previous = previous.unwrap_or(Harness::Oz);
         let text = crate::t!(
             "agent-harness-start-failed",
