@@ -10,7 +10,7 @@
 
 use warp_multi_agent_api as api;
 
-use super::algorithm::prune_decisions;
+use super::algorithm::trim_decisions;
 use super::config::CompactionConfig;
 use super::message_view::{build_tool_name_lookup, project};
 use super::state::CompletedCompaction;
@@ -150,14 +150,17 @@ pub fn commit_summarization(
         completed.tail_start_id,
     );
     conversation.compaction_state.push_completed(completed);
+    let hidden = conversation.compaction_state.hidden_message_ids();
+    conversation.compaction_state.prune_runtime_context(&hidden);
     true
 }
 
-/// 在每次 LLM 请求前自动跑 prune — 1:1 对齐 opencode `compaction.ts:297-341`。
+/// Trim oversized tool outputs — the only history rewrite a compaction may do before it
+/// summarizes. Called once a compaction trigger qualifies, never before every request.
 ///
-/// 计算决策(哪些 ToolCallResult 的 output 应被替换为占位)然后写入
-/// `conversation.compaction_state.markers.tool_output_compacted_at`。
-/// 实际替换发生在 `chat_stream::build_chat_request` 投影时(读 marker)。
+/// Computes which tool results are over [`super::consts::TRIM_THRESHOLD_CHARS`] and writes
+/// `compaction_state.markers.tool_output_compacted_at`; the actual head/marker/tail replacement
+/// happens in `chat_stream::build_chat_request` when it projects the request.
 ///
 /// `cfg.prune == false` 时 no-op。
 pub fn prune_now(conversation: &mut AIConversation, cfg: &CompactionConfig) -> usize {
@@ -173,7 +176,7 @@ pub fn prune_now(conversation: &mut AIConversation, cfg: &CompactionConfig) -> u
     let views = project(&all_msgs, &state_snapshot, &tool_names);
     // 用 trait 引用避免泛型推导歧义
     let views_ref: &[_] = &views;
-    let decisions = prune_decisions::<super::message_view::ZapNGMessageView<'_>>(views_ref);
+    let decisions = trim_decisions::<super::message_view::ZapNGMessageView<'_>>(views_ref);
     if decisions.is_empty() {
         return 0;
     }
@@ -181,13 +184,23 @@ pub fn prune_now(conversation: &mut AIConversation, cfg: &CompactionConfig) -> u
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
-    let count = decisions.len();
-    for (msg_id, _call_id) in decisions {
-        // msg_id 是 ToolCallResult 的 message id;mark_tool_compacted 会在 marker 上写时间戳
-        conversation
+    let mut count = 0;
+    for msg_id in decisions {
+        if conversation
             .compaction_state
-            .mark_tool_compacted(msg_id, now_ms);
+            .marker(&msg_id)
+            .and_then(|m| m.tool_output_compacted_at)
+            .is_none()
+        {
+            // msg_id 是 ToolCallResult 的 message id;mark_tool_compacted 会在 marker 上写时间戳
+            conversation
+                .compaction_state
+                .mark_tool_compacted(msg_id, now_ms);
+            count += 1;
+        }
     }
-    log::info!("[byop-compaction] pruned {count} tool output(s)");
+    if count > 0 {
+        log::info!("[byop-compaction] trimmed {count} oversized tool output(s)");
+    }
     count
 }

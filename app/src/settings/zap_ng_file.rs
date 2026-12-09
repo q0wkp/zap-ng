@@ -28,6 +28,10 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
     ("agents.byop.models_dev.url", "byop.models_dev.url"),
     ("agents.byop_compaction.auto", "byop.compaction.auto"),
     (
+        "agents.byop_compaction.headroom_tokens",
+        "byop.compaction.headroom_tokens",
+    ),
+    (
         "agents.byop_compaction.model.model_id",
         "byop.compaction.model.model_id",
     ),
@@ -36,17 +40,13 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "byop.compaction.model.provider_id",
     ),
     (
-        "agents.byop_compaction.preserve_recent_tokens",
-        "byop.compaction.preserve_recent_tokens",
+        "agents.byop_compaction.retain_ratio",
+        "byop.compaction.retain_ratio",
     ),
     ("agents.byop_compaction.prune", "byop.compaction.prune"),
     (
-        "agents.byop_compaction.reserved",
-        "byop.compaction.reserved",
-    ),
-    (
-        "agents.byop_compaction.tail_turns",
-        "byop.compaction.tail_turns",
+        "agents.byop_compaction.threshold_ratio",
+        "byop.compaction.threshold_ratio",
     ),
     // The agent's interface.
     (

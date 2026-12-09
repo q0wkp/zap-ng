@@ -432,6 +432,9 @@ pub struct BlocklistAIController {
     /// Streams whose turn ended over the auto-compaction threshold: once a stream ends with no
     /// tool call left to run, its conversation is summarized.
     byop_auto_compaction_due: HashSet<ResponseStreamId>,
+    /// Streams that a provider confirmed did not fit the context window. Each is compacted and
+    /// retried once; a second overflow is final.
+    byop_overflow_retries: HashSet<ResponseStreamId>,
 }
 
 /// 见 `pending_byop_requests`。
@@ -777,6 +780,7 @@ impl BlocklistAIController {
             byop_requests_awaiting_compaction: HashMap::new(),
             byop_compaction_resends: HashSet::new(),
             byop_auto_compaction_due: HashSet::new(),
+            byop_overflow_retries: HashSet::new(),
             rewinds_in_progress: HashSet::new(),
         }
     }
@@ -2215,10 +2219,13 @@ impl BlocklistAIController {
     /// [`crate::ai::byop_compaction::overflow::needs_auto_compaction`]), going by a rough count of
     /// the request as it will be sent, so that gateways that report no usage are covered too, and
     /// whether its history has anything left to summarize.
+    ///
+    /// A qualifying trigger first trims oversized tool outputs. When trimming relieves the
+    /// pressure, the request goes out without a summary; otherwise the caller summarizes.
     fn should_compact_before_sending(
-        &self,
-        request_params: &api::RequestParams,
-        ctx: &ModelContext<Self>,
+        &mut self,
+        request_params: &mut api::RequestParams,
+        ctx: &mut ModelContext<Self>,
     ) -> bool {
         if request_params.input.iter().any(|input| {
             matches!(input, AIAgentInput::SummarizeConversation { .. })
@@ -2233,14 +2240,59 @@ impl BlocklistAIController {
         if !cfg.auto {
             return false;
         }
-        let Some(tokens) =
+        let Some(mut tokens) =
             crate::ai::agent_providers::estimate_byop_request_tokens(ctx, request_params)
         else {
             return false;
         };
-        if !crate::ai::byop_compaction::overflow::needs_auto_compaction(&cfg, tokens, limit) {
+        if crate::ai::byop_compaction::overflow::decide(&cfg, limit, tokens, None)
+            == crate::ai::byop_compaction::overflow::CompactionDecision::None
+        {
             return false;
         }
+
+        // A compaction trigger qualifies: trim oversized tool outputs first. This is the only
+        // point where history is rewritten before the summary decision.
+        if cfg.prune {
+            let conversation_id = request_params.byop_conversation_id;
+            if let Some(conversation_id) = conversation_id {
+                let mut trimmed = 0;
+                BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, _ctx| {
+                    if let Some(convo) = history_model.conversation_mut(&conversation_id) {
+                        trimmed = crate::ai::byop_compaction::commit::prune_now(convo, &cfg);
+                        request_params.compaction_state = Some(convo.compaction_state.clone());
+                    }
+                });
+                if trimmed > 0
+                    && let Some(after) = crate::ai::agent_providers::estimate_byop_request_tokens(
+                        ctx,
+                        request_params,
+                    )
+                {
+                    let before_trim = tokens;
+                    tokens = after;
+                    match crate::ai::byop_compaction::overflow::decide(
+                        &cfg,
+                        limit,
+                        before_trim,
+                        Some(after),
+                    ) {
+                        crate::ai::byop_compaction::overflow::CompactionDecision::TrimRelieved => {
+                            log::info!(
+                                "[byop-compaction] trimming {trimmed} tool output(s) relieved \
+                                 the pressure (now ~{tokens} tokens), skipping the summary"
+                            );
+                            return false;
+                        }
+                        crate::ai::byop_compaction::overflow::CompactionDecision::None => {
+                            return false;
+                        }
+                        crate::ai::byop_compaction::overflow::CompactionDecision::Summarize => {}
+                    }
+                }
+            }
+        }
+
         if !crate::ai::agent_providers::chat_stream::has_summarizable_history(request_params) {
             log::info!(
                 "[byop-compaction] request of ~{tokens} tokens is over the threshold, but there \
@@ -2299,6 +2351,53 @@ impl BlocklistAIController {
             /*is_queued_prompt*/ true,
             ctx,
         )
+    }
+
+    /// Queue the one retry that follows a confirmed context-window overflow. When the summary
+    /// stream ends, the conversation resumes from the compacted history instead of repeating the
+    /// request that did not fit.
+    fn queue_overflow_retry(
+        &mut self,
+        conversation_id: AIConversationId,
+        summary_stream_id: ResponseStreamId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(conversation) =
+            BlocklistAIHistoryModel::as_ref(ctx).conversation(&conversation_id)
+        else {
+            return;
+        };
+        let root_task_id = conversation.get_root_task_id().clone();
+        let context = input_context_for_request(
+            false,
+            self.context_model.as_ref(ctx),
+            self.active_session.as_ref(ctx),
+            Some(conversation_id),
+            vec![],
+            ctx,
+        );
+        let request_input = RequestInput::for_task(
+            vec![AIAgentInput::ResumeConversation { context }],
+            root_task_id,
+            &self.active_session,
+            self.get_current_response_initiator(),
+            conversation_id,
+            self.terminal_surface_id,
+            ctx,
+        );
+        self.byop_requests_awaiting_compaction.insert(
+            conversation_id,
+            (
+                summary_stream_id,
+                PendingByopRequest {
+                    request_input,
+                    query_metadata: None,
+                    default_to_follow_up_on_success: false,
+                    recovery: RecoveryBudget::fresh().without_resume(),
+                    is_queued_prompt: true,
+                },
+            ),
+        );
     }
 
     /// Sends the request held back for the summary stream `stream_id`, now that it has ended,
@@ -2774,11 +2873,28 @@ impl BlocklistAIController {
         request_params.agent_name = agent_name;
 
         let compaction_cfg = crate::ai::byop_compaction::CompactionConfig::from_settings(ctx);
-        history_model.update(ctx, |history_model, _ctx| {
-            if let Some(convo) = history_model.conversation_mut(&conversation_id) {
-                crate::ai::byop_compaction::commit::prune_now(convo, &compaction_cfg);
-            }
-        });
+        // The changing facts of this request go in as an appended context snapshot, never into
+        // the system prompt: an unchanged snapshot adds nothing, so the cached prefix survives.
+        // Tool-output trimming happens only after a compaction trigger qualifies (see
+        // `should_compact_before_sending`), never before every request.
+        let runtime_context =
+            crate::ai::agent_providers::chat_stream::runtime_context_text(&request_params);
+        if !runtime_context.is_empty() {
+            history_model.update(ctx, |history_model, _ctx| {
+                if let Some(convo) = history_model.conversation_mut(&conversation_id) {
+                    let hidden = convo.compaction_state.hidden_message_ids();
+                    let after_message_id = convo
+                        .all_linearized_messages()
+                        .into_iter()
+                        .rev()
+                        .find(|message| !hidden.contains(&message.id))
+                        .map(|message| message.id.clone());
+                    convo
+                        .compaction_state
+                        .record_runtime_context(after_message_id, runtime_context);
+                }
+            });
+        }
         if let Some(convo) = history_model.as_ref(ctx).conversation(&conversation_id) {
             request_params.compaction_state = Some(convo.compaction_state.clone());
             request_params.byop_repair_state = convo.byop_repair_state.clone();
@@ -3837,7 +3953,7 @@ impl BlocklistAIController {
 
         // A request that would overflow the model's window waits for a summary of the history
         // first, and is sent once that summary stream ends.
-        if !is_compaction_resend && self.should_compact_before_sending(&request_params, ctx) {
+        if !is_compaction_resend && self.should_compact_before_sending(&mut request_params, ctx) {
             match self.send_byop_compaction(conversation_id, ctx) {
                 Ok((summary_conversation_id, summary_stream_id)) => {
                     self.byop_requests_awaiting_compaction.insert(
@@ -4586,6 +4702,26 @@ impl BlocklistAIController {
                         );
                     }
                     Err(e) => {
+                        // A provider-confirmed context-window overflow is compacted and retried
+                        // once. The stream-end handler starts the summary; the queued resume
+                        // follows it. A second overflow for the same request is final.
+                        if matches!(
+                            e.as_ref(),
+                            AIApiError::Other(error)
+                                if error
+                                    .downcast_ref::<crate::ai::agent_providers::context_overflow::ByopContextOverflowError>()
+                                    .is_some()
+                        ) && crate::ai::byop_compaction::overflow::should_recover_overflow(
+                            &crate::ai::byop_compaction::CompactionConfig::from_settings(ctx),
+                            self.byop_overflow_retries.contains(&stream_id),
+                        ) {
+                            self.byop_overflow_retries.insert(stream_id.clone());
+                            log::info!(
+                                "[byop-compaction] provider confirmed a context-window overflow: \
+                                 compacting and retrying once"
+                            );
+                            self.byop_auto_compaction_due.insert(stream_id.clone());
+                        }
                         if matches!(e.as_ref(), AIApiError::QuotaLimit) {
                             // ZapNG(Phase 3c A1):删除
                             // `AIRequestUsageModel::enable_buy_credits_banner` 调用。
@@ -4930,9 +5066,20 @@ impl BlocklistAIController {
                         .action_model
                         .as_ref(ctx)
                         .has_unfinished_actions_for_conversation(conversation_id)
-                    && let Err(e) = self.send_byop_compaction(conversation_id, ctx)
                 {
-                    log::warn!("[byop-compaction] could not start the summary: {e:?}");
+                    match self.send_byop_compaction(conversation_id, ctx) {
+                        Ok((_, summary_stream_id)) => {
+                            // A confirmed overflow gets exactly one compact-and-resume after
+                            // this summary. An ordinary pressure compaction has no armed retry.
+                            if self.byop_overflow_retries.remove(&stream_id) {
+                                self.queue_overflow_retry(conversation_id, summary_stream_id, ctx);
+                            }
+                        }
+                        Err(e) => {
+                            self.byop_overflow_retries.remove(&stream_id);
+                            log::warn!("[byop-compaction] could not start the summary: {e:?}");
+                        }
+                    }
                 }
                 self.send_request_awaiting_compaction(
                     conversation_id,

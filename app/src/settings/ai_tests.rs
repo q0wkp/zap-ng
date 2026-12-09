@@ -991,3 +991,16 @@ fn ai_autodetection_setting_can_be_toggled_on_and_off() {
         });
     });
 }
+
+#[test]
+fn byop_compaction_settings_have_localized_labels() {
+    for label in [
+        ByopCompactionAuto::label(),
+        ByopCompactionPrune::label(),
+        ByopCompactionThresholdRatio::label(),
+        ByopCompactionRetainRatio::label(),
+        ByopCompactionHeadroomTokens::label(),
+    ] {
+        assert!(!label.is_empty());
+    }
+}

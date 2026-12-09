@@ -1396,7 +1396,7 @@ fn build_chat_request(
     //
     // 当前 input 是 `AIAgentInput::SummarizeConversation` 时:进一步用 select 算法把 messages
     // 切到 head(去掉 tail),最后 input loop 末尾会追加 `build_prompt(...)` 作为 user message
-    // (走完整的 SUMMARY_TEMPLATE),让上游 LLM 输出结构化摘要。
+    // (走完整的 dsh compaction instruction),让上游 LLM 输出结构化摘要。
     let is_summarization_request = params
         .input
         .iter()
@@ -1479,8 +1479,28 @@ fn build_chat_request(
         .map(|msg| msg.task_id.as_str())
         .collect();
 
+    // ZapNG BYOP prompt-cache 设计:运行期上下文(工作目录、日期、shell、git、skills、rules、
+    // plan mode、可见 tools)不进 system prompt,而是作为 user-role snapshot 追加在历史之后。
+    // 只有事实变化时才记录新 snapshot;未变化时后续请求仍复用完全相同的字节前缀。
+    let mut runtime_context_start: Vec<String> = Vec::new();
+    let mut runtime_context_after: HashMap<String, Vec<String>> = HashMap::new();
+    if let Some(state) = params.compaction_state.as_ref() {
+        for snapshot in state.runtime_context() {
+            match &snapshot.after_message_id {
+                Some(id) => runtime_context_after
+                    .entry(id.clone())
+                    .or_default()
+                    .push(snapshot.text.clone()),
+                None => runtime_context_start.push(snapshot.text.clone()),
+            }
+        }
+    }
+    for text in runtime_context_start {
+        messages.push(ChatMessage::user(text));
+    }
+
     for (idx, msg) in all_msgs.iter().enumerate() {
-        // 摘要请求:tail 区间不送上游(只送 head + 末尾追加 SUMMARY_TEMPLATE)
+        // 摘要请求:tail 区间不送上游(只送 head + 末尾追加 dsh compaction instruction)
         if let Some(head_end) = summarize_head_end
             && idx >= head_end
         {
@@ -1489,10 +1509,12 @@ fn build_chat_request(
         if hidden_msg_ids.contains(&msg.id) {
             if let Some(summary_text) = summary_inserts.get(&msg.id) {
                 flush_assistant_buffer(&mut buf, &mut messages, &mut outbound_tool_groups);
+                // dsh frames a checkpoint as one user-role replacement: the preamble, then the
+                // summary inside <compacted-summary> tags. The checkpoint takes the place of
+                // the first shadowed message, so the prefix ends exactly there.
                 messages.push(ChatMessage::user(
-                    "Conversation history was compacted. Below is the structured summary of all prior turns.".to_string(),
+                    byop_compaction::prompt::frame_checkpoint(summary_text),
                 ));
-                messages.push(ChatMessage::assistant(summary_text.clone()));
             }
             continue;
         }
@@ -1645,16 +1667,22 @@ fn build_chat_request(
                 }
                 // BYOP 持久化的 ToolCallResult 走 server_message_data(content 已是 JSON 字符串);
                 // server 端 emit 走 result oneof 结构化 variant — 兼容两路。
-                let content = if compacted_tool_msg_ids.contains(&msg.id) {
-                    // 压缩投影:被 prune 的 tool output 替换为占位符,不送实际内容上游
-                    r#"{"status":"compacted","note":"tool output was pruned by local compaction"}"#
-                        .to_string()
-                } else if tcr.result.is_some() {
+                let content = if tcr.result.is_some() {
                     tools::serialize_result(tcr)
                 } else if !msg.server_message_data.is_empty() {
                     msg.server_message_data.clone()
                 } else {
                     r#"{"status":"empty"}"#.to_owned()
+                };
+                // Capped on its own, exactly as it went out the first time (the ActionResult
+                // input below), so the cached prefix holds.
+                let content = tool_result_budget::cap(content);
+                // dsh-compaction-tool-result-pruner: a trigger-qualified compaction trimmed this
+                // result to its head, a marker, and its tail. The stored history keeps it whole.
+                let content = if compacted_tool_msg_ids.contains(&msg.id) {
+                    byop_compaction::algorithm::trim_text(&content)
+                } else {
+                    content
                 };
                 messages.push(ChatMessage::from(ToolResponse::new(
                     tcr.tool_call_id.clone(),
@@ -1663,6 +1691,12 @@ fn build_chat_request(
             }
             _ => {
                 // 其他 message 类型(SystemQuery/UpdateTodos/...)BYOP 暂不送上游。
+            }
+        }
+        if let Some(texts) = runtime_context_after.get(msg.id.as_str()) {
+            flush_assistant_buffer(&mut buf, &mut messages, &mut outbound_tool_groups);
+            for text in texts {
+                messages.push(ChatMessage::user(text.clone()));
             }
         }
     }
@@ -1759,6 +1793,7 @@ fn build_chat_request(
                 let content = tools::serialize_action_result(result).unwrap_or_else(|| {
                     serde_json::json!({ "result": result.result.to_string() }).to_string()
                 });
+                let content = tool_result_budget::cap(content);
                 messages.push(ChatMessage::from(ToolResponse::new(tool_call_id, content)));
             }
             AIAgentInput::InvokeSkill {
@@ -1799,27 +1834,14 @@ fn build_chat_request(
                 context: _,
                 overflow: _,
             } => {
-                // ZapNG BYOP 本地会话压缩入口 — 1:1 对齐 opencode `compaction.ts processCompaction`。
+                // ZapNG BYOP 本地会话压缩入口 — follows dsh-compaction-basic: the request
+                // replays the conversation's own system prompt, tools and shadowed history,
+                // then appends this instruction as the final user message.
                 //
                 // 此前 messages loop 已根据 `summarize_head_end` 把序列切到 head(去掉 tail);
-                // 这里追加最后一条 user message:`build_prompt(previous_summary, plugin_context)`,
-                // 它包含 SUMMARY_TEMPLATE(9 段 Markdown 模板)+ 增量摘要锚点。
-                //
-                // 模型会 emit 一段结构化 Markdown 摘要文本,controller 接到 stream 完成
-                // 后把它写回 conversation.compaction_state(参见 Phase 6 controller 改动)。
-                let prev_summary = params
-                    .compaction_state
-                    .as_ref()
-                    .and_then(|s| s.previous_summary())
-                    .map(str::to_string);
-                let mut anchor_context: Vec<String> = Vec::new();
-                if let Some(custom) = prompt.as_ref().filter(|p| !p.is_empty()) {
-                    // /compact <自定义指令> 走这里 — 把用户指令拼到 plugin_context 段
-                    anchor_context
-                        .push(format!("Additional instructions from the user:\n{custom}"));
-                }
-                let nextp =
-                    byop_compaction::prompt::build_prompt(prev_summary.as_deref(), &anchor_context);
+                // 这里追加最后一条 user message:dsh 的固定压缩指令。
+                // `/compact <自定义指令>` 只追加在固定指令之后,不改变模板。
+                let nextp = byop_compaction::prompt::build_prompt(prompt.as_deref());
                 messages.push(ChatMessage::user(nextp));
             }
             AIAgentInput::AutoCodeDiffQuery { .. }
@@ -1844,24 +1866,16 @@ fn build_chat_request(
     // 而 warp 的 `AIAgentInput::ResumeConversation`(handoff/auto-resume after error 等)
     // 不附加新 user 消息,会让序列末尾停在历史 assistant 上。
     // 这里统一兜底:末尾若是 assistant,追加一条隐式 user 消息让上游继续。
-    // Tool results go out within a byte budget, so that one huge output does not push the
-    // request past the window; the conversation keeps them whole.
-    cap_tool_results(&mut messages, &system_text, params);
-
-    // A summary request offers no tools (the summary is text alone), and providers that refuse
-    // tool calls in a request without tools (Anthropic, Bedrock) would reject the history it
-    // summarizes, so that history carries its tool calls and results as text.
-    if is_summarization_request {
-        messages = tool_parts_as_text(messages);
-    }
-
+    //
+    // Tool output is not cut here: dsh trims an oversized result only once a compaction
+    // trigger qualifies (see `byop_compaction::commit::prune_now`), never before every
+    // request, because a rewrite of earlier history would end the reusable prefix there.
     ensure_ends_with_user(&mut messages);
 
-    let mut tools_array = if is_summarization_request {
-        Vec::new()
-    } else {
-        build_tools_array(params)
-    };
+    // A summary request replays the conversation's own system prompt and tool definitions
+    // byte-for-byte, followed by the shadowed history and the instruction, so the provider's
+    // warm prefix is reused up to the instruction.
+    let mut tools_array = build_tools_array(params);
 
     // Anthropic 路径:给 tools 数组**最后一个 tool**打 1h cache_control breakpoint,
     // 使整个 tools 段成为长 TTL 的静态前缀(对齐 Zed
@@ -1920,108 +1934,6 @@ fn build_chat_request(
         req = req.with_tools(tools_array);
     }
     Ok(req)
-}
-
-/// Cuts the tool results in `messages` to the budget of [`tool_result_budget`]: at most
-/// [`tool_result_budget::MAX_TOTAL_BYTES`] together, or what the model's input budget leaves
-/// beside the rest of the request when that is less, the newest results first.
-fn cap_tool_results(messages: &mut [ChatMessage], system_text: &str, params: &RequestParams) {
-    let mut sizes = Vec::new();
-    let mut other_bytes = system_text.len();
-    for msg in messages.iter() {
-        for part in msg.content.parts() {
-            match part {
-                ContentPart::ToolResponse(response) => {
-                    sizes.push(tool_result_budget::wire_len(&response.content));
-                }
-                ContentPart::Text(text) | ContentPart::ReasoningContent(text) => {
-                    other_bytes += text.len();
-                }
-                ContentPart::ToolCall(call) => {
-                    other_bytes += call.fn_arguments.to_string().len();
-                }
-                _ => {}
-            }
-        }
-    }
-    if sizes.is_empty() {
-        return;
-    }
-    let room = params.compaction_limit.map(|limit| {
-        let cfg = params.compaction_config.clone().unwrap_or_default();
-        (byop_compaction::overflow::usable(&cfg, limit) * ESTIMATE_BYTES_PER_TOKEN)
-            .saturating_sub(other_bytes)
-    });
-    let total = room.map_or(tool_result_budget::MAX_TOTAL_BYTES, |room| {
-        room.min(tool_result_budget::MAX_TOTAL_BYTES)
-    });
-    let shares = tool_result_budget::allocate(&sizes, total);
-    let mut index = 0;
-    for msg in messages.iter_mut() {
-        for part in msg.content.iter_mut() {
-            if let ContentPart::ToolResponse(response) = part {
-                if let Some(cut) = tool_result_budget::fit(&response.content, shares[index]) {
-                    log::info!(
-                        "[byop] tool result {} cut from {} to {} bytes to fit the budget",
-                        response.call_id,
-                        sizes[index],
-                        tool_result_budget::wire_len(&cut)
-                    );
-                    response.content = cut;
-                }
-                index += 1;
-            }
-        }
-    }
-}
-
-/// `messages` with every tool call and tool result turned into text: a call into a line naming
-/// the tool and its arguments, a result into a user message holding its output.
-fn tool_parts_as_text(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
-    messages
-        .into_iter()
-        .map(|msg| {
-            let has_tool_parts = msg.content.parts().iter().any(|part| {
-                matches!(
-                    part,
-                    ContentPart::ToolCall(_) | ContentPart::ToolResponse(_)
-                )
-            });
-            if !has_tool_parts {
-                return msg;
-            }
-            let ChatMessage {
-                role,
-                content,
-                options,
-            } = msg;
-            let parts: Vec<ContentPart> = content
-                .into_parts()
-                .into_iter()
-                .map(|part| match part {
-                    ContentPart::ToolCall(call) => ContentPart::Text(format!(
-                        "[Called the tool {} (call {}) with: {}]",
-                        call.fn_name, call.call_id, call.fn_arguments
-                    )),
-                    ContentPart::ToolResponse(response) => ContentPart::Text(format!(
-                        "[Result of tool call {}]\n{}",
-                        response.call_id, response.content
-                    )),
-                    other => other,
-                })
-                .collect();
-            let role = if matches!(role, ChatRole::Tool) {
-                ChatRole::User
-            } else {
-                role
-            };
-            ChatMessage {
-                role,
-                content: MessageContent::from_parts(parts),
-                options,
-            }
-        })
-        .collect()
 }
 
 const BYOP_DIAG_SNIPPET_CHARS: usize = 240;
@@ -2982,7 +2894,20 @@ pub fn available_tool_names(params: &RequestParams) -> Vec<String> {
             names.push(name);
         }
     }
+    // Same fixed order as `build_tools_array`, so the runtime-context snapshot does not change
+    // just because an MCP server listed its tools in another order.
+    names.sort();
     names
+}
+
+/// The changing facts of a request, rendered as the user-role context message dsh appends
+/// after retained history. The controller records it in the conversation's compaction sidecar
+/// when it differs from the latest snapshot.
+pub(crate) fn runtime_context_text(params: &RequestParams) -> String {
+    let context = latest_input_context(&params.input);
+    let plan_mode = is_plan_mode_turn(&params.input);
+    let tools = available_tool_names(params);
+    prompt_renderer::render_runtime_context(context, &tools, plan_mode, &params.user_rules)
 }
 
 fn build_tools_array(params: &RequestParams) -> Vec<GenaiTool> {
@@ -3009,10 +2934,9 @@ fn build_tools_array(params: &RequestParams) -> Vec<GenaiTool> {
     // `suggest_new_conversation` 仍 filter:UX 没有现成弹窗组件,executor 已改为
     // fast-fail Cancelled(见 `action_model/execute/suggest_new_conversation.rs`),
     // filter 是冗余防御以避免无效调用噪声。
-    // 动态占位替换:某些工具描述含 `{{year}}`(如 websearch,对齐 opencode
-    // websearch.ts:30-32 的 description getter),build 时替换成当前年份。
-    // 模型每次看到的描述都带正确年份,不会被训练数据里的旧年份污染。
-    let current_year = chrono::Local::now().format("%Y").to_string();
+    // 工具描述里的年份占位不再替换成当前年份:tool definition 必须在一个会话内、
+    // 跨机器与跨时间保持字节一致,否则 tools 段会在新年第一次请求时整段 cache miss。
+    // 模型需要当前日期时从 appended runtime context 读取。
     let mut out: Vec<GenaiTool> = tools::REGISTRY
         .iter()
         .filter(|t| {
@@ -3042,13 +2966,8 @@ fn build_tools_array(params: &RequestParams) -> Vec<GenaiTool> {
             true
         })
         .map(|t| {
-            let description = if t.description.contains("{{year}}") {
-                t.description.replace("{{year}}", &current_year)
-            } else {
-                t.description.to_owned()
-            };
             GenaiTool::new(t.name)
-                .with_description(description)
+                .with_description(t.description.to_owned())
                 .with_schema((t.parameters)())
         })
         .collect();
@@ -3062,6 +2981,10 @@ fn build_tools_array(params: &RequestParams) -> Vec<GenaiTool> {
             );
         }
     }
+    // A fixed model-facing order: registration order is a plugin-load artifact, and MCP tool
+    // lists arrive in server order. Sorting makes the serialized tools byte-identical for the
+    // same set, so the tools prefix stays reusable across requests and machines.
+    out.sort_by(|a, b| a.name.as_str().cmp(b.name.as_str()));
     if is_lrc {
         log::info!(
             "[byop] LRC tag-in: tools array filtered (removed run_shell_command), \
@@ -8367,6 +8290,12 @@ mod outbound_secret_redaction_tests {
         let mut params =
             RequestParams::new_for_test(vec![input], vec![create_api_task("task-1", history)]);
         params.user_rules = vec![(None, format!("the deploy key is {SECRET}"))];
+        let mut state = byop_compaction::state::CompactionState::default();
+        state.record_runtime_context(
+            None,
+            format!("<system-reminder>the deploy key is {SECRET}</system-reminder>"),
+        );
+        params.compaction_state = Some(state);
         params
     }
 
@@ -8599,14 +8528,14 @@ mod byop_compaction_request_tests {
             vec![task],
         );
         params.compaction_config = Some(byop_compaction::CompactionConfig {
-            tail_turns: 0,
+            retain_ratio: 0.0,
             ..Default::default()
         });
         params
     }
 
     #[test]
-    fn a_summary_request_offers_no_tools_and_carries_tool_use_as_text() {
+    fn a_summary_request_replays_the_conversations_tools_and_tool_history() {
         for api_type in [
             AgentProviderApiType::OpenAi,
             AgentProviderApiType::Anthropic,
@@ -8619,18 +8548,15 @@ mod byop_compaction_request_tests {
                 None,
             )
             .expect("summary request");
-            assert!(request.tools.is_none(), "{api_type:?}: tools were offered");
             assert!(
-                request.messages.iter().all(|m| {
-                    m.content.tool_calls().is_empty() && m.content.tool_responses().is_empty()
-                }),
-                "{api_type:?}: a tool part is left"
+                request.tools.is_some(),
+                "{api_type:?}: the conversation's tools were dropped"
             );
             assert!(
-                request
-                    .messages
-                    .iter()
-                    .all(|m| !matches!(m.role, ChatRole::Tool))
+                request.messages.iter().any(|m| {
+                    !m.content.tool_calls().is_empty() || !m.content.tool_responses().is_empty()
+                }),
+                "{api_type:?}: the summarized history lost its tool parts"
             );
             let text: String = request
                 .messages
@@ -8638,8 +8564,11 @@ mod byop_compaction_request_tests {
                 .flat_map(|m| m.content.texts())
                 .collect::<Vec<_>>()
                 .join("\n");
-            assert!(text.contains("[Called the tool"), "{text}");
-            assert!(text.contains("a.txt"), "{text}");
+            assert!(text.contains("list the files"), "{text}");
+            assert!(
+                text.ends_with(byop_compaction::prompt::COMPACTION_INSTRUCTION),
+                "the instruction is not the final user message"
+            );
         }
     }
 
@@ -8805,66 +8734,485 @@ mod tool_result_budget_request_tests {
     }
 
     #[test]
-    fn a_huge_tool_result_goes_out_cut_and_the_history_keeps_it_whole() {
+    fn an_oversized_tool_result_is_capped_the_same_in_every_request() {
         let huge = "container log line\n".repeat(200_000);
         let params = params_with_results(std::slice::from_ref(&huge));
+        let first = results(&build(&params));
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].0, "call-0");
+        assert_eq!(
+            first[0].1,
+            tool_result_budget::cap(params.tasks[0].messages[2].server_message_data.clone())
+        );
+        assert!(tool_result_budget::wire_len(&first[0].1) <= tool_result_budget::MAX_RESULT_BYTES);
+        // Below a compaction trigger the result goes out the same way in the next request.
+        assert_eq!(results(&build(&params)), first);
+    }
+
+    #[test]
+    fn a_triggered_compaction_trims_the_result_to_head_marker_and_tail() {
+        let huge = "container log line\n".repeat(200_000);
+        let mut params = params_with_results(std::slice::from_ref(&huge));
+        let result_message_id = params.tasks[0].messages[2].id.clone();
+        let mut state = byop_compaction::state::CompactionState::default();
+        state.mark_tool_compacted(result_message_id, 1);
+        params.compaction_state = Some(state);
         let request = build(&params);
         let results = results(&request);
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].0, "call-0");
-        assert!(
-            tool_result_budget::wire_len(&results[0].1) <= tool_result_budget::MAX_RESULT_BYTES
-        );
-        let value: serde_json::Value = serde_json::from_str(&results[0].1).unwrap();
-        assert_eq!(value["exit_code"], 1);
-        assert_eq!(value["command_id"], "block-0");
-        // Only the outbound copy is cut.
-        assert!(params.tasks[0].messages[2].server_message_data.len() > huge.len());
-    }
-
-    #[test]
-    fn all_tool_results_together_stay_within_the_total_budget() {
-        let outputs: Vec<String> = (0..8).map(|i| format!("{i}").repeat(100_000)).collect();
-        let request = build(&params_with_results(&outputs));
-        let results = results(&request);
-        // Every call keeps its result, in order.
-        let ids: Vec<&str> = results.iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(
-            ids,
-            [
-                "call-0", "call-1", "call-2", "call-3", "call-4", "call-5", "call-6", "call-7"
-            ]
+            results[0].1,
+            byop_compaction::algorithm::trim_text(&tool_result_budget::cap(
+                params.tasks[0].messages[2].server_message_data.clone()
+            ))
         );
-        let total: usize = results
-            .iter()
-            .map(|(_, content)| tool_result_budget::wire_len(content))
-            .sum();
-        assert!(
-            total <= tool_result_budget::MAX_TOTAL_BYTES + 8 * tool_result_budget::MIN_RESULT_BYTES,
-            "{total}"
-        );
-        // The newest result got the most room.
-        assert!(
-            tool_result_budget::wire_len(&results[7].1)
-                > tool_result_budget::wire_len(&results[0].1)
+        assert!(results[0].1.contains("middle pruned"));
+        // The stored history is untouched.
+        assert_eq!(
+            params.tasks[0].messages[2].server_message_data,
+            serde_json::json!({
+                "status": "completed",
+                "command_id": "block-0",
+                "exit_code": 1,
+                "output": huge,
+            })
+            .to_string()
         );
     }
+}
 
-    #[test]
-    fn a_small_window_tightens_the_budget() {
-        let outputs = vec!["x".repeat(30_000)];
-        let mut params = params_with_results(&outputs);
-        assert_eq!(
-            tool_result_budget::wire_len(&results(&build(&params))[0].1),
-            tool_result_budget::wire_len(&params.tasks[0].messages[2].server_message_data)
-        );
+/// Prefix-stability measurement over a scripted BYOP conversation. The scripted conversation
+/// covers several turns, two tool calls with large results, a working-directory change, a date
+/// change, a steering prompt, a compaction, and the summary request that compaction makes.
+#[cfg(test)]
+mod prefix_stability_tests {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use chrono::TimeZone;
+
+    use super::*;
+
+    fn shell_tool() -> api::message::tool_call::Tool {
+        use api::message::tool_call::run_shell_command::WaitUntilCompleteValue;
+
+        api::message::tool_call::Tool::RunShellCommand(api::message::tool_call::RunShellCommand {
+            command: "ls".to_owned(),
+            is_read_only: true,
+            uses_pager: false,
+            is_risky: false,
+            citations: vec![],
+            wait_until_complete_value: Some(WaitUntilCompleteValue::WaitUntilComplete(true)),
+            risk_category: 0,
+        })
+    }
+
+    fn context(cwd: &str, day: u32) -> Arc<[AIAgentContext]> {
+        Arc::from(vec![
+            AIAgentContext::Directory {
+                pwd: Some(cwd.to_owned()),
+                home_dir: None,
+                are_file_symbols_indexed: false,
+            },
+            AIAgentContext::CurrentTime {
+                current_time: chrono::Local
+                    .with_ymd_and_hms(2026, 1, day, 12, 0, 0)
+                    .unwrap(),
+            },
+        ])
+    }
+
+    fn user_input(query: &str, cwd: &str, day: u32) -> AIAgentInput {
+        AIAgentInput::UserQuery {
+            query: query.to_owned(),
+            context: context(cwd, day),
+            static_query_type: None,
+            referenced_attachments: HashMap::new(),
+            user_query_mode: UserQueryMode::Normal,
+            running_command: None,
+            intended_agent: None,
+        }
+    }
+
+    fn tool_turn(
+        task_id: &str,
+        request_id: &str,
+        call_id: &str,
+        bytes: usize,
+    ) -> Vec<api::Message> {
+        vec![
+            make_tool_call_message(task_id, request_id, call_id, shell_tool()),
+            make_tool_call_result_message(
+                task_id,
+                request_id,
+                call_id.to_owned(),
+                format!(
+                    "{{\"status\":\"completed\",\"output\":\"{}\"}}",
+                    "x".repeat(bytes)
+                ),
+            ),
+            make_agent_output_message(task_id, request_id, format!("done {call_id}")),
+        ]
+    }
+
+    fn task(task_id: &str, messages: Vec<api::Message>) -> api::Task {
+        api::Task {
+            id: task_id.to_owned(),
+            messages,
+            dependencies: None,
+            description: String::new(),
+            summary: String::new(),
+            server_data: String::new(),
+        }
+    }
+
+    fn config() -> byop_compaction::CompactionConfig {
+        byop_compaction::CompactionConfig {
+            retain_ratio: 0.02,
+            ..Default::default()
+        }
+    }
+
+    fn params(input: Vec<AIAgentInput>, tasks: Vec<api::Task>) -> RequestParams {
+        let mut params = RequestParams::new_for_test(input, tasks);
+        params.compaction_config = Some(config());
         params.compaction_limit =
-            byop_compaction::overflow::ModelLimit::for_model(8_000, 1_000, None);
-        let cut = &results(&build(&params))[0].1;
+            byop_compaction::overflow::ModelLimit::for_model(200_000, 8_000, None);
+        params
+    }
+
+    fn build(params: &RequestParams) -> ChatRequest {
+        build_chat_request(
+            params,
+            false,
+            AgentProviderApiType::OpenAi,
+            attachment_caps::AttachmentCaps::default(),
+            None,
+        )
+        .expect("request")
+    }
+
+    fn record_context(
+        params: &RequestParams,
+        state: &mut byop_compaction::state::CompactionState,
+        after: Option<String>,
+    ) {
+        let text = runtime_context_text(params);
+        state.record_runtime_context(after, text);
+    }
+
+    fn last_visible_id(
+        messages: &[api::Message],
+        state: &byop_compaction::state::CompactionState,
+    ) -> Option<String> {
+        let hidden = state.hidden_message_ids();
+        messages
+            .iter()
+            .rev()
+            .find(|message| !hidden.contains(&message.id))
+            .map(|message| message.id.clone())
+    }
+
+    fn assert_starts_with(prev: &ChatRequest, next: &ChatRequest, label: &str) {
+        let (prev_bytes, _) = flatten(&segments(prev));
+        let (next_bytes, _) = flatten(&segments(next));
         assert!(
-            tool_result_budget::wire_len(cut) < 14_000,
-            "{}",
-            tool_result_budget::wire_len(cut)
+            next_bytes.starts_with(&prev_bytes),
+            "{label}: the next request does not start with the previous one"
+        );
+    }
+
+    /// The provider-visible request split into the pieces that must stay prefix-identical: the
+    /// system prompt, the tool definitions, then each message.
+    fn segments(request: &ChatRequest) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        if let Some(system) = &request.system {
+            out.push(system.as_bytes().to_vec());
+        }
+        if let Some(tools) = &request.tools {
+            out.push(serde_json::to_vec(tools).expect("tools"));
+        }
+        for message in &request.messages {
+            out.push(serde_json::to_vec(message).expect("message"));
+        }
+        out
+    }
+
+    fn flatten(segments: &[Vec<u8>]) -> (Vec<u8>, Vec<usize>) {
+        let mut bytes = Vec::new();
+        let mut offsets = Vec::with_capacity(segments.len());
+        for segment in segments {
+            offsets.push(bytes.len());
+            bytes.extend_from_slice(segment);
+        }
+        (bytes, offsets)
+    }
+
+    fn common_prefix_len(a: &[u8], b: &[u8]) -> usize {
+        a.iter().zip(b).take_while(|(x, y)| x == y).count()
+    }
+
+    struct Measured {
+        prev_len: usize,
+        common: usize,
+    }
+
+    fn measure(prev: &ChatRequest, next: &ChatRequest) -> Measured {
+        let (prev_bytes, _) = flatten(&segments(prev));
+        let (next_bytes, _) = flatten(&segments(next));
+        Measured {
+            prev_len: prev_bytes.len(),
+            common: common_prefix_len(&prev_bytes, &next_bytes),
+        }
+    }
+
+    fn report(name: &str, prev: &ChatRequest, next: &ChatRequest) -> Measured {
+        let measured = measure(prev, next);
+        eprintln!(
+            "[prefix] {name}: {}/{} bytes reusable ({:.1}%)",
+            measured.common,
+            measured.prev_len,
+            100.0 * measured.common as f64 / measured.prev_len.max(1) as f64
+        );
+        measured
+    }
+
+    #[test]
+    fn prefix_share_over_the_script() {
+        let mut messages: Vec<api::Message> = Vec::new();
+        let mut state = byop_compaction::state::CompactionState::default();
+
+        let request1 = {
+            let mut p = params(
+                vec![user_input("find the flaky test", "/repo", 1)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, None);
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-1",
+            "find the flaky test".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-1",
+            "Looking.".to_owned(),
+        ));
+        messages.extend(tool_turn("task-1", "req-1", "call-1", 30_000));
+
+        let after_request1 = messages.last().unwrap().id.clone();
+        let request2 = {
+            let mut p = params(
+                vec![user_input("now run the suite", "/repo/tests", 2)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, Some(after_request1));
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-2",
+            "now run the suite".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-2",
+            "Running.".to_owned(),
+        ));
+        messages.extend(tool_turn("task-1", "req-2", "call-2", 30_000));
+
+        // A steering prompt: a user-role message appended while the agent works. It must only
+        // extend the history, never rewrite the earlier prefix.
+        let after_request2 = messages.last().unwrap().id.clone();
+        let request3 = {
+            let mut p = params(
+                vec![user_input("steer: focus on the slow one", "/repo/tests", 3)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, Some(after_request2));
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-3",
+            "steer: focus on the slow one".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-3",
+            "Narrowing.".to_owned(),
+        ));
+
+        let mut summary_params = params(
+            vec![AIAgentInput::SummarizeConversation {
+                prompt: None,
+                context: context("/repo/tests", 4),
+                overflow: false,
+            }],
+            vec![task("task-1", messages.clone())],
+        );
+        summary_params.compaction_state = Some(state.clone());
+        let summary_request = build(&summary_params);
+        let source = summary_source(&summary_params);
+        assert!(!source.head_message_ids.is_empty());
+
+        let summary_message =
+            make_agent_output_message("task-1", "req-summary", "the summary".to_owned());
+        let summary_message_id = summary_message.id.clone();
+        messages.push(summary_message);
+        state.push_completed(byop_compaction::state::CompletedCompaction {
+            user_msg_id: source.head_message_ids[0].clone(),
+            assistant_msg_id: summary_message_id,
+            head_message_ids: source.head_message_ids.clone(),
+            tail_start_id: None,
+            summary_text: Some("the summary".to_owned()),
+            auto: false,
+            overflow: false,
+        });
+        let hidden = state.hidden_message_ids();
+        state.prune_runtime_context(&hidden);
+
+        let after_compaction = last_visible_id(&messages, &state);
+        let request_after_compaction = {
+            let mut p = params(
+                vec![user_input("continue", "/repo/tests", 4)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, after_compaction);
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-4",
+            "continue".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-4",
+            "Continuing.".to_owned(),
+        ));
+
+        let after_request4 = last_visible_id(&messages, &state);
+        let request4 = {
+            let mut p = params(
+                vec![user_input("and the docs", "/repo/tests", 4)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, after_request4);
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+
+        let normal = [
+            report("1->2", &request1, &request2),
+            report("2->3", &request2, &request3),
+            report("3->compacted", &request3, &request_after_compaction),
+            report("compacted->4", &request_after_compaction, &request4),
+        ];
+        let shared: usize = normal.iter().map(|m| m.common).sum();
+        let total: usize = normal.iter().map(|m| m.prev_len).sum();
+        eprintln!(
+            "[prefix] normal-request share: {shared}/{total} ({:.1}%)",
+            100.0 * shared as f64 / total.max(1) as f64
+        );
+        let summary = report("3->summary", &request3, &summary_request);
+        eprintln!(
+            "[prefix] summary share: {}/{} ({:.1}%)",
+            summary.common,
+            summary.prev_len,
+            100.0 * summary.common as f64 / summary.prev_len.max(1) as f64
+        );
+
+        // The system prompt and tool definitions carry no changing facts: no working directory,
+        // date, shell, git state, install path, or year placeholder.
+        let system = request1.system.as_deref().expect("system prompt");
+        assert!(!system.contains("/repo"), "{system}");
+        assert!(!system.contains("2026-01-01"), "{system}");
+        let tools = serde_json::to_string(request1.tools.as_ref().expect("tools")).unwrap();
+        assert!(!tools.contains("{{year}}"), "{tools}");
+        assert!(!tools.contains("2026"), "{tools}");
+        assert_eq!(request1.system, request3.system);
+        assert_eq!(
+            serde_json::to_string(&request1.tools).unwrap(),
+            serde_json::to_string(&request3.tools).unwrap()
+        );
+
+        // The working-directory and date changes reach the model as appended context
+        // snapshots after the history, not by rewriting the system prompt.
+        let request2_bytes = flatten(&segments(&request2)).0;
+        let request3_bytes = flatten(&segments(&request3)).0;
+        assert!(
+            String::from_utf8_lossy(&request2_bytes).contains("/repo/tests")
+                && String::from_utf8_lossy(&request2_bytes).contains("2026-01-02")
+        );
+        assert!(String::from_utf8_lossy(&request3_bytes).contains("2026-01-03"));
+
+        // Ordinary turns are append-only: every request starts with the previous one.
+        assert_starts_with(&request1, &request2, "1->2");
+        assert_starts_with(&request2, &request3, "2->3");
+        assert_starts_with(&request_after_compaction, &request4, "compacted->4");
+
+        // Right after a compaction, reuse ends exactly at the first shadowed message: the
+        // baseline snapshot and the system prompt and tools are reused, then the checkpoint
+        // replaces the first summarized user message.
+        let previous = segments(&request3);
+        let compacted = segments(&request_after_compaction);
+        let first_difference = previous
+            .iter()
+            .zip(&compacted)
+            .position(|(a, b)| a != b)
+            .expect("the compacted request differs");
+        assert_eq!(
+            first_difference, 3,
+            "system, tools and baseline snapshot are reused"
+        );
+        let (previous_bytes, offsets) = flatten(&previous);
+        let compacted_bytes = flatten(&compacted).0;
+        let expected = offsets[first_difference]
+            + common_prefix_len(&previous[first_difference], &compacted[first_difference]);
+        assert_eq!(
+            common_prefix_len(&previous_bytes, &compacted_bytes),
+            expected
+        );
+        assert!(
+            String::from_utf8_lossy(&previous[first_difference]).contains("find the flaky test"),
+            "the reused prefix must end at the first summarized message"
+        );
+        assert!(
+            String::from_utf8_lossy(&compacted[first_difference])
+                .contains(byop_compaction::prompt::CHECKPOINT_PREAMBLE),
+            "the first summarized message must be replaced by the checkpoint"
+        );
+
+        // The summary request replays the conversation's own system prompt, tools and the
+        // shadowed history byte for byte, then appends the instruction.
+        let summary_segments = segments(&summary_request);
+        assert!(
+            summary_segments.len() > 3 + source.head_message_ids.len(),
+            "the summary request lost the shadowed history"
+        );
+        for (index, segment) in summary_segments[..summary_segments.len() - 1]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(
+                segment, &previous[index],
+                "summary segment {index} does not replay the conversation"
+            );
+        }
+        assert!(
+            String::from_utf8_lossy(summary_segments.last().unwrap())
+                .contains("You are now acting as a compaction engine")
         );
     }
 }

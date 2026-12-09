@@ -8,6 +8,15 @@ use super::*;
 use crate::ai::agent::AIAgentContext;
 use crate::ai_assistant::execution_context::{WarpAiExecutionContext, WarpAiOsContext};
 
+fn runtime(
+    ctx: &[AIAgentContext],
+    tools: &[String],
+    plan_mode: bool,
+    rules: &[(Option<String>, String)],
+) -> String {
+    render_runtime_context(ctx, tools, plan_mode, rules)
+}
+
 #[test]
 fn render_init_project_command_uses_command_template_arguments() {
     let out = render_init_project_command(Some("focus on test commands"));
@@ -99,7 +108,7 @@ fn pick_template_is_case_insensitive() {
 }
 
 #[test]
-fn render_includes_env_block_with_cwd_and_shell() {
+fn runtime_context_includes_env_block_with_cwd_and_shell() {
     let ctx = vec![
         AIAgentContext::Directory {
             pwd: Some("/home/user/project".into()),
@@ -115,15 +124,7 @@ fn render_includes_env_block_with_cwd_and_shell() {
             shell_version: Some("5.1".into()),
         }),
     ];
-    let out = render_system(
-        AgentProviderApiType::OpenAi,
-        &LLMId::from("byop:p:deepseek-chat"),
-        &ctx,
-        &[],
-        false,
-        &[],
-        &PromptChoice::Auto,
-    );
+    let out = runtime(&ctx, &[], false, &[]);
     assert!(
         out.contains("Working directory: /home/user/project"),
         "{out}"
@@ -184,7 +185,7 @@ fn render_omits_skills_block_when_empty() {
 /// Issue #169 回归:系统 prompt 中的 skill 区块必须包含 skill_path(绝对路径),
 /// 而非仅 name/description,否则模型无法正确调用 read_skill 工具。
 #[test]
-fn render_includes_skill_path_for_read_skill_tool() {
+fn runtime_context_includes_skill_path_for_read_skill_tool() {
     use ai::skills::{SkillProvider, SkillReference, SkillScope};
 
     use crate::ai::skills::SkillDescriptor;
@@ -201,15 +202,7 @@ fn render_includes_skill_path_for_read_skill_tool() {
     let ctx = vec![AIAgentContext::Skills {
         skills: vec![skill],
     }];
-    let out = render_system(
-        AgentProviderApiType::OpenAi,
-        &LLMId::from("byop:p:deepseek-chat"),
-        &ctx,
-        &[],
-        false,
-        &[],
-        &PromptChoice::Auto,
-    );
+    let out = runtime(&ctx, &[], false, &[]);
     assert!(
         out.contains(skill_path),
         "system prompt must expose the skill_path so the model can pass it to read_skill; got: {out}"
@@ -220,7 +213,7 @@ fn render_includes_skill_path_for_read_skill_tool() {
 /// read_skill 加载(走 InvokeSkill),因此 system prompt 中不应输出 <skill_path>
 /// 以避免模型使用必然失败的 @warp-skill:{id} 值。
 #[test]
-fn render_omits_skill_path_for_bundled_skill() {
+fn runtime_context_omits_skill_path_for_bundled_skill() {
     use ai::skills::{SkillProvider, SkillReference, SkillScope};
     use warp_core::ui::icons::Icon;
 
@@ -237,15 +230,7 @@ fn render_omits_skill_path_for_bundled_skill() {
     let ctx = vec![AIAgentContext::Skills {
         skills: vec![skill],
     }];
-    let out = render_system(
-        AgentProviderApiType::OpenAi,
-        &LLMId::from("byop:p:deepseek-chat"),
-        &ctx,
-        &[],
-        false,
-        &[],
-        &PromptChoice::Auto,
-    );
+    let out = runtime(&ctx, &[], false, &[]);
     assert!(
         out.contains("find-skills"),
         "bundled skill name should still appear in prompt: {out}"
@@ -276,7 +261,7 @@ fn fallback_does_not_panic() {
 }
 
 #[test]
-fn render_lists_available_tools_dynamically() {
+fn runtime_context_lists_available_tools_dynamically() {
     // 传入的 tool 名字必须出现在 system prompt 里(动态白名单)
     let tools: Vec<String> = vec![
         "run_shell_command".into(),
@@ -284,15 +269,7 @@ fn render_lists_available_tools_dynamically() {
         "websearch".into(),
         "mcp__github__create_issue".into(),
     ];
-    let out = render_system(
-        AgentProviderApiType::OpenAi,
-        &LLMId::from("byop:p:deepseek-chat"),
-        &[],
-        &tools,
-        false,
-        &[],
-        &PromptChoice::Auto,
-    );
+    let out = runtime(&[], &tools, false, &[]);
     for name in &tools {
         assert!(
             out.contains(name),
@@ -307,31 +284,15 @@ fn render_lists_available_tools_dynamically() {
 }
 
 #[test]
-fn render_omits_tool_list_when_empty() {
-    // tool_names 为空(理论上不会发生,兜底:不渲染白名单段)
-    let out = render_system(
-        AgentProviderApiType::OpenAi,
-        &LLMId::from("byop:p:deepseek-chat"),
-        &[],
-        &[],
-        false,
-        &[],
-        &PromptChoice::Auto,
-    );
+fn runtime_context_omits_tool_list_when_empty() {
+    // tool_names 为空时不渲染白名单段
+    let out = runtime(&[], &[], false, &[]);
     assert!(!out.contains("Available Tools"), "{out}");
 }
 
 #[test]
 fn plan_mode_off_omits_plan_block() {
-    let out = render_system(
-        AgentProviderApiType::OpenAi,
-        &LLMId::from("byop:p:deepseek-chat"),
-        &[],
-        &[],
-        false,
-        &[],
-        &PromptChoice::Auto,
-    );
+    let out = runtime(&[], &[], false, &[]);
     assert!(
         !out.contains("Plan Mode (Read-Only)"),
         "plan_mode=false 不应包含 Plan Mode 段: {out}"
@@ -339,51 +300,24 @@ fn plan_mode_off_omits_plan_block() {
 }
 
 #[test]
-fn plan_mode_on_injects_plan_block_for_all_families() {
-    for id in [
-        "claude-sonnet-4-5",
-        "gpt-4o",
-        "gpt-5-codex",
-        "gemini-2.5-pro",
-        "kimi-k2",
-        "trinity-v1",
-        "deepseek-chat",
-        "weird-model",
-    ] {
-        let out = render_system(
-            AgentProviderApiType::OpenAi,
-            &LLMId::from(format!("byop:p:{id}").as_str()),
-            &[],
-            &[],
-            true,
-            &[],
-            &PromptChoice::Auto,
-        );
-        assert!(
-            out.contains("Plan Mode (Read-Only)"),
-            "id={id} plan_mode=true 应包含 Plan Mode 段: {out}"
-        );
-        assert!(
-            out.contains("Stop and wait"),
-            "id={id} plan_mode=true 应包含 Stop and wait 引导: {out}"
-        );
-    }
+fn plan_mode_on_injects_plan_block() {
+    let out = runtime(&[], &[], true, &[]);
+    assert!(
+        out.contains("Plan Mode (Read-Only)"),
+        "plan_mode=true 应包含 Plan Mode 段: {out}"
+    );
+    assert!(
+        out.contains("Stop and wait"),
+        "plan_mode=true 应包含 Stop and wait 引导: {out}"
+    );
 }
 
 // Issue #116:全局 Rules(用户在 设置 → Agents → Rules 创建)必须注入 system prompt。
 // 下面三个用例覆盖 `partials/user_rules.j2` 的关键分支。
 
 #[test]
-fn render_omits_user_rules_block_when_empty() {
-    let out = render_system(
-        AgentProviderApiType::OpenAi,
-        &LLMId::from("byop:p:deepseek-chat"),
-        &[],
-        &[],
-        false,
-        &[],
-        &PromptChoice::Auto,
-    );
+fn runtime_context_omits_user_rules_block_when_empty() {
+    let out = runtime(&[], &[], false, &[]);
     assert!(
         !out.contains("# User rules"),
         "user_rules 为空时不应渲染 user rules 区块: {out}"
@@ -391,20 +325,12 @@ fn render_omits_user_rules_block_when_empty() {
 }
 
 #[test]
-fn render_includes_user_rules_when_present() {
+fn runtime_context_includes_user_rules_when_present() {
     let rules = vec![(
         Some("My rule".to_string()),
         "Always use snake_case in Rust.".to_string(),
     )];
-    let out = render_system(
-        AgentProviderApiType::OpenAi,
-        &LLMId::from("byop:p:deepseek-chat"),
-        &[],
-        &[],
-        false,
-        &rules,
-        &PromptChoice::Auto,
-    );
+    let out = runtime(&[], &[], false, &rules);
     assert!(
         out.contains("# User rules"),
         "应渲染 user rules 区块: {out}"
@@ -417,35 +343,10 @@ fn render_includes_user_rules_when_present() {
 }
 
 #[test]
-fn render_includes_user_rules_across_all_template_families() {
-    // user_rules.j2 经 footer.j2 注入,所有 system 模板族都引用了 footer。
-    // 这个回归用例确保 anthropic / beast / codex / gemini / kimi / trinity /
-    // default 任一模板族都会渲染 user rules,不会因为某条家族没拉 footer 而漏注入。
+fn runtime_context_includes_user_rules() {
     let rules = vec![(Some("家族覆盖".to_string()), "snake_case only.".to_string())];
-    for id in [
-        "claude-sonnet-4-5",
-        "gpt-4o",
-        "gpt-5-codex",
-        "gemini-2.5-pro",
-        "kimi-k2",
-        "trinity-v1",
-        "deepseek-chat",
-        "weird-model",
-    ] {
-        let out = render_system(
-            AgentProviderApiType::OpenAi,
-            &LLMId::from(format!("byop:p:{id}").as_str()),
-            &[],
-            &[],
-            false,
-            &rules,
-            &PromptChoice::Auto,
-        );
-        assert!(
-            out.contains("snake_case only."),
-            "id={id} 应包含 user rule 内容: {out}"
-        );
-    }
+    let out = runtime(&[], &[], false, &rules);
+    assert!(out.contains("snake_case only."), "{out}");
 }
 
 #[test]
@@ -456,15 +357,7 @@ fn render_user_rules_separates_multiple_rules_with_blank_line() {
         (Some("R2".to_string()), "second content".to_string()),
         (Some("R3".to_string()), "third content".to_string()),
     ];
-    let out = render_system(
-        AgentProviderApiType::OpenAi,
-        &LLMId::from("byop:p:deepseek-chat"),
-        &[],
-        &[],
-        false,
-        &rules,
-        &PromptChoice::Auto,
-    );
+    let out = runtime(&[], &[], false, &rules);
 
     // 两条规则之间应至少包含一个 "blank line"(两个相邻换行)。
     // 不写死具体换行数,因为 minijinja 的 trim_blocks/lstrip_blocks 默认行为
@@ -489,15 +382,7 @@ fn render_user_rules_separates_multiple_rules_with_blank_line() {
 #[test]
 fn render_user_rules_handles_no_name() {
     let rules = vec![(None, "Be terse.".to_string())];
-    let out = render_system(
-        AgentProviderApiType::OpenAi,
-        &LLMId::from("byop:p:deepseek-chat"),
-        &[],
-        &[],
-        false,
-        &rules,
-        &PromptChoice::Auto,
-    );
+    let out = runtime(&[], &[], false, &rules);
     assert!(out.contains("# User rules"), "{out}");
     assert!(out.contains("Be terse."), "{out}");
     // 无 name 时不应渲染空的 `## ` 标题行
@@ -544,27 +429,23 @@ fn render_includes_thinking_language_across_all_template_families() {
 }
 
 #[test]
-fn render_thinking_language_precedes_tool_aliases() {
-    // meta-rule 应在工具列表之前,不被 user_rules / project_rules 覆盖。
-    // 需要传一个非空 tool 列表,否则 tool_aliases.j2 整个块被 {% if available_tools %} 跳过。
-    let tools = vec!["read_files".to_string()];
-    let out = render_system(
+fn thinking_language_is_in_the_system_prompt_and_tools_in_runtime_context() {
+    // The system prompt keeps the stable reasoning-language meta-rule; the visible tool list
+    // is a changing runtime fact and lives in the appended context snapshot.
+    let system = render_system(
         AgentProviderApiType::OpenAi,
         &LLMId::from("byop:p:claude-sonnet-4-5"),
         &[],
-        &tools,
+        &["read_files".to_string()],
         false,
         &[],
         &PromptChoice::Auto,
     );
-    let pos_thinking = out
-        .find("# Thinking language")
-        .expect("应包含 thinking_language");
-    let pos_tools = out.find("# Available Tools").expect("应包含 tool_aliases");
-    assert!(
-        pos_thinking < pos_tools,
-        "thinking_language 应在 tool_aliases 之前: thinking={pos_thinking}, tools={pos_tools}\n{out}"
-    );
+    assert!(system.contains("# Thinking language"), "{system}");
+    assert!(!system.contains("# Available Tools"), "{system}");
+    let context = runtime(&[], &["read_files".to_string()], false, &[]);
+    assert!(context.contains("# Available Tools"), "{context}");
+    assert!(context.contains("read_files"), "{context}");
 }
 
 // -- Prompt overrides ----------------------------------------------------
@@ -605,8 +486,8 @@ fn auto_renders_the_template_picked_by_model() {
             .get_template(pick_template(model, AgentProviderApiType::OpenAi))
             .unwrap()
             .render(Value::from_serialize(&PromptContext {
-                available_tools: vec!["read_files".to_string()],
-                ..collect_prompt_context(model, &[])
+                model_id: model.to_owned(),
+                ..Default::default()
             }))
             .unwrap();
         assert_eq!(

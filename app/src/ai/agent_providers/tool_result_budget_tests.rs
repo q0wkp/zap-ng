@@ -63,19 +63,11 @@ fn the_size_counts_json_escapes() {
 }
 
 #[test]
-fn the_newest_results_are_served_first() {
-    // Three big results and a budget for about two of them.
-    let shares = allocate(&[100_000, 100_000, 100_000], 70_000);
-    assert_eq!(shares[2], MAX_RESULT_BYTES);
-    assert_eq!(shares[1], MAX_RESULT_BYTES);
-    assert_eq!(shares[0], 70_000 - 2 * MAX_RESULT_BYTES);
-
-    // Small results take only what they need, and every result keeps its minimum.
-    let shares = allocate(
-        &[200, 100_000, 100_000, 100_000, 100_000, 100_000],
-        128 * 1024,
-    );
-    assert_eq!(shares[0], 200);
-    assert_eq!(shares[1], MIN_RESULT_BYTES);
-    assert_eq!(shares[5], MAX_RESULT_BYTES);
+fn a_result_is_capped_on_its_own_and_the_same_every_time() {
+    let huge = shell_result(&"container log line\n".repeat(20_000));
+    let capped = cap(huge.clone());
+    assert!(wire_len(&capped) <= MAX_RESULT_BYTES);
+    assert_eq!(cap(huge), capped);
+    let small = shell_result("ok");
+    assert_eq!(cap(small.clone()), small);
 }

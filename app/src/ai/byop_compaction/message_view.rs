@@ -144,6 +144,22 @@ impl<'a> MessageRef for ZapNGMessageView<'a> {
         estimate_message(self.msg)
     }
 
+    fn tool_call_ids(&self) -> Vec<String> {
+        match &self.msg.message {
+            Some(api::message::Message::ToolCall(call)) => vec![call.tool_call_id.clone()],
+            _ => Vec::new(),
+        }
+    }
+
+    fn tool_result_call_id(&self) -> Option<String> {
+        match &self.msg.message {
+            Some(api::message::Message::ToolCallResult(result)) => {
+                Some(result.tool_call_id.clone())
+            }
+            _ => None,
+        }
+    }
+
     fn tool_outputs(&self) -> Vec<ToolOutputRef<String>> {
         let Some(api::message::Message::ToolCallResult(tcr)) = &self.msg.message else {
             return Vec::new();
@@ -158,8 +174,16 @@ impl<'a> MessageRef for ZapNGMessageView<'a> {
             .marker(&self.msg.id)
             .and_then(|m| m.tool_output_compacted_at)
             .is_some();
-        // output_size 复用 estimate_message — ToolCallResult 路径会走 result/server_message_data 的字符数
-        let output_size = estimate_message(self.msg);
+        // The trimmer's budget is in Unicode code points of the tool result text, as dsh's
+        // pruner counts them. The serialized result and the persisted server data are both
+        // candidates; the projection sends the larger one.
+        let output_size = tcr
+            .result
+            .as_ref()
+            .map(|r| format!("{r:?}").chars().count())
+            .unwrap_or(0)
+            .max(self.msg.server_message_data.chars().count())
+            .max(32);
         vec![ToolOutputRef {
             call_id: tcr.tool_call_id.clone(),
             tool_name,

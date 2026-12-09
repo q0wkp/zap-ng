@@ -1,36 +1,35 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG, and followed dsh's
+// pressure policy (threshold ratio, retain ratio and headroom) instead of opencode's tail turns.
 
-//! 压缩配置 — 对齐 opencode `Config.compaction`:
+//! Compaction configuration — follows dsh-compaction-basic's pressure policy:
 //!
-//! ```ts
-//! compaction: {
-//!   auto?: boolean,                  // default: true
-//!   prune?: boolean,                 // default: true
-//!   tail_turns?: NonNegativeInt,     // default: 2
-//!   preserve_recent_tokens?: NonNegativeInt,
-//!   reserved?: NonNegativeInt,
-//! }
+//! ```text
+//! trigger = floor(min(W * thresholdRatio, W - O - headroomTokens))
+//! retain  = floor((W - O) * retainRatio)
 //! ```
 //!
-//! warp 这边把它放在 settings/ai.rs 的 BYOPCompactionSettings,反序列化后转成本结构。
+//! `W` is the model's context window and `O` the output tokens reserved for a reply. `auto`
+//! turns automatic pressure compaction on, and `prune` makes the optional tool-output trimmer
+//! run once a trigger qualifies.
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompactionConfig {
-    /// 自动 overflow 触发开关。默认 true。
+    /// Automatic pressure compaction, and overflow recovery, are on. Default true.
     pub auto: bool,
-    /// tool output prune 开关。默认 true。
+    /// Trim oversized tool outputs once a compaction trigger qualifies. Default true.
     pub prune: bool,
-    /// 保留最近几个 user turn 作 tail。默认 2。
-    pub tail_turns: usize,
-    /// 强制覆盖 `preserve_recent_budget`(token)。None 则按 opencode 公式算。
-    pub preserve_recent_tokens: Option<usize>,
-    /// 强制覆盖 `usable()` 中的 reserved buffer(token)。None 则取 min(20_000, max_output)。
-    pub reserved: Option<usize>,
-    /// 摘要专用 model 引用(可选)。设了用它,没设回退到 conversation 当前 model。
+    /// Window fraction used in `floor(min(W * threshold_ratio, W - O - headroom))`.
+    pub threshold_ratio: f64,
+    /// Recent conversation kept verbatim as a fraction of `W - O`.
+    pub retain_ratio: f64,
+    /// Additional pressure headroom beyond the routed output reservation.
+    pub headroom_tokens: usize,
+    /// Optional dedicated summarization route. A different route does not share the
+    /// conversation's cached prefix.
     pub compaction_model: Option<CompactionModelRef>,
 }
 
@@ -45,34 +44,28 @@ impl Default for CompactionConfig {
         Self {
             auto: true,
             prune: true,
-            tail_turns: super::consts::DEFAULT_TAIL_TURNS,
-            preserve_recent_tokens: None,
-            reserved: None,
+            threshold_ratio: super::consts::DEFAULT_THRESHOLD_RATIO,
+            retain_ratio: super::consts::DEFAULT_RETAIN_RATIO,
+            headroom_tokens: super::consts::DEFAULT_HEADROOM_TOKENS,
             compaction_model: None,
         }
     }
 }
 
 impl CompactionConfig {
-    /// 计算实际的 preserve_recent_budget — 对齐 opencode `compaction.ts:134-139`:
-    /// `cfg.preserve_recent_tokens ?? min(MAX, max(MIN, floor(usable * 0.25)))`
-    pub fn preserve_recent_budget(&self, usable_tokens: usize) -> usize {
-        use super::consts::{MAX_PRESERVE_RECENT_TOKENS, MIN_PRESERVE_RECENT_TOKENS};
-        self.preserve_recent_tokens.unwrap_or_else(|| {
-            MAX_PRESERVE_RECENT_TOKENS.min(MIN_PRESERVE_RECENT_TOKENS.max(usable_tokens / 4))
-        })
+    /// Whether configuration values are usable together. dsh rejects a retention ratio at
+    /// least as large as the threshold ratio, since retention would never fit below the
+    /// pressure line.
+    pub fn is_valid(&self) -> bool {
+        self.threshold_ratio.is_finite()
+            && self.retain_ratio.is_finite()
+            && self.threshold_ratio > 0.0
+            && self.threshold_ratio <= 1.0
+            && self.retain_ratio >= 0.0
+            && self.retain_ratio < self.threshold_ratio
     }
 
-    /// 从 `AISettings` 反序列化(对齐 opencode `Config.compaction.*`)。
-    ///
-    /// 字段映射:
-    /// - `byop_compaction_auto` → `auto`
-    /// - `byop_compaction_prune` → `prune`
-    /// - `byop_compaction_tail_turns` → `tail_turns`(0 也保留,意为禁用 tail 切分)
-    /// - `byop_compaction_preserve_recent_tokens` → `preserve_recent_tokens`(0 → None,走公式)
-    /// - `byop_compaction_reserved` → `reserved`(0 → None,走 min(20_000, max_output))
-    /// - `byop_compaction_model_provider_id` + `byop_compaction_model_id` → `compaction_model`
-    ///   (任一为空 → None,回退到 conversation 当前 model)
+    /// From `AISettings`, the settings ZapNG keeps in `zap-ng.toml`.
     pub fn from_settings(app: &warpui::AppContext) -> Self {
         use warpui::SingletonEntity as _;
 
@@ -88,23 +81,29 @@ impl CompactionConfig {
         } else {
             None
         };
-        let preserve_raw: u32 = *s.byop_compaction_preserve_recent_tokens;
-        let reserved_raw: u32 = *s.byop_compaction_reserved;
-        Self {
+        let config = Self {
             auto: *s.byop_compaction_auto,
             prune: *s.byop_compaction_prune,
-            tail_turns: *s.byop_compaction_tail_turns as usize,
-            preserve_recent_tokens: if preserve_raw == 0 {
-                None
-            } else {
-                Some(preserve_raw as usize)
-            },
-            reserved: if reserved_raw == 0 {
-                None
-            } else {
-                Some(reserved_raw as usize)
-            },
+            threshold_ratio: *s.byop_compaction_threshold_ratio,
+            retain_ratio: *s.byop_compaction_retain_ratio,
+            headroom_tokens: *s.byop_compaction_headroom_tokens as usize,
             compaction_model,
+        };
+        if config.is_valid() {
+            config
+        } else {
+            log::warn!(
+                "[byop-compaction] invalid settings (threshold_ratio={}, retain_ratio={}); \
+                 using the defaults",
+                config.threshold_ratio,
+                config.retain_ratio
+            );
+            Self {
+                auto: config.auto,
+                prune: config.prune,
+                compaction_model: config.compaction_model,
+                ..Self::default()
+            }
         }
     }
 }

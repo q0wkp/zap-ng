@@ -85,6 +85,11 @@ fn build_env() -> Environment<'static> {
     )
     .expect("plan_mode partial parses");
     env.add_template(
+        "partials/runtime_context.j2",
+        include_str!("prompts/partials/runtime_context.j2"),
+    )
+    .expect("runtime_context partial parses");
+    env.add_template(
         "commands/init_project.j2",
         include_str!("prompts/commands/init_project.j2"),
     )
@@ -524,37 +529,30 @@ pub fn render_init_project_command(arguments: Option<&str>) -> String {
 
 /// 渲染最终发给上游模型的 system message 字符串。
 ///
-/// `ctx` 一般来自 `params.input` 中最近一条 `AIAgentInput::UserQuery.context`。
-/// 拿不到 context(空数组)也 OK — 模板会用 default 占位渲染。
-///
-/// `available_tools` 由 `chat_stream::available_tool_names` 计算,本轮实际暴露给
-/// 上游 LLM 的工具名列表(内置 + MCP,已应用 gating)。模板按此动态渲染白名单,
-/// 不要再硬编码"unavailable tools"黑名单 —— 模型看不到的工具自然不会调,
-/// 反过来用文本黑名单会让模型连真实可用的工具也不敢调。
+/// The system prompt is deliberately value-free: no working directory, date, shell, git state,
+/// rules, skills, plan mode or visible tool list. Those facts change during a conversation and
+/// are appended as runtime-context snapshots instead ([`render_runtime_context`]), so the
+/// provider's cached prefix survives a directory or date change. The parameters are kept so
+/// custom override templates keep the same call shape; the dynamic values they used to receive
+/// are intentionally empty here.
 ///
 /// `prompt` is the profile's choice for the agent prompt: a usable override replaces the
 /// template picked by model, see [`render_override`].
 pub fn render_system(
     api_type: AgentProviderApiType,
     model: &LLMId,
-    ctx: &[AIAgentContext],
-    available_tools: &[String],
-    plan_mode: bool,
-    user_rules: &[(Option<String>, String)],
+    _ctx: &[AIAgentContext],
+    _available_tools: &[String],
+    _plan_mode: bool,
+    _user_rules: &[(Option<String>, String)],
     prompt: &PromptChoice,
 ) -> String {
     let model_id = model_id_from_llm_id(model);
     let template_name = pick_template(&model_id, api_type);
-    let mut prompt_ctx = collect_prompt_context(&model_id, ctx);
-    prompt_ctx.available_tools = available_tools.to_vec();
-    prompt_ctx.plan_mode = plan_mode;
-    prompt_ctx.user_rules = user_rules
-        .iter()
-        .map(|(name, content)| UserRuleCtx {
-            name: name.clone(),
-            content: content.clone(),
-        })
-        .collect();
+    let prompt_ctx = PromptContext {
+        model_id: model_id.clone(),
+        ..Default::default()
+    };
     let prompt_ctx = Value::from_serialize(&prompt_ctx);
 
     if let Some(rendered) = render_override(PromptSlot::Agent, prompt, &prompt_ctx) {
@@ -574,6 +572,44 @@ pub fn render_system(
         Err(e) => {
             log::error!("[byop prompt] render {template_name} failed: {e}");
             fallback_system(&model_id)
+        }
+    }
+}
+
+/// Render the changing facts of a request as an appended user-role context message.
+///
+/// dsh appends runtime context after retained history instead of rewriting the system prompt.
+/// Only a changed snapshot is recorded; an unchanged one adds nothing, so requests keep a
+/// byte-identical prefix.
+pub fn render_runtime_context(
+    ctx: &[AIAgentContext],
+    available_tools: &[String],
+    plan_mode: bool,
+    user_rules: &[(Option<String>, String)],
+) -> String {
+    let mut prompt_ctx = collect_prompt_context("", ctx);
+    prompt_ctx.available_tools = available_tools.to_vec();
+    prompt_ctx.plan_mode = plan_mode;
+    prompt_ctx.user_rules = user_rules
+        .iter()
+        .map(|(name, content)| UserRuleCtx {
+            name: name.clone(),
+            content: content.clone(),
+        })
+        .collect();
+    let prompt_ctx = Value::from_serialize(&prompt_ctx);
+
+    let env = env();
+    match env
+        .get_template("partials/runtime_context.j2")
+        .and_then(|template| template.render(prompt_ctx))
+    {
+        Ok(text) => text
+            .trim_end()
+            .replace("</system-reminder>", "<\\/system-reminder>"),
+        Err(e) => {
+            log::error!("[byop prompt] render runtime context failed: {e}");
+            String::new()
         }
     }
 }

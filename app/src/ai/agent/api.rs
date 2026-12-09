@@ -146,7 +146,7 @@ pub struct RequestParams {
     ///   1. 过滤 [`crate::ai::byop_compaction::state::CompactionState::hidden_message_ids`] 里的 messages
     ///   2. 在被隐去区间的位置插入"摘要 user/assistant 对"
     ///   3. 把 `tool_output_compacted_at` 不为空的 ToolCallResult 替换为占位符
-    ///   4. 在 `AIAgentInput::SummarizeConversation` 路径切 head + 拼 SUMMARY_TEMPLATE 作 user message
+    ///   4. 在 `AIAgentInput::SummarizeConversation` 路径切 head + 拼 dsh compaction instruction 作 user message
     ///
     /// 默认 `None` = 兼容路径(无压缩)。
     pub compaction_state: Option<crate::ai::byop_compaction::state::CompactionState>,

@@ -62,6 +62,18 @@ pub struct CompletedCompaction {
     pub overflow: bool,
 }
 
+/// One appended runtime-context snapshot: the changing facts of a request (working directory,
+/// date, shell, git state, skills, rules, plan mode, visible tools) as a user-role message after
+/// `after_message_id`. Inserting a snapshot after the history, instead of rewriting the system
+/// prompt, keeps the cached prefix reusable.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RuntimeContextSnapshot {
+    /// The message the snapshot follows; `None` means before the first message.
+    pub after_message_id: Option<String>,
+    /// The complete `<system-reminder>` text of the snapshot.
+    pub text: String,
+}
+
 /// 与 `AIConversation` 一同持久化的 sidecar 表。
 ///
 /// 默认值 = 空表 = 未压缩状态,完全无侵入。
@@ -74,6 +86,9 @@ pub struct CompactionState {
     markers: HashMap<String, MessageMarker>,
     #[serde(default)]
     completed: Vec<CompletedCompaction>,
+    /// Appended runtime-context snapshots, in the order they were recorded.
+    #[serde(default)]
+    runtime_context: Vec<RuntimeContextSnapshot>,
 }
 
 impl Default for CompactionState {
@@ -82,14 +97,54 @@ impl Default for CompactionState {
             version: Self::VERSION,
             markers: HashMap::new(),
             completed: Vec::new(),
+            runtime_context: Vec::new(),
         }
     }
 }
 
 impl CompactionState {
-    pub const VERSION: u32 = 2;
+    pub const VERSION: u32 = 3;
     fn current_version() -> u32 {
         Self::VERSION
+    }
+
+    /// The snapshots to replay, in order.
+    pub fn runtime_context(&self) -> &[RuntimeContextSnapshot] {
+        &self.runtime_context
+    }
+
+    /// Record a snapshot after `after_message_id` when its text differs from the latest one.
+    /// Returns whether a snapshot was added; an unchanged snapshot adds nothing, so later
+    /// requests keep the prefix.
+    pub fn record_runtime_context(
+        &mut self,
+        after_message_id: Option<String>,
+        text: String,
+    ) -> bool {
+        if self
+            .runtime_context
+            .last()
+            .is_some_and(|snapshot| snapshot.text == text)
+        {
+            return false;
+        }
+        self.runtime_context.push(RuntimeContextSnapshot {
+            after_message_id,
+            text,
+        });
+        true
+    }
+
+    /// Drop snapshots a compaction shadows: a snapshot anchored to a hidden message would
+    /// otherwise be lost mid-history. The baseline snapshot (`None`) stays where it is, before
+    /// the checkpoint, so the cached prefix through it is still reused and the first shadowed
+    /// piece of the next request is the first replaced conversation message.
+    pub fn prune_runtime_context(&mut self, hidden: &HashSet<String>) {
+        self.runtime_context
+            .retain(|snapshot| match &snapshot.after_message_id {
+                Some(id) => !hidden.contains(id),
+                None => true,
+            });
     }
 
     pub fn marker(&self, msg_id: &str) -> Option<&MessageMarker> {

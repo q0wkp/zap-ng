@@ -1,28 +1,24 @@
 // SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Caps the tool results a BYOP request sends, so that one command with a huge output (`docker
+//! Caps each tool result a BYOP request sends, so that one command with a huge output (`docker
 //! logs`, a whole build log) does not push the next request past the model's context window.
 //!
 //! Only the copy that goes to the provider is cut: the conversation and the blocks on screen keep
 //! the whole output, and every tool call keeps its result, in the same order. Sizes are bytes of
 //! the request body, a result counted as the JSON string it is sent as, escapes included.
 //!
-//! Each result may take up to [`MAX_RESULT_BYTES`], all of them together up to
-//! [`MAX_TOTAL_BYTES`] or what is left of the window, whichever is less; the newest results are
-//! served first. A result over its share keeps its beginning and its end, with a note in between
-//! saying how much was left out and how to get it. In a JSON result only the long text fields
-//! (a command's `output`, a file's `content`) are cut, so that its status, exit code and ids stay
-//! as they are.
+//! Each result is capped on its own at [`MAX_RESULT_BYTES`], whatever the other results or the
+//! window hold, so a result goes out the same in every request and stays part of the cached
+//! prefix. A result over the cap keeps its beginning and its end, with a note in between saying
+//! how much was left out and how to get it. In a JSON result only the long text fields (a
+//! command's `output`, a file's `content`) are cut, so that its status, exit code and ids stay as
+//! they are.
 
 use serde_json::Value;
 
 /// The most one tool result may take.
 pub const MAX_RESULT_BYTES: usize = 32 * 1024;
-/// The most all tool results of a request may take together.
-pub const MAX_TOTAL_BYTES: usize = 128 * 1024;
-/// What each result keeps however tight the budget, so the model still sees what came back.
-pub const MIN_RESULT_BYTES: usize = 1024;
 /// Fields of a JSON result that are never cut: they say what happened, not what was printed.
 const KEPT_FIELDS: &[&str] = &[
     "status",
@@ -42,20 +38,10 @@ pub fn wire_len(content: &str) -> usize {
     serde_json::to_string(content).map_or(content.len(), |json| json.len())
 }
 
-/// The share of the budget `total` that each result gets, for results of the given wire sizes
-/// in the order they are sent: from the newest back, each gets what it needs up to
-/// [`MAX_RESULT_BYTES`] while the budget lasts, and never less than [`MIN_RESULT_BYTES`] (or its
-/// own size, if smaller).
-pub fn allocate(sizes: &[usize], total: usize) -> Vec<usize> {
-    let mut left = total;
-    let mut shares = vec![0; sizes.len()];
-    for (share, size) in shares.iter_mut().zip(sizes).rev() {
-        let wanted = (*size).min(MAX_RESULT_BYTES);
-        let given = wanted.min(left).max(wanted.min(MIN_RESULT_BYTES));
-        *share = given;
-        left = left.saturating_sub(given);
-    }
-    shares
+/// `content` as it goes to the provider: cut to [`MAX_RESULT_BYTES`] when it is longer. The cut
+/// depends on `content` alone, so the same result is sent the same way in every request.
+pub fn cap(content: String) -> String {
+    fit(&content, MAX_RESULT_BYTES).unwrap_or(content)
 }
 
 /// `content` cut down to at most `limit` wire bytes, or `None` when it already fits.

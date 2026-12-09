@@ -2029,8 +2029,8 @@ define_settings_group!(AISettings, settings: [
         description: "The URL the models.dev model catalog is downloaded from.",
     }
 
-    // ZapNG BYOP 本地会话压缩 — 1:1 对齐 opencode `Config.compaction.auto`。
-    // true 时按 token-overflow 自动触发摘要;false 仅手动 /compact /compact-and 触发。
+    // ZapNG BYOP 本地会话压缩 — dsh-compaction-basic 的自动触发开关。
+    // true 时按 token pressure 自动触发;false 仅手动 /compact /compact-and 触发。
     byop_compaction_auto: ByopCompactionAuto {
         type: bool,
         default: true,
@@ -2039,11 +2039,11 @@ define_settings_group!(AISettings, settings: [
         surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "agents.byop_compaction.auto",
-        description: "Enable BYOP automatic conversation compaction on context overflow.",
+        description: "Enable BYOP automatic conversation compaction on token pressure.",
     }
 
-    // ZapNG BYOP 本地会话压缩 — 1:1 对齐 opencode `Config.compaction.prune`。
-    // true 时每次 LLM 请求前清旧 tool output(替换为占位符)。
+    // ZapNG BYOP 本地会话压缩 — dsh-compaction-tool-result-pruner 的裁剪开关。
+    // true 时只有在压缩触发成立后才裁剪过大的 tool output。
     byop_compaction_prune: ByopCompactionPrune {
         type: bool,
         default: true,
@@ -2052,46 +2052,46 @@ define_settings_group!(AISettings, settings: [
         surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "agents.byop_compaction.prune",
-        description: "Auto-prune older tool outputs to free BYOP context.",
+        description: "Trim oversized tool outputs once a compaction trigger qualifies.",
     }
 
-    // ZapNG BYOP 本地会话压缩 — 1:1 对齐 opencode `Config.compaction.tail_turns`(默认 2)。
-    // 保留最近 N 个 user turn 作 tail,前面的进入 head 给摘要 LLM。0 关闭压缩。
-    byop_compaction_tail_turns: ByopCompactionTailTurns {
-        type: u32,
-        default: 2u32,
+    // ZapNG BYOP 本地会话压缩 — dsh-compaction-basic 的 threshold ratio。
+    // trigger = floor(min(W * threshold_ratio, W - O - headroom_tokens)).
+    byop_compaction_threshold_ratio: ByopCompactionThresholdRatio {
+        type: f64,
+        default: 0.8f64,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
         surface: settings::SettingSurfaces::GUI,
         private: false,
-        toml_path: "agents.byop_compaction.tail_turns",
-        description: "Number of recent user turns to keep verbatim during compaction.",
+        toml_path: "agents.byop_compaction.threshold_ratio",
+        description: "Window fraction at which automatic compaction starts (0 < ratio <= 1).",
     }
 
-    // ZapNG BYOP 本地会话压缩 — 1:1 对齐 `Config.compaction.preserve_recent_tokens`。
-    // 0 = 自动按公式算(min(MAX=8000, max(MIN=2000, usable * 0.25)));> 0 强制覆盖。
-    byop_compaction_preserve_recent_tokens: ByopCompactionPreserveRecentTokens {
-        type: u32,
-        default: 0u32,
+    // ZapNG BYOP 本地会话压缩 — dsh-compaction-basic 的 retain ratio。
+    // retain = floor((W - O) * retain_ratio),保留这段最新历史原文。
+    byop_compaction_retain_ratio: ByopCompactionRetainRatio {
+        type: f64,
+        default: 0.16f64,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
         surface: settings::SettingSurfaces::GUI,
         private: false,
-        toml_path: "agents.byop_compaction.preserve_recent_tokens",
-        description: "Override the recent-tokens preservation budget (0 = auto).",
+        toml_path: "agents.byop_compaction.retain_ratio",
+        description: "Newest share of the input budget kept verbatim during compaction.",
     }
 
-    // ZapNG BYOP 本地会话压缩 — 1:1 对齐 `Config.compaction.reserved`。
-    // overflow 判定时 usable = input_limit - reserved。0 = 自动按 min(20_000, max_output) 算。
-    byop_compaction_reserved: ByopCompactionReserved {
+    // ZapNG BYOP 本地会话压缩 — dsh-compaction-basic 的 headroom。
+    // trigger 公式里在 output reservation 之外再留出的 token。
+    byop_compaction_headroom_tokens: ByopCompactionHeadroomTokens {
         type: u32,
-        default: 0u32,
+        default: 65_536u32,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
         surface: settings::SettingSurfaces::GUI,
         private: false,
-        toml_path: "agents.byop_compaction.reserved",
-        description: "Reserved buffer tokens for compaction overflow check (0 = auto).",
+        toml_path: "agents.byop_compaction.headroom_tokens",
+        description: "Additional pressure headroom tokens beyond the output reservation.",
     }
 
     // ZapNG BYOP 本地会话压缩 — 摘要专用模型(可选)。
@@ -2186,6 +2186,38 @@ define_settings_group!(AISettings, settings: [
         private: true,
     }
 ]);
+
+/// Localized labels for the BYOP compaction settings. The keys live in the en and zh-CN
+/// catalogs only; other locales fall back to English.
+impl ByopCompactionAuto {
+    pub fn label() -> String {
+        crate::t!("settings-byop-compaction-auto")
+    }
+}
+
+impl ByopCompactionPrune {
+    pub fn label() -> String {
+        crate::t!("settings-byop-compaction-prune")
+    }
+}
+
+impl ByopCompactionThresholdRatio {
+    pub fn label() -> String {
+        crate::t!("settings-byop-compaction-threshold-ratio")
+    }
+}
+
+impl ByopCompactionRetainRatio {
+    pub fn label() -> String {
+        crate::t!("settings-byop-compaction-retain-ratio")
+    }
+}
+
+impl ByopCompactionHeadroomTokens {
+    pub fn label() -> String {
+        crate::t!("settings-byop-compaction-headroom-tokens")
+    }
+}
 
 impl AISettings {
     pub fn register_and_subscribe_to_events(app: &mut AppContext) {

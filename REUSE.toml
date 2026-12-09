@@ -48,6 +48,7 @@ path = [
     "app/src/ai/agent_providers/prompts/partials/env.j2",
     "app/src/ai/agent_providers/prompts/partials/footer.j2",
     "app/src/ai/agent_providers/prompts/partials/project_rules.j2",
+    "app/src/ai/agent_providers/prompts/partials/runtime_context.j2",
     "app/src/ai/agent_providers/prompts/partials/skills.j2",
     "app/src/ai/agent_providers/prompts/partials/thinking_language.j2",
     "app/src/ai/agent_providers/prompts/partials/tool_aliases.j2",
