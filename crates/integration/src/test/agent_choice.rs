@@ -18,6 +18,7 @@ use std::time::Duration;
 use mockito::Matcher;
 use serde_json::{Value, json};
 use settings::Setting;
+use warp::features::FeatureFlag;
 use warp::integration_testing::agent_mode::enter_agent_view;
 use warp::integration_testing::harness::{
     self, TestHarness, conversation_text, exchange_count, state,
@@ -916,10 +917,28 @@ fn load_over_budget_conversation() -> TestStep {
     )
 }
 
+/// ZapNG's default build enables the Agent View and agent-harness features. Integration tests
+/// pick per-test feature flags explicitly, so enable the ones this lane drives rather than depend
+/// on the build configuration the test binary happens to have.
+fn enable_agent_choice_features() {
+    FeatureFlag::AgentView.set_enabled(true);
+    FeatureFlag::AgentViewBlockContext.set_enabled(true);
+    FeatureFlag::AgentViewPromptChip.set_enabled(true);
+    FeatureFlag::AgentViewConversationListView.set_enabled(true);
+    FeatureFlag::AgentMode.set_enabled(true);
+    FeatureFlag::AgentHarness.set_enabled(true);
+    FeatureFlag::AcpHarness.set_enabled(true);
+}
+
+fn agent_choice_builder() -> Builder {
+    enable_agent_choice_features();
+    new_builder()
+}
+
 fn harness_builder(sandbox: AcpSandbox, fake: &FakeModel) -> Builder {
     let setup_sandbox = sandbox.clone();
     let skip_sandbox = sandbox.clone();
-    new_builder()
+    agent_choice_builder()
         .set_should_run_test(move || {
             let needs_node = skip_sandbox.install_adapters && skip_sandbox.node_missing();
             if needs_node {
@@ -1008,13 +1027,15 @@ fn set_default_agent(agent: AgentHarnessDefault) -> TestStep {
 /// The default-agent setting is on the AI settings page, search finds it, and every value the
 /// dropdown offers is stored.
 pub fn test_agent_choice_default_agent_setting() -> Builder {
-    new_builder()
+    agent_choice_builder()
         .with_step(
             warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab(0),
         )
-        .with_step(open_settings_page(SettingsSection::WarpAgent))
+        // The default-agent dropdown is part of the Agents widget, which lives on the Agents
+        // settings page (Profiles), not on the ZapNG Agent page.
+        .with_step(open_settings_page(SettingsSection::AgentProfiles))
         .with_step(type_settings_search("default agent"))
-        .with_step(assert_settings_section(SettingsSection::WarpAgent))
+        .with_step(assert_settings_section(SettingsSection::AgentProfiles))
         .with_step(assert_settings_widget_rendered(
             agent_harness_default_widget_id(),
             true,
@@ -1029,7 +1050,7 @@ pub fn test_agent_choice_default_agent_setting() -> Builder {
 /// picker is gone and the choice is the conversation's agent.
 pub fn test_agent_choice_ask_every_time_picker_new_conversation() -> Builder {
     let fake = start_fake_model(plain_reply);
-    new_builder()
+    agent_choice_builder()
         .with_step(
             warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab(0),
         )
@@ -1482,7 +1503,7 @@ pub fn test_agent_choice_no_adapter_names_npm_package() -> Builder {
 /// With any default other than "Ask every time" a new conversation starts on that agent without a
 /// picker.
 pub fn test_agent_choice_other_defaults_never_ask() -> Builder {
-    let mut builder = new_builder().with_step(
+    let mut builder = agent_choice_builder().with_step(
         warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab(0),
     );
     for (value, expected) in [

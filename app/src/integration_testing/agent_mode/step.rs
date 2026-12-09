@@ -12,6 +12,7 @@ use std::time::Duration;
 use command::blocking::Command;
 use prost::Message;
 use warpui::integration::{AssertionOutcome, TestStep};
+use warpui::platform::OperatingSystem;
 use warpui::{SingletonEntity, async_assert};
 
 use crate::BlocklistAIHistoryModel;
@@ -39,8 +40,15 @@ use super::hydrate_ai_conversation_assertion;
 
 /// Assumes that the terminal input is currently not in AI input mode.
 pub fn enter_agent_view() -> TestStep {
+    // The editor's CmdEnter action is a fixed binding, bound per platform: cmd-enter on macOS
+    // and ctrl-shift-enter elsewhere. Sending the Linux keystroke on macOS is a no-op.
+    let keystroke = if OperatingSystem::get().is_mac() {
+        "cmd-enter"
+    } else {
+        "ctrl-shift-enter"
+    };
     new_step_with_default_assertions("Enter Agent View")
-        .with_keystrokes(&["ctrl-shift-enter"])
+        .with_keystrokes(&[keystroke])
         .add_named_assertion(
             "Assert that we are in Agent View and AI input mode",
             move |app, window_id| {
