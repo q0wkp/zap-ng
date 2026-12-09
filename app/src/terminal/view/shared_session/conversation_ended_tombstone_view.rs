@@ -455,13 +455,11 @@ impl ConversationEndedTombstoneView {
             // show the button.
             let harness_allows_continue =
                 !matches!(self.display_data.harness, Some(h) if h != Harness::Oz);
-            if self.continue_locally_button.is_some()
+            if let Some(continue_locally_button) = &self.continue_locally_button
                 && AISettings::as_ref(app).is_any_ai_enabled(app)
                 && harness_allows_continue
             {
-                row.add_child(
-                    ChildView::new(self.continue_locally_button.as_ref().unwrap()).finish(),
-                );
+                row.add_child(ChildView::new(continue_locally_button).finish());
                 has_button = true;
             }
         }

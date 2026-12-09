@@ -237,7 +237,20 @@ pub const TOGGLE_MARKDOWN_DISPLAY_MODE_BINDING_NAME: &str = "markdown:toggle_dis
 pub fn toggle_markdown_display_mode_binding_description() -> String {
     crate::t!("keybinding-desc-toggle-markdown-display-mode")
 }
-pub const TOGGLE_MARKDOWN_DISPLAY_MODE_KEY_BINDING: &str = "cmdorctrl-e";
+
+/// Binds the toggle to a keystroke for tests and returns it. The toggle has no default
+/// shortcut: on macOS cmd-e opens the SSH profile selector.
+#[cfg(test)]
+pub fn bind_markdown_display_mode_toggle_for_test(
+    ctx: &mut AppContext,
+) -> warpui::keymap::Keystroke {
+    let keystroke = warpui::keymap::Keystroke::parse("cmd-alt-m").expect("valid keystroke");
+    ctx.set_custom_trigger(
+        TOGGLE_MARKDOWN_DISPLAY_MODE_BINDING_NAME.to_owned(),
+        warpui::keymap::Trigger::Keystrokes(vec![keystroke.clone()]),
+    );
+    keystroke
+}
 
 pub fn init(app: &mut AppContext) {
     use warpui::keymap::macros::*;
@@ -261,8 +274,9 @@ pub fn init(app: &mut AppContext) {
             toggle_markdown_display_mode_binding_description(),
             FileNotebookAction::ToggleMarkdownDisplayMode(MarkdownDisplayMode::Raw),
         )
-        .with_context_predicate(id!("FileNotebookView") & id!(MARKDOWN_DISPLAY_MODE_TOGGLE_CONTEXT))
-        .with_key_binding(TOGGLE_MARKDOWN_DISPLAY_MODE_KEY_BINDING),
+        .with_context_predicate(
+            id!("FileNotebookView") & id!(MARKDOWN_DISPLAY_MODE_TOGGLE_CONTEXT),
+        ),
     ])
 }
 

@@ -177,9 +177,9 @@ fn test_markdown_display_mode_toggle_is_rebound_in_both_directions() {
                     .collect::<Vec<_>>()
             };
 
-            // The rendered and raw panes each register one direction of the toggle.
-            let default = Keystroke::parse("cmdorctrl-e").ok();
-            assert_eq!(vec![default.clone(), default], toggle_keystrokes(ctx));
+            // The rendered and raw panes each register one direction of the toggle, with no
+            // default shortcut.
+            assert_eq!(vec![None, None], toggle_keystrokes(ctx));
 
             ctx.set_custom_trigger(
                 TOGGLE_MARKDOWN_DISPLAY_MODE_BINDING_NAME.to_owned(),
