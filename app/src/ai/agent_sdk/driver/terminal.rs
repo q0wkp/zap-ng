@@ -100,6 +100,15 @@ struct WaitingCommand {
     started_block_id: Option<BlockId>,
 }
 
+/// A command submitted to the session whose block has not started yet.
+struct PendingCommandStart {
+    command: String,
+    /// Whether the started block hosts an agent-view conversation's external harness. Such a
+    /// block is marked when it starts so the conversation's input keeps the keyboard.
+    hosts_conversation: bool,
+    start_tx: oneshot::Sender<Result<BlockId, AgentDriverError>>,
+}
+
 /// Manages the terminal session lifecycle for the agent driver.
 ///
 /// Responsibilities:
@@ -121,10 +130,7 @@ pub(crate) struct TerminalDriver {
     waiting_command: Option<WaitingCommand>,
 
     /// State for the pending command we're expecting to start executing.
-    /// The `String` is the expected command text, and the sender is used
-    /// to send the block ID to the waiting caller (or a shell-exit error if
-    /// the shell dies before the command starts).
-    pending_command_start: Option<(String, oneshot::Sender<Result<BlockId, AgentDriverError>>)>,
+    pending_command_start: Option<PendingCommandStart>,
 
     /// True once the shell process backing this session has exited
     /// post-bootstrap. No further commands can execute, so
@@ -398,6 +404,34 @@ impl TerminalDriver {
         impl Future<Output = Result<CommandHandle, AgentDriverError>> + use<>,
         AgentDriverError,
     > {
+        self.execute_command_with_role(command, false, ctx)
+    }
+
+    /// Execute the command that hosts an agent-view conversation's external harness.
+    ///
+    /// The command still runs in the session's shell, but its block is marked as the
+    /// conversation's host rather than as a user command, so the conversation's input stays
+    /// visible and keeps the keyboard while the harness runs.
+    pub(crate) fn execute_agent_view_host_command(
+        &mut self,
+        command: &str,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<
+        impl Future<Output = Result<CommandHandle, AgentDriverError>> + use<>,
+        AgentDriverError,
+    > {
+        self.execute_command_with_role(command, true, ctx)
+    }
+
+    pub(crate) fn execute_command_with_role(
+        &mut self,
+        command: &str,
+        hosts_conversation: bool,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<
+        impl Future<Output = Result<CommandHandle, AgentDriverError>> + use<>,
+        AgentDriverError,
+    > {
         // The shell process has exited, so no further commands can run in
         // this session. Fail fast with the shell-exit error so callers
         // (e.g. environment setup) report the failure instead of waiting
@@ -430,7 +464,11 @@ impl TerminalDriver {
                 exit_tx,
                 started_block_id: None,
             });
-            self.pending_command_start = Some((command_string, start_tx));
+            self.pending_command_start = Some(PendingCommandStart {
+                command: command_string,
+                hosts_conversation,
+                start_tx,
+            });
             terminal.execute_command_or_set_pending(command, ctx);
         });
 
@@ -685,8 +723,8 @@ impl TerminalDriver {
                 // command) with the shell-exit error so the run reports the
                 // failure instead of hanging until the sandbox is killed.
                 self.shell_exited = true;
-                if let Some((_, sender)) = self.pending_command_start.take() {
-                    let _ = sender.send(Err(self.shell_exited_error()));
+                if let Some(pending) = self.pending_command_start.take() {
+                    let _ = pending.start_tx.send(Err(self.shell_exited_error()));
                 }
                 if let Some(command) = self.waiting_command.take() {
                     let _ = command.exit_tx.send(Err(self.shell_exited_error()));
@@ -696,9 +734,9 @@ impl TerminalDriver {
                 ctx.emit(TerminalDriverEvent::SlowBootstrap);
             }
             crate::terminal::view::Event::ExecuteCommand(event) => {
-                if let Some((_expected_command, sender)) = self
+                if let Some(pending) = self
                     .pending_command_start
-                    .take_if(|(cmd, _)| *cmd == event.command)
+                    .take_if(|pending| pending.command == event.command)
                 {
                     let block_id = self.terminal_view.read(ctx, |terminal, _| {
                         terminal.model.lock().block_list().active_block_id().clone()
@@ -706,7 +744,12 @@ impl TerminalDriver {
                     if let Some(command) = self.waiting_command.as_mut() {
                         command.started_block_id = Some(block_id.clone());
                     }
-                    let _ = sender.send(Ok(block_id));
+                    if pending.hosts_conversation {
+                        self.terminal_view.update(ctx, |terminal, ctx| {
+                            terminal.mark_agent_view_host_command_started(ctx);
+                        });
+                    }
+                    let _ = pending.start_tx.send(Ok(block_id));
                 }
             }
             crate::terminal::view::Event::BlockCompleted { block, .. } => {

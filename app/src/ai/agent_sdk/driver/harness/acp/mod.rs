@@ -469,9 +469,16 @@ impl HarnessRunner for AcpHarnessRunner {
         let command = bridge_command(listener.launch_file(), shell_family)
             .map_err(|error| self.setup_failed(format!("{error:#}")))?;
         let terminal_driver = self.terminal_driver.clone();
+        // A runner bound to a conversation is hosted by that conversation's pane. Its bridge
+        // command must not be treated as a user command in the terminal: the conversation's
+        // input keeps the keyboard while the session runs. A CLI-only run has no conversation
+        // and keeps the ordinary terminal-command behaviour.
+        let hosts_conversation = self.conversation_id.is_some();
         let command_handle = foreground
             .spawn(move |_, ctx| {
-                terminal_driver.update(ctx, |driver, ctx| driver.execute_command(&command, ctx))
+                terminal_driver.update(ctx, |driver, ctx| {
+                    driver.execute_command_with_role(&command, hosts_conversation, ctx)
+                })
             })
             .await??
             .await?;

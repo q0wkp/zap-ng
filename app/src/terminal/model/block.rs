@@ -363,6 +363,14 @@ pub struct Block {
     /// model because they may be shown for debugging purposes.
     pub(super) is_for_in_band_command: bool,
 
+    /// `true` if this command is the process hosting an agent-view conversation's external
+    /// harness, rather than a command the person ran.
+    ///
+    /// The harness still runs as the session's foreground command so it inherits the shell's
+    /// environment and the terminal's interrupt and force-kill paths, but the conversation's
+    /// input keeps the keyboard: this block must not hide the input or take focus from it.
+    is_agent_view_host_command: bool,
+
     /// `true` if this command block corresponds to a startup command in an oz environment executed
     /// in ambient-agent mode.
     is_oz_environment_startup_command: bool,
@@ -996,6 +1004,7 @@ impl Block {
             block_index,
             shell_host: None,
             is_for_in_band_command: false,
+            is_agent_view_host_command: false,
             env_var_metadata: None,
             interaction_mode: InteractionMode::default(),
             block_banner: None,
@@ -2803,6 +2812,20 @@ impl Block {
 
     pub fn is_in_band_command_block(&self) -> bool {
         self.is_for_in_band_command
+    }
+
+    /// Marks this command as the process hosting an agent-view conversation's external harness.
+    ///
+    /// See [`Self::is_agent_view_host_command`].
+    pub fn mark_as_agent_view_host_command(&mut self) {
+        self.is_agent_view_host_command = true;
+    }
+
+    /// Whether this command is the process hosting an agent-view conversation's external
+    /// harness rather than a command the person ran. Such a command belongs to the
+    /// conversation: the conversation's input stays visible and keeps the keyboard.
+    pub fn is_agent_view_host_command(&self) -> bool {
+        self.is_agent_view_host_command
     }
 
     /// Re-filters the output of a block if there is an active filter query present

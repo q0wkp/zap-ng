@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use futures::FutureExt as _;
 use futures::channel::oneshot;
@@ -6,7 +7,7 @@ use regex::Regex;
 use serial_test::serial;
 use warpui::App;
 
-use super::{TerminalDriver, WaitingCommand};
+use super::{PendingCommandStart, TerminalDriver, WaitingCommand};
 use crate::ai::agent_sdk::driver::AgentDriverError;
 use crate::terminal::input::CommandExecutionSource;
 use crate::terminal::model::ansi::{Handler, PreexecValue};
@@ -14,7 +15,63 @@ use crate::terminal::model::block::{BlockId, BlockState, SerializedBlock};
 use crate::terminal::model::secrets::set_user_and_enterprise_secret_regexes;
 use crate::terminal::view::{Event, ExecuteCommandEvent};
 use crate::test_util::add_window_with_terminal;
+use crate::test_util::terminal::add_window_with_id_and_terminal;
 use crate::test_util::terminal::initialize_app_for_terminal_view;
+
+#[test]
+fn an_agent_view_host_command_leaves_the_input_visible_and_focused() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let (window_id, terminal_view) = add_window_with_id_and_terminal(&mut app, None);
+        let input = terminal_view.read(&app, |terminal, _| terminal.input().clone());
+        let editor_id = input.read(&app, |input, _| input.editor().id());
+        let driver =
+            app.update(|ctx| TerminalDriver::create_from_existing_view(terminal_view.clone(), ctx));
+
+        terminal_view.update(&mut app, |view, _| {
+            let mut model = view.model.lock();
+            let block = model.block_list_mut().active_block_mut();
+            block.start();
+            block.set_was_long_running(AtomicBool::new(true));
+        });
+
+        let command = "integration acp-bridge --launch-file launch.json";
+        let _command = driver
+            .update(&mut app, |driver, ctx| {
+                driver.execute_agent_view_host_command(command, ctx)
+            })
+            .expect("the host command should be accepted");
+        terminal_view.update(&mut app, |_, ctx| {
+            ctx.emit(command_started_event(command));
+        });
+
+        assert!(
+            terminal_view.read(&app, |view, _| {
+                view.model
+                    .lock()
+                    .block_list()
+                    .active_block()
+                    .is_agent_view_host_command()
+            }),
+            "the running bridge should be marked as the conversation's host"
+        );
+        assert!(
+            terminal_view.read(&app, |view, app| {
+                view.is_input_box_visible(&view.model.lock(), app)
+            }),
+            "the conversation's input must stay visible while the harness runs"
+        );
+        assert!(
+            !terminal_view.read(&app, |view, _| view.is_long_running()),
+            "the harness must not be treated as a user long-running command"
+        );
+        assert_eq!(
+            app.focused_view_id(window_id),
+            Some(editor_id),
+            "the conversation input must keep the keyboard while the harness runs"
+        );
+    });
+}
 
 #[test]
 fn block_plaintext_exposes_continuation_prompt_until_preexec() {
@@ -271,7 +328,11 @@ fn shell_exit_fails_both_command_waiters() {
         let (start_tx, start_rx) = oneshot::channel();
         let (exit_tx, exit_rx) = oneshot::channel();
         driver.update(&mut app, |driver, _| {
-            driver.pending_command_start = Some(("echo ready".to_owned(), start_tx));
+            driver.pending_command_start = Some(PendingCommandStart {
+                command: "echo ready".to_owned(),
+                hosts_conversation: false,
+                start_tx,
+            });
             driver.waiting_command = Some(WaitingCommand {
                 exit_tx,
                 started_block_id: None,
