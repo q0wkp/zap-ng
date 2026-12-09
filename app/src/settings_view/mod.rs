@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::str::FromStr;
 
 use about_page::AboutPageView;
-use ai_page::{AISettingsPageAction, AISettingsPageEvent, AISettingsPageView, AISubpage};
+use ai_page::{AISettingsPageEvent, AISettingsPageView, AISubpage};
 use appearance_page::{AppearancePageAction, AppearanceSettingsPageView};
 use code_page::{CodeSettingsPageAction, CodeSettingsPageEvent};
 use features_page::{FeaturesPageView, FeaturesSettingsPageEvent};
@@ -103,7 +103,9 @@ mod warp_drive_page;
 mod warpify_page;
 
 #[cfg(not(target_family = "wasm"))]
-pub use ai_page::cli_agent_settings_widget_id;
+pub use ai_page::{
+    AISettingsPageAction, agent_harness_default_widget_id, cli_agent_settings_widget_id,
+};
 pub use code_page::CodeSettingsPageView;
 pub use features_page::FeaturesPageAction;
 pub use settings_page::{
@@ -2286,6 +2288,18 @@ impl SettingsView {
             }
             SettingsNavItem::Umbrella(_) | SettingsNavItem::Page(_) => None,
         })
+    }
+
+    /// Dispatches an action of the AI page, used by integration tests that drive the page's
+    /// dropdowns and toggles the way clicking them does.
+    #[cfg(all(feature = "integration_tests", not(target_family = "wasm")))]
+    pub fn test_dispatch_ai_page_action(
+        &mut self,
+        action: crate::settings_view::AISettingsPageAction,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.ai_page_handle
+            .update(ctx, |page, ctx| page.handle_action(&action, ctx));
     }
 
     pub fn search_query(&self, app: &AppContext) -> String {

@@ -422,6 +422,21 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_settings_error_banner_on_reload_with_invalid_toml);
     register_test!(test_settings_error_banner_on_reload_with_invalid_value);
 
+    // Choosing and switching the agent
+    register_test!(test_agent_choice_default_agent_setting);
+    register_test!(test_agent_choice_ask_every_time_picker_new_conversation);
+    register_test!(test_agent_choice_other_defaults_never_ask);
+    register_test!(test_agent_choice_switch_from_footer_and_harness);
+    register_test!(test_agent_choice_queued_prompt_carries_switch);
+    register_test!(test_agent_choice_handover_after_tool_call);
+    register_test!(test_agent_choice_handover_after_compaction);
+    register_test!(test_agent_choice_switch_back_resumes_session);
+    register_test!(test_agent_choice_over_budget_handover_compacts_first);
+    register_test!(test_agent_choice_switch_back_keeps_native_prefix);
+    register_test!(test_agent_choice_switch_ends_previous_run);
+    register_test!(test_agent_choice_failed_start_restores_prompt);
+    register_test!(test_agent_choice_no_adapter_names_npm_package);
+
     // Settings sidebar navigation and search
     register_test!(test_settings_mouse_navigation_through_umbrella);
     register_test!(test_settings_keyboard_navigation_up_into_collapsed_umbrella);

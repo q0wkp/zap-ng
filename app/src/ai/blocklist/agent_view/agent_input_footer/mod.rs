@@ -2266,6 +2266,34 @@ impl ActionButtonTheme for InstallPluginButtonTheme {
     }
 }
 
+#[cfg(feature = "integration_tests")]
+impl AgentInputFooter {
+    /// Opens the footer's agent menu, as clicking the selector does.
+    pub fn test_open_harness_menu(&mut self, ctx: &mut ViewContext<Self>) {
+        self.harness_selector
+            .update(ctx, |selector, ctx| selector.open(ctx));
+    }
+
+    /// Picks an agent from the footer's menu, as selecting a row does.
+    pub fn test_choose_harness(
+        &mut self,
+        choice: crate::ai::agent_harness::AgentHarnessChoice,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.harness_selector.update(ctx, |selector, ctx| {
+            selector.handle_action(
+                &self::harness_selector::HarnessSelectorAction::SelectHarness(choice),
+                ctx,
+            );
+        });
+    }
+
+    pub fn test_harness_menu_open(&self, app: &warpui::AppContext) -> bool {
+        self.harness_selector
+            .read(app, |selector, _| selector.is_menu_open())
+    }
+}
+
 /// Writes the detailed plugin installation log to a temp file.
 /// Returns the log file path on success, or `None` if writing failed.
 #[cfg(not(target_family = "wasm"))]

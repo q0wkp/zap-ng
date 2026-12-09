@@ -10,10 +10,12 @@
 //
 // The resume flags make the agent announce `sessionCapabilities.resume` / `loadSession` and
 // answer `session/resume` / `session/load`; `--replay` sends the loaded history as
-// `session/update` notifications before answering `session/load`. With `--request-log`, each
-// method the agent is asked to run is appended to that file, so a test can tell which method a
-// second process used to reopen the session. The session id is stable when one is passed in,
-// which is what lets a second process prove it reopened the same session.
+// `session/update` notifications before answering `session/load`. With `--request-log`, every
+// request the agent receives is appended to that file as one JSON object per line: a counted
+// `id`, the `method`, and its `params`, prompt text included. A test can therefore read exactly
+// what the client handed over, and which method a second process used to reopen the session.
+// The session id is stable when one is passed in, which is what lets a second process prove it
+// reopened the same session.
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
@@ -35,12 +37,19 @@ const stableSessionId =
   flagValue("--session-id") ?? process.env.FAKE_ACP_SESSION_ID ?? `sess_${Date.now()}`;
 
 let nextId = 1;
+let requestCount = 0;
 const pending = new Map();
 let sessionId = null;
 
-function logRequest(method) {
+function logRequest(message) {
   if (!requestLog) return;
-  appendFileSync(requestLog, `${method}\n`);
+  requestCount += 1;
+  const record = {
+    id: requestCount,
+    method: message.method,
+    params: message.params ?? null,
+  };
+  appendFileSync(requestLog, `${JSON.stringify(record)}\n`);
 }
 
 function send(message) {
@@ -196,7 +205,7 @@ async function runTurn(prompt) {
 }
 
 async function handleRequest(message) {
-  logRequest(message.method);
+  logRequest(message);
   switch (message.method) {
     case "initialize":
       return {

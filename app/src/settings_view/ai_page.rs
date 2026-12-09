@@ -7007,6 +7007,12 @@ impl SettingsWidget for OtherAIWidget {
 pub fn cli_agent_settings_widget_id() -> &'static str {
     CLIAgentWidget::static_widget_id()
 }
+
+/// The widget that holds the default-agent setting, for integration tests that check it rendered.
+#[cfg(not(target_family = "wasm"))]
+pub fn agent_harness_default_widget_id() -> &'static str {
+    AgentsWidget::static_widget_id()
+}
 fn cli_agent_widgets() -> Vec<Box<dyn SettingsWidget<View = AISettingsPageView>>> {
     vec![
         Box::new(CLIAgentWidget::default()),

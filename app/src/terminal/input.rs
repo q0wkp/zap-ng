@@ -15352,7 +15352,52 @@ fn maybe_render_ai_input_indicators(
 }
 
 #[cfg(feature = "integration_tests")]
-impl Input {}
+impl Input {
+    /// Picks an agent from the footer selector, exactly as clicking its menu row does.
+    pub fn test_choose_agent_from_footer(
+        &mut self,
+        choice: crate::ai::agent_harness::AgentHarnessChoice,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.agent_input_footer
+            .update(ctx, |footer, ctx| footer.test_choose_harness(choice, ctx));
+    }
+
+    /// Opens the footer selector's menu, exactly as clicking its button does.
+    pub fn test_open_agent_footer_menu(&mut self, ctx: &mut ViewContext<Self>) {
+        self.agent_input_footer
+            .update(ctx, |footer, ctx| footer.test_open_harness_menu(ctx));
+    }
+
+    pub fn test_agent_footer_menu_is_open(&self, app: &warpui::AppContext) -> bool {
+        self.agent_input_footer
+            .read(app, |footer, app| footer.test_harness_menu_open(app))
+    }
+
+    /// Dismisses the switch banner through the banner's own action.
+    pub fn test_dismiss_harness_banner(&mut self, ctx: &mut ViewContext<Self>) {
+        self.harness_prompt_view.update(ctx, |view, ctx| {
+            view.handle_action(
+                &crate::ai::blocklist::agent_view::HarnessPromptAction::Dismiss,
+                ctx,
+            );
+        });
+    }
+
+    /// Answers the "Ask every time" picker through its buttons.
+    pub fn test_answer_agent_picker(
+        &mut self,
+        choice: crate::ai::agent_harness::AgentHarnessChoice,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.harness_prompt_view.update(ctx, |view, ctx| {
+            view.handle_action(
+                &crate::ai::blocklist::agent_view::HarnessPromptAction::Choose(choice),
+                ctx,
+            );
+        });
+    }
+}
 
 #[cfg(test)]
 impl Input {
