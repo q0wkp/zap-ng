@@ -300,6 +300,13 @@ impl AcpSandbox {
         *self.tool_file.lock().unwrap() = Some(tool_file);
         let dir = utils.test_dir().join("fake-acp");
         fs::create_dir_all(&dir).expect("create the fake ACP wrapper directory");
+        // The driver runs the harness CLI's auth preflight before it reaches the adapter:
+        // `claude auth status --json` and `codex login status`. Both count as logged in when the
+        // command exits 0; these stubs answer exactly those two checks and fail anything else, so
+        // no other CLI behaviour can leak into the test.
+        let preflight_stub = "#!/bin/sh\ncase \"$*\" in\n  \"auth status --json\"|\"login status\") exit 0 ;;\nesac\nexit 1\n";
+        write_executable(&dir.join("claude"), preflight_stub);
+        write_executable(&dir.join("codex"), preflight_stub);
         let script = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../app/src/ai/agent_sdk/driver/harness/acp/testdata/fake_agent.mjs");
         let script = script.canonicalize().unwrap_or(script);
@@ -321,11 +328,6 @@ impl AcpSandbox {
                     session,
                 );
             }
-        } else {
-            // The fallback path runs the harness CLI's auth preflight before it shows the
-            // notice. A stub CLI keeps that offline and lets the notice be observed.
-            write_executable(&dir.join("claude"), "#!/bin/sh\nexit 0\n");
-            write_executable(&dir.join("codex"), "#!/bin/sh\nexit 0\n");
         }
         let old_path = std::env::var("PATH").unwrap_or_default();
         let old_path = if self.install_adapters {
@@ -361,7 +363,21 @@ impl AcpSandbox {
 
     fn break_claude(&self) {
         let dir = self.dir.lock().unwrap().clone().expect("setup ran");
-        write_executable(&dir.join("claude-agent-acp"), "#!/bin/sh\nexit 1\n");
+        let contents = format!(
+            "#!/bin/sh\n: > {}\nexit 1\n",
+            shell_quote(&self.broken_marker_path())
+        );
+        write_executable(&dir.join("claude-agent-acp"), &contents);
+    }
+
+    /// A file the broken adapter creates as it starts, before it exits.
+    fn broken_marker_path(&self) -> PathBuf {
+        self.dir
+            .lock()
+            .unwrap()
+            .as_ref()
+            .expect("setup ran")
+            .join("claude-broken.marker")
     }
 
     fn pid_path(&self, program: &str) -> PathBuf {
@@ -529,6 +545,20 @@ fn wait_for_conversation_text(needle: &'static str) -> TestStep {
                 "conversation does not contain {needle:?}: {text}"
             )
         })
+}
+
+fn assert_conversation_text_absent(needle: &'static str) -> TestStep {
+    TestStep::new(&format!(
+        "Assert the conversation does not contain {needle:?}"
+    ))
+    .add_named_assertion("conversation lacks the text", move |app, window_id| {
+        let terminal_view_id = terminal_view_id_for_step(app, window_id);
+        let text = conversation_text(app, terminal_view_id);
+        async_assert!(
+            !text.contains(needle),
+            "conversation unexpectedly contains {needle:?}: {text}"
+        )
+    })
 }
 
 fn terminal_view_id_for_step(
@@ -1030,6 +1060,19 @@ fn wait_for_recorded_session() -> TestStep {
         })
 }
 
+fn wait_for_broken_adapter(sandbox: AcpSandbox) -> TestStep {
+    TestStep::new("Wait for the broken Claude adapter to start")
+        .set_timeout(Duration::from_secs(60))
+        .add_named_assertion("the adapter was started", move |_, _| {
+            let marker = sandbox.broken_marker_path();
+            async_assert!(
+                marker.exists(),
+                "the Claude adapter never started (no {})",
+                marker.display()
+            )
+        })
+}
+
 fn wait_for_process_alive(sandbox: AcpSandbox, program: &'static str) -> TestStep {
     TestStep::new(&format!("Wait for {program} to start"))
         .set_timeout(Duration::from_secs(60))
@@ -1522,7 +1565,15 @@ pub fn test_agent_choice_failed_start_restores_prompt() -> Builder {
         )
         .with_step(choose_agent_from_footer(TestHarness::Claude))
         .with_step(submit_prompt("this prompt must come back"))
+        // The preflight passed, so the failure below is the adapter's own: the wrapper wrote its
+        // marker and exited before the ACP handshake. A failure at the auth preflight would leave
+        // no marker and name the preflight in the notice instead.
+        .with_step(wait_for_broken_adapter(sandbox.clone()))
         .with_step(wait_for_conversation_text("Could not start Claude Code"))
+        .with_step(wait_for_conversation_text("Harness 'claude' setup failed"))
+        .with_step(assert_conversation_text_absent(
+            "Harness 'claude' auth preflight failed",
+        ))
         .with_step(wait_for_input_text("this prompt must come back"))
         .with_step(assert_current_agent(TestHarness::Oz))
         .with_step(assert_no_provider_request_contains(
@@ -1541,6 +1592,11 @@ pub fn test_agent_choice_no_adapter_names_npm_package() -> Builder {
         .with_step(submit_prompt("fall back please"))
         .with_step(wait_for_terminal_text(
             "npm install -g @agentclientprotocol/claude-agent-acp",
+        ))
+        // The preflight passed with the stub CLI; the notice is the missing adapter's fallback,
+        // not a preflight failure.
+        .with_step(assert_conversation_text_absent(
+            "Harness 'claude' auth preflight failed",
         ))
 }
 
