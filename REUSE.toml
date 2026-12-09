@@ -339,7 +339,7 @@ path = [
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: rewrote it to describe ZapNG, its configuration, plugins and licensing, moved the list of changes to CHANGES.tsv, and dropped Windows and the -mod release tags; renamed the Warp and Zap names to ZapNG.
+# Modified by Tianyu (Sky) Lu in 2026: rewrote it to describe ZapNG and its licensing, moved the guides into docs/ and the list of changes to CHANGES.tsv, and dropped Windows and the -mod release tags; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["README.md"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
@@ -507,6 +507,32 @@ SPDX-License-Identifier = "MIT AND AGPL-3.0-only"
 path = [
     "README/README_CN.md",
     "CHANGES.tsv",
+    "docs/README.md",
+    "docs/README.zh-CN.md",
+    "docs/agents.md",
+    "docs/agents.zh-CN.md",
+    "docs/configuration.md",
+    "docs/configuration.zh-CN.md",
+    "docs/drive.md",
+    "docs/drive.zh-CN.md",
+    "docs/getting-started.md",
+    "docs/getting-started.zh-CN.md",
+    "docs/importing-from-zap.md",
+    "docs/importing-from-zap.zh-CN.md",
+    "docs/installation.md",
+    "docs/installation.zh-CN.md",
+    "docs/plugins.md",
+    "docs/plugins.zh-CN.md",
+    "docs/project.md",
+    "docs/project.zh-CN.md",
+    "docs/ssh.md",
+    "docs/ssh.zh-CN.md",
+    "docs/terminal.md",
+    "docs/terminal.zh-CN.md",
+    "docs/troubleshooting.md",
+    "docs/troubleshooting.zh-CN.md",
+    "docs/warpify.md",
+    "docs/warpify.zh-CN.md",
     "app/src/ai/agent_providers/prompts/tasks/explain_command_system.md",
     "crates/persistence/migrations/2026-11-01-000000_add_ssh_zmx_session/down.sql",
     "crates/persistence/migrations/2026-11-01-000000_add_ssh_zmx_session/up.sql",

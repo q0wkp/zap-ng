@@ -1,0 +1,34 @@
+# Drive
+
+<p align="right">
+    <a href="./drive.md">English</a> | <strong>中文</strong>
+</p>
+
+Drive 存放你想留下来反复使用的东西，包括工作流（带命名参数的命令）、笔记本、环境变量、AI 规则和 profile、MCP 服务器，以及整理它们的文件夹。它显示在窗口左侧的面板里，“设置 > ZapNG Drive”里的开关可以打开或关闭它。
+
+Drive 保存在你的电脑上。[Drive 同步](drive-sync.md)通过你自己的存储让几台设备上的 Drive 保持一致。
+
+<a id="import"></a>
+
+## 导入文件
+
+Drive 菜单里的“导入”把你电脑上的文件和文件夹导入 Drive。“选择文件...”打开文件选择器；文件夹会连同子文件夹一起导入，里面没有任何可导入内容的文件夹会被略过。
+
+| 文件 | 导入后成为 |
+|------|------------|
+| Markdown（`.md`） | 一个笔记本，内容是文件里的文字 |
+| YAML（`.yaml`、`.yml`） | 一个工作流；包含多个 YAML 文档的文件，每个文档成为一个工作流 |
+
+其他文件会被跳过。工作流文件写明工作流的名称、命令和参数：
+
+```yaml
+name: <工作流名称>
+command: <COMMAND> {{<ARGUMENT>}}
+description: <工作流的作用>
+arguments:
+  - name: <ARGUMENT>
+    description: <参数的含义>
+    default_value: <VALUE>
+```
+
+无法解析成工作流的文件会连同解析器的报错一起列出来。
