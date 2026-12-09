@@ -9,6 +9,7 @@ use warpui::App;
 
 use super::{PendingCommandStart, TerminalDriver, WaitingCommand};
 use crate::ai::agent_sdk::driver::AgentDriverError;
+use crate::terminal::event::BlockType;
 use crate::terminal::input::CommandExecutionSource;
 use crate::terminal::model::ansi::{Handler, PreexecValue};
 use crate::terminal::model::block::{BlockId, BlockState, SerializedBlock};
@@ -51,7 +52,7 @@ fn an_agent_view_host_command_leaves_the_input_visible_and_focused() {
                     .lock()
                     .block_list()
                     .active_block()
-                    .is_agent_view_host_command()
+                    .is_agent_view_command()
             }),
             "the running bridge should be marked as the conversation's host"
         );
@@ -70,6 +71,52 @@ fn an_agent_view_host_command_leaves_the_input_visible_and_focused() {
             Some(editor_id),
             "the conversation input must keep the keyboard while the harness runs"
         );
+    });
+}
+
+/// Every command the harness driver runs is marked as the conversation's, not as a command the
+/// person ran, so its block is not auto-attached to the agent's next request (and is not offered
+/// as history or a command suggestion). Before this, only the bridge that hosts the harness was
+/// marked; the auth preflight and the notices looked like commands the person had just run.
+#[test]
+fn a_harness_driver_command_is_not_a_user_command() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let (_, terminal_view) = add_window_with_id_and_terminal(&mut app, None);
+        let driver =
+            app.update(|ctx| TerminalDriver::create_from_existing_view(terminal_view.clone(), ctx));
+
+        terminal_view.update(&mut app, |view, _| {
+            view.model
+                .lock()
+                .block_list_mut()
+                .active_block_mut()
+                .start();
+        });
+
+        let command = "claude auth status --json";
+        let _command = driver
+            .update(&mut app, |driver, ctx| driver.execute_command(command, ctx))
+            .expect("the preflight command should be accepted");
+        terminal_view.update(&mut app, |_, ctx| {
+            ctx.emit(command_started_event(command));
+        });
+
+        terminal_view.update(&mut app, |view, _| {
+            let model = view.model.lock();
+            let block = model.block_list().active_block();
+            assert!(
+                block.is_agent_view_command(),
+                "the preflight must be marked as the harness's command"
+            );
+            match BlockType::from(block) {
+                BlockType::User(completed) => assert!(
+                    completed.was_part_of_agent_interaction,
+                    "the preflight must not be treated as a user command by context or suggestions"
+                ),
+                _ => panic!("the started block should be a user block"),
+            }
+        });
     });
 }
 

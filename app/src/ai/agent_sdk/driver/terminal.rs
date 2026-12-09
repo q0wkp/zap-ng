@@ -472,7 +472,7 @@ impl TerminalDriver {
             if hosts_conversation {
                 terminal.execute_host_command_or_set_pending(command, ctx);
             } else {
-                terminal.execute_command_or_set_pending(command, ctx);
+                terminal.execute_agent_view_command_or_set_pending(command, ctx);
             }
         });
 
@@ -748,11 +748,12 @@ impl TerminalDriver {
                     if let Some(command) = self.waiting_command.as_mut() {
                         command.started_block_id = Some(block_id.clone());
                     }
-                    if pending.hosts_conversation {
-                        self.terminal_view.update(ctx, |terminal, ctx| {
-                            terminal.mark_agent_view_host_command_started(ctx);
-                        });
-                    }
+                    self.terminal_view.update(ctx, |terminal, ctx| {
+                        terminal.mark_agent_view_command_started(ctx);
+                        if pending.hosts_conversation {
+                            terminal.hand_keyboard_to_conversation_input(ctx);
+                        }
+                    });
                     let _ = pending.start_tx.send(Ok(block_id));
                 }
             }

@@ -1611,11 +1611,11 @@ impl CanExecuteCommand {
 enum PendingCommand {
     InputBuffer,
     Exact(String),
-    /// A command that hosts an agent-view conversation's external harness. Unlike an ordinary
-    /// command, it is cleared from the input as soon as it starts: the block stays running for
-    /// the harness's whole session, and the command text must not sit in the conversation's
-    /// input while the person types prompts to that harness.
-    ExactHost(String),
+    /// A command run by an agent-view conversation's harness driver (the auth preflight, a
+    /// session notice, the plugin install, or the bridge that hosts the harness). It is not a
+    /// command the person ran: it is not recorded in history, and its text is cleared from the
+    /// input as soon as it starts so it never becomes the draft a prompt is typed into.
+    AgentView(String),
 }
 
 pub struct Input {
@@ -6224,28 +6224,32 @@ impl Input {
             return;
         }
 
-        let (command, hosts_conversation) = match self.pending_command.as_ref() {
-            Some(PendingCommand::Exact(command) | PendingCommand::ExactHost(command)) => {
+        let (command, is_agent_view) = match self.pending_command.as_ref() {
+            Some(PendingCommand::Exact(command) | PendingCommand::AgentView(command)) => {
                 let command = command.clone();
-                let hosts_conversation =
-                    matches!(self.pending_command, Some(PendingCommand::ExactHost(_)));
+                let is_agent_view =
+                    matches!(self.pending_command, Some(PendingCommand::AgentView(_)));
                 self.editor.update(ctx, |editor, ctx| {
                     editor.set_buffer_text(&command, ctx);
                 });
-                (command, hosts_conversation)
+                (command, is_agent_view)
             }
             Some(PendingCommand::InputBuffer) => (self.get_command(ctx), false),
             None => return,
         };
-        if !self.try_execute_command(&command, ctx) {
+        let started = if is_agent_view {
+            self.try_execute_agent_view_command(&command, ctx)
+        } else {
+            self.try_execute_command(&command, ctx)
+        };
+        if !started {
             return;
         }
         self.pending_command = None;
 
-        // A host command's block lives for the harness's whole session. Its command text is
-        // not a draft: leave it out of the input so a prompt typed while the harness runs is
-        // parsed as the person typed it.
-        if hosts_conversation {
+        // A command run by the harness driver is not a draft: leave it out of the input once it
+        // starts so a prompt typed while the harness runs is parsed as the person typed it.
+        if is_agent_view {
             self.clear_buffer_and_reset_undo_stack(ctx);
         }
 
@@ -6321,6 +6325,24 @@ impl Input {
 
     pub fn try_execute_command(&mut self, command: &str, ctx: &mut ViewContext<Self>) -> bool {
         self.try_execute_command_with_options(command, false, ctx)
+    }
+
+    /// Executes a command run by an agent-view conversation's harness driver.
+    ///
+    /// It executes like a user command (the terminal session is still the one running it) but it
+    /// is not one of the person's commands, so it is not added to command history; its block is
+    /// marked by the terminal driver when it starts.
+    fn try_execute_agent_view_command(
+        &mut self,
+        command: &str,
+        ctx: &mut ViewContext<Self>,
+    ) -> bool {
+        self.try_execute_command_from_source(
+            command,
+            CommandExecutionSource::User,
+            false, /* should_add_command_to_history */
+            ctx,
+        )
     }
 
     /// Applies `selection` only if `session_id` matches the in-flight handoff.
@@ -12291,11 +12313,11 @@ impl Input {
         });
     }
 
-    /// Queues a command that hosts an agent-view conversation's external harness. Its text is
-    /// shown while it starts and cleared once it does, so it never becomes the draft a prompt is
-    /// typed into.
-    pub fn set_host_pending_command(&mut self, command: &str, ctx: &mut ViewContext<Self>) {
-        self.pending_command = Some(PendingCommand::ExactHost(command.to_owned()));
+    /// Queues a command run by an agent-view conversation's harness driver. Its text is shown
+    /// while it starts and cleared once it does, so it never becomes the draft a prompt is
+    /// typed into; it is also not recorded in history. See [`Self::try_execute_agent_view_command`].
+    pub fn set_agent_view_pending_command(&mut self, command: &str, ctx: &mut ViewContext<Self>) {
+        self.pending_command = Some(PendingCommand::AgentView(command.to_owned()));
         self.editor.update(ctx, |editor, ctx| {
             editor.set_buffer_text(command, ctx);
         });

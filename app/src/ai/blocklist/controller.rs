@@ -6188,7 +6188,7 @@ fn get_running_command(terminal_model: &TerminalModel) -> Option<RunningCommand>
     // harness's own process (and hold it there after the conversation switched back).
     if !active_block.is_active_and_long_running()
         || active_block.is_agent_monitoring()
-        || active_block.is_agent_view_host_command()
+        || active_block.is_agent_view_command()
     {
         return None;
     }
@@ -6233,7 +6233,7 @@ fn get_running_command(terminal_model: &TerminalModel) -> Option<RunningCommand>
 /// 会得到空字符串导致 `<attached_running_command>` 块为空,模型抱怨"看不到 command_id")。
 fn byop_get_running_command_for_lrc(terminal_model: &TerminalModel) -> Option<RunningCommand> {
     let active_block = terminal_model.block_list().active_block();
-    if !active_block.is_active_and_long_running() || active_block.is_agent_view_host_command() {
+    if !active_block.is_active_and_long_running() || active_block.is_agent_view_command() {
         return None;
     }
     if !active_block.is_agent_in_control_or_tagged_in() {

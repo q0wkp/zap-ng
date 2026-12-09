@@ -445,7 +445,7 @@ fn a_harness_host_command_is_not_a_user_long_running_command() {
                 .lock()
                 .block_list_mut()
                 .active_block_mut()
-                .mark_as_agent_view_host_command();
+                .mark_as_agent_view_command();
         });
 
         let running = {
