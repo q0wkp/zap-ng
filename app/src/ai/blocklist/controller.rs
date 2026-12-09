@@ -30,11 +30,16 @@ use itertools::Itertools;
 use parking_lot::FairMutex;
 use pending_response_streams::PendingResponseStreams;
 pub use slash_command::*;
+use warp_cli::agent::Harness;
 use warp_core::assertions::safe_assert;
-use warp_multi_agent_api::client_action::{Action, UpdateTaskDescription};
+use warp_multi_agent_api::client_action::{
+    Action, AddMessagesToTask, CreateTask, UpdateTaskDescription,
+};
 use warp_multi_agent_api::{ClientAction, Task, ToolType, message};
 use warpui::r#async::{SpawnedFutureHandle, Timer};
-use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
+use warpui::{
+    AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity, WeakViewHandle,
+};
 
 use self::response_stream::{
     PendingTitleGeneration, RecoveryBudget, ResponseStream, ResponseStreamEvent,
@@ -51,7 +56,9 @@ use super::queued_query::{
 };
 use super::{BlocklistAIInputModel, ResponseStreamId, hooks};
 use crate::ai::agent::api::{self, ServerConversationToken};
-use crate::ai::agent::conversation::{AIConversation, AIConversationId, ConversationStatus};
+use crate::ai::agent::conversation::{
+    AIConversation, AIConversationId, ConversationDriver, ConversationStatus,
+};
 use crate::ai::agent::task::TaskId;
 use crate::ai::agent::{
     AIAgentActionResult, AIAgentActionResultType, AIAgentAttachment, AIAgentContext,
@@ -61,6 +68,7 @@ use crate::ai::agent::{
     PassiveSuggestionTrigger, PassiveSuggestionTriggerType, RenderableAIError, RequestCost,
     RequestMetadata, RunningCommand, StaticQueryType, TransientNetworkErrorKind, UserQueryMode,
 };
+use crate::ai::agent_harness::{AgentHarnessModel, HANDOVER_TOKEN_LIMIT};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::api_error::AIApiError;
 use crate::ai::byop_readiness::{
@@ -81,6 +89,7 @@ use crate::persistence::ModelEvent;
 use crate::search::slash_command_menu::static_commands::commands;
 use crate::server::telemetry::TelemetryEvent;
 use crate::terminal::ShellLaunchData;
+use crate::terminal::TerminalView;
 use crate::terminal::model::block::{
     BlockId, CURSOR_MARKER, formatted_terminal_contents_for_input,
 };
@@ -214,6 +223,9 @@ pub enum BlocklistAIControllerEvent {
 
     /// Emitted when the export-to-file slash command is executed.
     ExportConversationToFile { filename: Option<String> },
+
+    /// Puts a prompt that could not be sent back into the agent input.
+    RestorePrompt { text: String },
 }
 
 #[derive(Debug, Clone)]
@@ -375,6 +387,8 @@ pub struct BlocklistAIController {
 
     /// The ID of the terminal surface this controller is associated with.
     terminal_surface_id: EntityId,
+    /// The pane's terminal view, used to host an external agent run in that pane.
+    terminal_view: WeakViewHandle<TerminalView>,
 
     should_refresh_available_llms_on_stream_finish: bool,
 
@@ -388,6 +402,9 @@ pub struct BlocklistAIController {
     /// harness driving it instead of interrupting the terminal.
     external_harness_cancel_sink:
         Option<async_channel::Sender<external_harness::ExternalHarnessCancel>>,
+    /// External harness starts held while ZapNG's own agent compacts the conversation so the
+    /// handover fits. The prompt beside each is sent only after the summary is committed.
+    pending_harness_starts: HashMap<AIConversationId, PendingHarnessStart>,
 
     /// Ambient agent task ID attached to this controller. This is a property of the controller, and not an individual
     /// conversation, because the ambient agent task driver owns the entire Warp window working on a task, and any
@@ -444,6 +461,22 @@ struct PendingByopRequest {
     default_to_follow_up_on_success: bool,
     recovery: RecoveryBudget,
     is_queued_prompt: bool,
+}
+
+/// An external harness start waiting for the compaction that makes its handover fit.
+struct PendingHarnessStart {
+    harness: Harness,
+    /// The agent the conversation was on before the switch, restored when the start fails.
+    previous: Option<Harness>,
+    prompt: String,
+    working_dir: std::path::PathBuf,
+    is_queued_prompt: bool,
+    /// The summary stream this start waits for; `None` only between inserting the entry and
+    /// sending the summary request.
+    summary_stream_id: Option<ResponseStreamId>,
+    /// Completed compactions when the summary was requested, so success can be told apart
+    /// from a failed or cancelled summary.
+    completed_compactions_before: usize,
 }
 
 /// Who cancels a conversation's turn.
@@ -531,6 +564,7 @@ impl BlocklistAIController {
         active_session: ModelHandle<ActiveSession>,
         terminal_model: Arc<FairMutex<TerminalModel>>,
         terminal_surface_id: EntityId,
+        terminal_view: WeakViewHandle<TerminalView>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
         ctx.subscribe_to_model(&action_model, move |me, _, event, ctx| {
@@ -766,11 +800,13 @@ impl BlocklistAIController {
             terminal_model,
             in_flight_response_streams: PendingResponseStreams::new(),
             terminal_surface_id,
+            terminal_view,
             should_refresh_available_llms_on_stream_finish: false,
             shared_session_state: shared_session::SharedSessionState::default(),
             native_prompt_conversation_id: None,
             external_harness_prompt_sink: None,
             external_harness_cancel_sink: None,
+            pending_harness_starts: HashMap::new(),
             ambient_agent_task_id: None,
             attachments_download_dir: None,
             pending_auto_resume_handles: HashMap::new(),
@@ -783,6 +819,465 @@ impl BlocklistAIController {
             byop_overflow_retries: HashSet::new(),
             rewinds_in_progress: HashSet::new(),
         }
+    }
+
+    /// Routes a prompt to the agent the conversation is on, when that agent is not ZapNG's own.
+    ///
+    /// The switch chosen earlier is made current here, at the first prompt after it, never when
+    /// it was chosen. A running external harness receives the prompt over its own follow-up sink;
+    /// otherwise a new run is hosted in the conversation's pane, resuming the agent's earlier
+    /// session there when it has one and handing it the conversation it has not seen.
+    ///
+    /// Returns `true` when the prompt went to an external harness, so the native request path
+    /// must not also send it.
+    fn dispatch_harness_if_due(
+        &mut self,
+        conversation_id: AIConversationId,
+        query: &str,
+        is_queued_prompt: bool,
+        ctx: &mut ModelContext<Self>,
+    ) -> bool {
+        // The prompt that triggered the switch is held while the conversation is compacted. A
+        // prompt that arrives meanwhile joins it rather than replacing it or being lost.
+        if let Some(pending) = self.pending_harness_starts.get_mut(&conversation_id) {
+            if !pending.prompt.is_empty() {
+                pending.prompt.push_str("\n\n");
+            }
+            pending.prompt.push_str(query);
+            return true;
+        }
+
+        let (target, running, previous) =
+            AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+                let previous = model.state(conversation_id, ctx).current();
+                let target = model.activate_for_send(conversation_id, ctx);
+                (target, model.running(conversation_id, ctx), previous)
+            });
+
+        // The switch takes effect here. The run the conversation is leaving must not keep working
+        // on it: close its prompt sink, which lets the ACP turn driver close the session. The
+        // recorded CLI session stays, so switching back can resume it.
+        if let Some(running_harness) = running
+            && running_harness != target
+        {
+            self.end_running_external_run_for_switch(conversation_id, running_harness, ctx);
+        }
+
+        if target == Harness::Oz {
+            AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+                model.note_native_send(conversation_id, ctx);
+            });
+            BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, _ctx| {
+                history.set_driver_for_conversation(conversation_id, ConversationDriver::Native);
+            });
+            return false;
+        }
+
+        if running == Some(target)
+            && let Some(sink) = self.external_harness_prompt_sink.as_ref()
+            && !sink.is_closed()
+            && sink
+                .try_send(external_harness::ExternalHarnessPrompt {
+                    text: query.to_owned(),
+                    attachments: Vec::new(),
+                })
+                .is_ok()
+        {
+            log::info!(
+                "event=prompt_forwarded_to_running_external_harness conversation_id={conversation_id}"
+            );
+            self.emit_external_harness_sent_request(is_queued_prompt, ctx);
+            return true;
+        }
+
+        // The previous turn must be out of the way before a notice or the harness opens its own
+        // exchange.
+        if self.has_active_stream_for_conversation(conversation_id, ctx) {
+            let _ = self.cancel_active_conversation_for_follow_up(conversation_id, ctx);
+        }
+
+        let working_dir = self
+            .active_session
+            .as_ref(ctx)
+            .current_working_directory()
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_default();
+        let handover_context = AgentHarnessModel::as_ref(ctx).handover_for(
+            conversation_id,
+            target,
+            &working_dir,
+            HANDOVER_TOKEN_LIMIT,
+            ctx,
+        );
+        let needs_compaction = handover_context
+            .as_ref()
+            .is_some_and(|handover| handover.compacted);
+
+        // A handover over the budget is compacted first, and the external run starts only after
+        // its summary is committed. Dropping the oldest turns is the fallback for when ZapNG's
+        // own agent has no provider to compact with, or the summary fails.
+        if needs_compaction {
+            let model_id = active_base_model_id(self.terminal_surface_id, ctx);
+            if crate::ai::agent_providers::lookup_byop(ctx, &model_id).is_some() {
+                let completed_before = BlocklistAIHistoryModel::as_ref(ctx)
+                    .conversation(&conversation_id)
+                    .map_or(0, |conversation| {
+                        conversation.compaction_state.completed().len()
+                    });
+                self.pending_harness_starts.insert(
+                    conversation_id,
+                    PendingHarnessStart {
+                        harness: target,
+                        previous,
+                        prompt: query.to_owned(),
+                        working_dir: working_dir.clone(),
+                        is_queued_prompt,
+                        summary_stream_id: None,
+                        completed_compactions_before: completed_before,
+                    },
+                );
+                match self.send_byop_compaction(conversation_id, ctx) {
+                    Ok((_, summary_stream_id)) => {
+                        if let Some(pending) = self.pending_harness_starts.get_mut(&conversation_id)
+                        {
+                            pending.summary_stream_id = Some(summary_stream_id);
+                        }
+                        return true;
+                    }
+                    Err(error) => {
+                        self.pending_harness_starts.remove(&conversation_id);
+                        log::warn!(
+                            "Could not compact before handing conversation {conversation_id} to \
+                             {target}: {error}"
+                        );
+                        self.show_compaction_unavailable(conversation_id, &error.to_string(), ctx);
+                    }
+                }
+            } else {
+                self.show_compaction_unavailable(
+                    conversation_id,
+                    &crate::t!("agent-harness-compaction-no-provider"),
+                    ctx,
+                );
+            }
+        }
+
+        self.start_external_harness(
+            conversation_id,
+            target,
+            previous,
+            query.to_owned(),
+            handover_context.map(|handover| handover.text),
+            working_dir,
+            is_queued_prompt,
+            ctx,
+        )
+    }
+
+    /// Ends the external run the conversation is leaving at the moment the switch takes effect.
+    ///
+    /// Closing its prompt sink is how the driver ends a run: the ACP turn driver stops taking
+    /// follow-ups, closes the session and lets its connection end. The CLI session id stays in
+    /// `harness_sessions`, so switching back resumes it.
+    fn end_running_external_run_for_switch(
+        &mut self,
+        conversation_id: AIConversationId,
+        running_harness: Harness,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        self.release_external_harness_sinks();
+        AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+            model.note_run_ended(conversation_id, running_harness, ctx);
+        });
+        log::info!(
+            "event=external_harness_ended_for_switch conversation_id={conversation_id} harness={running_harness}"
+        );
+    }
+
+    /// Starts the external run now, or reports why it could not start without sending the prompt
+    /// to another agent.
+    #[allow(clippy::too_many_arguments)]
+    fn start_external_harness(
+        &mut self,
+        conversation_id: AIConversationId,
+        target: Harness,
+        previous: Option<Harness>,
+        prompt: String,
+        handover: Option<String>,
+        working_dir: std::path::PathBuf,
+        is_queued_prompt: bool,
+        ctx: &mut ModelContext<Self>,
+    ) -> bool {
+        let Some(terminal_view) = self.terminal_view.upgrade(ctx) else {
+            let error = crate::t!("agent-harness-pane-gone");
+            self.handle_harness_start_failure(
+                conversation_id,
+                target,
+                previous,
+                &prompt,
+                &error,
+                ctx,
+            );
+            return true;
+        };
+
+        let start = AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+            model.start_run(
+                conversation_id,
+                target,
+                prompt.clone(),
+                handover,
+                working_dir,
+                terminal_view,
+                ctx,
+            )
+        });
+        match start {
+            Ok(()) => {
+                self.emit_external_harness_sent_request(is_queued_prompt, ctx);
+            }
+            Err(error) => {
+                self.handle_harness_start_failure(
+                    conversation_id,
+                    target,
+                    previous,
+                    &prompt,
+                    &error,
+                    ctx,
+                );
+            }
+        }
+        true
+    }
+
+    /// Shows a failed external start in the conversation, leaves the conversation on its previous
+    /// agent, and puts the prompt back in the agent input.
+    fn handle_harness_start_failure(
+        &mut self,
+        conversation_id: AIConversationId,
+        target: Harness,
+        previous: Option<Harness>,
+        prompt: &str,
+        error: &str,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        log::warn!("Could not start {target} for conversation {conversation_id}: {error}");
+        AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+            model.note_switch_failed(conversation_id, previous, ctx);
+        });
+        let previous = previous.unwrap_or(Harness::Oz);
+        let text = crate::t!(
+            "agent-harness-start-failed",
+            harness = target.display_name(),
+            error = error,
+            agent = previous.display_name()
+        );
+        self.append_conversation_notice(conversation_id, text, ctx);
+        ctx.emit(BlocklistAIControllerEvent::RestorePrompt {
+            text: prompt.to_owned(),
+        });
+    }
+
+    /// Tells the conversation why the handover could not be compacted and the oldest turns were
+    /// left out instead.
+    fn show_compaction_unavailable(
+        &mut self,
+        conversation_id: AIConversationId,
+        reason: &str,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let text = crate::t!("agent-harness-compaction-skipped", reason = reason);
+        self.append_conversation_notice(conversation_id, text, ctx);
+    }
+
+    /// Appends a finished, agent-authored notice to the conversation. It is an AgentOutput, not
+    /// a user query or an error block: it does not become part of the next request's input and
+    /// the prompt that failed is still the user's to send again.
+    fn append_conversation_notice(
+        &mut self,
+        conversation_id: AIConversationId,
+        text: String,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        if text.trim().is_empty() {
+            return;
+        }
+        let Some((root_task_id, conversation_token, task_is_initialized)) =
+            BlocklistAIHistoryModel::as_ref(ctx)
+                .conversation(&conversation_id)
+                .map(|conversation| {
+                    let root_task_id = conversation.get_root_task_id().clone();
+                    (
+                        root_task_id.clone(),
+                        conversation
+                            .server_conversation_token()
+                            .map(|token| token.as_str().to_string())
+                            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+                        conversation
+                            .get_task(&root_task_id)
+                            .and_then(|task| task.source())
+                            .is_some(),
+                    )
+                })
+        else {
+            log::warn!("Cannot show a notice in missing conversation {conversation_id}");
+            return;
+        };
+        let request_input = RequestInput::for_task(
+            Vec::new(),
+            root_task_id.clone(),
+            &self.active_session,
+            self.get_current_response_initiator(),
+            conversation_id,
+            self.terminal_surface_id,
+            ctx,
+        );
+        let stream_id = ResponseStreamId::new_local();
+        let skill_path_origin =
+            SessionContext::from_session(self.active_session.as_ref(ctx), ctx).skill_path_origin();
+
+        let appended = BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+            history.update_conversation_for_new_request_input(
+                request_input,
+                stream_id.clone(),
+                self.terminal_surface_id,
+                ctx,
+            )
+        });
+        if let Err(error) = appended {
+            log::warn!(
+                "Could not open a notice exchange in conversation {conversation_id}: {error}"
+            );
+            return;
+        }
+        let init = warp_multi_agent_api::response_event::StreamInit {
+            conversation_id: conversation_token,
+            request_id: uuid::Uuid::new_v4().to_string(),
+            run_id: String::new(),
+        };
+        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+            history.initialize_output_for_response_stream(
+                &stream_id,
+                conversation_id,
+                self.terminal_surface_id,
+                init,
+                ctx,
+            );
+        });
+
+        let notice = warp_multi_agent_api::Message {
+            fetched_memories: Vec::new(),
+            id: uuid::Uuid::new_v4().to_string(),
+            task_id: root_task_id.to_string(),
+            server_message_data: String::new(),
+            citations: Vec::new(),
+            message: Some(message::Message::AgentOutput(message::AgentOutput { text })),
+            request_id: format!("notice:{}", uuid::Uuid::new_v4()),
+            timestamp: Some(prost_types::Timestamp::from(std::time::SystemTime::now())),
+        };
+        let mut actions = Vec::new();
+        if !task_is_initialized {
+            actions.push(ClientAction {
+                action: Some(Action::CreateTask(CreateTask {
+                    task: Some(warp_multi_agent_api::Task {
+                        id: root_task_id.to_string(),
+                        ..Default::default()
+                    }),
+                })),
+            });
+        }
+        actions.push(ClientAction {
+            action: Some(Action::AddMessagesToTask(AddMessagesToTask {
+                task_id: root_task_id.to_string(),
+                messages: vec![notice],
+            })),
+        });
+        let applied = BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+            history.apply_client_actions(
+                &stream_id,
+                actions,
+                conversation_id,
+                self.terminal_surface_id,
+                &skill_path_origin,
+                ctx,
+            )
+        });
+        if let Err(error) = applied {
+            log::warn!("Could not write a notice in conversation {conversation_id}: {error}");
+            return;
+        }
+        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+            history.mark_response_stream_completed_successfully(
+                &stream_id,
+                conversation_id,
+                self.terminal_surface_id,
+                ctx,
+            );
+        });
+    }
+
+    /// Resumes a held external start once the summary stream for its handover has ended.
+    fn resume_pending_harness_start(
+        &mut self,
+        conversation_id: AIConversationId,
+        stream_id: &ResponseStreamId,
+        cancelled: bool,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(pending) = self.pending_harness_starts.remove(&conversation_id) else {
+            return;
+        };
+        if pending.summary_stream_id.as_ref() != Some(stream_id) {
+            self.pending_harness_starts.insert(conversation_id, pending);
+            return;
+        }
+        let completed = BlocklistAIHistoryModel::as_ref(ctx)
+            .conversation(&conversation_id)
+            .map_or(0, |conversation| {
+                conversation.compaction_state.completed().len()
+            });
+        let summary_committed = !cancelled && completed > pending.completed_compactions_before;
+        let handover = AgentHarnessModel::as_ref(ctx)
+            .handover_for(
+                conversation_id,
+                pending.harness,
+                &pending.working_dir,
+                HANDOVER_TOKEN_LIMIT,
+                ctx,
+            )
+            .map(|handover| handover.text);
+        if !summary_committed {
+            self.show_compaction_unavailable(
+                conversation_id,
+                &crate::t!("agent-harness-compaction-failed"),
+                ctx,
+            );
+        }
+        self.start_external_harness(
+            conversation_id,
+            pending.harness,
+            pending.previous,
+            pending.prompt,
+            handover,
+            pending.working_dir,
+            pending.is_queued_prompt,
+            ctx,
+        );
+    }
+
+    fn emit_external_harness_sent_request(
+        &self,
+        is_queued_prompt: bool,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let model_id = active_base_model_id(self.terminal_surface_id, ctx);
+        ctx.emit(BlocklistAIControllerEvent::SentRequest {
+            contains_user_query: true,
+            is_queued_prompt,
+            model_id,
+            stream_id: ResponseStreamId::new_local(),
+        });
     }
 
     /// Internal method to send a query to the AI model. External callers should use either
@@ -857,6 +1352,14 @@ impl BlocklistAIController {
                 conversation_id_override,
                 ctx,
             );
+            return;
+        }
+
+        // A conversation switched to an external agent takes effect here, on the first prompt
+        // after the choice, including a queued prompt that fires now.
+        if !is_hook_follow_up
+            && self.dispatch_harness_if_due(conversation_id, &query, is_queued_prompt, ctx)
+        {
             return;
         }
 
@@ -5087,6 +5590,12 @@ impl BlocklistAIController {
                     cancellation.is_some(),
                     ctx,
                 );
+                self.resume_pending_harness_start(
+                    conversation_id,
+                    &stream_id,
+                    cancellation.is_some(),
+                    ctx,
+                );
                 // ZapNG(Phase 3c A1):删除
                 // `AIRequestUsageModel::refresh_request_usage_async` 与
                 // `maybe_refresh_ai_overages` 调用。两者本质都是服务端计量同步 RPC，
@@ -5571,3 +6080,7 @@ fn byop_get_running_command_for_lrc(terminal_model: &TerminalModel) -> Option<Ru
         is_alt_screen_active,
     })
 }
+
+#[cfg(test)]
+#[path = "controller/harness_switch_tests.rs"]
+mod harness_switch_tests;

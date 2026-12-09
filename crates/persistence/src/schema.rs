@@ -196,6 +196,7 @@ diesel::table! {
         session_id -> Text,
         working_directory -> Text,
         last_modified_at -> Timestamp,
+        last_seen_exchange_count -> Integer,
     }
 }
 

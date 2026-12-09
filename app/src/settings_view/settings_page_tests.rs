@@ -104,9 +104,10 @@ fn synonyms_map_words_and_their_beginnings_to_english_terms() {
 #[test]
 fn chinese_queries_find_settings_by_their_shown_names() {
     App::test((), |app| async move {
-        crate::i18n::init(Some("zh-CN"));
-        // Tests share the process-wide loader when not run one per process: switch it to
-        // Chinese for this test only, and back to English at the end.
+        // Initialize in English first: `init` is once per process, and this test must not decide
+        // the locale for every other test when it happens to run first. Then switch to Chinese
+        // for this test only, holding the locale lock until it is back in English.
+        crate::i18n::init(Some("en"));
         crate::i18n::set_locale("zh-CN");
         app.add_singleton_model(|_| Appearance::mock());
         app.read(|ctx| {

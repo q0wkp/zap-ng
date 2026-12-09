@@ -90,6 +90,9 @@ pub fn initialize_settings_for_tests_with_mode_and_headlessness(
 
     AccessibilitySettings::register(app);
     app.update(AISettings::register_and_subscribe_to_events);
+    // Agent selection state is read by the agent input, footer, and banner; register it with the
+    // settings so every test app that has AI settings also has it.
+    app.add_singleton_model(|_| crate::ai::agent_harness::AgentHarnessModel::new());
     AliasExpansionSettings::register(app);
     AliasPreviewSettings::register(app);
     // ZapNG Wave 7-3:`AmbientAgentSettings` 随 ambient-agent UI 子系统物理删。

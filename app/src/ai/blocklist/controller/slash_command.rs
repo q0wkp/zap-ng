@@ -19,6 +19,7 @@ use crate::ai::agent::{
     AIAgentAttachment, AIAgentContext, AIAgentInput, CloneRepositoryURL, EntrypointType,
     InvokeSkillUserQuery, RequestMetadata, UserQueryMode,
 };
+use crate::ai::agent_harness::AgentHarnessChoice;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::context_model::{
     BlocklistAIContextModel, PendingAttachment, PendingFile,
@@ -51,6 +52,10 @@ pub enum SlashCommandRequest {
         skill: ai::skills::ParsedSkill,
         user_query: Option<String>,
     },
+    /// Switch the conversation's agent. `None` means the command named no agent.
+    Harness {
+        choice: Option<AgentHarnessChoice>,
+    },
 }
 
 impl SlashCommandRequest {
@@ -66,6 +71,18 @@ impl SlashCommandRequest {
         {
             return Some(Self::InitProjectRules {
                 arguments: Some(arguments.to_string()),
+            });
+        }
+
+        if query == commands::HARNESS_NAME {
+            return Some(Self::Harness { choice: None });
+        }
+        if let Some(argument) = query
+            .strip_prefix(commands::HARNESS_NAME)
+            .and_then(|rest| rest.strip_prefix(' '))
+        {
+            return Some(Self::Harness {
+                choice: AgentHarnessChoice::parse(argument),
             });
         }
 
@@ -87,6 +104,18 @@ impl SlashCommandRequest {
         conversation_id_override: Option<AIConversationId>,
         ctx: &mut ModelContext<BlocklistAIController>,
     ) {
+        if let Self::Harness { choice } = self {
+            if let Some(choice) = choice
+                && let Some(conversation_id) = controller
+                    .context_model
+                    .as_ref(ctx)
+                    .selected_conversation_id(ctx)
+            {
+                crate::ai::agent_harness::AgentHarnessModel::handle(ctx)
+                    .update(ctx, |model, ctx| model.select(conversation_id, choice, ctx));
+            }
+            return;
+        }
         let is_queued_prompt = queued_query_id.is_some();
         // A fired queued prompt carries the conversation it was queued on; use it directly
         // instead of re-deriving from the current UI selection (which may point at a different
@@ -223,7 +252,7 @@ impl SlashCommandRequest {
         app: &AppContext,
     ) -> Option<AIConversationId> {
         match self {
-            Self::Summarize { .. } | Self::InvokeSkill { .. } => controller
+            Self::Summarize { .. } | Self::InvokeSkill { .. } | Self::Harness { .. } => controller
                 .context_model
                 .as_ref(app)
                 .selected_conversation_id(app),
@@ -266,6 +295,7 @@ impl SlashCommandRequest {
                     overflow,
                 }]
             }
+            SlashCommandRequest::Harness { .. } => Vec::new(),
             SlashCommandRequest::InvokeSkill { skill, user_query } => {
                 let user_query = if FeatureFlag::SkillArguments.is_enabled() {
                     let query = user_query
@@ -298,7 +328,8 @@ impl SlashCommandRequest {
             SlashCommandRequest::InitProjectRules { .. } => EntrypointType::InitProjectRules,
             SlashCommandRequest::CreateNewProject { .. }
             | SlashCommandRequest::Summarize { .. }
-            | SlashCommandRequest::InvokeSkill { .. } => EntrypointType::UserInitiated,
+            | SlashCommandRequest::InvokeSkill { .. }
+            | SlashCommandRequest::Harness { .. } => EntrypointType::UserInitiated,
         }
     }
 }

@@ -49,6 +49,7 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "byop.compaction.threshold_ratio",
     ),
     // The agent's interface.
+    ("agents.warp_agent.default_agent", "agent.default_agent"),
     (
         "agents.warp_agent.appearance.hide_completed_tool_cards",
         "agent.appearance.hide_completed_tool_cards",

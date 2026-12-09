@@ -1737,6 +1737,7 @@ pub struct Input {
     host_selector: Option<ViewHandle<HostSelector>>,
 
     prompt_suggestions_view: ViewHandle<PromptSuggestionsView>,
+    harness_prompt_view: ViewHandle<crate::ai::blocklist::agent_view::HarnessPromptView>,
 
     inline_slash_commands_view: ViewHandle<InlineSlashCommandView>,
     slash_command_data_source: ModelHandle<GuiSlashCommandDataSource>,
@@ -2932,6 +2933,14 @@ impl Input {
                     log::warn!("Export to file is not supported on WASM");
                 }
             }
+            BlocklistAIControllerEvent::RestorePrompt { text } => {
+                // An external agent that could not start leaves the prompt the user sent back
+                // in the input, so it can be sent again without retyping it.
+                me.editor.update(ctx, |editor, ctx| {
+                    editor.set_buffer_text(text, ctx);
+                });
+                ctx.notify();
+            }
             _ => {}
         });
 
@@ -3134,6 +3143,9 @@ impl Input {
 
         let prompt_suggestions_view =
             ctx.add_view(|ctx| PromptSuggestionsView::new(ai_input_model.clone(), ctx));
+        let harness_prompt_view = ctx.add_typed_action_view(|ctx| {
+            crate::ai::blocklist::agent_view::HarnessPromptView::new(terminal_view_id, ctx)
+        });
 
         let slash_command_data_source = ctx.add_model(|ctx| {
             GuiSlashCommandDataSource::new(
@@ -3452,6 +3464,7 @@ impl Input {
             attachment_chips: Default::default(),
             is_processing_attached_images: false,
             prompt_suggestions_view,
+            harness_prompt_view,
             slash_command_model,
             inline_slash_commands_view,
             inline_conversation_menu_view,
@@ -14379,22 +14392,35 @@ impl Input {
         input_mode: InputMode,
         is_compact_mode: bool,
     ) -> Option<Box<dyn Element>> {
-        if let Some(prompt_suggestions_banner_state) = &self.prompt_suggestions_banner_state {
-            if prompt_suggestions_banner_state.should_hide {
-                return None;
-            }
+        let mut banners = Flex::column();
+        let mut has_banner = false;
 
-            let prompt_suggestions_banner = ChildView::new(&self.prompt_suggestions_view).finish();
-
-            Some(self.apply_input_banner_padding(
-                prompt_suggestions_banner,
-                is_compact_mode,
-                input_mode,
-                app,
-            ))
-        } else {
-            None
+        // The agent picker and the pending-switch warning live next to the input in agent view.
+        let conversation_id = crate::ai::blocklist::BlocklistAIHistoryModel::as_ref(app)
+            .active_conversation_id(self.terminal_view_id);
+        if let Some(conversation_id) = conversation_id
+            && let Some(state) = crate::ai::agent_harness::AgentHarnessModel::as_ref(app)
+                .state_if_initialized(conversation_id)
+            && (state.is_asking() || state.is_banner_visible())
+        {
+            banners.add_child(
+                Container::new(ChildView::new(&self.harness_prompt_view).finish())
+                    .with_margin_bottom(spacing::UDI_CHIP_MARGIN)
+                    .finish(),
+            );
+            has_banner = true;
         }
+
+        if let Some(prompt_suggestions_banner_state) = &self.prompt_suggestions_banner_state
+            && !prompt_suggestions_banner_state.should_hide
+        {
+            banners.add_child(ChildView::new(&self.prompt_suggestions_view).finish());
+            has_banner = true;
+        }
+
+        has_banner.then(|| {
+            self.apply_input_banner_padding(banners.finish(), is_compact_mode, input_mode, app)
+        })
     }
 
     fn render_attachment_chips(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {

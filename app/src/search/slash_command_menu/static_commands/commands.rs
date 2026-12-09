@@ -229,6 +229,17 @@ pub static MODEL: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
     argument: None,
 });
 
+pub const HARNESS_NAME: &str = "/harness";
+
+pub static HARNESS: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
+    name: HARNESS_NAME,
+    description: t_static!("slash-cmd-harness-desc"),
+    icon_path: "bundled/svg/warp-3.svg",
+    availability: Availability::AGENT_VIEW | Availability::AI_ENABLED,
+    auto_enter_ai_mode: true,
+    argument: Some(Argument::required().with_hint_text(t_static!("slash-cmd-harness-hint"))),
+});
+
 pub static PROFILE: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
     name: "/profile",
     description: t_static!("slash-cmd-profile-desc"),
@@ -449,6 +460,7 @@ fn all_commands() -> Vec<StaticCommand> {
         CONVERSATIONS.clone(),
         EXPORT_TO_CLIPBOARD.clone(),
         MODEL.clone(),
+        HARNESS.clone(),
     ];
 
     if FeatureFlag::LocalDockerSandbox.is_enabled() {

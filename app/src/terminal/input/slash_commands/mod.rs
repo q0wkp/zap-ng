@@ -776,6 +776,41 @@ impl Input {
                 // Open the skill selector menu for invocation - skill command will be inserted into buffer
                 self.open_invoke_skill_selector(ctx);
             }
+            _ if command.name == commands::HARNESS.name => {
+                let Some(conversation_id) = self
+                    .ai_context_model
+                    .as_ref(ctx)
+                    .selected_conversation_id(ctx)
+                else {
+                    show_error_toast(
+                        crate::t!(
+                            "terminal-slash-requires-active-conversation",
+                            command = "/harness"
+                        ),
+                        ctx,
+                    );
+                    return true;
+                };
+                let Some(argument) = argument.map(|argument| argument.trim()) else {
+                    self.agent_input_footer.update(ctx, |footer, ctx| {
+                        footer.open_harness_selector(ctx);
+                    });
+                    return true;
+                };
+                if argument.is_empty() {
+                    self.agent_input_footer.update(ctx, |footer, ctx| {
+                        footer.open_harness_selector(ctx);
+                    });
+                    return true;
+                }
+                let Some(choice) = crate::ai::agent_harness::AgentHarnessChoice::parse(argument)
+                else {
+                    show_error_toast(crate::t!("agent-harness-command-invalid"), ctx);
+                    return true;
+                };
+                crate::ai::agent_harness::AgentHarnessModel::handle(ctx)
+                    .update(ctx, |model, ctx| model.select(conversation_id, choice, ctx));
+            }
             _ if command.name == commands::MODEL.name => {
                 if trigger.is_keybinding() {
                     // A keybinding may carry a pre-existing prompt in the buffer; open

@@ -155,12 +155,12 @@ fn default_adapter(
         args: &[],
     };
     Some(match harness {
-        // The launcher the agent packages put on `PATH` pins the adapter version, so it wins
-        // over a globally installed copy of the upstream npm package.
+        // The ACP organisation's package installs `claude-agent-acp`; the older launcher name
+        // stays as an alternate so an existing install keeps working.
         Harness::Claude => (
             DefaultAdapter {
-                preferred: "claude-code-acp",
-                alternates: &["claude-agent-acp"],
+                preferred: "claude-agent-acp",
+                alternates: &["claude-code-acp"],
                 ..NONE
             },
             Some(&ClaudeHarness),

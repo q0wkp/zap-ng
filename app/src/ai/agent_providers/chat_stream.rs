@@ -2560,7 +2560,7 @@ fn ensure_ends_with_user(messages: &mut Vec<ChatMessage>) {
 /// 反向: 把内部 `tool_call::Tool` variant 序列化成 (function name, arguments JSON Value)
 /// 用于多轮历史回放。这里的 (name, args) 必须与 `tools::REGISTRY` 中各 tool 的 `name`
 /// 与 `from_args` 期望的 schema 严格对齐。
-fn serialize_outgoing_tool_call(
+pub(crate) fn serialize_outgoing_tool_call(
     tc: &api::message::ToolCall,
     mcp_ctx: Option<&crate::ai::agent::MCPContext>,
     server_message_data: &str,
@@ -9213,6 +9213,79 @@ mod prefix_stability_tests {
         assert!(
             String::from_utf8_lossy(summary_segments.last().unwrap())
                 .contains("You are now acting as a compaction engine")
+        );
+    }
+
+    /// A conversation that runs an external agent for a while and then comes back to ZapNG's own
+    /// agent keeps every earlier request as a prefix of the later ones: the external turns are
+    /// appended to the same history and the prefix through them is reused.
+    #[test]
+    fn a_switch_to_an_external_agent_and_back_keeps_the_prefix() {
+        let mut messages: Vec<api::Message> = Vec::new();
+        let mut state = byop_compaction::state::CompactionState::default();
+
+        let request1 = {
+            let mut p = params(
+                vec![user_input("find the flaky test", "/repo", 1)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, None);
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-1",
+            "find the flaky test".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-1",
+            "Looking.".to_owned(),
+        ));
+        let after_request1 = messages.last().unwrap().id.clone();
+
+        let request2 = {
+            let mut p = params(
+                vec![user_input("ask Claude Code next", "/repo", 1)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, Some(after_request1));
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-2",
+            "ask Claude Code next".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-claude",
+            "Claude Code changed the test.".to_owned(),
+        ));
+        let after_claude = messages.last().unwrap().id.clone();
+
+        // ZapNG's own agent is sent the next turn after the external agent ran. Its request
+        // starts with the earlier requests and includes the external exchange.
+        let request3 = {
+            let mut p = params(
+                vec![user_input("what changed?", "/repo", 1)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, Some(after_claude));
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+
+        assert_starts_with(&request1, &request2, "oz-1 -> oz-2");
+        assert_starts_with(&request2, &request3, "oz-2 -> oz-after-external");
+        let request3_text = String::from_utf8_lossy(&flatten(&segments(&request3)).0).into_owned();
+        assert!(
+            request3_text.contains("Claude Code changed the test."),
+            "the external turn did not reach ZapNG's request builder"
         );
     }
 }

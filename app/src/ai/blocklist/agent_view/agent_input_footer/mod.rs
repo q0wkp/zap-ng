@@ -6,6 +6,7 @@
 
 pub(super) mod chips;
 pub mod editor;
+mod harness_selector;
 // ZapNG Wave 7-3:`environment_selector` was removed with the hosted-mode footer.
 mod reasoning_depth_selector;
 pub mod toolbar_item;
@@ -52,6 +53,7 @@ use warpui::{
 
 // ZapNG Wave 7-3:`EnvironmentSelector` / `EnvironmentSelectorEvent` re-export was removed
 // with the hosted-mode footer.
+use self::harness_selector::HarnessSelector;
 pub(crate) use self::reasoning_depth_selector::{
     ReasoningDepthSelector, ReasoningDepthSelectorEvent,
 };
@@ -176,6 +178,7 @@ pub struct AgentInputFooter {
     file_button: ViewHandle<ActionButton>,
     context_window_button: ViewHandle<ActionButton>,
     model_selector: ViewHandle<ProfileModelSelector>,
+    harness_selector: ViewHandle<HarnessSelector>,
     // ZapNG Wave 7-3:`environment_selector` field was removed with the hosted-mode footer.
     reasoning_depth_selector: ViewHandle<ReasoningDepthSelector>,
     prompt_alert: ViewHandle<PromptAlertView>,
@@ -571,6 +574,10 @@ impl AgentInputFooter {
             me.handle_profile_model_selector_event(event, ctx);
         });
 
+        let harness_selector = ctx.add_typed_action_view(|ctx| {
+            HarnessSelector::new(menu_positioning_provider.clone(), terminal_view_id, ctx)
+        });
+
         // ZapNG Wave 7-3:`EnvironmentSelector` 初始化 + 订阅 + ambient_agent
         // Status rerender subscription was removed with the hosted-mode footer.
 
@@ -693,6 +700,7 @@ impl AgentInputFooter {
             plugin_chip_ready: false,
             context_window_button,
             model_selector: profile_model_selector_full,
+            harness_selector,
             // ZapNG Wave 7-3:`environment_selector` field init was removed with hosted-mode UI.
             // 子系统物理删。
             reasoning_depth_selector,
@@ -727,6 +735,13 @@ impl AgentInputFooter {
         // Chips will be rebuilt on the next GitRepoStatusEvent::MetadataChanged.
         // Notify to ensure any existing chips reflect the change.
         ctx.notify();
+    }
+
+    /// Opens the harness selector's menu; `/harness` with no argument completes the names this
+    /// way instead of inventing a second inline menu.
+    pub fn open_harness_selector(&mut self, ctx: &mut ViewContext<Self>) {
+        self.harness_selector
+            .update(ctx, |selector, ctx| selector.open(ctx));
     }
 
     pub fn is_v2_model_selector_open(&self, app: &AppContext) -> bool {
@@ -1848,6 +1863,8 @@ impl View for AgentInputFooter {
                 }
             }
         }
+        right_buttons.add_child(ChildView::new(&self.harness_selector).finish());
+
         // The zmx session the terminal is in, last of all the controls.
         if let Some(zmx_chip) = zmx_chip::for_terminal(
             &terminal_model,

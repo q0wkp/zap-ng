@@ -104,6 +104,7 @@ impl ThirdPartyHarness for ClaudeHarness {
         working_dir: &Path,
         _resume_record: Option<&crate::persistence::HarnessSessionRecord>,
         _resume_requested: bool,
+        _conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
         task_id: Option<AmbientAgentTaskId>,
         agent_event_stream_client: Arc<dyn AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,

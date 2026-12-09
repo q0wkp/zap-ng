@@ -11,7 +11,7 @@ cfg_if::cfg_if! {
         pub mod agent;
         mod block_list;
         pub mod harness_sessions;
-        pub use harness_sessions::read_harness_session;
+        pub use harness_sessions::{read_harness_session, read_harness_session_for};
         mod sqlite;
         pub mod commands;
     }
@@ -321,6 +321,10 @@ pub struct HarnessSessionRecord {
     pub session_id: String,
     /// The directory the session was started in; a reopened session is only valid there.
     pub working_directory: PathBuf,
+    /// How many exchanges the conversation had when the session last ran. The exchanges before
+    /// this count are already in the agent's own history, so a resumed run is handed only the
+    /// ones after it.
+    pub last_seen_exchange_count: usize,
 }
 
 #[derive(Debug)]

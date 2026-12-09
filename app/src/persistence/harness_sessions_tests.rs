@@ -10,7 +10,10 @@ use persistence::MIGRATIONS;
 use tempfile::TempDir;
 use warp_cli::agent::Harness;
 
-use super::{delete_harness_session, read_harness_session_with_connection, upsert_harness_session};
+use super::{
+    delete_harness_session, read_harness_session_for_harness_with_connection,
+    read_harness_session_with_connection, upsert_harness_session,
+};
 use crate::ai::agent::conversation::AIConversationId;
 use crate::persistence::{HarnessSessionRecord, establish_ro_connection};
 
@@ -30,6 +33,7 @@ fn record(conversation_id: AIConversationId, session_id: &str) -> HarnessSession
         harness: Harness::Claude,
         session_id: session_id.to_owned(),
         working_directory: PathBuf::from("/tmp/project"),
+        last_seen_exchange_count: 0,
     }
 }
 
@@ -53,7 +57,7 @@ fn record_round_trips_after_a_restart() {
 }
 
 #[test]
-fn a_new_session_replaces_the_record() {
+fn each_agent_keeps_its_own_session_record() {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join("zapng.sqlite");
     let mut conn = migrated_connection(&path);
@@ -65,11 +69,20 @@ fn a_new_session_replaces_the_record() {
     second.working_directory = PathBuf::from("/tmp/other");
     upsert_harness_session(&mut conn, &second).expect("replace record");
 
+    // One record per agent: the two agents keep their own sessions in the same conversation.
     let stored =
         read_harness_session_with_connection(&mut conn, conversation_id).expect("record exists");
     assert_eq!(stored, second);
+    assert_eq!(
+        read_harness_session_for_harness_with_connection(
+            &mut conn,
+            conversation_id,
+            Harness::Claude
+        ),
+        Some(record(conversation_id, "sess_first"))
+    );
     let count: i64 = subquery_count(&mut conn);
-    assert_eq!(count, 1, "one record per conversation");
+    assert_eq!(count, 2, "one record per agent in a conversation");
 }
 
 fn subquery_count(conn: &mut SqliteConnection) -> i64 {
