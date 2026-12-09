@@ -434,6 +434,8 @@ impl TurnHost for RecordingHost {
             stream_id,
             request_id,
             conversation_id: crate::ai::agent::conversation::AIConversationId::new(),
+            root_task_id: "root-task".to_owned(),
+            needs_create_task: false,
         })
     }
 

@@ -20,6 +20,13 @@ pub(crate) struct ExternalHarnessTurn {
     pub request_id: String,
     /// The native conversation the turn renders into.
     pub conversation_id: AIConversationId,
+    /// The conversation's root task, which the harness's messages belong to unless they create
+    /// a new task.
+    pub root_task_id: String,
+    /// Whether that root task is still optimistic, so the harness must upgrade it with a
+    /// `CreateTask` action. A conversation ZapNG's own agent already ran in has a server-created
+    /// root task, and creating another one there would replace it.
+    pub needs_create_task: bool,
 }
 
 /// A prompt relayed to the external harness driving a native conversation.
@@ -166,17 +173,22 @@ impl BlocklistAIController {
         ctx: &mut ModelContext<Self>,
     ) -> Result<ExternalHarnessTurn, UpdateHistoryError> {
         let history = BlocklistAIHistoryModel::handle(ctx);
-        let (conversation_token, root_task_id) = {
+        let (conversation_token, root_task_id, needs_create_task) = {
             let conversation = history
                 .as_ref(ctx)
                 .conversation(&conversation_id)
                 .ok_or(UpdateHistoryError::ConversationNotFound(conversation_id))?;
+            let root_task_id = conversation.get_root_task_id().clone();
+            let needs_create_task = conversation
+                .get_task(&root_task_id)
+                .is_none_or(|task| task.source().is_none());
             (
                 conversation
                     .server_conversation_token()
                     .map(|token| token.as_str().to_string())
                     .unwrap_or_else(|| Uuid::new_v4().to_string()),
-                conversation.get_root_task_id().clone(),
+                root_task_id,
+                needs_create_task,
             )
         };
         let request_id = Uuid::new_v4().to_string();
@@ -189,7 +201,7 @@ impl BlocklistAIController {
 
         let request_input = RequestInput::for_task(
             vec![],
-            root_task_id,
+            root_task_id.clone(),
             &self.active_session,
             self.get_current_response_initiator(),
             conversation_id,
@@ -231,6 +243,8 @@ impl BlocklistAIController {
             stream_id,
             request_id,
             conversation_id,
+            root_task_id: root_task_id.to_string(),
+            needs_create_task,
         })
     }
 

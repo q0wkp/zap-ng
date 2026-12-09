@@ -114,7 +114,7 @@ fn a_notice_is_an_agent_output_message() {
 
 #[test]
 fn initial_actions_create_task_then_echo_user_query() {
-    let actions = mapper().initial_actions("hello");
+    let actions = mapper().initial_actions("hello", true);
     assert_eq!(actions.len(), 2);
     let Some(Action::CreateTask(create)) = &actions[0].action else {
         panic!("expected CreateTask");
@@ -124,6 +124,22 @@ fn initial_actions_create_task_then_echo_user_query() {
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0].task_id, "task-1");
     assert_eq!(messages[0].request_id, "req-1");
+    match &messages[0].message {
+        Some(MessageKind::UserQuery(query)) => assert_eq!(query.query, "hello"),
+        other => panic!("expected UserQuery, got {other:?}"),
+    }
+}
+
+#[test]
+fn initial_actions_join_an_existing_task_without_creating_one() {
+    // ZapNG's own agent already upgraded the conversation's root task. A harness joining it
+    // must not send `CreateTask`: that would remove the server-created root task and leave the
+    // conversation with no task, losing every earlier exchange.
+    let actions = mapper().initial_actions("hello", false);
+    assert_eq!(actions.len(), 1);
+    let messages = added_messages(&actions[0]);
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].task_id, "task-1");
     match &messages[0].message {
         Some(MessageKind::UserQuery(query)) => assert_eq!(query.query, "hello"),
         other => panic!("expected UserQuery, got {other:?}"),
