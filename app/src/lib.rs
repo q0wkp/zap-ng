@@ -1653,6 +1653,7 @@ pub(crate) fn initialize_app(
     // Per-conversation queued prompts. Registered after the history model
     // since it subscribes to history events for cleanup.
     ctx.add_singleton_model(ai::blocklist::QueuedQueryModel::new);
+    ctx.add_singleton_model(|_| ai::agent_harness::AgentHarnessModel::new());
     ctx.add_singleton_model(|_| CLIAgentSessionsModel::new());
     ctx.add_singleton_model(BlocklistAIPermissions::new);
     // The hook runtime reads the registry handle, so the registry is registered first.

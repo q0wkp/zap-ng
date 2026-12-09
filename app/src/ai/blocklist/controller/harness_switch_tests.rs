@@ -1,0 +1,202 @@
+use warpui::{App, AppContext};
+
+use super::*;
+use crate::ai::agent_harness::{AgentHarnessChoice, AgentHarnessModel};
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
+
+fn initialize_app(app: &mut App) {
+    initialize_app_for_terminal_view(app);
+    let global_resource_handles = crate::GlobalResourceHandles::mock(app);
+    app.add_singleton_model(|_| crate::GlobalResourceHandlesProvider::new(global_resource_handles));
+}
+
+fn conversation_output(ctx: &AppContext, conversation_id: AIConversationId) -> String {
+    BlocklistAIHistoryModel::as_ref(ctx)
+        .conversation(&conversation_id)
+        .and_then(|conversation| conversation.latest_exchange())
+        .map(|exchange| exchange.format_output_for_copy(None))
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_failed_start_is_shown_and_leaves_the_conversation_on_its_agent() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let conversation_id = terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.bind_native_prompt_conversation(None, ctx)
+            })
+        });
+        let input = terminal.read(&app, |terminal, _| terminal.input().clone());
+
+        terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+                    model.select(conversation_id, AgentHarnessChoice::Claude, ctx);
+                });
+                controller.handle_harness_start_failure(
+                    conversation_id,
+                    Harness::Claude,
+                    Some(Harness::Oz),
+                    "the prompt the user typed",
+                    "the adapter is missing",
+                    ctx,
+                );
+            });
+        });
+
+        let output = app.read(|ctx| conversation_output(ctx, conversation_id));
+        assert!(
+            output.contains("Could not start Claude Code"),
+            "the failure is not in the conversation: {output}"
+        );
+        assert!(output.contains("the adapter is missing"), "{output}");
+        assert!(output.contains("ZapNG Agent"), "{output}");
+
+        app.read(|ctx| {
+            let state = AgentHarnessModel::as_ref(ctx)
+                .state_if_initialized(conversation_id)
+                .expect("selection state");
+            assert_eq!(state.current(), Some(Harness::Oz));
+            assert_eq!(state.pending(), None);
+            assert_eq!(state.running(), None);
+        });
+
+        let buffer = input.read(&app, |input, ctx| input.buffer_text(ctx).to_owned());
+        assert_eq!(buffer, "the prompt the user typed");
+    });
+}
+
+#[test]
+fn a_compaction_failure_is_a_notice_in_the_conversation() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let conversation_id = terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.bind_native_prompt_conversation(None, ctx)
+            })
+        });
+
+        terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.show_compaction_unavailable(
+                    conversation_id,
+                    "no model provider is configured",
+                    ctx,
+                );
+            });
+        });
+
+        let output = app.read(|ctx| conversation_output(ctx, conversation_id));
+        assert!(
+            output.contains(
+                "ZapNG's own agent could not compact this conversation (no model provider is \
+                 configured)"
+            ),
+            "{output}"
+        );
+        app.read(|ctx| {
+            let conversation = BlocklistAIHistoryModel::as_ref(ctx)
+                .conversation(&conversation_id)
+                .expect("conversation");
+            let exchange = conversation.latest_exchange().expect("notice exchange");
+            assert!(
+                exchange.input.is_empty(),
+                "the notice must not become a user query"
+            );
+        });
+    });
+}
+
+#[test]
+fn switching_away_closes_the_running_external_prompt_sink() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let conversation_id = terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.bind_native_prompt_conversation(None, ctx)
+            })
+        });
+        let (sender, receiver) = async_channel::unbounded();
+
+        terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.set_external_harness_prompt_sink(sender);
+                AgentHarnessModel::handle(ctx).update(ctx, |model, ctx| {
+                    model.note_run_started(conversation_id, Harness::Claude, ctx);
+                });
+                controller.end_running_external_run_for_switch(
+                    conversation_id,
+                    Harness::Claude,
+                    ctx,
+                );
+            });
+        });
+
+        assert!(
+            receiver.is_closed(),
+            "the previous run must stop taking prompts"
+        );
+        app.read(|ctx| {
+            let state = AgentHarnessModel::as_ref(ctx)
+                .state_if_initialized(conversation_id)
+                .expect("selection state");
+            assert_eq!(state.running(), None);
+        });
+    });
+}
+
+#[test]
+fn a_prompt_waits_until_its_compaction_stream_ends() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let conversation_id = terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.bind_native_prompt_conversation(None, ctx)
+            })
+        });
+        let summary_stream = ResponseStreamId::new_local();
+        let another_stream = ResponseStreamId::new_local();
+
+        terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                controller.pending_harness_starts.insert(
+                    conversation_id,
+                    PendingHarnessStart {
+                        harness: Harness::Claude,
+                        previous: Some(Harness::Oz),
+                        prompt: "the held prompt".to_owned(),
+                        working_dir: std::path::PathBuf::from("/repo"),
+                        is_queued_prompt: false,
+                        summary_stream_id: Some(summary_stream.clone()),
+                        completed_compactions_before: 0,
+                    },
+                );
+                // A stream that is not the summary must not release the start.
+                controller.resume_pending_harness_start(
+                    conversation_id,
+                    &another_stream,
+                    false,
+                    ctx,
+                );
+                let pending = controller
+                    .pending_harness_starts
+                    .get(&conversation_id)
+                    .expect("the start is still waiting");
+                assert_eq!(pending.prompt, "the held prompt");
+            });
+        });
+
+        app.read(|ctx| {
+            let conversation = BlocklistAIHistoryModel::as_ref(ctx)
+                .conversation(&conversation_id)
+                .expect("conversation");
+            assert_eq!(conversation.exchange_count(), 0);
+        });
+    });
+}

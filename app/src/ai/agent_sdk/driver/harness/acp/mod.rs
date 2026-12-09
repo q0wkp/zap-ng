@@ -264,6 +264,7 @@ impl ThirdPartyHarness for AcpHarness {
         harness_working_dir: &Path,
         resume_record: Option<&crate::persistence::HarnessSessionRecord>,
         resume_requested: bool,
+        conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
         task_id: Option<AmbientAgentTaskId>,
         _agent_event_stream_client: Arc<dyn crate::ai::agent_events::AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,
@@ -308,6 +309,7 @@ impl ThirdPartyHarness for AcpHarness {
             harness_working_dir: harness_working_dir.to_path_buf(),
             resume_record: resume_record.cloned(),
             resume_requested,
+            conversation_id,
             model_config: third_party_harness_model_id.map(str::to_owned),
             task_id,
             terminal_driver,
@@ -362,6 +364,9 @@ pub(crate) struct AcpHarnessRunner {
     resume_record: Option<crate::persistence::HarnessSessionRecord>,
     /// Whether the run was asked to continue a conversation, even when no record was found.
     resume_requested: bool,
+    /// The conversation the run renders into. A run with no recorded session still binds to it
+    /// rather than starting a new one.
+    conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
     model_config: Option<String>,
     task_id: Option<AmbientAgentTaskId>,
     terminal_driver: ModelHandle<TerminalDriver>,
@@ -637,7 +642,8 @@ impl HarnessRunner for AcpHarnessRunner {
             resume_conversation_id: self
                 .resume_record
                 .as_ref()
-                .map(|record| record.conversation_id),
+                .map(|record| record.conversation_id)
+                .or(self.conversation_id),
         });
         let turn = match host.begin_turn().await {
             Ok(turn) => turn,
@@ -651,7 +657,18 @@ impl HarnessRunner for AcpHarnessRunner {
             }
         };
         // The CLI session is now bound to the conversation; remember its id so a follow-up after
-        // this process ends can reopen it instead of starting over.
+        // this process ends can reopen it instead of starting over. The exchange this run just
+        // opened counts as seen once the run is over, so the next run is handed only what came
+        // after it.
+        let conversation_id = turn.conversation_id;
+        let last_seen_exchange_count =
+            with_ai_controller(foreground, &self.terminal_driver, move |_, ctx| {
+                crate::ai::blocklist::BlocklistAIHistoryModel::as_ref(ctx)
+                    .conversation(&conversation_id)
+                    .map_or(0, |conversation| conversation.exchange_count())
+            })
+            .await
+            .unwrap_or(0);
         record_harness_session(
             foreground,
             crate::persistence::HarnessSessionRecord {
@@ -659,6 +676,7 @@ impl HarnessRunner for AcpHarnessRunner {
                 harness: self.harness,
                 session_id: session_id.clone(),
                 working_directory: self.harness_working_dir.clone(),
+                last_seen_exchange_count,
             },
         )
         .await;

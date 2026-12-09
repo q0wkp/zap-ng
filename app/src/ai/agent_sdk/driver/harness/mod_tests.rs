@@ -224,6 +224,15 @@ fn the_transport_fallback_notice_names_zapng_and_the_harness() {
     assert!(notice.starts_with("ZapNG:"), "{notice}");
     assert!(notice.contains("Claude Code"), "{notice}");
     assert!(!notice.contains("Warp"), "{notice}");
+    assert!(
+        notice.contains("npm install -g @agentclientprotocol/claude-agent-acp"),
+        "{notice}"
+    );
+    let codex = transport_fallback_notice(Harness::Codex, TransportFallbackReason::AdapterMissing);
+    assert!(
+        codex.contains("npm install -g @agentclientprotocol/codex-acp"),
+        "{codex}"
+    );
     assert_eq!(
         TransportFallbackReason::AdapterMissing.as_str(),
         "adapter_missing"

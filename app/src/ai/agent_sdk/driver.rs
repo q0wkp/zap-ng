@@ -227,6 +227,12 @@ pub struct AgentDriverOptions {
     /// [`crate::persistence::read_harness_session`]) instead of starting a new one; the record
     /// also decides which conversation the run's turns render into.
     pub resume_conversation_id: Option<AIConversationId>,
+    /// Conversation context handed to a harness whose own session does not already hold it. It is
+    /// prepended to the first prompt of the run; the prompt itself stays what the user typed.
+    pub handover_context: Option<String>,
+    /// Whether a conversation was explicitly continued. A run that merely binds to a conversation
+    /// it has no session for (the first run of an agent there) is not a resume miss.
+    pub resume_requested: bool,
     /// Model ID for the selected harness. Only used for non-Oz harnesses.
     pub third_party_harness_model_id: Option<String>,
     /// Fail the run when MCP servers fail to start, instead of continuing
@@ -272,6 +278,10 @@ pub struct AgentDriver {
     idle_on_complete: Option<Duration>,
     /// Conversation whose recorded CLI session this run reopens, if any.
     resume_conversation_id: Option<AIConversationId>,
+    /// Context a harness that did not see the conversation's earlier turns is given first.
+    handover_context: Option<String>,
+    /// Whether the run was asked to continue a recorded session.
+    resume_requested: bool,
     /// Why a run requested over ACP is driven over a PTY; see
     /// `AgentDriverOptions::harness_transport_fallback`.
     harness_transport_fallback: Option<harness::TransportFallbackReason>,
@@ -463,28 +473,41 @@ impl AgentDriver {
         options: AgentDriverOptions,
         ctx: &mut ModelContext<Self>,
     ) -> Result<Self, AgentDriverError> {
-        let AgentDriverOptions {
-            working_dir,
-            task_id,
-            parent_run_id,
-            should_share,
-            idle_on_complete,
-            secrets,
-            selected_harness,
-            harness_transport,
-            harness_transport_fallback,
-            resume_conversation_id,
-            third_party_harness_model_id,
-            strict_mcp_startup,
-            mcp_startup_timeout,
-            hooks,
-        } = options;
+        let (working_dir, resolved_env_vars) = Self::prepare_environment(&options, ctx)?;
+        let terminal_driver = terminal::TerminalDriver::create(
+            terminal::TerminalDriverOptions {
+                working_dir,
+                env_vars: HashMap::clone(&resolved_env_vars),
+                should_share: options.should_share,
+                task_id: options.task_id,
+            },
+            ctx,
+        )?;
+        Self::with_terminal_driver(options, terminal_driver, resolved_env_vars, ctx)
+    }
 
+    /// Builds a driver around a terminal the caller already has, so an interface run executes in
+    /// the conversation's own pane instead of opening a new window.
+    pub(crate) fn new_with_terminal_driver(
+        options: AgentDriverOptions,
+        terminal_driver: ModelHandle<terminal::TerminalDriver>,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<Self, AgentDriverError> {
+        let (_, resolved_env_vars) = Self::prepare_environment(&options, ctx)?;
+        Self::with_terminal_driver(options, terminal_driver, resolved_env_vars, ctx)
+    }
+
+    fn prepare_environment(
+        options: &AgentDriverOptions,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<(PathBuf, Arc<HashMap<OsString, OsString>>), AgentDriverError> {
         safe_info!(
-            safe: ("Initializing agent driver: share={should_share}, idle_on_complete={idle_on_complete:?}"),
+            safe: ("Initializing agent driver: share={}, idle_on_complete={:?}", options.should_share, options.idle_on_complete),
             full: (
-                "Initializing agent driver: share={should_share}, idle_on_complete={idle_on_complete:?}, working_dir={}",
-                working_dir.display()
+                "Initializing agent driver: share={}, idle_on_complete={:?}, working_dir={}",
+                options.should_share,
+                options.idle_on_complete,
+                options.working_dir.display()
             )
         );
 
@@ -493,17 +516,16 @@ impl AgentDriver {
             return Err(AgentDriverError::NotLoggedIn);
         }
 
-        let mut env_vars = build_secret_env_vars(&secrets);
-
+        let mut env_vars = build_secret_env_vars(&options.secrets);
         env_vars.extend(task_env_vars(
-            task_id.as_ref(),
-            parent_run_id.as_deref(),
-            selected_harness,
+            options.task_id.as_ref(),
+            options.parent_run_id.as_deref(),
+            options.selected_harness,
         ));
         env_vars.extend(harness_env_vars(
-            selected_harness,
-            harness_transport,
-            third_party_harness_model_id.as_deref(),
+            options.selected_harness,
+            options.harness_transport,
+            options.third_party_harness_model_id.as_deref(),
         ));
 
         // Signal to third-party harnesses (e.g. Claude Code) that we're in a sandbox
@@ -512,17 +534,30 @@ impl AgentDriver {
             env_vars.insert(OsString::from("IS_SANDBOX"), OsString::from("1"));
         }
 
-        let resolved_env_vars = Arc::new(env_vars);
+        Ok((options.working_dir.clone(), Arc::new(env_vars)))
+    }
 
-        let terminal_driver = terminal::TerminalDriver::create(
-            terminal::TerminalDriverOptions {
-                working_dir: working_dir.clone(),
-                env_vars: HashMap::clone(&resolved_env_vars),
-                should_share,
-                task_id,
-            },
-            ctx,
-        )?;
+    fn with_terminal_driver(
+        options: AgentDriverOptions,
+        terminal_driver: ModelHandle<terminal::TerminalDriver>,
+        resolved_env_vars: Arc<HashMap<OsString, OsString>>,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<Self, AgentDriverError> {
+        let AgentDriverOptions {
+            working_dir,
+            task_id,
+            idle_on_complete,
+            secrets,
+            resume_conversation_id,
+            harness_transport_fallback,
+            third_party_harness_model_id,
+            strict_mcp_startup,
+            mcp_startup_timeout,
+            handover_context,
+            resume_requested,
+            hooks,
+            ..
+        } = options;
 
         // Subscribe to TerminalDriver events for task-specific handling.
         ctx.subscribe_to_model(&terminal_driver, |me, _, event, _| {
@@ -543,6 +578,8 @@ impl AgentDriver {
             third_party_harness_model_id,
             strict_mcp_startup,
             mcp_startup_timeout: mcp_startup_timeout.unwrap_or(MCP_SERVER_STARTUP_TIMEOUT),
+            handover_context,
+            resume_requested,
             hooks,
         })
     }
@@ -565,6 +602,8 @@ impl AgentDriver {
             idle_on_complete: None,
             resume_conversation_id: None,
             harness_transport_fallback: None,
+            handover_context: None,
+            resume_requested: false,
             third_party_harness_model_id: None,
             strict_mcp_startup: false,
             mcp_startup_timeout: MCP_SERVER_STARTUP_TIMEOUT,
@@ -1141,11 +1180,16 @@ impl AgentDriver {
 
         // Resolve the CLI session this run continues before building the runner, so the harness
         // can decide between reopening it and starting a new one.
-        let resume_requested = resume_conversation_id.is_some();
+        let resume_requested = foreground
+            .spawn(|me, _| me.resume_requested)
+            .await
+            .map_err(|_| AgentDriverError::InvalidRuntimeState)?;
         let resume_record = {
             #[cfg(feature = "local_fs")]
             {
-                resume_conversation_id.and_then(crate::persistence::read_harness_session)
+                resume_conversation_id.and_then(|conversation_id| {
+                    crate::persistence::read_harness_session_for(conversation_id, harness.harness())
+                })
             }
             #[cfg(not(feature = "local_fs"))]
             {
@@ -1156,7 +1200,10 @@ impl AgentDriver {
 
         let AgentRunPrompt::Local(prompt_text) = prompt;
         let system_prompt: Option<String> = None;
-        let resumption_prompt: Option<String> = None;
+        let handover_context = foreground
+            .spawn(|me, _| me.handover_context.clone())
+            .await
+            .map_err(|_| AgentDriverError::InvalidRuntimeState)?;
 
         let (secrets, third_party_harness_model_id) = foreground
             .spawn(|me, _| {
@@ -1199,10 +1246,11 @@ impl AgentDriver {
             .build_runner(
                 prompt_text,
                 system_prompt.as_deref(),
-                resumption_prompt.as_deref(),
+                handover_context.as_deref(),
                 &working_dir,
                 resume_record.as_ref(),
                 resume_requested,
+                resume_conversation_id,
                 task_id,
                 agent_event_stream_client,
                 terminal_driver,

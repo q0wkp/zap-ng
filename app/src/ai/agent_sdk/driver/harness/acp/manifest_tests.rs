@@ -66,13 +66,13 @@ fn discovery_selects_override_then_mount_then_defaults_without_merging() {
 }
 
 #[test]
-fn claude_default_prefers_the_package_launcher_and_keeps_the_npm_bin() {
+fn claude_default_prefers_the_acp_organisation_bin_and_keeps_the_old_name() {
     let manifest = default_manifest(Harness::Claude).unwrap();
-    assert_eq!(manifest.launch.program, "claude-code-acp");
+    assert_eq!(manifest.launch.program, "claude-agent-acp");
     assert!(manifest.launch.args.is_empty());
     assert_eq!(
         manifest.program_candidates(),
-        ["claude-code-acp", "claude-agent-acp"]
+        ["claude-agent-acp", "claude-code-acp"]
     );
     // The terminal transport's auth knowledge comes along.
     assert_eq!(

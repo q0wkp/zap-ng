@@ -525,6 +525,8 @@ impl AgentDriverRunner {
                     harness_transport: args.harness_transport.unwrap_or_default(),
                     harness_transport_fallback: None,
                     resume_conversation_id: None,
+                    handover_context: None,
+                    resume_requested: false,
                     third_party_harness_model_id,
                     strict_mcp_startup: args.strict_mcp_startup,
                     mcp_startup_timeout: args.mcp_startup_timeout.map(|duration| duration.into()),

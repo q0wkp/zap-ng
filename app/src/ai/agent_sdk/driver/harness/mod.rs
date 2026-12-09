@@ -178,6 +178,7 @@ pub(crate) trait ThirdPartyHarness: Send + Sync {
         working_dir: &Path,
         resume_record: Option<&crate::persistence::HarnessSessionRecord>,
         resume_requested: bool,
+        conversation_id: Option<crate::ai::agent::conversation::AIConversationId>,
         task_id: Option<AmbientAgentTaskId>,
         agent_event_stream_client: Arc<dyn AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,
@@ -309,10 +310,16 @@ impl TransportFallbackReason {
         }
     }
 
-    /// What the machine lacks, as the notice in the session puts it.
-    fn cause(self) -> String {
+    /// What the machine lacks and how to install it, as the notice in the session puts it.
+    fn cause(self, harness: Harness) -> String {
         match self {
-            Self::AdapterMissing => crate::t!("acp-harness-fallback-adapter-missing"),
+            Self::AdapterMissing => match harness {
+                Harness::Claude => {
+                    crate::t!("acp-harness-fallback-adapter-missing-claude")
+                }
+                Harness::Codex => crate::t!("acp-harness-fallback-adapter-missing-codex"),
+                _ => crate::t!("acp-harness-fallback-adapter-missing"),
+            },
         }
     }
 }
@@ -345,7 +352,7 @@ pub(crate) fn transport_fallback_notice(
     harness: Harness,
     reason: TransportFallbackReason,
 ) -> String {
-    let cause = reason.cause();
+    let cause = reason.cause(harness);
     crate::t!(
         "acp-harness-fallback-notice",
         cause = cause.as_str(),

@@ -557,6 +557,63 @@ impl LongRunningCommandSubmissionMode {
     }
 }
 
+/// Which agent a new agent conversation runs with.
+///
+/// Unlike the third-party CLI agent settings, this selects the execution harness of ZapNG's own
+/// agent view: ZapNG's own agent, Claude Code, Codex, or asking when the conversation starts.
+/// A conversation keeps the harness it started with; switching inside a conversation is a
+/// per-conversation choice, not this setting.
+#[derive(
+    Default,
+    Debug,
+    serde::Serialize,
+    serde::Deserialize,
+    PartialEq,
+    Copy,
+    Clone,
+    EnumIter,
+    schemars::JsonSchema,
+    settings_value::SettingsValue,
+)]
+#[schemars(
+    description = "The agent a new agent conversation runs with.",
+    rename_all = "snake_case"
+)]
+pub enum AgentHarnessDefault {
+    /// ZapNG's own agent.
+    #[default]
+    Oz,
+    /// Claude Code over the Agent Client Protocol.
+    Claude,
+    /// Codex over the Agent Client Protocol.
+    Codex,
+    /// Ask which agent to use whenever a new agent conversation starts.
+    AskEveryTime,
+}
+
+settings::macros::implement_setting_for_enum!(
+    AgentHarnessDefault,
+    AISettings,
+    SupportedPlatforms::ALL,
+    SyncToCloud::Never,
+    surface: settings::SettingSurfaces::GUI,
+    private: false,
+    toml_path: "agents.warp_agent.default_agent",
+    description: "The agent a new agent conversation runs with.",
+);
+
+impl AgentHarnessDefault {
+    /// Display name for the settings dropdown.
+    pub fn display_name(self) -> String {
+        match self {
+            AgentHarnessDefault::Oz => crate::t!("settings-ai-default-agent-oz"),
+            AgentHarnessDefault::Claude => crate::t!("settings-ai-default-agent-claude"),
+            AgentHarnessDefault::Codex => crate::t!("settings-ai-default-agent-codex"),
+            AgentHarnessDefault::AskEveryTime => crate::t!("settings-ai-default-agent-ask"),
+        }
+    }
+}
+
 /// Tracks the state of the quota reset banner
 #[derive(
     Debug,
@@ -1839,6 +1896,10 @@ define_settings_group!(AISettings, settings: [
         surface: settings::SettingSurfaces::GUI,
         private: true,
     }
+
+    // The agent a new agent conversation runs with. Switching inside a conversation is a
+    // per-conversation choice, so this is read only when a conversation starts.
+    agent_harness_default: AgentHarnessDefault,
 
     // The raw stored default mode for new sessions. Use `default_session_mode()` to retrieve the
     // effective value, which is gated on AI availability.

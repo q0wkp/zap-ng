@@ -37,6 +37,18 @@ static LANGUAGE_LOADER: OnceLock<FluentLanguageLoader> = OnceLock::new();
 /// 永远不会 panic — 加载失败会 fallback 到内置英文 bundle。
 pub fn init(override_locale: Option<&str>) {
     if LANGUAGE_LOADER.get().is_some() {
+        // Tests share one process-wide loader. A test that asks for a specific language must
+        // get it even when another test initialized the loader first.
+        #[cfg(test)]
+        if let Some(locale) = override_locale {
+            let already = locale
+                .parse::<LanguageIdentifier>()
+                .ok()
+                .is_some_and(|wanted| current_languages().first() == Some(&wanted));
+            if !already {
+                set_locale(locale);
+            }
+        }
         return;
     }
 
@@ -184,6 +196,9 @@ pub fn set_locale(locale: &str) {
         log::warn!("[i18n] set_locale({locale:?}) failed: {e}");
         return;
     }
+    // Selecting a language again re-enables Fluent's Unicode isolation marks; the UI compares
+    // and copies plain text, so they must stay off after every switch.
+    loader.set_use_isolating(false);
     log::info!(
         "[i18n] locale switched to {locale:?}; current_languages={:?}",
         loader.current_languages()

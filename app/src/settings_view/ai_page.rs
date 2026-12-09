@@ -74,7 +74,7 @@ use crate::cloud_object::{JsonObjectType, ObjectType};
 use crate::editor::{EditorOptions, InteractionState, SingleLineEditorOptions, TextColors};
 use crate::modal::{Modal, ModalEvent, ModalViewState};
 use crate::settings::{
-    AIAutoDetectionEnabled, AICommandDenylist, AISettingsChangedEvent,
+    AIAutoDetectionEnabled, AICommandDenylist, AISettingsChangedEvent, AgentHarnessDefault,
     AgentModeCodingPermissionsType, AgentModeCommandExecutionDenylist,
     AgentModeCommandExecutionPredicate, AgentModeQuerySuggestionsEnabled,
     AutoApproveBypassesCommandDenylist, AwsBedrockAutoLogin, AwsBedrockCredentialsEnabled,
@@ -638,6 +638,7 @@ pub struct AISettingsPageView {
 
     thinking_display_mode_dropdown: ViewHandle<Dropdown<AISettingsPageAction>>,
     default_prompt_submission_mode_dropdown: ViewHandle<Dropdown<AISettingsPageAction>>,
+    default_agent_dropdown: ViewHandle<Dropdown<AISettingsPageAction>>,
     lrc_submission_mode_dropdown: ViewHandle<Dropdown<AISettingsPageAction>>,
     #[cfg(feature = "local_fs")]
     conversation_layout_dropdown: ViewHandle<Dropdown<AISettingsPageAction>>,
@@ -793,6 +794,15 @@ impl AISettingsPageView {
                     AISettingsPageAction::SetPromptSubmissionMode(current_mode),
                     ctx,
                 );
+            });
+        }
+
+        let default_agent_dropdown = AgentsWidget::create_default_agent_dropdown(ctx);
+        {
+            let current = *AISettings::as_ref(ctx).agent_harness_default.value();
+            default_agent_dropdown.update(ctx, |dropdown, ctx| {
+                dropdown
+                    .set_selected_by_action(AISettingsPageAction::SetDefaultAgent(current), ctx);
             });
         }
 
@@ -1227,6 +1237,15 @@ impl AISettingsPageView {
                                 ctx,
                             );
                         });
+                }
+                AISettingsChangedEvent::AgentHarnessDefault { .. } => {
+                    let current = *AISettings::as_ref(ctx).agent_harness_default.value();
+                    me.default_agent_dropdown.update(ctx, |dropdown, ctx| {
+                        dropdown.set_selected_by_action(
+                            AISettingsPageAction::SetDefaultAgent(current),
+                            ctx,
+                        );
+                    });
                 }
                 AISettingsChangedEvent::LongRunningCommandSubmissionMode { .. } => {
                     let current_mode = AISettings::as_ref(ctx).long_running_command_submission_mode;
@@ -1726,6 +1745,7 @@ impl AISettingsPageView {
             mcp_denylist_mouse_state_handles,
             thinking_display_mode_dropdown,
             default_prompt_submission_mode_dropdown,
+            default_agent_dropdown,
             lrc_submission_mode_dropdown,
             #[cfg(feature = "local_fs")]
             conversation_layout_dropdown,
@@ -2762,6 +2782,7 @@ pub enum AISettingsPageAction {
     ToggleShowAgentZeroStateHints,
     SetThinkingDisplayMode(ThinkingDisplayMode),
     SetPromptSubmissionMode(PromptSubmissionMode),
+    SetDefaultAgent(AgentHarnessDefault),
     SetLongRunningCommandSubmissionMode(LongRunningCommandSubmissionMode),
     RemoveCLIAgentToolbarEnabledCommand(String),
     RemoveFromCommandExecutionAllowlist(AgentModeCommandExecutionPredicate),
@@ -3362,6 +3383,16 @@ impl TypedActionView for AISettingsPageView {
             AISettingsPageAction::SetThinkingDisplayMode(mode) => {
                 AISettings::handle(ctx).update(ctx, |settings, ctx| {
                     report_if_error!(settings.thinking_display_mode.set_value(*mode, ctx));
+                });
+                ctx.notify();
+            }
+            AISettingsPageAction::SetDefaultAgent(default_agent) => {
+                AISettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(
+                        settings
+                            .agent_harness_default
+                            .set_value(*default_agent, ctx)
+                    );
                 });
                 ctx.notify();
             }
@@ -5122,9 +5153,9 @@ impl SettingsWidget for AgentsWidget {
 
     fn search_terms(&self) -> &str {
         if MCPServersWidget::should_show_mcp() {
-            "ai a.i. agent autonomy profiles allowlist denylist autoexecute permissions models llms planning mcp server"
+            "ai a.i. agent autonomy profiles allowlist denylist autoexecute permissions models llms planning mcp server claude code codex default agent harness ask every time"
         } else {
-            "ai a.i. agent autonomy profiles allowlist denylist autoexecute permissions models llms planning"
+            "ai a.i. agent autonomy profiles allowlist denylist autoexecute permissions models llms planning claude code codex default agent harness ask every time"
         }
     }
 
@@ -5138,6 +5169,25 @@ impl SettingsWidget for AgentsWidget {
         let is_any_ai_enabled = ai_settings.is_any_ai_enabled(app);
 
         let mut column = Flex::column();
+
+        column.add_child(
+            Container::new(render_dropdown_item(
+                appearance,
+                &crate::t!("settings-ai-default-agent"),
+                Some(&crate::t!("settings-ai-default-agent-description")),
+                None,
+                LocalOnlyIconState::for_setting(
+                    AgentHarnessDefault::storage_key(),
+                    AgentHarnessDefault::sync_to_cloud(),
+                    &mut view.local_only_icon_tooltip_states.borrow_mut(),
+                    app,
+                ),
+                (!is_any_ai_enabled).then(|| appearance.theme().disabled_ui_text_color()),
+                &view.default_agent_dropdown,
+            ))
+            .with_margin_bottom(8.)
+            .finish(),
+        );
 
         if FeatureFlag::ProfilesDesignRevamp.is_enabled() {
             column.add_child(
@@ -5184,6 +5234,27 @@ impl SettingsWidget for AgentsWidget {
 }
 
 impl AgentsWidget {
+    fn create_default_agent_dropdown(
+        ctx: &mut ViewContext<AISettingsPageView>,
+    ) -> ViewHandle<Dropdown<AISettingsPageAction>> {
+        let items: Vec<DropdownItem<AISettingsPageAction>> = AgentHarnessDefault::iter()
+            .map(|agent| {
+                DropdownItem::new(
+                    agent.display_name(),
+                    AISettingsPageAction::SetDefaultAgent(agent),
+                )
+            })
+            .collect();
+        ctx.add_typed_action_view(|ctx| {
+            let mut dropdown = Dropdown::new(ctx);
+            dropdown.set_top_bar_max_width(AI_SETTINGS_DROPDOWN_WIDTH);
+            dropdown.set_menu_width(AI_SETTINGS_DROPDOWN_WIDTH, ctx);
+            dropdown.set_menu_max_height(AI_SETTINGS_DROPDOWN_MAX_HEIGHT, ctx);
+            dropdown.add_items(items, ctx);
+            dropdown
+        })
+    }
+
     fn render_profiles_section(
         &self,
         view: &AISettingsPageView,

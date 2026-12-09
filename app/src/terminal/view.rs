@@ -3430,6 +3430,7 @@ impl TerminalView {
                 ctx,
             )
         });
+        let terminal_view_handle = ctx.handle();
         let ai_controller = ctx.add_model(|ctx| {
             BlocklistAIController::new(
                 ai_input_model.clone(),
@@ -3439,6 +3440,7 @@ impl TerminalView {
                 active_session.clone(),
                 model.clone(),
                 terminal_view_id,
+                terminal_view_handle,
                 ctx,
             )
         });

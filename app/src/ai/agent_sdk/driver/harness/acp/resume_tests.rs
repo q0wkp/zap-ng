@@ -39,6 +39,7 @@ fn record(harness: Harness, working_directory: &str) -> HarnessSessionRecord {
         harness,
         session_id: "prior-session".to_owned(),
         working_directory: PathBuf::from(working_directory),
+        last_seen_exchange_count: 1,
     }
 }
 
