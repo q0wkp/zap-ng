@@ -708,6 +708,35 @@ fn open_footer_menu() -> TestStep {
     })
 }
 
+fn footer_agent_label(app: &mut warpui_core::App, window_id: warpui_core::WindowId) -> String {
+    let terminal_view = single_terminal_view_for_tab(app, window_id, 0);
+    terminal_view.read(app, |terminal, app| {
+        terminal
+            .input()
+            .read(app, |input, app| input.test_agent_footer_label(app))
+    })
+}
+
+/// The footer selector shows the agent the next message goes to, including a pending switch; the
+/// banner is what says the switch has not taken effect yet.
+fn assert_footer_agent_label(choice: TestHarness) -> TestStep {
+    TestStep::new(&format!("Assert the footer selector shows {choice:?}")).add_named_assertion(
+        "footer selector label",
+        move |app, window_id| {
+            let actual = footer_agent_label(app, window_id);
+            let expected = match choice {
+                TestHarness::Oz => "ZapNG Agent",
+                TestHarness::Claude => "Claude Code",
+                TestHarness::Codex => "Codex",
+            };
+            async_assert!(
+                actual == expected,
+                "expected the footer selector to show {expected:?}, found {actual:?}"
+            )
+        },
+    )
+}
+
 fn dismiss_switch_banner() -> TestStep {
     TestStep::new("Dismiss the switch banner").with_action(|app, window_id, _| {
         let terminal_view = single_terminal_view_for_tab(app, window_id, 0);
@@ -1211,6 +1240,8 @@ pub fn test_agent_choice_switch_from_footer_and_harness() -> Builder {
         .with_step(assert_adapter_log_empty(claude_log.clone()))
         .with_step(send_harness_command(TestHarness::Claude))
         .with_step(assert_pending_switch(TestHarness::Claude, true))
+        // The selector shows the agent just chosen; the banner is what says it is pending.
+        .with_step(assert_footer_agent_label(TestHarness::Claude))
         .with_step(assert_adapter_log_empty(claude_log.clone()))
         .with_step(
             TestStep::new("Capture the pending-switch banner")
@@ -1222,6 +1253,8 @@ pub fn test_agent_choice_switch_from_footer_and_harness() -> Builder {
         // Choosing the current agent again cancels the pending switch entirely.
         .with_step(choose_agent_from_footer(TestHarness::Oz))
         .with_step(assert_current_agent(TestHarness::Oz))
+        // Choosing the current agent again cancels the switch, so the selector shows it again.
+        .with_step(assert_footer_agent_label(TestHarness::Oz))
         .with_step(assert_adapter_log_empty(claude_log.clone()))
         // The same pending switch, this time from the footer selector.
         .with_step(open_footer_menu())
@@ -1246,6 +1279,7 @@ pub fn test_agent_choice_switch_from_footer_and_harness() -> Builder {
         )
         .with_step(choose_agent_from_footer(TestHarness::Claude))
         .with_step(assert_pending_switch(TestHarness::Claude, true))
+        .with_step(assert_footer_agent_label(TestHarness::Claude))
         .with_step(submit_prompt("switch now"))
         .with_step(wait_for_adapter_prompt(claude_log, "switch now", 1))
         .with_step(assert_current_agent(TestHarness::Claude))

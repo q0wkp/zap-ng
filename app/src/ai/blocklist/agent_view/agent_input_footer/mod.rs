@@ -2300,6 +2300,12 @@ impl AgentInputFooter {
         self.harness_selector
             .read(app, |selector, _| selector.is_menu_open())
     }
+
+    /// The label the footer's agent selector shows.
+    pub fn test_harness_label(&self, app: &warpui::AppContext) -> String {
+        self.harness_selector
+            .read(app, |selector, app| selector.test_label(app))
+    }
 }
 
 /// Writes the detailed plugin installation log to a temp file.

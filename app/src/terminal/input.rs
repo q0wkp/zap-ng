@@ -14458,6 +14458,9 @@ impl Input {
             banners.add_child(
                 Container::new(ChildView::new(&self.harness_prompt_view).finish())
                     .with_margin_bottom(spacing::UDI_CHIP_MARGIN)
+                    // The input column has the terminal view's left padding; keep the banner's
+                    // background off the window's right edge by the same amount.
+                    .with_margin_right(*TERMINAL_VIEW_PADDING_LEFT)
                     .finish(),
             );
             has_banner = true;
@@ -15424,6 +15427,12 @@ impl Input {
     pub fn test_agent_footer_menu_is_open(&self, app: &warpui::AppContext) -> bool {
         self.agent_input_footer
             .read(app, |footer, app| footer.test_harness_menu_open(app))
+    }
+
+    /// The label the footer's agent selector shows.
+    pub fn test_agent_footer_label(&self, app: &warpui::AppContext) -> String {
+        self.agent_input_footer
+            .read(app, |footer, app| footer.test_harness_label(app))
     }
 
     /// Dismisses the switch banner through the banner's own action.

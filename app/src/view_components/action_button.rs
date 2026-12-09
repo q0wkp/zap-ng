@@ -439,6 +439,12 @@ impl ActionButton {
         ctx.notify();
     }
 
+    /// The label the button currently shows, for interface tests that assert on a selector.
+    #[cfg(any(test, feature = "integration_tests"))]
+    pub fn test_label(&self) -> &str {
+        &self.label
+    }
+
     pub fn set_tooltip(&mut self, tooltip: Option<impl Into<String>>, ctx: &mut ViewContext<Self>) {
         self.tooltip = tooltip.map(|t| t.into());
         ctx.notify();
