@@ -86,8 +86,8 @@ const HARNESS_EXIT_FOLLOWUP_DELAY: Duration = Duration::from_secs(1);
 const HARNESS_EXIT_FORCE_KILL_DELAY: Duration = Duration::from_secs(14);
 /// Timeout for individual harness auth preflight commands.
 const PREFLIGHT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
-/// How long the echo that shows the transport fallback notice may take before setup moves on.
-const TRANSPORT_FALLBACK_NOTICE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a session notice's echo may take before the driver moves on.
+const SESSION_NOTICE_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const WARP_DRIVE_SYNC_TIMEOUT: Duration = Duration::from_secs(60);
 /// Maximum time to wait for an automatic error resume before propagating the error.
 /// If no follow-up status arrives within this window, the driver terminates with the
@@ -968,13 +968,18 @@ impl AgentDriver {
             .collect();
         let command = format!("echo '{notice}'");
         let shown: Result<(), AgentDriverError> = async {
-            let start_future = foreground
+            // The terminal driver allows one command at a time. A notice that only waited for
+            // its block to start would leave the slot held, and the next command (the run's
+            // auth preflight, or the fallback notice that tells the user to install the adapter)
+            // would be rejected as an invalid runtime state.
+            let notice = foreground
                 .spawn(move |me, ctx| {
-                    me.terminal_driver
-                        .update(ctx, |driver, ctx| driver.execute_command(&command, ctx))
+                    me.terminal_driver.update(ctx, |driver, ctx| {
+                        driver.execute_notice(&command, SESSION_NOTICE_TIMEOUT, ctx)
+                    })
                 })
                 .await??;
-            start_future.await?;
+            notice.await?;
             Ok(())
         }
         .await;
@@ -1007,7 +1012,7 @@ impl AgentDriver {
                 .await??;
             let command_handle = start_future.await?;
             if command_handle
-                .with_timeout(TRANSPORT_FALLBACK_NOTICE_TIMEOUT)
+                .with_timeout(SESSION_NOTICE_TIMEOUT)
                 .await
                 .is_err()
             {

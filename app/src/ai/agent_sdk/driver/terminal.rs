@@ -451,6 +451,25 @@ impl TerminalDriver {
         })
     }
 
+    /// Runs a session notice command and waits for its block to finish, so the command slot is
+    /// free for the run's next command. Best effort: a command that does not finish within
+    /// `timeout` is logged and left to the terminal.
+    pub(crate) fn execute_notice(
+        &mut self,
+        command: &str,
+        timeout: Duration,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<impl Future<Output = Result<(), AgentDriverError>> + use<>, AgentDriverError> {
+        let start_future = self.execute_command(command, ctx)?;
+        Ok(async move {
+            let command_handle = start_future.await?;
+            if command_handle.with_timeout(timeout).await.is_err() {
+                log::warn!("A session notice did not finish in time");
+            }
+            Ok(())
+        })
+    }
+
     /// Execute a command through the active session's in-band command
     /// executor, without adding a block to the user-visible blocklist.
     ///

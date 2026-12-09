@@ -291,3 +291,53 @@ fn shell_exit_fails_both_command_waiters() {
         ));
     });
 }
+
+#[test]
+fn a_notice_command_finishes_before_the_next_command_starts() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal_view = add_window_with_terminal(&mut app, None);
+        let driver =
+            app.update(|ctx| TerminalDriver::create_from_existing_view(terminal_view.clone(), ctx));
+        let active_block_id =
+            terminal_view.read(&app, |view, _| view.model.lock().active_block_id().clone());
+
+        let notice = driver
+            .update(&mut app, |driver, ctx| {
+                driver.execute_notice(
+                    "echo 'a session notice'",
+                    std::time::Duration::from_secs(10),
+                    ctx,
+                )
+            })
+            .expect("the notice command should be accepted");
+        terminal_view.update(&mut app, |_, ctx| {
+            ctx.emit(command_started_event("echo 'a session notice'"));
+        });
+
+        let mut notice = Box::pin(notice);
+        assert!(
+            (&mut notice).now_or_never().is_none(),
+            "the notice must wait for its block to finish"
+        );
+        assert!(
+            driver
+                .update(&mut app, |driver, ctx| driver
+                    .execute_command("echo next", ctx))
+                .is_err(),
+            "the next command must not start while the notice runs"
+        );
+
+        terminal_view.update(&mut app, |_, ctx| {
+            ctx.emit(block_completed_event(active_block_id, 0));
+        });
+        notice.await.expect("the notice should finish");
+        assert!(
+            driver
+                .update(&mut app, |driver, ctx| driver
+                    .execute_command("echo next", ctx))
+                .is_ok(),
+            "the notice should release the command slot"
+        );
+    });
+}
