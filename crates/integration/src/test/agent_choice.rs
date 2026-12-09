@@ -21,7 +21,7 @@ use settings::Setting;
 use warp::features::FeatureFlag;
 use warp::integration_testing::agent_mode::enter_agent_view;
 use warp::integration_testing::harness::{
-    self, TestHarness, conversation_text, exchange_count, state,
+    self, TestHarness, conversation_text, exchange_count, last_exchange_text, state,
 };
 use warp::integration_testing::settings::{
     assert_settings_section, assert_settings_widget_rendered, open_settings_page,
@@ -411,10 +411,10 @@ impl AcpSandbox {
     }
 }
 
-fn find_node_on_path() -> Option<PathBuf> {
+fn find_program_on_path(program: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     for directory in std::env::split_paths(&path) {
-        let candidate = directory.join("node");
+        let candidate = directory.join(program);
         let Ok(metadata) = fs::metadata(&candidate) else {
             continue;
         };
@@ -431,6 +431,10 @@ fn find_node_on_path() -> Option<PathBuf> {
         return Some(candidate);
     }
     None
+}
+
+fn find_node_on_path() -> Option<PathBuf> {
+    find_program_on_path("node")
 }
 
 fn shell_quote(value: &Path) -> String {
@@ -544,6 +548,39 @@ fn wait_for_conversation_text(needle: &'static str) -> TestStep {
                 text.contains(needle),
                 "conversation does not contain {needle:?}: {text}"
             )
+        })
+}
+
+/// Waits for the latest turn's text to contain `needle`. Unlike `wait_for_conversation_text`,
+/// this cannot be satisfied by an earlier turn the conversation was handed.
+fn wait_for_last_exchange_text(needle: &'static str, timeout: Duration) -> TestStep {
+    TestStep::new(&format!("Wait for the latest turn to contain {needle:?}"))
+        .set_timeout(timeout)
+        .add_named_assertion(
+            "the latest turn contains the text",
+            move |app, window_id| {
+                let terminal_view_id = terminal_view_id_for_step(app, window_id);
+                let text = last_exchange_text(app, terminal_view_id);
+                async_assert!(
+                    text.contains(needle),
+                    "the latest turn does not contain {needle:?}: {text}"
+                )
+            },
+        )
+}
+
+/// Waits for the latest turn to hold an agent answer, without depending on its wording.
+fn wait_for_latest_answer(timeout: Duration) -> TestStep {
+    TestStep::new("Wait for the latest agent answer")
+        .set_timeout(timeout)
+        .add_named_assertion("the latest turn has an answer", move |app, window_id| {
+            let terminal_view_id = terminal_view_id_for_step(app, window_id);
+            let text = last_exchange_text(app, terminal_view_id);
+            // `format_for_copy` writes the user query first; an answer adds an `AGENT:` part.
+            let answered = text
+                .split_once("\n\nAGENT:\n")
+                .is_some_and(|(_, answer)| !answer.trim().is_empty());
+            async_assert!(answered, "the latest turn has no answer yet: {text}")
         })
 }
 
@@ -1136,9 +1173,189 @@ fn set_default_agent(agent: AgentHarnessDefault) -> TestStep {
     })
 }
 
+/// The directory named by `ZAP_NG_E2E_REAL_ACP_BIN`, when the opt-in real-adapter test is enabled.
+fn real_acp_bin_dir() -> Option<PathBuf> {
+    std::env::var_os("ZAP_NG_E2E_REAL_ACP_BIN")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+fn app_log_text() -> String {
+    warp_logging::log_file_path()
+        .ok()
+        .and_then(|path| fs::read_to_string(path).ok())
+        .unwrap_or_default()
+}
+
+/// How many ACP sessions the app created and resumed so far. The real adapter has no request log,
+/// so the app's own session lines are where a test can see `session/resume` rather than
+/// `session/new`.
+fn app_log_session_counts() -> (usize, usize) {
+    let text = app_log_text();
+    let count = |word: &str| {
+        text.lines()
+            .filter(|line| line.contains("ACP session ") && line.contains(word))
+            .count()
+    };
+    (count(" created"), count(" resumed"))
+}
+
+fn remember_session_counts(cell: std::sync::Arc<Mutex<Option<(usize, usize)>>>) -> TestStep {
+    TestStep::new("Remember the Codex session log").with_action(move |_, _, _| {
+        *cell.lock().unwrap() = Some(app_log_session_counts());
+    })
+}
+
+fn assert_codex_resumed(before: std::sync::Arc<Mutex<Option<(usize, usize)>>>) -> TestStep {
+    TestStep::new("Assert Codex resumed its session instead of starting a new one")
+        .add_named_assertion("the adapter was asked to resume", move |_, _| {
+            let Some(before) = *before.lock().unwrap() else {
+                return AssertionOutcome::immediate_failure(
+                    "the session counts were not recorded".to_owned(),
+                );
+            };
+            let after = app_log_session_counts();
+            async_assert!(
+                after.1 > before.1 && after.0 == before.0,
+                "expected a resumed Codex session and no new one, before={before:?} after={after:?}"
+            )
+        })
+}
+
+/// The request that sent "back" to ZapNG's own agent must carry the Codex turn: the question it
+/// answered and its answer.
+fn assert_provider_saw_codex_turn(fake: &FakeModel) -> TestStep {
+    let requests = fake.requests.clone();
+    TestStep::new("Assert the Codex turn is in the next native request").add_named_assertion(
+        "the native history holds the Codex turn",
+        move |_, _| {
+            let requests = requests.lock().unwrap().clone();
+            let Some(body) = requests
+                .iter()
+                .find(|body| last_user_message(body).contains("back"))
+            else {
+                return AssertionOutcome::immediate_failure(
+                    "the fake provider never saw the prompt after the Codex turn".to_owned(),
+                );
+            };
+            let Some(messages) = body["messages"].as_array() else {
+                return AssertionOutcome::immediate_failure(
+                    "the native request has no messages".to_owned(),
+                );
+            };
+            let question = "Which word did I ask you to remember?";
+            let Some(question_index) = messages
+                .iter()
+                .position(|message| message_text(message).contains(question))
+            else {
+                return AssertionOutcome::immediate_failure(format!(
+                    "the Codex question is missing from the next native request: {messages:?}"
+                ));
+            };
+            let answer_holds = messages
+                .iter()
+                .skip(question_index + 1)
+                .any(|message| message_text(message).contains("PINEAPPLE"));
+            async_assert!(
+                answer_holds,
+                "the Codex answer is missing from the next native request: {messages:?}"
+            )
+        },
+    )
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+/// Opt-in end-to-end test against the real Codex ACP adapter and the real Codex login.
+///
+/// Skipped unless `ZAP_NG_E2E_REAL_ACP_BIN` names the directory holding `codex-acp`. Every turn
+/// spends real quota, so the scenario is one native turn, the Codex handover question, the switch
+/// back, and a resumed Codex session that must remember the first prompt.
+pub fn test_agent_choice_real_codex() -> Builder {
+    let adapter_dir = real_acp_bin_dir();
+    if adapter_dir.is_none() {
+        println!("skipping test_agent_choice_real_codex: ZAP_NG_E2E_REAL_ACP_BIN is not set");
+    }
+    let should_run = adapter_dir.is_some();
+    let setup_adapter_dir = adapter_dir.clone();
+    let fake = start_fake_model(plain_reply);
+    let baseline = Arc::new(Mutex::new(None));
+    agent_choice_builder()
+        .set_should_run_test(move || should_run)
+        .with_setup(move |utils| {
+            let Some(adapter_dir) = setup_adapter_dir.as_ref() else {
+                return;
+            };
+            let adapter = adapter_dir.join("codex-acp");
+            assert!(
+                adapter.is_file(),
+                "{} does not hold the real codex-acp",
+                adapter_dir.display()
+            );
+            // The test process' PATH is the one the test was started with: it must contain the
+            // real `codex` CLI (and its `node`). No fake CLI is installed beside either binary.
+            let original_path = std::env::var_os("PATH").unwrap_or_default();
+            let codex = find_program_on_path("codex")
+                .expect("ZAP_NG_E2E_REAL_ACP_BIN is set but the real `codex` CLI is not on PATH");
+            let codex_dir = codex.parent().expect("codex has a parent directory");
+            // The `codex` found on the original PATH wins over any same-named shim the adapter
+            // package ships; the adapter directory comes next so its `codex-acp` is the one used.
+            let path = format!(
+                "{}:{}:{}",
+                codex_dir.display(),
+                adapter_dir.display(),
+                original_path.to_string_lossy()
+            );
+            utils.set_env("PATH", Some(path));
+            // The test framework points HOME at a temporary directory. Keep Codex's real login
+            // by pointing its own home at the one the test process was started with.
+            let original_home = std::env::var_os("ORIGINAL_HOME")
+                .expect("Integration tests set ORIGINAL_HOME before their setup runs");
+            let codex_home = PathBuf::from(original_home).join(".codex");
+            utils.set_env("CODEX_HOME", Some(codex_home.display().to_string()));
+        })
+        .with_step(
+            warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab(0),
+        )
+        .with_step(install_fake_provider(&fake))
+        .with_step(assert_provider_has_model(&fake))
+        .with_step(enter_agent_view())
+        // A native turn so the handover has something Codex must remember.
+        .with_step(submit_prompt("Remember the word PINEAPPLE."))
+        .with_step(wait_for_exchange(1))
+        .with_step(wait_for_conversation_text(
+            "Fake answer to: Remember the word PINEAPPLE.",
+        ))
+        // Hand the conversation to the real Codex; its answer proves the handover arrived.
+        .with_step(send_harness_command(TestHarness::Codex))
+        .with_step(submit_prompt(
+            "Which word did I ask you to remember? Reply with that word only.",
+        ))
+        // Wait for the Codex turn to exist first, or the earlier native answer's PINEAPPLE would
+        // satisfy the check.
+        .with_step(wait_for_exchange(2))
+        .with_step(wait_for_last_exchange_text(
+            "PINEAPPLE",
+            Duration::from_secs(180),
+        ))
+        // Back to ZapNG's own agent: its next request must carry the Codex turn.
+        .with_step(choose_agent_from_footer(TestHarness::Oz))
+        .with_step(submit_prompt("back"))
+        .with_step(wait_for_provider_request(&fake, "back"))
+        .with_step(assert_provider_saw_codex_turn(&fake))
+        // A second Codex run must reopen the recorded session; a new session would not remember
+        // the first native prompt.
+        .with_step(remember_session_counts(baseline.clone()))
+        .with_step(send_harness_command(TestHarness::Codex))
+        .with_step(submit_prompt(
+            "What was the very first thing I asked you in this session? One short sentence.",
+        ))
+        .with_step(wait_for_exchange(4))
+        .with_step(wait_for_latest_answer(Duration::from_secs(180)))
+        .with_step(assert_codex_resumed(baseline))
+}
 
 /// The default-agent setting is on the AI settings page, search finds it, and every value the
 /// dropdown offers is stored.

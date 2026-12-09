@@ -443,6 +443,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_agent_choice_switch_ends_previous_run);
     register_test!(test_agent_choice_failed_start_restores_prompt);
     register_test!(test_agent_choice_no_adapter_names_npm_package);
+    register_test!(test_agent_choice_real_codex);
 
     // Settings sidebar navigation and search
     register_test!(test_settings_mouse_navigation_through_umbrella);

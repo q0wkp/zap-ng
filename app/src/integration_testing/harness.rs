@@ -157,6 +157,19 @@ pub fn conversation_text(app: &App, terminal_view_id: EntityId) -> String {
     })
 }
 
+/// The latest exchange only, so a test can tell the answer of the turn it just sent from the
+/// earlier conversation it was handed.
+pub fn last_exchange_text(app: &App, terminal_view_id: EntityId) -> String {
+    app.read(|ctx| {
+        BlocklistAIHistoryModel::as_ref(ctx)
+            .active_conversation_id(terminal_view_id)
+            .and_then(|id| BlocklistAIHistoryModel::as_ref(ctx).conversation(&id))
+            .and_then(|conversation| conversation.latest_exchange())
+            .map(|exchange| exchange.format_for_copy(None))
+            .unwrap_or_default()
+    })
+}
+
 pub fn byop_model_id(provider_id: &str, model_id: &str) -> String {
     llm_id::encode(provider_id, model_id).to_string()
 }

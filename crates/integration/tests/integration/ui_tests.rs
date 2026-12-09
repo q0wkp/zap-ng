@@ -300,6 +300,7 @@ integration_tests! {
     test_agent_choice_switch_ends_previous_run,
     test_agent_choice_failed_start_restores_prompt,
     test_agent_choice_no_adapter_names_npm_package,
+    test_agent_choice_real_codex,
 
     // Settings sidebar navigation and search.
     test_settings_mouse_navigation_through_umbrella,
