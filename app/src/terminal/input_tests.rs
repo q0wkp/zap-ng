@@ -10315,3 +10315,53 @@ fn ctrl_t_apply_mode_forks_between_splice_and_replace_for_the_same_draft() {
         );
     });
 }
+
+#[test]
+fn choosing_an_agent_in_the_footer_menu_returns_focus_to_the_input() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let (window_id, terminal) =
+            add_window_with_bootstrapped_terminal_and_window_id(&mut app, None, None).await;
+        let input = terminal.read(&app, |terminal, _| terminal.input().clone());
+        let editor_id = input.read(&app, |input, _| input.editor().id());
+
+        input.update(&mut app, |input, ctx| {
+            input
+                .agent_input_footer
+                .update(ctx, |footer, ctx| footer.test_open_harness_menu(ctx));
+        });
+        assert!(
+            input.read(&app, |input, ctx| {
+                input
+                    .agent_input_footer
+                    .read(ctx, |footer, ctx| footer.test_harness_menu_open(ctx))
+            }),
+            "the footer agent menu should open"
+        );
+        assert_ne!(
+            app.focused_view_id(window_id),
+            Some(editor_id),
+            "an open footer menu should keep the keyboard focus"
+        );
+
+        input.update(&mut app, |input, ctx| {
+            input.agent_input_footer.update(ctx, |footer, ctx| {
+                footer.test_choose_harness(crate::ai::agent_harness::AgentHarnessChoice::Oz, ctx);
+            });
+        });
+
+        assert!(
+            !input.read(&app, |input, ctx| {
+                input
+                    .agent_input_footer
+                    .read(ctx, |footer, ctx| footer.test_harness_menu_open(ctx))
+            }),
+            "picking an agent should close the footer menu"
+        );
+        assert_eq!(
+            app.focused_view_id(window_id),
+            Some(editor_id),
+            "picking an agent should hand focus back to the input"
+        );
+    });
+}

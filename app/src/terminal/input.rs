@@ -2431,6 +2431,12 @@ impl Input {
                     // When the model selector menu closes (model was selected), focus the input field
                     me.focus_input_box(ctx);
                 }
+                AgentInputFooterEvent::HarnessSelectorMenuVisibilityChanged { open } => {
+                    // An open selector menu keeps the keyboard until it closes; closing it (by
+                    // picking an agent or dismissing it) hands focus back to the input, so the
+                    // next prompt is typed into the conversation rather than the hidden menu.
+                    me.handle_prompt_event(&PromptDisplayEvent::ToggleMenu { open: *open }, ctx);
+                }
                 AgentInputFooterEvent::ToggleInlineModelSelector { initial_tab } => {
                     me.toggle_inline_model_selector_from_chip(*initial_tab, ctx);
                 }
