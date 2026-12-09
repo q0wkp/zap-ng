@@ -122,6 +122,13 @@ pub(super) fn conversation_handover(
 
     let messages = conversation.all_linearized_messages();
     let hidden = conversation.compaction_state.hidden_message_ids();
+    // Messages a request builder persisted outside any exchange (the BYOP preflight appends a
+    // finished tool result straight to the task source) are still part of the transcript. They
+    // are claimed by the exchange that made the matching tool call, below.
+    let claimed_by_exchanges: HashSet<MessageId> = exchanges
+        .iter()
+        .flat_map(|exchange| exchange.added_message_ids.iter().cloned())
+        .collect();
     let turns: Vec<String> = exchanges[from..]
         .iter()
         // The compaction's own exchange (its trigger and summary messages) is hidden from
@@ -135,7 +142,7 @@ pub(super) fn conversation_handover(
         })
         .filter_map(|exchange| {
             let mut text = exchange.format_for_copy(None);
-            let tools = exchange_tool_transcript(&messages, exchange);
+            let tools = exchange_tool_transcript(&messages, exchange, &claimed_by_exchanges);
             if !tools.is_empty() {
                 if !text.trim().is_empty() {
                     text.push_str("\n\n");
@@ -220,19 +227,47 @@ fn latest_summary_exchange(
 /// `format_for_copy` has no action model here, so it leaves tool calls and their results out.
 /// The agent taking over still needs to know what was run and what it showed. Results go
 /// through the same cap a request to ZapNG's own agent uses.
+///
+/// A result the request builder persisted straight into the task source is not among any
+/// exchange's `added_message_ids` (the BYOP preflight does this for a finished action result),
+/// but the next request still sends it and the task source still holds it. Such a result is
+/// claimed by the exchange that made its tool call, which is where the request builder's
+/// order puts it.
 fn exchange_tool_transcript(
     messages: &[&warp_multi_agent_api::Message],
     exchange: &AIAgentExchange,
+    claimed_by_exchanges: &HashSet<MessageId>,
 ) -> String {
     use crate::ai::agent::task::helper::ToolCallExt;
     use warp_multi_agent_api as api;
 
+    let own_tool_calls: HashSet<&str> = messages
+        .iter()
+        .filter(|message| {
+            exchange
+                .added_message_ids
+                .contains(&MessageId::new(message.id.clone()))
+        })
+        .filter_map(|message| match message.message.as_ref() {
+            Some(api::message::Message::ToolCall(tool_call)) if tool_call.subagent().is_none() => {
+                Some(tool_call.tool_call_id.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+
     let mut parts = Vec::new();
     for message in messages {
-        if !exchange
-            .added_message_ids
-            .contains(&MessageId::new(message.id.clone()))
-        {
+        let message_id = MessageId::new(message.id.clone());
+        let belongs_to_exchange = exchange.added_message_ids.contains(&message_id)
+            || match message.message.as_ref() {
+                Some(api::message::Message::ToolCallResult(result)) => {
+                    !claimed_by_exchanges.contains(&message_id)
+                        && own_tool_calls.contains(result.tool_call_id.as_str())
+                }
+                _ => false,
+            };
+        if !belongs_to_exchange {
             continue;
         }
         match message.message.as_ref() {
@@ -538,6 +573,34 @@ mod tests {
             handed.text.len()
         );
         assert!(handed.text.len() < long_output.len());
+    }
+
+    #[test]
+    fn a_tool_result_persisted_outside_the_exchange_is_handed_over() {
+        // A finished tool result is persisted by the BYOP preflight with its own request id:
+        // it is appended to the task source but never to an exchange's `added_message_ids`.
+        // ZapNG's next request still sends it from the task source, so the handover must see it
+        // too. Reproduce that storage shape by removing the result from the turn's exchange.
+        let conversation = conversation(vec![
+            user_query("u1", "r1", "read the file", 1),
+            tool_call("tc1", "r1", "call-1", 2),
+            tool_result("tr1", "r1", "call-1", "README.md", 3),
+            agent_output("a1", "r1", "it is there", 4),
+        ]);
+        let messages = conversation.all_linearized_messages();
+        let mut exchange = conversation.all_exchanges()[0].clone();
+        exchange
+            .added_message_ids
+            .remove(&MessageId::new("tr1".to_owned()));
+        let claimed_by_exchanges = exchange.added_message_ids.clone();
+
+        let text = exchange_tool_transcript(&messages, &exchange, &claimed_by_exchanges);
+        assert!(
+            text.contains("TOOL CALL run_shell_command [call-1]"),
+            "{text}"
+        );
+        assert!(text.contains("TOOL RESULT [call-1]"), "{text}");
+        assert!(text.contains("README.md"), "{text}");
     }
 
     #[test]
