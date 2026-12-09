@@ -1000,6 +1000,54 @@ impl BlocklistAIController {
         );
     }
 
+    /// The pane's live terminal view, found from the controller's own terminal model.
+    ///
+    /// The weak handle is minted while the view is being built and can go stale: a view handle
+    /// the controller never owned can be dropped while the view is still in its window, and a
+    /// view moved to another window keeps its id but not the window it was created in. The
+    /// terminal model is the pane's identity and outlives both, so fall back to the view that
+    /// wraps this controller's model (preferring the surface id where one matches).
+    fn resolve_terminal_view(&self, ctx: &AppContext) -> Option<warpui::ViewHandle<TerminalView>> {
+        if let Some(terminal_view) = self.terminal_view.upgrade(ctx) {
+            return Some(terminal_view);
+        }
+        if let Some(terminal_view) =
+            ctx.view_with_id::<TerminalView>(self.terminal_window_id, self.terminal_surface_id)
+        {
+            return Some(terminal_view);
+        }
+
+        Self::find_terminal_view_by_model(ctx, self.terminal_surface_id, &self.terminal_model)
+    }
+
+    /// Finds the live view that wraps `terminal_model`, preferring `surface_id` where a view
+    /// with that id still exists. Scans every window because a view can be transferred.
+    fn find_terminal_view_by_model(
+        ctx: &AppContext,
+        surface_id: EntityId,
+        terminal_model: &Arc<FairMutex<TerminalModel>>,
+    ) -> Option<warpui::ViewHandle<TerminalView>> {
+        let mut same_model = None;
+        for window_id in ctx.window_ids() {
+            let Some(terminal_views) = ctx.views_of_type::<TerminalView>(window_id) else {
+                continue;
+            };
+            for terminal_view in terminal_views {
+                if terminal_view.id() == surface_id {
+                    return Some(terminal_view);
+                }
+                if same_model.is_none()
+                    && terminal_view
+                        .try_as_ref(ctx)
+                        .is_some_and(|view| Arc::ptr_eq(&view.model, terminal_model))
+                {
+                    same_model = Some(terminal_view);
+                }
+            }
+        }
+        same_model
+    }
+
     /// Starts the external run now, or reports why it could not start without sending the prompt
     /// to another agent.
     #[allow(clippy::too_many_arguments)]
@@ -1014,13 +1062,7 @@ impl BlocklistAIController {
         is_queued_prompt: bool,
         ctx: &mut ModelContext<Self>,
     ) -> bool {
-        // The weak handle can be marked dropped while the view is still in its window (a view
-        // that was temporarily moved, for example), so fall back to looking the surface up by id
-        // before reporting its pane gone.
-        let terminal_view = self.terminal_view.upgrade(ctx).or_else(|| {
-            ctx.view_with_id::<TerminalView>(self.terminal_window_id, self.terminal_surface_id)
-        });
-        let Some(terminal_view) = terminal_view else {
+        let Some(terminal_view) = self.resolve_terminal_view(ctx) else {
             let error = crate::t!("agent-harness-pane-gone");
             self.handle_harness_start_failure(
                 conversation_id,

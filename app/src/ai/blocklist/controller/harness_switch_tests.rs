@@ -164,6 +164,32 @@ fn a_compaction_failure_is_a_notice_in_the_conversation() {
 }
 
 #[test]
+fn the_pane_is_found_by_its_terminal_model_when_the_stored_handle_is_stale() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let terminal_id = terminal.id();
+        let terminal_model = terminal.read(&app, |terminal, _| terminal.model.clone());
+
+        // A stale handle names a view id that no longer exists, and the window it was created
+        // in need not be the one the view is in now. The pane's terminal model still identifies
+        // the live view.
+        let found = app.update(|ctx| {
+            BlocklistAIController::find_terminal_view_by_model(
+                ctx,
+                EntityId::new(),
+                &terminal_model,
+            )
+        });
+        assert_eq!(
+            found.map(|view| view.id()),
+            Some(terminal_id),
+            "the pane should be found from its terminal model"
+        );
+    });
+}
+
+#[test]
 fn switching_away_closes_the_running_external_prompt_sink() {
     App::test((), |mut app| async move {
         initialize_app(&mut app);
