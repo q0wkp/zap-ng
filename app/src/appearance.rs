@@ -22,6 +22,7 @@ mod macos_app_icon {
 use anyhow::anyhow;
 #[cfg(target_os = "macos")]
 use macos_app_icon::*;
+#[cfg(target_os = "macos")]
 use warp_core::channel::{Channel, ChannelState};
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::WarpTheme;
