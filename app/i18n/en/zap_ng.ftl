@@ -1947,7 +1947,6 @@ keybinding-desc-pane-group-navigate-prev = Activate previous pane
 keybinding-desc-pane-group-navigate-next = Activate next pane
 
 # Mouse / Notebooks / Workflows / Folders
-keybinding-desc-workspace-toggle-mouse-reporting = Toggle Mouse Reporting
 keybinding-desc-workspace-create-personal-notebook = Create a new personal notebook
 keybinding-desc-workspace-create-personal-notebook-menu = New Personal Notebook
 keybinding-desc-workspace-create-personal-workflow = Create a new personal workflow
@@ -1959,7 +1958,6 @@ keybinding-desc-workspace-create-personal-folder-menu = New Personal Folder
 keybinding-desc-workspace-new-tab = Create new tab
 keybinding-desc-workspace-new-terminal-tab = New Terminal Tab
 keybinding-desc-workspace-new-agent-tab = New Agent Tab
-keybinding-desc-workspace-new-cloud-agent-tab = New Agent Tab
 new-session-create-new-tab = Create New Tab
 new-session-create-new-window = Create New Window
 new-session-split-pane-down = Split Pane Down
@@ -2077,8 +2075,6 @@ keybinding-desc-workspace-show-settings-menu = Settings
 keybinding-desc-workspace-show-settings-appearance = Open Settings: Appearance
 keybinding-desc-workspace-show-settings-appearance-menu = Appearance...
 keybinding-desc-workspace-show-settings-features = Open Settings: Features
-keybinding-desc-workspace-show-settings-shared-blocks = Open Settings: Shared Blocks
-keybinding-desc-workspace-show-settings-shared-blocks-menu = View Shared Blocks...
 keybinding-desc-workspace-show-settings-keyboard-shortcuts = Open Settings: Keyboard Shortcuts
 keybinding-desc-workspace-show-settings-keyboard-shortcuts-menu = Configure Keyboard Shortcuts...
 keybinding-desc-workspace-show-settings-about = Open Settings: About
@@ -2087,15 +2083,12 @@ keybinding-desc-workspace-show-settings-warpify = Open Settings: Warpify
 keybinding-desc-workspace-show-settings-warpify-menu = Configure Warpify...
 keybinding-desc-workspace-show-settings-ai = Open Settings: AI
 keybinding-desc-workspace-show-settings-code = Open Settings: Code
-keybinding-desc-workspace-show-settings-referrals = Open Settings: Referrals
-keybinding-desc-workspace-show-settings-environments = Open Settings: Environments
 keybinding-desc-workspace-show-settings-mcp-servers = Open Settings: MCP Servers
 keybinding-desc-workspace-open-settings-file = Open settings file
 
 # Overflow menu / external links
 keybinding-desc-workspace-link-to-user-docs = View user docs (opens external link)
 keybinding-desc-workspace-send-feedback = Send feedback (opens external link)
-keybinding-desc-workspace-send-feedback-oz = Send feedback with the ZapNG Agent
 keybinding-desc-workspace-view-logs = View ZapNG logs
 keybinding-desc-workspace-open-byop-request-inspector = Open BYOP request inspector
 
@@ -2105,7 +2098,6 @@ keybinding-desc-terminal-attach-block-as-context = Attach Selected Block as Agen
 keybinding-desc-terminal-attach-text-as-context = Attach Selected Text as Agent Context
 keybinding-desc-terminal-attach-as-context-menu = Attach Selection as Agent Context
 keybinding-desc-terminal-attach-file = Attach File to Agent Conversation
-keybinding-desc-workspace-init-project = Initiate project for ZapNG
 keybinding-desc-workspace-add-current-folder = Add current folder as project
 
 # Workspace debug / crash / heap profile bindings
@@ -2116,12 +2108,6 @@ keybinding-desc-workspace-panic = Trigger a panic (for testing local panic loggi
 keybinding-desc-workspace-open-view-tree-debugger = Open view tree debugger
 keybinding-desc-workspace-view-first-time-user-experience = [Debug] View first-time user experience
 keybinding-desc-workspace-undismiss-aws-login-banner = [Debug] Un-dismiss AWS login banner
-keybinding-desc-workspace-open-oz-launch-modal = [Debug] Open Oz Launch Modal
-keybinding-desc-workspace-reset-oz-launch-modal-state = [Debug] Reset Oz Launch Modal State
-keybinding-desc-workspace-open-oz-launch-modal = [Debug] Open ZapNG Launch Modal
-keybinding-desc-workspace-reset-oz-launch-modal-state = [Debug] Reset ZapNG Launch Modal State
-keybinding-desc-workspace-open-zap-ng-launch-modal = [Debug] Open ZapNG Launch Modal
-keybinding-desc-workspace-reset-zap-ng-launch-modal-state = [Debug] Reset ZapNG Launch Modal State
 keybinding-desc-workspace-install-opencode-warp-plugin = [Debug] Install OpenCode Warp plugin
 keybinding-desc-workspace-use-local-opencode-warp-plugin = [Debug] Use local OpenCode Warp plugin (testing only)
 keybinding-desc-workspace-open-session-config-modal = [Debug] Open Session Config Modal
@@ -2135,7 +2121,6 @@ heap-profile-write-failed = Failed to write heap profile: { $error }
 heap-profile-show-in-file-explorer = Show in file explorer
 
 # Terminal input bindings
-keybinding-desc-input-show-network-log = Show ZapNG network log
 keybinding-desc-input-clear-screen = Clear screen
 keybinding-desc-input-toggle-classic-completions = (Experimental) Toggle classic completions mode
 keybinding-desc-input-command-search = Command Search
@@ -2150,12 +2135,9 @@ keybinding-desc-input-trigger-auto-detection = Trigger Auto Detection
 keybinding-desc-input-clear-and-reset-ai-context-menu-query = Clear and reset AI context menu query
 
 # Terminal view bindings
-keybinding-desc-terminal-alternate-paste = Alternate terminal paste
 keybinding-desc-terminal-toggle-cli-agent-rich-input = Toggle CLI Agent Rich Input
 keybinding-desc-terminal-warpify-subshell = Warpify subshell
-keybinding-desc-terminal-warpify-ssh-session = Warpify ssh session
 keybinding-desc-terminal-accept-prompt-suggestion = Accept Prompt Suggestion
-keybinding-desc-terminal-cancel-process-windows = Copy text or cancel active process
 keybinding-desc-terminal-cancel-process = Cancel active process
 keybinding-desc-terminal-focus-input = Focus terminal input
 keybinding-desc-terminal-paste = Paste
@@ -2180,7 +2162,6 @@ keybinding-desc-terminal-delete-line-end = Delete to line end within an executin
 keybinding-desc-terminal-backward-tabulation = Backward tabulation within an executing command
 keybinding-desc-terminal-select-previous-block = Select previous block
 keybinding-desc-terminal-select-next-block = Select next block
-keybinding-desc-terminal-share-selected-block = Share selected block
 keybinding-desc-terminal-bookmark-selected-block = Bookmark selected block
 keybinding-desc-terminal-find-within-selected-block = Find within selected block
 keybinding-desc-terminal-copy-command-and-output = Copy command and output
@@ -2196,16 +2177,12 @@ keybinding-desc-terminal-select-all-blocks = Select all blocks
 keybinding-desc-terminal-expand-blocks-above = Expand selected blocks above
 keybinding-desc-terminal-expand-blocks-below = Expand selected blocks below
 keybinding-desc-terminal-insert-command-correction = Insert Command Correction
-keybinding-desc-terminal-setup-guide = Setup Guide
-keybinding-desc-terminal-onboarding-warp-input-terminal = [Debug] Onboarding Callout: WarpInput - Terminal
 keybinding-desc-terminal-onboarding-warp-input-project = [Debug] Onboarding Callout: WarpInput - Project
 keybinding-desc-terminal-onboarding-warp-input-no-project = [Debug] Onboarding Callout: WarpInput - No Project
 keybinding-desc-terminal-onboarding-modality-project = [Debug] Onboarding Callout: Modality - Project
 keybinding-desc-terminal-onboarding-modality-no-project = [Debug] Onboarding Callout: Modality - No Project
 keybinding-desc-terminal-onboarding-modality-terminal = [Debug] Onboarding Callout: Modality - Terminal
 keybinding-desc-terminal-import-external-settings = Import External Settings
-keybinding-desc-terminal-share-current-session = Share current session
-keybinding-desc-terminal-stop-sharing-current-session = Stop sharing current session
 keybinding-desc-terminal-toggle-block-filter = Toggle block filter on selected or last block
 keybinding-desc-terminal-toggle-sticky-command-header = Toggle Sticky Command Header in Active Pane
 keybinding-desc-terminal-toggle-autoexecute-mode = Toggle Auto-execute Mode
@@ -2318,8 +2295,6 @@ keybinding-desc-code-close-all-tabs = Close all tabs
 keybinding-desc-code-close-saved-tabs = Close saved tabs
 
 # Welcome view binding desc
-keybinding-desc-welcome-terminal-session = Terminal session
-keybinding-desc-welcome-add-repository = Add repository
 
 # AI assistant panel binding desc
 keybinding-desc-ai-assistant-close = Close ZapNG AI
@@ -2387,8 +2362,6 @@ keybinding-desc-workspace-copy-access-token = Copy access token to clipboard
 keybinding-desc-env-var-collection-close = Close
 
 # Auth / share modal binding desc
-keybinding-desc-share-block-copy = Copy
-keybinding-desc-auth-paste-token = Paste
 keybinding-desc-conversation-details-copy = Copy
 
 # Terminal extras binding desc

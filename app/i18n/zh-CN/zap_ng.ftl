@@ -1873,7 +1873,6 @@ keybinding-desc-pane-group-navigate-prev = 激活上一个窗格
 keybinding-desc-pane-group-navigate-next = 激活下一个窗格
 
 # 鼠标 / 笔记本 / 工作流 / 文件夹
-keybinding-desc-workspace-toggle-mouse-reporting = 切换鼠标报告
 keybinding-desc-workspace-create-personal-notebook = 新建个人笔记本
 keybinding-desc-workspace-create-personal-notebook-menu = 新建个人笔记本
 keybinding-desc-workspace-create-personal-workflow = 新建个人工作流
@@ -1885,7 +1884,6 @@ keybinding-desc-workspace-create-personal-folder-menu = 新建个人文件夹
 keybinding-desc-workspace-new-tab = 创建新标签页
 keybinding-desc-workspace-new-terminal-tab = 新建终端标签页
 keybinding-desc-workspace-new-agent-tab = 新建智能体标签页
-keybinding-desc-workspace-new-cloud-agent-tab = 新建智能体标签页
 new-session-create-new-tab = 新建标签页
 new-session-create-new-window = 新建窗口
 new-session-split-pane-down = 向下拆分窗格
@@ -2002,8 +2000,6 @@ keybinding-desc-workspace-show-settings-menu = 设置
 keybinding-desc-workspace-show-settings-appearance = 打开设置：外观
 keybinding-desc-workspace-show-settings-appearance-menu = 外观...
 keybinding-desc-workspace-show-settings-features = 打开设置：功能
-keybinding-desc-workspace-show-settings-shared-blocks = 打开设置：共享命令块
-keybinding-desc-workspace-show-settings-shared-blocks-menu = 查看共享命令块...
 keybinding-desc-workspace-show-settings-keyboard-shortcuts = 打开设置：键盘快捷键
 keybinding-desc-workspace-show-settings-keyboard-shortcuts-menu = 配置键盘快捷键...
 keybinding-desc-workspace-show-settings-about = 打开设置：关于
@@ -2012,15 +2008,12 @@ keybinding-desc-workspace-show-settings-warpify = 打开设置：Warpify
 keybinding-desc-workspace-show-settings-warpify-menu = 配置 Warpify...
 keybinding-desc-workspace-show-settings-ai = 打开设置：AI
 keybinding-desc-workspace-show-settings-code = 打开设置：代码
-keybinding-desc-workspace-show-settings-referrals = 打开设置：推荐
-keybinding-desc-workspace-show-settings-environments = 打开设置：环境
 keybinding-desc-workspace-show-settings-mcp-servers = 打开设置：MCP 服务器
 keybinding-desc-workspace-open-settings-file = 打开设置文件
 
 # 溢出菜单 / 外部链接
 keybinding-desc-workspace-link-to-user-docs = 查看用户文档（打开外部链接）
 keybinding-desc-workspace-send-feedback = 发送反馈（打开外部链接）
-keybinding-desc-workspace-send-feedback-oz = 用 ZapNG Agent 发送反馈
 keybinding-desc-workspace-view-logs = 查看 ZapNG 日志
 keybinding-desc-workspace-open-byop-request-inspector = 打开 BYOP 请求检查器
 
@@ -2030,7 +2023,6 @@ keybinding-desc-terminal-attach-block-as-context = 将所选块作为智能体�
 keybinding-desc-terminal-attach-text-as-context = 将所选文本作为智能体上下文附加
 keybinding-desc-terminal-attach-as-context-menu = 将所选内容作为智能体上下文附加
 keybinding-desc-terminal-attach-file = 将文件附加到智能体对话
-keybinding-desc-workspace-init-project = 为 ZapNG 初始化项目
 keybinding-desc-workspace-add-current-folder = 将当前文件夹添加为项目
 
 # Workspace 调试 / crash / 堆分析相关 binding
@@ -2041,12 +2033,6 @@ keybinding-desc-workspace-panic = 触发 panic（用于测试本地 panic 日志
 keybinding-desc-workspace-open-view-tree-debugger = 打开视图树调试器
 keybinding-desc-workspace-view-first-time-user-experience = [调试] 查看首次启动引导体验
 keybinding-desc-workspace-undismiss-aws-login-banner = [调试] 取消关闭 AWS 登录提示条
-keybinding-desc-workspace-open-oz-launch-modal = [调试] 打开 Oz 启动弹窗
-keybinding-desc-workspace-reset-oz-launch-modal-state = [调试] 重置 Oz 启动弹窗状态
-keybinding-desc-workspace-open-oz-launch-modal = [调试] 打开 ZapNG 启动弹窗
-keybinding-desc-workspace-reset-oz-launch-modal-state = [调试] 重置 ZapNG 启动弹窗状态
-keybinding-desc-workspace-open-zap-ng-launch-modal = [调试] 打开 ZapNG 启动弹窗
-keybinding-desc-workspace-reset-zap-ng-launch-modal-state = [调试] 重置 ZapNG 启动弹窗状态
 keybinding-desc-workspace-install-opencode-warp-plugin = [调试] 安装 OpenCode Warp 插件
 keybinding-desc-workspace-use-local-opencode-warp-plugin = [调试] 使用本地 OpenCode Warp 插件（仅测试用）
 keybinding-desc-workspace-open-session-config-modal = [调试] 打开会话配置弹窗
@@ -2060,7 +2046,6 @@ heap-profile-write-failed = 写入堆分析失败：{ $error }
 heap-profile-show-in-file-explorer = 在文件管理器中显示
 
 # 终端输入相关 binding
-keybinding-desc-input-show-network-log = 显示 ZapNG 网络日志
 keybinding-desc-input-clear-screen = 清屏
 keybinding-desc-input-toggle-classic-completions = （实验性）切换经典补全模式
 keybinding-desc-input-command-search = 命令搜索
@@ -2075,12 +2060,9 @@ keybinding-desc-input-trigger-auto-detection = 触发自动识别
 keybinding-desc-input-clear-and-reset-ai-context-menu-query = 清空并重置 AI 上下文菜单查询
 
 # 终端视图相关 binding
-keybinding-desc-terminal-alternate-paste = 终端备用粘贴
 keybinding-desc-terminal-toggle-cli-agent-rich-input = 切换 CLI 智能体富文本输入
 keybinding-desc-terminal-warpify-subshell = Warpify 子 shell
-keybinding-desc-terminal-warpify-ssh-session = Warpify SSH 会话
 keybinding-desc-terminal-accept-prompt-suggestion = 接受 Prompt 建议
-keybinding-desc-terminal-cancel-process-windows = 复制文本或取消正在运行的进程
 keybinding-desc-terminal-cancel-process = 取消正在运行的进程
 keybinding-desc-terminal-focus-input = 聚焦终端输入
 keybinding-desc-terminal-paste = 粘贴
@@ -2105,7 +2087,6 @@ keybinding-desc-terminal-delete-line-end = 在执行中的命令内删除到行�
 keybinding-desc-terminal-backward-tabulation = 在执行中的命令内反向跳格
 keybinding-desc-terminal-select-previous-block = 选择上一个命令块
 keybinding-desc-terminal-select-next-block = 选择下一个命令块
-keybinding-desc-terminal-share-selected-block = 分享所选命令块
 keybinding-desc-terminal-bookmark-selected-block = 收藏所选命令块
 keybinding-desc-terminal-find-within-selected-block = 在所选命令块内查找
 keybinding-desc-terminal-copy-command-and-output = 复制命令与输出
@@ -2121,16 +2102,12 @@ keybinding-desc-terminal-select-all-blocks = 选择全部命令块
 keybinding-desc-terminal-expand-blocks-above = 向上扩展所选命令块
 keybinding-desc-terminal-expand-blocks-below = 向下扩展所选命令块
 keybinding-desc-terminal-insert-command-correction = 插入命令纠错
-keybinding-desc-terminal-setup-guide = 设置向导
-keybinding-desc-terminal-onboarding-warp-input-terminal = [调试] 引导提示：WarpInput - 终端
 keybinding-desc-terminal-onboarding-warp-input-project = [调试] 引导提示：WarpInput - 项目
 keybinding-desc-terminal-onboarding-warp-input-no-project = [调试] 引导提示：WarpInput - 无项目
 keybinding-desc-terminal-onboarding-modality-project = [调试] 引导提示：Modality - 项目
 keybinding-desc-terminal-onboarding-modality-no-project = [调试] 引导提示：Modality - 无项目
 keybinding-desc-terminal-onboarding-modality-terminal = [调试] 引导提示：Modality - 终端
 keybinding-desc-terminal-import-external-settings = 导入外部设置
-keybinding-desc-terminal-share-current-session = 分享当前会话
-keybinding-desc-terminal-stop-sharing-current-session = 停止分享当前会话
 keybinding-desc-terminal-toggle-block-filter = 在所选或最近的命令块上切换块过滤
 keybinding-desc-terminal-toggle-sticky-command-header = 在当前面板切换粘性命令头
 keybinding-desc-terminal-toggle-autoexecute-mode = 切换自动执行模式
@@ -2243,8 +2220,6 @@ keybinding-desc-code-close-all-tabs = 关闭所有标签页
 keybinding-desc-code-close-saved-tabs = 关闭已保存的标签页
 
 # 欢迎视图 binding desc
-keybinding-desc-welcome-terminal-session = 终端会话
-keybinding-desc-welcome-add-repository = 添加仓库
 
 # AI 助手面板 binding desc
 keybinding-desc-ai-assistant-close = 关闭 ZapNG AI
@@ -2312,8 +2287,6 @@ keybinding-desc-workspace-copy-access-token = 复制访问令牌到剪贴板
 keybinding-desc-env-var-collection-close = 关闭
 
 # 鉴权 / 分享模态 binding desc
-keybinding-desc-share-block-copy = 复制
-keybinding-desc-auth-paste-token = 粘贴
 keybinding-desc-conversation-details-copy = 复制
 
 # 终端补充 binding desc
