@@ -14,6 +14,8 @@ use warpui::fonts::{Cache as FontCache, FamilyId, FontId, GlyphId, Properties};
 use warpui::platform::LineStyle;
 use warpui::text_layout::{DEFAULT_TOP_BOTTOM_RATIO, StyleAndFont};
 
+use super::zap_ng_fallback_fonts::{fallback_glyph_for_char, own_glyph_for_char};
+
 /// Stores cached glyph values for characters/strings. Note that we normally only need to look up
 /// characters - we only look up strings in the case of zerowidth characters (which act as modifiers
 /// to the first character e.g. emoji variant selectors). We have 2 separate caches internally for
@@ -29,20 +31,19 @@ impl CellGlyphCache {
         &mut self,
         char: char,
         font_id: FontId,
-        fallback_font_family: Option<FamilyId>,
+        fallback_font_families: &[FamilyId],
         properties: Properties,
         font_cache: &FontCache,
     ) -> Option<(GlyphId, FontId)> {
         *self.glyph_cache.entry((char, font_id)).or_insert_with(|| {
-            if let Some(glyph) = font_cache.glyph_for_char(font_id, char, false) {
+            if let Some(glyph) = own_glyph_for_char(font_cache, font_id, char) {
                 return Some(glyph);
             }
 
-            if let Some(fallback_font_family) = fallback_font_family {
-                let fallback_font = font_cache.select_font(fallback_font_family, properties);
-                if let Some(glyph) = font_cache.glyph_for_char(fallback_font, char, false) {
-                    return Some(glyph);
-                }
+            if let Some((_, glyph)) =
+                fallback_glyph_for_char(font_cache, fallback_font_families, properties, char)
+            {
+                return Some(glyph);
             }
 
             font_cache.glyph_for_char(font_id, char, true)
@@ -56,7 +57,7 @@ impl CellGlyphCache {
         font_id: FontId,
         font_cache: &FontCache,
         font_family: FamilyId,
-        fallback_font_family: Option<FamilyId>,
+        fallback_font_families: &[FamilyId],
         font_size: f32,
         properties: Properties,
         ctx: &mut PaintContext,
@@ -72,15 +73,12 @@ impl CellGlyphCache {
             .chars()
             .next()
             .and_then(|char| {
-                if font_cache.glyph_for_char(font_id, char, false).is_some() {
+                if own_glyph_for_char(font_cache, font_id, char).is_some() {
                     return None;
                 }
 
-                let fallback_font_family = fallback_font_family?;
-                let fallback_font = font_cache.select_font(fallback_font_family, properties);
-                font_cache
-                    .glyph_for_char(fallback_font, char, false)
-                    .map(|_| fallback_font_family)
+                fallback_glyph_for_char(font_cache, fallback_font_families, properties, char)
+                    .map(|(family, _)| family)
             })
             .unwrap_or(font_family);
         let line = ctx.text_layout_cache.layout_line(
@@ -121,7 +119,7 @@ impl CellGlyphCache {
             self.glyph_for_char(
                 first_char,
                 font_id,
-                fallback_font_family,
+                fallback_font_families,
                 properties,
                 font_cache,
             )

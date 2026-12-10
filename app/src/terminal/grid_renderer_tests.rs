@@ -184,7 +184,7 @@ fn fallback_font_family_for_char_skips_font_lookup_when_unconfigured() {
         counts: Arc::clone(&counts),
     }));
     let builder =
-        super::AttributedStringBuilder::new(FamilyId(0), FamilyId(0), None, &font_cache, 1);
+        super::AttributedStringBuilder::new(FamilyId(0), FamilyId(0), &[], &font_cache, 1);
 
     assert_eq!(builder.fallback_font_family_for_char('中'), None);
     assert_eq!(counts.select_font.load(Ordering::Relaxed), 0);

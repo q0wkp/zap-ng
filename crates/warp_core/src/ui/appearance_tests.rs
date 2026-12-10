@@ -31,7 +31,7 @@ fn mock_appearance() -> Appearance {
         FamilyId(1),
         1.4,
         FamilyId(0),
-        None,
+        Vec::new(),
         FamilyId(0),
         DEFAULT_UI_FONT_SIZE,
         Default::default(),
@@ -244,19 +244,19 @@ fn test_dropdown_top_bar_height_at_boundaries() {
 }
 
 #[test]
-fn test_terminal_fallback_font_family_can_be_updated() {
+fn test_terminal_fallback_font_families_can_be_updated() {
     let mut appearance = mock_appearance();
 
-    assert_eq!(appearance.terminal_fallback_font_family(), None);
+    assert!(appearance.terminal_fallback_font_families().is_empty());
 
-    appearance.set_terminal_fallback_font_family_test(Some(FamilyId(42)));
+    appearance.set_terminal_fallback_font_families_test(vec![FamilyId(42), FamilyId(7)]);
     assert_eq!(
-        appearance.terminal_fallback_font_family(),
-        Some(FamilyId(42))
+        appearance.terminal_fallback_font_families(),
+        &[FamilyId(42), FamilyId(7)]
     );
 
-    appearance.set_terminal_fallback_font_family_test(None);
-    assert_eq!(appearance.terminal_fallback_font_family(), None);
+    appearance.set_terminal_fallback_font_families_test(Vec::new());
+    assert!(appearance.terminal_fallback_font_families().is_empty());
 }
 
 /// Per-window theme override resolution: `theme()`/`ui_builder()` return the

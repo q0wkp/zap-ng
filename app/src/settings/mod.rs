@@ -44,6 +44,7 @@ mod select;
 mod ssh;
 mod theme;
 mod vim_banner;
+pub mod zap_ng_fallback_fonts;
 pub mod zap_ng_file;
 
 #[cfg(test)]

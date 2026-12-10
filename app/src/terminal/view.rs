@@ -3513,7 +3513,7 @@ impl TerminalView {
                 AppearanceEvent::MonospaceFontSizeChanged { .. }
                 | AppearanceEvent::LineHeightRatioChanged { .. }
                 | AppearanceEvent::MonospaceFontFamilyChanged { .. }
-                | AppearanceEvent::TerminalFallbackFontFamilyChanged { .. }
+                | AppearanceEvent::TerminalFallbackFontFamiliesChanged
                 | AppearanceEvent::MonospaceFontWeightChanged { .. }
                 | AppearanceEvent::UiFontFamilyChanged { .. }
                 | AppearanceEvent::UiFontSizeChanged { .. } => {

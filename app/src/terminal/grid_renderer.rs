@@ -8,6 +8,7 @@ mod box_drawing;
 mod cell_glyph_cache;
 mod cell_type;
 mod kitty_placeholder;
+mod zap_ng_fallback_fonts;
 
 use core::mem;
 use std::cmp::Ordering;
@@ -525,7 +526,7 @@ fn render_grid_without_ligatures<'a>(
     grid_origin.set_y(grid_origin.y().round());
 
     let default_font_id = font_cache.select_font(font_family, default_font_properties);
-    let fallback_font_family = Appearance::as_ref(app).terminal_fallback_font_family();
+    let fallback_font_families = Appearance::as_ref(app).terminal_fallback_font_families();
 
     // To avoid selecting the correct font on every cell render we use a cache that adds `FontId`s
     // to the cache only when needed.
@@ -729,7 +730,7 @@ fn render_grid_without_ligatures<'a>(
                         cell_size,
                         grid_origin,
                         glyphs,
-                        fallback_font_family,
+                        fallback_font_families,
                         alpha,
                         enforce_minimal_contrast,
                         &mut minimal_contrast_cache,
@@ -869,7 +870,7 @@ fn render_grid_without_ligatures<'a>(
                 cell_size,
                 grid_origin,
                 glyphs,
-                fallback_font_family,
+                fallback_font_families,
                 alpha,
                 enforce_minimal_contrast,
                 &mut minimal_contrast_cache,
@@ -947,7 +948,7 @@ fn render_cell(
     cell_size: Vector2F,
     grid_origin: Vector2F,
     glyphs: &mut CellGlyphCache,
-    fallback_font_family: Option<FamilyId>,
+    fallback_font_families: &[FamilyId],
     alpha: u8,
     enforce_minimal_contrast: EnforceMinimumContrast,
     minimal_contrast_cache: &mut MinimalContrastCache,
@@ -1000,7 +1001,7 @@ fn render_cell(
         cell_colors.foreground_color,
         native_glyphs_to_render,
         obfuscate_mode,
-        fallback_font_family,
+        fallback_font_families,
         ctx,
     );
     cell_decorations.extend(calculate_cell_decorations(
@@ -1054,7 +1055,7 @@ fn render_grid_with_ligatures<'a>(
     let default_font_id = ctx
         .font_cache
         .select_font(font_family, default_font_properties);
-    let fallback_font_family = Appearance::as_ref(app).terminal_fallback_font_family();
+    let fallback_font_families = Appearance::as_ref(app).terminal_fallback_font_families();
     let mut font_id_cache = HashMap::new();
     font_id_cache.insert(FontStyle::Default, default_font_id);
 
@@ -1179,7 +1180,7 @@ fn render_grid_with_ligatures<'a>(
         let mut string_builder = AttributedStringBuilder::new(
             font_family,
             font_family,
-            fallback_font_family,
+            fallback_font_families,
             ctx.font_cache,
             grid.columns(),
         );
@@ -1777,7 +1778,7 @@ fn render_cell_glyph(
     foreground_color: ColorU,
     native_glyphs_to_render: &mut Vec<NativeGlyph>,
     obfuscate_mode: ObfuscateSecrets,
-    fallback_font_family: Option<FamilyId>,
+    fallback_font_families: &[FamilyId],
     ctx: &mut PaintContext,
 ) {
     let cell_size = if cell.flags().intersects(Flags::WIDE_CHAR) {
@@ -1829,7 +1830,7 @@ fn render_cell_glyph(
         CharOrStr::Char(char) => glyphs.glyph_for_char(
             char,
             *font_id,
-            fallback_font_family,
+            fallback_font_families,
             properties,
             ctx.font_cache,
         ),
@@ -1842,7 +1843,7 @@ fn render_cell_glyph(
             *font_id,
             ctx.font_cache,
             font_family,
-            fallback_font_family,
+            fallback_font_families,
             font_size,
             properties,
             ctx,
@@ -2742,7 +2743,7 @@ pub fn render_selection_cursor(
 /// the rendered glyphs back with their appropriate offsets.
 struct AttributedStringBuilder<'a> {
     font_family: FamilyId,
-    fallback_font_family: Option<FamilyId>,
+    fallback_font_families: &'a [FamilyId],
     font_cache: &'a FontCache,
     current_style: StyleAndFont,
     current_style_start_char_index: usize,
@@ -2757,13 +2758,13 @@ impl<'a> AttributedStringBuilder<'a> {
     fn new(
         font_family: FamilyId,
         default_font_family: FamilyId,
-        fallback_font_family: Option<FamilyId>,
+        fallback_font_families: &'a [FamilyId],
         font_cache: &'a FontCache,
         columns: usize,
     ) -> Self {
         Self {
             font_family,
-            fallback_font_family,
+            fallback_font_families,
             font_cache,
             current_style: StyleAndFont::new(
                 default_font_family,
@@ -2852,25 +2853,24 @@ impl<'a> AttributedStringBuilder<'a> {
     }
 
     fn fallback_font_family_for_char(&self, chr: char) -> Option<FamilyId> {
-        let fallback_font_family = self.fallback_font_family?;
+        if self.fallback_font_families.is_empty() {
+            return None;
+        }
         let primary_font = self.font_cache.select_font(
             self.current_style.font_family,
             self.current_style.properties,
         );
-        if self
-            .font_cache
-            .glyph_for_char(primary_font, chr, false)
-            .is_some()
-        {
+        if zap_ng_fallback_fonts::own_glyph_for_char(self.font_cache, primary_font, chr).is_some() {
             return None;
         }
 
-        let fallback_font = self
-            .font_cache
-            .select_font(fallback_font_family, self.current_style.properties);
-        self.font_cache
-            .glyph_for_char(fallback_font, chr, false)
-            .map(|_| fallback_font_family)
+        zap_ng_fallback_fonts::fallback_glyph_for_char(
+            self.font_cache,
+            self.fallback_font_families,
+            self.current_style.properties,
+            chr,
+        )
+        .map(|(family, _)| family)
     }
 
     /// Append a cell's content to the attributed string at a specific grid column.

@@ -88,14 +88,10 @@ impl AppearanceManager {
                         });
                     }
                 }
-                FontSettingsChangedEvent::MonospaceFallbackFontName { .. } => {
-                    let font_name = FontSettings::as_ref(ctx)
-                        .monospace_fallback_font_name
-                        .value()
-                        .clone();
-                    let new_family = get_or_load_optional_font_family(&font_name, ctx);
+                FontSettingsChangedEvent::MonospaceFallbackFontNames { .. } => {
+                    let new_families = load_terminal_fallback_font_families(ctx);
                     Appearance::handle(ctx).update(ctx, |appearance, ctx| {
-                        appearance.set_terminal_fallback_font_family(new_family, ctx);
+                        appearance.set_terminal_fallback_font_families(new_families, ctx);
                     });
                 }
                 FontSettingsChangedEvent::MonospaceFontSize { .. } => {
@@ -458,12 +454,35 @@ fn get_or_load_font_family(font_name: &str, ctx: &mut AppContext) -> Option<Fami
     })
 }
 
-fn get_or_load_optional_font_family(font_name: &str, ctx: &mut AppContext) -> Option<FamilyId> {
-    if font_name.is_empty() {
-        None
-    } else {
-        get_or_load_font_family(font_name, ctx)
+/// Loads the terminal's fallback fonts named in the settings, in their order, skipping those
+/// that are not installed. A fallback font needs no `m`: the cell size comes from the terminal
+/// font.
+fn load_terminal_fallback_font_families(ctx: &mut AppContext) -> Vec<FamilyId> {
+    let names = FontSettings::as_ref(ctx)
+        .monospace_fallback_font_names
+        .value()
+        .clone();
+    if names.is_empty() {
+        return Vec::new();
     }
+    warpui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
+        crate::settings::zap_ng_fallback_fonts::resolve_fallback_families(&names, |name| {
+            load_system_font_family(font_cache, name)
+        })
+    })
+}
+
+#[cfg(target_family = "wasm")]
+fn load_system_font_family(
+    _font_cache: &mut warpui::fonts::Cache,
+    _name: &str,
+) -> Option<FamilyId> {
+    None
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn load_system_font_family(font_cache: &mut warpui::fonts::Cache, name: &str) -> Option<FamilyId> {
+    font_cache.get_or_load_system_font(name).ok()
 }
 
 fn build_appearance(ctx: &mut AppContext) -> Appearance {
@@ -474,14 +493,9 @@ fn build_appearance(ctx: &mut AppContext) -> Appearance {
         .value()
         .clone();
     let am_font_name = FontSettings::as_ref(ctx).ai_font_name.value().clone();
-    let monospace_fallback_font_name = FontSettings::as_ref(ctx)
-        .monospace_fallback_font_name
-        .value()
-        .clone();
 
     let monospace_font_family_from_settings = get_or_load_font_family(&monospace_font_name, ctx);
-    let monospace_fallback_font_family_from_settings =
-        get_or_load_optional_font_family(&monospace_fallback_font_name, ctx);
+    let terminal_fallback_font_families = load_terminal_fallback_font_families(ctx);
 
     let ui_font_name = FontSettings::as_ref(ctx).ui_font_name.value().clone();
     let ui_font_size = *FontSettings::as_ref(ctx).ui_font_size.value();
@@ -521,7 +535,7 @@ fn build_appearance(ctx: &mut AppContext) -> Appearance {
         ui_font_family,
         line_height_ratio,
         am_font_family_from_settings.unwrap_or(default_monospace_font_family),
-        monospace_fallback_font_family_from_settings,
+        terminal_fallback_font_families,
         password_font_family,
         ui_font_size.clamp(UI_FONT_SIZE_MIN, UI_FONT_SIZE_MAX),
         heading_multipliers,

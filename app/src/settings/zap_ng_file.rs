@@ -76,8 +76,8 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "appearance.text.ui_font_size",
     ),
     (
-        "appearance.text.fallback_font_name",
-        "appearance.text.fallback_font_name",
+        "appearance.text.fallback_font_names",
+        "appearance.text.fallback_font_names",
     ),
     (
         "appearance.text.markdown_heading_h1_scale",

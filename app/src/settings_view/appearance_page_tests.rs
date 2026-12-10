@@ -1,15 +1,11 @@
-use settings::Setting as _;
-
-use super::{FontType, fallback_font_dropdown_should_include_font};
-use crate::settings::{DEFAULT_MONOSPACE_FONT_NAME, MonospaceFallbackFontName};
+use super::zap_ng_fallback_fonts::fonts_to_offer;
 
 #[test]
-fn fallback_font_dropdown_includes_default_monospace_font() {
-    assert_eq!(MonospaceFallbackFontName::default_value(), "");
-    assert!(fallback_font_dropdown_should_include_font(
-        DEFAULT_MONOSPACE_FONT_NAME,
-        FontType::Monospace,
-        FontType::Monospace,
-        "",
-    ));
+fn the_add_dropdown_offers_the_fonts_not_yet_listed_sorted() {
+    let installed = ["Songti SC", "Hack", "Menlo", "Courier New"].map(str::to_owned);
+    let listed = ["Menlo".to_owned()];
+    assert_eq!(
+        fonts_to_offer(&installed, &listed),
+        ["Courier New", "Hack", "Songti SC"].map(str::to_owned)
+    );
 }

@@ -18,7 +18,6 @@ use warpui::{AppContext, SingletonEntity};
 use super::EnforceMinimumContrast as EnforceMinimumContrastEnum;
 
 pub const DEFAULT_MONOSPACE_FONT_NAME: &str = "Hack";
-pub const DEFAULT_MONOSPACE_FALLBACK_FONT_NAME: &str = "";
 
 // Markdown 标题字号倍率的合法区间（与 UI 层 clamp 保持一致）
 pub const MARKDOWN_HEADING_SCALE_MIN: f32 = 0.1;
@@ -41,16 +40,16 @@ define_settings_group!(FontSettings,
             toml_path: "appearance.text.font_name",
             description: "The monospace font used in the terminal.",
         },
-        monospace_fallback_font_name: MonospaceFallbackFontName {
-            type: String,
-            default: DEFAULT_MONOSPACE_FALLBACK_FONT_NAME.to_string(),
+        monospace_fallback_font_names: MonospaceFallbackFontNames {
+            type: Vec<String>,
+            default: Vec::new(),
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Never,
             surface: settings::SettingSurfaces::GUI,
             private: false,
-            storage_key: "TerminalFallbackFontName",
-            toml_path: "appearance.text.fallback_font_name",
-            description: "The fallback font used when the terminal font cannot render a character.",
+            storage_key: "TerminalFallbackFontNames",
+            toml_path: "appearance.text.fallback_font_names",
+            description: "The fonts, in order, that draw the characters the terminal font lacks, before the system's own fallback.",
         },
         monospace_font_size: MonospaceFontSize {
             type: f32,
